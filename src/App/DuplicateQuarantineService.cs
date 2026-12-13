@@ -1,0 +1,29 @@
+using System.Threading;
+namespace CleanupStudio;
+internal static class DuplicateQuarantineService {
+    internal static void Locked(Action action){
+        using var mutex=NamedMutex.Cleanup();
+        try {if(!mutex.WaitOne(0))throw new IOException();}
+        catch(AbandonedMutexException){}
+        try {action();} finally {mutex.ReleaseMutex();}
+    }
+    internal static void Check(Exclusions rules,string path){
+        if(rules.State!=ExclusionStorageState.Ready||rules.Matches(path)||DuplicateSelectionPolicy.ProtectedDuplicatePath(path))
+            throw new IOException();
+    }
+    internal static void Move(DuplicateSet group,ScanEntry keep,ScanEntry[] copies,string local,string profile,QuarantineStore store,CancellationToken token){
+        Locked(()=>{
+            if(!group.Files.Contains(keep)||copies.Contains(keep)||copies.Any(f=>!group.Files.Contains(f)))throw new IOException();
+            using var guard=FileGuard.OpenVerifiedRead(keep,false);
+            foreach(var file in copies){
+                var rules=new Exclusions(local,profile);
+                Check(rules,file.Path);
+                Check(rules,keep.Path);
+                guard.Stream.Position=0;
+                if(NamedStreams.Inspect(guard.Stream.SafeFileHandle)!=StreamState.DefaultOnly||
+                    DuplicateFinder.HashStream(guard.Stream,false,token)!=group.Hash||file.Streams!=StreamState.DefaultOnly)throw new IOException();
+                store.QuarantineFile(file,group.Hash,QuarantineKind.Duplicate,token);
+            }
+        });
+    }
+}

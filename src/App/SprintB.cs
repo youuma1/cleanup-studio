@@ -1,0 +1,343 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace CleanupStudio;
+
+internal sealed partial class Shell {
+    readonly AuditLogStore auditLog=new(Workflow.Local);
+
+    // AI Radar state (opaque scanId + single-use planId)
+    Guid aiScanId,aiPlanId;
+    long aiScanExpiry,aiPlanExpiry;
+    Dictionary<Guid,AiRadarItem> aiItems=new();
+    AiRadarItem[] aiSelected=[];
+
+    // Smart Downloads Sweeper state (opaque scanId + single-use planId)
+    Guid sweeperScanId,sweeperPlanId;
+    long sweeperScanExpiry,sweeperPlanExpiry;
+    Dictionary<Guid,SweeperItem> sweeperItems=new();
+    SweeperItem[] sweeperSelected=[];
+
+    // Last validated GitHub release URL (only set on explicit opt-in user click)
+    string lastReleaseUrl;
+
+    object FormatAiScan(AiRadarResult scan){
+        aiItems.Clear();
+        foreach(var item in scan.Items)aiItems[item.Id]=item;
+        aiScanId=Guid.NewGuid();
+        aiScanExpiry=Environment.TickCount64+900_000;
+        aiPlanId=Guid.Empty;
+        aiSelected=[];
+        return new {
+            scanId=aiScanId,
+            activeProcesses=scan.ActiveProcesses,
+            totalBytes=scan.TotalBytes,
+            duplicateBytes=scan.DuplicateBytes,
+            skipped=scan.Skipped,
+            errors=scan.Errors,
+            errorDetails=scan.ErrorDetails.Select(e=>new {
+                platform=e.Platform,
+                path=prefs.Privacy?"••••":e.Path,
+                reason=e.Reason
+            }).ToArray(),
+            folders=(prefs.AiFolders??[]).Select(f=>prefs.Privacy?"••••":f).ToArray(),
+            rows=scan.Items.Select(x=>new {
+                id=x.Id,
+                platform=x.Platform,
+                kind=x.Kind,
+                format=x.Format,
+                name=prefs.Privacy&&x.Platform=="GGUF / Models"?"••••":x.Name,
+                path=prefs.Privacy?"••••":x.Path,
+                bytes=x.SizeBytes,
+                uniqueBytes=x.UniqueBytes,
+                lastUsed=x.LastUsedUtc,
+                duplicateGroup=x.DuplicateGroup,
+                sharedBlobs=x.SharedBlobCount,
+                isDirectory=x.IsDirectory,
+                busy=x.Busy
+            }).ToArray()
+        };
+    }
+
+    async Task<object> HandleAiRadar(Request req,CancellationToken token){
+        var p=req.Data;
+        switch(req.Method){
+            case "ai.scan":{
+                var folders=prefs.AiFolders??[];
+                var scan=await Task.Run(()=>AiRadar.ScanDefault(folders,token),token);
+                return FormatAiScan(scan);
+            }
+            case "ai.folders.add":{
+                string folder=PickRoot();
+                var list=(prefs.AiFolders??[]).ToList();
+                if(GameLibrary.Local(folder)&&folder.Length>3&&!list.Contains(folder,StringComparer.OrdinalIgnoreCase)){
+                    list.Add(folder);
+                    var updated=AppSettings.Normalize(prefs);
+                    updated.AiFolders=list.ToArray();
+                    AppSettings.Save(root,updated);
+                    prefs=updated;
+                }
+                var scan=await Task.Run(()=>AiRadar.ScanDefault(prefs.AiFolders??[],token),token);
+                return FormatAiScan(scan);
+            }
+            case "ai.folders.remove":{
+                int idx=p.GetProperty("index").GetInt32();
+                var list=(prefs.AiFolders??[]).ToList();
+                if(idx<0||idx>=list.Count)throw new ArgumentOutOfRangeException();
+                list.RemoveAt(idx);
+                var updated=AppSettings.Normalize(prefs);
+                updated.AiFolders=list.ToArray();
+                AppSettings.Save(root,updated);
+                prefs=updated;
+                var scan=await Task.Run(()=>AiRadar.ScanDefault(prefs.AiFolders??[],token),token);
+                return FormatAiScan(scan);
+            }
+            case "ai.prepare":{
+                aiPlanId=Guid.Empty;
+                aiSelected=[];
+                if(aiScanId==Guid.Empty||p.GetProperty("scanId").GetGuid()!=aiScanId||Environment.TickCount64>=aiScanExpiry)
+                    throw new InvalidOperationException();
+                var wanted=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).Distinct().ToArray();
+                if(wanted.Length==0||wanted.Any(id=>!aiItems.ContainsKey(id)))throw new InvalidOperationException();
+                var chosen=wanted.Select(id=>aiItems[id]).ToArray();
+                if(chosen.Any(x=>x.Busy))throw new InvalidOperationException();
+                aiSelected=chosen;
+                aiPlanId=Guid.NewGuid();
+                aiPlanExpiry=Math.Min(aiScanExpiry,Environment.TickCount64+60_000);
+                return new {planId=aiPlanId,count=chosen.Length,bytes=chosen.Sum(x=>x.UniqueBytes)};
+            }
+            case "ai.execute":{
+                if(aiPlanId==Guid.Empty||p.GetProperty("planId").GetGuid()!=aiPlanId||Environment.TickCount64>=aiPlanExpiry)
+                    throw new InvalidOperationException();
+                var chosen=aiSelected;
+                aiPlanId=Guid.Empty;
+                aiSelected=[];
+                long estBytes=chosen.Sum(x=>x.UniqueBytes);
+                string title=Ru
+                    ?$"Переместить выбранные AI-модели/кэши в обратимый Карантин? ({chosen.Length} · {Engine.Size(estBytes)})\nРазделяемые Ollama blobs будут сохранены."
+                    :$"Move selected AI models/caches to reversible Quarantine? ({chosen.Length} · {Engine.Size(estBytes)})\nShared Ollama blobs will be preserved.";
+                var preview=string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
+                if(!Ask(title+"\n\n"+preview)){
+                    auditLog.Append("ai",chosen.Length,0,"declined",true,"User declined");
+                    return new {declined=true};
+                }
+                if(Environment.TickCount64>=aiPlanExpiry)throw new InvalidOperationException();
+                aiScanId=Guid.Empty;
+                var sw=Stopwatch.StartNew();
+                var meterUi=new Progress<object>(v=>Notify("meter",v));
+                void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string name){
+                    activity?.Report($"{done}/{Math.Max(1,total)}");
+                    ((IProgress<object>)meterUi).Report(new {
+                        action="transfer",
+                        files=done,
+                        totalFiles=total,
+                        bytes=movedBytes,
+                        totalBytes,
+                        item=prefs.Privacy?"":name
+                    });
+                }
+                EmitTransfer(0,chosen.Length,0,estBytes,chosen[0].Name);
+                var outcome=await Task.Run(()=>{
+                    AiQuarantineOutcome r=new(0,0,0,0);
+                    DuplicateQuarantineService.Locked(()=>{
+                        var rules=new Exclusions(Workflow.Local,home);
+                        r=AiRadar.QuarantineSelected(chosen,rules,QuarantineStore.Default(),token,onProgress:EmitTransfer);
+                    });
+                    return r;
+                },token);
+                auditLog.Append("ai",outcome.QuarantinedCount,outcome.FreedBytes,outcome.Skipped>0?"partial":"ok",true,$"{chosen.Length} AI items");
+                return new {
+                    declined=false,
+                    bytes=outcome.FreedBytes,
+                    quarantined=outcome.QuarantinedCount,
+                    preservedSharedBlobs=outcome.PreservedSharedBlobs,
+                    skipped=outcome.Skipped,
+                    seconds=sw.Elapsed.TotalSeconds
+                };
+            }
+            default:throw new FormatException();
+        }
+    }
+
+    async Task<object> HandleSweeper(Request req,CancellationToken token){
+        var p=req.Data;
+        switch(req.Method){
+            case "sweeper.scan":{
+                int minDays=p.GetProperty("minDays").GetInt32();
+                int minMb=p.GetProperty("minMb").GetInt32();
+                long minBytes=(long)minMb*1024L*1024L;
+                var scan=await Task.Run(()=>{
+                    var rules=new Exclusions(Workflow.Local,home);
+                    string folder=DiagnosticsService.DownloadsFolder();
+                    return DownloadsSweeper.Scan(folder,minDays,minBytes,rules.State==ExclusionStorageState.Ready?rules.Matches:null,token);
+                },token);
+                sweeperItems.Clear();
+                foreach(var item in scan.Items)sweeperItems[item.Id]=item;
+                sweeperScanId=Guid.NewGuid();
+                sweeperScanExpiry=Environment.TickCount64+900_000;
+                sweeperPlanId=Guid.Empty;
+                sweeperSelected=[];
+                return new {
+                    scanId=sweeperScanId,
+                    folder=prefs.Privacy?"••••":scan.Folder,
+                    totalBytes=scan.TotalBytes,
+                    skipped=scan.Skipped,
+                    errors=scan.Errors,
+                    rows=scan.Items.Select(x=>new {
+                        id=x.Id,
+                        name=prefs.Privacy?"••••"+x.Extension:x.Name,
+                        ext=x.Extension,
+                        category=x.Category,
+                        bytes=x.SizeBytes,
+                        ageDays=x.AgeDays,
+                        date=x.LastWriteUtc
+                    }).ToArray()
+                };
+            }
+            case "sweeper.prepare":{
+                sweeperPlanId=Guid.Empty;
+                sweeperSelected=[];
+                if(sweeperScanId==Guid.Empty||p.GetProperty("scanId").GetGuid()!=sweeperScanId||Environment.TickCount64>=sweeperScanExpiry)
+                    throw new InvalidOperationException();
+                var wanted=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).Distinct().ToArray();
+                if(wanted.Length==0||wanted.Any(id=>!sweeperItems.ContainsKey(id)))throw new InvalidOperationException();
+                sweeperSelected=wanted.Select(id=>sweeperItems[id]).ToArray();
+                sweeperPlanId=Guid.NewGuid();
+                sweeperPlanExpiry=Math.Min(sweeperScanExpiry,Environment.TickCount64+60_000);
+                return new {planId=sweeperPlanId,count=sweeperSelected.Length,bytes=sweeperSelected.Sum(x=>x.SizeBytes)};
+            }
+            case "sweeper.execute":{
+                if(sweeperPlanId==Guid.Empty||p.GetProperty("planId").GetGuid()!=sweeperPlanId||Environment.TickCount64>=sweeperPlanExpiry)
+                    throw new InvalidOperationException();
+                var chosen=sweeperSelected;
+                sweeperPlanId=Guid.Empty;
+                sweeperSelected=[];
+                long estBytes=chosen.Sum(x=>x.SizeBytes);
+                string title=Ru
+                    ?$"Переместить выбранные файлы из «Загрузок» в обратимый Карантин? ({chosen.Length} · {Engine.Size(estBytes)})"
+                    :$"Move selected Downloads items to reversible Quarantine? ({chosen.Length} · {Engine.Size(estBytes)})";
+                var preview=string.Join("\n",chosen.Take(10).Select(x=>x.Name));
+                if(!Ask(title+"\n\n"+preview)){
+                    auditLog.Append("sweeper",chosen.Length,0,"declined",true,"User declined");
+                    return new {declined=true};
+                }
+                if(Environment.TickCount64>=sweeperPlanExpiry)throw new InvalidOperationException();
+                sweeperScanId=Guid.Empty;
+                var sw=Stopwatch.StartNew();
+                var meterUi=new Progress<object>(v=>Notify("meter",v));
+                void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string name){
+                    activity?.Report($"{done}/{Math.Max(1,total)}");
+                    ((IProgress<object>)meterUi).Report(new {
+                        action="transfer",
+                        files=done,
+                        totalFiles=total,
+                        bytes=movedBytes,
+                        totalBytes,
+                        item=prefs.Privacy?"":name
+                    });
+                }
+                EmitTransfer(0,chosen.Length,0,estBytes,chosen[0].Name);
+                var outcome=await Task.Run(()=>{
+                    SweeperOutcome r=new(0,0,0);
+                    DuplicateQuarantineService.Locked(()=>{
+                        var rules=new Exclusions(Workflow.Local,home);
+                        r=DownloadsSweeper.QuarantineSelected(chosen,rules,QuarantineStore.Default(),token,onProgress:EmitTransfer);
+                    });
+                    return r;
+                },token);
+                auditLog.Append("sweeper",outcome.QuarantinedCount,outcome.FreedBytes,outcome.Skipped>0?"partial":"ok",true,$"{outcome.QuarantinedCount} downloads");
+                return new {
+                    declined=false,
+                    bytes=outcome.FreedBytes,
+                    quarantined=outcome.QuarantinedCount,
+                    skipped=outcome.Skipped,
+                    seconds=sw.Elapsed.TotalSeconds
+                };
+            }
+            default:throw new FormatException();
+        }
+    }
+
+    object HandleForecast(){
+        var f=StorageForecast.ComputeForSystemDrive(Workflow.Local,prefs.Privacy);
+        return new {
+            status=f.Status,
+            drive=f.Drive,
+            sampleCount=f.SampleCount,
+            spanDays=f.SpanDays,
+            currentFreeBytes=f.CurrentFreeBytes,
+            totalBytes=f.TotalBytes,
+            bytesPerWeek=f.BytesPerWeek,
+            daysUntilFull=f.DaysUntilFull,
+            driverName=f.DriverName
+        };
+    }
+
+    async Task<object> HandleTrustAndUpdates(Request req,CancellationToken token){
+        var p=req.Data;
+        switch(req.Method){
+            case "trust.status":{
+                bool aclActive=false;
+                try{FileGuard.ValidateSettingsDirectory(Storage);aclActive=true;}catch{aclActive=false;}
+                var entries=await Task.Run(()=>auditLog.Load(prefs.Privacy),token);
+                return new {
+                    invariants=new {
+                        fileGuardAcl=aclActive,
+                        aclMask="0x500D0156",
+                        webViewZeroNetwork=true,
+                        webViewNonAdmin=!SystemStorageAnalyzer.IsElevated(),
+                        zeroTelemetry=true,
+                        mode=AppSettings.IsPortable?"Portable":"Standard",
+                        origin=Rpc.Origin,
+                        csp="connect-src 'none'"
+                    },
+                    version=ReleaseChecker.CurrentVersion,
+                    repoSlug=ReleaseChecker.RepoSlug,
+                    audit=entries.Take(100).Select(x=>new {
+                        id=x.Id,utc=x.Utc,kind=x.Kind,count=x.Count,bytes=x.Bytes,status=x.Status,reversible=x.Reversible,detail=x.Detail
+                    }).ToArray()
+                };
+            }
+            case "trust.export":{
+                bool json=p.GetProperty("json").GetBoolean();
+                bool privacy=prefs.Privacy||p.GetProperty("privacy").GetBoolean();
+                string ext=json?"json":"txt";
+                using var dialog=new SaveFileDialog{
+                    FileName=$"CleanupStudio-Audit-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}",
+                    Filter=ext.ToUpperInvariant()+"|*."+ext,
+                    DefaultExt=ext
+                };
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
+                await Task.Run(()=>auditLog.SaveExport(dialog.FileName,privacy,json),token);
+                return true;
+            }
+            case "updates.check":{
+                // Strictly opt-in on manual user click; zero background startup calls.
+                var res=await ReleaseChecker.CheckLatestAsync(token);
+                lastReleaseUrl=ReleaseChecker.IsSafeReleaseUrl(res.ReleaseUrl)?res.ReleaseUrl:null;
+                auditLog.Append("update-check",1,0,"ok",false,$"v{res.LatestVersion}");
+                return new {
+                    currentVersion=res.CurrentVersion,
+                    latestVersion=res.LatestVersion,
+                    updateAvailable=res.UpdateAvailable,
+                    changelog=res.Changelog,
+                    releaseUrl=res.ReleaseUrl,
+                    publishedAt=res.PublishedAt
+                };
+            }
+            case "updates.open":{
+                if(string.IsNullOrEmpty(lastReleaseUrl)||!ReleaseChecker.IsSafeReleaseUrl(lastReleaseUrl))
+                    throw new InvalidOperationException();
+                Process.Start(new ProcessStartInfo(lastReleaseUrl){UseShellExecute=true})?.Dispose();
+                return true;
+            }
+            default:throw new FormatException();
+        }
+    }
+}

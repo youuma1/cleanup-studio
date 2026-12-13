@@ -1,0 +1,148 @@
+using System.Collections.Generic;
+using System.Threading;
+using System.Diagnostics;
+namespace CleanupStudio;
+internal sealed partial class Shell {
+    bool toolBusy;
+    CancellationTokenSource toolCancel;
+    readonly Dictionary<Guid,(DuplicateSet group,ScanEntry file)> matches=new();
+    readonly Dictionary<Guid,ProcessOwner.Owner> owners=new();
+    readonly Dictionary<Guid,string> vault=new();
+    string target;
+    Guid targetId;
+    (Guid id,long expires,string verb,Guid[] ids,Guid[] originals) pending;
+    bool Ask(string text)=>MessageBox.Show(this,text,Program.Brand,MessageBoxButtons.YesNo,
+        MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+    static readonly string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    async Task<object> Tools(Request request,CoreWebView2WebMessageReceivedEventArgs e,CancellationToken token){
+        var p=request.Data;
+        var method=request.Method;
+        string Dropped(){
+            if(e.AdditionalObjects?.Count!=1||e.AdditionalObjects[0] is not CoreWebView2File f||
+                !Path.IsPathFullyQualified(f.Path))throw new IOException();
+            return f.Path;
+        }
+        if(method=="tools.prepare"){
+            pending=default;
+            var ids=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().ToArray();
+            pending=(Guid.NewGuid(),Environment.TickCount64+60000,p.GetProperty("action").GetString(),ids,p.TryGetProperty("keepers",out var keep)?keep.EnumerateArray().Select(i=>i.GetGuid()).ToArray():[]);
+            return new {planId=pending.id};
+        }
+        var plan=pending;
+        pending=default;
+        if(method=="vault"){
+            var entries=await Task.Run(()=>QuarantineStore.Default().ListEntries(),token);
+            var expired=QuarantineStore.GetExpiredEntries(entries,prefs.QuarantineTtlDays,DateTime.UtcNow).Select(x=>x.Id).ToHashSet();
+            vault.Clear();
+            return entries.Select(x=>{
+                var id=Guid.NewGuid();vault.Add(id,x.Id);
+                return new {id,name=x.OriginalPath,kind=x.Kind,bytes=x.SizeBytes,date=x.QuarantinedAtUtc,expired=expired.Contains(x.Id)};
+            }).ToArray();
+        }
+        if(method.StartsWith("unlock.")){
+            using var dialog=new OpenFileDialog();
+            var path=method switch {"unlock.drop"=>Dropped(),"unlock.refresh"=>target,_=>dialog.ShowDialog(this)==DialogResult.OK?dialog.FileName:null};
+            owners.Clear();targetId=Guid.Empty;
+            if(!File.Exists(path))throw new OperationCanceledException();
+            target=path;
+            var processes=await Task.Run(()=>ProcessOwner.Owners(path),token);
+            targetId=Guid.NewGuid();
+            return new {name=path,id=targetId,rows=processes.Select(x=>{
+                var id=Guid.NewGuid();owners[id]=x;
+                return new {id,name=x.Name,path=x.Exe,pid=x.Pid,allowed=x.Allowed};
+            }).ToArray()};
+        }
+        if(method!="tools.execute"){
+            var path=method switch {"downloads"=>Path.Combine(home,"Downloads"),"documents"=>Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "pictures"=>Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"duplicates.drop"=>Dropped(),_=>PickRoot()};
+            matches.Clear();
+            if(string.IsNullOrEmpty(path))throw new OperationCanceledException();
+            if(!FileGuard.SafeDirectory(path)||DevSpace.Protected(path))throw new IOException();
+            var scan=await Task.Run(()=>DuplicateFinder.Find(path,token,null));
+            return scan.Groups.Select(g=>{
+                var keeper=DuplicateSelectionPolicy.ChooseKeeper(g,[]);
+                return new {hash=g.Hash,rows=g.Files.Select(f=>{
+                    var id=Guid.NewGuid();matches[id]=(g,f);
+                    return new {id,name=f.Path,bytes=f.Length,keep=f==keeper,blocked=DuplicateSelectionPolicy.ProtectedDuplicatePath(f.Path)};
+                }).ToArray()};
+            }).ToArray();
+        }
+        if(plan.id==Guid.Empty||plan.id!=p.GetProperty("planId").GetGuid()||plan.expires<=Environment.TickCount64)throw new IOException();
+        var idsToUse=plan.ids;
+        var verb=plan.verb;
+        var folder=verb=="folder"?PickRoot():null;
+        if(verb=="folder"&&string.IsNullOrEmpty(folder))throw new OperationCanceledException();
+        if(verb=="show"){
+            var exe=owners[idsToUse.Single()].Exe;
+            if(!File.Exists(exe))throw new IOException();
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){ArgumentList={Path.GetDirectoryName(exe)}})?.Dispose();
+            return true;
+        }
+        string question=verb switch {
+            "purge"=>Ru?"Удалить навсегда?":"Delete permanently?",
+            "restore" or "folder"=>Ru?"Восстановить?":"Restore?",
+            "close"=>(Ru?"Запросить закрытие окна? PID ":"Request window close? PID ")+owners[idsToUse.Single()].Pid,
+            _=>Ru?"Переместить в карантин?":"Move to quarantine?"};
+        if(!Ask(question+" × "+idsToUse.Length)||plan.expires<=Environment.TickCount64)throw new OperationCanceledException();
+        var meterUi=new Progress<object>(v=>Notify("meter",v));
+        void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string label){
+            activity?.Report($"{done}/{Math.Max(1,total)}");
+            ((IProgress<object>)meterUi).Report(new {action="transfer",files=done,totalFiles=total,bytes=movedBytes,totalBytes,item=prefs.Privacy?"":label});
+        }
+        await Task.Run(()=>{
+            if(verb=="close"){ProcessOwner.Close(target,owners[idsToUse.Single()]);return;}
+            var store=QuarantineStore.Default();
+            if(verb=="copies"){
+                long totalCopyBytes=idsToUse.Sum(id=>matches[id].file.Length);
+                long movedBytes=0;
+                int doneCopies=0;
+                EmitTransfer(0,idsToUse.Length,0,totalCopyBytes,matches[idsToUse[0]].file.Name);
+                foreach(var group in idsToUse.Select(id=>matches[id]).GroupBy(x=>x.group)){
+                    var files=group.Select(x=>x.file).ToArray();
+                    var keeper=plan.originals.Select(id=>matches[id]).Single(x=>x.group==group.Key).file;
+                    DuplicateQuarantineService.Move(group.Key,keeper,files,Workflow.Local,home,store,token);
+                    movedBytes+=files.Sum(f=>f.Length);
+                    doneCopies+=files.Length;
+                    EmitTransfer(doneCopies,idsToUse.Length,movedBytes,totalCopyBytes,files[^1].Name);
+                }
+                return;
+            }
+            DuplicateQuarantineService.Locked(()=>{
+                int doneCount=0;
+                foreach(var id in idsToUse){
+                    token.ThrowIfCancellationRequested();
+                    switch(verb){
+                        case "restore":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntry(vault[id],token);break;
+                        case "folder":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntryTo(vault[id],folder,token);break;
+                        case "purge":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.PurgeEntry(vault[id],token);break;
+                        case "disk":case "file":
+                            string path=verb=="disk"?space.Location(id).path:id==targetId?target:throw new IOException();
+                            long fSize=File.Exists(path)?new FileInfo(path).Length:0;
+                            EmitTransfer(doneCount,idsToUse.Length,0,fSize,Path.GetFileName(path));
+                            if(verb=="disk"&&space.Location(id).directory){
+                                path=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)).TrimEnd('\\');
+                                var parent=Path.GetDirectoryName(path);
+                                if(string.IsNullOrEmpty(parent)||!FileGuard.SafeDirectory(path)||
+                                    Enum.GetValues<Environment.SpecialFolder>().Select(f=>Environment.GetFolderPath(f))
+                                        .Any(p=>p.Equals(path,StringComparison.OrdinalIgnoreCase)||p.StartsWith(path+"\\",StringComparison.OrdinalIgnoreCase)))throw new IOException();
+                                var rules=new Exclusions(Workflow.Local,home);
+                                var entry=FastScanner.Walk(parent,new ScanTotals(),token,true,false,DateTime.MaxValue,true)
+                                    .Single(f=>f.Directory&&f.Path==path);
+                                DuplicateQuarantineService.Check(rules,path);
+                                store.QuarantineDirectory(entry,f=>DuplicateQuarantineService.Check(rules,f.Path),token,QuarantineKind.DiskAnalyzer);
+                                break;
+                            }
+                            if(!File.Exists(path)||verb=="file"&&ProcessOwner.Owners(path).Length>0)throw new IOException();
+                            DuplicateQuarantineService.Check(new Exclusions(Workflow.Local,home),path);
+                            store.QuarantineFile(path,QuarantineKind.DiskAnalyzer,token,onBytesProgress:(copied,tot)=>EmitTransfer(doneCount,idsToUse.Length,copied,tot,Path.GetFileName(path)));break;
+                        default:throw new IOException();
+                    }
+                    doneCount++;
+                    EmitTransfer(doneCount,idsToUse.Length,0,0,"");
+                }
+            });
+        },token);
+        auditLog.Append(verb is "restore" or "folder" or "purge"?"quarantine":verb,idsToUse.Length,0,"ok",verb!="purge",verb);
+        return true;
+    }
+}

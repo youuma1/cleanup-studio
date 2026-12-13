@@ -1,0 +1,189 @@
+using CleanupStudio;
+using System;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+
+internal static class Live {
+    [DllImport("user32")] static extern bool SetWindowPos(nint h,nint order,int x,int y,int w,int height,int flags);
+    [DllImport("user32")] static extern bool GetWindowRect(nint h,out Rectangle bounds);
+    [DllImport("user32")] static extern bool PrintWindow(nint hwnd,nint dc,uint flags);
+    internal static void Run(){
+        Exception failure=null;
+        bool complete=false;
+        var thread=new Thread(()=>{
+            try{
+                Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                var shell=new Shell(true);
+                shell.LiveTest=async web=>{
+                    try{await Verify(shell.Handle,web);complete=true;}
+                    catch(Exception ex){failure=ex;}
+                };
+                shell.Start();
+                Application.Run();
+            }catch(Exception ex){failure=ex;}
+        }){IsBackground=true};
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if(!thread.Join(100000)||!complete)throw new Exception("WebView2 QA incomplete",failure);
+    }
+    static async Task Verify(nint h,CoreWebView2 web){
+        bool active=true;
+        for(int i=0;i<32;i++){
+            var bar=new TaskbarProgress(h);
+            using(bar){bar.Report("1/2");active&=bar.Active;}
+            bar.Dispose();
+            if(bar.Active)throw new Exception("COM release");
+        }
+        Console.WriteLine("Taskbar active "+active);
+        var lang=await web.ExecuteScriptAsync("document.documentElement.lang");
+        await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[1].click()");
+        await Task.Delay(200);
+        var current=await web.ExecuteScriptAsync("document.documentElement.lang");
+        if(current==lang)throw new Exception("language switch");
+        foreach(var (w,height) in new[]{(1280,720),(1920,1080),(2560,1440),(910,512),(3440,1440),(3840,2160)}){
+            if(!SetWindowPos(h,0,0,0,w,height,0x14)||!GetWindowRect(h,out var r)||r.Width-r.X!=w||r.Height-r.Y!=height)
+                throw new Exception($"Window size {w}");
+            foreach(var (name,rgb) in new[]{("Light",0xf5f8fa),("Dark",0x0e1218),("Midnight",0x0d1026),("Graphite",0x18191b),("AMOLED",0)}){
+                for(int n=0;n<8;n++){
+                    var actual=await web.ExecuteScriptAsync("document.documentElement.dataset.theme");
+                    if(actual.Trim('"')==name)break;
+                    if(n==7)throw new Exception("Theme "+actual);
+                    await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[2].click()");
+                    await Task.Delay(100);
+                }
+                await Task.Delay(180);
+                if(await web.ExecuteScriptAsync("document.documentElement.lang")!=current)throw new Exception("Language lost");
+                var layout=await web.ExecuteScriptAsync("JSON.stringify([innerWidth,innerHeight,document.documentElement.scrollWidth,devicePixelRatio])");
+                using var buffer=new MemoryStream();
+                await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,buffer);
+                buffer.Position=0;
+                using var image=new Bitmap(buffer);
+                int bg=image.GetPixel(image.Width-28,4).ToArgb()&0xffffff;
+                using var pixel=new Bitmap(500,32);
+                using(var g=Graphics.FromImage(pixel)){
+                    var dc=g.GetHdc();
+                    try{if(!PrintWindow(h,dc,2))throw new Exception("Window capture");}
+                    finally{g.ReleaseHdc(dc);}
+                }
+                int screen=pixel.GetPixel(420,16).ToArgb()&0xffffff;
+                Console.WriteLine($"{w}x{height} {name} web={bg:X6} screen={screen:X6} {layout} {current}");
+                if(bg!=rgb||screen!=rgb)throw new Exception("Color mismatch");
+                if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth")!="true")throw new Exception("Overflow");
+            }
+        }
+        await web.ExecuteScriptAsync("window.frameTimes=[];requestAnimationFrame(function tick(t){frameTimes.push(t);if(t-frameTimes[0]<1000)requestAnimationFrame(tick)})");
+        await Task.Delay(1300);
+        Console.WriteLine("WebView2 idle rAF "+await web.ExecuteScriptAsync("""
+            (()=>{
+                const times=window.frameTimes;
+                const gaps=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
+                return {frames:times.length,medianMs:gaps[Math.floor(gaps.length*.5)],p95Ms:gaps[Math.floor(gaps.length*.95)]};
+            })()
+            """));
+        foreach(var scale in new[]{1.25,1.5,2.0,2.5}){
+            await web.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride",System.Text.Json.JsonSerializer.Serialize(new{width=(int)(1920/scale),height=(int)(1080/scale),deviceScaleFactor=scale,mobile=false}));
+            await Task.Delay(150);
+            var state=await web.ExecuteScriptAsync("[innerWidth,devicePixelRatio,document.documentElement.scrollWidth,document.querySelector('header').classList.contains('compact')]");
+            Console.WriteLine($"DPI {state}");
+            if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth && document.querySelector('header').classList.contains('compact')===(innerWidth<1100)")!="true"||double.Parse(await web.ExecuteScriptAsync("devicePixelRatio"),System.Globalization.CultureInfo.InvariantCulture)!=scale)throw new Exception("DPI");
+        }
+        var png=await web.ExecuteScriptAsync("window.testCard()");
+        Console.WriteLine("PNG bytes "+Shell.Card(System.Text.Json.JsonSerializer.Deserialize<string>(png)).Length);
+        if(!active)throw new Exception("COM inactive");
+    }
+
+    internal static void CaptureShowcase(string outDir){
+        Directory.CreateDirectory(outDir);
+        string demoRoot=Path.Combine(Path.GetTempPath(),"CleanupShowcase-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(demoRoot);
+        void MakeDemo(string folder,int kb){
+            var d=Directory.CreateDirectory(Path.Combine(demoRoot,folder)).FullName;
+            File.WriteAllBytes(Path.Combine(d,"data.bin"),new byte[kb*1024]);
+        }
+        MakeDemo("Games",640);
+        MakeDemo("AI-Models",480);
+        MakeDemo("Media",310);
+        MakeDemo("Projects",220);
+        MakeDemo("Archives",150);
+        MakeDemo("Logs",90);
+
+        string settingsRoot=AppSettings.IsPortable?Workflow.Local:Path.Combine(Workflow.Local,"CleanupStudio.Next");
+        var prevPrefs=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(settingsRoot))?settingsRoot:Workflow.Local);
+        Exception failure=null;
+        bool complete=false;
+        try{
+            var thread=new Thread(()=>{
+                try{
+                    Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+                    SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                    var shell=new Shell(false){PickRootOverride=()=>demoRoot};
+                    shell.LiveTest=async web=>{
+                        try{
+                            SetWindowPos(shell.Handle,0,40,40,1440,900,0x14);
+                            await Task.Delay(400);
+                            // Ensure EN + Dark + Privacy Mode ON
+                            for(int i=0;i<6;i++){
+                                var lang=(await web.ExecuteScriptAsync("document.documentElement.lang")).Trim('"');
+                                if(lang=="en")break;
+                                await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[1].click()");
+                                await Task.Delay(150);
+                            }
+                            for(int i=0;i<8;i++){
+                                var theme=(await web.ExecuteScriptAsync("document.documentElement.dataset.theme")).Trim('"');
+                                if(theme=="Dark")break;
+                                await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[2].click()");
+                                await Task.Delay(150);
+                            }
+                            var privPressed=await web.ExecuteScriptAsync("document.querySelector('.tools button').getAttribute('aria-pressed')");
+                            if(privPressed.Trim('"')!="true"){
+                                await web.ExecuteScriptAsync("document.querySelector('.tools button').click()");
+                                await Task.Delay(200);
+                            }
+                            // 1. Dashboard (wait for live CPU/RAM metrics + Forecast card)
+                            await Task.Delay(2400);
+                            async Task Snap(string name){
+                                using var fs=File.Create(Path.Combine(outDir,name));
+                                await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,fs);
+                                Console.WriteLine("Saved "+name+" ("+fs.Length+" B)");
+                            }
+                            await Snap("dashboard.png");
+
+                            // 2. Disk Space + Treemap
+                            await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('nav button')).find(b=>b.title==='Disk Space')?.click()");
+                            await Task.Delay(350);
+                            await web.ExecuteScriptAsync("document.querySelector('section .heading button.primary')?.click()");
+                            await Task.Delay(1200);
+                            await Snap("disk-treemap.png");
+
+                            // 3. AI Radar (Privacy Mode ON)
+                            await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('nav button')).find(b=>b.title==='AI Radar')?.click()");
+                            await Task.Delay(2500);
+                            await Snap("ai-radar.png");
+
+                            // 4. Safe Tweaks
+                            await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('nav button')).find(b=>b.title==='Tweaks')?.click()");
+                            await Task.Delay(1000);
+                            await Snap("tweaks-undo.png");
+
+                            complete=true;
+                        }catch(Exception ex){failure=ex;}
+                    };
+                    shell.Start();
+                    Application.Run();
+                }catch(Exception ex){failure=ex;}
+            }){IsBackground=true};
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            if(!thread.Join(60000)||!complete)throw new Exception("Showcase capture failed",failure);
+        }finally{
+            try{AppSettings.Save(settingsRoot,prevPrefs);}catch{}
+            try{if(Directory.Exists(demoRoot))Directory.Delete(demoRoot,true);}catch{}
+        }
+    }
+}

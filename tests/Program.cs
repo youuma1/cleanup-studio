@@ -1,0 +1,495 @@
+using Microsoft.Win32;
+using System.Security.AccessControl;
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using CleanupStudio;
+
+int passed=0;
+void Check(bool ok,string name){
+    if(!ok)throw new Exception(name);
+    Console.WriteLine("PASS "+name);
+    passed++;
+}
+void Reject(Action act,string name){
+    try {act();}catch(Exception e) when(e is IOException or FormatException or JsonException or InvalidOperationException){
+        Check(true,name);return;
+    }
+    throw new Exception(name);
+}
+if(args.Length==2&&args[0]=="--screenshots"){
+    Live.CaptureShowcase(args[1]);
+    return;
+}
+if(args is ["--lists"]){
+    void Audit(string source,string[] names)=>Console.WriteLine($"{source} rows={names.Length} invalid={names.Count(n=>string.IsNullOrWhiteSpace(n)||n.Contains('\uFFFD'))} Cyrillic={names.Count(n=>n.Any(c=>c>='А'&&c<='я'))}");
+    Audit("apps",InstalledAppsManager.LoadAll(default).Select(x=>x.DisplayName).ToArray());
+    Audit("startup",new StartupManager().LoadAll().Select(x=>x.Name+" "+x.Command).ToArray());
+    var packages=await StoreApp.Query(default);
+    Audit("appx",packages.Select(x=>x.Name).ToArray());
+    Console.WriteLine("invalid identity "+packages.Count(x=>!x.Valid));
+    var upgrades=await WinGet.Check(default,true);
+    Audit("winget",upgrades.Packages.Select(x=>x.Name).ToArray());
+    Console.WriteLine(upgrades.Status);
+    return;
+}
+if(args is ["--scan"]){
+    try {FileGuard.ValidateSettingsDirectory(Path.Combine(Workflow.Local,"CleanupStudio"));}
+    catch(IOException error){Console.WriteLine(error.Message);}
+    Console.WriteLine(new Exclusions(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)).RecoveryError);
+    var scan=await new Workflow().Scan(Console.WriteLine);
+    Console.WriteLine(JsonSerializer.Serialize(scan));
+    return;
+}
+DirectorySecurity TestAcl(int rights,string flags="",string owner=null){
+    var acl=new DirectorySecurity();
+    acl.SetSecurityDescriptorSddlForm($"O:{owner??FileGuard.CurrentUser().Value}D:(A;{flags};0x{rights:X};;;BU)");
+    return acl;
+}
+FileGuard.ValidateSettingsAcl(TestAcl((int)(FileSystemRights.ReadAndExecute|FileSystemRights.Synchronize),"ID"));
+Check(true,"ACL inherited RX");
+foreach(var right in new[]{FileSystemRights.WriteData,FileSystemRights.AppendData,FileSystemRights.WriteAttributes,
+    FileSystemRights.WriteExtendedAttributes,FileSystemRights.Delete,FileSystemRights.DeleteSubdirectoriesAndFiles,
+    FileSystemRights.ChangePermissions,FileSystemRights.TakeOwnership,FileSystemRights.Modify,FileSystemRights.FullControl,
+    (FileSystemRights)0x40000000,(FileSystemRights)0x10000000}){
+    var acl=TestAcl((int)right);
+    Reject(()=>FileGuard.ValidateSettingsAcl(acl),"ACL "+right);
+}
+Reject(()=>FileGuard.ValidateSettingsAcl(TestAcl(2,"OIIO")),"child-only write");
+Reject(()=>FileGuard.ValidateSettingsAcl(TestAcl(1,"","BU")),"untrusted owner");
+string dir=Path.Combine(Path.GetFullPath(".local"),Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(dir);
+var settings=new AppSettings.SettingsData{ThemeMode="Light",QuarantineTtlDays=67,Privacy=true,Language="ru"};
+AppSettings.Save(dir,settings);
+var read=AppSettings.Load(dir);
+Check(read.ThemeMode=="Light" && read.QuarantineTtlDays==67 && read.Privacy && read.Language=="ru","settings roundtrip");
+var store=new QuarantineStore(Path.Combine(dir,"Quarantine"));
+FileGuard.CreateSettingsDirectory(store.RootDirectory);
+const string manifest="""{"Version":1,"Entries":[{"Id":"abc","Kind":"Duplicate","OriginalPath":"C:\\Тест\\a","QuarantinedAtUtc":"2026-01-01T00:00:00Z","SizeBytes":4294967297}]}""";
+File.WriteAllText(store.ManifestPath,manifest);
+Check(store.GetSummary().TotalBytes==4294967297 && store.ListEntries().Single().OriginalPath==@"C:\Тест\a" && File.ReadAllText(store.ManifestPath)==manifest,"manifest read-only");
+File.WriteAllText(store.ManifestPath,manifest.Replace("abc","../abc"));
+Reject(()=>store.ListEntries(),"traversal");
+File.WriteAllText(store.ManifestPath,manifest.Replace(":1,",":2,"));
+Reject(()=>store.ListEntries(),"unknown version");
+const string request="""{"jsonrpc":"2.0","id":1,"method":"cleanup.scan","params":{}}""";
+Check(Rpc.Parse(Rpc.Page,request).Method=="cleanup.scan","valid rpc");
+Reject(()=>Rpc.Parse(Rpc.Page+".evil",request),"source");
+Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("{}", """{"path":"x"}""")),"extra path");
+Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("\"id\":1","\"id\":1,\"id\":2")),"duplicate key");
+Reject(()=>Rpc.Parse(Rpc.Page,request.PadRight(65537)),"size");
+Check(Rpc.Parse(Rpc.Page,request.PadRight(65536)).Id==1,"64 KiB inclusive");
+var hubBatch=request.Replace("cleanup.scan","hub.prepare").Replace("{}", """{"action":"update","ids":["12345678-1234-1234-1234-123456789012"]}""");
+var rollbackRequest=hubBatch.Replace("update","rollback");
+Check(Rpc.Parse(Rpc.Page,rollbackRequest).Method=="hub.prepare","Rollback via opaque id");
+Reject(()=>Rpc.Parse(Rpc.Page,rollbackRequest.Replace("12345678-1234-1234-1234-123456789012",Guid.Empty.ToString())),"Rollback empty id");
+Check(Rpc.Parse(Rpc.Page,hubBatch.PadRight(1048576)).Id==1,"1 MiB hubBatch");
+Reject(()=>Rpc.Parse(Rpc.Page,hubBatch.PadRight(1048577)),"hubBatch over limit");
+Reject(()=>Rpc.Parse(Rpc.Page+"index.html",request),"only root document");
+Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("{}","{\"a\":[[[[1]]]]}")),"depth");
+Reject(()=>new Workflow().Execute(Guid.NewGuid(),(_,_)=>throw new Exception("confirm"),_=>{}).GetAwaiter().GetResult(),"forged plan");
+Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("cleanup.scan","cleanup.prepare").Replace("{}", """{"scanId":"00000000-0000-0000-0000-000000000000","ids":["user-temp-files"]}""")),"preview cannot execute");
+Check(new Exclusions(dir,dir).State==ExclusionStorageState.Ready,"protected settings directory");
+var catalog=CleanupCatalog.Rules;
+Check(catalog.Length==46 && catalog.Select(r=>r.Id).Distinct().Count()==46,"46 unique categories");
+foreach(var (filter,count) in new[]{(CleanupProfile.Basic,13),(CleanupProfile.GamerMedia,32),
+    (CleanupProfile.Developer,27),(CleanupProfile.All,46)})
+    Check(catalog.Count(r=>CleanupCatalog.MatchesProfile(r.Profile,filter))==count,$"{filter} {count}");
+
+var neutral=Environment.GetEnvironmentVariable("CLEANUP_TEST_ROOT")??Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+var sandbox=Path.GetFullPath(Path.Combine(neutral,"CleanupE2E-"+Guid.NewGuid().ToString("N")));
+Check(!sandbox.Split(Path.DirectorySeparatorChar).Contains("AppData",StringComparer.OrdinalIgnoreCase),"neutral test sandbox");
+Directory.CreateDirectory(sandbox);
+try{
+var local=Path.Combine(sandbox,"Local");
+var temp=Directory.CreateDirectory(Path.Combine(local,"Temp")).FullName;
+FileGuard.CreateSettingsDirectory(Path.Combine(local,"CleanupStudio"));
+string Fixture(string name,bool age){
+    string path=Path.Combine(temp,name);
+    File.WriteAllBytes(path,new byte[7]);
+    if(age){
+        File.SetCreationTimeUtc(path,DateTime.UtcNow.AddDays(-12));
+        File.SetLastWriteTimeUtc(path,DateTime.UtcNow.AddDays(-12));
+    }
+    return path;
+}
+string target=Fixture("old.tmp",true),fresh=Fixture("fresh.tmp",false),other=Fixture("keep.txt",true);
+long now=0;
+var workflow=new Workflow(local,Path.Combine(sandbox,"Roaming"),sandbox,()=>now);
+int confirmations=0;
+JsonElement Call(string method,object data){
+    var req=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="cleanup."+method,@params=data}));
+    return JsonSerializer.SerializeToElement(workflow.Dispatch(req,(n,b)=>{
+        confirmations++;
+        return n==1 && b==7;
+    },_=>{}).GetAwaiter().GetResult());
+}
+var cleanupIds=Call("scan",new{}).GetProperty("rows").EnumerateArray().Select(r=>r.GetProperty("id").GetString()).ToHashSet();
+Check(cleanupIds.Count==47&&cleanupIds.Contains("bin")&&catalog.All(r=>cleanupIds.Contains(r.Id)),"all cleanup rows and recycle bin");
+Guid Prepare(){
+    var scanId=Call("scan",new{}).GetProperty("scanId").GetGuid();
+    return Call("prepare",new {scanId,ids=new[]{"user-temp-files"}}).GetProperty("planId").GetGuid();
+}
+var expired=Prepare();
+now+=300001;
+Reject(()=>Call("execute",new{planId=expired}),"expired plan");
+Check(confirmations==0 && File.Exists(target),"expired before confirmation");
+var planId=Prepare();
+var outcome=Call("execute",new{planId});
+Check(outcome.GetProperty("bytes").GetInt64()==7 && outcome.GetProperty("outcome").GetString()=="Completed" &&
+    !File.Exists(target) && File.Exists(fresh) && File.Exists(other),"scan -> prepare -> execute (sandbox)");
+Reject(()=>Call("execute",new{planId}),"replayed plan");
+Check(confirmations==1,"one confirmation");
+
+
+var devRoot=Path.Combine(sandbox,"projects");
+string Add(string relative){
+    var file=Path.Combine(devRoot,relative);
+    Directory.CreateDirectory(Path.GetDirectoryName(file));
+    File.WriteAllBytes(file,new byte[9]);
+    return file;
+}
+foreach(var file in new[]{@"net\a.fsproj",@"js\package.json",@"rs\Cargo.toml",@"py\requirements.txt",@"java\pom.xml",
+    @"cpp\CMakeLists.txt",@"cpp\build\CMakeCache.txt",@"cpp\build-other\no.obj",@"java\build\a.class",@"py\venv\a.pyc",
+    @"js\node_modules\a.node",@"rs\target\a.rlib",@"py\__pycache__\a.pyc",@"cpp\build\a.obj",
+    @"unknown\bin\a.dll",@"unknown\build\a.class",@"unknown\target\a.rlib"})Add(file);
+var binary=Add(@"net\bin\a.pdb");
+var locked=Add(@"net\bin\busy.pdb");
+var source=Add(@"net\bin\a.cs");
+var service=new SpaceWorkflow(local,sandbox,()=>now);
+int prompts=0;
+JsonElement Dev(string method,object data){
+    var req=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="dev."+method,@params=data}));
+    return JsonSerializer.SerializeToElement(service.Dispatch(req,()=>devRoot,(_,_)=>{prompts++;return true;},false).GetAwaiter().GetResult());
+}
+var found=Dev("scan",new{});
+var artifacts=found.GetProperty("page").GetProperty("rows").EnumerateArray().ToArray();
+Check(artifacts.Length==7&&artifacts.Select(a=>a.GetProperty("kind").GetString()).Distinct().Count()==7&&
+    artifacts.All(a=>a.GetProperty("name").GetString()!="unknown"),"manifest required, 7 kinds, CMake proof");
+var artifact=artifacts.Single(a=>a.GetProperty("kind").GetString()==".NET");
+Guid DevPlan(bool dryRun)=>Dev("prepare",new{scanId=found.GetProperty("scanId"),ids=new[]{artifact.GetProperty("id")},dryRun,direct=true}).GetProperty("planId").GetGuid();
+var stale=DevPlan(false);
+now+=60001;
+Reject(()=>Dev("execute",new{planId=stale}),"expired dev plan");
+Check(Dev("execute",new{planId=DevPlan(true)}).GetProperty("bytes").GetInt64()==18&&File.Exists(binary)&&prompts==0,"dev dry run");
+var real=DevPlan(false);
+using(var handle=File.Open(locked,FileMode.Open,FileAccess.Read,FileShare.None)){
+    var result=Dev("execute",new{planId=real});
+    Check(result.GetProperty("bytes").GetInt64()==9&&prompts==1&&!File.Exists(binary)&&File.Exists(source)&&File.Exists(locked),"dev E2E, source and locked file preserved");
+}
+Reject(()=>Dev("execute",new{planId=real}),"dev replay rejected");
+
+
+var vaultTest=new QuarantineStore(Path.Combine(dir,"Vault"));
+var staged=vaultTest.QuarantineFile(Fixture("move.tmp",false),QuarantineKind.DiskAnalyzer,default);
+var dest=Directory.CreateDirectory(Path.Combine(dir,"restore")).FullName;
+var occupied=Directory.CreateDirectory(Path.Combine(dir,"occupied")).FullName;
+File.WriteAllText(Path.Combine(occupied,"move.tmp"),"user");
+Reject(()=>vaultTest.RestoreEntryTo(staged.Id,occupied,default),"restore collision");
+Check(File.ReadAllText(Path.Combine(occupied,"move.tmp"))=="user","collision preserved");
+vaultTest.RestoreEntryTo(staged.Id,dest,default);
+Check(File.ReadAllBytes(Path.Combine(dest,"move.tmp")).Length==7&&vaultTest.ListEntries().Length==0,"restore file to folder");
+const long margin=64L<<20;
+Reject(()=>QuarantineStore.CheckCrossVolumeFreeSpace(10,margin+9,"test"),"cross-volume reserve");
+QuarantineStore.CheckCrossVolumeFreeSpace(10,margin+10,"test");
+var rules=new Exclusions(local,sandbox);
+var js=Add(@"js\node_modules\pkg\index.js");
+var py=Add(@"py\.venv\lib\module.py");
+DevSpace Projects(){
+    var d=new DevSpace();d.Scan(devRoot,rules,default);return d;
+}
+var whole=Projects().Items.Where(a=>a.Path.EndsWith("node_modules")||a.Path.EndsWith(".venv")).ToArray();
+Check(whole.Length==2&&DevSpace.Execute(whole,rules,false,default,false,vaultTest).bytes==27&&!File.Exists(js)&&!File.Exists(py),"whole node_modules and .venv");
+foreach(var item in vaultTest.ListEntries())vaultTest.RestoreEntry(item.Id,default);
+Check(File.Exists(js)&&File.Exists(py),"directory restore");
+var beforeGit=Projects().Items.Single(a=>a.Path.EndsWith("node_modules"));
+Add(@"js\node_modules\pkg\deep\.git\config");
+Reject(()=>DevSpace.Execute([beforeGit],rules,false,default,false,vaultTest),"nested git blocked");
+Add(@"js\node_modules\.git\config");
+Reject(()=>DevSpace.Execute([beforeGit],rules,false,default,false,vaultTest),"git inserted after scan");
+Check(Projects().Items.Single(a=>a.Path.EndsWith("node_modules")).Partial&&File.Exists(js),"git blocked");
+var junction=Path.Combine(devRoot,@"py\.venv\link");
+var psi=new System.Diagnostics.ProcessStartInfo("powershell.exe"){CreateNoWindow=true,UseShellExecute=false,ArgumentList={"-NoProfile","-NonInteractive","-Command","New-Item -ItemType Junction -Path $env:LINKTEST -Target $env:DESTTEST -ErrorAction Stop | Out-Null"}};
+psi.Environment["LINKTEST"]=junction;psi.Environment["DESTTEST"]=dest;
+try{using(var proc=System.Diagnostics.Process.Start(psi)){proc.WaitForExit();Check(proc.ExitCode==0&&Projects().Items.Single(a=>a.Path.EndsWith(".venv")).Partial,"junction blocked");}}finally{if(Directory.Exists(junction))Directory.Delete(junction,false);}
+using(var handle=File.Open(locked,FileMode.Open,FileAccess.Read,FileShare.None))
+    Check(ProcessOwner.Owners(locked).Any(x=>x.Pid==Environment.ProcessId),"Restart Manager live owner");
+using(var system=System.Diagnostics.Process.GetProcessById(4))Check(!ProcessOwner.CanClose(system),"system blocked");
+Reject(()=>ProcessOwner.Close(locked,new ProcessOwner.Owner(4,0,"System","",false)),"critical process close rejected");
+foreach(var host in new[]{"localhost","127.0.0.1","app.cleanupstudio.localhost:8000","app.cleanupstudio.localhost.evil"})
+    Reject(()=>Rpc.Parse("https://"+host+"/index.html",request),"foreign origin "+host);
+Check(!new StoreApp("Microsoft.BingNews","Microsoft.BingNews_1.2.3.4_x64__8wekyb3d8bbwe\n","Microsoft.BingNews_8wekyb3d8bbwe",false).Valid,"AppX strict identity");
+var batch=Enumerable.Range(0,10000).Select(_=>Guid.NewGuid()).ToArray();
+Check(Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=2,method="tools.prepare",@params=new{action="copies",ids=batch,keepers=batch.Select(_=>Guid.NewGuid()).ToArray()}})).Data.GetProperty("ids").GetArrayLength()==10000,"10000 copies + keepers");
+var dupeDir=Directory.CreateDirectory(Path.Combine(dir,"dupes")).FullName;
+var original=Path.Combine(dupeDir,"original.dat");
+var copy=Path.Combine(dupeDir,"copy.dat");
+File.WriteAllBytes(original,new byte[2097152]);File.Copy(original,copy);
+var pair=DuplicateFinder.Find(dupeDir,default,null).Groups.Single();
+var keeper=pair.Files.Single(f=>f.Name=="original.dat");
+void MovePair(string storage)=>DuplicateQuarantineService.Move(pair,keeper,pair.Files.Where(f=>f!=keeper).ToArray(),storage,sandbox,vaultTest,default);
+var bad=Path.Combine(dir,"bad");
+FileGuard.CreateSettingsDirectory(Path.Combine(bad,"CleanupStudio"));
+File.WriteAllText(Path.Combine(bad,"CleanupStudio","exclusions.json"),"{");
+Reject(()=>MovePair(bad),"invalid exclusions");
+var stamp=File.GetLastWriteTimeUtc(original);
+void Change(byte value){
+    using(var s=File.OpenWrite(original))s.WriteByte(value);
+    File.SetLastWriteTimeUtc(original,stamp);
+}
+File.Move(original,original+".saved");
+File.Copy(copy,original);
+File.SetLastWriteTimeUtc(original,stamp);
+Reject(()=>MovePair(local),"keeper replaced with identical bytes");
+File.Move(original,original+".replacement");
+File.Move(original+".saved",original);
+Change(1);Reject(()=>MovePair(local),"keeper content changed");Change(0);
+MovePair(local);
+Check(File.Exists(original)&&!File.Exists(copy),"duplicate moved");
+vaultTest.PurgeEntry(vaultTest.ListEntries().Single().Id,default);
+File.Copy(original,copy);
+pair=DuplicateFinder.Find(dupeDir,default,null).Groups.Single();
+keeper=pair.Files.Single(f=>f.Name=="original.dat");
+File.WriteAllText(original+":extra","stream");
+File.SetLastWriteTimeUtc(original,stamp);
+Reject(()=>MovePair(local),"keeper ADS");
+Check(File.Exists(copy)&&vaultTest.ListEntries().Length==0,"copy intact");
+bool Latin(string value)=>!value.Any(c=>c>='\u0400'&&c<='\u04ff');
+bool Neutral(JsonElement e)=>e.ValueKind switch {
+    JsonValueKind.String=>Latin(e.GetString()),
+    JsonValueKind.Object=>e.EnumerateObject().All(p=>Latin(p.Name)&&Neutral(p.Value)),
+    JsonValueKind.Array=>e.EnumerateArray().All(Neutral),
+    _=>true
+};
+Check(Neutral(outcome)&&Neutral(found),"locale independent responses");
+var translations=Directory.GetFiles(Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\ui"),"*.svelte")
+    .SelectMany(f=>System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f),@"\bt\('([^']*)'\s*,")).ToArray();
+Check(translations.Length>60&&translations.All(m=>Latin(m.Groups[1].Value)),"English translations");
+if(args is [string legacy]){
+    var expected=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(legacy,"walk.json")));
+    var stats=new ScanTotals();
+    var names=FastScanner.Walk(expected.GetProperty("tree").GetString(),stats,default,false,false,DateTime.MaxValue)
+        .Select(e=>e.Name+"|"+e.Length).Order().ToArray();
+    Check(stats.Files==4 && stats.Bytes==41 && stats.Skipped>=1 && stats.Errors==0 &&
+        stats.Files==expected.GetProperty("files").GetInt64() && stats.Bytes==expected.GetProperty("bytes").GetInt64() &&
+        stats.Errors==expected.GetProperty("errors").GetInt64() && stats.Skipped==expected.GetProperty("skipped").GetInt64() &&
+        names.SequenceEqual(expected.GetProperty("names").Deserialize<string[]>().Order()),"14.0 Walk (4 files, 41 bytes, reparse skipped)");
+    var tree=expected.GetProperty("tree").GetString();
+    Check(File.ReadAllText(Path.Combine(tree,"a.bin:meta"))=="stream","differential ADS intact");
+    var analysis=DiskAnalyzer.Analyze(tree,default,null,null,expected.GetProperty("snap").GetString(),0,100,200,24);
+    Check(analysis.Root.TotalBytes==expected.GetProperty("diskBytes").GetInt64() &&
+        analysis.Root.FileCount==expected.GetProperty("diskFiles").GetInt64() && analysis.Totals.Skipped==stats.Skipped &&
+        analysis.CategoryBreakdown.Single().Id==expected.GetProperty("category").GetString(),"14.0 disk differential");
+    Check(analysis.HasPreviousSnapshot && analysis.Root.DeltaBytes==0,"14.0 snapshot");
+    devRoot=tree;
+    Check(Dev("scan",new{}).GetProperty("page").GetProperty("total").GetInt32()==0,"dev skips project junction");
+    var old=AppSettings.Load(legacy);
+    Check(old.ThemeMode=="Light" && old.QuarantineTtlDays==78 && old.Maximized,"14.0 settings");
+    var q=new QuarantineStore(Path.Combine(legacy,"Quarantine"));
+    Check(q.GetSummary().TotalBytes==4294967297 && q.ListEntries().Single().OriginalPath==@"C:\Тест\a","14.0 quarantine");
+}
+
+var isolated=Directory.CreateDirectory(Path.Combine(sandbox,"hub")).FullName;
+Check(InstalledAppsManager.LoadAll(default).All(x=>x.Scope is "HKCU" or "HKLM 64" or "HKLM 32"),"language neutral registry scopes");
+Check(InstalledAppsManager.ParseUninstallCommand("cmd.exe /c erase")==null &&
+    InstalledAppsManager.ParseUninstallCommand("\"C:\\Test App\\remove.exe\" /uninstall").FileName==@"C:\Test App\remove.exe","uninstall parsing");
+var safetyRoot=Directory.CreateDirectory(Path.Combine(sandbox,"age-test")).FullName;
+var oldName=Guid.NewGuid().ToString("N");
+foreach(var (name,age) in new[]{(oldName,120),("RecentThirteen",13),("RecentTwentySix",26),("OldWithFreshFile",120),
+    ("Adobe",120),("Claude",120),("AmneziaVPN.ORG",120),("UnrealEngine",120),("OpenAI",120)}) {
+    var folder=Directory.CreateDirectory(Path.Combine(safetyRoot,name)).FullName;
+    var nested=Directory.CreateDirectory(Path.Combine(folder,"nested")).FullName;
+    var file=Path.Combine(nested,"sample");
+    File.WriteAllText(file,"sample");
+    var date=DateTime.UtcNow.AddDays(-age);
+    File.SetCreationTimeUtc(file,date);
+    File.SetLastWriteTimeUtc(file,name=="OldWithFreshFile"?DateTime.UtcNow:date);
+    foreach(var aged in new[]{nested,folder}){Directory.SetCreationTimeUtc(aged,date);Directory.SetLastWriteTimeUtc(aged,date);}
+}
+var candidates=LeftoverScanner.ScanWithTotals(_=>false,default,[safetyRoot]).Candidates;
+Check(candidates.Single().Name==oldName,"Only fully inactive non-vendor directories qualify");
+var prefsRoot=Directory.CreateDirectory(Path.Combine(sandbox,"preferences")).FullName;
+var preferences=new AppSettings.SettingsData{Language="ru"};
+void PatchPreferences(object patch){
+    var request=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="preferences",@params=patch}));
+    preferences=Rpc.Merge(preferences,request.Data);
+    AppSettings.Save(prefsRoot,preferences);
+    preferences=AppSettings.Load(prefsRoot);
+}
+PatchPreferences(new{lang="en"});
+PatchPreferences(new{theme="Dark"});
+Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark","EN survives Dark");
+PatchPreferences(new{profile=2});
+PatchPreferences(new{privacy=true});
+Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark"&&preferences.Privacy&&preferences.CleanupProfile=="Developer","Independent preferences");
+Check(GameLibrary.Utility("Example","228980")&&GameLibrary.Utility("Example","431960")&&GameLibrary.Utility("Proton Experimental","")&&!GameLibrary.Utility("Example","42"),"game utility filter");
+var leftoverRoot=Directory.CreateDirectory(Path.Combine(sandbox,"folders")).FullName;
+File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(leftoverRoot,"ExampleTool")).FullName,"sample"),[1,2,3]);
+var removed=LeftoverScanner.ScanForRemovedApp(new InstalledAppEntry{DisplayName="ExampleTool"},p=>false,default,[leftoverRoot],[],[]);
+Check(removed.Candidates.Single().SizeBytes==3&&removed.Candidates.Single().FileCount==1&&LeftoverScanner.IsGenericOrProtectedKey("bin","bin"),"post uninstall measured + protected");
+var pin=WinGet.ParsePinList("Name    Id           Version  Source  Type\n---------------------------------------------\nTool    Vendor.Tool  1.0      winget  Blocking",0);
+Check(pin.Pins.Single().Id=="Vendor.Tool"&&WinGet.ParseShowOutput("Vendor.Tool","Publisher: Vendor\nVersion: 1.0",0).Publisher=="Vendor","pin and show");
+var historyFile=WinGet.HistoryFilePath(isolated);
+FileGuard.CreateSettingsDirectory(Path.GetDirectoryName(historyFile));
+File.WriteAllText(historyFile,"""{"Version":1,"Entries":[{"Id":"Vendor.Old","Success":true,"Name":"Old","Utc":"2025-01-10T00:00:00Z"}]}""");
+WinGet.AppendHistory([new WinGetHistoryEntry{Id="Vendor.New",Name="New",Utc=DateTime.UtcNow.ToString("O")}],isolated);
+Check(WinGet.ReadHistory(isolated).Select(e=>e.Id).Order().SequenceEqual(["Vendor.New","Vendor.Old"]),"winget v1 history append");
+var hk=@"Software\CleanupStudio.Tests."+Guid.NewGuid().ToString("N");
+try{
+    using var rootKey=Registry.CurrentUser.CreateSubKey(hk);
+    foreach(var enabled in new[]{true,false,true}){
+        rootKey.SetValue("Approved",StartupManager.BuildApprovedBytes(enabled,DateTime.UtcNow),RegistryValueKind.Binary);
+        var bytes=(byte[])rootKey.GetValue("Approved");
+        Check(bytes.Length==12&&StartupManager.IsApprovedEnabled(bytes)==enabled,"isolated StartupApproved "+enabled);
+    }
+    var testStore=new TweakHistoryStore(isolated,hk+"\\");
+    Check(TweakHistoryStore.Catalog.Count==10,"ten tweaks");
+    var tenStore=new TweakHistoryStore(isolated,hk+@"\all\");
+    foreach(var tweak in TweakHistoryStore.Catalog){
+        using var key=rootKey.CreateSubKey(@"all\"+tweak.Key);
+        key.SetValue(tweak.Name,"%TEMP%",RegistryValueKind.ExpandString);
+        tenStore.Change(tweak.Id,false);
+        Check(tenStore.Status(tweak).Applied,"apply "+tweak.Id);
+        key.SetValue(tweak.Name,new byte[]{9,8},RegistryValueKind.Binary);
+        Reject(()=>tenStore.Change(tweak.Id,true),"conflict "+tweak.Id);
+        Check(tenStore.Status(tweak).Conflict&&key.GetValue(tweak.Name) is byte[]{Length:2},"preserved "+tweak.Id);
+        key.SetValue(tweak.Name,tweak.Target);
+        tenStore.Change(tweak.Id,true);
+        Check(key.GetValueKind(tweak.Name)==RegistryValueKind.ExpandString&&
+            (string)key.GetValue(tweak.Name,null,RegistryValueOptions.DoNotExpandEnvironmentNames)=="%TEMP%"&&!tenStore.Status(tweak).Saved,"restore "+tweak.Id);
+        key.DeleteValue(tweak.Name);
+    }
+    var ext=TweakHistoryStore.Catalog.First();
+    using var sub=rootKey.CreateSubKey(ext.Key);
+    sub.SetValue(ext.Name,"%TEMP%",RegistryValueKind.ExpandString);
+    testStore.Change(ext.Id,false);
+    Check(testStore.Status(ext).Applied&&(int)sub.GetValue(ext.Name)==0,"tweak apply");
+    sub.SetValue(ext.Name,42);
+    Reject(()=>testStore.Change(ext.Id,true),"manual edit blocks rollback");
+    Check(testStore.Status(ext).Conflict&&(int)sub.GetValue(ext.Name)==42,"manual edit preserved");
+    sub.SetValue(ext.Name,0);
+    testStore.Change(ext.Id,true);
+    Check(sub.GetValueKind(ext.Name)==RegistryValueKind.ExpandString&&(string)sub.GetValue(ext.Name,null,RegistryValueOptions.DoNotExpandEnvironmentNames)=="%TEMP%"&&!testStore.Status(ext).Saved,"typed rollback");
+    testStore.Change("lock",false);
+    testStore.Change("settings",false);
+    testStore.Change("lock",true);
+    testStore.Change("settings",true);
+    Check(rootKey.OpenSubKey(TweakHistoryStore.Catalog.Single(t=>t.Id=="settings").Key)==null,"shared key rollback");
+    testStore.Change("classic",false);
+    testStore.Change("classic",true);
+    Check(rootKey.OpenSubKey(TweakHistoryStore.Catalog.Single(t=>t.Id=="classic").Key)==null,"rollback absent key");
+}finally{Registry.CurrentUser.DeleteSubKeyTree(hk,false);}
+foreach(var report in new[]{"Actual Size of Component Store : 2 GB","Фактический размер хранилища компонентов : 2 ГБ"})
+    Check(SystemStorageAnalyzer.ParseDismAnalysis(report).ActualSizeBytes==2147483648,"DISM");
+foreach(var report in new[]{"For volume: (C:)\\\nUsed Shadow Copy Storage space: 1 GB (1%)","Для тома: (C:)\\\nИспользовано места: 1 ГБ (1%)"})
+    Check(SystemStorageAnalyzer.ParseVssShadowStorage(report).TotalUsedBytes==1073741824,"VSS");
+Check(RecycleBin.QueryByDrive().All(d=>Path.GetPathRoot(d.RootPath)==d.RootPath),"recycle drive roots");
+Check(StorageWorker.Allowed("cleanup")&&StorageWorker.Allowed("vss")&&StorageWorker.Allowed("analyze")&&!StorageWorker.Allowed("cmd")&&
+    StorageWorker.Run(["--elevated-worker","cleanup",Guid.NewGuid().ToString("N"),@"C:\"])==5,"worker allowlist");
+Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8bbwe",false).Risk=="protected","Store protected");
+{
+    string Folder(params string[] parts)=>Directory.CreateDirectory(Path.Combine(new[]{isolated}.Concat(parts).ToArray())).FullName;
+    var mainApps=Folder("steam","steamapps");
+    var secondRoot=Folder("second");
+    var apps=Folder("second","steamapps");
+    var saves=Path.Combine(Folder("second","steamapps","common","Game","saves"),"slot.dat");
+    File.WriteAllBytes(saves,[1,2,3]);
+    File.WriteAllBytes(Path.Combine(Folder("second","steamapps","workshop","content","42"),"a"),[1]);
+    File.WriteAllBytes(Path.Combine(Folder("second","steamapps","shadercache","42"),"b"),[2,3]);
+    File.WriteAllText(Path.Combine(mainApps,"libraryfolders.vdf"),"\"libraryfolders\" { \"1\" { \"path\" "+JsonSerializer.Serialize(secondRoot)+" } }");
+    File.WriteAllText(Path.Combine(apps,"appmanifest_42.acf"),"""
+        "AppState" { "appid" "42" "name" "Игра" "installdir" "Game" "LastPlayed" "123" }
+        """);
+    File.WriteAllText(Path.Combine(apps,"appmanifest_1.acf"),"");
+    File.WriteAllText(Path.Combine(apps,"appmanifest_2.acf"),"invalid");
+    var manifests=Folder("epic");
+    File.WriteAllText(Path.Combine(manifests,"test.item"),JsonSerializer.Serialize(new{DisplayName="Epic Game",InstallLocation=Folder("epic-game")}));
+    File.WriteAllText(Path.Combine(manifests,"bad.item"),"{");
+    File.WriteAllText(Path.Combine(manifests,"empty.item"),"");
+    var mod=Path.Combine(Folder("second","steamapps","common","Game","mods"),"private.dat");
+    File.WriteAllBytes(mod,[7]);
+    Folder("second","steamapps","common","Broken");
+    File.WriteAllText(Path.Combine(apps,"appmanifest_3.acf"),"""
+        "AppState" { "appid" "3" "name" "Unclosed" "installdir" "Broken"
+        """);
+    File.WriteAllText(Path.Combine(apps,"appmanifest_4.acf"),"""
+        "AppState" { "appid" "4" "name" "Quoted \"title\"" "installdir" "Other" }
+        """);
+    Folder("second","steamapps","common","Other");
+    File.WriteAllText(Path.Combine(manifests,"duplicate.item"),"""{"DisplayName":"A","DisplayName":"B","InstallLocation":"""+JsonSerializer.Serialize(Folder("dup-game"))+"}");
+    var broken=Folder("brokenSteam","steamapps");
+    File.WriteAllText(Path.Combine(broken,"libraryfolders.vdf"),"\"libraryfolders\" { \"path\" "+JsonSerializer.Serialize(secondRoot));
+    var invalidLibrary=new GameLibrary();
+    invalidLibrary.Steam(Folder("brokenSteam"));
+    Check(invalidLibrary.Games.Count==0&&invalidLibrary.skipped==1,"reject truncated VDF");
+    var library=new GameLibrary();
+    library.Steam(Folder("steam"));library.Epic(manifests);
+    Check(library.Games.Any(g=>g.name=="Игра"&&g.bytes==4&&g.workshop==1&&g.shaders==2&&g.played?.ToUnixTimeSeconds()==123),"Steam libraries");
+    Check(library.Games.Any(g=>g.name=="Epic Game"&&g.played==null)&&library.Games.Count==3&&library.skipped>=6&&library.Games.Any(g=>g.name=="Quoted \"title\"")&&File.ReadAllBytes(mod)[0]==7,"Epic and malformed manifests");
+    Check(File.ReadAllBytes(saves).SequenceEqual(new byte[]{1,2,3}),"saves intact");
+    string Report(bool privacy,bool json)=>ReportExporter.Render(privacy,json,[new SpaceSample{Date=DateTime.Today,Free=10}],new(){["Private123"]=1},new(){["Private123"]=[new(@"C:\Users\Private123\<script>",@"error D:\Private123\<img>")]});
+    var html=Report(false,false);
+    Check(html.Contains("<svg")&&html.Contains("&lt;script&gt;")&&!html.Contains("<script>")&&html.Contains("@media print"),"HTML encoding");
+    Check(!Report(true,false).Contains("Private123")&&!Report(true,true).Contains("Private123"),"private reports");
+    var xml=TaskSchedulerClient.BuildTaskXml(@"C:\A&B\App.exe","Developer","Weekly","09:05",true);
+    Check(new[]{"Monday","T09:05:00","LeastPrivilege","<StartWhenAvailable>true","<DisallowStartIfOnBatteries>true","A&amp;B","--profile Developer --portable"}.All(xml.Contains),"schedule XML");
+    Reject(()=>TaskSchedulerClient.BuildTaskXml("x","Basic","Daily","25:00"),"invalid hour");
+    Reject(()=>TaskSchedulerClient.BuildTaskXml("x","cmd","Daily","00:00"),"invalid profile");
+    var portableDir=Folder("portable");
+    File.WriteAllText(Path.Combine(portableDir,"portable.marker"),"");
+    Check(AppSettings.TryActivatePortable(portableDir,false,Workflow.Local,out var dataDir)&&AppSettings.AppDataDirectory(Workflow.Local)==Path.Combine(portableDir,"Data"),"portable marker");
+    AppSettings.ResetPortable();
+    var restricted=new DirectoryInfo(dataDir);
+    var beforeAcl=restricted.GetAccessControl();
+    var deny=restricted.GetAccessControl();
+    using var identity=System.Security.Principal.WindowsIdentity.GetCurrent();
+    deny.AddAccessRule(new FileSystemAccessRule(identity.User,FileSystemRights.CreateFiles,AccessControlType.Deny));
+    try{
+        restricted.SetAccessControl(deny);
+        Check(!AppSettings.TryActivatePortable(portableDir,true,Workflow.Local,out _)&&AppSettings.AppDataDirectory(Workflow.Local)==Path.Combine(Workflow.Local,"CleanupStudio"),"portable denied ACL");
+    }finally{restricted.SetAccessControl(beforeAcl);}
+    File.WriteAllText(Path.Combine(Folder("blocked"),"Data"),"keep");
+    Check(!AppSettings.TryActivatePortable(Folder("blocked"),true,Workflow.Local,out _)&&!AppSettings.IsPortable,"portable fallback");
+    var icon=new System.Windows.Forms.NotifyIcon{ContextMenuStrip=new System.Windows.Forms.ContextMenuStrip()};
+    var menu=icon.ContextMenuStrip;
+    Shell.DisposeTray(ref icon);
+    Shell.DisposeTray(ref icon);
+    Check(icon==null&&menu.IsDisposed,"tray and menu released");
+    var signalKey=Guid.NewGuid().ToString();
+    using var owner=Instance.Open(signalKey,out var first);
+    using var second=Instance.Open(signalKey,out var duplicate);
+    Check(first&&!duplicate&&second.Set()&&owner.WaitOne(500)&&!owner.WaitOne(0),"instance signal");
+    foreach(var args5 in new[]{new[]{"--dry-run","--json"},new[]{"--diagnostics-json"}}){
+        var stdout=Console.Out;
+        using var buffer=new StringWriter();
+        int status;
+        try{Console.SetOut(buffer);status=Cli.Run(args5);}finally{Console.SetOut(stdout);}
+        Check(status==0&&JsonDocument.Parse(buffer.ToString()).RootElement.ValueKind==JsonValueKind.Object&&
+            (args5.Length==1||buffer.ToString().Contains("\"dryRun\":true")),args5[0]);
+    }
+}
+var startupFixture=new StartupItem{Enabled=false,Command="fixture.exe"};
+var undoStamp=DateTime.UtcNow;
+var historyFixture=new System.Collections.Generic.Dictionary<string,Shell.Previous>{{Shell.Identity(startupFixture),new(true,undoStamp)}};
+Check(Shell.StartupRows([startupFixture],historyFixture).Single().Utc==undoStamp,"Startup undo timestamp");
+var undoFile=new HistoryFile<Shell.Previous>(Path.Combine(sandbox,"startup-test"),"startup-history.json");
+undoFile.Save(historyFixture);
+Check(undoFile.Load()[Shell.Identity(startupFixture)].Utc==undoStamp,"Startup history persistence");
+startupFixture.Enabled=true;
+Check(!Shell.StartupRows([startupFixture],historyFixture).Any(),"Ignore reverted startup");
+startupFixture.Enabled=false;startupFixture.Command="changed.exe";
+Check(!Shell.StartupRows([startupFixture],historyFixture).Any(),"Reject substituted startup");
+using(var emptyBar=new TaskbarProgress(0)){emptyBar.Report("1/2");Check(!emptyBar.Active,"No taskbar without HWND");}
+Reject(()=>Shell.Card("AAAA"),"Reject invalid card");
+SprintBTests.Run(sandbox,Check,Reject);
+if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run();Check(true,"Live HWND theme matrix and COM");}
+Console.WriteLine($"{passed} passed");
+
+}finally{
+    for(int attempt=0;Directory.Exists(sandbox);attempt++){
+        try{Directory.Delete(sandbox,true);}
+        catch(Exception ex) when(attempt<5 && ex is IOException or UnauthorizedAccessException){System.Threading.Thread.Sleep(150);}
+    }
+}
+

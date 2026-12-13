@@ -1,0 +1,520 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security;
+using System.Security.Principal;
+using Microsoft.Win32;
+
+namespace CleanupStudio {
+    internal enum StartupSource {
+        HkcuRun,
+        HklmRun,
+        HklmRun32,
+        UserStartupFolder,
+        CommonStartupFolder
+    }
+
+    internal sealed class StartupItem {
+        internal string Name {get;set;}
+        internal string ApprovedValueName {get;set;}
+        internal StartupSource Source {get;set;}
+        internal string SourceLabel {get;set;}
+        internal string Location {get;set;}
+        internal string Command {get;set;}
+        internal string ExecutablePath {get;set;}
+        internal string ResolvedPath {get;set;}
+        internal bool Enabled {get;set;}
+        internal bool FileExists {get;set;}
+        internal bool RequiresAdmin {get;set;}
+        internal bool IsCritical {get;set;}
+        internal string CriticalReason {get;set;}
+
+        internal string StatusLabel {
+            get {
+                if(!FileExists)return "Нет файла";
+                return Enabled?"Включено":"Отключено";
+            }
+        }
+    }
+
+    internal sealed class StartupSourceConfig {
+        internal RegistryHive Hive;
+        internal RegistryView View;
+        internal string RunSubKey;
+        internal string ApprovedSubKey;
+        internal RegistryView ApprovedView;
+        internal string FolderPath;
+        internal StartupSource Source;
+        internal bool RequiresAdmin;
+    }
+
+    internal sealed class StartupManager {
+        const string RunKeyPath=@"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string ApprovedRunPath=@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+        const string ApprovedRun32Path=@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32";
+        const string ApprovedFolderPath=@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder";
+
+        static readonly string[] KnownExtensions=new[]{
+            ".exe",".com",".bat",".cmd",".lnk",".msc",".vbs",".vbe",".js",".jse",".ps1",".scr",".dll",".cpl",".msi"
+        };
+
+        static readonly HashSet<string> ShellInterpreters=new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "cmd.exe","powershell.exe","pwsh.exe","wscript.exe","cscript.exe","mshta.exe","rundll32.exe","regsvr32.exe"
+        };
+
+        readonly StartupSourceConfig[] configs;
+        readonly Func<bool> elevationCheck;
+
+        internal StartupManager() : this(BuildDefaultConfigs(),IsCurrentProcessElevated) {}
+
+        internal StartupManager(StartupSourceConfig[] customConfigs,Func<bool> customElevationCheck) {
+            configs=customConfigs??new StartupSourceConfig[0];
+            elevationCheck=customElevationCheck??IsCurrentProcessElevated;
+        }
+
+        internal static bool IsCurrentProcessElevated() {
+            try {
+                using(var identity=WindowsIdentity.GetCurrent()) {
+                    return identity!=null && new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+                }
+            } catch {
+                return false;
+            }
+        }
+
+        internal static StartupSourceConfig[] BuildDefaultConfigs() {
+            var nativeView=Environment.Is64BitOperatingSystem?RegistryView.Registry64:RegistryView.Default;
+            var list=new List<StartupSourceConfig>();
+            list.Add(new StartupSourceConfig {
+                Hive=RegistryHive.CurrentUser,
+                View=nativeView,
+                RunSubKey=RunKeyPath,
+                ApprovedSubKey=ApprovedRunPath,
+                ApprovedView=nativeView,
+                Source=StartupSource.HkcuRun,
+                RequiresAdmin=false
+            });
+            list.Add(new StartupSourceConfig {
+                Hive=RegistryHive.LocalMachine,
+                View=nativeView,
+                RunSubKey=RunKeyPath,
+                ApprovedSubKey=ApprovedRunPath,
+                ApprovedView=nativeView,
+                Source=StartupSource.HklmRun,
+                RequiresAdmin=true
+            });
+            if(Environment.Is64BitOperatingSystem) {
+                list.Add(new StartupSourceConfig {
+                    Hive=RegistryHive.LocalMachine,
+                    View=RegistryView.Registry32,
+                    RunSubKey=RunKeyPath,
+                    ApprovedSubKey=ApprovedRun32Path,
+                    ApprovedView=RegistryView.Registry64,
+                    Source=StartupSource.HklmRun32,
+                    RequiresAdmin=true
+                });
+            }
+            string userStartup=Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+            if(!String.IsNullOrEmpty(userStartup)) {
+                list.Add(new StartupSourceConfig {
+                    Hive=RegistryHive.CurrentUser,
+                    View=nativeView,
+                    ApprovedSubKey=ApprovedFolderPath,
+                    ApprovedView=nativeView,
+                    FolderPath=userStartup,
+                    Source=StartupSource.UserStartupFolder,
+                    RequiresAdmin=false
+                });
+            }
+            string commonStartup=Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup);
+            if(!String.IsNullOrEmpty(commonStartup)) {
+                list.Add(new StartupSourceConfig {
+                    Hive=RegistryHive.LocalMachine,
+                    View=nativeView,
+                    ApprovedSubKey=ApprovedFolderPath,
+                    ApprovedView=nativeView,
+                    FolderPath=commonStartup,
+                    Source=StartupSource.CommonStartupFolder,
+                    RequiresAdmin=true
+                });
+            }
+            return list.ToArray();
+        }
+
+        internal static string FormatSourceLabel(StartupSource source) {
+            switch(source) {
+                case StartupSource.HkcuRun: return "HKCU Run";
+                case StartupSource.HklmRun: return "HKLM Run";
+                case StartupSource.HklmRun32: return "HKLM Run (32-bit)";
+                case StartupSource.UserStartupFolder: return "Папка";
+                case StartupSource.CommonStartupFolder: return "Папка (общая)";
+                default: return "Автозагрузка";
+            }
+        }
+
+        // Windows StartupApproved binary value: missing or even first byte (e.g. 0x02, 0x06) => enabled;
+        // odd first byte (e.g. 0x03, 0x07) => disabled.
+        internal static bool IsApprovedEnabled(byte[] raw) {
+            if(raw==null || raw.Length==0)return true;
+            return (raw[0] & 1)==0;
+        }
+
+        // Builds a 12-byte StartupApproved value:
+        // byte 0: 0x02 (enabled) or 0x03 (disabled), bytes 1..3: 0x00,
+        // bytes 4..11: 0x00 when enabled, or 64-bit little-endian FILETIME when disabled.
+        internal static byte[] BuildApprovedBytes(bool enabled,DateTime utcNow) {
+            var data=new byte[12];
+            data[0]=enabled?(byte)0x02:(byte)0x03;
+            if(!enabled) {
+                DateTime utc=utcNow.Kind==DateTimeKind.Local
+                    ?utcNow.ToUniversalTime()
+                    :DateTime.SpecifyKind(utcNow,DateTimeKind.Utc);
+                long fileTime=utc.Year>=1601?utc.ToFileTimeUtc():0L;
+                for(int i=0;i<8;i++) {
+                    data[4+i]=(byte)((fileTime >> (i*8)) & 0xFF);
+                }
+            }
+            return data;
+        }
+
+        internal static string ExtractExecutablePath(string command) {
+            if(String.IsNullOrWhiteSpace(command))return "";
+            string trimmed=command.Trim();
+            if(trimmed[0]=='"') {
+                int closing=trimmed.IndexOf('"',1);
+                if(closing>1) {
+                    string quoted=trimmed.Substring(1,closing-1).Trim();
+                    return ExpandEnvSafe(quoted);
+                }
+                trimmed=trimmed.Substring(1).Trim();
+            }
+
+            string expanded=ExpandEnvSafe(trimmed);
+            if(String.IsNullOrWhiteSpace(expanded))return "";
+
+            // Look for a known executable/shortcut extension followed by end of string or whitespace.
+            string foundByExt=MatchByKnownExtension(expanded);
+            if(!String.IsNullOrEmpty(foundByExt))return foundByExt;
+
+            // If the whole string has no argument switches and looks like a file path (e.g., .lnk with spaces), keep it intact.
+            if(expanded.IndexOfAny(new[]{'\t'})<0 && Path.IsPathRooted(expanded)) {
+                string fullCandidate=expanded.Trim('"');
+                if(FileExistsSafe(fullCandidate))return fullCandidate;
+            }
+
+            // Fallback: take first whitespace-delimited token.
+            int space=expanded.IndexOfAny(new[]{' ','\t'});
+            string token=space>0?expanded.Substring(0,space):expanded;
+            return token.Trim('"');
+        }
+
+        static string MatchByKnownExtension(string expanded) {
+            int bestEnd=-1;
+            for(int i=0;i<KnownExtensions.Length;i++) {
+                string ext=KnownExtensions[i];
+                int searchFrom=0;
+                while(searchFrom<expanded.Length) {
+                    int pos=expanded.IndexOf(ext,searchFrom,StringComparison.OrdinalIgnoreCase);
+                    if(pos<0)break;
+                    int end=pos+ext.Length;
+                    bool boundary=end==expanded.Length || expanded[end]==' ' || expanded[end]=='\t' || expanded[end]=='"' || expanded[end]==',';
+                    if(boundary) {
+                        if(bestEnd<0 || end<bestEnd)bestEnd=end;
+                        break;
+                    }
+                    searchFrom=pos+1;
+                }
+            }
+            if(bestEnd>0)return expanded.Substring(0,bestEnd).Trim().Trim('"');
+            return null;
+        }
+
+        static string ExpandEnvSafe(string value) {
+            if(String.IsNullOrEmpty(value))return "";
+            try {return Environment.ExpandEnvironmentVariables(value).Trim();}
+            catch {return value.Trim();}
+        }
+
+        internal static bool TryResolveTarget(string executablePath,out string resolvedPath) {
+            resolvedPath=executablePath??"";
+            if(String.IsNullOrWhiteSpace(executablePath))return false;
+            string cleaned=executablePath.Trim().Trim('"');
+            if(cleaned.Length==0)return false;
+
+            if(cleaned.IndexOf('\\')>=0 || cleaned.IndexOf('/')>=0 || (cleaned.Length>=2 && cleaned[1]==':')) {
+                if(FileExistsSafe(cleaned)) {
+                    resolvedPath=cleaned;
+                    return true;
+                }
+                if(!Path.HasExtension(cleaned) && FileExistsSafe(cleaned+".exe")) {
+                    resolvedPath=cleaned+".exe";
+                    return true;
+                }
+                resolvedPath=cleaned;
+                return false;
+            }
+
+            // Bare filename (e.g. ctfmon.exe or SecurityHealthSystray.exe): search standard Windows paths without executing anything.
+            var probeDirs=new List<string>();
+            string sysDir=Environment.SystemDirectory;
+            string winDir=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if(!String.IsNullOrEmpty(sysDir))probeDirs.Add(sysDir);
+            if(!String.IsNullOrEmpty(winDir)) {
+                probeDirs.Add(winDir);
+                probeDirs.Add(Path.Combine(winDir,"SysWOW64"));
+            }
+            string pathEnv=Environment.GetEnvironmentVariable("PATH");
+            if(!String.IsNullOrEmpty(pathEnv)) {
+                foreach(string rawDir in pathEnv.Split(';')) {
+                    string dir=rawDir==null?"":rawDir.Trim().Trim('"');
+                    if(dir.Length>0)probeDirs.Add(dir);
+                }
+            }
+
+            bool hasExt=Path.HasExtension(cleaned);
+            foreach(string dir in probeDirs) {
+                try {
+                    string candidate=Path.Combine(dir,cleaned);
+                    if(FileExistsSafe(candidate)) {
+                        resolvedPath=candidate;
+                        return true;
+                    }
+                    if(!hasExt && FileExistsSafe(candidate+".exe")) {
+                        resolvedPath=candidate+".exe";
+                        return true;
+                    }
+                } catch(ArgumentException) {}
+            }
+            resolvedPath=cleaned;
+            return false;
+        }
+
+        static bool FileExistsSafe(string path) {
+            if(String.IsNullOrWhiteSpace(path))return false;
+            try {
+                if(FileGuard.IsAbsoluteDrivePath(path)) {
+                    return File.Exists(FileGuard.NativePath(path));
+                }
+                return File.Exists(path);
+            } catch {
+                return false;
+            }
+        }
+
+        internal static bool IsCriticalSystemEntry(string name,string command,string executablePath,out string reason) {
+            reason=null;
+            string entryName=(name??"").Trim();
+            string exeName="";
+            if(!String.IsNullOrWhiteSpace(executablePath)) {
+                try {exeName=Path.GetFileName(executablePath.Trim().Trim('"'));}
+                catch(ArgumentException) {exeName="";}
+            }
+
+            // Never mark generic shell/script interpreters as protected system components.
+            if(!String.IsNullOrEmpty(exeName) && ShellInterpreters.Contains(exeName))return false;
+
+            if(MatchesAny(entryName,"SecurityHealth","WindowsDefender","MSASCuiL","Defender") ||
+                MatchesAny(exeName,"SecurityHealthSystray.exe","MSASCuiL.exe","MpCmdRun.exe")) {
+                reason="Компонент безопасности Windows";
+                return true;
+            }
+            if(MatchesAny(entryName,"ctfmon") || MatchesAny(exeName,"ctfmon.exe")) {
+                reason="Системная служба текстового ввода Windows";
+                return true;
+            }
+            if(MatchesAny(entryName,"RtkAudUService","RtkHD","Realtek","RAVCpl","igfxTray","igfxHK","igfxPers",
+                "igfxEM","NvBackend","nvtray","RadeonSoftware","AMDRSServ","SynTPEnh","ETDCtrl","AsusTPLoader") ||
+                MatchesAny(exeName,"RtkAudUService64.exe","RAVCpl64.exe","RtkNGUI64.exe","igfxTray.exe",
+                "igfxHK.exe","igfxEM.exe","SynTPEnh.exe","ETDCtrl.exe","VBoxTray.exe","vmtoolsd.exe")) {
+                reason="Системный драйвер устройства";
+                return true;
+            }
+
+            string normalizedExe=(executablePath??"").Trim().Trim('"');
+            if(normalizedExe.Length>0) {
+                string winDir=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                if(!String.IsNullOrEmpty(winDir)) {
+                    string sys32=Path.Combine(winDir,"System32")+Path.DirectorySeparatorChar;
+                    string sysWow=Path.Combine(winDir,"SysWOW64")+Path.DirectorySeparatorChar;
+                    if((normalizedExe.StartsWith(sys32,StringComparison.OrdinalIgnoreCase) ||
+                        normalizedExe.StartsWith(sysWow,StringComparison.OrdinalIgnoreCase)) &&
+                        !String.IsNullOrEmpty(exeName) &&
+                        !ShellInterpreters.Contains(exeName)) {
+                        reason="Компонент системного каталога Windows";
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        static bool MatchesAny(string value,params string[] patterns) {
+            if(String.IsNullOrEmpty(value))return false;
+            for(int i=0;i<patterns.Length;i++) {
+                if(value.Equals(patterns[i],StringComparison.OrdinalIgnoreCase) ||
+                    value.IndexOf(patterns[i],StringComparison.OrdinalIgnoreCase)>=0)
+                    return true;
+            }
+            return false;
+        }
+
+        internal StartupItem[] LoadAll() {
+            var items=new List<StartupItem>();
+            for(int i=0;i<configs.Length;i++) {
+                var cfg=configs[i];
+                if(cfg==null)continue;
+                if(!String.IsNullOrEmpty(cfg.RunSubKey)) {
+                    LoadRegistrySource(cfg,items);
+                } else if(!String.IsNullOrEmpty(cfg.FolderPath)) {
+                    LoadFolderSource(cfg,items);
+                }
+            }
+            return items
+                .OrderBy(item=>item.Name,StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(item=>item.Source)
+                .ToArray();
+        }
+
+        void LoadRegistrySource(StartupSourceConfig cfg,List<StartupItem> target) {
+            var approved=ReadApprovedMap(cfg.Hive,cfg.ApprovedView,cfg.ApprovedSubKey);
+            try {
+                using(var baseKey=RegistryKey.OpenBaseKey(cfg.Hive,cfg.View))
+                using(var runKey=baseKey.OpenSubKey(cfg.RunSubKey,false)) {
+                    if(runKey==null)return;
+                    string location=(cfg.Hive==RegistryHive.CurrentUser?"HKCU\\":"HKLM\\")+
+                        (cfg.View==RegistryView.Registry32 && cfg.Hive==RegistryHive.LocalMachine && Environment.Is64BitOperatingSystem
+                            ?@"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"
+                            :cfg.RunSubKey);
+                    foreach(string valueName in runKey.GetValueNames()) {
+                        if(String.IsNullOrEmpty(valueName))continue;
+                        object rawObj=runKey.GetValue(valueName,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+                        string command=rawObj as string;
+                        if(String.IsNullOrWhiteSpace(command))continue;
+
+                        byte[] approvedBytes;
+                        approved.TryGetValue(valueName,out approvedBytes);
+                        bool enabled=IsApprovedEnabled(approvedBytes);
+                        string exePath=ExtractExecutablePath(command);
+                        string resolved;
+                        bool exists=TryResolveTarget(exePath,out resolved);
+                        string critReason;
+                        bool critical=IsCriticalSystemEntry(valueName,command,resolved,out critReason);
+
+                        target.Add(new StartupItem {
+                            Name=valueName,
+                            ApprovedValueName=valueName,
+                            Source=cfg.Source,
+                            SourceLabel=FormatSourceLabel(cfg.Source),
+                            Location=location,
+                            Command=command,
+                            ExecutablePath=exePath,
+                            ResolvedPath=resolved,
+                            Enabled=enabled,
+                            FileExists=exists,
+                            RequiresAdmin=cfg.RequiresAdmin,
+                            IsCritical=critical,
+                            CriticalReason=critReason
+                        });
+                    }
+                }
+            } catch(SecurityException) {
+            } catch(UnauthorizedAccessException) {
+            } catch(IOException) {
+            }
+        }
+
+        void LoadFolderSource(StartupSourceConfig cfg,List<StartupItem> target) {
+            if(String.IsNullOrEmpty(cfg.FolderPath))return;
+            var approved=ReadApprovedMap(cfg.Hive,cfg.ApprovedView,cfg.ApprovedSubKey);
+            try {
+                string nativeFolder=FileGuard.IsAbsoluteDrivePath(cfg.FolderPath)?FileGuard.NativePath(cfg.FolderPath):cfg.FolderPath;
+                if(!Directory.Exists(nativeFolder))return;
+                string[] files=Directory.GetFiles(nativeFolder);
+                foreach(string rawFile in files) {
+                    string fullPath=FileGuard.StripExtendedPrefix(rawFile);
+                    string fileName=Path.GetFileName(fullPath);
+                    if(String.IsNullOrEmpty(fileName))continue;
+                    if(fileName.Equals("desktop.ini",StringComparison.OrdinalIgnoreCase))continue;
+                    try {
+                        var attrs=File.GetAttributes(FileGuard.IsAbsoluteDrivePath(fullPath)?FileGuard.NativePath(fullPath):fullPath);
+                        if((attrs & FileAttributes.Directory)!=0 || (attrs & FileAttributes.ReparsePoint)!=0)continue;
+                    } catch {continue;}
+
+                    byte[] approvedBytes;
+                    approved.TryGetValue(fileName,out approvedBytes);
+                    bool enabled=IsApprovedEnabled(approvedBytes);
+                    string displayName=Path.GetFileNameWithoutExtension(fileName);
+                    if(String.IsNullOrEmpty(displayName))displayName=fileName;
+                    string exePath=ExtractExecutablePath(fullPath);
+                    string resolved;
+                    bool exists=TryResolveTarget(exePath,out resolved);
+                    string critReason;
+                    bool critical=IsCriticalSystemEntry(displayName,fullPath,resolved,out critReason);
+
+                    target.Add(new StartupItem {
+                        Name=displayName,
+                        ApprovedValueName=fileName,
+                        Source=cfg.Source,
+                        SourceLabel=FormatSourceLabel(cfg.Source),
+                        Location=cfg.FolderPath,
+                        Command=fullPath,
+                        ExecutablePath=exePath,
+                        ResolvedPath=resolved,
+                        Enabled=enabled,
+                        FileExists=exists,
+                        RequiresAdmin=cfg.RequiresAdmin,
+                        IsCritical=critical,
+                        CriticalReason=critReason
+                    });
+                }
+            } catch(SecurityException) {
+            } catch(UnauthorizedAccessException) {
+            } catch(IOException) {
+            }
+        }
+
+        static Dictionary<string,byte[]> ReadApprovedMap(RegistryHive hive,RegistryView view,string subKeyPath) {
+            var map=new Dictionary<string,byte[]>(StringComparer.OrdinalIgnoreCase);
+            if(String.IsNullOrEmpty(subKeyPath))return map;
+            try {
+                using(var baseKey=RegistryKey.OpenBaseKey(hive,view))
+                using(var key=baseKey.OpenSubKey(subKeyPath,false)) {
+                    if(key==null)return map;
+                    foreach(string name in key.GetValueNames()) {
+                        var bytes=key.GetValue(name) as byte[];
+                        if(bytes!=null)map[name]=bytes;
+                    }
+                }
+            } catch(SecurityException) {
+            } catch(UnauthorizedAccessException) {
+            } catch(IOException) {
+            }
+            return map;
+        }
+
+        // Safely toggles startup item strictly via StartupApproved without deleting Run keys or Startup files.
+        internal void SetEnabled(StartupItem item,bool enabled) {
+            SetEnabled(item,enabled,DateTime.UtcNow);
+        }
+
+        internal void SetEnabled(StartupItem item,bool enabled,DateTime utcNow) {
+            if(item==null)throw new ArgumentNullException("item");
+            if(String.IsNullOrWhiteSpace(item.ApprovedValueName))
+                throw new ArgumentException("Не указано имя записи автозагрузки.");
+            var cfg=configs.FirstOrDefault(c=>c!=null && c.Source==item.Source);
+            if(cfg==null || String.IsNullOrEmpty(cfg.ApprovedSubKey))
+                throw new InvalidOperationException("Источник автозагрузки не поддерживается для переключения.");
+            if(item.RequiresAdmin && !elevationCheck())
+                throw new UnauthorizedAccessException("Для изменения системной записи автозагрузки требуются права администратора.");
+
+            byte[] payload=BuildApprovedBytes(enabled,utcNow);
+            using(var baseKey=RegistryKey.OpenBaseKey(cfg.Hive,cfg.ApprovedView))
+            using(var key=baseKey.CreateSubKey(cfg.ApprovedSubKey,RegistryKeyPermissionCheck.ReadWriteSubTree)) {
+                if(key==null)throw new IOException("Не удалось открыть ключ StartupApproved для записи.");
+                key.SetValue(item.ApprovedValueName,payload,RegistryValueKind.Binary);
+            }
+            item.Enabled=enabled;
+        }
+    }
+}

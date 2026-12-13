@@ -1,0 +1,31 @@
+name: Windows CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: npm.cmd --prefix ui ci --no-audit --no-fund
+      - run: npm.cmd --prefix ui run build
+      - run: dotnet build Cleanup.slnx -c Release
+      - run: dotnet test Cleanup.slnx -c Release --no-build
+      - name: Run CoreAndBridge.Tests console assertions
+        run: |
+          $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
+          $env:TMP = $env:TEMP
+          New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
+          $testRoot = Join-Path $env:GITHUB_WORKSPACE '_testroot'
+          New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+          .\Test.ps1 -TestRoot $testRoot

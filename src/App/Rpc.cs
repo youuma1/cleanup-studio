@@ -1,0 +1,128 @@
+using System;
+using System.Linq;
+using System.Text.Json;
+namespace CleanupStudio;
+internal record Request(int Id,string Method,JsonElement Data);
+internal static class Rpc {
+    internal const string Origin="https://app.cleanupstudio.localhost/";
+    internal const string Page=Origin;
+    internal static readonly JsonSerializerOptions Options=new(){MaxDepth=5,AllowDuplicateProperties=false};
+    static void Require(bool valid){if(!valid)throw new FormatException();}
+    internal static AppSettings.SettingsData Merge(AppSettings.SettingsData current,JsonElement patch) {
+        var next=AppSettings.Normalize(current);
+        if(patch.TryGetProperty("theme",out var theme))next.ThemeMode=theme.GetString();
+        if(patch.TryGetProperty("lang",out var lang))next.Language=lang.GetString();
+        if(patch.TryGetProperty("privacy",out var privacy))next.Privacy=privacy.GetBoolean();
+        if(patch.TryGetProperty("profile",out var profile))next.CleanupProfile=AppSettings.FormatCleanupProfile((CleanupProfile)profile.GetInt32());
+        return next;
+    }
+    internal static Request Parse(string source,string json) {
+        const int DefaultLimit=64*1024;
+        const int BatchLimit=1024*1024;
+        const int SharePngLimit=2_900_000;
+        Require(source==Page && json.Length<=SharePngLimit);
+        int bytes=System.Text.Encoding.UTF8.GetByteCount(json);
+        Require(bytes<=SharePngLimit);
+        var e=JsonSerializer.Deserialize<JsonElement>(json,Options);
+        Require(e.EnumerateObject().Count()==4 && e.GetProperty("jsonrpc").GetString()=="2.0");
+        var id=e.GetProperty("id").GetInt32();
+        var method=e.GetProperty("method").GetString();
+        var p=e.GetProperty("params");
+        Require(id>0 && method is {Length:>0 and <=40});
+        int maxBytes=method switch {
+            "share.png"=>SharePngLimit,
+            "tools.prepare" or "hub.prepare" or "ai.prepare" or "sweeper.prepare"=>BatchLimit,
+            _=>DefaultLimit
+        };
+        Require(bytes<=maxBytes);
+        int count=p.EnumerateObject().Count();
+        switch(method) {
+            case "disk.getNode":case "disk.getLargest":case "disk.getCategories":
+            case "disk.getGrowth":case "disk.getStale":case "dev.page":
+                Require(p.GetProperty("offset").GetInt32() is >=0 and <=10000000);
+                if(method=="dev.page")Require(count==2&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);
+                else if(method=="disk.getNode"||method=="disk.getLargest"&&count==2)
+                    Require(count==2&&p.GetProperty("id").GetGuid()!=Guid.Empty);
+                else Require(count==1);
+                break;
+            case "shell.openApprovedLocation":case "shell.copyPath":case "disk.exclude":
+                Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);
+                break;
+            case "hub.list":
+                Require(count==2&&p.GetProperty("tab").GetString() is "undo" or "apps" or "winget" or "pins" or "history" or "left" or "startup" or "tweaks" or "appx" or "storage");
+                p.GetProperty("unknown").GetBoolean();break;
+            case "hub.prepare":
+                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "unpin" or "show" or "update" or "export" or "move" or "toggle" or "apply" or "undo" or "remove" or "empty" or "analyze" or "cleanup" or "vss");
+                var items=p.GetProperty("ids");
+                Require(items.GetArrayLength() is >0 and <=10000&&items.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
+            case "tools.prepare":
+                if(p.GetProperty("action").GetString()=="copies"){
+                    var originals=p.GetProperty("keepers");
+                    Require(count==3&&originals.GetArrayLength() is >0 and <=10000&&originals.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
+                }else Require(count==2&&p.GetProperty("action").GetString() is "restore" or "folder" or "purge" or "disk" or "file" or "close" or "show");
+                var list=p.GetProperty("ids");
+                Require(list.GetArrayLength() is >0 and <=10000&&list.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
+            case "hub.execute":case "tools.execute":case "ai.execute":case "sweeper.execute":
+                Require(count==1&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
+            case "ai.prepare":case "sweeper.prepare":
+                Require(count==2&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);
+                var batch=p.GetProperty("ids");
+                Require(batch.GetArrayLength() is >0 and <=1000&&batch.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
+                break;
+            case "ai.folders.remove":
+                Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
+            case "sweeper.scan":
+                Require(count==2&&p.GetProperty("minDays").GetInt32() is >=0 and <=3650&&p.GetProperty("minMb").GetInt32() is >=1 and <=102400);break;
+            case "dev.prepare":
+                if(count==4)p.GetProperty("direct").GetBoolean();
+                Require(count is 3 or 4&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);
+                p.GetProperty("dryRun").GetBoolean();
+                var artifacts=p.GetProperty("ids");
+                Require(artifacts.GetArrayLength() is >0 and <=100&&artifacts.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
+                break;
+            case "dev.execute":
+            case "cleanup.execute":
+                Require(count==1 && p.GetProperty("planId").GetGuid()!=Guid.Empty);
+                break;
+            case "cleanup.scan":
+                Require(count==0||(count==1&&p.TryGetProperty("profile",out var prof)&&prof.TryGetInt32(out int pv)&&pv is >=0 and <=3));
+                break;
+            case "cleanup.prepare":
+                Require(count==2 && p.GetProperty("scanId").GetGuid()!=Guid.Empty);
+                var ids=p.GetProperty("ids");
+                Require(ids.GetArrayLength() is >0 and <=64 && ids.EnumerateArray().All(i=>i.GetString() is {Length:>0 and <=64}));
+                break;
+            case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
+            case "games.remove":Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
+            case "settings":case "games":case "rules.drop":case "games.add":
+            case "ai.scan":case "ai.folders.add":case "disk.forecast":
+            case "trust.status":case "updates.check":case "updates.open":
+                Require(count==0);break;
+            case "settings.save":
+                Require(count==7&&p.GetProperty("ttl").GetInt32() is >=0 and <=365&&p.GetProperty("threshold").GetInt32() is >=1 and <=90&&
+                    p.GetProperty("schedule").GetString() is "Off" or "Daily" or "Weekly"&&Cli.Profile(p.GetProperty("profile").GetString())&&
+                    TimeOnly.TryParseExact(p.GetProperty("time").GetString(),"HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _));
+                p.GetProperty("tray").GetBoolean();p.GetProperty("accent").GetBoolean();break;
+            case "rules.edit":
+                Require(count==3&&p.GetProperty("index").GetInt32()>=-1&&p.GetProperty("kind").GetString() is "Directory" or "File" or "Mask" or "remove"&&p.GetProperty("path").GetString()!=null);break;
+            case "report":case "trust.export":
+                Require(count==2);p.GetProperty("privacy").GetBoolean();p.GetProperty("json").GetBoolean();break;
+            case "utility":Require(count==1&&p.GetProperty("name").GetString() is "taskmgr" or "msinfo32" or "resmon");break;
+            case "share.png":
+                Require(count==2&&p.GetProperty("png").GetString() is {Length:>0 and <=2800000});
+                p.GetProperty("save").GetBoolean();break;
+            case "share":Require(count==1&&p.GetProperty("text").GetString() is {Length:>0 and <=512});break;
+            case "preferences":
+                Require(count>0 && p.EnumerateObject().All(x=>x.Name switch {
+                    "theme"=>x.Value.GetString() is "Dark" or "Light" or "System" or "AMOLED" or "Graphite" or "Midnight",
+                    "lang"=>x.Value.GetString() is "en" or "ru",
+                    "privacy"=>x.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                    "profile"=>x.Value.TryGetInt32(out int profile) && profile is >=0 and <=3,
+                    _=>false
+                }));
+                break;
+            default:Require(count==0);break;
+        }
+        return new(id,method,p);
+    }
+}

@@ -1,0 +1,129 @@
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+
+namespace CleanupStudio;
+internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock) {
+    readonly Dictionary<Guid,object> objects=new();
+    readonly Dictionary<object,Guid> ids=new();
+    DiskScanResult disk;
+    DevSpace dev;
+    Guid scan,plan;
+    long expiry,planExpiry;
+    DevSpace.Artifact[] selected=[];
+    bool dry,direct;
+    CancellationTokenSource active;
+    internal bool Busy=>active!=null;
+    internal void Cancel()=>active?.Cancel();
+    Guid Register(object o) {
+        if(ids.TryGetValue(o,out var id))return id;
+        objects[id=Guid.NewGuid()]=o;
+        return ids[o]=id;
+    }
+    static object Page<T>(ICollection<T> source,int offset,Func<T,object> map)=>new {
+        total=source.Count,rows=source.Skip(offset).Take(50).Select(map).ToArray()
+    };
+    object Node(DiskNode n)=>new {id=Register(n),name=n.Name,bytes=n.TotalBytes,files=n.FileCount,
+        delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
+    object FileRow(DiskFileItem f)=>new {id=Register(f),name=f.Name,bytes=f.SizeBytes,date=f.LastWriteUtc};
+    object Branch(DiskNode n,int offset)=>new {node=Node(n),page=Page(n.Children,offset,Node)};
+    object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
+        path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
+        days=Math.Max(0,(int)(DateTime.UtcNow-a.Activity).TotalDays)});
+    internal (string path,bool directory) Location(Guid id)=>objects[id] switch {
+        DiskNode node=>(node.FullPath,true), DiskFileItem file=>(file.FullPath,false),_=>throw new IOException()
+    };
+    internal async Task<object> Dispatch(Request request,Func<string> pick,Func<int,long,bool> confirm,bool inspect=true,Func<string,bool> devConfirm=null,bool Ru=false) {
+        if(Busy)throw new InvalidOperationException();
+        using var cts=active=new();
+        try {
+            var token=cts.Token;
+            var p=request.Data;
+            int offset=p.TryGetProperty("offset",out var o)?o.GetInt32():0;
+            Guid Id(string key)=>p.GetProperty(key).GetGuid();
+            switch(request.Method) {
+                case "disk.analyze":{
+                    var root=pick();
+                    disk=await Task.Run(()=>DiskAnalyzer.Analyze(root,token));
+                    objects.Clear();ids.Clear();
+                    if(disk.Totals.RootUnavailable)throw new IOException();
+                    return new {branch=Branch(disk.Root,0),previous=disk.PreviousSnapshotUtc,
+                        errors=disk.Totals.Errors,skipped=disk.Totals.Skipped};
+                }
+                case "disk.getNode":return Branch((DiskNode)objects[Id("id")],offset);
+                case "disk.getCategories":return Page(disk.CategoryBreakdown,offset,c=>new {
+                    id=Register(c),name=c.Id,bytes=c.TotalBytes,files=c.FileCount,category=true});
+                case "disk.getLargest":return Page(p.TryGetProperty("id",out _)?
+                    ((DiskCategoryStats)objects[Id("id")]).TopFiles:disk.TopFiles,offset,FileRow);
+                case "disk.getStale":return Page(disk.StaleLargeFiles,offset,FileRow);
+                case "disk.getGrowth":return Page(disk.GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
+                case "dev.scan":{
+                    var root=pick();
+                    scan=plan=Guid.Empty;
+                    dev=new();
+                    await Task.Run(()=>dev.Scan(root,new Exclusions(local,profile),token));
+                    var containers=inspect?await Task.Run(()=>Containers.Inspect(token)):null;
+                    scan=Guid.NewGuid();
+                    expiry=clock()+900000;
+                    return new {scanId=scan,page=DevPage(0),containers,errors=dev.Stats.Errors,skipped=dev.Stats.Skipped};
+                }
+                case "dev.page":
+                    if(scan!=Id("scanId"))throw new InvalidOperationException();
+                    return DevPage(offset);
+                case "dev.prepare":{
+                    plan=Guid.Empty;
+                    if(scan!=Id("scanId")||clock()>=expiry)throw new InvalidOperationException();
+                    var wanted=p.GetProperty("ids").EnumerateArray().Select(e=>e.GetGuid()).ToArray();
+                    selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&a.Files.Count>0).ToArray();
+                    if(selected.Length!=wanted.Length)throw new InvalidOperationException();
+                    direct=p.TryGetProperty("direct",out var mode)&&mode.GetBoolean();dry=p.GetProperty("dryRun").GetBoolean();
+                    planExpiry=Math.Min(expiry,clock()+60000);
+                    plan=Guid.NewGuid();
+                    return new {planId=plan,count=selected.Sum(a=>a.Files.Count),bytes=selected.Sum(a=>a.Recoverable)};
+                }
+                case "dev.execute":{
+                    if(plan!=Id("planId")||clock()>=planExpiry)throw new InvalidOperationException();
+                    plan=Guid.Empty;
+                    var question=(direct?(Ru?"Удалить навсегда?":"Delete permanently?"):(Ru?"В карантин?":"Quarantine?"))+"\n"+selected.Length+" • "+selected.Sum(a=>a.Recoverable)+" B\nnpm ci / cargo build / dotnet build / python -m venv .venv";
+                    if(!dry&&!(devConfirm?.Invoke(question)??confirm(selected.Sum(a=>a.Files.Count),selected.Sum(a=>a.Recoverable))))return new {declined=true};
+                    if(clock()>=planExpiry)throw new InvalidOperationException();
+                    if(!dry)scan=Guid.Empty;
+                    var watch=Stopwatch.StartNew();
+                    var r=await Task.Run(()=>{(long bytes,int skipped) outcome=default;DuplicateQuarantineService.Locked(()=>outcome=DevSpace.Execute(selected,new Exclusions(local,profile),dry,token,direct));return outcome;});
+                    if(!dry)new AuditLogStore(local).Append("dev",selected.Length,r.bytes,r.skipped>0?"partial":"ok",!direct,$"{selected.Length} dev artifacts");
+                    return new {bytes=r.bytes,skipped=r.skipped,dryRun=dry,seconds=watch.Elapsed.TotalSeconds};
+                }
+                default:throw new FormatException();
+            }
+        }finally {active=null;}
+    }
+}
+
+internal sealed partial class Shell {
+    readonly SpaceWorkflow space=new(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),()=>Environment.TickCount64);
+    internal Func<string> PickRootOverride;
+    string PickRoot(){
+        if(PickRootOverride!=null)return PickRootOverride();
+        using var dialog=new FolderBrowserDialog {ShowNewFolderButton=false};
+        if(dialog.ShowDialog(this)!=DialogResult.OK||!FileGuard.SafeDirectory(dialog.SelectedPath))throw new OperationCanceledException();
+        return dialog.SelectedPath;
+    }
+    bool ActOnLocation(Request req){
+        var (path,dir)=space.Location(req.Data.GetProperty("id").GetGuid());
+        path=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path));
+        var parent=dir?path:Path.GetDirectoryName(path);
+        if(prefs.Privacy||!FileGuard.SafeDirectory(parent)||!dir&&(!File.Exists(path)||File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)))throw new IOException();
+        if(req.Method=="shell.copyPath"){Clipboard.SetText(path);return true;}
+        if(req.Method=="shell.openApprovedLocation"){
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){
+                UseShellExecute=false,ArgumentList={parent}})?.Dispose();
+            return true;
+        }
+        if(MessageBox.Show(this,(Ru?"Добавить в исключения?":"Exclude this location?")+"\n"+path,
+            Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return false;
+        var rules=new Exclusions(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
+        rules.SaveRules(rules.TypedRules.Append(rules.CreateRule(path,dir?ExclusionKind.Directory:ExclusionKind.File)));
+        return true;
+    }
+}

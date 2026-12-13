@@ -1,0 +1,341 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Collections.Concurrent;
+using Microsoft.Win32.SafeHandles;
+
+namespace CleanupStudio {
+    public sealed class ScanTotals {
+        public long Files, Bytes, Visited, Skipped, Errors;
+        public bool RootUnavailable;
+        public readonly List<string> Details=new List<string>();
+        internal Exception FirstError;
+        internal void Error(string path,Exception error) {
+            if(FirstError==null)FirstError=error;
+            Interlocked.Increment(ref Errors);
+            if(Details.Count<20)Details.Add(path+" · "+error.Message);
+        }
+    }
+    public sealed class ScanEntry {
+        public string Path, Name;
+        public string Root;
+        public long Length;
+        public uint Attributes;
+        public DateTime Written, Created;
+        public DateTime LastWriteUtc;
+        public long SizeBytes;
+        public int FileCount;
+        public bool SizeTruncated;
+        public bool Directory;
+        public StreamState Streams;
+        internal uint Volume, IndexHigh, IndexLow, Links;
+        internal bool HasIdentity;
+    }
+    public sealed class FolderSize {
+        public string Path;
+        public long Files, Bytes;
+    }
+    public sealed class FolderScan {
+        public ScanTotals Totals;
+        public List<FolderSize> Folders;
+    }
+    public sealed class ScanCursor : IDisposable {
+        readonly IEnumerator<ScanEntry> cursor;
+        internal ScanCursor(IEnumerable<ScanEntry> items) {cursor=items.GetEnumerator();}
+        public ScanEntry Current {get{return cursor.Current;}}
+        public bool MoveNext() {return cursor.MoveNext();}
+        public void Dispose() {cursor.Dispose();}
+    }
+    public static class FastScanner {
+        internal static readonly System.Threading.AsyncLocal<Action<long>> Meter=new();
+        const uint Excluded = 0x441400;
+        const long MaxFileTime = 2650467743999999999L;
+        static readonly DateTime InvalidFileTimeFallback = new DateTime(DateTime.MaxValue.Ticks,DateTimeKind.Utc);
+        internal static DateTime SafeFileTimeUtc(long fileTime) {
+            if(fileTime<0 || fileTime>MaxFileTime)return InvalidFileTimeFallback;
+            return DateTime.FromFileTimeUtc(fileTime);
+        }
+        [DllImport("kernel32.dll",SetLastError=true)]
+        static extern bool GetFileInformationByHandleEx(SafeFileHandle file,int kind,IntPtr buffer,uint size);
+        public static bool SafeDirectory(string path) {return FileGuard.SafeDirectory(path);}
+        public static IEnumerable<ScanEntry> Walk(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff,bool includeDirectories=false) {
+            cancel.ThrowIfCancellationRequested();
+            return WalkCore(Path.GetFullPath(root),stats,cancel,flat,oldFolders,cutoff,includeDirectories);
+        }
+        public static ScanCursor Open(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff) {
+            return new ScanCursor(Walk(root,stats,cancel,flat,oldFolders,cutoff));
+        }
+        static IEnumerable<ScanEntry> WalkCore(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff,bool includeDirectories) {
+            var pending=new Stack<ScanEntry>();
+            pending.Push(new ScanEntry {Path=root});
+            while(pending.Count>0) {
+                cancel.ThrowIfCancellationRequested();
+                var expected=pending.Pop();
+                FileGuard.DirectoryLease lease;
+                try {
+                    lease=FileGuard.HoldDirectory(expected.Path);
+                } catch(Exception error) { if(!(error is IOException || error is UnauthorizedAccessException || error is Win32Exception))throw;
+                    if(expected.Path==root)stats.RootUnavailable=true;
+                    stats.Error(expected.Path,error);
+                    continue;
+                }
+                using(lease) {
+                    if(expected.HasIdentity && (expected.Volume!=lease.Volume || expected.IndexHigh!=lease.High || expected.IndexLow!=lease.Low)) {
+                        stats.Error(expected.Path,new IOException("Идентичность каталога изменилась."));
+                        continue;
+                    }
+                    var entries=ReadDirectory(expected.Path,lease,stats,cancel);
+                    foreach(var entry in entries) {
+                        if(entry.Directory) {
+                            if(oldFolders && (entry.Written>=cutoff || entry.Created>=cutoff))continue;
+                            if(!flat)pending.Push(entry);
+                            if(!oldFolders && !includeDirectories)continue;
+                        } else {
+                            Interlocked.Increment(ref stats.Files);
+                            Interlocked.Add(ref stats.Bytes,entry.Length);
+                        }
+                        yield return entry;
+                    }
+                }
+            }
+            cancel.ThrowIfCancellationRequested();
+        }
+        static IEnumerable<ScanEntry> ReadDirectory(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel) {
+            const int capacity=65536, nameOffset=104;
+            IntPtr buffer=Marshal.AllocHGlobal(capacity);
+            try {
+                string prefix=path.TrimEnd('\\')+"\\";
+                int kind=11; // FileIdBothDirectoryRestartInfo, then FileIdBothDirectoryInfo.
+                while(true) {
+                    cancel.ThrowIfCancellationRequested();
+                    if(!GetFileInformationByHandleEx(directory.Last,kind,buffer,capacity))break;
+                    kind=10;
+                    for(int offset=0;offset<=capacity-nameOffset;) {
+                        cancel.ThrowIfCancellationRequested();
+                        int next=Marshal.ReadInt32(buffer,offset), bytes=Marshal.ReadInt32(buffer,offset+60);
+                        if(bytes<=0 || (bytes&1)!=0 || bytes>capacity-offset-nameOffset ||
+                            (next!=0 && (next<nameOffset+bytes || next>capacity-offset-nameOffset))) {
+                            stats.Error(path,new IOException("Некорректная запись каталога."));
+                            yield break;
+                        }
+                        string name=Marshal.PtrToStringUni(IntPtr.Add(buffer,offset+nameOffset),bytes/2);
+                        if(name!="." && name!="..") {
+                            Interlocked.Increment(ref stats.Visited);
+                            uint attributes=(uint)Marshal.ReadInt32(buffer,offset+56);
+                            if((attributes&Excluded)!=0 || name.EndsWith(".") || name.EndsWith(" "))
+                                Interlocked.Increment(ref stats.Skipped);
+                            else {
+                                long id=Marshal.ReadInt64(buffer,offset+96);
+                                bool isDirectory=(attributes&16)!=0;
+                                if(!isDirectory)Meter.Value?.Invoke(Marshal.ReadInt64(buffer,offset+40));
+                                yield return new ScanEntry {Path=prefix+name,Name=name,Directory=isDirectory,
+                                    Length=isDirectory?0:Marshal.ReadInt64(buffer,offset+40),
+                                    Created=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+8)),
+                                    Written=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+24)),
+                                    Volume=directory.Volume,IndexHigh=(uint)(id>>32),IndexLow=(uint)id,HasIdentity=id!=0,Attributes=attributes};
+                            }
+                        }
+                        if(next==0)break;
+                        offset+=next;
+                    }
+                }
+                int error=Marshal.GetLastWin32Error();
+                cancel.ThrowIfCancellationRequested();
+                if(error!=18 && error!=2)stats.Error(path,new Win32Exception(error));
+            } finally {Marshal.FreeHGlobal(buffer);}
+        }
+        public static FolderScan Analyze(string path,CancellationToken token,IProgress<string> progress) {
+            return Analyze(path,token,progress,new ScanTotals());
+        }
+        internal static FolderScan Analyze(string path,CancellationToken token,IProgress<string> progress,ScanTotals totals) {
+            var folders=new Dictionary<string,FolderSize>(StringComparer.OrdinalIgnoreCase);
+            var timer=Stopwatch.StartNew();
+            int prefix=Path.GetFullPath(path).TrimEnd('\\').Length+1;
+            foreach(var entry in Walk(path,totals,token,false,false,DateTime.MinValue,true)) {
+                if(progress!=null && timer.ElapsedMilliseconds>=150) {
+                    progress.Report("Файлов: "+totals.Files.ToString("N0")+" · "+Engine.Size(totals.Bytes));
+                    timer.Restart();
+                }
+                int boundary=entry.Path.IndexOf('\\',prefix);
+                if(entry.Directory && boundary>=0)continue;
+                string key=entry.Directory?entry.Path:boundary<0?"":entry.Path.Substring(0,boundary);
+                FolderSize group;
+                if(!folders.TryGetValue(key,out group))folders.Add(key,group=new FolderSize{Path=key});
+                if(!entry.Directory){group.Files++;group.Bytes+=entry.Length;}
+            }
+            if(progress!=null)progress.Report("Файлов: "+totals.Files.ToString("N0")+" · "+Engine.Size(totals.Bytes));
+            return new FolderScan {Totals=totals,Folders=folders.Values.OrderByDescending(g=>g.Bytes).ToList()};
+        }
+    }
+
+    internal sealed class DuplicateSet {
+        public string Hash;
+        public ScanEntry[] Files;
+    }
+    internal sealed class DuplicateScan {
+        public int PartialHashes, FullHashes;
+        public long HashedBytes;
+        public readonly List<DuplicateSet> Groups=new List<DuplicateSet>();
+        public readonly ScanTotals Totals=new ScanTotals();
+    }
+    internal static class DuplicateFinder {
+        const int Slice=65536;
+        public static DuplicateScan Find(string path,CancellationToken token,IProgress<string> progress) {
+            token.ThrowIfCancellationRequested();
+            var scan=new DuplicateScan();
+            var firstBySize=new Dictionary<long,ScanEntry>();
+            var repeated=new Dictionary<long,List<ScanEntry>>();
+            var reporter=new DuplicateProgress(progress);
+            reporter.Begin("Обход файлов", "0 файлов");
+            foreach(var item in FastScanner.Walk(path,scan.Totals,token,false,false,DateTime.MinValue)) {
+                if(item.Length>1048576) {
+                    List<ScanEntry> group;
+                    if(repeated.TryGetValue(item.Length,out group))group.Add(item);
+                    else {
+                        ScanEntry first;
+                        if(firstBySize.TryGetValue(item.Length,out first)) {
+                            firstBySize.Remove(item.Length);
+                            repeated.Add(item.Length,new List<ScanEntry>{first,item});
+                        } else firstBySize.Add(item.Length,item);
+                    }
+                }
+                reporter.Files(scan.Totals.Files);
+            }
+            reporter.Files(scan.Totals.Files,true);
+            if(repeated.Count==0)return scan;
+            reporter.Begin("Группировка по размеру", DuplicateProgress.FileCount(scan.Totals.Files));
+            var repeatedSizes=new List<List<ScanEntry>>();
+            foreach(var group in repeated.Values) {
+                token.ThrowIfCancellationRequested();
+                var distinct=DeduplicateHardlinks(group,false);
+                if(distinct.Count>1)repeatedSizes.Add(distinct);
+            }
+            if(repeatedSizes.Count==0)return scan;
+            reporter.Begin("Хэширование кандидатов", "прочитано 0 Б");
+            var candidates=repeatedSizes.SelectMany(group=>group);
+            foreach(var quick in HashGroup(candidates,true,token,scan,reporter).Values) {
+                token.ThrowIfCancellationRequested();
+                if(quick.Count<2)continue;
+                foreach(var full in HashGroup(quick.Select(x=>x.Item1),false,token,scan,reporter).Values) {
+                    token.ThrowIfCancellationRequested();
+                    var distinctFull=DeduplicateHardlinks(full.Select(x=>x.Item1),true);
+                    if(distinctFull.Count<2)continue;
+                    scan.Groups.Add(new DuplicateSet {Hash=full[0].Item2,Files=distinctFull.ToArray()});
+                }
+            }
+            token.ThrowIfCancellationRequested();
+            scan.HashedBytes=reporter.Bytes;
+            return scan;
+        }
+        static List<ScanEntry> DeduplicateHardlinks(IEnumerable<ScanEntry> items,bool requireMultipleLinks) {
+            var result=new List<ScanEntry>();
+            var seen=new HashSet<Tuple<uint,uint,uint>>();
+            foreach(var item in items) {
+                if(item.HasIdentity && (!requireMultipleLinks || item.Links>1)) {
+                    if(!seen.Add(Tuple.Create(item.Volume,item.IndexHigh,item.IndexLow)))continue;
+                }
+                result.Add(item);
+            }
+            return result;
+        }
+        sealed class DuplicateProgress {
+            readonly IProgress<string> output;
+            readonly Stopwatch clock=Stopwatch.StartNew();
+            long processed, last;
+            string stage;
+            internal DuplicateProgress(IProgress<string> output) {this.output=output;}
+            internal long Bytes {get{return Interlocked.Read(ref processed);}}
+            internal void Begin(string name,string initial) {
+                stage=name;
+                Interlocked.Exchange(ref last,clock.ElapsedMilliseconds);
+                if(output!=null)output.Report(stage+": "+initial);
+            }
+            bool CanReport() {
+                if(output==null)return false;
+                long now=clock.ElapsedMilliseconds, previous=Interlocked.Read(ref last);
+                return now-previous>=100 && Interlocked.CompareExchange(ref last,now,previous)==previous;
+            }
+            internal static string FileCount(long count) {return count.ToString("N0")+" файлов";}
+            internal void Files(long count,bool force=false) {
+                if(output!=null && (force || CanReport()))output.Report(stage+": "+FileCount(count));
+            }
+            internal void Advance(int count) {
+                Interlocked.Add(ref processed,count);
+                if(CanReport())output.Report(stage+": прочитано "+Engine.Size(Bytes));
+            }
+        }
+        static Dictionary<string,List<Tuple<ScanEntry,string>>> HashGroup(IEnumerable<ScanEntry> files,bool partial,
+            CancellationToken token,DuplicateScan scan,DuplicateProgress progress) {
+            var matches=new ConcurrentBag<Tuple<ScanEntry,string>>();
+            Parallel.ForEach(files,new ParallelOptions{CancellationToken=token,MaxDegreeOfParallelism=2},file=>{
+                try {
+                    string hash=Hash(file,partial,token,progress.Advance);
+                    matches.Add(Tuple.Create(file,hash));
+                    if(partial)Interlocked.Increment(ref scan.PartialHashes);
+                    else Interlocked.Increment(ref scan.FullHashes);
+                } catch(Exception error) {
+                    if(!(error is IOException || error is UnauthorizedAccessException || error is Win32Exception))throw;
+                    lock(scan.Totals)scan.Totals.Error(file.Path,error);
+                }
+            });
+            var groups=new Dictionary<string,List<Tuple<ScanEntry,string>>>(StringComparer.Ordinal);
+            foreach(var match in matches) {
+                token.ThrowIfCancellationRequested();
+                string key=match.Item1.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)+":"+match.Item2;
+                List<Tuple<ScanEntry,string>> group;
+                if(!groups.TryGetValue(key,out group))groups.Add(key,group=new List<Tuple<ScanEntry,string>>());
+                group.Add(match);
+            }
+            token.ThrowIfCancellationRequested();
+            return groups;
+        }
+        internal static string Hash(ScanEntry entry,bool partial,CancellationToken token,Action<int> onBytes=null) {
+            token.ThrowIfCancellationRequested();
+            using(var read=FileGuard.OpenVerifiedRead(entry,true))
+                return HashStream(read.Stream,partial,token,onBytes);
+        }
+        internal static string HashStream(Stream file,bool partial,CancellationToken token,Action<int> onBytes=null) {
+            token.ThrowIfCancellationRequested();
+            using(var sha=SHA256.Create()) {
+                var buffer=new byte[partial?Slice*2:Slice];
+                if(partial) {
+                    ReadExactly(file,buffer,0,Slice,token);
+                    file.Seek(-Slice,SeekOrigin.End);
+                    ReadExactly(file,buffer,Slice,Slice,token);
+                    if(onBytes!=null)onBytes(buffer.Length);
+                    token.ThrowIfCancellationRequested();
+                    var hash=sha.ComputeHash(buffer);
+                    token.ThrowIfCancellationRequested();
+                    return Convert.ToBase64String(hash);
+                }
+                while(true) {
+                    token.ThrowIfCancellationRequested();
+                    int read=file.Read(buffer,0,buffer.Length);
+                    token.ThrowIfCancellationRequested();
+                    if(read==0)break;
+                    sha.TransformBlock(buffer,0,read,buffer,0);
+                    if(onBytes!=null)onBytes(read);
+                }
+                sha.TransformFinalBlock(buffer,0,0);
+                token.ThrowIfCancellationRequested();
+                return Convert.ToBase64String(sha.Hash);
+            }
+        }
+        static void ReadExactly(Stream stream,byte[] buffer,int offset,int size,CancellationToken token) {
+            while(size>0) {
+                token.ThrowIfCancellationRequested();
+                int read=stream.Read(buffer,offset,size);
+                token.ThrowIfCancellationRequested();
+                if(read<=0)throw new EndOfStreamException();
+                offset+=read;size-=read;
+            }
+        }
+    }
+}

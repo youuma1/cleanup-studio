@@ -1,0 +1,80 @@
+using System.Threading;
+using System.Diagnostics;
+namespace CleanupStudio;
+internal sealed partial class Shell {
+    GameLibrary library;
+    Exclusions editor;
+    static string Accent(){
+        try{return "#"+(((int)Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM","ColorizationColor",0xff5588)&0xffffff).ToString("X6"));}
+        catch{return "#4488ff";}
+    }
+    object Settings(){
+        editor=new Exclusions(Workflow.Local,home);
+        return new {ttl=prefs.QuarantineTtlDays,threshold=prefs.LowDiskThresholdPercent,accent=prefs.UseSystemAccent,tray=prefs.MinimizeToTray,
+            profile=prefs.ScheduleProfile??"Basic",time=prefs.ScheduleTime??"09:00",schedule=prefs.Schedule??"Off",portable=AppSettings.IsPortable,
+            recovery=editor.State!=ExclusionStorageState.Ready,rules=editor.TypedRules.Select(x=>new {kind=x.Kind.ToString(),path=x.Path})};
+    }
+    async Task<object> Extra(Request req,CoreWebView2WebMessageReceivedEventArgs e,CancellationToken token){
+        var p=req.Data;
+        string S(string key)=>p.GetProperty(key).GetString();
+        int Index()=>p.GetProperty("index").GetInt32();
+        var updated=AppSettings.Normalize(prefs);
+        switch(req.Method){
+            case "settings":return Settings();
+            case "settings.save":
+                updated.UseSystemAccent=p.GetProperty("accent").GetBoolean();
+                updated.MinimizeToTray=p.GetProperty("tray").GetBoolean();
+                updated.QuarantineTtlDays=p.GetProperty("ttl").GetInt32();
+                updated.LowDiskThresholdPercent=p.GetProperty("threshold").GetInt32();
+                if(S("schedule")!=(prefs.Schedule??"Off")||S("schedule")!="Off"&&(S("time")!=prefs.ScheduleTime||S("profile")!=prefs.ScheduleProfile)){
+                    if(!Ask((Ru?"Изменить автоматическую очистку кэшей? ":"Change automatic cache cleanup? ")+S("schedule")+" "+S("time")+" · "+S("profile")))throw new OperationCanceledException();
+                    TaskSchedulerClient.Apply(S("profile"),S("schedule"),S("time"));
+                }
+                updated.Schedule=S("schedule");updated.ScheduleTime=S("time");updated.ScheduleProfile=S("profile");
+                AppSettings.Save(root,updated);prefs=updated;ConfigureTray();return Preferences();
+            case "rules.drop":case "rules.edit":
+                if(editor?.State!=ExclusionStorageState.Ready)throw new IOException();
+                var rules=editor.TypedRules.ToList();
+                if(req.Method=="rules.drop"){
+                    if(e.AdditionalObjects?.Count is not (>=1 and <=32))throw new FormatException();
+                    foreach(CoreWebView2File f in e.AdditionalObjects){
+                        if(!Path.IsPathFullyQualified(f.Path))throw new FormatException();
+                        rules.Add(editor.CreateRule(f.Path,Directory.Exists(f.Path)?ExclusionKind.Directory:ExclusionKind.File));
+                    }
+                }else if(S("kind")=="remove")rules.RemoveAt(Index());
+                else {
+                    var rule=editor.CreateRule(S("path"),Enum.Parse<ExclusionKind>(S("kind")));
+                    if(Index()<0)rules.Add(rule);else rules[Index()]=rule;
+                }
+                editor.SaveRules(rules);return Settings();
+            case "games.open":
+                var game=library.Games.Single(x=>x.id==p.GetProperty("id").GetGuid());
+                if(prefs.Privacy||!GameLibrary.Local(game.path))throw new IOException();
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){ArgumentList={game.path}});return true;
+            case "games":case "games.add":case "games.remove":
+                var folders=(prefs.GameFolders??[]).ToList();
+                if(req.Method!="games"){
+                    if(req.Method=="games.add"){
+                        string folder=PickRoot();
+                        if(GameLibrary.Local(folder)&&folder.Length>3&&!folders.Contains(folder,StringComparer.OrdinalIgnoreCase))folders.Add(folder);
+                    }else folders.RemoveAt(Index());
+                    updated.GameFolders=folders.ToArray();AppSettings.Save(root,updated);prefs=updated;
+                }
+                library=new(token);
+                return await Task.Run(()=>library.Scan(folders.ToArray()),token);
+            case "utility":Process.Start(Path.Combine(Environment.SystemDirectory,S("name")+".exe"));return true;
+            case "share":Clipboard.SetText(S("text"));return true;
+            case "report":
+                bool json=p.GetProperty("json").GetBoolean(),privacy=prefs.Privacy||p.GetProperty("privacy").GetBoolean();
+                string ext=json?"json":"html";
+                using(var dialog=new SaveFileDialog{FileName=$"Cleanup-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}",Filter=ext+"|*."+ext}){
+                    if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
+                    if(!string.Equals(Path.GetExtension(dialog.FileName),"."+ext,StringComparison.OrdinalIgnoreCase)||!FileGuard.SafeDirectory(Path.GetDirectoryName(dialog.FileName)))throw new IOException();
+                    var body=await Task.Run(()=>ReportExporter.Export(privacy,json),token);
+                    using var writer=new StreamWriter(new FileStream(dialog.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None));
+                    writer.Write(body);return true;
+                }
+            default:throw new FormatException();
+        }
+    }
+}

@@ -1,0 +1,112 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+
+namespace CleanupStudio;
+
+internal sealed class Workflow {
+    internal static readonly string Local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    readonly string local,profile;
+    readonly CleanupCore engine;
+    readonly Func<long> now;
+    internal Workflow():this(Local,Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),()=>Environment.TickCount64){}
+    internal Workflow(string local,string roaming,string profile,Func<long> now){
+        this.local=local;
+        this.profile=profile;
+        this.now=now;
+        engine=new(local,roaming,userProfile:profile);
+    }
+    BinPlan bin;
+    bool emptyBin;
+    Guid scanId;
+    CleanupPlan[] prepared=[];
+    CleanupPlan[] plans=[];
+    Guid ticket;
+    long expiry;
+    internal bool Busy { get; private set; }
+    CancellationTokenSource operation;
+    internal void Cancel()=>operation?.Cancel();
+    internal static bool Eligible(CleanupPlan p)=> !p.SystemCache && !p.Busy && !p.Limited &&
+        p.Errors==0 && p.SkippedRoots.Length==0 && p.Items.Length>0;
+
+    internal async Task<object> Scan(Action<string> progress,CleanupProfile? profileFilter=null) {
+        if(Busy) throw new InvalidOperationException();
+        Busy=true;
+        scanId=ticket=Guid.Empty;
+        prepared=plans=[];
+        using var cts=operation=new();
+        try {
+            bool preview=false;
+            var effectiveFilter=profileFilter is CleanupProfile.All?null:profileFilter;
+            plans=await Task.Run(()=>{
+                var rules=new Exclusions(local,profile);
+                preview=rules.State!=ExclusionStorageState.Ready;
+                bin=RecycleBin.Scan(cts.Token);
+                return engine.Scan(preview ? _=>false : rules.Matches,cts.Token,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:effectiveFilter,progress:progress);
+            });
+            cts.Token.ThrowIfCancellationRequested();
+            scanId=preview?Guid.Empty:Guid.NewGuid();
+            expiry=now()+300000;
+            return new {preview,scanId,profile=(int)(profileFilter??CleanupProfile.All), rows=plans.Select(p=>new {
+                id=p.Id,group=Array.IndexOf(CleanupGroups.Ordered,p.Group),profile=(int)p.Profile,files=p.Items.Take(50).Select(x=>x.Path).ToArray(),bytes=p.Bytes,count=p.Items.Length,selected=!preview && p.Recommended && Eligible(p),
+                enabled=!preview && Eligible(p),status=p.Busy?"busy":p.Limited || p.Errors>0 || p.SkippedRoots.Length>0?"partial":"ok"
+            }).Cast<object>().Append(new {id="bin",group=0,profile=0,files=Array.Empty<string>(),bytes=bin.Bytes,count=bin.Count,selected=false,enabled=!preview&&bin.Count>0&&bin.Errors.Count==0,status=bin.Errors.Count>0?"partial":"ok"}).ToArray()};
+        } finally {operation=null;Busy=false;}
+    }
+
+    internal Task<object> Dispatch(Request request,Func<int,long,bool> confirm,Action<string> progress){
+        var p=request.Data;
+        return request.Method switch {
+            "cleanup.scan"=>Scan(progress,p.TryGetProperty("profile",out var prof)?(CleanupProfile?)prof.GetInt32():null),
+            "cleanup.prepare"=>Task.FromResult(Prepare(p.GetProperty("scanId").GetGuid(),p.GetProperty("ids").Deserialize<string[]>())),
+            "cleanup.execute"=>Execute(p.GetProperty("planId").GetGuid(),confirm,progress),
+            _=>throw new FormatException()
+        };
+    }
+
+    object Prepare(Guid id,string[] ids){
+        if(Busy || id==Guid.Empty || id!=scanId || now()>=expiry || ids.Length==0)
+            throw new InvalidOperationException();
+        var chosen=plans.Where(p=>ids.Contains(p.Id) && Eligible(p)).ToArray();
+        var include=ids.Contains("bin")&&bin.Count>0&&bin.Errors.Count==0;
+        if(chosen.Length+(include?1:0)!=ids.Length)throw new InvalidOperationException();
+        emptyBin=include;prepared=chosen;
+        ticket=Guid.NewGuid();
+        return new {planId=ticket};
+    }
+
+    internal async Task<object> Execute(Guid id,Func<int,long,bool> confirm,Action<string> progress) {
+        if(Busy || id==Guid.Empty || id!=ticket || now()>=expiry)throw new InvalidOperationException();
+        var chosen=prepared;
+        ticket=Guid.Empty;
+        prepared=[];
+        Busy=true;
+        using var cts=operation=new();
+        try {
+            if(!confirm(checked(chosen.Sum(p=>p.Items.Length)+(emptyBin?(int)bin.Count:0)),chosen.Sum(p=>p.Bytes)+(emptyBin?bin.Bytes:0)))return new {declined=true};
+            scanId=Guid.Empty;
+            plans=[];
+            if(now()>=expiry)throw new InvalidOperationException();
+            var clock=Stopwatch.StartNew();
+            BinResult emptied=null;
+            var result=await Task.Run(()=>{
+                var rules=new Exclusions(local,profile);
+                if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
+                if(emptyBin)emptied=RecycleBin.Empty(bin,cts.Token);
+                return engine.Clean(chosen,cts.Token,liveRules:rules,onProgress:(i,n)=>progress($"{i}/{n}"));
+            });
+            var totalBytes=result.Categories.Sum(c=>c.Bytes)+(emptied?.Outcome==CleanupOutcome.Completed?bin.Bytes:0);
+            var outcomeStr=(emptied!=null&&emptied.Outcome!=CleanupOutcome.Completed?emptied.Outcome:result.Outcome).ToString();
+            new AuditLogStore(local).Append("cleanup",chosen.Length+(emptyBin?1:0),totalBytes,outcomeStr.ToLowerInvariant(),false,$"{chosen.Length} categories");
+            return new {groups=result.Categories.Select(c=>new {group=Array.IndexOf(CleanupGroups.Ordered,chosen.FirstOrDefault(x=>x.Name==c.Category)?.Group),bytes=c.Bytes}).Append(new {group=5,bytes=emptied?.Outcome==CleanupOutcome.Completed?bin.Bytes:0L}),bytes=totalBytes,seconds=clock.Elapsed.TotalSeconds,
+                delta=result.HasDiskDelta?(long?)result.DiskDeltaBytes:null,
+                outcome=outcomeStr,failed=result.Categories.Sum(c=>c.Failed)+(emptied?.Errors.Count??0),
+                skipped=result.Categories.Sum(c=>c.Skipped)};
+        } finally {operation=null;Busy=false;}
+    }
+}

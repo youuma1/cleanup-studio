@@ -1,0 +1,29 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Report issues affecting the latest 1.0.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
+
+Include the version, archive hash, Windows and WebView2 versions, privilege level, expected boundary, observed impact and minimal steps using disposable fixtures. Maintainers should reproduce privately, add a regression test, coordinate a fix with the reporter and publish an advisory with affected and fixed versions. No response deadline is guaranteed.
+
+## Trust boundaries
+
+Assume a hostile renderer, forged messages, untrusted manifests, unusual filenames and concurrent changes to the filesystem or registry. The installed binaries, Windows, the runtime and the account running the app must be trusted. Avoid shared writable installation directories. Launch without administrator rights. A compromised account, malicious administrator or replaced executable is outside these guarantees.
+
+* The WebView2 host accepts the exact document https://app.cleanupstudio.localhost/ and serves an embedded resource map. It blocks other navigation and frames. CSP disables connections (`connect-src 'none'`). Native dispatch checks the sender and request shape independently. JSON depth is bounded at five. The ordinary limit is 64 KiB in UTF-8. Validated batch preparation methods (`tools.prepare`, `hub.prepare`, `ai.prepare`, `sweeper.prepare`) may reach 1 MiB with validated ID arrays, and `share.png` accepts validated 1200×630 PNG payloads up to 2 MiB (checked for `\x89PNG` signature and re-encoded via GDI+ before STA clipboard copy or `FileGuard`-verified save). The envelope must be parsed to identify the method. These are dispatch limits, not limits on browser memory allocation.
+* Zero background network calls run at startup. The opt-in GitHub Release check (`updates.check`) runs strictly on manual user click on the C# side (`HttpClient`, 10 s timeout, single `RepoSlug` constant targeting `https://api.github.com/repos/<slug>/releases/latest`), never downloads or executes installers automatically, and validates returned `html_url` links strictly against `https://github.com/<slug>/`.
+* Selection IDs refer to native state. Preview a plan and check it before confirmation. Expired and replayed plans are rejected. Unattended CLI cleanup is a separate entry point. Grant scheduled tasks only the access needed for the chosen profile.
+* UAC gates system storage operations. The worker independently checks elevation, argument count, a GUID nonce and a closed list of operations. It launches fixed system commands and only writes numeric results to a local pipe. A nonce alone does not authenticate a caller. Review the program path in the UAC prompt.
+* AppX actions check the package identity again and restrict eligible packages. They use a fixed script with data passed separately. Registry tweaks record previous values and types. Undo stops on a conflicting manual edit. Missing history, denied access or concurrent changes can prevent recovery.
+
+## What stays on disk
+
+FileGuard and the individual scanners restrict cleanup to supported locations and candidates. Reparse points can lead outside a selected tree. Protected system paths, exclusions and unsafe candidates must not become cleanup targets. An active browser can leave its caches unscanned. Developer artifacts require project evidence and extra checks for version-controlled content. A leftover suggestion is not proof of ownership. Check shared data before confirming.
+
+Duplicate cleanup checks a retained copy. Quarantine can preserve candidates for restoration but is not a backup. Resolve destination collisions manually. AI Radar and Smart Downloads Sweeper move selected items strictly into reversible Quarantine through single-use `planId` confirmation and `FileGuard`, skipping junctions/symlinks, active AI server processes (`ollama`, `llama-server`), HuggingFace datasets (`datasets--*`), source code, configs, personal documents, and photos. Before quarantining Ollama manifests, AI Radar re-scans remaining manifests live and preserves any shared blob still referenced by another model (failing closed if another manifest is unreadable). Cache cleanup, system maintenance and package removal may be irreversible. The game analyzer only inventories data and offers no removal of saves, mods or game files.
+
+Path-based checks cannot eliminate all races with concurrent writers. Stop applications using the affected data. Back up important files before changes. A partial scan is not an all-clear.
+
+## Data handling
+
+Standard exports can contain names and paths. Privacy Mode substitutes labels for free text and keeps selected categories and measurements. Counts and sizes can still identify a machine. Inspect exports before sharing. Portable settings can fall back to LocalAppData. WebView2 and Windows can retain local state. SHA-256 checks detect byte changes only when the reference hashes are trusted.

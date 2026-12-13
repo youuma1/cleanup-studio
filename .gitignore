@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+ui/node_modules/
+ui/dist/
+artifacts/
+.local/
+ui/bundle/
+release/
+*.user
+_testroot/

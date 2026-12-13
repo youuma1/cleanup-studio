@@ -1,0 +1,97 @@
+using System.Collections.Generic;
+using System.Threading;
+using System.Security.Cryptography;
+
+namespace CleanupStudio;
+internal sealed partial class Shell {
+    internal record Previous(bool Enabled,DateTime Utc);
+    internal record UndoRow(string Kind,string Key,string Name,DateTime Utc,StartupItem Startup=null,bool Conflict=false);
+    readonly HistoryFile<Previous> startupLog=new(AppSettings.AppDataDirectory(Workflow.Local),"startup-history.json");
+    internal static string Identity(StartupItem x)=>Convert.ToHexString(SHA256.HashData(
+        JsonSerializer.SerializeToUtf8Bytes(new {x.Source,x.ApprovedValueName,x.Command,x.RequiresAdmin})));
+    internal static IEnumerable<UndoRow> StartupRows(IEnumerable<StartupItem> items,Dictionary<string,Previous> log){
+        foreach(var x in items)
+            if(!x.IsCritical && log.TryGetValue(Identity(x),out var prev)&&prev.Enabled!=x.Enabled)
+                yield return new("startup",Identity(x),x.Name,prev.Utc,x);
+    }
+    internal static List<UndoRow> BuildTimeline(IEnumerable<StartupItem> startups,Dictionary<string,Previous> startupHistory,TweakHistoryStore tweakStore,QuarantineStore vaultStore){
+        var rows=StartupRows(startups,startupHistory).ToList();
+        var dates=tweakStore.Dates();
+        foreach(var t in TweakHistoryStore.Catalog){
+            if(!dates.TryGetValue(t.Id,out var utc))continue;
+            bool conflict=false;
+            try{conflict=tweakStore.Status(t).Conflict;}catch{conflict=true;}
+            rows.Add(new("tweak",t.Id,t.Id,utc,null,conflict));
+        }
+        foreach(var x in vaultStore.ListEntries()){
+            if(DateTime.TryParse(x.QuarantinedAtUtc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc))
+                rows.Add(new("vault",x.Id,x.OriginalPath,utc));
+        }
+        return rows.OrderByDescending(x=>x.Utc).ToList();
+    }
+    object Timeline(){
+        var rows=BuildTimeline(new StartupManager().LoadAll(),startupLog.Load(),tweaks,QuarantineStore.Default());
+        return rows.Select(x=>new {id=AddRow(x),kind=x.Kind,name=x.Name,utc=x.Utc,enabled=x.Startup?.Enabled,conflict=x.Conflict}).ToArray();
+    }
+    async Task<string> Toggle(StartupItem item,DateTime? undo){
+        var manager=new StartupManager();
+        var key=Identity(item);
+        var current=manager.LoadAll().FirstOrDefault(x=>!x.IsCritical&&Identity(x)==key&&item.Enabled==x.Enabled);
+        if(current==null)return undo.HasValue?"missing":throw new InvalidOperationException();
+        var log=startupLog.Load();
+        if(undo.HasValue&&(!log.TryGetValue(key,out var saved)||saved.Utc!=undo||saved.Enabled==current.Enabled))return "missing";
+        bool before=current.Enabled;
+        if(current.RequiresAdmin)await StartupApproval.Start(current,Ru);
+        else manager.SetEnabled(current,!current.Enabled);
+        if(!manager.LoadAll().Any(x=>Identity(x)==key&&x.Enabled!=before))throw new IOException();
+        log=startupLog.Load();
+        if(undo.HasValue)log.Remove(key);
+        else log[key]=new(before,DateTime.UtcNow);
+        startupLog.Save(log);
+        return "ok";
+    }
+    internal static string RollbackNonStartup(UndoRow row,TweakHistoryStore tweakStore,QuarantineStore vaultStore,CancellationToken token){
+        token.ThrowIfCancellationRequested();
+        if(row.Kind=="tweak"){
+            var dates=tweakStore.Dates();
+            if(!dates.TryGetValue(row.Key,out var utc)||utc!=row.Utc)return "missing";
+            var tweak=TweakHistoryStore.Catalog.FirstOrDefault(x=>x.Id==row.Key);
+            if(tweak==null)return "missing";
+            try{
+                if(tweakStore.Status(tweak).Conflict)return "conflict";
+                tweakStore.Change(row.Key,true);
+                return "ok";
+            }catch(InvalidOperationException){return "conflict";}
+            catch(KeyNotFoundException){return "missing";}
+        }
+        if(row.Kind=="vault"){
+            var entry=vaultStore.ListEntries().FirstOrDefault(x=>
+                x.Id==row.Key &&
+                DateTime.TryParse(x.QuarantinedAtUtc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc) &&
+                utc==row.Utc && x.OriginalPath==row.Name);
+            if(entry==null)return "missing";
+            string payload=Path.Combine(vaultStore.ItemsDirectory,entry.Id);
+            if(!FileGuard.PathExists(payload))return "missing";
+            if(FileGuard.PathExists(FileGuard.NormalizePath(entry.OriginalPath)))return "conflict";
+            vaultStore.RestoreEntry(row.Key,token);
+            return "ok";
+        }
+        throw new InvalidOperationException();
+    }
+    async Task<object> Rollback(UndoRow row,CancellationToken token){
+        if(row.Kind=="startup"){
+            string s=await Toggle(row.Startup,row.Utc);
+            auditLog.Append("undo",1,0,s,true,"startup");
+            return new {status=s};
+        }
+        string status=await Task.Run(()=>{
+            string outcome="ok";
+            DuplicateQuarantineService.Locked(()=>{
+                outcome=RollbackNonStartup(row,tweaks,QuarantineStore.Default(),token);
+            });
+            return outcome;
+        },token);
+        auditLog.Append("undo",1,0,status,true,row.Kind);
+        return new {status};
+    }
+}

@@ -1,0 +1,130 @@
+namespace CleanupStudio;
+internal sealed partial class Shell {
+    internal const string Policy="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    void Configure(CoreWebView2Environment env){
+        var s=web.Settings;
+        s.AreHostObjectsAllowed=s.AreDevToolsEnabled=s.AreDefaultContextMenusEnabled=false;
+        s.AreDefaultScriptDialogsEnabled=s.AreBrowserAcceleratorKeysEnabled=s.IsStatusBarEnabled=false;
+        s.IsPasswordAutosaveEnabled=s.IsGeneralAutofillEnabled=false;
+        s.IsWebMessageEnabled=true;
+        web.NavigationStarting+=(_,e)=>e.Cancel=e.Uri!=Rpc.Page || ready;
+        web.FrameNavigationStarting+=(_,e)=>e.Cancel=true;
+        web.NewWindowRequested+=(_,e)=>e.Handled=true;
+        web.DownloadStarting+=(_,e)=>e.Cancel=true;
+        web.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
+        var assembly=typeof(Shell).Assembly;
+        var files=assembly.GetManifestResourceNames().Where(n=>n.StartsWith("ui/"))
+            .ToDictionary(n=>n=="ui/index.html"?Rpc.Page:Rpc.Origin+n[3..].Replace('\\','/'));
+        web.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
+        web.WebResourceRequested+=(_,e)=>{
+            var uri=e.Request.Uri;
+            if(Program.Timing){
+                if(uri==Rpc.Page)html=Program.Age;
+                if(uri.EndsWith(".js"))script=Program.Age;
+            }
+            var type=(uri==Rpc.Page?".html":Path.GetExtension(uri)) switch {
+                ".html"=>"text/html",".js"=>"text/javascript",".css"=>"text/css",_=>null
+            };
+            if(type!=null && e.Request.Method=="GET" && files.TryGetValue(uri,out string name))
+                e.Response=env.CreateWebResourceResponse(assembly.GetManifestResourceStream(name),200,"OK",
+                    $"Content-Type: {type}; charset=utf-8\r\nContent-Security-Policy: {Policy}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store");
+            else e.Response=env.CreateWebResourceResponse(null,403,"Forbidden","");
+        };
+        web.WebMessageReceived+=Receive;
+    }
+    void Send(object message){
+        if(!closing && web.Source==Rpc.Page)web.PostWebMessageAsJson(JsonSerializer.Serialize(message));
+    }
+    void Notify(string method,object data)=>Send(new {jsonrpc="2.0",method,@params=data});
+    object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=prefs.Language,
+        accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakHistoryStore.Catalog.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe};
+    bool Confirm(int count,long bytes)=>MessageBox.Show(this,Ru?
+        $"Удалить безвозвратно {count:N0} объектов ({bytes:N0} байт)?":
+        $"Permanently delete {count:N0} items ({bytes:N0} bytes)?",
+        Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+
+    async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs e){
+        if(closing || e.Source!=Rpc.Page || web.Source!=Rpc.Page)return;
+        Request req=null;
+        try{
+            req=Rpc.Parse(e.Source,e.WebMessageAsJson);
+            var p=req.Data;
+            object result=true;
+            if(toolBusy&&req.Method!="cancel")throw new InvalidOperationException();
+            using var bar=req.Method is "cleanup.scan" or "cleanup.execute" or "disk.analyze" or "dev.scan" or "dev.execute" or "hub.list" or "hub.execute" or "tools.execute" or "duplicates.pick" or "duplicates.drop" or "ai.scan" or "ai.execute" or "sweeper.scan" or "sweeper.execute" ? activity=new TaskbarProgress(Handle) : null;
+            IProgress<string> progress=new Progress<string>(v=>{bar?.Report(v);Notify("stage",v.All(c=>char.IsAsciiLetterOrDigit(c)||c is '/' or '-' or '_')?v:"scan");});
+            long files=0,bytes=0,last=0;
+            IProgress<object> meter=new Progress<object>(v=>Notify("meter",v));
+            FastScanner.Meter.Value=n=>{
+                var f=System.Threading.Interlocked.Increment(ref files);
+                var b=System.Threading.Interlocked.Add(ref bytes,n);
+                long now=Environment.TickCount64;
+                if(now-last>=120){last=now;meter.Report(new {files=f,bytes=b});}
+            };
+            switch(req.Method){
+                case "init":mounted=Program.Age;result=Preferences();break;
+                case "ready":Reveal();break;
+                case "preferences":
+                    var updated=Rpc.Merge(prefs,p);
+                    if(!probe)AppSettings.Save(root,updated);
+                    prefs=updated;
+                    if(!probe&&tray!=null)ConfigureTray();Theme();result=Preferences();break;
+                case "settings" or "settings.save" or "rules.edit" or "rules.drop" or "games" or "games.add" or "games.remove" or "games.open" or "report" or "utility" or "share" when !probe:
+                    if(workflow.Busy||space.Busy)throw new InvalidOperationException();
+                    toolBusy=true;
+                    try{using var cancel=toolCancel=new();result=await Extra(req,e,cancel.Token);}
+                    finally{toolBusy=false;toolCancel=null;}
+                    break;
+                case "disk.forecast" when !probe:
+                    result=await Task.Run(HandleForecast);break;
+                case "trust.status" when !probe:
+                    result=await HandleTrustAndUpdates(req,default);break;
+                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "trust.export" or "updates.check" or "updates.open" when !probe:
+                    if(workflow.Busy||space.Busy)throw new InvalidOperationException();
+                    toolBusy=true;
+                    try{
+                        using var cancel=toolCancel=new();
+                        result=req.Method.StartsWith("ai.")?await HandleAiRadar(req,cancel.Token)
+                            :req.Method.StartsWith("sweeper.")?await HandleSweeper(req,cancel.Token)
+                            :await HandleTrustAndUpdates(req,cancel.Token);
+                    }finally{toolBusy=false;toolCancel=null;}
+                    break;
+                case "share.png" when !probe:result=SharePng(p);break;
+                case "drop":
+                    var items=e.AdditionalObjects;
+                    if(items==null || items.Count is <1 or >32 ||
+                       !items.All(o=>o is CoreWebView2File f && Path.IsPathFullyQualified(f.Path)))throw new FormatException();
+                    if(probe)dropMatched=items.Count==1 && ((CoreWebView2File)items[0]).Path==dropFixture;
+                    result=items.Count;break;
+                case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
+                    if(workflow.Busy||space.Busy)throw new InvalidOperationException();
+                    toolBusy=true;
+                    try{using var cancel=toolCancel=new();result=req.Method.StartsWith("hub.")?await Hub(req,cancel.Token):await Tools(req,e,cancel.Token);}
+                    finally{toolBusy=false;toolCancel=null;}
+                    break;
+                case "cancel":toolCancel?.Cancel();workflow.Cancel();space.Cancel();break;
+                case "shell.openApprovedLocation" or "shell.copyPath" or "disk.exclude" when !probe:
+                    if(workflow.Busy||space.Busy)throw new InvalidOperationException();
+                    result=ActOnLocation(req);break;
+                case "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
+                     "disk.getStale" or "disk.getGrowth" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
+                    await Task.Yield();
+                    if(closing)return;
+                    if(workflow.Busy)throw new InvalidOperationException();
+                    result=await space.Dispatch(req,PickRoot,Confirm,devConfirm:Ask,Ru:Ru);break;
+                case "cleanup.scan":
+                case "cleanup.prepare" when !probe:
+                case "cleanup.execute" when !probe:
+                    await Task.Yield();
+                    if(closing)return;
+                    if(space.Busy)throw new InvalidOperationException();
+                    result=await workflow.Dispatch(req,Confirm,progress.Report);break;
+                default:Send(new {jsonrpc="2.0",id=req.Id,error=new {code=-32601,message="Method not found"}});return;
+            }
+            Send(new {jsonrpc="2.0",id=req.Id,result});
+        }catch(Exception ex){
+            int code=req==null?-32600:ex is OperationCanceledException?-32800:-32000;
+            Send(new {jsonrpc="2.0",id=req?.Id,error=new {code,message="Request rejected"}});
+        }finally{if(closing && !workflow.Busy && !space.Busy && !toolBusy && Handle!=0)DestroyHandle();}
+    }
+}
