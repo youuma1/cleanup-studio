@@ -6,11 +6,11 @@
 [![Windows 10/11 x64 & ARM64](https://img.shields.io/badge/Windows%2010%2F11-x64%20%7C%20ARM64-1765ce)](https://github.com/youuma1/cleanup-studio/releases/latest)
 [![Zero Telemetry](https://img.shields.io/badge/telemetry-zero-007865)](SECURITY.md)
 
-[Русский](README.ru.md) · [Security](SECURITY.md) · [Release audit](AUDIT.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+[Русский](README.ru.md) · [Website &amp; Demo](https://youuma1.github.io/cleanup-studio/) · [Security](SECURITY.md) · [Release audit](AUDIT.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 **Fast, zero-telemetry Windows 10/11 cleanup & storage studio** built with `.NET 10`, Win32/DWM + `WebView2`, and `Svelte 5`. Find out where your disk space went before deleting a single byte: interactive HiDPI Disk Treemap, **AI & ML Storage Radar** (Ollama, HuggingFace, LM Studio, GGUF/ComfyUI, CUDA/IDE caches), Dev Space Crusher, Smart Downloads Sweeper, Unified Undo Center, 5 themes (`Light`, `Dark`, `Midnight`, `Graphite`, `AMOLED`), `EN`/`RU`, and `Privacy Mode`.
 
-![Cleanup Studio Dashboard](docs/screenshots/dashboard.png)
+[![Cleanup Studio Promo Demo](docs/screenshots/demo.gif)](https://youuma1.github.io/cleanup-studio/)
 
 ## Download
 

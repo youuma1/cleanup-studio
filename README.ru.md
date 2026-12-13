@@ -6,11 +6,11 @@
 [![Windows 10/11 x64 & ARM64](https://img.shields.io/badge/Windows%2010%2F11-x64%20%7C%20ARM64-1765ce)](https://github.com/youuma1/cleanup-studio/releases/latest)
 [![Zero Telemetry](https://img.shields.io/badge/telemetry-zero-007865)](SECURITY.md)
 
-[English](README.md) · [Безопасность](SECURITY.md) · [Аудит релиза](AUDIT.md) · [История версий](CHANGELOG.md) · [Сборка и участие](CONTRIBUTING.md)
+[English](README.md) · [Сайт и демо](https://youuma1.github.io/cleanup-studio/) · [Безопасность](SECURITY.md) · [Аудит релиза](AUDIT.md) · [История версий](CHANGELOG.md) · [Сборка и участие](CONTRIBUTING.md)
 
 **Быстрая студия анализа диска и безопасной очистки Windows 10/11 без телеметрии** (`.NET 10`, Win32/DWM + `WebView2`, `Svelte 5`). Узнайте, куда ушло место на диске, до удаления первого байта: интерактивный HiDPI Treemap, **AI & ML Storage Radar** (Ollama, HuggingFace, LM Studio, GGUF/ComfyUI, кэши CUDA и ИИ-IDE), очистка артефактов сборки, «Умные загрузки», Единый центр отката, 5 тем (`Light`, `Dark`, `Midnight`, `Graphite`, `AMOLED`), `EN`/`RU` и `Privacy Mode`.
 
-![Обзор Cleanup Studio](docs/screenshots/dashboard.png)
+[![Демо Cleanup Studio](docs/screenshots/demo.gif)](https://youuma1.github.io/cleanup-studio/)
 
 ## Скачать
 
