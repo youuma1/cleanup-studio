@@ -10,7 +10,7 @@ ReleaseDate: 2026-12-14
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/youuma1/cleanup-studio/releases/download/v1.1.1/Standalone-x64.zip
-  InstallerSha256: 6A8264EA2092199A83927D08C202B4C55DAA3B98FA23471ADA32C6332EF69B13
+  InstallerSha256: 289C5DAD3194D9C3F6078297B87B457BB53CB0C2E896BA57D054E09DA476839B
 - Architecture: arm64
   InstallerUrl: https://github.com/youuma1/cleanup-studio/releases/download/v1.1.1/Standalone-arm64.zip
   InstallerSha256: B1CB11FA90E26C6AAC4922C16E9E5284E6EB8994E99BA92AB321DBA989BC9858
