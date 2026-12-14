@@ -1,40 +1,24 @@
-# Cleanup Studio
+[Русский](README.ru.md) · [Website](https://youuma1.github.io/cleanup-studio/) · MIT · 9 languages · Zero telemetry
 
-[![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio?color=13815e)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-444)](LICENSE)
-[![Windows 10/11 x64 & ARM64](https://img.shields.io/badge/Windows%2010%2F11-x64%20%7C%20ARM64-1765ce)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Zero Telemetry](https://img.shields.io/badge/telemetry-zero-007865)](SECURITY.md)
+# Cleanup Studio 1.2.0 — Disk X-Ray
 
-[Русский](README.ru.md) · [Website &amp; Demo](https://youuma1.github.io/cleanup-studio/) · [CLI Reference](docs/CLI.md) · [Translating](docs/TRANSLATING.md) · [Security](SECURITY.md) · [Release audit](AUDIT.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+## Where did your disk space go?
 
-**Fast, zero-telemetry Windows 10/11 cleanup & storage intelligence studio** built with `.NET 10`, Win32/DWM + `WebView2`, and `Svelte 5` (`~460 ms` startup, `~1.17 MiB` Lite zip, **325+ automated tests**). Find out where your disk space went before deleting a single byte: **"Where did my space go?"** multi-window snapshot diffing, **Docker / WSL2 / Developer & Shader Storage Inspector** (`.vhdx` strictly read-only), **AI Radar 2.0** (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM + hardlink-safe cross-ecosystem deduplication), HiDPI Disk Treemap, Unified Undo Center, **9 languages** (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS` + Same as Windows), 5 themes, and `Privacy Mode`.
+Start X-Ray in one click. Find large files modified in the last day, week or month. Compare snapshots to see which folders actually grew. In AI Radar, choose which copy of a model to keep.
 
-[![Cleanup Studio Promo Demo](docs/screenshots/demo.gif)](https://youuma1.github.io/cleanup-studio/)
+**[Download for Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-## Download
+[Lite x64 (~1.2 MiB)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
-Get the latest archives and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/youuma1/cleanup-studio/releases/latest)**:
+Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable. Check the archive against the release SHA-256 before running.
 
-| Package | Architecture | Size | Notes |
-| --- | --- | --- | --- |
-| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** | Windows x64 | ~45.1 MiB | **Recommended — 1-click run, .NET 10 bundled** |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | Windows ARM64 | ~43.3 MiB | Self-contained for Snapdragon / ARM64 Windows |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | Windows x64 | ~1.17 MiB | Requires installed .NET 10 Desktop Runtime (x64) |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | Windows ARM64 | ~1.14 MiB | Requires installed .NET 10 Desktop Runtime (ARM64) |
-| **[SHA256SUMS.txt](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)** | All | — | SHA-256 checksums for all release archives & `Source.zip` |
+![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
 
-> Both editions require the built-in Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern Windows 10). Always launch **Cleanup Studio.exe** as a standard (non-admin) user.
-
-```powershell
-Get-FileHash .\Standalone-x64.zip -Algorithm SHA256
-```
-
-For portable settings, launch with `--portable` from a trusted writable folder (falls back to `LocalAppData` if `Data/` cannot be verified via `FileGuard`).
+[Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png)
 
 ## Screenshots
 
-| Disk Space · HiDPI Treemap & Storage Changes | AI Radar 2.0 (Privacy Mode) |
+| Disk Space · HiDPI Treemap & Storage Changes | AI Radar · Safe Reclaim Plan |
 | --- | --- |
 | ![Disk Space Treemap](docs/screenshots/disk-treemap.png) | ![AI Radar 2.0](docs/screenshots/ai-radar.png) |
 

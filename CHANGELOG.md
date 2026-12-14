@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 — Disk X-Ray
+
+- Start a system-volume scan from the dashboard. Follow live counts, cancel without replacing history, or review recently modified files over 24 hours, 7 days and 30 days.
+- Explore Storage Spectrum and the size, growth, recent and category maps. Follow changes into the appropriate inspector for a fresh review.
+- Inspect dropped files locally. Virtual disks remain read-only. AI Radar distinguishes logical size, linked data and independent copies, with a review plan before quarantine.
+- Preview a localized aggregate-only PNG for disk discovery, AI Radar, changes or cleanup. Motion respects reduced-motion preferences.
+- Add a portable Scoop manifest alongside WinGet. No automatic startup scans.
+
 ## 1.1.1 · 2026-12-14 — Safety, Privacy & Localization Patch
 
 - **Safety & reliability:** centralized `ProtectedPaths` guard now blocks `.vhdx/.vhd` files, WSL/Docker roots, and directories containing virtual disks across Disk Space, Duplicates, AI Radar, and generic Quarantine. Quarantine journaling now requires an explicit completion record for directory batches; restore is journaled, runs step by step, and resumes after a partial group failure. AI Radar detects full model identity (all files/blobs, not only the primary weight) and counts shared Ollama blobs once in unique data. “Keep this copy” is enforced by `ai.prepare`; hardlinked Ollama blobs no longer abort a scan. ComfyUI output protection uses real resolved output roots, and `extra_model_paths.yaml` parsing supports quoted `#`, block scalars, and multiple paths.

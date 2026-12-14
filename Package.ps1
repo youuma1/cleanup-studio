@@ -1,4 +1,4 @@
-param([ValidateSet('win-x64','win-arm64')][string]$Runtime='win-x64')
+param([ValidateSet('win-x64','win-arm64')][string]$Runtime='win-x64',[switch]$SourceOnly)
 $arch=$Runtime.Substring(4)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression
@@ -27,12 +27,14 @@ try {
         if($key -match '(^|/)(obj|bin|node_modules|bundle|dist|\.git|\.local|release|artifacts|_testroot)(/|$)'){continue}
         if($key -match '\.(cs|csproj|json|svelte|ts|mjs|css|html|ps1|yml|yaml|md|txt|png|gif|mp4)$'){$source[$key]=$item.FullName}
     }
+    if(!$SourceOnly){
     foreach($kind in 'Standalone','Lite'){
         $files=@{'Cleanup Studio.exe'=(Resolve-Path "release/$kind-$arch/Cleanup Studio.exe").Path}
         foreach($key in $source.Keys){
             if($key -in 'LICENSE','THIRD-PARTY-NOTICES.md' -or $key -like 'packaging/licenses/*'){$files[$key]=$source[$key]}
         }
         Write-ReleaseZip "$kind-$arch" $files
+    }
     }
     Write-ReleaseZip Source $source
     $archiveNames=@('Standalone-x64.zip','Lite-x64.zip','Standalone-arm64.zip','Lite-arm64.zip','Source.zip')

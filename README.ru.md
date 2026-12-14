@@ -1,40 +1,24 @@
-# Cleanup Studio
+[English](README.md) · [Сайт](https://youuma1.github.io/cleanup-studio/) · MIT · 9 языков · Без телеметрии
 
-[![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
-[![Последний релиз](https://img.shields.io/github/v/release/youuma1/cleanup-studio?color=13815e)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Лицензия: MIT](https://img.shields.io/badge/license-MIT-444)](LICENSE)
-[![Windows 10/11 x64 & ARM64](https://img.shields.io/badge/Windows%2010%2F11-x64%20%7C%20ARM64-1765ce)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Zero Telemetry](https://img.shields.io/badge/telemetry-zero-007865)](SECURITY.md)
+# Cleanup Studio 1.2.0 — Disk X-Ray
 
-[English](README.md) · [Сайт и демо](https://youuma1.github.io/cleanup-studio/) · [Справка CLI](docs/CLI.md) · [Перевод](docs/TRANSLATING.md) · [Безопасность](SECURITY.md) · [Аудит релиза](AUDIT.md) · [История версий](CHANGELOG.md) · [Сборка и участие](CONTRIBUTING.md)
+## Куда делось место на диске?
 
-**Быстрая студия анализа диска и безопасной очистки Windows 10/11 без телеметрии** (`.NET 10`, Win32/DWM + `WebView2`, `Svelte 5`, старт `~460 мс`, `Lite-x64` `~1,17 МиБ`, **325+ автотестов**). Узнайте, куда ушло место на диске, до удаления первого байта: **«Куда исчезло место?»** (сравнение снимков за прошлый запуск / 7 / 30 дней), **Инспектор Docker / WSL2 / кэшей разработчика и шейдеров** (`.vhdx` строго только чтение), **AI Radar 2.0** (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM + кросс-экосистемный поиск дубликатов с защитой hard links), HiDPI Treemap, Единый центр отката, **9 языков** (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS` + «Как в Windows»), 5 тем и `Privacy Mode`.
+Запустите X-Ray одним нажатием. Найдите крупные файлы, изменённые за сутки, неделю или месяц. Сравните снимки, чтобы отличить недавнее изменение от реального прироста. В AI Radar выберите, какую копию модели сохранить.
 
-[![Демо Cleanup Studio](docs/screenshots/demo.gif)](https://youuma1.github.io/cleanup-studio/)
+**[Скачать для Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-## Скачать
+[Lite x64 (~1,2 МиБ)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
-Скачайте нужный архив и `SHA256SUMS.txt` со страницы **[GitHub Releases](https://github.com/youuma1/cleanup-studio/releases/latest)**:
+Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи, возможен запрос SmartScreen. Перед запуском сверьте SHA-256 архива с контрольной суммой в релизе.
 
-| Сборка | Архитектура | Размер | Примечание |
-| --- | --- | --- | --- |
-| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** | Windows x64 | ~45,1 МиБ | **Рекомендуется — запуск в 1 клик, .NET 10 уже внутри** |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | Windows ARM64 | ~43,3 МиБ | Автономная сборка для Windows на ARM64 |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | Windows x64 | ~1,17 МиБ | Требует установленную .NET 10 Desktop Runtime (x64) |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | Windows ARM64 | ~1,14 МиБ | Требует установленную .NET 10 Desktop Runtime (ARM64) |
-| **[SHA256SUMS.txt](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)** | Все | — | Контрольные суммы SHA-256 всех релизных архивов и `Source.zip` |
+![Главная панель Disk X-Ray на демонстрационных данных](docs/screenshots/dashboard.png)
 
-> Обе версии используют встроенную среду Microsoft Edge WebView2 Runtime. Запускайте **Cleanup Studio.exe** от обычного пользователя (без прав администратора).
-
-```powershell
-Get-FileHash .\Standalone-x64.zip -Algorithm SHA256
-```
-
-Для портативного хранения настроек используйте флаг `--portable` в доверенной папке с правом записи (при отказе проверки `FileGuard` настройки безопасно вернутся в `LocalAppData`).
+[Светлая тема](docs/screenshots/light-theme.png) · [Карточка результата без имён и путей](docs/screenshots/share-card.png)
 
 ## Скриншоты
 
-| Карта диска · HiDPI Treemap и изменения | AI Radar 2.0 (Privacy Mode) |
+| Карта диска · HiDPI Treemap и изменения | AI Radar · Safe Reclaim Plan |
 | --- | --- |
 | ![Карта диска Treemap](docs/screenshots/disk-treemap.png) | ![AI Radar 2.0](docs/screenshots/ai-radar.png) |
 

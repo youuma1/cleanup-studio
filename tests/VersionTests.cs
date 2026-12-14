@@ -22,6 +22,6 @@ internal static class VersionTests {
         check(site.Contains($"\"softwareVersion\": \"{version}\"")&&site.Contains($"v{version}")&&
               !site.Contains("v1.0.0")&&!site.Contains("v1.1.0"),"public site version matches release version");
         check(Regex.IsMatch(Read("CHANGELOG.md"),$@"(?m)^## {Regex.Escape(version)}\b"),"CHANGELOG has the release version");
-        check(Read("SECURITY.md").Contains("latest 1.1.x"),"security policy references the current release line");
+        check(Read("SECURITY.md").Contains("latest 1.2.x"),"security policy references the current release line");
     }
 }

@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Cleanup Studio v1.1.1 — Fast, Zero-Telemetry Windows 10/11 Storage Intelligence &amp; AI Radar</title>
-  <meta name="description" content="Open-source Windows 10/11 storage studio (.NET 10 + Svelte 5 + WebView2). 0.46s startup, 9 languages, Where did my space go? diffs, Docker/WSL2 &amp; Shader Inspector, AI Radar 2.0 (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM), and FileGuard." />
+  <title>Cleanup Studio v1.2.0 — Disk X-Ray</title>
+  <meta name="description" content="Open-source Windows 10/11 storage studio (.NET 10 + Svelte 5 + WebView2). Disk X-Ray, 9 languages, Where did my space go? diffs, Docker/WSL2 &amp; Shader Inspector, AI Radar 2.0 (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM), and FileGuard." />
   <link rel="canonical" href="https://youuma1.github.io/cleanup-studio/" />
 
   <!-- OpenGraph -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://youuma1.github.io/cleanup-studio/" />
-  <meta property="og:title" content="Cleanup Studio v1.1.1 — Zero-Telemetry Windows Storage Intelligence &amp; AI Radar 2.0" />
-  <meta property="og:description" content="Find out where your disk space went before deleting a single byte. 0.46s startup, 9 languages, Docker/WSL2 read-only inspector, AI Radar 2.0 with hardlink-safe deduplication, x64 &amp; ARM64." />
+  <meta property="og:title" content="Cleanup Studio v1.2.0 — Disk X-Ray" />
+  <meta property="og:description" content="Find out where your disk space went before deleting a single byte. Disk X-Ray, 9 languages, Docker/WSL2 read-only inspector, AI Radar 2.0 with hardlink-safe deduplication, x64 &amp; ARM64." />
   <meta property="og:image" content="https://youuma1.github.io/cleanup-studio/screenshots/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Cleanup Studio v1.1.1 — Zero-Telemetry Windows Storage Intelligence &amp; AI Radar 2.0" />
-  <meta name="twitter:description" content="0.46s startup · 9 languages · Storage Changes · Docker/WSL2 &amp; Shader Inspector · AI Radar 2.0 · Read-Only CLI · FileGuard · MIT Open Source." />
+  <meta name="twitter:title" content="Cleanup Studio v1.2.0 — Disk X-Ray" />
+  <meta name="twitter:description" content="Disk X-Ray, 9 languages · Storage Changes · Docker/WSL2 &amp; Shader Inspector · AI Radar 2.0 · Read-Only CLI · FileGuard · MIT Open Source." />
   <meta name="twitter:image" content="https://youuma1.github.io/cleanup-studio/screenshots/social-preview.png" />
 
   <!-- Structured Data (JSON-LD SoftwareApplication) -->
@@ -30,7 +30,7 @@
     "name": "Cleanup Studio",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "Windows 10, Windows 11 (x64, ARM64)",
-    "softwareVersion": "1.1.1",
+    "softwareVersion": "1.2.0",
     "license": "https://opensource.org/licenses/MIT",
     "url": "https://youuma1.github.io/cleanup-studio/",
     "downloadUrl": "https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip",
@@ -42,6 +42,7 @@
       "priceCurrency": "USD"
     },
     "featureList": [
+      "Disk X-Ray, Fresh Giants, Storage Spectrum and Safe Reclaim Plan",
       "HiDPI Canvas Disk Treemap, Storage Changes snapshot diffing and linear Storage Forecast",
       "AI Radar 2.0 (Ollama shared-blob protection, HuggingFace Hub, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM caches)",
       "Docker / WSL2 / Developer & Shader Storage Inspector with strictly read-only virtual disks",
@@ -141,6 +142,7 @@
       padding: 14px 16px; overflow-x: auto; font: 13px/1.5 Consolas, 'Cascadia Mono', monospace; color: #e2e8f0;
     }
     footer { padding: 32px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    details {padding: 1rem 0;border-bottom:1px solid #8394ae55} summary {cursor:pointer;font-weight:600}
   </style>
 </head>
 <body>
@@ -162,27 +164,33 @@
 
     <main>
       <div class="hero">
-        <div class="eyebrow">v1.1.1 · 0.46s Startup · 9 Languages · Zero Telemetry · MIT Open Source</div>
-        <h1>See where your Windows SSD went <span>before deleting a single byte.</span></h1>
-        <p class="lead">
-          Native .NET 10 + Svelte 5 + WebView2 storage studio for Windows 10 &amp; 11 (x64 &amp; ARM64).
-          Featuring <strong>Where did my space go?</strong> snapshot diffs, <strong>Docker / WSL2 &amp; Shader Inspector</strong>, <strong>AI Radar 2.0</strong> (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM), read-only CLI, and crash-safe Quarantine.
-        </p>
+        <div class="eyebrow">Cleanup Studio v1.2.0 · Disk X-Ray · 9 languages · Zero telemetry</div>
+        <h1>Where did your <span>disk space go?</span></h1>
+        <p class="lead">Map your Windows drive in one click. Spot large recent files, track folder growth and review duplicate AI models before moving anything.</p>
         <div class="cta-row">
-          <a class="btn primary" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip">Download Standalone-x64.zip (Recommended)</a>
-          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip">Windows ARM64</a>
-          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip">Lite-x64 (~1.17 MiB)</a>
-          <a class="btn" href="https://github.com/youuma1/cleanup-studio">★ Star on GitHub</a>
+          <a class="btn primary" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip">Download for Windows x64 — Standalone</a>
+          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip">Lite x64 (~1.2 MiB)</a>
+          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip">ARM64</a>
+          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt">SHA-256</a>
         </div>
+        <p>Windows 10/11 · WebView2 required · Lite needs .NET 10 Desktop Runtime. <a href="#faq">Unsigned app and SmartScreen</a></p>
         <div class="video-shell">
-          <video autoplay muted loop playsinline controls poster="screenshots/social-preview.png">
-            <source src="media/promo-wide.mp4" type="video/mp4" />
-          </video>
+          <img src="screenshots/disk-treemap.png" width="1440" height="1320" style="display:block;width:100%;height:auto" alt="Disk X-Ray treemap and category spectrum on a demo dataset">
+        </div>
         </div>
       </div>
 
       <section id="features">
-        <h2>Built for speed, clarity, and safety</h2>
+        <h2>Which tool fits your task?</h2>
+        <details open><summary>Compare folders over time or review AI model copies</summary>
+          <p>Use Cleanup Studio to compare two scans of the same location or review the AI Radar plan. Moving files to quarantine can leave free space unchanged.</p></details>
+        <details><summary>Explore disk usage by file and folder</summary>
+          <p><a href="https://diskanalyzer.com/">WizTree</a> offers a visual treemap and reads the NTFS master file table. Cleanup Studio also maps files and can show changes since a previous snapshot.</p></details>
+        <details><summary>Clear application caches and browsing traces</summary>
+          <p><a href="https://www.bleachbit.org/">BleachBit</a> provides application-specific cleaners with a preview. In Cleanup Studio, start with Smart Scan to review supported caches.</p></details>
+        <details><summary>Automate temporary file cleanup in Windows</summary>
+          <p>Configure <a href="https://support.microsoft.com/en-us/windows/manage-drive-space-with-storage-sense-654f6ada-7bfc-45e5-966b-e24aded96ad5">Storage Sense</a> in Windows Settings for scheduled cleanup. Disk X-Ray runs on demand.</p></details>
+        <h2>Inside Cleanup Studio</h2>
         <div class="grid">
           <div class="card">
             <h3>AI Radar 2.0</h3>
@@ -204,7 +212,7 @@
       </section>
 
       <section id="download">
-        <h2>Download Cleanup Studio v1.1.1</h2>
+        <h2>Download Cleanup Studio v1.2.0</h2>
         <table class="dl-table">
           <thead>
             <tr><th>Package</th><th>Architecture</th><th>Size</th><th>Notes</th></tr>
@@ -213,25 +221,25 @@
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip"><strong>Standalone-x64.zip</strong></a></td>
               <td>Windows x64</td>
-              <td>~45.1 MiB</td>
+              <td>45.15 MiB</td>
               <td><span class="tag">Recommended</span> 1-click run, .NET 10 bundled</td>
             </tr>
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip"><strong>Standalone-arm64.zip</strong></a></td>
               <td>Windows ARM64</td>
-              <td>~43.3 MiB</td>
+              <td>43.31 MiB</td>
               <td>Self-contained for Snapdragon / ARM64 PCs</td>
             </tr>
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip"><strong>Lite-x64.zip</strong></a></td>
               <td>Windows x64</td>
-              <td>~1.17 MiB</td>
+              <td>1.185 MiB</td>
               <td>Requires installed .NET 10 Desktop Runtime (x64)</td>
             </tr>
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip"><strong>Lite-arm64.zip</strong></a></td>
               <td>Windows ARM64</td>
-              <td>~1.14 MiB</td>
+              <td>1.155 MiB</td>
               <td>Requires installed .NET 10 Desktop Runtime (ARM64)</td>
             </tr>
             <tr>
@@ -261,7 +269,7 @@
     </main>
 
     <footer>
-      <span>Cleanup Studio v1.1.1 · MIT License · Zero Telemetry</span>
+      <span>Cleanup Studio v1.2.0 · MIT License · Zero Telemetry</span>
       <span>
         <a href="https://github.com/youuma1/cleanup-studio">GitHub</a> ·
         <a href="https://github.com/youuma1/cleanup-studio/releases/latest">Releases</a> ·

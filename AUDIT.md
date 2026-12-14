@@ -1,6 +1,6 @@
-# Cleanup Studio 1.1.1 · Windows x64 & ARM64 release audit
+# Cleanup Studio 1.2.0 · Windows x64 & ARM64 release audit
 
-Release audit for `youuma1/cleanup-studio` (`v1.1.1`, 14 December 2026). Scope covers the `next/` implementation (`src/Core`, `src/App`, `ui/`, `tests/`, `locales/`) and read-only compatibility checks against 14.0. This is a source review, automated regression run, live WebView2 matrix verification, and GitHub Actions CI simulation — not independent third-party security certification.
+Local release candidate on feat/v1.2. No publication or package submission.
 
 ## 1. IPC, WebView2 and UI security
 
@@ -31,12 +31,11 @@ Release audit for `youuma1/cleanup-studio` (`v1.1.1`, 14 December 2026). Scope c
 - **C# PNG Share Card & Taskbar Progress (`src/App/NativeExtras.cs`):** Guaranteed STA Windows clipboard PNG write (`Bitmap` + separate fresh `"PNG"` stream via `Clipboard.SetDataObject(..., copy: true)`) and `FileGuard`-verified PNG file save. `TaskbarProgress` wraps `ITaskbarList3` COM with deterministic `Dispose()` / `Marshal.ReleaseComObject` verified across 32 live acquire/release cycles and no-HWND safety tests.
 - **Games, Reports, Tray & Portable Fallback:** Strict Steam VDF and duplicate-key-rejecting Epic JSON parsers, HTML-encoded/privacy-redacted reports, verified tray/timer disposal, single-instance signaling, and real deny-ACL portable `LocalAppData` fallback.
 
-## 5. Verification & Publication
+## 5. Verification
 
-- **Automated tests (`CoreAndBridge.Tests` + `SprintOneTests` + `LocalizationTests` + `ReportSchemaTests` + `LargeDiskTests` + `SprintBTests` + `SprintThreeTests` + `RegressionTests` + `VersionTests`):**
-  - **325/325 passed** locally and in Windows CI simulation (`TEMP`/`TMP` inside `AppData\Local\Temp` with neutral `-TestRoot`).
-  - **326/326 passed** with `CLEANUP_LIVE=True` live WebView2 matrix: all **30/30** combinations (`5` themes × `6` resolutions `910×512`..`3840×2160`) matched exact WebView2 and DWM colors with `0` horizontal overflow, all `4` DPI scales (`1.25`–`2.5`) passed, **all 9 locales** (`en`, `ru`, `de`, `es`, `fr`, `zh-CN`, `ja`, `pt-BR`, `cs`) verified in `Live.cs` at `768px / 2.5× DPI` with `0` overflow, `ITaskbarList3` COM `Taskbar active True`, idle rAF `241 fps` (median `4.2 ms`), and PNG card roundtrip verified (`253,284 B`).
-- **UI & Packaging:** `svelte-check` reported 0 errors and 0 warnings; `vite build` succeeded cleanly. `Build.ps1 -Runtime all` + `Package.ps1` produced `Standalone-x64.zip` (`45.14 MiB`), `Standalone-arm64.zip` (`43.30 MiB`), `Lite-x64.zip` (`1.171 MiB`), `Lite-arm64.zip` (`1.145 MiB`), `Source.zip`, and unified `SHA256SUMS.txt`.
-- **Visible startup (`--visible-timing`, x64, `visible: true`):**
-  - `Lite-x64` (5 runs): average **`452.8 ms`** (median `450.3 ms`, range `446.5–462.8 ms`, `readyAt` `374–391 ms`).
-- **Release & WinGet manifest:** Prepared for [`v1.1.1`](https://github.com/youuma1/cleanup-studio/releases/tag/v1.1.1) on `youuma1/cleanup-studio` with all 6 verified assets and synchronized `packaging/winget/` manifests validated locally with `winget validate`.
+- Svelte check reported 0 errors and 0 warnings. Vite and both runtime builds completed. CoreAndBridge passed 348 tests, 349 with live WebView2 enabled, including version, regression, nine locales and Share Card field filtering.
+- Live WebView2 on Windows x64 ran 1,575 layout checks across five themes and nine locales with emulated viewport sizes and DPI. No overflow detected. Idle animation frame sampling recorded 241 frames in one second, median 4.2 ms and p95 4.3 ms.
+- Lite x64 visible timing over ten consecutive launches on this machine measured 457.51 ms mean, 456.48 ms median and 447.00–469.38 ms range. Ready time averaged 389.24 ms with a 388.88 ms median. Sprint B averaged 466.57 ms in a separate run.
+- The release Lite x64 executable returned 0 for --version (1.2.0), --help, --scan-json --privacy and --report --format json --privacy. Both JSON outputs parsed.
+- Standalone x64 and ARM64 archives measure 45.15 and 43.31 MiB. Lite x64 and ARM64 measure 1.185 and 1.155 MiB. WinGet manifest validation passed. Scoop JSON was parsed locally.
+- Share Card accepts only operation type, aggregate bytes, file count, elapsed time and fixed category totals. Product images use the bundled UI with demo responses in Edge. Hardware DPI, ARM64 execution and package manager installs were outside this run.
