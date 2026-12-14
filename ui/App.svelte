@@ -5,6 +5,7 @@
  import Share from './Share.svelte'
  import AiRadar from './AiRadar.svelte'
  import Sweeper from './Sweeper.svelte'
+ import StorageSpectrum from './StorageSpectrum.svelte'
  import ForecastCard from './ForecastCard.svelte'
  let viewport=$state(window.innerWidth),manual=$state<boolean>(),settingsTab=$state<'general'|'trust'>('general')
  let compact=$derived(manual??viewport<1100)
@@ -98,7 +99,7 @@
  }
  import Tools from './Tools.svelte'
  let count=$state(0),profile=$state(0),group=$state(-1)
- type Meter={files:number,bytes:number,totalFiles?:number,totalBytes?:number,item?:string,action?:string}
+ type Meter={top?:{name:string,bytes:number}[],files:number,bytes:number,totalFiles?:number,totalBytes?:number,item?:string,action?:string}
  let meter=$state<Meter>({files:0,bytes:0})
  function theme(e:Event){if(prefs)apply({...prefs,dark:(e as CustomEvent).detail})}
  async function badge(){if(!prefs?.probe)try{count=(await call<unknown[]>('vault')).length}catch{}}
@@ -111,17 +112,20 @@
  let space=$state('')
  import {events,call} from './rpc'
  type Prefs={profile:number,dark:boolean,backdrop:boolean,brand:string,privacy:boolean,user:string|null,theme:string,lang:string,choice:string,languages:Record<string,string>,dict:Record<string,string>,probe:boolean,accent:string|null,tweaks:string[],version:string}
- type Disk={name:string,label?:string,free:number,total:number}
+ type Disk={system:boolean,name:string,label?:string,free:number,total:number}
  type Metrics={cpu:number|null,ram:number,total:number,disks:Disk[]}
  let direct=$state(false)
  type Row={direct:boolean,profile:number,group:number,files:string[],id:string,bytes:number,count:number,enabled:boolean,selected:boolean,status:string}
  type Plan={preview:boolean,scanId:string,profile?:number,rows:Row[]}
  type Result={quarantined:boolean,groups:{group:number,bytes:number}[],declined?:boolean,seconds:number,bytes:number,delta:number|null,outcome:string,skipped:number,failed:number}
  let prefs=$state<Prefs>(), metrics=$state<Metrics>(), plan=$state<Plan>(), result=$state<Result>()
- let home=$state(true),saving=$state(false),busy=$state(''),stage=$state(''),error=$state(''),drive=$state(''),dropCount=$state(0)
+ let home=$state(true),saving=$state(false),busy=$state(''),stage=$state(''),error=$state(''),dropCount=$state(0)
  let history=$state<number[][]>([[],[]])
- let disk=$derived(metrics?.disks.find(d=>(d.label??d.name)===drive)??metrics?.disks[0])
- let percent=$derived(disk?100*disk.free/disk.total:0)
+ let disk=$derived(metrics?.disks.find(d=>d.system))
+ let startingDisk=$state(false)
+ async function startDisk(system:boolean){
+  startingDisk=true;space='disk';await tick();explorer?.scan(system);startingDisk=false
+ }
  let rows=$derived(plan?.rows.filter(r=>(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group))??[])
  let selected=$derived(rows.filter(r=>r.selected))
  let sum=$derived(selected.reduce((n,r)=>n+r.bytes,0))
@@ -292,6 +296,9 @@
   {:else}
    <progress aria-label={t('Progress')}></progress>
   {/if}
+  {#each meter.top??[] as file}
+   <div class="preview"><span>{prefs.privacy?'••••':file.name}</span><b>{size(file.bytes)}</b></div>
+  {/each}
  </article>
  {/if}
  {#if (!space&&!home)||space==='storage'||space==='sweeper'}
@@ -314,9 +321,9 @@
  {:else if ['vault','dup','unlock'].includes(space)}
   {#key space}<Tools mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy bind:count/>{/key}
  {:else if space}
-  {#key space}<Space bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} onSafeActions={()=>{space='';home=false}}/>{/key}
+  {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} onSafeActions={()=>{space='';home=false}}/>{/key}
  {:else}
- <div class="heading"><h1>{home?t('System overview'):t('Cleanup')}</h1>
+ <div class="heading"><h1>{home?t('Where did your disk space go?'):t('Cleanup')}</h1>
  <small><i></i>{prefs.privacy?t('Private session'):prefs.user}</small></div>
  {#if error}<p role="alert">{error}</p>{/if}
  {#if dropCount}<p>{t('Files received for preview only')} · {dropCount}</p>{/if}
@@ -334,21 +341,24 @@
  </article>
  {/if}
  {#if home}
- <div class="overview">
- <article class="storage">
-  <div class="row"><HardDrive/>{t('Storage')}
-  {#if disk}<select aria-label={t('Disk')} value={disk.label??disk.name} onchange={e=>drive=e.currentTarget.value}>{#each metrics?.disks??[] as d}<option value={d.label??d.name}>{d.label??d.name}</option>{/each}</select>{/if}</div>
-  <div class="gauge">
-   <svg viewBox="0 0 240 240" fill="none">
-    <defs><linearGradient id="arc"><stop stop-color="var(--blue)"/><stop offset="1" stop-color="var(--mint)"/></linearGradient></defs>
-    <circle cx="120" cy="120" r="115" pathLength="120" stroke="var(--muted)" stroke-dasharray=".16 .84" stroke-width="4" opacity=".55"/>
-    <circle cx="120" cy="120" r="100" stroke="var(--line)" stroke-width="13"/>
-    <circle cx="120" cy="120" r="100" pathLength="100" stroke="url(#arc)" stroke-width="13" stroke-linecap="round" stroke-dasharray={percent+' 100'} transform="rotate(-90 120 120)"/>
-   </svg>
-   <div><b>{disk?percent.toFixed(1)+'%':'—'}</b><span>{t('Free space')}</span></div>
+ <article class="xray">
+  <div class="volume"><HardDrive/>{disk?.label??t('Disk')} · {t('Free space')}</div>
+  {#if disk}
+   <div class="amount"><strong>{size(disk.free)}</strong> {t('free of')} {size(disk.total)}</div>
+   <StorageSpectrum {size} volume={disk}/>
+  {/if}
+  <div class="bar">
+   <button class="primary" disabled={!!busy||prefs.probe} onclick={()=>startDisk(true)}><ScanLine/>{t('X-Ray')} {disk?.label??''}</button>
+   <button disabled={!!busy||prefs.probe} onclick={()=>startDisk(false)}>{t('Analyze folder')}</button>
   </div>
-  <div class="capacity">{#if disk}<b>{size(disk.free)}</b> {t('free of')} {size(disk.total)}{:else}—{/if}</div>
  </article>
+ <div class="shortcuts">
+  <button disabled={!!busy||prefs.probe} onclick={()=>plan?home=false:run()}><Brush/>{plan?t('Review'):t('Smart Scan')}</button>
+  <button disabled={!!busy} onclick={()=>space='ai'}><BrainCircuit/>{t('AI Radar')}</button>
+  <button disabled={!!busy} onclick={()=>space='dup'}><Copy/>{t('Duplicates')}</button>
+ </div>
+ <details class="diagnostics"><summary>{t('System Information')}</summary>
+ <div class="overview">
  {#each history as data,i}
   <article class="metric" class:ram={i===1}>
    <div class="row">{#if i}<MemoryStick/>{t('Memory')}{:else}<Cpu/>{t('Processor')}{/if}
@@ -362,8 +372,10 @@
   </article>
  {/each}
  </div>
+ </details>
  <ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>
  {/if}
+ {#if !home||busy}
  <article class="action">
   <div class="symbol"><ScanLine/></div>
   <div aria-live="polite"><b>{busy?busy==='scan'?t('Scanning…'):t('Cleaning…'):t('Smart Scan')}</b>
@@ -379,6 +391,7 @@
    {plan?home?t('Review'):direct?t('Delete'):t('Quarantine'):t('Start scan')}<ArrowRight/></button>{/if}
   {/if}
  </article>
+ {/if}
  {#if !home}
  <div class="filters"><select value={profile} onchange={e=>{const next=Number(e.currentTarget.value);if(plan&&plan.profile!==undefined&&plan.profile!==next&&plan.profile!==3)plan=undefined;save({profile:next})}} aria-label={t('Profile')}>
  {#each [t('Basic'),t('Gaming and media'),t('Developer'),t('All safe')] as p,i}<option value={i}>{p}</option>{/each}</select>

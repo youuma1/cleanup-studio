@@ -142,3 +142,21 @@ header nav button{flex-shrink:0}
 }
 @media(max-height:700px){header small{display:none}header{gap:2px}.trigger{margin:0}header.compact .tools button{padding:5px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;scroll-behavior:auto!important}}
+
+.xray{background:linear-gradient(112deg,var(--panel) 40%,var(--tint));padding:clamp(16px,3vw,34px)}
+.volume,.preview{display:flex;align-items:center;gap:10px}
+.volume svg,.shortcuts svg{color:var(--mint)}
+.amount{margin-top:10px;color:var(--muted)}
+.amount strong{font-size:clamp(28px,4vw,48px);letter-spacing:-.04em;color:var(--ink)}
+.shortcuts,.diagnostics .overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.shortcuts button{padding:16px;background:var(--panel)}
+.diagnostics summary{cursor:pointer;color:var(--muted);padding:6px}
+.diagnostics .overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+.preview{width:100%;justify-content:space-between;font-size:13px}
+.preview span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:800px){
+ .shortcuts,.diagnostics .overview{grid-template-columns:minmax(0,1fr);gap:6px}
+ .shortcuts button{padding:9px}
+ .heading,.xray .bar{flex-wrap:wrap}
+ .heading h1,.bar button,.shortcuts button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+}

@@ -19,7 +19,7 @@
 </script>
 
 {#if data}
- <article class="forecast" class:warn={data.status==='declining'}>
+ <article class="forecast" class:compact={data.sampleCount<3} class:warn={data.status==='declining'}>
   {#if data.status==='full'}
    <strong>{t('Disk full')} · {data.drive}</strong>
   {:else if data.status==='declining'}
@@ -41,11 +41,7 @@
     <div>{t("Free space on {0} is stable ({1} samples over {2} days) \u2014 no downward trend.",data.drive,data.sampleCount,data.spanDays)}</div>
    </div>
   {:else}
-   <Clock/>
-   <div>
-    <b>{t('Storage Forecast')} · {data.drive}</b>
-    <div>{t("Need at least 3 daily snapshots to calculate a disk trend ({0}/3 collected).",data.sampleCount)}</div>
-   </div>
+   <Clock/><span>{t('Storage Forecast')} · {t('Daily snapshots: {0}/3',data.sampleCount)}</span>
   {/if}
  </article>
 {/if}
@@ -60,4 +56,5 @@
  .forecast b{display:block;font-size:15px;color:var(--ink);margin-bottom:3px}
  .forecast div{font-size:14px;color:var(--muted)}
  .forecast strong{color:var(--ink);font-size:14px}
+ .forecast.compact{font-size:13px;padding:8px 12px;color:var(--muted)}
 </style>

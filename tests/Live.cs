@@ -107,7 +107,7 @@ internal static class Live {
             Console.WriteLine("Locale "+layout);
             if(await web.ExecuteScriptAsync($"document.documentElement.lang==='{locale}' && document.documentElement.scrollWidth<=innerWidth")!="true")
                 throw new Exception("Locale layout "+locale);
-            if(locale is "en" or "ru" or "de" or "ja"){
+            {
                 // Verify Disk Space (StorageChanges) and Dev Space (DeveloperStorage tab) have zero overflow
                 await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[2].click()");
                 await Task.Delay(200);

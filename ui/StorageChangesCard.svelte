@@ -57,7 +57,7 @@
 </script>
 
 {#if report}
-<article class="changes">
+<article class="changes" class:compact={report.status==='none'||report.status==='single'}>
  <div class="head">
   <div>
    <h2><TrendingUp/>{t('Where did my space go?')}</h2>
@@ -65,6 +65,7 @@
     <small>{privacy?'••••':report.rootPath}{#if report.baselineUtc&&report.latestUtc}{' · '}{new Date(report.baselineUtc).toLocaleDateString(document.documentElement.lang)} → {new Date(report.latestUtc).toLocaleDateString(document.documentElement.lang)}{/if}</small>
    {/if}
   </div>
+  {#if report.status!=='none'&&report.status!=='single'}
   <div class="controls">
    {#each [['last',t('Since last run')],['7d',t('7 days')],['30d',t('30 days')]] as [key,label]}
     <button
@@ -74,16 +75,13 @@
    {/each}
    <button class="primary" onclick={onSafeActions}><ShieldCheck/>{t('Show safe actions')}</button>
   </div>
+  {/if}
  </div>
 
  {#if report.status==='none'}
   <p>{t('No saved folder snapshots yet. Analyze a folder to save a baseline snapshot.')}</p>
  {:else if report.status==='single'}
   <p>{t('One saved snapshot found. Scan the same folder again later to see what grew or disappeared.')}</p>
-  <div class="metrics">
-   <div><small>{t('Saved snapshot')}</small><b>{size(report.latestTotalBytes)}</b></div>
-   <div><small>{t('Quarantine')}</small><b>{size(report.quarantineBytes)}</b></div>
-  </div>
  {:else if report.status==='insufficientWindow'}
   <p>{t('Not enough snapshot history for this time window yet.')}</p>
  {:else}
@@ -188,4 +186,6 @@
  .link em.plus{color:var(--mint);font-weight:600}
  .link b,.static b{min-width:86px;text-align:right;white-space:nowrap}
  .other{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--hover);font-size:14px}
+ .changes.compact{padding:10px 14px;font-size:13px}
+ .compact p{margin:4px 0}
 </style>

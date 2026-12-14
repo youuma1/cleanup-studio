@@ -1,28 +1,30 @@
 <script lang="ts">
  import Share from "./Share.svelte"
  import Treemap from './Treemap.svelte'
+ import StorageSpectrum from './StorageSpectrum.svelte'
  import ForecastCard from './ForecastCard.svelte'
  import StorageChangesCard from './StorageChangesCard.svelte'
  import DeveloperStorage from './DeveloperStorage.svelte'
  import {call,perform} from './rpc'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
- type Row={id:string,code?:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
+ type Row={locked?:boolean,id:string,code?:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
  type Artifact=Row & {kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
  type Page<T>={total:number,rows:T[]}
  let map=$state<Row[]>([])
  type Branch={map:Row[],node:Row,page:Page<Row>}
  type Base={errors:number,skipped:number}
- type Disk=Base & {branch:Branch,previous?:string}
+ type Disk=Base & {branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
- let {badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:()=>void}=$props()
+ let {startingDisk=false,badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:()=>void}=$props()
  let refreshKey=$state(0)
  let devTab=$state<'projects'|'inspector'>('projects')
  import {t} from './locale.svelte'
  const categories:Record<string,string>=$derived({video:t('Video'),images:t('Images'),audio:t('Audio'),archives:t('Archives'),installers:t('Images and installers'),documents:t('Documents'),code:t('Code and builds'),other:t('Other')})
  const title=(r:Row)=>r.category?categories[r.code??r.name]??r.code??r.name:privacy?'••••':r.name
  const methods=['getNode','getCategories','getLargest','getStale','getGrowth']
- let tabs=$derived([t('Tree + Treemap'),t('File Categories'),t('Largest Files'),t('Forgotten Giants'),t('Where did my space go?')])
+ let tabs=$derived([t('Tree + Treemap'),t('File Categories'),t('Largest Files'),t('Forgotten Giants'),t('Where did my space go?'),t('Recently modified files')])
+ let windowIndex=$state(0)
  let message=$state(''),disk=$state<Disk>(),trail=$state<Row[]>([]),tab=$state(0),offset=$state(0)
  let page=$state<Page<Row>>({total:0,rows:[]}),selected=$state(''),category=$state<Row>()
  let current=$derived(trail.at(-1)),choice=$derived(page.rows.find(r=>r.id===selected))
@@ -38,12 +40,12 @@
    finally{busy=''}
  }
  export function back(){if(trail.length>1)show(0,0,trail.slice(0,-1))}
- export function scan(){run(async()=>{
+ export function scan(system=false){run(async()=>{
    if(dev){
      projects=undefined;ids=[];result=undefined
      projects=await call<Projects>('dev.scan')
    }else{
-     disk=await call<Disk>('disk.analyze')
+     disk=await call<Disk>('disk.analyze',{system})
      trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
      refreshKey++
    }
@@ -53,7 +55,8 @@
    if(index===0){
      const branch=await call<Branch>('disk.getNode',{offset:start,id:path.at(-1)!.id})
      map=branch.map;page=branch.page;trail=path
-   }else page=await call<Page<Row>>('disk.'+(cat?'getLargest':methods[index]),cat?{id:cat.id,offset:start}:{offset:start})
+   }else if(index===5)page=disk!.recent[windowIndex]
+   else page=await call<Page<Row>>('disk.'+(cat?'getLargest':methods[index]),cat?{id:cat.id,offset:start}:{offset:start})
    offset=start;tab=index;category=cat;selected=''
  })}
  function open(row:Row){
@@ -86,7 +89,8 @@
    <button class:active={devTab==='inspector'} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
   </div>
  {/if}
- {#if !busy&&(!dev||devTab==='projects')}<button class="primary" disabled={disabled} onclick={scan}><FolderOpen/>{t('Analyze folder')}</button>{/if}
+ {#if !busy&&!dev}<button class="primary" {disabled} onclick={()=>scan(true)}><ChartNoAxesCombined/>{t('X-Ray')}</button>{/if}
+ {#if !busy&&(!dev||devTab==='projects')}<button class="primary" disabled={disabled} onclick={()=>scan()}><FolderOpen/>{t('Analyze folder')}</button>{/if}
 </div>
 
 {#if dev&&devTab==='inspector'}
@@ -94,8 +98,8 @@
 {:else}
 
 {#if message}<p role="status">{message}</p>{/if}
-{#if !dev}<ForecastCard {ru} {privacy} {size} {disabled}/>{/if}
-{#if !dev&&!disk}<StorageChangesCard {privacy} {size} {disabled} {refreshKey} {onSafeActions}/>{/if}
+{#if !dev}{#key refreshKey}<ForecastCard {ru} {privacy} {size} {disabled}/>{/key}{/if}
+{#if !dev&&!disk&&!startingDisk&&!busy}<StorageChangesCard {privacy} {size} {disabled} {refreshKey} {onSafeActions}/>{/if}
 {#if result&&!result.declined}
  <article class="summary" role="status">
   <div class="summary-head">
@@ -114,6 +118,12 @@
 {/if}
 {#if stats}<p>{t('Skipped')} {stats.skipped} · {t('Errors')} {stats.errors}</p>{/if}
 {#if disk&&current}
+ <StorageSpectrum {size} segments={disk.categories.map(c=>({...c,label:categories[c.code]}))}
+  choose={id=>{
+   const c=disk?.categories.find(item=>item.id===id)
+   if(c)open({...c,name:c.code,category:true})
+   else show(1)
+  }}/>
  <div class="bar">{#each tabs as text,i}<button class:active={tab===i} onclick={()=>show(i)}>{text}</button>{/each}</div>
  <article>
  {#if tab===0}
@@ -129,6 +139,10 @@
   {/if}
  {:else if category}
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
+ {:else if tab===5}
+  <div class="bar">{#each [t('24 hours'),t('7 days'),t('30 days')] as label,i}
+   <button aria-pressed={windowIndex===i} class:active={windowIndex===i} onclick={()=>{windowIndex=i;show(5)}}>{label}</button>
+  {/each}</div>
  {:else if tab===3}<p>{t('At least 100 MiB and 180 days old')}</p>
  {:else if tab===4}
   <StorageChangesCard {privacy} {size} {disabled} {refreshKey} onOpenBranch={branchTrail=>show(0,0,branchTrail)} {onSafeActions}/>
@@ -150,7 +164,7 @@
    {#if tab>=2&&!privacy}
     <button onclick={()=>{selected=r.id;action('shell.openApprovedLocation')}}>{t('Explorer')}</button>
     <button onclick={()=>{selected=r.id;action('disk.exclude')}}>{t('Exclude')}</button>
-    <button onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;await badge()})}>{t('Quarantine')}</button>
+    <button disabled={r.locked} onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;await badge()})}>{t('Quarantine')}</button>
    {/if}
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>

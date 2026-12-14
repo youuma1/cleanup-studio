@@ -496,5 +496,11 @@
   "New folders": "Новые каталоги",
   "Removed folders": "Исчезнувшие каталоги",
   "Other / unexplained changes": "Другие / необъяснённые изменения",
-  "Move selected developer and shader caches to reversible Quarantine? ({0} · {1})": "Переместить выбранные кэши разработчика и шейдеров в обратимый Карантин? ({0} · {1})"
+  "Move selected developer and shader caches to reversible Quarantine? ({0} · {1})": "Переместить выбранные кэши разработчика и шейдеров в обратимый Карантин? ({0} · {1})",
+  "Where did your disk space go?": "Куда делось место на диске?",
+  "Recently modified files": "Недавно изменённые файлы",
+  "24 hours": "24 часа",
+  "Analyzed files": "Проанализированные файлы",
+  "Daily snapshots: {0}/3": "Дневные снимки: {0}/3",
+  "X-Ray": "X-Ray"
 }

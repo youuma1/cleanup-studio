@@ -496,5 +496,11 @@
   "New folders": "新增文件夹",
   "Removed folders": "已移除文件夹",
   "Other / unexplained changes": "其他 / 未归类变化",
-  "Move selected developer and shader caches to reversible Quarantine? ({0} · {1})": "将所选开发与着色器缓存移至可逆隔离区？（{0} · {1}）"
+  "Move selected developer and shader caches to reversible Quarantine? ({0} · {1})": "将所选开发与着色器缓存移至可逆隔离区？（{0} · {1}）",
+  "Where did your disk space go?": "磁盘空间都去哪儿了？",
+  "Recently modified files": "最近修改的文件",
+  "24 hours": "24 小时",
+  "Analyzed files": "已分析的文件",
+  "Daily snapshots: {0}/3": "每日快照：{0}/3",
+  "X-Ray": "X-Ray"
 }

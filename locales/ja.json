@@ -496,5 +496,11 @@
   "New folders": "新規フォルダー",
   "Removed folders": "消えたフォルダー",
   "Other / unexplained changes": "その他・未分類の変化",
-  "Move selected developer and shader caches to reversible Quarantine? ({0} · {1})": "選択した開発・シェーダーキャッシュを復元可能な隔離領域へ移動しますか？（{0} · {1}）"
+  "Move selected developer and shader caches to reversible Quarantine? ({0} · {1})": "選択した開発・シェーダーキャッシュを復元可能な隔離領域へ移動しますか？（{0} · {1}）",
+  "Where did your disk space go?": "ディスク容量を使っているのは？",
+  "Recently modified files": "最近変更されたファイル",
+  "24 hours": "24 時間",
+  "Analyzed files": "分析したファイル",
+  "Daily snapshots: {0}/3": "日次スナップショット：{0}/3",
+  "X-Ray": "X-Ray"
 }

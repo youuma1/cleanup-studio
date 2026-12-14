@@ -496,5 +496,11 @@
   "New folders": "Neue Ordner",
   "Removed folders": "Entfernte Ordner",
   "Other / unexplained changes": "Sonstige / nicht zugeordnete Änderungen",
-  "Move selected developer and shader caches to reversible Quarantine? ({0} · {1})": "Ausgewählte Entwickler- und Shader-Caches in die umkehrbare Quarantäne verschieben? ({0} · {1})"
+  "Move selected developer and shader caches to reversible Quarantine? ({0} · {1})": "Ausgewählte Entwickler- und Shader-Caches in die umkehrbare Quarantäne verschieben? ({0} · {1})",
+  "Where did your disk space go?": "Wo ist der Speicherplatz geblieben?",
+  "Recently modified files": "Kürzlich geänderte Dateien",
+  "24 hours": "24 Stunden",
+  "Analyzed files": "Analysierte Dateien",
+  "Daily snapshots: {0}/3": "Tägliche Aufnahmen: {0}/3",
+  "X-Ray": "X-Ray"
 }
