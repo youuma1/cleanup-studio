@@ -29,7 +29,7 @@ internal static class Cli {
         if(!silent)Console.WriteLine(content);
     }
     internal static int Run(string[] args){
-        if(args is ["--version"]){Console.WriteLine("1.0.0");return 0;}
+        if(args is ["--version"]){Console.WriteLine(ReleaseChecker.CurrentVersion);return 0;}
         if(args is ["--help"]){
             Console.WriteLine("cleanup-studio [--version | --help | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] | --report --format json|html [--privacy] [--output <file>] | --dry-run [--profile Basic|GamerMedia|Developer|All] | --diagnostics-json]");
             return 0;

@@ -83,7 +83,7 @@ internal sealed partial class Shell:NativeWindow {
         var area=Screen.PrimaryScreen.WorkingArea;
         int w=Math.Min(area.Width,(int)(1100*GetDpiForSystem()/96));
         int h=Math.Min(area.Height,(int)(770*GetDpiForSystem()/96));
-        CreateHandle(new CreateParams{Caption=Program.Brand+"   ·   v1.0.0",Style=0x02CF0000,
+        CreateHandle(new CreateParams{Caption=Program.Brand+"   ·   v"+ReleaseChecker.CurrentVersion,Style=0x02CF0000,
             X=area.Left+(area.Width-w)/2,Y=area.Top+(area.Height-h)/2,Width=w,Height=h});
         int mica=2;
         var margins=new Rectangle(-1,-1,-1,-1);

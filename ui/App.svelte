@@ -398,7 +398,7 @@
   </article>
  {/if}
  {/if}
- <footer><ShieldCheck/>{t('Local processing')}<small>v1.0.0 {prefs.probe?'· PROBE':''}</small></footer>
+ <footer><ShieldCheck/>{t('Local processing')}<small>v1.1.0 {prefs.probe?'· PROBE':''}</small></footer>
 {/key}
 </section>
 {/if}

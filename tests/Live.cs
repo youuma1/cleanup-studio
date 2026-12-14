@@ -199,12 +199,21 @@ internal static class Live {
                             await Task.Delay(1200);
                             await Snap("disk-treemap.png");
 
-                            // 3. AI Radar (Privacy Mode ON)
+                            // 3. AI Radar 2.0 (Privacy Mode ON)
                             await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('nav button')).find(b=>b.title==='AI Radar')?.click()");
                             await Task.Delay(2500);
                             await Snap("ai-radar.png");
 
-                            // 4. Safe Tweaks
+                            // 4. Dev Space -> Docker / WSL2 & Shader Storage Inspector (Privacy Mode ON)
+                            await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('nav button')).find(b=>b.title==='Dev Space')?.click()");
+                            await Task.Delay(350);
+                            await web.ExecuteScriptAsync("document.querySelectorAll('section .heading .bar button')[1]?.click()");
+                            await Task.Delay(350);
+                            await web.ExecuteScriptAsync("document.querySelector('section .intro-box button.primary')?.click()");
+                            await Task.Delay(2000);
+                            await Snap("dev-inspector.png");
+
+                            // 5. Safe Tweaks
                             await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('nav button')).find(b=>b.title==='Tweaks')?.click()");
                             await Task.Delay(1000);
                             await Snap("tweaks-undo.png");
