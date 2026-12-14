@@ -15,7 +15,8 @@ internal sealed record StorageForecastResult(
     long TotalBytes,
     long BytesPerWeek,
     int? DaysUntilFull,
-    string DriverName
+    string DriverName,
+    string Confidence="low"
 );
 
 internal static class StorageForecast {
@@ -38,6 +39,7 @@ internal static class StorageForecast {
             .OrderBy(s=>s.Date.Date)
             .ToList();
 
+        if(currentFreeBytes==0)return new("full",drive??"C:\\",ordered.Count,0,0,totalBytes,0,0,null);
         if(ordered.Count<3){
             return new("insufficient",drive??"C:\\",ordered.Count,0,Math.Max(0,currentFreeBytes),Math.Max(0,totalBytes),0,null,null);
         }
@@ -66,20 +68,23 @@ internal static class StorageForecast {
         }
 
         double slopePerDay=(n*sumXY-sumX*sumY)/denom;
+        double variation=ordered.Sum(s=>Math.Pow(s.Free-sumY/n,2));
+        double fit=variation==0?1:slopePerDay*slopePerDay*denom/(n*variation);
+        string confidence=n>=21&&fit>=0.8?"high":n>=7&&fit>=0.5?"medium":"low";
         long bytesPerWeek=(long)Math.Round(slopePerDay*7.0);
         long latestFree=currentFreeBytes>=0?currentFreeBytes:ordered[^1].Free;
 
         if(slopePerDay>=-MinDeclineBytesPerDay){
-            return new("stable",drive??"C:\\",ordered.Count,spanDays,latestFree,Math.Max(0,totalBytes),bytesPerWeek,null,null);
+            return new("stable",drive??"C:\\",ordered.Count,spanDays,latestFree,Math.Max(0,totalBytes),bytesPerWeek,null,null,confidence);
         }
 
         double rawDays=latestFree/(-slopePerDay);
         if(double.IsNaN(rawDays)||double.IsInfinity(rawDays)||rawDays>MaxForecastDays){
-            return new("stable",drive??"C:\\",ordered.Count,spanDays,latestFree,Math.Max(0,totalBytes),bytesPerWeek,null,null);
+            return new("stable",drive??"C:\\",ordered.Count,spanDays,latestFree,Math.Max(0,totalBytes),bytesPerWeek,null,null,confidence);
         }
 
         int days=Math.Max(1,(int)Math.Floor(rawDays));
-        return new("declining",drive??"C:\\",ordered.Count,spanDays,latestFree,Math.Max(0,totalBytes),bytesPerWeek,days,driverName);
+        return new("declining",drive??"C:\\",ordered.Count,spanDays,latestFree,Math.Max(0,totalBytes),bytesPerWeek,days,driverName,confidence);
     }
 
     internal static string FindTopDriver(string local,string driveRoot,bool privacy){
@@ -102,8 +107,7 @@ internal static class StorageForecast {
                     var root=doc.RootElement;
                     if(!root.TryGetProperty("RootPath",out var rp)||rp.ValueKind!=JsonValueKind.String)continue;
                     string rootPath=rp.GetString()??"";
-                    if(!rootPath.StartsWith(drivePrefix,StringComparison.OrdinalIgnoreCase)&&
-                       !string.Equals(rootPath.TrimEnd('\\')+"\\",drivePrefix,StringComparison.OrdinalIgnoreCase))continue;
+                    if(!string.Equals(rootPath.TrimEnd('\\')+"\\",drivePrefix,StringComparison.OrdinalIgnoreCase))continue;
 
                     DateTime captured=DateTime.MinValue;
                     if(root.TryGetProperty("CapturedAtUtc",out var cap)&&cap.ValueKind==JsonValueKind.String)
@@ -116,6 +120,9 @@ internal static class StorageForecast {
                     foreach(var f in folders.EnumerateArray()){
                         if(!f.TryGetProperty("Path",out var fp)||fp.ValueKind!=JsonValueKind.String)continue;
                         if(!f.TryGetProperty("Bytes",out var fb)||!fb.TryGetInt64(out var b))continue;
+                        if(!f.TryGetProperty("PreviousBytes",out var prev)||prev.ValueKind!=JsonValueKind.Number||
+                           !prev.TryGetInt64(out long baseline)||baseline<0||b<=baseline)continue;
+                        b-=baseline;
                         string folderPath=fp.GetString()??"";
                         if(string.Equals(folderPath.TrimEnd('\\'),rootPath.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))continue;
                         if(b>candidateBytes){

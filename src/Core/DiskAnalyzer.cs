@@ -332,6 +332,7 @@ namespace CleanupStudio {
         static readonly Encoding Utf8=new UTF8Encoding(false,true);
 
         public sealed class SnapshotFolderEntry {
+            public long? PreviousBytes {get;set;}
             public string Path {get;set;}
             public long Bytes {get;set;}
         }
@@ -681,7 +682,7 @@ namespace CleanupStudio {
                             .OrderByDescending(n=>n.TotalBytes)
                             .ThenBy(n=>n.FullPath,StringComparer.OrdinalIgnoreCase)
                             .Take(snapshotFolderLimit)
-                            .Select(n=>new SnapshotFolderEntry {Path=n.FullPath,Bytes=n.TotalBytes})
+                            .Select(n=>new SnapshotFolderEntry {Path=n.FullPath,Bytes=n.TotalBytes,PreviousBytes=n.IsNew?null:n.TotalBytes-n.DeltaBytes})
                             .ToArray();
 
                         var current=new DiskSnapshot {
