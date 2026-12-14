@@ -631,6 +631,21 @@ namespace CleanupStudio {
         internal static void PublishRegularFile(string source,string destination,VerifiedRead existing) {
             PublishFile(source,destination,existing,false);
         }
+        internal static bool TryGetFileIdentity(string path,out uint volume,out uint indexHigh,out uint indexLow,out uint links) {
+            volume=indexHigh=indexLow=links=0;
+            if(string.IsNullOrWhiteSpace(path))return false;
+            try {
+                string parent=Path.GetDirectoryName(path);
+                if(string.IsNullOrEmpty(parent)||!SafeDirectory(parent))return false;
+                using var handle=CreateFile(NativePath(path),0x80u,7u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero);
+                if(handle.IsInvalid)return false;
+                if(!GetFileInformationByHandle(handle,out var data))return false;
+                if((data.Attributes&0x410u)!=0)return false; // skip reparse points and directories
+                volume=data.Volume;indexHigh=data.IndexHigh;indexLow=data.IndexLow;links=data.Links;
+                return true;
+            } catch { return false; }
+        }
+
         internal static ScanEntry Capture(string path,bool directory=false) {
             using var folder=directory?HoldDirectory(path,true):null;
             using var file=directory?null:OpenRegularRead(path);

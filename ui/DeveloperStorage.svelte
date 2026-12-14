@@ -1,0 +1,222 @@
+<script lang="ts">
+ import {HardDrive,ShieldCheck,Copy,AlertTriangle,RefreshCw,Layers,Cpu,X} from '@lucide/svelte'
+ import {call} from './rpc'
+ import {t} from './locale.svelte'
+
+ type DevItem={
+  id:string,
+  category:'vhdx'|'developer'|'engine'|'shader',
+  platform:string,
+  name:string,
+  path:string,
+  bytes:number,
+  files:number,
+  readOnly:boolean,
+  canQuarantine:boolean,
+  reasonCode:string,
+  commands:string[],
+  samples:string[]
+ }
+ type InspectResult={
+  scanId:string,
+  dockerSummary:string|null,
+  totalVhdxBytes:number,
+  totalCacheBytes:number,
+  skipped:number,
+  errors:number,
+  rows:DevItem[]
+ }
+ type Outcome={declined?:boolean,bytes:number,quarantined:number,skipped:number,seconds:number}
+
+ let {privacy,size,badge,busy=$bindable(),disabled=false}:{
+  privacy:boolean,
+  size:(n:number)=>string,
+  badge:()=>Promise<void>,
+  busy:string,
+  disabled?:boolean
+ }=$props()
+
+ let data=$state<InspectResult>()
+ let selected=$state<string[]>([])
+ let message=$state('')
+ let outcome=$state<Outcome>()
+ let copied=$state('')
+
+ let vhdxRows=$derived((data?.rows??[]).filter(r=>r.category==='vhdx'))
+ let cacheRows=$derived((data?.rows??[]).filter(r=>r.category!=='vhdx'))
+ let selectedBytes=$derived(cacheRows.filter(r=>selected.includes(r.id)).reduce((s,r)=>s+r.bytes,0))
+
+ function reasonText(code:string){
+  if(code==='vhdx-growth')return t('Virtual disks expand dynamically and do not shrink automatically after deleting files inside Linux or Docker.')
+  if(code==='shader-recompile')return t('Games and graphics apps may recompile shaders on next launch, causing brief stutter.')
+  if(code==='engine-ddc')return t('Rebuildable engine cache. Game saves, projects, and mods are excluded.')
+  return t('Rebuildable build cache. Projects and source files are not touched.')
+ }
+
+ async function inspect(){
+  if(busy||disabled)return
+  busy='dev-inspect';message='';outcome=undefined
+  try{
+   data=await call<InspectResult>('dev.inspect')
+   selected=[]
+  }catch(e){
+   message=e===-32800?t('Cancelled'):t('Inspection unavailable. Check folder access.')
+  }finally{busy=''}
+ }
+
+ async function copyCommand(cmd:string){
+  try{
+   await call('share',{text:cmd})
+   copied=cmd
+   setTimeout(()=>{if(copied===cmd)copied=''},2000)
+  }catch{message=t('Copy failed')}
+ }
+
+ async function quarantine(){
+  if(busy||disabled||!data||!selected.length)return
+  busy='dev-inspect';message='';outcome=undefined
+  try{
+   const plan=await call<{planId:string}>('dev.inspect.prepare',{scanId:data.scanId,ids:selected})
+   const res=await call<Outcome>('dev.inspect.execute',{planId:plan.planId})
+   if(res.declined){message=t('Cancelled');return}
+   outcome=res
+   selected=[]
+   await badge()
+   data=await call<InspectResult>('dev.inspect')
+  }catch(e){
+   message=e===-32800?t('Cancelled'):t('Operation unavailable. Check access and scan again.')
+  }finally{busy=''}
+ }
+</script>
+
+<article class="intro-box">
+ <div class="head">
+  <div>
+   <h2><Layers/>{t('Docker, WSL2, Developer & Shader Storage')}</h2>
+   <p>{t('On-demand inspection. Virtual disks (.vhdx) are strictly read-only with safe maintenance commands. Rebuildable caches can be previewed and moved to Quarantine.')}</p>
+  </div>
+  <button class="primary" disabled={!!busy||disabled} onclick={inspect}><RefreshCw/>{data?t('Rescan'):t('Inspect storage')}</button>
+ </div>
+</article>
+
+{#if message}<p role="status">{message}</p>{/if}
+
+{#if outcome&&!outcome.declined}
+ <article class="result" role="status">
+  <ShieldCheck/>
+  <div>
+   <h2>{t('Quarantined ')+size(outcome.bytes)}</h2>
+   <div>{t('Items moved')}: {outcome.quarantined}{#if outcome.skipped>0}{' · '}{t('Skipped')}: {outcome.skipped}{/if}</div>
+  </div>
+  <button class="dismiss" aria-label={t('Dismiss')} title={t('Dismiss')} onclick={()=>outcome=undefined}><X/></button>
+ </article>
+{/if}
+
+{#if data}
+ <div class="bar">
+  <b>WSL2 / Docker: {size(data.totalVhdxBytes)}</b>
+  <b>{t('Rebuildable caches')}: {size(data.totalCacheBytes)}</b>
+  <small>{t('Skipped')}: {data.skipped} · {t('Errors')}: {data.errors}</small>
+ </div>
+
+ <article>
+  <h3><HardDrive/>Docker & WSL2 · {t('Read only')}</h3>
+  <p class="note">{t('Virtual disks (.vhdx) are never included in cleanup, deletion, move, or auto-compaction plans. Use the maintenance commands below manually.')}</p>
+  {#each vhdxRows as item (item.id)}
+   <div class="vhdx-card">
+    <div class="row-top">
+     <span class="tag">{item.platform}</span>
+     <span class="tag ro">{t('Read only')}</span>
+     <strong>{privacy?'••••':item.name}</strong>
+     <b>{size(item.bytes)}</b>
+    </div>
+    <small>{privacy?'••••':item.path}</small>
+    <p class="reason">{reasonText(item.reasonCode)}</p>
+    <div class="cmds">
+     {#each item.commands as cmd}
+      <button onclick={()=>copyCommand(cmd)} title={t('Copy command')}>
+       <code>{cmd}</code>
+       <Copy/>
+       {#if copied===cmd}<em>{t('Copied')}</em>{/if}
+      </button>
+     {/each}
+    </div>
+   </div>
+  {:else}
+   <p>{t('No Docker Desktop or WSL2 virtual disks detected.')}</p>
+  {/each}
+  {#if !privacy&&data.dockerSummary&&data.dockerSummary!=='unavailable'}
+   <pre>{data.dockerSummary}</pre>
+  {/if}
+ </article>
+
+ <article>
+  <h3><Cpu/>{t('Developer, Engine & Shader Caches')}</h3>
+  {#if cacheRows.length}
+   <div class="cache-list">
+    {#each cacheRows as item (item.id)}
+     <div class="cache-row">
+      <label>
+       <input type="checkbox" disabled={!!busy||!item.canQuarantine} bind:group={selected} value={item.id}/>
+       <div class="meta">
+        <div class="row-top">
+         <span class="tag">{item.platform}</span>
+         {#if item.category==='shader'}<span class="tag warn-tag"><AlertTriangle/>{t('Shader recompile warning')}</span>{/if}
+         {#if item.readOnly}<span class="tag ro">{t('Read only')}</span>{/if}
+         <strong>{item.name}</strong>
+        </div>
+        <small>{privacy?'••••':item.path} · {item.files}</small>
+        <p class="reason">{reasonText(item.reasonCode)}</p>
+       </div>
+       <b>{size(item.bytes)}</b>
+      </label>
+      {#if !privacy&&item.samples.length}
+       <details>
+        <summary>{t('Preview')} · {item.samples.length}</summary>
+        {#each item.samples as sample}<p>{sample}</p>{/each}
+       </details>
+      {/if}
+     </div>
+    {/each}
+   </div>
+   <div class="bar">
+    <b>{selected.length} · {size(selectedBytes)}</b>
+    <button disabled={!!busy} onclick={()=>selected=selected.length?[]:cacheRows.filter(r=>r.canQuarantine).map(r=>r.id)}>
+     {selected.length?t('Clear'):t('Select all')}
+    </button>
+    <button class="primary" disabled={!selected.length||!!busy} onclick={quarantine}>
+     <ShieldCheck/>{t('Move to Quarantine')}
+    </button>
+   </div>
+  {:else}
+   <p>{t('No rebuildable developer, engine, or shader caches found.')}</p>
+  {/if}
+ </article>
+{/if}
+
+<style>
+ .intro-box{margin:12px 0;padding:20px}
+ .head,.bar,.row-top,.cmds{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .head{justify-content:space-between}
+ .head h2{margin:0 0 6px;display:flex;align-items:center;gap:8px;font-size:19px}
+ .bar{margin:10px 0}
+ .bar small{margin-left:auto}
+ article{margin:12px 0;padding:20px}
+ h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:var(--mint);font-size:15px}
+ .note,.reason{font-size:13px;color:var(--muted);margin:4px 0 8px}
+ .vhdx-card{padding:12px 14px;border:1px solid var(--line);border-radius:14px;margin:10px 0;background:var(--bg)}
+ .vhdx-card small{display:block;margin-top:4px;overflow-wrap:anywhere}
+ .row-top strong{font-size:15px;overflow-wrap:anywhere}
+ .row-top b{margin-left:auto}
+ .cmds button{padding:6px 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:13px}
+ .cmds code{font-size:12px;color:var(--mint)}
+ .cmds em{font-style:normal;color:var(--mint);font-size:12px}
+ .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--tint);color:var(--mint);font-weight:600;display:inline-flex;align-items:center;gap:4px}
+ .tag.ro{background:var(--hover);color:var(--muted)}
+ .tag.warn-tag{background:var(--hover);color:var(--blue)}
+ .cache-row{border-top:1px solid var(--line)}
+ .cache-row:first-child{border-top:none}
+ .meta{flex:1;min-width:0}
+ .meta small{display:block;overflow-wrap:anywhere;margin-top:2px}
+ pre{overflow:auto;font-size:13px;color:var(--muted);margin-top:12px}
+</style>

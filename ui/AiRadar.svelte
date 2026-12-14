@@ -4,10 +4,10 @@
  import {call} from './rpc'
  import Share from './Share.svelte'
 
- type Row={id:string,platform:string,kind:'model'|'incomplete'|'cache',format:string,name:string,path:string,bytes:number,uniqueBytes:number,lastUsed:string,duplicateGroup:string|null,sharedBlobs:number,isDirectory:boolean,busy:boolean}
+ type Row={id:string,platform:string,kind:'model'|'incomplete'|'cache',format:string,name:string,path:string,bytes:number,uniqueBytes:number,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,isDirectory:boolean,busy:boolean}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
- type Scan={scanId:string,activeProcesses:string[],totalBytes:number,duplicateBytes:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[]}
+ type Scan={scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[]}
  type Outcome={declined?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number}
 
  let {ru,privacy,size,badge,busy=$bindable(),disabled}:{ru:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
@@ -35,6 +35,16 @@
  })
  let selectedRows=$derived((scan?.rows??[]).filter(r=>selected.includes(r.id)))
  let selectedBytes=$derived(selectedRows.reduce((s,r)=>s+r.uniqueBytes,0))
+
+ function keepCopy(row:Row){
+   if(!scan||!row.duplicateGroup)return
+   const siblings=scan.rows.filter(r=>r.duplicateGroup===row.duplicateGroup)
+   const otherIds=siblings.filter(r=>r.id!==row.id&&!r.busy).map(r=>r.id)
+   const next=new Set(selected)
+   next.delete(row.id)
+   for(const id of otherIds)next.add(id)
+   selected=[...next]
+ }
 
  async function run(method:'ai.scan'|'ai.folders.add'|'ai.folders.remove',params:object={}){
    if(busy||disabled)return
@@ -77,7 +87,7 @@
  </div>
 </div>
 
-<p>{t('Read-only radar for local AI models (Ollama, HuggingFace, LM Studio, GGUF/ComfyUI) and ML caches. Selected items move strictly to reversible Quarantine; shared Ollama layers are preserved.')}</p>
+<p>{t('Read-only radar for local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Selected items move strictly to reversible Quarantine; shared Ollama layers and ComfyUI output are preserved.')}</p>
 
 {#if message}<p role="status">{message}</p>{/if}
 
@@ -112,6 +122,17 @@
 
 {#if scan}
  <AiLocations rows={scan.locations} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
+
+ <div class="summary-grid">
+  <div><small>{t('Total models')}</small><b>{scan.totalModels}</b></div>
+  <div><small>{t('Logical size')}</small><b>{size(scan.logicalBytes)}</b></div>
+  <div><small>{t('Unique data')}</small><b>{size(scan.totalBytes)}</b></div>
+  <div>
+   <small>{t('Confirmed copies')}</small>
+   <b>{size(scan.duplicateBytes)}</b>
+   {#if (scan.crossEcosystemDuplicateGroups??0)>0}<span class="tag dup">{t('Cross-ecosystem')} · {scan.crossEcosystemDuplicateGroups}</span>{/if}
+  </div>
+ </div>
 
  <div class="bar">
   <b>{t('Reclaimable')}: {size(scan.totalBytes)}</b>
@@ -163,12 +184,16 @@
       <span class="tag">{r.platform}</span>
       <span class="tag muted">{r.format}</span>
       {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup}</span>{/if}
+      {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
       {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}</span>{/if}
       {#if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
       <strong>{r.name}</strong>
      </div>
      <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
     </div>
+    {#if r.duplicateGroup}
+     <button type="button" class="keep-btn" disabled={!!busy} onclick={e=>{e.preventDefault();keepCopy(r)}}>{t('Keep this copy')}</button>
+    {/if}
     <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
    </label>
   {:else}
@@ -191,6 +216,11 @@
 
 <style>
  .actions,.bar,.title,.stats-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:10px 0}
+ .summary-grid div{padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+ .summary-grid small{display:block;margin-bottom:4px}
+ .summary-grid b{font-size:18px;color:var(--ink)}
+ .keep-btn{padding:4px 9px;font-size:12px;border:1px solid var(--line);color:var(--ink);white-space:nowrap}
  .actions,.stats-right{margin-left:auto}
  .bar{margin:10px 0}
  .warn{display:flex;align-items:center;gap:12px;border-color:var(--blue);background:var(--tint);margin:10px 0}

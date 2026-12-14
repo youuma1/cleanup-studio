@@ -33,7 +33,9 @@
   return score
  }
  const commands=$derived.by(()=>{
-  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan')+' · Smart Scan',cleanup:t('Cleanup profiles'),sweeper:t('Smart Downloads Sweeper'),disk:t('Disk Space'),ai:'AI Radar · '+t('AI & ML Models'),dup:t('Duplicates'),dev:t('Developer'),unlock:'Unlocker',undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',language:t('Language'),privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
+  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan')+' · Smart Scan',cleanup:t('Cleanup profiles'),sweeper:t('Smart Downloads Sweeper'),disk:t('Disk Space'),ai:'AI Radar · '+t('AI & ML Models'),dup:t('Duplicates'),dev:t('Developer'),unlock:'Unlocker',undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
+  names['language/auto']=t('Language')+' · '+t('Same as Windows')
+  for(const [code,name] of Object.entries(prefs?.languages??{}))names['language/'+code]=t('Language')+' · '+name
   for(const key of themes)names['theme/'+key]=t('Theme')+' · '+key
   const labels=labelsFor(t)
   for(const key of prefs?.tweaks??[])names['item/'+key]=labels.tweaks+' · '+labels[key]
@@ -45,7 +47,7 @@
   if(!prefs||busy||!id)return
   const [key,value]=id.split('/')
   if(key==='theme')return save({theme:value})
-  if(key==='language')return save({lang:prefs?.lang==='en'?'ru':'en'})
+  if(key==='language')return save({lang:value??'auto'})
   if(key==='privacy')return save({privacy:!prefs.privacy})
   if(key==='report'||key==='json')return report(key==='json')
   if(['taskmgr','msinfo32','resmon'].includes(key))return call('utility',{name:key}).catch(()=>toast(t('Unavailable')))
@@ -248,7 +250,10 @@
  <div class="tools">
   <button title={t('Privacy Mode')} aria-label={t('Privacy Mode')} aria-pressed={prefs.privacy} class:active={prefs.privacy} disabled={saving||!!busy} onclick={()=>save({privacy:!prefs?.privacy})}>
    {#if prefs.privacy}<EyeOff/>{:else}<Eye/>{/if}<span>{t('Privacy Mode')}</span></button>
-  <button disabled={saving} onclick={()=>save({lang:prefs?.lang==='en'?'ru':'en'})}>{prefs.lang.toUpperCase()}</button>
+  <select class="lang-select" aria-label={t('Language')} title={t('Language')} disabled={saving} value={prefs.choice} onchange={e=>save({lang:e.currentTarget.value})}>
+   <option value="auto">{t('Same as Windows')}</option>
+   {#each Object.entries(prefs.languages) as [id,name]}<option value={id}>{name}</option>{/each}
+  </select>
   <button disabled={saving} aria-label={t('Change theme')} onclick={()=>save({theme:themes[(themes.indexOf(prefs?.theme??'System')+1)%themes.length]})}>{#if prefs.theme==='Dark'}<Sun/>{:else}<Moon/>{/if}{prefs.theme==='System'?t('Auto'):''}</button>
  </div>
 </header>
@@ -309,7 +314,7 @@
  {:else if ['vault','dup','unlock'].includes(space)}
   {#key space}<Tools mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy bind:count/>{/key}
  {:else if space}
-  {#key space}<Space bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe}/>{/key}
+  {#key space}<Space bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} onSafeActions={()=>{space='';home=false}}/>{/key}
  {:else}
  <div class="heading"><h1>{home?t('System overview'):t('Cleanup')}</h1>
  <small><i></i>{prefs.privacy?t('Private session'):prefs.user}</small></div>

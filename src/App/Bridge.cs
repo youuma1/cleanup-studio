@@ -60,7 +60,7 @@ internal sealed partial class Shell {
                 operations.Reserve(req.Id);
                 reserved=req.Id;
             }
-            using var bar=req.Method is "cleanup.scan" or "cleanup.execute" or "disk.analyze" or "dev.scan" or "dev.execute" or "hub.list" or "hub.execute" or "tools.execute" or "duplicates.pick" or "duplicates.drop" or "ai.scan" or "ai.execute" or "sweeper.scan" or "sweeper.execute" ? activity=new TaskbarProgress(Handle) : null;
+            using var bar=req.Method is "cleanup.scan" or "cleanup.execute" or "disk.analyze" or "dev.scan" or "dev.execute" or "dev.inspect" or "dev.inspect.execute" or "hub.list" or "hub.execute" or "tools.execute" or "duplicates.pick" or "duplicates.drop" or "ai.scan" or "ai.execute" or "sweeper.scan" or "sweeper.execute" ? activity=new TaskbarProgress(Handle) : null;
             IProgress<string> progress=new Progress<string>(v=>{if(!operations.Active(req.Id))return;bar?.Report(v);Notify("stage",v.All(c=>char.IsAsciiLetterOrDigit(c)||c is '/' or '-' or '_')?v:"scan",req.Id);});
             long files=0,bytes=0,last=0;
             IProgress<object> meter=new Progress<object>(v=>Notify("meter",v,req.Id));
@@ -88,13 +88,14 @@ internal sealed partial class Shell {
                     result=await Task.Run(HandleForecast);break;
                 case "trust.status" when !probe:
                     result=await HandleTrustAndUpdates(req,default);break;
-                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "trust.export" or "updates.check" or "updates.open" when !probe:
+                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "dev.inspect" or "dev.inspect.prepare" or "dev.inspect.execute" or "trust.export" or "updates.check" or "updates.open" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{
                         using var cancel=toolCancel=new();
                         result=req.Method.StartsWith("ai.")?await HandleAiRadar(req,cancel.Token)
                             :req.Method.StartsWith("sweeper.")?await HandleSweeper(req,cancel.Token)
+                            :req.Method.StartsWith("dev.inspect")?await HandleDevInspect(req,cancel.Token)
                             :await HandleTrustAndUpdates(req,cancel.Token);
                     }finally{toolBusy=false;toolCancel=null;}
                     break;
@@ -120,7 +121,7 @@ internal sealed partial class Shell {
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     result=ActOnLocation(req);break;
                 case "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
-                     "disk.getStale" or "disk.getGrowth" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
+                     "disk.getStale" or "disk.getGrowth" or "disk.changes" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
                     await Task.Yield();
                     if(closing)return;
                     if(!operations.Active(req.Id))throw new OperationCanceledException();

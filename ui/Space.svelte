@@ -2,6 +2,8 @@
  import Share from "./Share.svelte"
  import Treemap from './Treemap.svelte'
  import ForecastCard from './ForecastCard.svelte'
+ import StorageChangesCard from './StorageChangesCard.svelte'
+ import DeveloperStorage from './DeveloperStorage.svelte'
  import {call,perform} from './rpc'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
  type Row={id:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
@@ -13,7 +15,9 @@
  type Disk=Base & {branch:Branch,previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
- let {badge,dev,ru,privacy,size,busy=$bindable(),disabled}:{badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean}=$props()
+ let {badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:()=>void}=$props()
+ let refreshKey=$state(0)
+ let devTab=$state<'projects'|'inspector'>('projects')
  import {t} from './locale.svelte'
  const categories:Record<string,string>=$derived({video:t('Video'),images:t('Images'),audio:t('Audio'),archives:t('Archives'),installers:t('Images and installers'),documents:t('Documents'),code:t('Code and builds'),other:t('Other')})
  const title=(r:Row)=>r.category?categories[r.name]??r.name:privacy?'••••':r.name
@@ -41,6 +45,7 @@
    }else{
      disk=await call<Disk>('disk.analyze')
      trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
+     refreshKey++
    }
    offset=0
  })}
@@ -75,11 +80,22 @@
 </script>
 <div class="heading">
  <h1>{#if dev}<CodeXml/>{t('Dev Space')}{:else}<ChartNoAxesCombined/>{t('Disk Space')}{/if}</h1>
- {#if !busy}<button class="primary" disabled={disabled} onclick={scan}><FolderOpen/>{t('Analyze folder')}</button>{/if}
+ {#if dev}
+  <div class="bar">
+   <button class:active={devTab==='projects'} disabled={!!busy} onclick={()=>devTab='projects'}>{t('Project artifacts')}</button>
+   <button class:active={devTab==='inspector'} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
+  </div>
+ {/if}
+ {#if !busy&&(!dev||devTab==='projects')}<button class="primary" disabled={disabled} onclick={scan}><FolderOpen/>{t('Analyze folder')}</button>{/if}
 </div>
+
+{#if dev&&devTab==='inspector'}
+ <DeveloperStorage {privacy} {size} {badge} bind:busy {disabled}/>
+{:else}
 
 {#if message}<p role="status">{message}</p>{/if}
 {#if !dev}<ForecastCard {ru} {privacy} {size} {disabled}/>{/if}
+{#if !dev&&!disk}<StorageChangesCard {privacy} {size} {disabled} {refreshKey} {onSafeActions}/>{/if}
 {#if result&&!result.declined}
  <article class="summary" role="status">
   <div class="summary-head">
@@ -115,6 +131,7 @@
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
  {:else if tab===3}<p>{t('At least 100 MiB and 180 days old')}</p>
  {:else if tab===4}
+  <StorageChangesCard {privacy} {size} {disabled} {refreshKey} onOpenBranch={branchTrail=>show(0,0,branchTrail)} {onSafeActions}/>
   <p>{disk.previous?t('Growth since ')+new Date(disk.previous).toLocaleString(document.documentElement.lang):t('First snapshot. Scan this folder again to compare.')}</p>
   <p>{t('Parent totals include subfolders. New means absent from the previous top 200 (10 MiB minimum).')}</p>
  {/if}
@@ -173,6 +190,7 @@
 {/if}
 {#if count>50}<div class="bar"><button disabled={!offset} onclick={()=>paginate(offset-50)}><ChevronLeft/></button>
  {offset+1}–{Math.min(count,offset+50)} / {count}<button disabled={offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
+{/if}
 <style>
  .bar,h1,.entry,.summary-head{display:flex;align-items:center;gap:6px}
  .summary-head{justify-content:space-between;flex-wrap:wrap}

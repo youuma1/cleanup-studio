@@ -86,6 +86,7 @@ header small{margin:0;padding:12px 10px 0;border-top:1px solid var(--line)}
 .tools{margin:0;flex-wrap:wrap}
 .tools span{display:inline}
 .tools button:first-child{width:100%}
+.tools .lang-select{flex:1 1 0;min-width:0;margin-left:0;padding:8px 6px;font-size:13px;border:1px solid var(--line)}
 section{background:var(--bg);margin:0 auto;min-height:100vh;display:flex;flex-direction:column;padding:0 3%;width:100%;max-width:1440px}
 footer{margin-top:auto;padding-top:20px}
 .filters,.meter{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:15px 0}
@@ -127,6 +128,7 @@ header.compact :is(span,kbd,small,b),header.compact strong>svg{display:none}
 header.compact button{width:100%;justify-content:center;padding:8px 0}
 header.compact strong{margin:0}
 header.compact .tools{flex-direction:column}
+header.compact .tools .lang-select{width:100%;flex:none;padding:5px 2px;font-size:11px}
 header.compact .tools button:last-child{font-size:0;gap:0}
 header strong{gap:4px;margin-bottom:0}
 header nav{overflow-y:auto;flex:1 1 auto;min-height:110px;scrollbar-width:thin}

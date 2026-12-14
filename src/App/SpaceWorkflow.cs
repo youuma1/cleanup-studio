@@ -57,6 +57,34 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     ((DiskCategoryStats)objects[Id("id")]).TopFiles:disk.TopFiles,offset,FileRow);
                 case "disk.getStale":return Page(disk.StaleLargeFiles,offset,FileRow);
                 case "disk.getGrowth":return Page(disk.GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
+                case "disk.changes":{
+                    string mode=p.TryGetProperty("mode",out var mv)?mv.GetString():"last";
+                    var report=await Task.Run(()=>StorageChanges.LoadSaved(local,mode,disk?.RootPath),token);
+                    object MapEntry(StorageChangeEntry e){
+                        DiskNode node=disk?.FindNode(e.Path);
+                        object[] trail=null;
+                        if(node!=null){
+                            var chain=new List<DiskNode>();
+                            for(var cur=node;cur!=null;cur=cur.Parent)chain.Add(cur);
+                            chain.Reverse();
+                            trail=chain.Select(Node).ToArray();
+                        }
+                        return new {
+                            path=e.Path,name=e.Name,currentBytes=e.CurrentBytes,previousBytes=e.PreviousBytes,
+                            deltaBytes=e.DeltaBytes,kind=e.Kind,nodeId=node!=null?(Guid?)Register(node):null,trail
+                        };
+                    }
+                    return new {
+                        status=report.Status,mode=report.Mode,availableModes=report.AvailableModes,
+                        rootPath=report.RootPath,latestUtc=report.LatestUtc,baselineUtc=report.BaselineUtc,
+                        latestTotalBytes=report.LatestTotalBytes,baselineTotalBytes=report.BaselineTotalBytes,
+                        logicalDeltaBytes=report.LogicalDeltaBytes,volumeFreeDeltaBytes=report.VolumeFreeDeltaBytes,
+                        quarantineBytes=report.QuarantineBytes,otherDeltaBytes=report.OtherDeltaBytes,
+                        grown=report.Grown.Select(MapEntry).ToArray(),
+                        newFolders=report.NewFolders.Select(MapEntry).ToArray(),
+                        removedFolders=report.RemovedFolders.Select(MapEntry).ToArray()
+                    };
+                }
                 case "dev.scan":{
                     var root=pick();
                     scan=plan=Guid.Empty;

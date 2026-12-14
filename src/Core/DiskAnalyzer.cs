@@ -369,6 +369,8 @@ namespace CleanupStudio {
             public string RootPath {get;set;}
             public string CapturedAtUtc {get;set;}
             public long TotalBytes {get;set;}
+            public long? VolumeFreeBytes {get;set;}
+            public long? VolumeTotalBytes {get;set;}
             public SnapshotFolderEntry[] Folders {get;set;}
         }
 
@@ -631,6 +633,10 @@ namespace CleanupStudio {
             }
         }
 
+        internal static string SnapshotHistoryFileName(string rootKey) {
+            return "hist-"+SnapshotFileName(rootKey).Substring(5);
+        }
+
         static void EnsureSnapshotDirectoryLocked(string dir) {
             string parent=Path.GetDirectoryName(dir);
             if(String.IsNullOrEmpty(parent))throw new IOException("Некорректный каталог снимков: "+dir);
@@ -714,11 +720,22 @@ namespace CleanupStudio {
                             .Select(n=>new SnapshotFolderEntry {Path=n.FullPath,Bytes=n.TotalBytes,PreviousBytes=n.IsNew?null:n.TotalBytes-n.DeltaBytes})
                             .ToArray();
 
+                        long? volFree=null,volTotal=null;
+                        try {
+                            string volRoot=Path.GetPathRoot(result.RootPath);
+                            if(!String.IsNullOrEmpty(volRoot)) {
+                                var di=new DriveInfo(volRoot);
+                                if(di.IsReady){volFree=di.AvailableFreeSpace;volTotal=di.TotalSize;}
+                            }
+                        } catch {}
+
                         var current=new DiskSnapshot {
                             Version=1,
                             RootPath=result.RootPath,
                             CapturedAtUtc=DateTime.UtcNow.ToString("o"),
                             TotalBytes=result.Root.TotalBytes,
+                            VolumeFreeBytes=volFree,
+                            VolumeTotalBytes=volTotal,
                             Folders=snapshotFolders
                         };
 
@@ -738,12 +755,73 @@ namespace CleanupStudio {
                                 try {FileGuard.RemoveFileSafe(temp);} catch {}
                             }
                         }
+                        SaveSnapshotHistoryLocked(dir,result.RootPath,previous,current);
                     } finally {
                         if(existing!=null)existing.Dispose();
                     }
 
                     PruneOldSnapshots(dir,snapPath,maxSnapshots);
                 }
+            }
+        }
+
+        static void SaveSnapshotHistoryLocked(string dir,string rootPath,DiskSnapshot previous,DiskSnapshot current) {
+            const int MaxHistorySnapshots=24;
+            const int MaxHistoryBytes=6*1024*1024;
+            string histPath=Path.Combine(dir,SnapshotHistoryFileName(rootPath));
+            FileGuard.VerifiedRead existingHist=null;
+            var list=new List<DiskSnapshot>();
+            try {
+                if(FileGuard.PathExists(histPath)) {
+                    try {
+                        existingHist=FileGuard.OpenRegularRead(histPath,allowReplace:true);
+                        FileGuard.ValidateSettingsFile(existingHist);
+                    } catch {
+                        existingHist?.Dispose();
+                        return;
+                    }
+                    if(existingHist.Stream.Length<=MaxHistoryBytes) {
+                        try {
+                            using var reader=new StreamReader(existingHist.Stream,Utf8,false,4096,leaveOpen:true);
+                            var loaded=JsonSerializer.Deserialize<DiskSnapshot[]>(reader.ReadToEnd());
+                            if(loaded!=null)list.AddRange(loaded.Where(s=>s!=null&&s.Folders!=null));
+                        } catch {}
+                    }
+                }
+                if(list.Count==0 && previous!=null && previous.Folders!=null)list.Add(previous);
+                list.Add(current);
+                if(list.Count>MaxHistorySnapshots) {
+                    // Preserve recent snapshots plus older milestones for 7d/30d comparisons.
+                    var kept=new List<DiskSnapshot>(MaxHistorySnapshots);
+                    int tailCount=8;
+                    int headBudget=MaxHistorySnapshots-tailCount;
+                    int headEnd=list.Count-tailCount;
+                    for(int i=0;i<headBudget;i++) {
+                        int idx=(int)Math.Round(i*(headEnd-1)/(double)Math.Max(1,headBudget-1));
+                        if(idx>=0 && idx<headEnd && !kept.Contains(list[idx]))kept.Add(list[idx]);
+                    }
+                    for(int i=headEnd;i<list.Count;i++)kept.Add(list[i]);
+                    list=kept;
+                }
+                string temp=Path.Combine(dir,"hist-"+Guid.NewGuid().ToString("N")+".tmp");
+                try {
+                    string payload=JsonSerializer.Serialize(list);
+                    using(var handle=FileGuard.CreateExclusiveNewFile(temp))
+                    using(var stream=new FileStream(handle,FileAccess.Write,4096))
+                    using(var writer=new StreamWriter(stream,Utf8,4096,true)) {
+                        writer.Write(payload);
+                        writer.Flush();
+                        stream.Flush(true);
+                    }
+                    FileGuard.PublishSettingsFile(temp,histPath,existingHist,validateExistingAcl:existingHist!=null);
+                } finally {
+                    if(FileGuard.PathExists(temp)) {
+                        try {FileGuard.RemoveFileSafe(temp);} catch {}
+                    }
+                }
+            } catch {}
+            finally {
+                existingHist?.Dispose();
             }
         }
 

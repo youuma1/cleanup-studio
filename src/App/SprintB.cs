@@ -40,8 +40,12 @@ internal sealed partial class Shell {
         return new {
             scanId=aiScanId,
             activeProcesses=scan.ActiveProcesses,
+            totalModels=scan.TotalModels,
+            logicalBytes=scan.LogicalBytes,
             totalBytes=scan.TotalBytes,
             duplicateBytes=scan.DuplicateBytes,
+            duplicateGroupCount=scan.DuplicateGroupCount,
+            crossEcosystemDuplicateGroups=scan.CrossEcosystemDuplicateGroups,
             skipped=scan.Skipped,
             errors=scan.Errors,
             errorDetails=scan.ErrorDetails.Select(e=>new {
@@ -55,12 +59,13 @@ internal sealed partial class Shell {
                 platform=x.Platform,
                 kind=x.Kind,
                 format=x.Format,
-                name=prefs.Privacy&&x.Platform=="GGUF / Models"?"••••":x.Name,
+                name=prefs.Privacy&&x.Platform is "GGUF / Models" or "KoboldCpp" or "ComfyUI" or "Jan"?"••••":x.Name,
                 path=prefs.Privacy?"••••":x.Path,
                 bytes=x.SizeBytes,
                 uniqueBytes=x.UniqueBytes,
                 lastUsed=x.LastUsedUtc,
                 duplicateGroup=x.DuplicateGroup,
+                crossEcosystem=x.CrossEcosystemDuplicate,
                 sharedBlobs=x.SharedBlobCount,
                 isDirectory=x.IsDirectory,
                 busy=x.Busy
@@ -257,6 +262,98 @@ internal sealed partial class Shell {
                     return r;
                 },token);
                 auditLog.Append("sweeper",outcome.QuarantinedCount,outcome.FreedBytes,outcome.Skipped>0?"partial":"ok",true,$"{outcome.QuarantinedCount} downloads");
+                return new {
+                    declined=false,
+                    bytes=outcome.FreedBytes,
+                    quarantined=outcome.QuarantinedCount,
+                    skipped=outcome.Skipped,
+                    seconds=sw.Elapsed.TotalSeconds
+                };
+            }
+            default:throw new FormatException();
+        }
+    }
+
+    // Developer & Shader Storage Inspector state (opaque scanId + single-use planId)
+    Guid devInspectScanId,devInspectPlanId;
+    long devInspectScanExpiry,devInspectPlanExpiry;
+    Dictionary<Guid,DeveloperStorageItem> devInspectItems=new();
+    DeveloperStorageItem[] devInspectSelected=[];
+
+    async Task<object> HandleDevInspect(Request req,CancellationToken token){
+        var p=req.Data;
+        switch(req.Method){
+            case "dev.inspect":{
+                var scan=await DeveloperStorageInspector.InspectDefault(token);
+                devInspectItems.Clear();
+                foreach(var item in scan.Items)devInspectItems[item.Id]=item;
+                devInspectScanId=Guid.NewGuid();
+                devInspectScanExpiry=Environment.TickCount64+900_000;
+                devInspectPlanId=Guid.Empty;
+                devInspectSelected=[];
+                return new {
+                    scanId=devInspectScanId,
+                    dockerSummary=prefs.Privacy?null:scan.DockerSummary,
+                    totalVhdxBytes=scan.TotalVhdxBytes,
+                    totalCacheBytes=scan.TotalCacheBytes,
+                    skipped=scan.Skipped,
+                    errors=scan.Errors,
+                    rows=scan.Items.Select(x=>new {
+                        id=x.Id,
+                        category=x.Category,
+                        platform=x.Platform,
+                        name=x.Name,
+                        path=prefs.Privacy?"••••":x.Path,
+                        bytes=x.SizeBytes,
+                        files=x.FileCount,
+                        readOnly=x.ReadOnly,
+                        canQuarantine=DeveloperStorageInspector.IsQuarantineAllowed(x),
+                        reasonCode=x.ReasonCode,
+                        commands=x.MaintenanceCommands,
+                        samples=prefs.Privacy?Array.Empty<string>():x.SampleFiles
+                    }).ToArray()
+                };
+            }
+            case "dev.inspect.prepare":{
+                devInspectPlanId=Guid.Empty;
+                devInspectSelected=[];
+                if(devInspectScanId==Guid.Empty||p.GetProperty("scanId").GetGuid()!=devInspectScanId||Environment.TickCount64>=devInspectScanExpiry)
+                    throw new InvalidOperationException();
+                var wanted=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).Distinct().ToArray();
+                if(wanted.Length==0||wanted.Any(id=>!devInspectItems.ContainsKey(id)))throw new InvalidOperationException();
+                var chosen=wanted.Select(id=>devInspectItems[id]).ToArray();
+                if(chosen.Any(x=>!DeveloperStorageInspector.IsQuarantineAllowed(x)))throw new InvalidOperationException("vhdxForbidden");
+                devInspectSelected=chosen;
+                devInspectPlanId=Guid.NewGuid();
+                devInspectPlanExpiry=Math.Min(devInspectScanExpiry,Environment.TickCount64+60_000);
+                return new {planId=devInspectPlanId,count=chosen.Length,bytes=chosen.Sum(x=>x.SizeBytes)};
+            }
+            case "dev.inspect.execute":{
+                if(devInspectPlanId==Guid.Empty||p.GetProperty("planId").GetGuid()!=devInspectPlanId||Environment.TickCount64>=devInspectPlanExpiry)
+                    throw new InvalidOperationException();
+                var chosen=devInspectSelected;
+                devInspectPlanId=Guid.Empty;
+                devInspectSelected=[];
+                if(chosen.Any(x=>!DeveloperStorageInspector.IsQuarantineAllowed(x)))throw new InvalidOperationException("vhdxForbidden");
+                long estBytes=chosen.Sum(x=>x.SizeBytes);
+                string title=L.T("Move selected developer and shader caches to reversible Quarantine? ({0} · {1})",chosen.Length,Engine.Size(estBytes));
+                var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
+                if(!Ask(title+"\n\n"+preview)){
+                    auditLog.Append("dev",chosen.Length,0,"declined",true,"User declined");
+                    return new {declined=true};
+                }
+                if(Environment.TickCount64>=devInspectPlanExpiry)throw new InvalidOperationException();
+                devInspectScanId=Guid.Empty;
+                var sw=Stopwatch.StartNew();
+                var outcome=await Task.Run(()=>{
+                    DeveloperStorageOutcome r=new(0,0,0);
+                    DuplicateQuarantineService.Locked(()=>{
+                        var rules=new Exclusions(Workflow.Local,home);
+                        r=DeveloperStorageInspector.QuarantineSelected(chosen,rules,QuarantineStore.Default(),token);
+                    });
+                    return r;
+                },token);
+                auditLog.Append("dev",outcome.QuarantinedCount,outcome.FreedBytes,outcome.Skipped>0?"partial":"ok",true,$"{outcome.QuarantinedCount} dev/shader caches");
                 return new {
                     declined=false,
                     bytes=outcome.FreedBytes,

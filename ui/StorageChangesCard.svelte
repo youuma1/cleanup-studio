@@ -1,0 +1,186 @@
+<script lang="ts">
+ import {TrendingUp,FolderPlus,FolderMinus,ShieldCheck,ChevronRight} from '@lucide/svelte'
+ import {call} from './rpc'
+ import {t} from './locale.svelte'
+
+ type NodeRef={id:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean}
+ type ChangeEntry={path:string,name:string,currentBytes:number,previousBytes:number,deltaBytes:number,kind:string,nodeId?:string|null,trail?:NodeRef[]|null}
+ type ChangeReport={
+  status:'ready'|'single'|'none'|'insufficientWindow',
+  mode:'last'|'7d'|'30d',
+  availableModes:string[],
+  rootPath:string,
+  latestUtc:string|null,
+  baselineUtc:string|null,
+  latestTotalBytes:number,
+  baselineTotalBytes:number,
+  logicalDeltaBytes:number,
+  volumeFreeDeltaBytes:number|null,
+  quarantineBytes:number,
+  otherDeltaBytes:number,
+  grown:ChangeEntry[],
+  newFolders:ChangeEntry[],
+  removedFolders:ChangeEntry[]
+ }
+
+ let {privacy,size,disabled=false,refreshKey=0,onOpenBranch,onSafeActions}:{
+  privacy:boolean,
+  size:(n:number)=>string,
+  disabled?:boolean,
+  refreshKey?:number,
+  onOpenBranch?:(trail:NodeRef[])=>void,
+  onSafeActions:()=>void
+ }=$props()
+
+ let mode=$state<'last'|'7d'|'30d'>('last')
+ let report=$state<ChangeReport>()
+ let loading=$state(false)
+
+ function signed(n:number){return (n>0?'+':n<0?'−':'')+size(Math.abs(n))}
+
+ async function load(nextMode:'last'|'7d'|'30d'=mode){
+  if(disabled)return
+  loading=true
+  try{
+   mode=nextMode
+   report=await call<ChangeReport>('disk.changes',{mode:nextMode})
+  }catch{}
+  finally{loading=false}
+ }
+
+ $effect(()=>{
+  void refreshKey
+  if(!disabled)void load(mode)
+ })
+</script>
+
+{#if report}
+<article class="changes">
+ <div class="head">
+  <div>
+   <h2><TrendingUp/>{t('Where did my space go?')}</h2>
+   {#if report.rootPath}
+    <small>{privacy?'••••':report.rootPath}{#if report.baselineUtc&&report.latestUtc}{' · '}{new Date(report.baselineUtc).toLocaleDateString(document.documentElement.lang)} → {new Date(report.latestUtc).toLocaleDateString(document.documentElement.lang)}{/if}</small>
+   {/if}
+  </div>
+  <div class="controls">
+   {#each [['last',t('Since last run')],['7d',t('7 days')],['30d',t('30 days')]] as [key,label]}
+    <button
+     class:active={mode===key}
+     disabled={loading||(report.status==='ready'&&!report.availableModes.includes(key)&&key!==mode)}
+     onclick={()=>load(key as 'last'|'7d'|'30d')}>{label}</button>
+   {/each}
+   <button class="primary" onclick={onSafeActions}><ShieldCheck/>{t('Show safe actions')}</button>
+  </div>
+ </div>
+
+ {#if report.status==='none'}
+  <p>{t('No saved folder snapshots yet. Analyze a folder to save a baseline snapshot.')}</p>
+ {:else if report.status==='single'}
+  <p>{t('One saved snapshot found. Scan the same folder again later to see what grew or disappeared.')}</p>
+  <div class="metrics">
+   <div><small>{t('Saved snapshot')}</small><b>{size(report.latestTotalBytes)}</b></div>
+   <div><small>{t('Quarantine')}</small><b>{size(report.quarantineBytes)}</b></div>
+  </div>
+ {:else if report.status==='insufficientWindow'}
+  <p>{t('Not enough snapshot history for this time window yet.')}</p>
+ {:else}
+  <div class="metrics">
+   <div>
+    <small>{t('Logical folder change')}</small>
+    <b class:grow={report.logicalDeltaBytes>0}>{signed(report.logicalDeltaBytes)}</b>
+   </div>
+   {#if report.volumeFreeDeltaBytes!==null}
+    <div>
+     <small>{t('Actual volume free space change')}</small>
+     <b>{signed(report.volumeFreeDeltaBytes)}</b>
+    </div>
+   {/if}
+   <div>
+    <small>{t('Quarantine')}</small>
+    <b>{size(report.quarantineBytes)}</b>
+   </div>
+  </div>
+  <p class="note">{t('Logical folder totals exclude double-counting nested subfolders and can differ from actual free space due to system files, shadow copies, compression, or Quarantine.')}</p>
+
+  {#if report.grown.length}
+   <h3>{t('Largest growth')}</h3>
+   <div class="rows">
+    {#each report.grown as item}
+     <div class="row-item">
+      <button class="link" disabled={!item.trail||!onOpenBranch} onclick={()=>item.trail&&onOpenBranch?.(item.trail)}>
+       <span>{privacy?'••••':item.name}</span>
+       <small>{privacy?'••••':item.path}</small>
+       <em class="plus">{signed(item.deltaBytes)}</em>
+       <b>{size(item.currentBytes)}</b>
+       {#if item.trail&&onOpenBranch}<ChevronRight/>{/if}
+      </button>
+     </div>
+    {/each}
+   </div>
+  {/if}
+
+  {#if report.newFolders.length}
+   <h3><FolderPlus/>{t('New folders')}</h3>
+   <div class="rows">
+    {#each report.newFolders as item}
+     <div class="row-item">
+      <button class="link" disabled={!item.trail||!onOpenBranch} onclick={()=>item.trail&&onOpenBranch?.(item.trail)}>
+       <span>{privacy?'••••':item.name}</span>
+       <small>{privacy?'••••':item.path}</small>
+       <em class="plus">{signed(item.deltaBytes)}</em>
+       <b>{size(item.currentBytes)}</b>
+       {#if item.trail&&onOpenBranch}<ChevronRight/>{/if}
+      </button>
+     </div>
+    {/each}
+   </div>
+  {/if}
+
+  {#if report.removedFolders.length}
+   <h3><FolderMinus/>{t('Removed folders')}</h3>
+   <div class="rows">
+    {#each report.removedFolders as item}
+     <div class="row-item static">
+      <span>{privacy?'••••':item.name}</span>
+      <small>{privacy?'••••':item.path}</small>
+      <em>{signed(item.deltaBytes)}</em>
+      <b>{size(item.previousBytes)}</b>
+     </div>
+    {/each}
+   </div>
+  {/if}
+
+  {#if report.otherDeltaBytes!==0}
+   <div class="other">
+    <span>{t('Other / unexplained changes')}</span>
+    <b>{signed(report.otherDeltaBytes)}</b>
+   </div>
+  {/if}
+ {/if}
+</article>
+{/if}
+
+<style>
+ .changes{margin:12px 0;padding:18px 22px}
+ .head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+ .head h2{margin:0;font-size:18px;display:flex;align-items:center;gap:8px}
+ .controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:10px 0}
+ .metrics div{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+ .metrics small{display:block;margin-bottom:4px}
+ .metrics b{font-size:18px;color:var(--ink)}
+ .metrics b.grow{color:var(--blue)}
+ .note{font-size:13px;color:var(--muted);margin:6px 0 12px}
+ h3{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mint);margin:14px 0 6px}
+ .rows{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+ .row-item{border-bottom:1px solid var(--line)}
+ .link,.row-item.static{width:100%;display:flex;align-items:center;gap:10px;padding:9px 6px;text-align:left;color:var(--ink);font-weight:500}
+ .link:disabled{opacity:1;cursor:default}
+ .link span,.static span{font-weight:600;white-space:nowrap}
+ .link small,.static small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);margin:0}
+ .link em,.static em{font-style:normal;color:var(--muted);white-space:nowrap}
+ .link em.plus{color:var(--mint);font-weight:600}
+ .link b,.static b{min-width:86px;text-align:right;white-space:nowrap}
+ .other{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--hover);font-size:14px}
+</style>
