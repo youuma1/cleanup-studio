@@ -273,6 +273,7 @@ bool Neutral(JsonElement e)=>e.ValueKind switch {
 Check(Neutral(outcome)&&Neutral(found),"locale independent responses");
 LocalizationTests.Run();
 ReportSchemaTests.Run();
+LargeDiskTests.Run(sandbox);
 if(args is [string legacy]){
     var expected=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(legacy,"walk.json")));
     var stats=new ScanTotals();

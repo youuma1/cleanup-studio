@@ -26,7 +26,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     object Node(DiskNode n)=>new {id=Register(n),name=n.Name,bytes=n.TotalBytes,files=n.FileCount,
         delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
     object FileRow(DiskFileItem f)=>new {id=Register(f),name=f.Name,bytes=f.SizeBytes,date=f.LastWriteUtc};
-    object Branch(DiskNode n,int offset)=>new {node=Node(n),page=Page(n.Children,offset,Node)};
+    object Branch(DiskNode n,int offset)=>new {node=Node(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
         path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
         days=Math.Max(0,(int)(DateTime.UtcNow-a.Activity).TotalDays)});
@@ -84,7 +84,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 case "dev.execute":{
                     if(plan!=Id("planId")||clock()>=planExpiry)throw new InvalidOperationException();
                     plan=Guid.Empty;
-                    var question=(direct?(Ru?"Удалить навсегда?":"Delete permanently?"):(Ru?"В карантин?":"Quarantine?"))+"\n"+selected.Length+" • "+selected.Sum(a=>a.Recoverable)+" B\nnpm ci / cargo build / dotnet build / python -m venv .venv";
+                    var question=(direct?(L.T("Delete permanently?")):(L.T("Quarantine?")))+"\n"+selected.Length+" • "+selected.Sum(a=>a.Recoverable)+" B\nnpm ci / cargo build / dotnet build / python -m venv .venv";
                     if(!dry&&!(devConfirm?.Invoke(question)??confirm(selected.Sum(a=>a.Files.Count),selected.Sum(a=>a.Recoverable))))return new {declined=true};
                     if(clock()>=planExpiry)throw new InvalidOperationException();
                     if(!dry)scan=Guid.Empty;
@@ -119,7 +119,7 @@ internal sealed partial class Shell {
                 UseShellExecute=false,ArgumentList={parent}})?.Dispose();
             return true;
         }
-        if(MessageBox.Show(this,(Ru?"Добавить в исключения?":"Exclude this location?")+"\n"+(prefs.Privacy?"":path),
+        if(MessageBox.Show(this,(L.T("Exclude this location?"))+"\n"+(prefs.Privacy?"":path),
             Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return false;
         var rules=new Exclusions(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
