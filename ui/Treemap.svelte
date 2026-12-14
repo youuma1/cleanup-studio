@@ -87,6 +87,6 @@
  div{position:relative}
  aside{position:absolute;inset:0 auto auto 0;pointer-events:none;border-radius:10px;padding:10px;background:#101724;color:white;width:min(305px,100%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
  canvas{display:block;width:100%;height:300px;cursor:pointer;border-radius:10px}
- @media(prefers-reduced-motion:no-preference){canvas{animation:appear .24s ease-out}}
- @keyframes appear{from{opacity:.3}}
+ @media(prefers-reduced-motion:no-preference){canvas{animation:appear 160ms ease-out}}
+ @keyframes appear{from{opacity:.35;transform:scale(.986)}}
 </style>

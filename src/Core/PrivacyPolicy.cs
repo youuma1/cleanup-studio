@@ -1,9 +1,26 @@
 using System;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Text.Json;
 
 namespace CleanupStudio;
 internal static class PrivacyPolicy {
+    // Fixed category positions only. Never echo labels, arbitrary keys or input objects.
+    internal static object Card(JsonElement input){
+        var mode=input.GetProperty("mode").GetString();
+        if(mode is not ("disk" or "ai" or "changes" or "delete" or "quarantine" or "preview" or "processed"))
+            throw new ArgumentException();
+        var bytes=input.GetProperty("bytes").GetInt64();
+        var count=input.GetProperty("count").GetInt64();
+        var seconds=input.GetProperty("seconds").GetDouble();
+        var parts=input.GetProperty("parts");
+        if(bytes<0 && mode!="changes" || count<0 || !double.IsFinite(seconds) || seconds<0 || parts.GetArrayLength()!=8)
+            throw new ArgumentException();
+        var values=parts.EnumerateArray().Select(x=>x.GetInt64()).ToArray();
+        if(values.Any(x=>x<0))throw new ArgumentException();
+        return new {mode,bytes,count,seconds,parts=values};
+    }
+
     internal static string Alias(string path,int index,bool directory=false){
         var ext=System.IO.Path.GetExtension(path)?.ToLowerInvariant();
         string kind=directory?L.T("Folder"):ext switch {

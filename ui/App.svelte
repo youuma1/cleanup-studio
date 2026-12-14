@@ -166,7 +166,7 @@
      query=''; notice=''; revision++
    }
    prefs=p
-   if(p.probe)Object.assign(window,{testLanguage:(lang:string)=>save({lang}),testCard:()=>renderCard(p.lang==='ru',2e9,1.2,[{group:1,bytes:2e9}],'clean')})
+   if(p.probe)Object.assign(window,{testLanguage:(lang:string)=>save({lang}),testCard:()=>renderCard({mode:'disk',bytes:2e9,count:120,seconds:1.2,parts:[2e9,0,0,0,0,0,0,0]})})
    profile=p.profile
    document.documentElement.lang=p.lang
    document.documentElement.dataset.theme=p.theme==='System'?(p.dark?'Dark':'Light'):p.theme
@@ -376,7 +376,7 @@
   <button class="dismiss" aria-label={t('Dismiss')} title={t('Dismiss')} onclick={()=>result=undefined}><X/></button>
   <div class="result-footer">
    <button onclick={()=>result&&share(result)}><Copy/>{t('Copy summary')}</button>
-   <Share ru={prefs.lang==='ru'} bytes={result.bytes} seconds={result.seconds} groups={result.groups} mode="clean"/>
+   <Share bytes={result.bytes} seconds={result.seconds} groups={result.groups} mode={result.quarantined?"quarantine":"delete"}/>
   </div>
  </article>
  {/if}

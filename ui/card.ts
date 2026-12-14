@@ -1,30 +1,53 @@
 import {t} from './locale.svelte'
-export function renderCard(ru:boolean,bytes:number,seconds:number,groups:{group:number,bytes:number}[],mode:'found'|'clean'|'dev'|'ai'){
+import {palette} from './StorageSpectrum.svelte'
 
-   const canvas=document.createElement('canvas')
-   canvas.width=1200;canvas.height=630
-   const c=canvas.getContext('2d')!
-   const bg=c.createLinearGradient(0,630,1200,0)
-   bg.addColorStop(0,'#0a111d');bg.addColorStop(.7,'#162339');bg.addColorStop(1,'#114341')
-   c.fillStyle=bg;c.fillRect(0,0,1200,630)
-   function line(text:string,x:number,y:number,n:number,color='#eff7ff'){
-     c.fillStyle=color;c.font='600 '+n+'px Segoe UI';c.fillText(text,x,y,1080-x+60)
-   }
-   const mint='#61f2c4'
-   line('Cleanup Studio   /   '+(mode==='ai'?t('AI Radar'):mode==='dev'?t('Dev Space'):mode==='found'?t('Smart Scan'):t('Cleanup')),60,78,32,mint)
-   line(mode==='found'?t('Found'):mode==='dev'?t('Processed'):mode==='ai'?t('Quarantined'):t('Freed'),60,176,32)
-   const gb=(v:number)=>v>0&&v<1e7?'< 0.01':(v/1e9).toFixed(2)
-   line(gb(bytes)+t(' GB'),60,290,104)
-   line(seconds.toFixed(2)+t(' seconds'),60,356,32,mint)
-   const names=[t('System'),t('Browsers'),t('Graphics & games'),t('Media & chats'),t('Development'),t('Recycle Bin'),t('AI & ML')]
-   const totals=names.map((name,i)=>({name,value:groups.reduce((sum,g)=>sum+(g.group===i?g.bytes:0),0)}))
-   totals.sort((a,b)=>b.value-a.value).filter(x=>x.value>0).slice(0,4).forEach(({name,value},i)=>{
-     const y=154+i*90
-     line(name,700,y,24);line(gb(value)+t(' GB'),998,y,22,mint)
-     c.fillStyle='#32455a';c.fillRect(700,y+18,430,8)
-     c.fillStyle=mint;c.fillRect(700,y+18,430*value/(totals[0].value||1),8)
-   })
-   c.fillStyle='#254449';c.beginPath();c.roundRect(60,520,430,58,29);c.fill()
-   line(t('Zero Telemetry · Open Source'),88,558,26,mint)
-   return canvas.toDataURL('image/png').split(',')[1]
+export type Card = {
+ mode:'disk'|'ai'|'changes'|'delete'|'quarantine'|'preview'|'processed'
+ bytes:number, count:number, seconds:number, parts:number[]
+}
+
+export function renderCard(data:Card,canvas=document.createElement('canvas')){
+ const {mode,bytes,count,seconds,parts}=data
+ const locale=document.documentElement.lang
+ const number=(n:number)=>new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(n)
+ const size=(n:number)=>{
+   const i=Math.min(4,Math.max(0,Math.floor(Math.log10(Math.abs(n)||1)/3)))
+   return new Intl.NumberFormat(locale,{style:'unit',unit:['byte','kilobyte','megabyte','gigabyte','terabyte'][i],maximumFractionDigits:2}).format(n/1000**i)
  }
+ const titles={disk:t('Analyzed files'),ai:t('Logical size'),changes:t('Logical folder change'),
+   quarantine:t('Quarantined · space not freed '),delete:t('Deleted '),preview:t('Preview'),processed:t('Processed')}
+ const labels=mode==='disk'?[t('Video'),t('Images'),t('Audio'),t('Archives'),t('Images and installers'),t('Documents'),t('Code and builds'),t('Other')]:
+   [t('System'),t('Browsers'),t('Graphics & games'),t('Media & chats'),t('Development'),t('Recycle Bin'),t('AI & ML'),t('Other')]
+ const colors=Object.values(palette)
+ const rows=parts.map((n,i)=>({n,label:labels[i],color:colors[i]})).filter(r=>r.n>0).sort((a,b)=>b.n-a.n)
+ const total=rows.reduce((s,r)=>s+r.n,0)
+ canvas.width=1200;canvas.height=630
+ const c=canvas.getContext('2d')!
+ const bg=c.createLinearGradient(0,0,1200,630)
+ bg.addColorStop(0,'#091520');bg.addColorStop(1,'#172a43')
+ c.fillStyle=bg;c.fillRect(0,0,1200,630)
+ function line(text:string,x:number,y:number,px:number,color='#f4f9ff',width=1060){
+   c.fillStyle=color
+   do{c.font='600 '+px--+'px "Segoe UI",sans-serif'}while(c.measureText(text).width>width&&px>14)
+   c.fillText(text,x,y,width)
+ }
+ const accent='#56e2c6',muted='#b6cae1'
+ line('Cleanup Studio',70,84,36,accent)
+ c.textAlign='right'
+ line(mode==='ai'?t('AI Radar'):mode==='disk'?t('X-Ray'):mode==='changes'?t('Where did my space go?'):t('Cleanup'),1130,84,32,muted,690)
+ c.textAlign='left'
+ line(titles[mode],70,180,40,muted)
+ line((mode==='changes'&&bytes>0?'+':'')+size(bytes),64,316,132)
+ const detail=[count?(mode==='ai'?t('Total models'):t('Files'))+'  '+number(count):'',seconds?number(seconds)+t(' s'):''].filter(Boolean)
+ line(detail.join('   /   '),70,381,30,muted)
+ // Equal swatches are a decorative rule when no breakdown is available.
+ let x=70
+ for(const row of total?rows:colors.map(color=>({color,n:1}))){
+   const w=1060*row.n/(total||colors.length)
+   c.fillStyle=row.color;c.fillRect(x,431,w,total?26:6);x+=w
+ }
+ rows.slice(0,3).forEach(({label,n,color},i)=>line(label+'  '+size(n),70+i*358,506,24,color,341))
+ line(t('Zero Telemetry · Open Source'),70,583,24,muted,560)
+ c.textAlign='right';line('github.com/youuma1/cleanup-studio',1130,583,24,accent,490)
+ return canvas.toDataURL('image/png').split(',')[1]
+}

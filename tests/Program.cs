@@ -273,6 +273,20 @@ bool Neutral(JsonElement e)=>e.ValueKind switch {
 Check(Neutral(outcome)&&Neutral(found),"locale independent responses");
     LocalizationTests.Run();
     VersionTests.Run(Check);
+    foreach(var mode in new[]{"disk","ai","changes","quarantine","delete","processed","preview"}){
+        var payload=new {mode,bytes=100,count=2,seconds=1.5,parts=new[]{100,0,0,0,0,0,0,0},
+            path=@"C:\Users\SECRET",model="SECRET.gguf",machine="SECRET",label="SECRET"};
+        var safe=JsonSerializer.SerializeToElement(PrivacyPolicy.Card(JsonSerializer.SerializeToElement(payload)));
+        Check(safe.EnumerateObject().Count()==5 && !safe.ToString().Contains("SECRET") &&
+            safe.GetProperty("mode").GetString()==mode && safe.GetProperty("parts")[0].GetInt64()==100,
+            "Aggregate share whitelist "+mode);
+    }
+    foreach(object badCard in new object[]{new {mode="SECRET"},new {mode="ai",bytes=1,count=1,seconds=1,parts=new object[]{"SECRET",0,0,0,0,0,0,0}}}){
+        bool rejected=false;
+        try{PrivacyPolicy.Card(JsonSerializer.SerializeToElement(badCard));}
+        catch(Exception ex) when(ex is ArgumentException or InvalidOperationException){rejected=true;}
+        Check(rejected,"Reject text in share operation or category");
+    }
     ReportSchemaTests.Run();
 LargeDiskTests.Run(sandbox);
 XRayTests.Run(sandbox,Check);

@@ -160,3 +160,8 @@ header nav button{flex-shrink:0}
  .heading,.xray .bar{flex-wrap:wrap}
  .heading h1,.bar button,.shortcuts button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
 }
+
+@media(prefers-reduced-motion:no-preference){
+ .result,.result-footer,.scan-results{animation:result-in 160ms ease-out}
+}
+@keyframes result-in{from{opacity:0;transform:translateY(5px)}}

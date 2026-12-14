@@ -56,6 +56,12 @@
  .strip button:last-child{border-top-right-radius:8px;border-bottom-right-radius:8px}
  .strip button:focus-visible{outline:2px solid var(--ink);outline-offset:2px;z-index:1}
  .dim{opacity:.55}
+ @media(prefers-reduced-motion:no-preference){
+  .strip{transform-origin:left;animation:fill 190ms ease-out}
+  .strip button{transition:opacity 110ms,transform 120ms}
+  .strip button:is(:hover,:focus-visible){transform:scaleY(1.09)}
+ }
+ @keyframes fill{from{transform:scaleX(.05);opacity:.2}}
  .legend{flex-wrap:wrap}
  .legend button{padding:6px;font-size:13px;white-space:normal}
  i{width:9px;height:9px;border-radius:3px;flex:none}

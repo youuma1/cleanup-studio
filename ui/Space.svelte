@@ -114,7 +114,7 @@
    <div>{result.dryRun?t('Preview'):t('Quarantined · space not freed')} <b>{size(result.bytes)}</b> · {result.seconds.toFixed(2)} {t('s')} · {t('Skipped')} {result.skipped}</div>
    <button class="dismiss" aria-label={t('Dismiss')} title={t('Dismiss')} onclick={()=>result=undefined}><X/></button>
   </div>
-  {#if dev}<div class="result-footer"><Share {ru} bytes={result.bytes} seconds={result.seconds} groups={[{group:4,bytes:result.bytes}]} mode={result.dryRun?"found":"dev"}/></div>{/if}
+  {#if dev}<div class="result-footer"><Share bytes={result.bytes} seconds={result.seconds} groups={[{group:4,bytes:result.bytes}]} mode={result.dryRun?"preview":"processed"}/></div>{/if}
  </article>
 {/if}
 {#if !stats&&!busy}
@@ -126,6 +126,7 @@
 {/if}
 {#if stats}<p>{t('Skipped')} {stats.skipped} · {t('Errors')} {stats.errors}</p>{/if}
 {#if disk&&current}
+ <Share mode="disk" bytes={disk.branch.node.bytes} count={disk.branch.node.files} groups={disk.categories.map(c=>({group:Object.keys(categories).indexOf(c.code),bytes:c.bytes}))}/>
  <StorageSpectrum {size} segments={disk.categories.map(c=>({...c,label:categories[c.code]}))}
   choose={id=>{
    const c=disk?.categories.find(item=>item.id===id)
@@ -154,8 +155,10 @@
   <p>{t('Parent totals include subfolders. New means absent from the previous top 200 (10 MiB minimum).')}</p>
  {/if}
   {#if tiles.some(r=>r.bytes>0)}
+   {#key tab+":"+tiles[0]?.id}
    <Treemap items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
      choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(tiles.find(r=>r.id===id)!)}/>
+   {/key}
   {/if}
  {#if choice}<div class="bar" style="position:sticky;top:0;background:var(--panel);z-index:1">
   <strong>{title(choice)}</strong>{size(choice.bytes)} {#if choice.delta} (+{size(choice.delta)}){/if}

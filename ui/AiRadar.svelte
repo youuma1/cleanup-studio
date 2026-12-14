@@ -126,7 +126,7 @@
   </div>
   <button class="dismiss" aria-label={t('Dismiss')} title={t('Dismiss')} onclick={()=>outcome=undefined}><X/></button>
   <div class="result-footer">
-   <Share {ru} bytes={outcome.bytes} seconds={outcome.seconds} groups={[{group:6,bytes:outcome.bytes}]} mode="ai"/>
+   <Share bytes={outcome.bytes} seconds={outcome.seconds} groups={[{group:6,bytes:outcome.bytes}]} mode="quarantine"/>
   </div>
  </article>
 {/if}
@@ -142,6 +142,7 @@
 {/if}
 
 {#if scan}
+ <Share mode="ai" bytes={scan.logicalBytes} count={scan.totalModels}/>
  <AiLocations rows={scan.locations} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
 
  <div class="summary-grid">

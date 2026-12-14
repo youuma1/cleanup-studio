@@ -105,6 +105,7 @@ internal sealed partial class Shell {
                             :await HandleTrustAndUpdates(req,cancel.Token);
                     }finally{toolBusy=false;toolCancel=null;}
                     break;
+                case "share.preview":result=PrivacyPolicy.Card(p);break;
                 case "share.png" when !probe:result=SharePng(p);break;
                 case "drop":
                     var items=e.AdditionalObjects;

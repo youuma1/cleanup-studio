@@ -1,4 +1,5 @@
 <script lang="ts">
+ import Share from "./Share.svelte"
  import {TrendingUp,FolderPlus,FolderMinus,ChevronRight} from '@lucide/svelte'
  import {call} from './rpc'
  import {t} from './locale.svelte'
@@ -101,6 +102,7 @@
     <b>{size(report.quarantineBytes)}</b>
    </div>
   </div>
+  <Share mode="changes" bytes={report.logicalDeltaBytes}/>
   <p class="note">{t('Logical folder totals exclude double-counting nested subfolders and can differ from actual free space due to system files, shadow copies, compression, or Quarantine.')}</p>
 
   {#if report.grown.length}

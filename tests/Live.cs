@@ -30,7 +30,7 @@ internal static class Live {
         }){IsBackground=true};
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        if(!thread.Join(100000)||!complete)throw new Exception("WebView2 QA incomplete",failure);
+        if(!thread.Join(600000)||!complete)throw new Exception("WebView2 QA incomplete",failure);
     }
     static async Task Verify(nint h,CoreWebView2 web){
         bool active=true;
@@ -103,6 +103,17 @@ internal static class Live {
         foreach(var locale in new[]{"en","ru","de","es","fr","zh-CN","ja","pt-BR","cs"}){
             await web.ExecuteScriptAsync($"window.testLanguage('{locale}')");
             await Task.Delay(350);
+            foreach(var scale in new[]{1.0,1.25,1.5,2.0,2.5}){
+                foreach(var (width,height) in new[]{(1280,720),(1920,1080),(2560,1440),(910,512),(3440,1440),(3840,2160),(768,432)}){
+                    await web.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride",System.Text.Json.JsonSerializer.Serialize(new{width,height,deviceScaleFactor=scale,mobile=false}));
+                    for(int i=0;i<5;i++){
+                        await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[1].click()");
+                        await Task.Delay(60);
+                        if(await web.ExecuteScriptAsync($"document.documentElement.lang==='{locale}' && innerWidth==={width} && document.documentElement.scrollWidth<=innerWidth")!="true")
+                            throw new Exception($"Dashboard layout {locale} {width} {scale} {i}");
+                    }
+                }
+            }
             var layout=await web.ExecuteScriptAsync("[document.documentElement.lang,innerWidth,devicePixelRatio,document.documentElement.scrollWidth]");
             Console.WriteLine("Locale "+layout);
             if(await web.ExecuteScriptAsync($"document.documentElement.lang==='{locale}' && document.documentElement.scrollWidth<=innerWidth")!="true")

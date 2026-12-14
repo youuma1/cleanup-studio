@@ -121,6 +121,7 @@ internal static class Rpc {
             case "report":case "trust.export":
                 Require(count==2);p.GetProperty("privacy").GetBoolean();p.GetProperty("json").GetBoolean();break;
             case "utility":Require(count==1&&p.GetProperty("name").GetString() is "taskmgr" or "msinfo32" or "resmon");break;
+            case "share.preview":Require(count==5);break;
             case "share.png":
                 Require(count==2&&p.GetProperty("png").GetString() is {Length:>0 and <=2800000});
                 p.GetProperty("save").GetBoolean();break;
