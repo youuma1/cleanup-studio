@@ -129,7 +129,7 @@ internal sealed partial class Shell {
                     if(closing)return;
                     if(NeedsOperationSlot(req.Method)&&!operations.Active(req.Id))throw new OperationCanceledException();
                     if(workflow.Busy)throw new InvalidOperationException();
-                    result=await space.Dispatch(req,PickRoot,Confirm,devConfirm:Ask,Ru:Ru);break;
+                    result=await space.Dispatch(req,PickRoot,Confirm,devConfirm:Ask,Ru:Ru,meter:meter);break;
                 case "cleanup.scan":
                 case "cleanup.prepare" when !probe:
                 case "cleanup.execute" when !probe:

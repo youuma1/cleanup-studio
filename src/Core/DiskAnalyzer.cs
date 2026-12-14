@@ -83,6 +83,7 @@ namespace CleanupStudio {
         public List<DiskFileItem> TopFiles;
         public List<DiskCategoryStats> CategoryBreakdown;
         public List<DiskFileItem> StaleLargeFiles;
+        public List<DiskFileItem>[] RecentFiles=[];
         public List<DiskNode> GrowthNodes;
         public ScanTotals Totals;
         public TimeSpan Elapsed;
@@ -453,7 +454,7 @@ namespace CleanupStudio {
 
         public static DiskScanResult Analyze(string root,CancellationToken token,IProgress<string> progress,ScanTotals totals,
             string snapshotDirectory,long snapshotMinBytes,int topFilesLimit,int snapshotFolderLimit,int maxSnapshots,
-            long staleMinBytes,int staleMinAgeDays,int staleFilesLimit,DateTime? referenceUtc) {
+            long staleMinBytes,int staleMinAgeDays,int staleFilesLimit,DateTime? referenceUtc,IProgress<object> meter=null) {
             if(String.IsNullOrWhiteSpace(root))throw new ArgumentException("Не указан каталог для анализа.");
             if(topFilesLimit<0)topFilesLimit=0;
             if(snapshotFolderLimit<1)snapshotFolderLimit=DefaultSnapshotFolderLimit;
@@ -478,14 +479,18 @@ namespace CleanupStudio {
             nodes[rootKey]=rootNode;
             var topHeap=new TopFileHeap(topFilesLimit);
             var staleHeap=new TopFileHeap(staleFilesLimit);
+            var cutoffs=new[]{nowUtc.AddDays(-1),nowUtc.AddDays(-7),nowUtc.AddDays(-30)};
+            var recent=cutoffs.Select(_=>new TopFileHeap(20)).ToArray();
+            void ReportMeter()=>meter?.Report(new {files=stats.Files,bytes=stats.Bytes,top=topHeap.Preview()});
             var catBytes=new long[CategoryCount];
             var catFiles=new long[CategoryCount];
             var catHeaps=new TopFileHeap[CategoryCount];
             for(int c=0;c<CategoryCount;c++)catHeaps[c]=new TopFileHeap(DefaultCategoryTopFilesLimit);
 
             foreach(var entry in FastScanner.Walk(rootKey,stats,token,false,false,DateTime.MinValue,true)) {
-                if(progress!=null && reportClock.ElapsedMilliseconds>=150) {
-                    progress.Report(L.T("Files")+": "+stats.Files.ToString("N0")+" · "+Engine.Size(stats.Bytes));
+                if((progress!=null||meter!=null) && reportClock.ElapsedMilliseconds>=150) {
+                    ReportMeter();
+                    progress?.Report(L.T("Files")+": "+stats.Files.ToString("N0")+" · "+Engine.Size(stats.Bytes));
                     reported=true;
                     reportClock.Restart();
                 }
@@ -513,6 +518,11 @@ namespace CleanupStudio {
                     catFiles[catIdx]++;
                     catHeaps[catIdx].Offer(filePath,entry.Name,entry.Length,entry.Written);
 
+                    // Walk supplies UTC file times. Windows overlap, each heap is independently bounded.
+                    if(entry.Written>=cutoffs[2] && entry.Written<=nowUtc) {
+                        for(int i=2;i>=0 && entry.Written>=cutoffs[i];i--)
+                            recent[i].Offer(filePath,entry.Name,entry.Length,entry.Written);
+                    }
                     if(topFilesLimit>0) {
                         topHeap.Offer(filePath,entry.Name,entry.Length,entry.Written);
                     }
@@ -524,6 +534,8 @@ namespace CleanupStudio {
             }
             token.ThrowIfCancellationRequested();
 
+            ReportMeter();
+            token.ThrowIfCancellationRequested();
             AggregateTree(rootNode,token);
             var topFiles=topHeap.ToSortedList();
             var staleFiles=staleHeap.ToSortedList();
@@ -545,6 +557,7 @@ namespace CleanupStudio {
                 TopFiles=topFiles,
                 CategoryBreakdown=categories,
                 StaleLargeFiles=staleFiles,
+                RecentFiles=recent.Select(h=>h.ToSortedList()).ToArray(),
                 GrowthNodes=new List<DiskNode>(),
                 Totals=stats,
                 Elapsed=elapsed.Elapsed,
@@ -749,6 +762,7 @@ namespace CleanupStudio {
                                 writer.Flush();
                                 stream.Flush(true);
                             }
+                            token.ThrowIfCancellationRequested();
                             FileGuard.PublishSettingsFile(temp,snapPath,existing,validateExistingAcl:existing!=null);
                         } finally {
                             if(FileGuard.PathExists(temp)) {
@@ -844,6 +858,9 @@ namespace CleanupStudio {
         sealed class TopFileHeap {
             readonly int limit;
             readonly List<DiskFileItem> items;
+
+            internal object Preview()=>items.OrderByDescending(f=>f.SizeBytes).Take(3)
+                .Select(f=>new {name=f.Name,bytes=f.SizeBytes}).ToArray();
 
             internal TopFileHeap(int limit) {
                 this.limit=limit;

@@ -1,0 +1,57 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using CleanupStudio;
+
+internal static class XRayTests {
+    sealed class Meter(Action<object> report):IProgress<object> {
+        public void Report(object value)=>report(value);
+    }
+    internal static void Run(string sandbox,Action<bool,string> check) {
+        var root=Directory.CreateDirectory(Path.Combine(sandbox,"SecretRoot")).FullName;
+        var local=Directory.CreateDirectory(Path.Combine(sandbox,"xray-data")).FullName;
+        var now=DateTime.UtcNow.AddMinutes(-1);
+        void Add(string name,int size,DateTime time) {
+            var path=Path.Combine(root,name);
+            File.WriteAllBytes(path,new byte[size]);
+            File.SetLastWriteTimeUtc(path,time);
+        }
+        foreach(int day in new[]{1,7,30,31})Add(day+".bin",day,now.AddDays(-day));
+        Add("future",900,now.AddDays(1));
+        DiskScanResult Scan()=>DiskAnalyzer.Analyze(root,CancellationToken.None,null,null,null,0,100,100,10,0,180,10,now);
+        var windows=Scan().RecentFiles;
+        check(windows.Select(w=>w.Count).SequenceEqual(new[]{1,2,3}) &&
+            windows.All(w=>w.All(f=>f.Name!="future")),"Fresh Giants inclusive UTC windows and future exclusion");
+        for(int i=1;i<=100;i++)Add(i+".dat",i,now);
+        check(Scan().RecentFiles.All(w=>w.Select(f=>f.SizeBytes).SequenceEqual(
+            Enumerable.Range(81,20).Reverse().Select(n=>(long)n))),"Fresh Giants bounded top 20 per window");
+
+        Add("Secret.vhdx",5000,now);
+        Add("Secret.vhd",4000,now);
+        var workflow=new SpaceWorkflow(local,sandbox,()=>0L,()=>root);
+        var req=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="disk.analyze",@params=new{system=true}}));
+        JsonElement RunScan(IProgress<object> meter)=>JsonSerializer.SerializeToElement(
+            workflow.Dispatch(req,()=>throw new Exception("unexpected picker"),(_,_)=>false,meter:meter).GetAwaiter().GetResult());
+        string progress="";
+        var result=RunScan(new Meter(value=>progress=JsonSerializer.Serialize(value)));
+        var rows=result.GetProperty("recent")[0].GetProperty("rows");
+        check(rows[0].GetProperty("locked").GetBoolean()&&rows[1].GetProperty("locked").GetBoolean(),
+            "X-Ray virtual disks locked");
+        check(new[]{progress,result.GetRawText()}.All(json=>json.Contains("Secret")&&
+            !PrivacyPolicy.FilterJson(json).Contains("Secret")),"X-Ray privacy for progress and results");
+        RunScan(null);
+        var drive=new DriveInfo(Path.GetPathRoot(root));
+        check(DiagnosticsService.ReadSpaceSnapshots(local,drive.Name,drive.TotalSize,DateTime.Today).Samples.Count==1,
+            "X-Ray one sample per day");
+        var dir=Path.Combine(AppSettings.AppDataDirectory(local),"disk-snapshots");
+        string[] History()=>Directory.GetFiles(dir).OrderBy(p=>p).Select(p=>p+Convert.ToBase64String(File.ReadAllBytes(p))).ToArray();
+        var before=History();
+        Add("changed",10000,now);
+        bool cancelled=false;
+        try {RunScan(new Meter(_=>workflow.Cancel()));}
+        catch(OperationCanceledException){cancelled=true;}
+        check(cancelled&&!workflow.Busy&&before.Length>0&&before.SequenceEqual(History()),"X-Ray cancellation preserves snapshots");
+    }
+}

@@ -38,6 +38,8 @@ internal static class Rpc {
         int count=p.EnumerateObject().Count();
         switch(method) {
             case "cancel":Require(count==1&&p.GetProperty("operationId").GetInt32()>0);break;
+            case "disk.analyze":
+                Require(count==0||(count==1&&p.GetProperty("system").ValueKind is JsonValueKind.True or JsonValueKind.False));break;
             case "disk.getNode":case "disk.getLargest":case "disk.getCategories":
             case "disk.getGrowth":case "disk.getStale":case "dev.page":
                 Require(p.GetProperty("offset").GetInt32() is >=0 and <=10000000);
