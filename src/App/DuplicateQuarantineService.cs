@@ -13,17 +13,21 @@ internal static class DuplicateQuarantineService {
     }
     internal static void Move(DuplicateSet group,ScanEntry keep,ScanEntry[] copies,string local,string profile,QuarantineStore store,CancellationToken token){
         Locked(()=>{
-            if(!group.Files.Contains(keep)||copies.Contains(keep)||copies.Any(f=>!group.Files.Contains(f)))throw new IOException();
-            using var guard=FileGuard.OpenVerifiedRead(keep,false);
-            foreach(var file in copies){
-                var rules=new Exclusions(local,profile);
-                Check(rules,file.Path);
-                Check(rules,keep.Path);
-                guard.Stream.Position=0;
-                if(NamedStreams.Inspect(guard.Stream.SafeFileHandle)!=StreamState.DefaultOnly||
-                    DuplicateFinder.HashStream(guard.Stream,false,token)!=group.Hash||file.Streams!=StreamState.DefaultOnly)throw new IOException();
-                store.QuarantineFile(file,group.Hash,QuarantineKind.Duplicate,token);
-            }
+            using var batch=store.BeginBatch();
+            MoveLocked(group,keep,copies,local,profile,store,token);
         });
+    }
+    internal static void MoveLocked(DuplicateSet group,ScanEntry keep,ScanEntry[] copies,string local,string profile,QuarantineStore store,CancellationToken token){
+        if(!group.Files.Contains(keep)||copies.Contains(keep)||copies.Any(f=>!group.Files.Contains(f)))throw new IOException();
+        using var guard=FileGuard.OpenVerifiedRead(keep,false);
+        foreach(var file in copies){
+            var rules=new Exclusions(local,profile);
+            Check(rules,file.Path);
+            Check(rules,keep.Path);
+            guard.Stream.Position=0;
+            if(NamedStreams.Inspect(guard.Stream.SafeFileHandle)!=StreamState.DefaultOnly||
+                DuplicateFinder.HashStream(guard.Stream,false,token)!=group.Hash||file.Streams!=StreamState.DefaultOnly)throw new IOException();
+            store.QuarantineFile(file,group.Hash,QuarantineKind.Duplicate,token);
+        }
     }
 }

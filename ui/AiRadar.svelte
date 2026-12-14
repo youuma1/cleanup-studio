@@ -82,6 +82,7 @@
 
 {#if outcome&&!outcome.declined}
  <article class="result" role="status">
+ <p>{t('Quarantined · space is freed after permanent deletion','В карантине · место освободится после окончательного удаления')}</p>
   <ShieldCheck/>
   <div>
    <h2>{t('Quarantined ','В карантине ')+size(outcome.bytes)}</h2>

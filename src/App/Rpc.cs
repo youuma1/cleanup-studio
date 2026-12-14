@@ -37,6 +37,7 @@ internal static class Rpc {
         Require(bytes<=maxBytes);
         int count=p.EnumerateObject().Count();
         switch(method) {
+            case "cancel":Require(count==1&&p.GetProperty("operationId").GetInt32()>0);break;
             case "disk.getNode":case "disk.getLargest":case "disk.getCategories":
             case "disk.getGrowth":case "disk.getStale":case "dev.page":
                 Require(p.GetProperty("offset").GetInt32() is >=0 and <=10000000);
@@ -88,7 +89,7 @@ internal static class Rpc {
                 Require(count==0||(count==1&&p.TryGetProperty("profile",out var prof)&&prof.TryGetInt32(out int pv)&&pv is >=0 and <=3));
                 break;
             case "cleanup.prepare":
-                Require(count==2 && p.GetProperty("scanId").GetGuid()!=Guid.Empty);
+                Require((count==2 || count==3 && p.GetProperty("direct").ValueKind is JsonValueKind.True or JsonValueKind.False) && p.GetProperty("scanId").GetGuid()!=Guid.Empty);
                 var ids=p.GetProperty("ids");
                 Require(ids.GetArrayLength() is >0 and <=64 && ids.EnumerateArray().All(i=>i.GetString() is {Length:>0 and <=64}));
                 break;
@@ -125,4 +126,25 @@ internal static class Rpc {
         }
         return new(id,method,p);
     }
+}
+
+internal sealed class OperationCoordinator {
+    readonly object gate=new();
+    int current;
+    bool cancelled;
+    internal void Reserve(int id){
+        lock(gate){
+            if(current!=0||id<=0)throw new InvalidOperationException();
+            current=id;
+            cancelled=false;
+        }
+    }
+    internal bool Cancel(int id){
+        lock(gate){
+            if(current!=id||id<=0)return false;
+            return cancelled=true;
+        }
+    }
+    internal bool Active(int id){lock(gate)return current==id&&!cancelled;}
+    internal void Finish(int id){lock(gate)if(current==id)current=0;}
 }

@@ -21,7 +21,7 @@
  async function report(json=false,privacy=true){
   try{if(await call<boolean>('report',{json,privacy}))toast(t('Report saved','Отчёт сохранён'))}catch{toast(t('Cannot save report. Choose a new file.','Не удалось сохранить. Выберите новое имя файла.'))}
  }
- function summary(r:Result){return t('Freed ','Освобождено ')+size(r.bytes)+t(' in ',' за ')+r.seconds.toFixed(1)+t(' s',' с')}
+ function summary(r:Result){return (r.quarantined?t('Quarantined · space not freed ','В карантине · место не освобождено '):t('Deleted ','Удалено '))+size(r.bytes)+t(' in ',' за ')+r.seconds.toFixed(1)+t(' s',' с')}
  function share(r:Result){call('share',{text:summary(r)+' · '+r.outcome+' · '+t('Errors','Ошибки')+' '+r.failed}).then(()=>toast(t('Copied','Скопировано')),()=>toast(t('Copy failed','Ошибка копирования')))}
  function rank(s:string){
   let pos=-1,score=0
@@ -105,9 +105,10 @@
  type Prefs={profile:number,dark:boolean,backdrop:boolean,brand:string,privacy:boolean,user:string|null,theme:string,lang:string,probe:boolean,accent:string|null,tweaks:string[]}
  type Disk={name:string,free:number,total:number}
  type Metrics={cpu:number|null,ram:number,total:number,disks:Disk[]}
- type Row={profile:number,group:number,files:string[],id:string,bytes:number,count:number,enabled:boolean,selected:boolean,status:string}
+ let direct=$state(false)
+ type Row={direct:boolean,profile:number,group:number,files:string[],id:string,bytes:number,count:number,enabled:boolean,selected:boolean,status:string}
  type Plan={preview:boolean,scanId:string,profile?:number,rows:Row[]}
- type Result={groups:{group:number,bytes:number}[],declined?:boolean,seconds:number,bytes:number,delta:number|null,outcome:string,skipped:number,failed:number}
+ type Result={quarantined:boolean,groups:{group:number,bytes:number}[],declined?:boolean,seconds:number,bytes:number,delta:number|null,outcome:string,skipped:number,failed:number}
  let prefs=$state<Prefs>(), metrics=$state<Metrics>(), plan=$state<Plan>(), result=$state<Result>()
  let home=$state(true),saving=$state(false),busy=$state(''),stage=$state(''),error=$state(''),drive=$state(''),dropCount=$state(0)
  let history=$state<number[][]>([[],[]])
@@ -135,6 +136,10 @@
    return (bytes/1000**n).toLocaleString(prefs?.lang,{maximumFractionDigits:n?2:0})+' '+(prefs?.lang==='ru'?['Б','КБ','МБ','ГБ','ТБ']:['B','KB','MB','GB','TB'])[n]
  }
  function apply(p:Prefs){
+   if(prefs && p.privacy!==prefs.privacy){
+     plan=undefined; result=undefined; meter={files:0,bytes:0}
+     query=''; notice=''; revision++
+   }
    prefs=p
    if(p.probe)Object.assign(window,{testCard:()=>renderCard(p.lang==='ru',2e9,1.2,[{group:1,bytes:2e9}],'clean')})
    profile=p.profile
@@ -166,6 +171,7 @@
  function progress(e:Event){stage=(e as CustomEvent).detail}
  $effect(()=>{if(!busy)meter={files:0,bytes:0}})
  onMount(()=>{
+   events.addEventListener('changedSinceScan',()=>toast(t('Item changed. Scan again.','Объект изменился. Повторите сканирование.')))
    events.addEventListener('metrics',sample)
    events.addEventListener('stage',progress)
    events.addEventListener('theme',theme)
@@ -186,12 +192,12 @@
    dropCount=0
    try{
      if(clean && plan){
-       const {planId}=await call<{planId:string}>('cleanup.prepare',{scanId:plan.scanId,ids:selected.map(r=>r.id)})
+       const {planId}=await call<{planId:string}>('cleanup.prepare',{scanId:plan.scanId,direct,ids:selected.map(r=>r.id)})
        const r=await call<Result>('cleanup.execute',{planId})
        if(!r.declined){result=r;plan=undefined;home=false}
      }else{
        plan=undefined
-       plan=await call<Plan>('cleanup.scan',{profile})
+       direct=false;plan=await call<Plan>('cleanup.scan',{profile})
        home=false
      }
    }catch(code){
@@ -233,7 +239,7 @@
  <button title={t('Quarantine','Карантин')} aria-label={t('Quarantine','Карантин')} class="vault" disabled={!!busy||prefs.probe} class:active={space==='vault'} onclick={()=>space='vault'}><ShieldCheck/><span>{t('Quarantine','Карантин')}</span> <b>{count}</b></button>
  <button title={t('Settings','Настройки')} aria-label={t('Settings','Настройки')} disabled={!!busy||prefs.probe} class:active={space==='settings'} onclick={()=>space='settings'}><Settings2/><span>{t('Settings','Настройки')}</span></button>
  <div class="tools">
-  <button title={t('Privacy Mode','Приватность')} aria-label={t('Privacy Mode','Приватность')} aria-pressed={prefs.privacy} class:active={prefs.privacy} disabled={saving} onclick={()=>save({privacy:!prefs?.privacy})}>
+  <button title={t('Privacy Mode','Приватность')} aria-label={t('Privacy Mode','Приватность')} aria-pressed={prefs.privacy} class:active={prefs.privacy} disabled={saving||!!busy} onclick={()=>save({privacy:!prefs?.privacy})}>
    {#if prefs.privacy}<EyeOff/>{:else}<Eye/>{/if}<span>{t('Privacy Mode','Приватность')}</span></button>
   <button disabled={saving} onclick={()=>save({lang:t('ru','en')})}>{prefs.lang.toUpperCase()}</button>
   <button disabled={saving} aria-label={t('Change theme','Сменить тему')} onclick={()=>save({theme:themes[(themes.indexOf(prefs?.theme??'System')+1)%themes.length]})}>{#if prefs.theme==='Dark'}<Sun/>{:else}<Moon/>{/if}{prefs.theme==='System'?t('Auto','Авто'):''}</button>
@@ -306,7 +312,7 @@
   <CheckCircle2/>
   <div><h2>{summary(result)}</h2><b>{result.outcome==='Completed'?t('Cleanup complete','Очистка завершена'):result.outcome==='Cancelled'?t('Cancelled','Отменено'):t('Partial cleanup','Частичная очистка')}</b>
   <div>{t('Skipped','Пропущено')} {result.skipped} · {t('Errors','Ошибки')} {result.failed}</div></div>
-  <strong>{result.delta!==null?t('Free space change','Изменение места')+' '+(result.delta>0?'+':'')+size(result.delta):t('Space change unknown','Изменение неизвестно')}</strong>
+  <strong>{result.delta!==null?t('Measured free space change · system volume','Изменение свободного места · системный том')+' '+(result.delta>0?'+':'')+size(result.delta):t('Space change unknown','Изменение неизвестно')}</strong>
   <button class="dismiss" aria-label={t('Dismiss','Закрыть')} title={t('Dismiss','Закрыть')} onclick={()=>result=undefined}><X/></button>
   <div class="result-footer">
    <button onclick={()=>result&&share(result)}><Copy/>{t('Copy summary','Скопировать итог')}</button>
@@ -352,8 +358,12 @@
   {#if busy}<button onclick={()=>call('cancel')}>{t('Cancel','Отмена')}</button>
   {:else}
    {#if plan}<button aria-label={t('Rescan','Повторить поиск')} onclick={()=>run()}><RefreshCw/></button>{/if}
+   {#if plan&&!home&&!plan.preview}
+    <span>{t('Detected','Обнаружено')} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</span>
+    <label><input type="checkbox" bind:checked={direct} onchange={()=>rows.forEach(r=>r.selected=false)}/>{t('Permanent deletion · safe caches and Recycle Bin only','Безвозвратно · только безопасные кэши и Корзина')}</label>
+   {/if}
    {#if !plan?.preview || home}<button class="primary" disabled={!!plan&&!home&&(!selected.length||prefs.probe)} onclick={()=>plan&&home?home=false:run(!!plan)}>
-   {plan?home?t('Review','Проверить'):t('Delete','Удалить'):t('Start scan','Начать поиск')}<ArrowRight/></button>{/if}
+   {plan?home?t('Review','Проверить'):direct?t('Delete','Удалить'):t('Quarantine','В карантин'):t('Start scan','Начать поиск')}<ArrowRight/></button>{/if}
   {/if}
  </article>
  {#if !home}
@@ -367,7 +377,7 @@
   <p>{t('Permanent deletion after confirmation. Selection expires in 5 minutes.','После подтверждения файлы удаляются безвозвратно. Выбор действует 5 минут.')}</p>{/if}
   <article class="list">
    {#each rows as row}
-    <label><input type="checkbox" disabled={!row.enabled||!!busy} bind:checked={row.selected}/>{label(row.id)}
+    <label><input type="checkbox" disabled={!row.enabled||!!busy||(direct?!row.direct:row.id==='bin')} bind:checked={row.selected}/>{label(row.id)}
     <small>{row.status==='busy'?t('In use','Занято'):row.status==='partial'?t('Incomplete','Неполный поиск'):items(row.count)}</small>
     <b>{size(row.bytes)}</b></label>
     {#if row.files.length&&!prefs.privacy}<details><summary>{t('Preview','Предпросмотр')} · {row.files.length}</summary>{#each row.files as path}<p>{path}</p>{/each}</details>{/if}

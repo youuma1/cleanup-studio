@@ -102,6 +102,13 @@ var sandbox=Path.GetFullPath(Path.Combine(neutral,"CleanupE2E-"+Guid.NewGuid().T
 Check(!sandbox.Split(Path.DirectorySeparatorChar).Contains("AppData",StringComparer.OrdinalIgnoreCase),"neutral test sandbox");
 Directory.CreateDirectory(sandbox);
 try{
+QuarantineRecoveryTests.Run(sandbox);
+OperationIdentityTests.Run(sandbox);
+RpcConcurrencyTests.Run();
+AiDependencyTests.Run(sandbox,Check);
+ForecastTests.Run(sandbox);
+PrivacyTests.Run(sandbox);
+if(args is ["--sprint1"])return;
 var local=Path.Combine(sandbox,"Local");
 var temp=Directory.CreateDirectory(Path.Combine(local,"Temp")).FullName;
 FileGuard.CreateSettingsDirectory(Path.Combine(local,"CleanupStudio"));
@@ -168,7 +175,8 @@ var artifacts=found.GetProperty("page").GetProperty("rows").EnumerateArray().ToA
 Check(artifacts.Length==7&&artifacts.Select(a=>a.GetProperty("kind").GetString()).Distinct().Count()==7&&
     artifacts.All(a=>a.GetProperty("name").GetString()!="unknown"),"manifest required, 7 kinds, CMake proof");
 var artifact=artifacts.Single(a=>a.GetProperty("kind").GetString()==".NET");
-Guid DevPlan(bool dryRun)=>Dev("prepare",new{scanId=found.GetProperty("scanId"),ids=new[]{artifact.GetProperty("id")},dryRun,direct=true}).GetProperty("planId").GetGuid();
+Guid DevPlan(bool dryRun)=>Dev("prepare",new{scanId=found.GetProperty("scanId"),ids=new[]{artifact.GetProperty("id")},dryRun,direct=false}).GetProperty("planId").GetGuid();
+Reject(()=>Dev("prepare",new{scanId=found.GetProperty("scanId"),ids=new[]{artifact.GetProperty("id")},dryRun=false,direct=true}),"direct forbidden");
 var stale=DevPlan(false);
 now+=60001;
 Reject(()=>Dev("execute",new{planId=stale}),"expired dev plan");

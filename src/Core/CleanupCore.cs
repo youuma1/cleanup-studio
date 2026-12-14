@@ -260,7 +260,13 @@ namespace CleanupStudio {
             return false;
         }
         internal CleanupResult Clean(CleanupPlan[] plans,CancellationToken token,bool rotateLogs=false,Exclusions liveRules=null,
-            Action<int,int> onProgress=null) {
+            Action<int,int> onProgress=null,QuarantineStore quarantine=null) {
+            bool Remove(ScanEntry item){
+                if(quarantine==null)return FileGuard.TryRemoveCleanup(item);
+                if(item.Directory)return false;
+                quarantine.QuarantineFile(item,null,QuarantineKind.Leftover,token,resolveLockOwner:false);
+                return true;
+            }
             using(var mutex=NamedMutex.Cleanup()) {
                 bool acquired=false;
                 try {
@@ -280,6 +286,7 @@ namespace CleanupStudio {
                     // no per-file reload, ACL validation or JSON parsing.
                     var rulesSnapshot=liveRules==null?null:liveRules.CaptureSnapshot();
                     bool rulesUnavailable=liveRules!=null && liveRules.State==ExclusionStorageState.Recovery;
+                    using var batch=quarantine?.BeginBatch();
                     long freeBefore=0;
                     bool hasBefore=TryReadSystemFreeSpace(out freeBefore);
                     int lockLookups=0;
@@ -307,12 +314,12 @@ namespace CleanupStudio {
                                 if(item.Created>=plan.Cutoff || item.Written>=plan.Cutoff) {category.Skipped++;continue;}
                                 string refusal=null;
                                 bool removed;
-                                if(rulesSnapshot==null)removed=FileGuard.TryRemoveCleanup(item);
+                                if(rulesSnapshot==null)removed=Remove(item);
                                 else if(rulesSnapshot.Matches(item.Path)) {
                                     refusal=rulesUnavailable?"Исключения недоступны: "+liveRules.RecoveryError:
                                         "Объект добавлен в исключения.";
                                     removed=false;
-                                } else removed=!token.IsCancellationRequested && FileGuard.TryRemoveCleanup(item);
+                                } else removed=!token.IsCancellationRequested && Remove(item);
                                 if(!removed) {
                                     category.Skipped++;
                                     if(refusal!=null && category.FirstError==null)category.FirstError=item.Path+": "+refusal;

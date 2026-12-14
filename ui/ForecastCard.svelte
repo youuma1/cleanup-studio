@@ -3,7 +3,7 @@
  import {TrendingDown,CheckCircle2,Clock} from '@lucide/svelte'
  import {call} from './rpc'
 
- type Forecast={status:'declining'|'stable'|'insufficient',drive:string,sampleCount:number,spanDays:number,currentFreeBytes:number,totalBytes:number,bytesPerWeek:number,daysUntilFull:number|null,driverName:string|null}
+ type Forecast={status:'declining'|'stable'|'insufficient'|'full',confidence:'low'|'medium'|'high',drive:string,sampleCount:number,spanDays:number,currentFreeBytes:number,totalBytes:number,bytesPerWeek:number,daysUntilFull:number|null,driverName:string|null}
 
  let {ru,privacy,size,disabled=false}:{ru:boolean,privacy:boolean,size:(n:number)=>string,disabled?:boolean}=$props()
  const t=(en:string,r:string)=>ru?r:en
@@ -18,7 +18,9 @@
 
 {#if data}
  <article class="forecast" class:warn={data.status==='declining'}>
-  {#if data.status==='declining'}
+  {#if data.status==='full'}
+   <strong>{t('Disk full','Диск заполнен')} · {data.drive}</strong>
+  {:else if data.status==='declining'}
    <TrendingDown/>
    <div>
     <b>{t('Storage Forecast','Прогноз диска')} · {data.drive}</b>
@@ -26,6 +28,7 @@
      {ru
        ?`При темпе -${size(Math.abs(data.bytesPerWeek))}/нед диск ${data.drive} заполнится примерно через ${data.daysUntilFull} дн.`
        :`At -${size(Math.abs(data.bytesPerWeek))}/wk, drive ${data.drive} will fill in about ${data.daysUntilFull} days`}
+     · {t('Confidence','Достоверность')} {ru?({low:'низкая',medium:'средняя',high:'высокая'})[data.confidence]:data.confidence}
      {#if data.driverName&&!privacy}
       {' · '}{t('Main driver','Главный драйвер')}: <strong>{data.driverName}</strong>
      {/if}

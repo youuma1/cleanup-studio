@@ -34,6 +34,8 @@ internal sealed class AiRadarItem {
     internal string DuplicateGroup {get;set;}
     internal string PrimaryWeightPath {get;set;}
     internal string OllamaRoot {get;set;}
+    internal ScanEntry Expected;
+    internal ScanEntry[] Blocks=[];
     internal string[] OllamaBlobs {get;set;}=[];
     internal int SharedBlobCount {get;set;}
     internal bool IsDirectory {get;set;}
@@ -195,20 +197,15 @@ internal static class AiRadar {
             var root=doc.RootElement;
             if(root.ValueKind!=JsonValueKind.Object)return false;
             var unique=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if(root.TryGetProperty("config",out var cfg)&&cfg.ValueKind==JsonValueKind.Object&&
-               cfg.TryGetProperty("digest",out var cd)&&cd.ValueKind==JsonValueKind.String&&
-               IsValidSha256Digest(cd.GetString(),out var cfgBlob)){
-                unique.Add(Path.Combine(blobsDir,cfgBlob));
+            bool Add(JsonElement obj){
+                if(obj.ValueKind!=JsonValueKind.Object||!obj.TryGetProperty("digest",out var digest)||
+                   digest.ValueKind!=JsonValueKind.String||!IsValidSha256Digest(digest.GetString(),out var blob))return false;
+                unique.Add(Path.Combine(blobsDir,blob));
+                return true;
             }
-            if(root.TryGetProperty("layers",out var layers)&&layers.ValueKind==JsonValueKind.Array){
-                foreach(var layer in layers.EnumerateArray()){
-                    if(layer.ValueKind==JsonValueKind.Object&&
-                       layer.TryGetProperty("digest",out var ld)&&ld.ValueKind==JsonValueKind.String&&
-                       IsValidSha256Digest(ld.GetString(),out var layerBlob)){
-                        unique.Add(Path.Combine(blobsDir,layerBlob));
-                    }
-                }
-            }
+            if(root.TryGetProperty("config",out var cfg)&&!Add(cfg))return false;
+            if(!root.TryGetProperty("layers",out var layers)||layers.ValueKind!=JsonValueKind.Array)return false;
+            foreach(var layer in layers.EnumerateArray())if(!Add(layer))return false;
             if(unique.Count==0)return false;
             blobs.AddRange(unique);
             return true;
@@ -321,13 +318,13 @@ internal static class AiRadar {
                 Kind="model",
                 Format="ollama",
                 Name=FormatOllamaName(manifestsDir,entry.Path),
-                Path=entry.Path,
+                Expected=entry,Path=entry.Path,
                 SizeBytes=totalBytes,
                 UniqueBytes=uniqueBytes,
                 LastUsedUtc=lastUsed,
                 PrimaryWeightPath=largestBlob,
                 OllamaRoot=root,
-                OllamaBlobs=existingBlobs.ToArray(),
+                Blocks=existingBlobs.Select(b=>FileGuard.Capture(b)).ToArray(),OllamaBlobs=existingBlobs.ToArray(),
                 SharedBlobCount=sharedCount,
                 IsDirectory=false
             });
@@ -361,7 +358,7 @@ internal static class AiRadar {
                             Kind="incomplete",
                             Format="hf-incomplete",
                             Name=dir.Name.Substring(8).Replace("--","/")+" · "+item.Name,
-                            Path=item.Path,
+                            Expected=item,Path=item.Path,
                             SizeBytes=item.Length,
                             UniqueBytes=item.Length,
                             LastUsedUtc=item.Written,
@@ -384,7 +381,7 @@ internal static class AiRadar {
                     Kind="model",
                     Format="hf-model",
                     Name=dir.Name.Substring(8).Replace("--","/"),
-                    Path=dir.Path,
+                    Expected=dir,Path=dir.Path,
                     SizeBytes=modelBytes,
                     UniqueBytes=modelBytes,
                     LastUsedUtc=latest,
@@ -411,7 +408,7 @@ internal static class AiRadar {
                 Kind="model",
                 Format=ext.TrimStart('.').ToLowerInvariant(),
                 Name=item.Name,
-                Path=item.Path,
+                Expected=item,Path=item.Path,
                 SizeBytes=item.Length,
                 UniqueBytes=item.Length,
                 LastUsedUtc=item.Written,
@@ -444,7 +441,7 @@ internal static class AiRadar {
             Kind="cache",
             Format="cache",
             Name=displayName,
-            Path=normalized,
+            Expected=FileGuard.Capture(normalized,true),Path=normalized,
             SizeBytes=totalBytes,
             UniqueBytes=totalBytes,
             LastUsedUtc=latest==DateTime.MinValue?DateTime.UtcNow:latest,
@@ -535,68 +532,55 @@ internal static class AiRadar {
         }
 
         // Pre-compute live protected blobs per Ollama root across ALL manifests NOT being removed
-        var protectedByRoot=new Dictionary<string,HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-        var selectedManifestPaths=selected.Where(x=>x.Platform=="Ollama")
-            .Select(x=>FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(x.Path)))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        foreach(var root in selected.Where(x=>x.Platform=="Ollama"&&!string.IsNullOrEmpty(x.OllamaRoot))
-                                    .Select(x=>x.OllamaRoot).Distinct(StringComparer.OrdinalIgnoreCase)){
-            var keepBlobs=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            string manifestsDir=Path.Combine(root,"manifests");
-            string blobsDir=Path.Combine(root,"blobs");
-            if(!FileGuard.SafeDirectory(root)||!FileGuard.SafeDirectory(manifestsDir)||!FileGuard.SafeDirectory(blobsDir))
-                throw new IOException("Unsafe Ollama directory.");
+        using var batch=store.BeginBatch();
+        static string Normal(string path)=>FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path));
+        HashSet<string> References(string root){
+            var keep=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string manifests=Path.Combine(root,"manifests"),blocks=Path.Combine(root,"blobs");
+            if(!FileGuard.SafeDirectory(manifests)||!FileGuard.SafeDirectory(blocks))throw new IOException("incompleteScan");
             var totals=new ScanTotals();
-            bool anyUnreadable=false;
-            foreach(var entry in FastScanner.Walk(manifestsDir,totals,token,false,false,DateTime.MinValue,false)){
+            foreach(var entry in FastScanner.Walk(manifests,totals,token,false,false,DateTime.MinValue,false)){
                 if(entry.Directory)continue;
-                string norm=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(entry.Path));
-                if(selectedManifestPaths.Contains(norm))continue;
-                if(TryParseOllamaManifest(entry.Path,blobsDir,out var blobs)){
-                    foreach(var b in blobs)keepBlobs.Add(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(b)));
-                }else{
-                    anyUnreadable=true;
-                }
+                if(!TryParseOllamaManifest(entry.Path,blocks,out var refs))throw new IOException("incompleteScan");
+                foreach(var path in refs)keep.Add(Normal(path));
             }
-            // Fail-closed: if any other manifest could not be parsed or skipped, protect ALL blobs in this root!
-            if(anyUnreadable||totals.Errors>0||totals.Skipped>0){
-                foreach(var blobFile in Directory.GetFiles(blobsDir)){
-                    keepBlobs.Add(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(blobFile)));
-                }
-            }
-            protectedByRoot[root]=keepBlobs;
+            if(totals.FirstError!=null||totals.RootUnavailable||totals.Errors!=0||totals.Skipped!=0)
+                throw new IOException("incompleteScan");
+            return keep;
         }
 
-        var movedBlobs=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach(var item in selected){
+        var ollama=selected.Where(x=>x.Platform=="Ollama").ToArray();
+        var final=ollama.Where(x=>!rules.Matches(Normal(x.Path))).ToArray();
+        skipped+=ollama.Length-final.Length;
+        doneItems+=ollama.Length-final.Length;
+        var roots=final.GroupBy(x=>x.OllamaRoot,StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach(var root in roots)References(root.Key);
+        var group=Guid.NewGuid().ToString("N");
+        foreach(var item in final){
+            Report(item.Name,freed,force:true);
+            var rec=store.QuarantineFile(item.Expected,null,QuarantineKind.AiModel,token,groupId:group,isManifest:true);
+            freed+=rec.SizeBytes;
+            quarantined++;
+            doneItems++;
+        }
+        foreach(var root in roots){
+            foreach(var block in root.SelectMany(x=>x.Blocks).DistinctBy(x=>Normal(x.Path),StringComparer.OrdinalIgnoreCase)){
+                token.ThrowIfCancellationRequested();
+                if(rules.Matches(Normal(block.Path))){skipped++;continue;}
+                if(References(root.Key).Contains(Normal(block.Path))){preservedShared++;continue;}
+                long before=freed;
+                var rec=store.QuarantineFile(block,null,QuarantineKind.AiModel,token,
+                    onBytesProgress:(copied,_)=>Report("Ollama",before+copied),groupId:group,verifyReferences:()=>{
+                        if(References(root.Key).Contains(Normal(block.Path)))throw new IOException("changedSinceScan");
+                    });
+                freed+=rec.SizeBytes;
+                quarantined++;
+            }
+            Report("Ollama",freed,force:true);
+        }
+        foreach(var item in selected.Where(x=>x.Platform!="Ollama")){
             token.ThrowIfCancellationRequested();
             Report(item.Name,freed,force:true);
-            if(item.Platform=="Ollama"){
-                string manifestPath=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path));
-                if(rules.Matches(manifestPath)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
-                var manifestRec=store.QuarantineFile(manifestPath,QuarantineKind.AiModel,token);
-                freed+=manifestRec.SizeBytes;
-                quarantined++;
-
-                var keepBlobs=protectedByRoot[item.OllamaRoot];
-                foreach(var blob in item.OllamaBlobs??[]){
-                    token.ThrowIfCancellationRequested();
-                    string normBlob=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(blob));
-                    if(keepBlobs.Contains(normBlob)){preservedShared++;continue;}
-                    if(!movedBlobs.Add(normBlob))continue;
-                    if(!File.Exists(normBlob)||rules.Matches(normBlob)){skipped++;continue;}
-                    long baseBytes=freed;
-                    var blobRec=store.QuarantineFile(normBlob,QuarantineKind.AiModel,token,onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied));
-                    freed+=blobRec.SizeBytes;
-                    quarantined++;
-                }
-                doneItems++;
-                Report(item.Name,freed,force:true);
-                continue;
-            }
-
             string targetPath=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path)).TrimEnd('\\');
             if(rules.Matches(targetPath)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
             if(item.IsDirectory){
@@ -607,7 +591,7 @@ internal static class AiRadar {
                 var entry=FastScanner.Walk(parent,parentTotals,token,true,false,DateTime.MaxValue,true)
                     .FirstOrDefault(f=>f.Directory&&string.Equals(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(f.Path)).TrimEnd('\\'),targetPath,StringComparison.OrdinalIgnoreCase));
                 if(entry==null){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
-                var rec=store.QuarantineDirectory(entry,f=>{
+                var rec=store.QuarantineDirectory(item.Expected,f=>{
                     if(rules.Matches(f.Path))throw new IOException("Excluded file inside target.");
                 },token,QuarantineKind.AiModel);
                 freed+=rec.SizeBytes;
@@ -615,7 +599,7 @@ internal static class AiRadar {
             }else{
                 if(!File.Exists(targetPath)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
                 long baseBytes=freed;
-                var rec=store.QuarantineFile(targetPath,QuarantineKind.AiModel,token,onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied));
+                var rec=store.QuarantineFile(item.Expected,null,QuarantineKind.AiModel,token,onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied));
                 freed+=rec.SizeBytes;
                 quarantined++;
             }

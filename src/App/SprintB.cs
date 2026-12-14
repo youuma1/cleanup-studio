@@ -122,7 +122,7 @@ internal sealed partial class Shell {
                 string title=Ru
                     ?$"Переместить выбранные AI-модели/кэши в обратимый Карантин? ({chosen.Length} · {Engine.Size(estBytes)})\nРазделяемые Ollama blobs будут сохранены."
                     :$"Move selected AI models/caches to reversible Quarantine? ({chosen.Length} · {Engine.Size(estBytes)})\nShared Ollama blobs will be preserved.";
-                var preview=string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
+                var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
                 if(!Ask(title+"\n\n"+preview)){
                     auditLog.Append("ai",chosen.Length,0,"declined",true,"User declined");
                     return new {declined=true};
@@ -130,7 +130,7 @@ internal sealed partial class Shell {
                 if(Environment.TickCount64>=aiPlanExpiry)throw new InvalidOperationException();
                 aiScanId=Guid.Empty;
                 var sw=Stopwatch.StartNew();
-                var meterUi=new Progress<object>(v=>Notify("meter",v));
+                var meterUi=new Progress<object>(v=>Notify("meter",v,req.Id));
                 void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string name){
                     activity?.Report($"{done}/{Math.Max(1,total)}");
                     ((IProgress<object>)meterUi).Report(new {
@@ -222,7 +222,7 @@ internal sealed partial class Shell {
                 string title=Ru
                     ?$"Переместить выбранные файлы из «Загрузок» в обратимый Карантин? ({chosen.Length} · {Engine.Size(estBytes)})"
                     :$"Move selected Downloads items to reversible Quarantine? ({chosen.Length} · {Engine.Size(estBytes)})";
-                var preview=string.Join("\n",chosen.Take(10).Select(x=>x.Name));
+                var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>x.Name));
                 if(!Ask(title+"\n\n"+preview)){
                     auditLog.Append("sweeper",chosen.Length,0,"declined",true,"User declined");
                     return new {declined=true};
@@ -230,7 +230,7 @@ internal sealed partial class Shell {
                 if(Environment.TickCount64>=sweeperPlanExpiry)throw new InvalidOperationException();
                 sweeperScanId=Guid.Empty;
                 var sw=Stopwatch.StartNew();
-                var meterUi=new Progress<object>(v=>Notify("meter",v));
+                var meterUi=new Progress<object>(v=>Notify("meter",v,req.Id));
                 void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string name){
                     activity?.Report($"{done}/{Math.Max(1,total)}");
                     ((IProgress<object>)meterUi).Report(new {
@@ -275,7 +275,7 @@ internal sealed partial class Shell {
             totalBytes=f.TotalBytes,
             bytesPerWeek=f.BytesPerWeek,
             daysUntilFull=f.DaysUntilFull,
-            driverName=f.DriverName
+            confidence=f.Confidence,driverName=f.DriverName
         };
     }
 

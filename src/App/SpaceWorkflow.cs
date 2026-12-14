@@ -76,7 +76,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     var wanted=p.GetProperty("ids").EnumerateArray().Select(e=>e.GetGuid()).ToArray();
                     selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&a.Files.Count>0).ToArray();
                     if(selected.Length!=wanted.Length)throw new InvalidOperationException();
-                    direct=p.TryGetProperty("direct",out var mode)&&mode.GetBoolean();dry=p.GetProperty("dryRun").GetBoolean();
+                    direct=p.TryGetProperty("direct",out var mode)&&mode.GetBoolean();if(direct)throw new FormatException();dry=p.GetProperty("dryRun").GetBoolean();
                     planExpiry=Math.Min(expiry,clock()+60000);
                     plan=Guid.NewGuid();
                     return new {planId=plan,count=selected.Sum(a=>a.Files.Count),bytes=selected.Sum(a=>a.Recoverable)};
@@ -89,7 +89,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     if(clock()>=planExpiry)throw new InvalidOperationException();
                     if(!dry)scan=Guid.Empty;
                     var watch=Stopwatch.StartNew();
-                    var r=await Task.Run(()=>{(long bytes,int skipped) outcome=default;DuplicateQuarantineService.Locked(()=>outcome=DevSpace.Execute(selected,new Exclusions(local,profile),dry,token,direct));return outcome;});
+                    var r=await Task.Run(()=>{(long bytes,int skipped) outcome=default;DuplicateQuarantineService.Locked(()=>outcome=DevSpace.Execute(selected,new Exclusions(local,profile),dry,token,direct,new QuarantineStore(Path.Combine(AppSettings.AppDataDirectory(local),"Quarantine"))));return outcome;});
                     if(!dry)new AuditLogStore(local).Append("dev",selected.Length,r.bytes,r.skipped>0?"partial":"ok",!direct,$"{selected.Length} dev artifacts");
                     return new {bytes=r.bytes,skipped=r.skipped,dryRun=dry,seconds=watch.Elapsed.TotalSeconds};
                 }
@@ -119,7 +119,7 @@ internal sealed partial class Shell {
                 UseShellExecute=false,ArgumentList={parent}})?.Dispose();
             return true;
         }
-        if(MessageBox.Show(this,(Ru?"Добавить в исключения?":"Exclude this location?")+"\n"+path,
+        if(MessageBox.Show(this,(Ru?"Добавить в исключения?":"Exclude this location?")+"\n"+(prefs.Privacy?"":path),
             Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return false;
         var rules=new Exclusions(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         if(rules.State!=ExclusionStorageState.Ready)throw new IOException();

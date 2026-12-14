@@ -12,7 +12,6 @@
  type Disk=Base & {branch:Branch,previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
- let direct=$state(false)
  let {badge,dev,ru,privacy,size,busy=$bindable(),disabled}:{badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean}=$props()
  const t=(en:string,rus:string)=>ru?rus:en
  const categories:Record<string,[string,string]>={video:['Video','Видео'],images:['Images','Изображения'],audio:['Audio','Аудио'],archives:['Archives','Архивы'],installers:['Images and installers','Образы и установщики'],documents:['Documents','Документы'],code:['Code and builds','Код и сборки'],other:['Other','Прочее']}
@@ -67,7 +66,7 @@
  })}
  function execute(dryRun:boolean){run(async()=>{
    result=undefined
-   const plan=await call<{planId:string}>('dev.prepare',{scanId:projects!.scanId,ids,dryRun,direct})
+   const plan=await call<{planId:string}>('dev.prepare',{scanId:projects!.scanId,ids,dryRun})
    result=await call<Outcome>('dev.execute',{planId:plan.planId})
    if(!dryRun&&!result.declined){projects=undefined;ids=[];await badge()}
  })}
@@ -83,7 +82,7 @@
 {#if result&&!result.declined}
  <article class="summary" role="status">
   <div class="summary-head">
-   <div>{result.dryRun?t('Preview','Предпросмотр'):t('Processed','Обработано')} <b>{size(result.bytes)}</b> · {result.seconds.toFixed(2)} {t('s','с')} · {t('Skipped','Пропущено')} {result.skipped}</div>
+   <div>{result.dryRun?t('Preview','Предпросмотр'):t('Quarantined · space not freed','В карантине · место не освобождено')} <b>{size(result.bytes)}</b> · {result.seconds.toFixed(2)} {t('s','с')} · {t('Skipped','Пропущено')} {result.skipped}</div>
    <button class="dismiss" aria-label={t('Dismiss','Закрыть')} title={t('Dismiss','Закрыть')} onclick={()=>result=undefined}><X/></button>
   </div>
   {#if dev}<div class="result-footer"><Share {ru} bytes={result.bytes} seconds={result.seconds} groups={[{group:4,bytes:result.bytes}]} mode={result.dryRun?"found":"dev"}/></div>{/if}
@@ -164,8 +163,7 @@
   {:else}<p>{t('No matching projects on this page','На странице нет подходящих проектов')}</p>{/each}
   <div class="bar"><b>{ids.length} · {size(sum)}</b>
    <button disabled={!ids.length||!!busy} onclick={()=>execute(true)}>{t('Dry run','Проверить')}</button>
-   <label><input type="checkbox" bind:checked={direct}/>{t('Delete directly','Удалить напрямую')}</label>
-   <button class="primary" disabled={!ids.length||!!busy} onclick={()=>execute(false)}>{direct?t('Delete outputs','Удалить артефакты'):t('Quarantine','В карантин')}</button>
+   <button class="primary" disabled={!ids.length||!!busy} onclick={()=>execute(false)}>{t('Quarantine','В карантин')}</button>
   </div>
  </article>
  <article><strong>WSL2 · {size(projects.containers.disks.reduce((s,n)=>s+n,0))} / Docker · {t('Read only','Только просмотр')}</strong>

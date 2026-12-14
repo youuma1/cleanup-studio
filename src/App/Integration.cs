@@ -12,10 +12,17 @@ internal static class Cli {
     internal static bool Profile(string s)=>s is "Basic" or "GamerMedia" or "Developer" or "All";
     internal static int Run(string[] args){
         if(args is ["--version"]){Console.WriteLine("1.0.0");return 0;}
+        if(args is ["--help"]){Console.WriteLine("cleanup-studio [--version | --help | --dry-run [--profile Basic|GamerMedia|Developer|All] | --diagnostics-json]");return 0;}
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
         string profile="Basic";
         try{
-            void Print(object value){if(!silent)Console.WriteLine(JsonSerializer.Serialize(value));}
+            var root=AppSettings.IsPortable?Workflow.Local:Path.Combine(Workflow.Local,"CleanupStudio.Next");
+            bool privacy=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local).Privacy;
+            void Print(object value){
+                if(silent)return;
+                string json=JsonSerializer.Serialize(value);
+                Console.WriteLine(privacy?PrivacyPolicy.FilterJson(json):json);
+            }
             if(args is ["--diagnostics-json"]){Print(new Telemetry().Sample());return 0;}
             if(!dry&&!args.Contains("--clean-caches"))return 2;
             for(int i=0;i<args.Length;i++){
@@ -31,8 +38,8 @@ internal static class Cli {
             var incomplete=all.Where(p=>p.Errors>0||p.Limited||p.Busy||p.SkippedRoots.Length>0).Select(p=>new{p.Name,p.Errors,p.Limited,p.Busy,skippedRoots=p.SkippedRoots.Length}).ToArray();
             int partial=incomplete.Length;
             if(dry||plans.Length==0){Print(new {dryRun=dry,profile,partial,partialCategories=incomplete,bytes=plans.Sum(p=>p.Bytes),files=plans.Sum(p=>p.Items.Length)});return 0;}
-            var r=engine.Clean(plans,default,liveRules:rules);
-            Print(new {dryRun=false,profile,partial,bytes=r.Categories.Sum(c=>c.Bytes),outcome=r.Outcome.ToString()});
+            var r=engine.Clean(plans,default,liveRules:rules,quarantine:QuarantineStore.Default());
+            Print(new {dryRun=false,quarantined=true,profile,partial,bytes=r.Categories.Sum(c=>c.Bytes),outcome=r.Outcome.ToString()});
             return r.Outcome==CleanupOutcome.Completed?0:1;
         }catch(Exception e){if(!silent)Console.Error.WriteLine(e.GetType().Name);return 1;}
     }
@@ -103,6 +110,6 @@ internal sealed partial class Shell {
             prefs.LastLowDiskNoticeDate=now.ToString("O");
             AppSettings.Save(root,prefs);
             tray.ShowBalloonTip(5000,Program.Brand,Ru?"Мало места на системном диске":"Low system disk space",ToolTipIcon.Warning);
-        }catch(Exception ex){System.Diagnostics.Trace.TraceWarning(ex.Message);}
+        }catch(Exception ex){System.Diagnostics.Trace.TraceWarning(ex.GetType().Name);}
     }
 }

@@ -2,7 +2,8 @@
  import {Copy as CopyIcon,FolderOpen,RefreshCw,LockOpen,ShieldCheck} from '@lucide/svelte'
  import {onMount} from 'svelte'
  import {call,perform} from './rpc'
- type Entry={id:string,name:string,kind:string,bytes:number,date:string,expired:boolean}
+ let feedback=$state('')
+ type Entry={grouped:boolean,id:string,name:string,kind:string,bytes:number,date:string,expired:boolean}
  type Copy={id:string,name:string,bytes:number,keep:boolean,blocked:boolean}
  type Group={hash:string,rows:Copy[]}
  type Target={id:string,name:string,rows:{id:string,name:string,pid:number,path:string,allowed:boolean}[]}
@@ -36,7 +37,8 @@
  function act(action:string,list:string[]){void run(async()=>{
   try{
    const originals=action==='copies'?groups?.filter(g=>g.rows.some(r=>list.includes(r.id))).map(g=>g.rows.find(r=>r.keep)!.id):undefined
-   await perform(action,list,originals)
+   const result=await perform(action,list,originals)
+   feedback=action==='purge'?(result?.delta==null?t('Space change unknown','Изменение места неизвестно'):t('Freed on quarantine volume (measured)','Освобождено на томе карантина (замер)')+' · '+size(Math.max(0,result.delta))):['copies','file'].includes(action)?t('Quarantined · space not freed','В карантине · место не освобождено'):''
    if(action==='copies')groups=groups?.map(g=>({...g,rows:g.rows.filter(r=>!list.includes(r.id))})).filter(g=>g.rows.length>1)
    if(action==='file')file=undefined
    if(action==='close')file=await call<Target>('unlock.refresh')
@@ -52,6 +54,7 @@
 <svelte:window ondrop={drop}/>
 <h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates','Дубликаты'):mode==='vault'?t('Quarantine','Карантин'):'Unlocker'}</h1>
 {#if error}<p role="alert">{error}</p>{/if}
+<p role="status">{feedback}</p>
 <fieldset disabled={!!busy}>
 {#if mode==='vault'}
  <div class="actions">
@@ -62,7 +65,7 @@
  </div>
  <div class="actions">
  {#each [['restore',t('Restore','Восстановить')],['folder',t('Restore to…','Восстановить в папку…')],['purge',t('Delete permanently','Удалить навсегда')]] as a}
- <button disabled={!checked.length} onclick={()=>act(a[0],checked)}>{a[1]}</button>{/each} {checked.length}
+ <button disabled={!checked.length||(a[0]==='folder'&&entries.some(e=>checked.includes(e.id)&&e.grouped))} onclick={()=>act(a[0],checked)}>{a[1]}</button>{/each} {checked.length}
  </div>
  {#each visible as e}
  <label><input type="checkbox"  value={e.id} bind:group={ids}/><span>{mask(e.name)}<small>{typeName(e.kind)} · {new Date(e.date).toLocaleString(ru?'ru':'en')} {e.expired?t('· TTL expired','· Срок истёк'):''}</small></span>{size(e.bytes)}</label>

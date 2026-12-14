@@ -102,7 +102,7 @@ internal sealed partial class Shell {
         };
         var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,
             Tweak t=>t.Key+@"\"+t.Name,StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
-        if(action is not ("analyze" or "vss") && !Ask(title+" ("+rows.Length+")\n"+string.Join("\n",names.Take(12))))throw new OperationCanceledException();
+        if(action is not ("analyze" or "vss") && !Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
         if(action=="toggle")return await Toggle((StartupItem)rows.Single(),null);
         if(StorageWorker.Allowed(action)&&rows.Single() is "worker")return await StorageWorker.Start(action);
         return await Task.Run<object>(async ()=>{

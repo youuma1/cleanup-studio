@@ -27,6 +27,7 @@ namespace CleanupStudio {
         internal sealed class DirectoryLease : IDisposable {
             readonly List<SafeFileHandle> handles=new List<SafeFileHandle>();
             internal uint Volume, High, Low;
+            internal DateTime Written;
             internal SafeFileHandle Last {get{return handles[handles.Count-1];}}
             internal void Add(SafeFileHandle handle) {handles.Add(handle);}
             public void Dispose() {foreach(var handle in handles)handle.Dispose();}
@@ -105,7 +106,7 @@ namespace CleanupStudio {
                         throw new IOException("Объект больше не является каталогом: "+parent);
                     if(!SamePath(parent,handle,reportPathErrors))
                         throw new IOException("Фактический путь каталога изменился: "+parent);
-                    lease.Volume=data.Volume;lease.High=data.IndexHigh;lease.Low=data.IndexLow;
+                    lease.Written=DateTime.FromFileTimeUtc(Time(data.Written));lease.Volume=data.Volume;lease.High=data.IndexHigh;lease.Low=data.IndexLow;
                 }
                 return lease;
             } catch {lease.Dispose();throw;}
@@ -293,7 +294,7 @@ namespace CleanupStudio {
                     if(length!=expected.Length || Time(data.Written)!=expected.Written.ToFileTimeUtc() ||
                         Time(data.Created)!=expected.Created.ToFileTimeUtc() || !MatchesIdentity(expected,data) ||
                         NamedStreams.Inspect(handle)!=StreamState.DefaultOnly)
-                        throw new IOException("Файл изменился после проверки: "+path);
+                        throw new IOException("changedSinceScan");
                 }
                 return new QuarantinableFile(handle,parents,data.Volume,length,data.Attributes,path);
             } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
@@ -630,6 +631,16 @@ namespace CleanupStudio {
         internal static void PublishRegularFile(string source,string destination,VerifiedRead existing) {
             PublishFile(source,destination,existing,false);
         }
+        internal static ScanEntry Capture(string path,bool directory=false) {
+            using var folder=directory?HoldDirectory(path,true):null;
+            using var file=directory?null:OpenRegularRead(path);
+            if(!GetFileInformationByHandle(directory?folder.Last:file.Stream.SafeFileHandle,out var data))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            return new ScanEntry {Path=path,Directory=directory,Volume=data.Volume,IndexHigh=data.IndexHigh,
+                IndexLow=data.IndexLow,HasIdentity=true,Length=((long)data.SizeHigh<<32)|data.SizeLow,
+                Written=DateTime.FromFileTimeUtc(Time(data.Written)),Created=DateTime.FromFileTimeUtc(Time(data.Created))};
+        }
+
         internal static VerifiedRead OpenVerifiedRead(ScanEntry entry,bool captureIdentity) {
             var parents=HoldDirectory(Path.GetDirectoryName(entry.Path));
             SafeFileHandle handle=null;
