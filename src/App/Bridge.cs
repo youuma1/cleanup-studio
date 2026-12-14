@@ -46,6 +46,7 @@ internal sealed partial class Shell {
         if(operationId==0||operations.Active(operationId))
             Send(new {jsonrpc="2.0",method,@params=data,operationId});
     }
+    object initialPreferences;
     object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=L.Code,choice=prefs.Language??"auto",languages=L.Languages,dict=L.Dict,
         accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakHistoryStore.Catalog.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe,version=ReleaseChecker.CurrentVersion};
     bool Confirm(int count,long bytes)=>MessageBox.Show(this,L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes),
@@ -74,9 +75,10 @@ internal sealed partial class Shell {
                 if(now-last>=120){last=now;meter.Report(new {files=f,bytes=b});}
             };
             switch(req.Method){
-                case "init":mounted=Program.Age;result=Preferences();break;
+                case "init":mounted=Program.Age;result=initialPreferences??Preferences();initialPreferences=null;break;
                 case "ready":Reveal();break;
                 case "preferences":
+                    initialPreferences=null;
                     var updated=Rpc.Merge(prefs,p);
                     if(!probe)AppSettings.Save(root,updated);
                     prefs=updated;L.Use(prefs.Language);

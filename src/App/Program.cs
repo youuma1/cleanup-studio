@@ -16,7 +16,9 @@ internal static class Program {
     internal const string Brand="Cleanup Studio";
     internal static bool Timing;
     internal static double Init;
-    internal static double Age=>(DateTime.UtcNow-Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalMilliseconds;
+    static readonly DateTime Started=StartUtc();
+    static DateTime StartUtc(){using var process=Process.GetCurrentProcess();return process.StartTime.ToUniversalTime();}
+    internal static double Age=>(DateTime.UtcNow-Started).TotalMilliseconds;
     [STAThread]
     static int Main(string[] args) {
         if(args is ["--version"] or ["--help"])return Cli.Run(args);
@@ -78,7 +80,7 @@ internal sealed partial class Shell:NativeWindow {
         FileGuard.CreateSettingsDirectory(Storage);
         FileGuard.ValidateSettingsDirectory(Storage);
         prefs=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local);
-        L.Use(prefs.Language);
+
         
         var area=Screen.PrimaryScreen.WorkingArea;
         int w=Math.Min(area.Width,(int)(1100*GetDpiForSystem()/96));
@@ -116,7 +118,11 @@ internal sealed partial class Shell:NativeWindow {
         try {
             var env=await CoreWebView2Environment.CreateAsync(null,WebFolder());
             if(closing)return;
-            controller=await env.CreateCoreWebView2ControllerAsync(Handle);
+            var creation=env.CreateCoreWebView2ControllerAsync(Handle);
+            // Load translations and prepare the initial RPC payload while Chromium starts.
+            L.Use(prefs.Language);
+            initialPreferences=JsonSerializer.SerializeToElement(Preferences());
+            controller=await creation;
             if(closing){controller.Close();return;}
             created=Program.Age;
             controller.IsVisible=false;

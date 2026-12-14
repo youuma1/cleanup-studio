@@ -6,6 +6,7 @@
  import AiRadar from './AiRadar.svelte'
  import Sweeper from './Sweeper.svelte'
  import StorageSpectrum from './StorageSpectrum.svelte'
+ let revealed=$state(false)
  import ForecastCard from './ForecastCard.svelte'
  let viewport=$state(window.innerWidth),manual=$state<boolean>(),settingsTab=$state<'general'|'trust'>('general')
  let compact=$derived(manual??viewport<1100)
@@ -193,7 +194,7 @@
    call<Prefs>('init').then(async p=>{
      apply(p)
      await tick()
-     void call('ready').then(badge)
+     void call('ready').then(()=>{revealed=true;badge()})
    })
    return ()=>{events.removeEventListener('metrics',sample);events.removeEventListener('stage',progress)}
  })
@@ -373,7 +374,7 @@
  {/each}
  </div>
  </details>
- <ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>
+ {#if revealed}<ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
  {/if}
  {#if !home||busy}
  <article class="action">
