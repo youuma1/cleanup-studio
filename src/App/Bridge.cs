@@ -1,5 +1,6 @@
 namespace CleanupStudio;
 internal sealed partial class Shell {
+    readonly DropInspector drops=new();
     internal const string Policy="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     void Configure(CoreWebView2Environment env){
         var s=web.Settings;
@@ -110,7 +111,7 @@ internal sealed partial class Shell {
                     if(items==null || items.Count is <1 or >32 ||
                        !items.All(o=>o is CoreWebView2File f && Path.IsPathFullyQualified(f.Path)))throw new FormatException();
                     if(probe)dropMatched=items.Count==1 && ((CoreWebView2File)items[0]).Path==dropFixture;
-                    result=items.Count;break;
+                    result=drops.Inspect(items.Cast<CoreWebView2File>().Select(x=>x.Path).ToArray(),prefs.Privacy);break;
                 case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
@@ -125,13 +126,13 @@ internal sealed partial class Shell {
                 case "shell.openApprovedLocation" or "shell.copyPath" or "disk.exclude" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     result=ActOnLocation(req);break;
-                case "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
+                case "disk.current" or "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
                      "disk.getStale" or "disk.getGrowth" or "disk.changes" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
                     await Task.Yield();
                     if(closing)return;
                     if(NeedsOperationSlot(req.Method)&&!operations.Active(req.Id))throw new OperationCanceledException();
                     if(workflow.Busy)throw new InvalidOperationException();
-                    result=await space.Dispatch(req,PickRoot,Confirm,devConfirm:Ask,Ru:Ru,meter:meter);break;
+                    result=await space.Dispatch(req,()=>p.TryGetProperty("dropId",out var dropped)?drops.Resolve(dropped.GetGuid()):PickRoot(),Confirm,devConfirm:Ask,Ru:Ru,meter:meter);break;
                 case "cleanup.scan":
                 case "cleanup.prepare" when !probe:
                 case "cleanup.execute" when !probe:

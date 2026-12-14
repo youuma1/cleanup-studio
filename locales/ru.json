@@ -502,5 +502,15 @@
   "24 hours": "24 часа",
   "Analyzed files": "Проанализированные файлы",
   "Daily snapshots: {0}/3": "Дневные снимки: {0}/3",
-  "X-Ray": "X-Ray"
+  "X-Ray": "X-Ray",
+  "Model": "Модель",
+  "Archive": "Архив",
+  "Safe Reclaim Plan": "Безопасный план очистки",
+  "Review candidates": "Кандидаты к рассмотрению",
+  "Shared or linked data": "Общие данные и ссылки",
+  "Keep original": "Сохранить оригинал",
+  "Apps may download models again.": "Приложения могут заново скачать модели.",
+  "Volume space freed": "Освобождено на томе",
+  "Confirmed independent copies": "Подтверждённые независимые копии",
+  "Shared links may save no space.": "Общие ссылки могут не освободить место."
 }

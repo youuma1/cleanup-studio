@@ -7,6 +7,14 @@
  import Sweeper from './Sweeper.svelte'
  import StorageSpectrum from './StorageSpectrum.svelte'
  let revealed=$state(false)
+ import StorageChangesCard from './StorageChangesCard.svelte'
+ let focus=$state('')
+ async function safeActions(route:string,trail?:{id:string,name:string,bytes:number}[]|null){
+  if(busy||prefs?.probe)return
+  focus=['shader','engine','developer','virtual'].includes(route)?route:''
+  space=focus?'dev':route
+  if(route==='disk'&&trail?.length){await tick();explorer?.resume(trail)}
+ }
  import ForecastCard from './ForecastCard.svelte'
  let viewport=$state(window.innerWidth),manual=$state<boolean>(),settingsTab=$state<'general'|'trust'>('general')
  let compact=$derived(manual??viewport<1100)
@@ -120,12 +128,15 @@
  type Plan={preview:boolean,scanId:string,profile?:number,rows:Row[]}
  type Result={quarantined:boolean,groups:{group:number,bytes:number}[],declined?:boolean,seconds:number,bytes:number,delta:number|null,outcome:string,skipped:number,failed:number}
  let prefs=$state<Prefs>(), metrics=$state<Metrics>(), plan=$state<Plan>(), result=$state<Result>()
- let home=$state(true),saving=$state(false),busy=$state(''),stage=$state(''),error=$state(''),dropCount=$state(0)
+ type Preview={id:string,name:string,alias:string,kind:string,bytes:number,modified:string,linked:boolean}
+ let tools=$state<ReturnType<typeof Tools>>(), previews=$state<Preview[]>([])
+ let dropped:File[]=[]
+ let home=$state(true),saving=$state(false),busy=$state(''),stage=$state(''),error=$state('')
  let history=$state<number[][]>([[],[]])
  let disk=$derived(metrics?.disks.find(d=>d.system))
  let startingDisk=$state(false)
- async function startDisk(system:boolean){
-  startingDisk=true;space='disk';await tick();explorer?.scan(system);startingDisk=false
+ async function startDisk(system:boolean,dropId?:string){
+  startingDisk=true;space='disk';await tick();explorer?.scan(system,dropId);startingDisk=false
  }
  let rows=$derived(plan?.rows.filter(r=>(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group))??[])
  let selected=$derived(rows.filter(r=>r.selected))
@@ -203,7 +214,7 @@
    busy=clean?'clean':'scan'
    error=stage=''
    result=undefined
-   dropCount=0
+   previews=[]
    try{
      if(clean && plan){
        const {planId}=await call<{planId:string}>('cleanup.prepare',{scanId:plan.scanId,direct,ids:selected.map(r=>r.id)})
@@ -223,7 +234,18 @@
    e.preventDefault()
    if(space==='settings'){settings?.drop(Array.from(e.dataTransfer?.files??[]));return}
    if(space==='dup'||space==='unlock')return
-   try{dropCount=await call<number>('drop',{},Array.from(e.dataTransfer?.files??[]))}
+   if(busy)return
+   previews=[];error=''
+   const files=Array.from(e.dataTransfer?.files??[])
+   try{
+    const rows=await call<Preview[]>('drop',{},files)
+    dropped=files;previews=rows
+    if(rows.length===1){
+     const item=rows[0]
+     if(item.kind==='model')space='ai'
+     if(item.kind==='folder'){previews=[];await startDisk(false,item.id)}
+    }
+   }
    catch{error=t('Drop 1–32 local files')}
  }
  function line(data:number[]){
@@ -242,7 +264,7 @@
   <button title={t('Disk Space')} aria-label={t('Disk Space')} disabled={!!busy} class:active={space==='disk'} onclick={()=>space='disk'}><HardDrive/><span>{t('Disk Space')}</span></button>
   <button title={t('AI Radar')} aria-label={t('AI Radar')} disabled={!!busy||prefs.probe} class:active={space==='ai'} onclick={()=>space='ai'}><BrainCircuit/><span>{t('AI Radar')}</span></button>
   <button title={t('Duplicates')} aria-label={t('Duplicates')} disabled={!!busy||prefs.probe} class:active={space==='dup'} onclick={()=>space='dup'}><Copy/><span>{t('Duplicates')}</span></button>
-  <button title={t('Dev Space')} aria-label={t('Dev Space')} disabled={!!busy} class:active={space==='dev'} onclick={()=>space='dev'}><CodeXml/><span>{t('Dev Space')}</span></button>
+  <button title={t('Dev Space')} aria-label={t('Dev Space')} disabled={!!busy} class:active={space==='dev'} onclick={()=>{focus='';space='dev'}}><CodeXml/><span>{t('Dev Space')}</span></button>
   <button title={t('Unlocker')} aria-label={t('Unlocker')} disabled={!!busy||prefs.probe} class:active={space==='unlock'} onclick={()=>space='unlock'}><LockOpen/><span>{t('Unlocker')}</span></button>
   <button title={t('Apps')} aria-label={t('Apps')} disabled={!!busy||prefs.probe} class:active={space==='apps'} onclick={()=>space='apps'}><PanelsTopLeft/><span>{t('Apps')}</span></button>
   <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class:active={space==='startup'} onclick={()=>space='startup'}><Rocket/><span>{t('Startup')}</span></button>
@@ -307,10 +329,28 @@
   <button disabled={!!busy||prefs.probe} class:active={space==='sweeper'} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
   <button disabled={!!busy||prefs.probe} class:active={space==='storage'} onclick={()=>space='storage'}>{t('System reserves')}</button></div>
  {/if}
+ {#if error}<p role="alert">{error}</p>{/if}
+ {#if previews.length}
+ <article style="overflow-wrap:anywhere">
+  <div class="heading"><strong>{t('Files received for preview only')}</strong><button onclick={()=>{previews=[];dropped=[]}}>{t('Close')}</button></div>
+  {#each previews as item,i}
+   <p>{prefs.privacy?item.alias:item.name??item.alias} · {new Date(item.modified).toLocaleString(prefs.lang)}
+    {#if item.kind==='folder'}
+     <button disabled={!!busy} onclick={()=>startDisk(false,item.id)}>{t('Analyze folder')}</button>
+     <button disabled={!!busy} onclick={async()=>{space='dup';await tick();tools?.pick('duplicates.drop',[dropped[i]])}}>{t('Duplicates')}</button>
+    {:else}
+     · {size(item.bytes)} · {t('Read only')}
+     {#if item.kind==='virtual'} · {t('Virtual disks expand dynamically and do not shrink automatically after deleting files inside Linux or Docker.')}
+     {:else if item.kind==='model'} · {t('AI Radar')} · {item.linked?t('Shared or linked data'):t('Model')}{/if}
+    {/if}
+   </p>
+  {/each}
+ </article>
+ {/if}
  {#if space==='undo'}
   <Undo bind:busy {badge} privacy={prefs.privacy} ru={prefs.lang==='ru'}/>
  {:else if space==='ai'}
-  <AiRadar {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
+  <AiRadar previewOnly={previews.some(x=>x.kind==='model')} {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='sweeper'}
   <Sweeper {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='games'}
@@ -320,14 +360,13 @@
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
   {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy {badge}/>{/key}
  {:else if ['vault','dup','unlock'].includes(space)}
-  {#key space}<Tools mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy bind:count/>{/key}
+  {#key space}<Tools bind:this={tools} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy bind:count/>{/key}
  {:else if space}
-  {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} onSafeActions={()=>{space='';home=false}}/>{/key}
+  {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions}/>{/key}
  {:else}
  <div class="heading"><h1>{home?t('Where did your disk space go?'):t('Cleanup')}</h1>
  <small><i></i>{prefs.privacy?t('Private session'):prefs.user}</small></div>
- {#if error}<p role="alert">{error}</p>{/if}
- {#if dropCount}<p>{t('Files received for preview only')} · {dropCount}</p>{/if}
+
  {#if result&&!home}
  <article class="result" role="status">
   <CheckCircle2/>
@@ -374,7 +413,7 @@
  {/each}
  </div>
  </details>
- {#if revealed}<ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
+ {#if revealed}<StorageChangesCard privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
  {/if}
  {#if !home||busy}
  <article class="action">

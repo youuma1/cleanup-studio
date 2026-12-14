@@ -29,7 +29,8 @@
  }
  type Outcome={declined?:boolean,bytes:number,quarantined:number,skipped:number,seconds:number}
 
- let {privacy,size,badge,busy=$bindable(),disabled=false}:{
+ let {focus="",privacy,size,badge,busy=$bindable(),disabled=false}:{
+  focus?:string,
   privacy:boolean,
   size:(n:number)=>string,
   badge:()=>Promise<void>,
@@ -43,8 +44,8 @@
  let outcome=$state<Outcome>()
  let copied=$state('')
 
- let vhdxRows=$derived((data?.rows??[]).filter(r=>r.category==='vhdx'))
- let cacheRows=$derived((data?.rows??[]).filter(r=>r.category!=='vhdx'))
+ let vhdxRows=$derived((data?.rows??[]).filter(r=>r.category==='vhdx'&&(!focus||focus==='virtual')))
+ let cacheRows=$derived((data?.rows??[]).filter(r=>r.category!=='vhdx'&&(!focus||r.category===focus)))
  let selectedBytes=$derived(cacheRows.filter(r=>selected.includes(r.id)).reduce((s,r)=>s+r.bytes,0))
 
  function reasonText(code:string){

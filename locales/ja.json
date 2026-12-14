@@ -502,5 +502,15 @@
   "24 hours": "24 時間",
   "Analyzed files": "分析したファイル",
   "Daily snapshots: {0}/3": "日次スナップショット：{0}/3",
-  "X-Ray": "X-Ray"
+  "X-Ray": "X-Ray",
+  "Model": "モデル",
+  "Archive": "アーカイブ",
+  "Safe Reclaim Plan": "安全な整理プラン",
+  "Review candidates": "確認候補",
+  "Shared or linked data": "共有またはリンク済みデータ",
+  "Keep original": "元のファイルを保持",
+  "Apps may download models again.": "アプリがモデルを再ダウンロードする場合があります。",
+  "Volume space freed": "ボリュームの解放容量",
+  "Confirmed independent copies": "確認済みの独立コピー",
+  "Shared links may save no space.": "リンクでは容量が解放されない場合があります。"
 }

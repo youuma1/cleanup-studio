@@ -502,5 +502,15 @@
   "24 hours": "24 Stunden",
   "Analyzed files": "Analysierte Dateien",
   "Daily snapshots: {0}/3": "Tägliche Aufnahmen: {0}/3",
-  "X-Ray": "X-Ray"
+  "X-Ray": "X-Ray",
+  "Model": "Modell",
+  "Archive": "Archiv",
+  "Safe Reclaim Plan": "Sicherer Bereinigungsplan",
+  "Review candidates": "Zur Prüfung",
+  "Shared or linked data": "Geteilte oder verknüpfte Daten",
+  "Keep original": "Original behalten",
+  "Apps may download models again.": "Apps können Modelle erneut herunterladen.",
+  "Volume space freed": "Freigegebener Speicher",
+  "Confirmed independent copies": "Bestätigte unabhängige Kopien",
+  "Shared links may save no space.": "Verknüpfungen sparen eventuell keinen Platz."
 }

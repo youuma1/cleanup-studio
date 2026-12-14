@@ -30,6 +30,23 @@ internal static class XRayTests {
 
         Add("Secret.vhdx",5000,now);
         Add("Secret.vhd",4000,now);
+        var inspector=new DropInspector();
+        bool Refused(Action action){
+            try{action();return false;}
+            catch(Exception e) when(e is IOException or FormatException or ArgumentException){return true;}
+        }
+        foreach(string ext in new[]{".vhd",".vhdx"}){
+            string path=Path.Combine(root,"Secret"+ext);
+            var preview=inspector.Inspect([path],true).Single();
+            check(preview.kind=="virtual"&&SpaceWorkflow.Destination(path)=="virtual"&&
+                !JsonSerializer.Serialize(preview).Contains("Secret")&&Refused(()=>inspector.Resolve(preview.id)),
+                "Virtual disk drop and changes are informational "+ext);
+        }
+        check(Refused(()=>inspector.Inspect(["https://example.org"],true))&&
+            Refused(()=>inspector.Inspect(Enumerable.Repeat(root,33).ToArray(),true)),"Drop rejects URLs and oversized payloads");
+        var folder=inspector.Inspect([root],true).Single();
+        check(inspector.Resolve(folder.id)==root&&Refused(()=>inspector.Resolve(folder.id))&&
+            !JsonSerializer.Serialize(folder).Contains("Secret"),"Private drop folder token is single use");
         var workflow=new SpaceWorkflow(local,sandbox,()=>0L,()=>root);
         var req=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="disk.analyze",@params=new{system=true}}));
         JsonElement RunScan(IProgress<object> meter)=>JsonSerializer.SerializeToElement(
@@ -42,6 +59,10 @@ internal static class XRayTests {
         check(new[]{progress,result.GetRawText()}.All(json=>json.Contains("Secret")&&
             !PrivacyPolicy.FilterJson(json).Contains("Secret")),"X-Ray privacy for progress and results");
         RunScan(null);
+        bool stale=false;
+        try {workflow.Location(rows[0].GetProperty("id").GetGuid());}
+        catch(System.Collections.Generic.KeyNotFoundException){stale=true;}
+        check(stale,"Prior disk IDs cannot address current files");
         var drive=new DriveInfo(Path.GetPathRoot(root));
         check(DiagnosticsService.ReadSpaceSnapshots(local,drive.Name,drive.TotalSize,DateTime.Today).Samples.Count==1,
             "X-Ray one sample per day");

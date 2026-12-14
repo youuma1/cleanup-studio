@@ -502,5 +502,15 @@
   "24 hours": "24 hodin",
   "Analyzed files": "Analyzované soubory",
   "Daily snapshots: {0}/3": "Denní snímky: {0}/3",
-  "X-Ray": "X-Ray"
+  "X-Ray": "X-Ray",
+  "Model": "Model",
+  "Archive": "Archiv",
+  "Safe Reclaim Plan": "Bezpečný plán úklidu",
+  "Review candidates": "Ke kontrole",
+  "Shared or linked data": "Sdílená nebo propojená data",
+  "Keep original": "Zachovat originál",
+  "Apps may download models again.": "Aplikace mohou modely stáhnout znovu.",
+  "Volume space freed": "Uvolněné místo na svazku",
+  "Confirmed independent copies": "Potvrzené nezávislé kopie",
+  "Shared links may save no space.": "Odkazy nemusí uvolnit místo."
 }

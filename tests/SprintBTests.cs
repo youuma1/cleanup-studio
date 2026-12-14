@@ -77,6 +77,7 @@ internal static class SprintBTests {
         string realDir=Directory.CreateDirectory(Path.Combine(root,"png-real")).FullName;
         string juncDir=Path.Combine(root,"png-junc");
         CreateJunction(juncDir,realDir);
+        reject(()=>new DropInspector().Inspect([juncDir],false),"Global drop rejects junction");
         reject(()=>Shell.SavePngFile(Path.Combine(juncDir,"out.png"),cleanPng),"SavePngFile rejects junction directory");
 
         // RPC share.png limit check

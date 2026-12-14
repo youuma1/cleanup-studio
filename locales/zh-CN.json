@@ -502,5 +502,15 @@
   "24 hours": "24 小时",
   "Analyzed files": "已分析的文件",
   "Daily snapshots: {0}/3": "每日快照：{0}/3",
-  "X-Ray": "X-Ray"
+  "X-Ray": "X-Ray",
+  "Model": "模型",
+  "Archive": "压缩包",
+  "Safe Reclaim Plan": "安全清理计划",
+  "Review candidates": "待审核项",
+  "Shared or linked data": "共享或链接数据",
+  "Keep original": "保留原件",
+  "Apps may download models again.": "应用可能重新下载模型。",
+  "Volume space freed": "卷上已释放空间",
+  "Confirmed independent copies": "已确认的独立副本",
+  "Shared links may save no space.": "共享链接可能不会释放空间。"
 }

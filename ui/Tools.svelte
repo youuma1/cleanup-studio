@@ -24,7 +24,7 @@
   finally{busy=''}
  }
  onMount(()=>{if(mode==='vault')void run(refresh)})
- function pick(method:string,files?:File[]){void run(async()=>{
+ export function pick(method:string,files?:File[]){void run(async()=>{
   ids=[]
   if(dup){groups=undefined;groups=await call<Group[]>(method,{},files)}
   else{file=undefined;file=await call<Target>(method,{},files)}

@@ -42,6 +42,10 @@ internal sealed class AiRadarItem {
     internal string[] ProtectedComfyOutputs {get;set;}=[];
     internal int SharedBlobCount {get;set;}
     internal bool IsDirectory {get;set;}
+    internal bool Linked,Unverified;
+    internal string Fingerprint;
+    internal bool Reviewable=>!Busy&&!Partial&&!Linked&&!Unverified&&SharedBlobCount==0&&
+        !ProtectedPaths.IsVirtualDiskPath(Path)&&!AiRadar.IsProtectedComfyOutput(Path,ProtectedComfyOutputs);
     internal bool Busy {get;set;}
     internal bool Partial {get;set;}
     internal string DisplayLabel(bool privacy)=>privacy&&(Kind is "model" or "incomplete")?"••••":Name;
@@ -57,6 +61,7 @@ internal sealed class AiRadarResult {
     internal string[] ActiveProcesses {get;set;}=[];
     internal int TotalModels {get;set;}
     internal long LogicalBytes {get;set;}
+    internal long SharedBytes;
     internal long TotalBytes {get;set;}
     internal long DuplicateBytes {get;set;}
     internal int DuplicateGroupCount {get;set;}
@@ -296,7 +301,7 @@ internal static class AiRadar {
         result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         result.TotalModels=result.Items.Count(x=>x.Kind=="model");
         result.LogicalBytes=result.Items.Sum(x=>x.SizeBytes);
-        result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token);
+        result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token,out result.SharedBytes);
         return result;
     }
 
@@ -830,19 +835,46 @@ internal static class AiRadar {
         };
     }
 
-    static long ComputeUniqueTotalBytes(List<AiRadarItem> items,CancellationToken token){
+    static long ComputeUniqueTotalBytes(List<AiRadarItem> items,CancellationToken token,out long sharedBytes){
         var physical=new Dictionary<string,long>(StringComparer.Ordinal);
-        long fallback=0;
+        var shared=new HashSet<string>();
         foreach(var item in items) {
             token.ThrowIfCancellationRequested();
             var files=ModelFiles(item,token);
-            if(files==null){fallback+=item.UniqueBytes;continue;}
+            if(files==null){item.Unverified=true;continue;}
+            var keys=new List<string>();
             foreach(var file in files) {
-                string key=PhysicalFileKey(file.Path);
-                if(!physical.ContainsKey(key))physical[key]=file.Length;
+                if(!FileGuard.TryGetFileIdentity(file.Path,out var vol,out var hi,out var lo,out var links)){
+                    item.Unverified=true;
+                    continue;
+                }
+                string key=$"{vol}:{hi}:{lo}";
+                keys.Add(key+":"+file.Length);
+                if(links>1){item.Linked=true;shared.Add(key);}
+                if(!physical.TryAdd(key,file.Length))shared.Add(key);
+                if(ProtectedPaths.IsVirtualDiskPath(file.Path))item.Unverified=true;
             }
+            item.Fingerprint=HashText(string.Join("\n",keys.Order(StringComparer.Ordinal)));
         }
-        return fallback+physical.Values.Sum();
+        sharedBytes=shared.Sum(key=>physical[key]);
+        return physical.Values.Sum();
+    }
+
+    internal static void VerifyPlan(AiRadarItem[] chosen,IEnumerable<AiRadarItem> all,CancellationToken token){
+        ValidateKeeperSelection(chosen,all,false);
+        var groups=chosen.Select(x=>x.DuplicateGroup).Where(g=>!string.IsNullOrEmpty(g)).ToHashSet();
+        foreach(var item in all.Where(x=>chosen.Contains(x)||groups.Contains(x.DuplicateGroup))){
+            token.ThrowIfCancellationRequested();
+            var before=item.Fingerprint;
+            if(!item.Reviewable||before==null)throw new InvalidOperationException();
+            ComputeUniqueTotalBytes([item],token,out _);
+            if(!item.Reviewable||item.Fingerprint!=before){
+                item.Unverified=true;
+                throw new InvalidOperationException();
+            }
+            if(groups.Contains(item.DuplicateGroup)&&ModelSignature(item,token)?.ContentHash!=item.DuplicateGroup)
+                throw new InvalidOperationException();
+        }
     }
 
     static void DetectDuplicates(AiRadarResult result,CancellationToken token){
@@ -860,7 +892,7 @@ internal static class AiRadar {
                 var uniquePhysical=contentGroup.Select(e=>e.identity.PhysicalSignature).Distinct(StringComparer.Ordinal).Count();
                 if(uniquePhysical<2)continue;
                 var matches=contentGroup.ToArray();
-                string groupId=contentGroup.Key.Substring(0,8);
+                string groupId=contentGroup.Key;
                 bool crossEco=matches.Select(m=>m.item.Platform).Distinct(StringComparer.OrdinalIgnoreCase).Count()>=2;
                 foreach(var m in matches){
                     m.item.DuplicateGroup=groupId;

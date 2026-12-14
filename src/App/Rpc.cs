@@ -39,7 +39,7 @@ internal static class Rpc {
         switch(method) {
             case "cancel":Require(count==1&&p.GetProperty("operationId").GetInt32()>0);break;
             case "disk.analyze":
-                Require(count==0||(count==1&&p.GetProperty("system").ValueKind is JsonValueKind.True or JsonValueKind.False));break;
+                Require(count==0||(count==1&&p.TryGetProperty("dropId",out var dropId)&&dropId.GetGuid()!=Guid.Empty)||(count==1&&p.GetProperty("system").ValueKind is JsonValueKind.True or JsonValueKind.False));break;
             case "disk.getNode":case "disk.getLargest":case "disk.getCategories":
             case "disk.getGrowth":case "disk.getStale":case "dev.page":
                 Require(p.GetProperty("offset").GetInt32() is >=0 and <=10000000);
@@ -106,7 +106,7 @@ internal static class Rpc {
             case "disk.changes":
                 Require(count==0||(count==1&&p.GetProperty("mode").GetString() is "last" or "7d" or "30d"));break;
             case "settings":case "games":case "rules.drop":case "games.add":
-            case "ai.scan":case "ai.folders.add":case "disk.forecast":case "dev.inspect":
+            case "ai.scan":case "ai.folders.add":case "disk.current":case "disk.forecast":case "dev.inspect":
             case "trust.status":case "updates.check":case "updates.open":
                 Require(count==0);break;
             case "settings.save":

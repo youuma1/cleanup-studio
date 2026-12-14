@@ -37,12 +37,15 @@ internal sealed partial class Shell {
         aiScanExpiry=Environment.TickCount64+900_000;
         aiPlanId=Guid.Empty;
         aiSelected=[];
-        string Label(AiRadarItem x)=>x.DisplayLabel(prefs.Privacy);
+        // The verification hash stays in Core. Only a scan-local identifier crosses the bridge.
+        var groups=scan.Items.Where(x=>x.DuplicateGroup!=null).GroupBy(x=>x.DuplicateGroup)
+            .ToDictionary(g=>g.Key,g=>Guid.NewGuid().ToString("N"));
+        var excluded=scan.Items.Where(x=>!x.Reviewable&&x.DuplicateGroup!=null).Select(x=>x.DuplicateGroup).ToHashSet();
         return new {
             scanId=aiScanId,
             activeProcesses=scan.ActiveProcesses,
             totalModels=scan.TotalModels,
-            logicalBytes=scan.LogicalBytes,
+            logicalBytes=scan.LogicalBytes,sharedBytes=scan.SharedBytes,
             totalBytes=scan.TotalBytes,
             duplicateBytes=scan.DuplicateBytes,
             duplicateGroupCount=scan.DuplicateGroupCount,
@@ -55,18 +58,19 @@ internal sealed partial class Shell {
                 reason=e.Reason
             }).ToArray(),
             locations=scan.Locations.Select(r=>new {platform=r.Platform,source=r.Source,path=prefs.Privacy?"••••":r.Path,status=r.Status,index=r.Index}).ToArray(),
-            rows=scan.Items.Select(x=>new {
+            rows=scan.Items.Select((x,index)=>new {
                 id=x.Id,
                 platform=x.Platform,
                 kind=x.Kind,
                 format=x.Format,
-                label=Label(x),
-                name=x.Name,
+                label=prefs.Privacy?(x.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(index):x.DisplayLabel(false),
+                blocked=!x.Reviewable||excluded.Contains(x.DuplicateGroup),linked=x.Linked,
+                name=prefs.Privacy?"••••":x.Name,
                 path=prefs.Privacy?"••••":x.Path,
                 bytes=x.SizeBytes,
                 uniqueBytes=x.UniqueBytes,
                 lastUsed=x.LastUsedUtc,
-                duplicateGroup=x.DuplicateGroup,
+                duplicateGroup=x.DuplicateGroup==null?null:groups[x.DuplicateGroup],
                 crossEcosystem=x.CrossEcosystemDuplicate,
                 sharedBlobs=x.SharedBlobCount,
                 isDirectory=x.IsDirectory,
@@ -123,9 +127,9 @@ internal sealed partial class Shell {
                 var wanted=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).Distinct().ToArray();
                 if(wanted.Length==0||wanted.Any(id=>!aiItems.ContainsKey(id)))throw new InvalidOperationException();
                 var chosen=wanted.Select(id=>aiItems[id]).ToArray();
-                if(chosen.Any(x=>x.Busy||x.Partial))throw new InvalidOperationException();
-                bool allowAllCopies=p.TryGetProperty("confirmAllCopies",out var allow)&&allow.GetBoolean();
-                AiRadar.ValidateKeeperSelection(chosen,aiItems.Values,allowAllCopies);
+                if(chosen.Any(x=>!x.Reviewable))throw new InvalidOperationException();
+
+                AiRadar.ValidateKeeperSelection(chosen,aiItems.Values,false);
                 aiSelected=chosen;
                 aiPlanId=Guid.NewGuid();
                 aiPlanExpiry=Math.Min(aiScanExpiry,Environment.TickCount64+60_000);
@@ -164,6 +168,7 @@ internal sealed partial class Shell {
                     AiQuarantineOutcome r=new(0,0,0,0);
                     DuplicateQuarantineService.Locked(()=>{
                         var rules=new Exclusions(Workflow.Local,home);
+                        AiRadar.VerifyPlan(chosen,aiItems.Values,token);
                         r=AiRadar.QuarantineSelected(chosen,rules,QuarantineStore.Default(),token,onProgress:EmitTransfer);
                     });
                     return r;

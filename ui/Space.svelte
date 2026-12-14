@@ -7,7 +7,7 @@
  import DeveloperStorage from './DeveloperStorage.svelte'
  import {call,perform} from './rpc'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
- type Row={locked?:boolean,id:string,code?:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
+ type Row={alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
  type Artifact=Row & {kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
  type Page<T>={total:number,rows:T[]}
  let map=$state<Row[]>([])
@@ -16,17 +16,20 @@
  type Disk=Base & {branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
- let {startingDisk=false,badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:()=>void}=$props()
+ let {focus="",startingDisk=false,badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void}=$props()
  let refreshKey=$state(0)
- let devTab=$state<'projects'|'inspector'>('projects')
+ import {untrack} from 'svelte'
+ let devTab=$state<'projects'|'inspector'>(untrack(()=>focus?'inspector':'projects'))
  import {t} from './locale.svelte'
  const categories:Record<string,string>=$derived({video:t('Video'),images:t('Images'),audio:t('Audio'),archives:t('Archives'),installers:t('Images and installers'),documents:t('Documents'),code:t('Code and builds'),other:t('Other')})
- const title=(r:Row)=>r.category?categories[r.code??r.name]??r.code??r.name:privacy?'••••':r.name
+ const title=(r:Row)=>r.category?categories[r.code??r.name]??r.code??r.name:privacy?r.alias??'••••':r.name
  const methods=['getNode','getCategories','getLargest','getStale','getGrowth']
  let tabs=$derived([t('Tree + Treemap'),t('File Categories'),t('Largest Files'),t('Forgotten Giants'),t('Where did my space go?'),t('Recently modified files')])
  let windowIndex=$state(0)
  let message=$state(''),disk=$state<Disk>(),trail=$state<Row[]>([]),tab=$state(0),offset=$state(0)
  let page=$state<Page<Row>>({total:0,rows:[]}),selected=$state(''),category=$state<Row>()
+ let tiles=$derived(tab===0&&!offset?map:tab===4?page.rows.map(r=>({...r,bytes:r.delta??0})):
+   tab===0||tab===5||tab===1&&!category?page.rows:[])
  let current=$derived(trail.at(-1)),choice=$derived(page.rows.find(r=>r.id===selected))
  let projects=$state<Projects>(),days=$state(0),ids=$state<string[]>([]),result=$state<Outcome>()
  let visible=$derived(projects?.page.rows.filter(a=>!days||a.days>days)??[])
@@ -39,13 +42,18 @@
    try{await fn()}catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable. Check access and scan again.')}
    finally{busy=''}
  }
+ export function resume(path:Row[]){run(async()=>{
+   const snapshot=await call<Disk>('disk.current')
+   const branch=await call<Branch>('disk.getNode',{offset:0,id:path.at(-1)!.id})
+   disk=snapshot;trail=path;page=branch.page;map=branch.map;refreshKey++
+ })}
  export function back(){if(trail.length>1)show(0,0,trail.slice(0,-1))}
- export function scan(system=false){run(async()=>{
+ export function scan(system=false,dropId?:string){run(async()=>{
    if(dev){
      projects=undefined;ids=[];result=undefined
      projects=await call<Projects>('dev.scan')
    }else{
-     disk=await call<Disk>('disk.analyze',{system})
+     disk=await call<Disk>('disk.analyze',dropId?{dropId}:{system})
      trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
      refreshKey++
    }
@@ -94,7 +102,7 @@
 </div>
 
 {#if dev&&devTab==='inspector'}
- <DeveloperStorage {privacy} {size} {badge} bind:busy {disabled}/>
+ <DeveloperStorage {focus} {privacy} {size} {badge} bind:busy {disabled}/>
 {:else}
 
 {#if message}<p role="status">{message}</p>{/if}
@@ -133,10 +141,6 @@
    <b>{size(current.bytes)}</b>
   </div>
   <p>{t('Direct files')} · {size(current.self??0)} — </p>
-  {#if map.some(r=>r.bytes>0)}
-   <Treemap items={map.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={current.bytes} {size} {selected}
-     choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(map.find(r=>r.id===id)!)}/>
-  {/if}
  {:else if category}
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
  {:else if tab===5}
@@ -149,10 +153,18 @@
   <p>{disk.previous?t('Growth since ')+new Date(disk.previous).toLocaleString(document.documentElement.lang):t('First snapshot. Scan this folder again to compare.')}</p>
   <p>{t('Parent totals include subfolders. New means absent from the previous top 200 (10 MiB minimum).')}</p>
  {/if}
+  {#if tiles.some(r=>r.bytes>0)}
+   <Treemap items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
+     choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(tiles.find(r=>r.id===id)!)}/>
+  {/if}
+ {#if choice}<div class="bar" style="position:sticky;top:0;background:var(--panel);z-index:1">
+  <strong>{title(choice)}</strong>{size(choice.bytes)} {#if choice.delta} (+{size(choice.delta)}){/if}
+  {#if choice.category||choice.folder}<button onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
+ </div>{/if}
  <div class="list">
  {#each page.rows as r}
   <div class="entry" class:chosen={selected===r.id}>
-   <button class="item" id={r.id} onclick={()=>r.category?open(r):selected=r.id} ondblclick={()=>r.folder&&open(r)}>
+   <button class="item" id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
     {#if r.category||tab===4}
      <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk.branch.node.bytes)||1)+'%'}/></svg>
@@ -161,7 +173,7 @@
     {#if r.fresh}<em>{t('New')}</em>{:else if r.delta}<em>{r.delta>0?'+':''}{size(r.delta)}</em>{/if}
     <b>{size(r.bytes)}</b>
    </button>
-   {#if tab>=2&&!privacy}
+   {#if tab>=2&&tab!==4&&!privacy&&!r.locked}
     <button onclick={()=>{selected=r.id;action('shell.openApprovedLocation')}}>{t('Explorer')}</button>
     <button onclick={()=>{selected=r.id;action('disk.exclude')}}>{t('Exclude')}</button>
     <button disabled={r.locked} onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;await badge()})}>{t('Quarantine')}</button>
@@ -170,7 +182,7 @@
   </div>
  {:else}<p>{t('No entries')}</p>{/each}
  </div>
- {#if choice&&!privacy}
+ {#if choice&&!privacy&&!choice.category&&!choice.locked&&tab!==4}
   <div class="bar"><button onclick={()=>action('shell.openApprovedLocation')}>{t('Show in Explorer')}</button>
    <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
    <button onclick={()=>action('disk.exclude')}>{t('Exclude')}</button></div>

@@ -8,6 +8,20 @@ using CleanupStudio;
 
 internal static class AiDependencyTests {
     internal static void Run(string sandbox,Action<bool,string> check){
+        {
+            var dir=Directory.CreateDirectory(Path.Combine(sandbox,"plan-copies")).FullName;
+            foreach(string name in new[]{"one.gguf","two.gguf"})File.WriteAllBytes(Path.Combine(dir,name),[1,2,3]);
+            var copies=AiRadar.Scan(new AiRadarOptions{
+                CustomFolders=[dir],IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],MinModelBytes=1
+            },default).Items;
+            check(copies.Count==2&&copies.All(i=>i.Reviewable&&i.DuplicateGroup!=null),"AI independent review candidates");
+            AiRadar.VerifyPlan([copies[0]],copies,default);
+            File.WriteAllBytes(Path.Combine(dir,copies[1].Name),[3,2,1]);
+            bool refused=false;
+            try{AiRadar.VerifyPlan([copies[0]],copies,default);}
+            catch(InvalidOperationException){refused=true;}
+            check(refused&&Directory.GetFiles(dir).Length==2,"Stale AI keeper rejected before quarantine");
+        }
         string parent=Directory.CreateDirectory(Path.Combine(sandbox,"custom-models")).FullName;
         string child=Directory.CreateDirectory(Path.Combine(parent,"nested")).FullName;
         File.WriteAllBytes(Path.Combine(child,"model.gguf"),[1,2,3]);
@@ -40,7 +54,7 @@ internal static class AiDependencyTests {
             var items=AiRadar.Scan(new AiRadarOptions{
                 UserProfile=profile,LocalAppData=local,IncludeDefaultCaches=false,ActiveProcessProvider=()=>[]
             },CancellationToken.None).Items.Where(i=>i.Platform=="Ollama").OrderBy(i=>i.Path).ToArray();
-            check(items.Length==2&&items.All(i=>i.SharedBlobCount==1),"Ollama shared fixture "+scenario);
+            check(items.Length==2&&items.All(i=>i.SharedBlobCount==1&&!i.Reviewable),"Ollama shared fixture "+scenario);
 
             // The inventory became incomplete after preview. A valid config alone
             // must not let a malformed layer list pass as a complete dependency set.

@@ -1,11 +1,13 @@
+<script module lang="ts">
+ export const palette:Record<string,string>={video:'#6e94ff',images:'#ac86ff',audio:'#f28abc',archives:'#eeae54',
+  installers:'#54bfdf',documents:'#9ccc63',code:'#39c6a9',other:'#8b98ac'}
+</script>
 <script lang="ts">
  import {t} from './locale.svelte'
  type Segment={id:string,code:string,label:string,bytes:number}
  let {size,volume,segments=[],choose}:{
   size:(bytes:number)=>string,volume?:{free:number,total:number},segments?:Segment[],choose?:(id:string)=>void
  }=$props()
- const palette:Record<string,string>={video:'#6e94ff',images:'#ac86ff',audio:'#f28abc',archives:'#eeae54',
-  installers:'#54bfdf',documents:'#9ccc63',code:'#39c6a9',other:'#8b98ac'}
  let total=$derived(segments.reduce((n,c)=>n+c.bytes,0))
  let groups=$derived.by(()=>{
   const large=segments.filter(c=>c.code!=='other'&&c.bytes>=total*.03&&c.bytes>0)

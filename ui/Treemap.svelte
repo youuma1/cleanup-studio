@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {palette} from './StorageSpectrum.svelte'
  import {events} from './rpc'
  let ratio=$state(window.devicePixelRatio), frame=0
  $effect(()=>{
@@ -12,7 +13,7 @@
    cancelAnimationFrame(frame)
    frame=requestAnimationFrame(()=>pointer={x,y})
  }
- type Item={id:string,name:string,bytes:number,delta?:number|null}
+ type Item={code?:string,id:string,name:string,bytes:number,delta?:number|null}
  type Box={item:Item,x:number,y:number,w:number,h:number}
  let {items,total,selected,size,choose,open}:{
    items:Item[],total:number,selected:string,size:(v:number)=>string,choose:(id:string)=>void,open:(id:string)=>void
@@ -59,10 +60,11 @@
        const {item,x,y,w,h}=b
        if(w<3||h<3)continue
        const hue=Array.from(item.id).reduce((a,c)=>a+c.charCodeAt(0),0)%160+145
-       ctx.fillStyle='hsl('+hue+' 48% '+33+'%)'
-       ctx.beginPath();ctx.roundRect(x+1,y+1,w-2,h-2,6);ctx.fill()
+       ctx.globalAlpha=id&&id!==item.id?.55:1
+       ctx.fillStyle=palette[item.code??'']??'hsl('+hue+' 48% '+33+'%)'
+       ctx.beginPath();ctx.roundRect(x+1,y+1,w-2,h-2,6);ctx.fill();ctx.globalAlpha=1
        if(id===item.id){ctx.strokeStyle='#afffeb';ctx.lineWidth=3;ctx.stroke()}
-       ctx.save();ctx.clip();ctx.fillStyle='white'
+       ctx.save();ctx.clip();ctx.fillStyle=item.code?'#081526':'white'
        if(w>46&&h>25)ctx.fillText(item.name,x+9,y+19)
        if(w>76&&h>45)ctx.fillText(size(item.bytes),x+9,y+39)
        ctx.restore()

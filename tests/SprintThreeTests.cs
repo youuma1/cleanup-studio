@@ -231,7 +231,7 @@ internal static class SprintThreeTests {
             "AI Radar 2.0 cross-ecosystem duplicate confirmed");
         check(scan.Items.Where(i=>i.Name=="same-name.gguf").All(i=>i.DuplicateGroup==null),
             "AI Radar 2.0 same filename + same size + different content NOT duplicate");
-        check(scan.Items.Where(i=>i.Name.StartsWith("hardlinked")).All(i=>i.DuplicateGroup==null),
+        check(scan.Items.Where(i=>i.Name.StartsWith("hardlinked")).All(i=>i.DuplicateGroup==null&&!i.Reviewable),
             "AI Radar 2.0 hard link NOT counted as independent duplicate");
         // LogicalBytes includes both hardlink entries (5120*2), TotalBytes counts physical file once (LogicalBytes - TotalBytes == 5120)
         check(scan.LogicalBytes-scan.TotalBytes==5120,"AI Radar 2.0 unique data deduplicates hard link bytes");

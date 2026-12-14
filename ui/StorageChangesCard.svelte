@@ -1,10 +1,10 @@
 <script lang="ts">
- import {TrendingUp,FolderPlus,FolderMinus,ShieldCheck,ChevronRight} from '@lucide/svelte'
+ import {TrendingUp,FolderPlus,FolderMinus,ChevronRight} from '@lucide/svelte'
  import {call} from './rpc'
  import {t} from './locale.svelte'
 
  type NodeRef={id:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean}
- type ChangeEntry={path:string,name:string,currentBytes:number,previousBytes:number,deltaBytes:number,kind:string,nodeId?:string|null,trail?:NodeRef[]|null}
+ type ChangeEntry={destination:string,alias:string,path:string,name:string,currentBytes:number,previousBytes:number,deltaBytes:number,kind:string,nodeId?:string|null,trail?:NodeRef[]|null}
  type ChangeReport={
   status:'ready'|'single'|'none'|'insufficientWindow',
   mode:'last'|'7d'|'30d',
@@ -29,7 +29,7 @@
   disabled?:boolean,
   refreshKey?:number,
   onOpenBranch?:(trail:NodeRef[])=>void,
-  onSafeActions:()=>void
+  onSafeActions:(route:string,trail?:NodeRef[]|null)=>void
  }=$props()
 
  let mode=$state<'last'|'7d'|'30d'>('last')
@@ -73,7 +73,7 @@
      disabled={loading||(!report.availableModes.includes(key)&&key!==mode)}
      onclick={()=>load(key as 'last'|'7d'|'30d')}>{label}</button>
    {/each}
-   <button class="primary" onclick={onSafeActions}><ShieldCheck/>{t('Show safe actions')}</button>
+   <small>{t('Shared links may save no space.')}</small>
   </div>
   {/if}
  </div>
@@ -108,12 +108,12 @@
    <div class="rows">
     {#each report.grown as item}
      <div class="row-item">
-      <button class="link" disabled={!item.trail||!onOpenBranch} onclick={()=>item.trail&&onOpenBranch?.(item.trail)}>
-       <span>{privacy?'••••':item.name}</span>
+      <button class="link" {disabled} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
+       <span>{privacy?item.alias:item.name}</span>
        <small>{privacy?'••••':item.path}</small>
        <em class="plus">{signed(item.deltaBytes)}</em>
        <b>{size(item.currentBytes)}</b>
-       {#if item.trail&&onOpenBranch}<ChevronRight/>{/if}
+       <ChevronRight/>
       </button>
      </div>
     {/each}
@@ -125,12 +125,12 @@
    <div class="rows">
     {#each report.newFolders as item}
      <div class="row-item">
-      <button class="link" disabled={!item.trail||!onOpenBranch} onclick={()=>item.trail&&onOpenBranch?.(item.trail)}>
-       <span>{privacy?'••••':item.name}</span>
+      <button class="link" {disabled} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
+       <span>{privacy?item.alias:item.name}</span>
        <small>{privacy?'••••':item.path}</small>
        <em class="plus">{signed(item.deltaBytes)}</em>
        <b>{size(item.currentBytes)}</b>
-       {#if item.trail&&onOpenBranch}<ChevronRight/>{/if}
+       <ChevronRight/>
       </button>
      </div>
     {/each}
@@ -142,7 +142,7 @@
    <div class="rows">
     {#each report.removedFolders as item}
      <div class="row-item static">
-      <span>{privacy?'••••':item.name}</span>
+      <span>{privacy?item.alias:item.name}</span>
       <small>{privacy?'••••':item.path}</small>
       <em>{signed(item.deltaBytes)}</em>
       <b>{size(item.previousBytes)}</b>

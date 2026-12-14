@@ -15,6 +15,26 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     CancellationTokenSource active;
     internal bool Busy=>active!=null;
     internal void Cancel()=>active?.Cancel();
+    readonly Dictionary<string,int> labels=new(StringComparer.OrdinalIgnoreCase);
+    string Label(string path,bool directory=true){
+        if(!labels.TryGetValue(path,out var index))labels[path]=index=labels.Count;
+        return PrivacyPolicy.Alias(path,index,directory);
+    }
+    internal static string Destination(string path){
+        if(ProtectedPaths.IsVirtualDiskPath(path))return "virtual";
+        foreach(var part in path.ToLowerInvariant().Split('\\','/').Reverse()){
+            switch(part){
+                case "docker" or "wsl" or "wsl2":return "virtual";
+                case "d3dscache" or "dxcache" or "glcache" or "shadercache" or "shaders":return "shader";
+                case "unity" or "unreal" or "unrealengine" or "deriveddatacache":return "engine";
+                case "npm" or ".npm" or "npm-cache" or ".gradle" or "gradle":return "developer";
+                case "models" or ".ollama" or "ollama" or "huggingface" or "comfyui" or ".lmstudio":return "ai";
+                case "steamapps" or "steam" or "workshop" or "steamlibrary":return "games";
+                case "downloads":return "sweeper";
+            }
+        }
+        return "disk";
+    }
     Guid Register(object o) {
         if(ids.TryGetValue(o,out var id))return id;
         objects[id=Guid.NewGuid()]=o;
@@ -23,11 +43,11 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     static object Page<T>(ICollection<T> source,int offset,Func<T,object> map)=>new {
         total=source.Count,rows=source.Skip(offset).Take(50).Select(map).ToArray()
     };
-    object Node(DiskNode n)=>new {id=Register(n),name=n.Name,bytes=n.TotalBytes,files=n.FileCount,
+    object Node(DiskNode n)=>new {id=Register(n),alias=Label(n.FullPath),name=n.Name,bytes=n.TotalBytes,files=n.FileCount,
         delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
     string[] protectedRoots;
     object FileRow(DiskFileItem f)=>new {locked=ProtectedPaths.IsVirtualDiskPath(f.FullPath)||
-        ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedRoots??=ProtectedPaths.ProtectedVirtualDiskRoots()),id=Register(f),name=f.Name,bytes=f.SizeBytes,date=f.LastWriteUtc};
+        ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedRoots??=ProtectedPaths.ProtectedVirtualDiskRoots()),id=Register(f),alias=Label(f.FullPath,false),name=f.Name,bytes=f.SizeBytes,date=f.LastWriteUtc};
     object Branch(DiskNode n,int offset)=>new {node=Node(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
         path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
@@ -66,7 +86,10 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                         return scan;
                     },token);
                     disk=result;
-                    objects.Clear();ids.Clear();
+                    objects.Clear();ids.Clear();labels.Clear();
+                    goto case "disk.current";
+                }
+                case "disk.current":{
                     return new {recent=disk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
                         categories=disk.CategoryBreakdown.Select(c=>new {id=Register(c),code=c.Id,bytes=c.TotalBytes}).ToArray(),
                         branch=Branch(disk.Root,0),previous=disk.PreviousSnapshotUtc,
@@ -92,7 +115,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                             trail=chain.Select(Node).ToArray();
                         }
                         return new {
-                            path=e.Path,name=e.Name,currentBytes=e.CurrentBytes,previousBytes=e.PreviousBytes,
+                            destination=Destination(e.Path),alias=Label(e.Path),path=e.Path,name=e.Name,currentBytes=e.CurrentBytes,previousBytes=e.PreviousBytes,
                             deltaBytes=e.DeltaBytes,kind=e.Kind,nodeId=node!=null?(Guid?)Register(node):null,trail
                         };
                     }
