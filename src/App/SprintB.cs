@@ -27,7 +27,10 @@ internal sealed partial class Shell {
     // Last validated GitHub release URL (only set on explicit opt-in user click)
     string lastReleaseUrl;
 
+    StorageForecastResult lastForecast;
+    AiRadarResult lastAi;
     object FormatAiScan(AiRadarResult scan){
+        lastAi=new(){TotalBytes=scan.TotalBytes,DuplicateBytes=scan.DuplicateBytes,Errors=scan.Errors,Skipped=scan.Skipped};
         aiItems.Clear();
         foreach(var item in scan.Items)aiItems[item.Id]=item;
         aiScanId=Guid.NewGuid();
@@ -46,7 +49,7 @@ internal sealed partial class Shell {
                 path=prefs.Privacy?"••••":e.Path,
                 reason=e.Reason
             }).ToArray(),
-            folders=(prefs.AiFolders??[]).Select(f=>prefs.Privacy?"••••":f).ToArray(),
+            locations=scan.Locations.Select(r=>new {platform=r.Platform,source=r.Source,path=prefs.Privacy?"••••":r.Path,status=r.Status,index=r.Index}).ToArray(),
             rows=scan.Items.Select(x=>new {
                 id=x.Id,
                 platform=x.Platform,
@@ -76,12 +79,15 @@ internal sealed partial class Shell {
             case "ai.folders.add":{
                 string folder=PickRoot();
                 var list=(prefs.AiFolders??[]).ToList();
-                if(GameLibrary.Local(folder)&&folder.Length>3&&!list.Contains(folder,StringComparer.OrdinalIgnoreCase)){
+                if(GameLibrary.Local(folder)&&folder.Length>3&&FileGuard.SafeDirectory(folder)&&!list.Contains(folder,StringComparer.OrdinalIgnoreCase)){
                     list.Add(folder);
                     var updated=AppSettings.Normalize(prefs);
                     updated.AiFolders=list.ToArray();
                     AppSettings.Save(root,updated);
                     prefs=updated;
+                    aiScanId=aiPlanId=Guid.Empty;
+                    aiSelected=[];
+                    lastAi=null;
                 }
                 var scan=await Task.Run(()=>AiRadar.ScanDefault(prefs.AiFolders??[],token),token);
                 return FormatAiScan(scan);
@@ -95,6 +101,9 @@ internal sealed partial class Shell {
                 updated.AiFolders=list.ToArray();
                 AppSettings.Save(root,updated);
                 prefs=updated;
+                aiScanId=aiPlanId=Guid.Empty;
+                aiSelected=[];
+                lastAi=null;
                 var scan=await Task.Run(()=>AiRadar.ScanDefault(prefs.AiFolders??[],token),token);
                 return FormatAiScan(scan);
             }
@@ -119,9 +128,7 @@ internal sealed partial class Shell {
                 aiPlanId=Guid.Empty;
                 aiSelected=[];
                 long estBytes=chosen.Sum(x=>x.UniqueBytes);
-                string title=Ru
-                    ?$"Переместить выбранные AI-модели/кэши в обратимый Карантин? ({chosen.Length} · {Engine.Size(estBytes)})\nРазделяемые Ollama blobs будут сохранены."
-                    :$"Move selected AI models/caches to reversible Quarantine? ({chosen.Length} · {Engine.Size(estBytes)})\nShared Ollama blobs will be preserved.";
+                string title=L.T("Move selected AI models/caches to reversible Quarantine? ({0} · {1}) Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes));
                 var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
                 if(!Ask(title+"\n\n"+preview)){
                     auditLog.Append("ai",chosen.Length,0,"declined",true,"User declined");
@@ -219,9 +226,7 @@ internal sealed partial class Shell {
                 sweeperPlanId=Guid.Empty;
                 sweeperSelected=[];
                 long estBytes=chosen.Sum(x=>x.SizeBytes);
-                string title=Ru
-                    ?$"Переместить выбранные файлы из «Загрузок» в обратимый Карантин? ({chosen.Length} · {Engine.Size(estBytes)})"
-                    :$"Move selected Downloads items to reversible Quarantine? ({chosen.Length} · {Engine.Size(estBytes)})";
+                string title=L.T("Move selected Downloads items to reversible Quarantine? ({0} · {1})",chosen.Length,Engine.Size(estBytes));
                 var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>x.Name));
                 if(!Ask(title+"\n\n"+preview)){
                     auditLog.Append("sweeper",chosen.Length,0,"declined",true,"User declined");
@@ -265,7 +270,7 @@ internal sealed partial class Shell {
     }
 
     object HandleForecast(){
-        var f=StorageForecast.ComputeForSystemDrive(Workflow.Local,prefs.Privacy);
+        var f=lastForecast=StorageForecast.ComputeForSystemDrive(Workflow.Local,prefs.Privacy);
         return new {
             status=f.Status,
             drive=f.Drive,

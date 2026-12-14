@@ -8,6 +8,17 @@ using CleanupStudio;
 
 internal static class AiDependencyTests {
     internal static void Run(string sandbox,Action<bool,string> check){
+        string parent=Directory.CreateDirectory(Path.Combine(sandbox,"custom-models")).FullName;
+        string child=Directory.CreateDirectory(Path.Combine(parent,"nested")).FullName;
+        File.WriteAllBytes(Path.Combine(child,"model.gguf"),[1,2,3]);
+        var roots=AiRadar.Scan(new AiRadarOptions{
+            CustomFolders=[child,parent,Path.Combine(sandbox,"missing-root")],IncludeDefaultCaches=false,
+            ActiveProcessProvider=()=>[],MinModelBytes=1
+        },CancellationToken.None);
+        check(roots.Items.Count==1&&roots.Locations.Any(r=>r.Index==0&&r.Status=="Covered by another folder")&&
+            roots.Locations.Any(r=>r.Index==1&&r.Status=="Active")&&roots.Locations.Any(r=>r.Index==2&&r.Status=="Path not found"),
+            "Custom AI roots deduplicated with stable removal indices and missing path diagnosis");
+
         foreach(string scenario in new[]{"excluded","incomplete","late-reference","undo"}){
             string profile=Directory.CreateDirectory(Path.Combine(sandbox,"ai-"+scenario)).FullName;
             string local=Directory.CreateDirectory(Path.Combine(profile,"local")).FullName;

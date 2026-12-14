@@ -44,7 +44,9 @@ internal sealed class AiRadarItem {
 
 internal sealed record AiRadarIssue(string Platform,string Path,string Reason);
 
+internal sealed record AiStorageRoot(string Platform,string Source,string Path,string Status,int Index);
 internal sealed class AiRadarResult {
+    internal List<AiStorageRoot> Locations {get;}=[];
     internal List<AiRadarItem> Items {get;set;}=new();
     internal List<AiRadarIssue> ErrorDetails {get;set;}=new();
     internal string[] ActiveProcesses {get;set;}=[];
@@ -106,20 +108,51 @@ internal static class AiRadar {
         result.ActiveProcesses=(options.ActiveProcessProvider??DetectActiveProcesses)();
         var seenPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // 1. Ollama
         var ollamaRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if(!string.IsNullOrWhiteSpace(options.OllamaModelsEnv))TryAddRoot(ollamaRoots,options.OllamaModelsEnv);
+        var hfRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var lmRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var modelRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool TryAddRoot(HashSet<string> set,string candidate,string source="Default",int index=-1,string cache=null){
+            token.ThrowIfCancellationRequested();
+            string platform=cache??(set==ollamaRoots?"Ollama":set==hfRoots?"Hugging Face":set==lmRoots?"LM Studio":"GGUF");
+            string full=candidate,status="Unavailable";
+            try{
+                if(FileGuard.IsAbsoluteDrivePath(candidate)){
+                    full=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(candidate)));
+                    if(full.Length>3){
+                        _=File.GetAttributes(full);
+                        if(FileGuard.SafeDirectory(full)){
+                            status=result.Locations.Any(r=>r.Status=="Active"&&
+                                (full.Equals(r.Path,StringComparison.OrdinalIgnoreCase)||
+                                 index>=0&&full.StartsWith(r.Path+"\\",StringComparison.OrdinalIgnoreCase)))?
+                                "Covered by another folder":"Active";
+                        }else status="Access denied";
+                    }
+                }
+            }catch(UnauthorizedAccessException){status="Access denied";}
+            catch(FileNotFoundException){status="Path not found";}
+            catch(DirectoryNotFoundException){status="Path not found";}
+            catch(Exception e) when(e is IOException or ArgumentException or NotSupportedException){}
+            result.Locations.Add(new(platform,source,full,status,index));
+            if(status!="Active"){
+                if(status!="Covered by another folder"&&(source!="Default"||status!="Path not found"))result.Skipped++;
+                return false;
+            }
+            set?.Add(full);
+            return true;
+        }
+
+        // 1. Ollama
+        if(!string.IsNullOrWhiteSpace(options.OllamaModelsEnv))TryAddRoot(ollamaRoots,options.OllamaModelsEnv,"Environment");
         if(!string.IsNullOrWhiteSpace(options.UserProfile))TryAddRoot(ollamaRoots,Path.Combine(options.UserProfile,".ollama","models"));
         foreach(var root in ollamaRoots)ScanOllama(root,result,seenPaths,token);
 
         // 2. HuggingFace Hub (models--* and .incomplete only; never datasets--* or configs)
-        var hfRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if(!string.IsNullOrWhiteSpace(options.HfHomeEnv))TryAddRoot(hfRoots,Path.Combine(options.HfHomeEnv,"hub"));
+        if(!string.IsNullOrWhiteSpace(options.HfHomeEnv))TryAddRoot(hfRoots,Path.Combine(options.HfHomeEnv,"hub"),"Environment");
         if(!string.IsNullOrWhiteSpace(options.UserProfile))TryAddRoot(hfRoots,Path.Combine(options.UserProfile,".cache","huggingface","hub"));
         foreach(var root in hfRoots)ScanHuggingFace(root,result,seenPaths,token);
 
         // 3. LM Studio
-        var lmRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
             TryAddRoot(lmRoots,Path.Combine(options.UserProfile,".cache","lm-studio","models"));
             TryAddRoot(lmRoots,Path.Combine(options.UserProfile,".lmstudio","models"));
@@ -128,32 +161,35 @@ internal static class AiRadar {
         foreach(var root in lmRoots)ScanWeightDirectory(root,"LM Studio",LmStudioExtensions,options.MinModelBytes,result,seenPaths,token);
 
         // 4. llama.cpp / GGUF / ComfyUI / Stable Diffusion + user custom folders
-        var modelRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
             TryAddRoot(modelRoots,Path.Combine(options.UserProfile,"ComfyUI","models"));
             TryAddRoot(modelRoots,Path.Combine(options.UserProfile,"stable-diffusion-webui","models"));
             TryAddRoot(modelRoots,Path.Combine(options.UserProfile,"models"));
         }
-        foreach(var custom in options.CustomFolders??[])TryAddRoot(modelRoots,custom);
+        foreach(var (folder,index) in (options.CustomFolders??[]).Select((path,index)=>(path,index)).OrderBy(x=>x.path?.Length))
+            TryAddRoot(modelRoots,folder,"Custom",index);
         foreach(var root in modelRoots)ScanWeightDirectory(root,"GGUF / Models",ModelExtensions,options.MinModelBytes,result,seenPaths,token);
 
+        void Cache(string path,string platform,string label,AiRadarResult output,HashSet<string> seen,CancellationToken ct){
+            if(TryAddRoot(null,path,cache:platform))ScanCacheDir(path,platform,label,output,seen,ct);
+        }
         // 5. ML Caches (PyTorch, Triton, NVIDIA/CUDA ComputeCache, AI IDE caches)
         if(options.IncludeDefaultCaches){
             if(!string.IsNullOrWhiteSpace(options.UserProfile)){
-                ScanCacheDir(Path.Combine(options.UserProfile,".cache","torch"),"PyTorch","PyTorch Cache",result,seenPaths,token);
-                ScanCacheDir(Path.Combine(options.UserProfile,".triton","cache"),"Triton","Triton Kernel Cache",result,seenPaths,token);
+                Cache(Path.Combine(options.UserProfile,".cache","torch"),"PyTorch","PyTorch Cache",result,seenPaths,token);
+                Cache(Path.Combine(options.UserProfile,".triton","cache"),"Triton","Triton Kernel Cache",result,seenPaths,token);
             }
             if(!string.IsNullOrWhiteSpace(options.AppData)){
-                ScanCacheDir(Path.Combine(options.AppData,"NVIDIA","ComputeCache"),"CUDA Cache","NVIDIA ComputeCache",result,seenPaths,token);
+                Cache(Path.Combine(options.AppData,"NVIDIA","ComputeCache"),"CUDA Cache","NVIDIA ComputeCache",result,seenPaths,token);
                 foreach(var ide in new[]{"Cursor","Windsurf","Antigravity"}){
                     foreach(var sub in new[]{"Cache","CachedData","Code Cache","GPUCache"}){
-                        ScanCacheDir(Path.Combine(options.AppData,ide,sub),ide,$"{ide} · {sub}",result,seenPaths,token);
+                        Cache(Path.Combine(options.AppData,ide,sub),ide,$"{ide} · {sub}",result,seenPaths,token);
                     }
                 }
             }
             if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
-                ScanCacheDir(Path.Combine(options.LocalAppData,"NVIDIA","ComputeCache"),"CUDA Cache","NVIDIA Local ComputeCache",result,seenPaths,token);
-                ScanCacheDir(Path.Combine(options.LocalAppData,"NVIDIA Corporation","NV_Cache"),"CUDA Cache","NVIDIA NV_Cache",result,seenPaths,token);
+                Cache(Path.Combine(options.LocalAppData,"NVIDIA","ComputeCache"),"CUDA Cache","NVIDIA Local ComputeCache",result,seenPaths,token);
+                Cache(Path.Combine(options.LocalAppData,"NVIDIA Corporation","NV_Cache"),"CUDA Cache","NVIDIA NV_Cache",result,seenPaths,token);
             }
         }
 
@@ -164,15 +200,6 @@ internal static class AiRadar {
         result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         result.TotalBytes=result.Items.Sum(x=>x.UniqueBytes);
         return result;
-    }
-
-    static void TryAddRoot(HashSet<string> set,string candidate){
-        if(string.IsNullOrWhiteSpace(candidate))return;
-        try{
-            if(!FileGuard.IsAbsoluteDrivePath(candidate))return;
-            string full=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(candidate)).TrimEnd('\\');
-            if(Directory.Exists(full))set.Add(full);
-        }catch{}
     }
 
     static bool IsValidSha256Digest(string digest,out string blobFileName){
@@ -528,7 +555,7 @@ internal static class AiRadar {
             long now=Environment.TickCount64;
             if(!force&&now-lastReportTick<120)return;
             lastReportTick=now;
-            onProgress(doneItems,selected.Length,Math.Min(currentBytes,Math.Max(currentBytes,totalPlanned)),totalPlanned,label);
+            onProgress(doneItems,selected.Length,Math.Clamp(currentBytes,0,Math.Max(0,totalPlanned)),totalPlanned,label);
         }
 
         // Pre-compute live protected blobs per Ollama root across ALL manifests NOT being removed
