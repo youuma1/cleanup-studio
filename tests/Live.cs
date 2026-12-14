@@ -42,8 +42,15 @@ internal static class Live {
         }
         Console.WriteLine("Taskbar active "+active);
         var lang=await web.ExecuteScriptAsync("document.documentElement.lang");
-        await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[1].click()");
-        await Task.Delay(200);
+        await web.ExecuteScriptAsync("""
+            (()=>{
+                const sel=document.querySelector('.tools select.lang-select');
+                if(!sel||sel.options.length!==10)throw new Error('lang select missing');
+                sel.value=document.documentElement.lang==='ru'?'en':'ru';
+                sel.dispatchEvent(new Event('change',{bubbles:true}));
+            })()
+            """);
+        await Task.Delay(250);
         var current=await web.ExecuteScriptAsync("document.documentElement.lang");
         if(current==lang)throw new Exception("language switch");
         foreach(var (w,height) in new[]{(1280,720),(1920,1080),(2560,1440),(910,512),(3440,1440),(3840,2160)}){
@@ -54,7 +61,7 @@ internal static class Live {
                     var actual=await web.ExecuteScriptAsync("document.documentElement.dataset.theme");
                     if(actual.Trim('"')==name)break;
                     if(n==7)throw new Exception("Theme "+actual);
-                    await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[2].click()");
+                    await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[1].click()");
                     await Task.Delay(100);
                 }
                 await Task.Delay(180);
@@ -93,13 +100,28 @@ internal static class Live {
             Console.WriteLine($"DPI {state}");
             if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth && document.querySelector('header').classList.contains('compact')===(innerWidth<1100)")!="true"||double.Parse(await web.ExecuteScriptAsync("devicePixelRatio"),System.Globalization.CultureInfo.InvariantCulture)!=scale)throw new Exception("DPI");
         }
-        foreach(var locale in new[]{"de","ru","cs","zh-CN","ja"}){
+        foreach(var locale in new[]{"en","de","ru","cs","zh-CN","ja"}){
             await web.ExecuteScriptAsync($"window.testLanguage('{locale}')");
             await Task.Delay(350);
             var layout=await web.ExecuteScriptAsync("[document.documentElement.lang,innerWidth,devicePixelRatio,document.documentElement.scrollWidth]");
             Console.WriteLine("Locale "+layout);
             if(await web.ExecuteScriptAsync($"document.documentElement.lang==='{locale}' && document.documentElement.scrollWidth<=innerWidth")!="true")
                 throw new Exception("Locale layout "+locale);
+            if(locale is "en" or "ru" or "de" or "ja"){
+                // Verify Disk Space (StorageChanges) and Dev Space (DeveloperStorage tab) have zero overflow
+                await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[2].click()");
+                await Task.Delay(200);
+                if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth")!="true")
+                    throw new Exception("Disk Space overflow "+locale);
+                await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[5].click()");
+                await Task.Delay(200);
+                await web.ExecuteScriptAsync("document.querySelectorAll('section .heading .bar button')[1]?.click()");
+                await Task.Delay(200);
+                if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth")!="true")
+                    throw new Exception("DeveloperStorage overflow "+locale);
+                await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[0].click()");
+                await Task.Delay(150);
+            }
         }
         var focus=await web.ExecuteScriptAsync("""
             (()=>{
@@ -148,16 +170,12 @@ internal static class Live {
                             SetWindowPos(shell.Handle,0,40,40,1440,900,0x14);
                             await Task.Delay(400);
                             // Ensure EN + Dark + Privacy Mode ON
-                            for(int i=0;i<6;i++){
-                                var lang=(await web.ExecuteScriptAsync("document.documentElement.lang")).Trim('"');
-                                if(lang=="en")break;
-                                await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[1].click()");
-                                await Task.Delay(150);
-                            }
+                            await web.ExecuteScriptAsync("window.testLanguage?window.testLanguage('en'):(()=>{const s=document.querySelector('.tools select.lang-select');if(s){s.value='en';s.dispatchEvent(new Event('change',{bubbles:true}));}})()");
+                            await Task.Delay(250);
                             for(int i=0;i<8;i++){
                                 var theme=(await web.ExecuteScriptAsync("document.documentElement.dataset.theme")).Trim('"');
                                 if(theme=="Dark")break;
-                                await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[2].click()");
+                                await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[1].click()");
                                 await Task.Delay(150);
                             }
                             var privPressed=await web.ExecuteScriptAsync("document.querySelector('.tools button').getAttribute('aria-pressed')");
