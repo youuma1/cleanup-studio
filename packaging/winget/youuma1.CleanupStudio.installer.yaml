@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: youuma1.CleanupStudio
+PackageVersion: 1.1.0
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: Cleanup Studio.exe
+  PortableCommandAlias: cleanup-studio
+ReleaseDate: 2026-12-14
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/youuma1/cleanup-studio/releases/download/v1.1.0/Standalone-x64.zip
+  InstallerSha256: A530B48618B129F36976ED029D470B87F82939B58E47F4FAC792782F4D3EF486
+- Architecture: arm64
+  InstallerUrl: https://github.com/youuma1/cleanup-studio/releases/download/v1.1.0/Standalone-arm64.zip
+  InstallerSha256: CE7B7ADB4AC3EE5E2EE1A0494A800FFB360958C334ADEB795774A17292AE59E6
+ManifestType: installer
+ManifestVersion: 1.6.0

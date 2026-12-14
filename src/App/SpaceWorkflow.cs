@@ -26,7 +26,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     object Node(DiskNode n)=>new {id=Register(n),name=n.Name,bytes=n.TotalBytes,files=n.FileCount,
         delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
     object FileRow(DiskFileItem f)=>new {id=Register(f),name=f.Name,bytes=f.SizeBytes,date=f.LastWriteUtc};
-    object Branch(DiskNode n,int offset)=>new {node=Node(n),page=Page(n.Children,offset,Node)};
+    object Branch(DiskNode n,int offset)=>new {node=Node(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
         path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
         days=Math.Max(0,(int)(DateTime.UtcNow-a.Activity).TotalDays)});
@@ -57,6 +57,34 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     ((DiskCategoryStats)objects[Id("id")]).TopFiles:disk.TopFiles,offset,FileRow);
                 case "disk.getStale":return Page(disk.StaleLargeFiles,offset,FileRow);
                 case "disk.getGrowth":return Page(disk.GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
+                case "disk.changes":{
+                    string mode=p.TryGetProperty("mode",out var mv)?mv.GetString():"last";
+                    var report=await Task.Run(()=>StorageChanges.LoadSaved(local,mode,disk?.RootPath),token);
+                    object MapEntry(StorageChangeEntry e){
+                        DiskNode node=disk?.FindNode(e.Path);
+                        object[] trail=null;
+                        if(node!=null){
+                            var chain=new List<DiskNode>();
+                            for(var cur=node;cur!=null;cur=cur.Parent)chain.Add(cur);
+                            chain.Reverse();
+                            trail=chain.Select(Node).ToArray();
+                        }
+                        return new {
+                            path=e.Path,name=e.Name,currentBytes=e.CurrentBytes,previousBytes=e.PreviousBytes,
+                            deltaBytes=e.DeltaBytes,kind=e.Kind,nodeId=node!=null?(Guid?)Register(node):null,trail
+                        };
+                    }
+                    return new {
+                        status=report.Status,mode=report.Mode,availableModes=report.AvailableModes,
+                        rootPath=report.RootPath,latestUtc=report.LatestUtc,baselineUtc=report.BaselineUtc,
+                        latestTotalBytes=report.LatestTotalBytes,baselineTotalBytes=report.BaselineTotalBytes,
+                        logicalDeltaBytes=report.LogicalDeltaBytes,volumeFreeDeltaBytes=report.VolumeFreeDeltaBytes,
+                        quarantineBytes=report.QuarantineBytes,otherDeltaBytes=report.OtherDeltaBytes,
+                        grown=report.Grown.Select(MapEntry).ToArray(),
+                        newFolders=report.NewFolders.Select(MapEntry).ToArray(),
+                        removedFolders=report.RemovedFolders.Select(MapEntry).ToArray()
+                    };
+                }
                 case "dev.scan":{
                     var root=pick();
                     scan=plan=Guid.Empty;
@@ -76,7 +104,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     var wanted=p.GetProperty("ids").EnumerateArray().Select(e=>e.GetGuid()).ToArray();
                     selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&a.Files.Count>0).ToArray();
                     if(selected.Length!=wanted.Length)throw new InvalidOperationException();
-                    direct=p.TryGetProperty("direct",out var mode)&&mode.GetBoolean();dry=p.GetProperty("dryRun").GetBoolean();
+                    direct=p.TryGetProperty("direct",out var mode)&&mode.GetBoolean();if(direct)throw new FormatException();dry=p.GetProperty("dryRun").GetBoolean();
                     planExpiry=Math.Min(expiry,clock()+60000);
                     plan=Guid.NewGuid();
                     return new {planId=plan,count=selected.Sum(a=>a.Files.Count),bytes=selected.Sum(a=>a.Recoverable)};
@@ -84,12 +112,12 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 case "dev.execute":{
                     if(plan!=Id("planId")||clock()>=planExpiry)throw new InvalidOperationException();
                     plan=Guid.Empty;
-                    var question=(direct?(Ru?"Удалить навсегда?":"Delete permanently?"):(Ru?"В карантин?":"Quarantine?"))+"\n"+selected.Length+" • "+selected.Sum(a=>a.Recoverable)+" B\nnpm ci / cargo build / dotnet build / python -m venv .venv";
+                    var question=(direct?(L.T("Delete permanently?")):(L.T("Quarantine?")))+"\n"+selected.Length+" • "+selected.Sum(a=>a.Recoverable)+" B\nnpm ci / cargo build / dotnet build / python -m venv .venv";
                     if(!dry&&!(devConfirm?.Invoke(question)??confirm(selected.Sum(a=>a.Files.Count),selected.Sum(a=>a.Recoverable))))return new {declined=true};
                     if(clock()>=planExpiry)throw new InvalidOperationException();
                     if(!dry)scan=Guid.Empty;
                     var watch=Stopwatch.StartNew();
-                    var r=await Task.Run(()=>{(long bytes,int skipped) outcome=default;DuplicateQuarantineService.Locked(()=>outcome=DevSpace.Execute(selected,new Exclusions(local,profile),dry,token,direct));return outcome;});
+                    var r=await Task.Run(()=>{(long bytes,int skipped) outcome=default;DuplicateQuarantineService.Locked(()=>outcome=DevSpace.Execute(selected,new Exclusions(local,profile),dry,token,direct,new QuarantineStore(Path.Combine(AppSettings.AppDataDirectory(local),"Quarantine"))));return outcome;});
                     if(!dry)new AuditLogStore(local).Append("dev",selected.Length,r.bytes,r.skipped>0?"partial":"ok",!direct,$"{selected.Length} dev artifacts");
                     return new {bytes=r.bytes,skipped=r.skipped,dryRun=dry,seconds=watch.Elapsed.TotalSeconds};
                 }
@@ -119,7 +147,7 @@ internal sealed partial class Shell {
                 UseShellExecute=false,ArgumentList={parent}})?.Dispose();
             return true;
         }
-        if(MessageBox.Show(this,(Ru?"Добавить в исключения?":"Exclude this location?")+"\n"+path,
+        if(MessageBox.Show(this,(L.T("Exclude this location?"))+"\n"+(prefs.Privacy?"":path),
             Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return false;
         var rules=new Exclusions(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         if(rules.State!=ExclusionStorageState.Ready)throw new IOException();

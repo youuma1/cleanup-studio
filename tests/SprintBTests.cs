@@ -254,7 +254,7 @@ internal static class SprintBTests {
               "AI Radar quarantines selected duplicate & incomplete while preserving originals/sources/outside");
         check(aiVault.ListEntries().All(e=>e.Kind==QuarantineKind.AiModel)&&aiVault.ListEntries().Length==4,
               "AI Radar records reversible QuarantineKind.AiModel entries");
-        foreach(var entry in aiVault.ListEntries())aiVault.RestoreEntry(entry.Id,CancellationToken.None);
+        foreach(var entry in aiVault.ListEntries().DistinctBy(e=>e.GroupId??e.Id))aiVault.RestoreEntry(entry.Id,CancellationToken.None);
         check(File.Exists(manifestA)&&File.Exists(uniqueABlobPath)&&File.Exists(gguf2)&&File.Exists(hfIncomplete),
               "AI Radar quarantine entries restore cleanly");
 

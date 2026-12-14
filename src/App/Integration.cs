@@ -10,29 +10,115 @@ internal static class Instance {
 }
 internal static class Cli {
     internal static bool Profile(string s)=>s is "Basic" or "GamerMedia" or "Developer" or "All";
+    static void WriteOutput(string content,string outputPath,string expectedExt,bool silent){
+        if(!string.IsNullOrEmpty(outputPath)){
+            string full=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(Path.GetFullPath(outputPath)));
+            string parent=Path.GetDirectoryName(full);
+            if(!FileGuard.IsAbsoluteDrivePath(full)||string.IsNullOrEmpty(parent)||!FileGuard.SafeDirectory(parent))
+                throw new IOException("Unsafe output path.");
+            if(!string.IsNullOrEmpty(expectedExt)&&!string.Equals(Path.GetExtension(full),expectedExt,StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Invalid output extension.");
+            using var handle=FileGuard.CreateExclusiveNewFile(full);
+            using var stream=new FileStream(handle,FileAccess.Write,4096);
+            using var writer=new StreamWriter(stream,new System.Text.UTF8Encoding(false));
+            writer.Write(content);
+            writer.Flush();
+            stream.Flush(true);
+            return;
+        }
+        if(!silent)Console.WriteLine(content);
+    }
     internal static int Run(string[] args){
-        if(args is ["--version"]){Console.WriteLine("1.0.0");return 0;}
+        if(args is ["--version"]){Console.WriteLine(ReleaseChecker.CurrentVersion);return 0;}
+        if(args is ["--help"]){
+            Console.WriteLine("cleanup-studio [--version | --help | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] | --report --format json|html [--privacy] [--output <file>] | --dry-run [--profile Basic|GamerMedia|Developer|All] | --diagnostics-json]");
+            return 0;
+        }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
+        bool scanJson=args.Contains("--scan-json"),reportMode=args.Contains("--report");
         string profile="Basic";
+        string format=null,outputPath=null;
+        bool forcePrivacy=false;
         try{
-            void Print(object value){if(!silent)Console.WriteLine(JsonSerializer.Serialize(value));}
+            var root=AppSettings.IsPortable?Workflow.Local:Path.Combine(Workflow.Local,"CleanupStudio.Next");
+            bool privacy=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local).Privacy;
+            void Print(object value,string outFile=null){
+                string json=JsonSerializer.Serialize(value);
+                string filtered=privacy?PrivacyPolicy.FilterJson(json):json;
+                WriteOutput(filtered,outFile,".json",silent);
+            }
             if(args is ["--diagnostics-json"]){Print(new Telemetry().Sample());return 0;}
+            if(scanJson&&reportMode)return 2;
+            if(reportMode){
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--report" or "--silent")continue;
+                    if(args[i]=="--privacy"){forcePrivacy=true;continue;}
+                    if(args[i]=="--format"){if(++i>=args.Length)return 2;format=args[i];continue;}
+                    if(args[i]=="--output"){if(++i>=args.Length)return 2;outputPath=args[i];continue;}
+                    return 2;
+                }
+                if(format is not ("json" or "html"))return 2;
+                privacy|=forcePrivacy;
+                bool isJson=format=="json";
+                var forecast=StorageForecast.ComputeForSystemDrive(Workflow.Local,privacy);
+                string body=ReportExporter.Export(privacy,isJson,forecast,null);
+                if(isJson&&privacy)body=PrivacyPolicy.FilterJson(body);
+                WriteOutput(body,outputPath,isJson?".json":".html",silent);
+                return 0;
+            }
+            if(scanJson){
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--scan-json" or "--silent")continue;
+                    if(args[i]=="--privacy"){forcePrivacy=true;continue;}
+                    if(args[i]=="--profile"){if(++i>=args.Length||!Profile(profile=args[i]))return 2;continue;}
+                    if(args[i]=="--output"){if(++i>=args.Length)return 2;outputPath=args[i];continue;}
+                    return 2;
+                }
+                privacy|=forcePrivacy;
+                var home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                var rules=new Exclusions(Workflow.Local,home);
+                if(rules.State!=ExclusionStorageState.Ready)return 3;
+                var engine=new CleanupCore(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),userProfile:home);
+                var all=engine.Scan(rules.Matches,default,cachesOnly:true,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:AppSettings.ParseCleanupProfile(profile)).ToArray();
+                var incomplete=all.Where(p=>p.Errors>0||p.Limited||p.Busy||p.SkippedRoots.Length>0)
+                    .Select(p=>new{id=p.Id,name=p.Name,errors=p.Errors,limited=p.Limited,busy=p.Busy,skippedRoots=p.SkippedRoots.Length}).ToArray();
+                var categories=all.Select(p=>new{
+                    id=p.Id,
+                    name=p.Name,
+                    bytes=p.Bytes,
+                    files=p.Items.Length,
+                    eligible=Workflow.Eligible(p),
+                    status=p.Busy?"busy":(p.Errors>0||p.Limited||p.SkippedRoots.Length>0)?"partial":"ok"
+                }).ToArray();
+                Print(new{
+                    schemaVersion=2,
+                    mode="scan",
+                    privacy,
+                    profile,
+                    partial=incomplete.Length,
+                    partialCategories=incomplete,
+                    totalBytes=all.Sum(p=>p.Bytes),
+                    totalFiles=all.Sum(p=>p.Items.Length),
+                    categories
+                },outputPath);
+                return 0;
+            }
             if(!dry&&!args.Contains("--clean-caches"))return 2;
             for(int i=0;i<args.Length;i++){
                 if(args[i] is "--dry-run" or "--silent" or "--clean-caches" or "--json")continue;
                 if(args[i]!="--profile"||++i>=args.Length||!Profile(profile=args[i]))return 2;
             }
-            var home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var rules=new Exclusions(Workflow.Local,home);
-            if(rules.State!=ExclusionStorageState.Ready)return 3;
-            var engine=new CleanupCore(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),userProfile:home);
-            var all=engine.Scan(rules.Matches,default,cachesOnly:true,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:AppSettings.ParseCleanupProfile(profile)).ToArray();
-            var plans=all.Where(Workflow.Eligible).ToArray();
-            var incomplete=all.Where(p=>p.Errors>0||p.Limited||p.Busy||p.SkippedRoots.Length>0).Select(p=>new{p.Name,p.Errors,p.Limited,p.Busy,skippedRoots=p.SkippedRoots.Length}).ToArray();
-            int partial=incomplete.Length;
-            if(dry||plans.Length==0){Print(new {dryRun=dry,profile,partial,partialCategories=incomplete,bytes=plans.Sum(p=>p.Bytes),files=plans.Sum(p=>p.Items.Length)});return 0;}
-            var r=engine.Clean(plans,default,liveRules:rules);
-            Print(new {dryRun=false,profile,partial,bytes=r.Categories.Sum(c=>c.Bytes),outcome=r.Outcome.ToString()});
+            var userHome=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var exclusions=new Exclusions(Workflow.Local,userHome);
+            if(exclusions.State!=ExclusionStorageState.Ready)return 3;
+            var cleanup=new CleanupCore(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),userProfile:userHome);
+            var scanned=cleanup.Scan(exclusions.Matches,default,cachesOnly:true,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:AppSettings.ParseCleanupProfile(profile)).ToArray();
+            var plans=scanned.Where(Workflow.Eligible).ToArray();
+            var partialList=scanned.Where(p=>p.Errors>0||p.Limited||p.Busy||p.SkippedRoots.Length>0).Select(p=>new{p.Name,p.Errors,p.Limited,p.Busy,skippedRoots=p.SkippedRoots.Length}).ToArray();
+            int partial=partialList.Length;
+            if(dry||plans.Length==0){Print(new {dryRun=dry,profile,partial,partialCategories=partialList,bytes=plans.Sum(p=>p.Bytes),files=plans.Sum(p=>p.Items.Length)});return 0;}
+            var r=cleanup.Clean(plans,default,liveRules:exclusions,quarantine:QuarantineStore.Default());
+            Print(new {dryRun=false,quarantined=true,profile,partial,bytes=r.Categories.Sum(c=>c.Bytes),outcome=r.Outcome.ToString()});
             return r.Outcome==CleanupOutcome.Completed?0:1;
         }catch(Exception e){if(!silent)Console.Error.WriteLine(e.GetType().Name);return 1;}
     }
@@ -86,10 +172,10 @@ internal sealed partial class Shell {
         DisposeTray(ref tray);
         if(!prefs.MinimizeToTray)return;
         var menu=new ContextMenuStrip();
-        menu.Items.Add(Ru?"Открыть":"Open",null,(_,_)=>Activate());
-        menu.Items.Add(Ru?"Быстрая очистка":"Quick clean",null,(_,_)=>{Activate();Notify("shortcut","scan");});
-        menu.Items.Add(Ru?"Карантин":"Quarantine",null,(_,_)=>{Activate();Notify("shortcut","vault");});
-        menu.Items.Add(Ru?"Выход":"Exit",null,(_,_)=>SendMessage(Handle,16,0,0));
+        menu.Items.Add(L.T("Open"),null,(_,_)=>Activate());
+        menu.Items.Add(L.T("Quick clean"),null,(_,_)=>{Activate();Notify("shortcut","scan");});
+        menu.Items.Add(L.T("Quarantine"),null,(_,_)=>{Activate();Notify("shortcut","vault");});
+        menu.Items.Add(L.T("Exit"),null,(_,_)=>SendMessage(Handle,16,0,0));
         tray=new(){Text=Program.Brand,Icon=SystemIcons.Application,ContextMenuStrip=menu,Visible=true};
         tray.DoubleClick+=(_,_)=>Activate();
     }
@@ -102,7 +188,7 @@ internal sealed partial class Shell {
                 DateTimeOffset.TryParse(prefs.LastLowDiskNoticeDate,out var last)&&now-last<TimeSpan.FromDays(1))return;
             prefs.LastLowDiskNoticeDate=now.ToString("O");
             AppSettings.Save(root,prefs);
-            tray.ShowBalloonTip(5000,Program.Brand,Ru?"Мало места на системном диске":"Low system disk space",ToolTipIcon.Warning);
-        }catch(Exception ex){System.Diagnostics.Trace.TraceWarning(ex.Message);}
+            tray.ShowBalloonTip(5000,Program.Brand,L.T("Low system disk space"),ToolTipIcon.Warning);
+        }catch(Exception ex){System.Diagnostics.Trace.TraceWarning(ex.GetType().Name);}
     }
 }

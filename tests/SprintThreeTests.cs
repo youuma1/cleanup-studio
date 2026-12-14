@@ -1,0 +1,294 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using CleanupStudio;
+
+internal static class SprintThreeTests {
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern bool CreateHardLink(string lpFileName,string lpExistingFileName,IntPtr lpSecurityAttributes);
+
+    internal static void Run(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        TestStorageChanges(sandbox,check);
+        TestDeveloperStorageInspector(sandbox,check,reject);
+        TestAiRadarTwo(sandbox,check,reject);
+        TestReadOnlyCli(sandbox,check);
+    }
+
+    static void TestStorageChanges(string sandbox,Action<bool,string> check){
+        var root=Directory.CreateDirectory(Path.Combine(sandbox,"changes-root")).FullName;
+        var snapDir=Path.Combine(sandbox,"changes-snaps");
+        FileGuard.CreateSettingsDirectory(snapDir);
+        var qDir=Path.Combine(sandbox,"changes-vault");
+        var vault=new QuarantineStore(qDir);
+        var qFile=Path.Combine(sandbox,"q-sample.bin");
+        File.WriteAllBytes(qFile,new byte[512]);
+        vault.QuarantineFile(qFile,QuarantineKind.Leftover,default);
+
+        // 1. Nested deduplication & arithmetic honesty test
+        var t0=DateTime.UtcNow.AddDays(-32);
+        var t7=DateTime.UtcNow.AddDays(-7);
+        var t1=DateTime.UtcNow.AddDays(-1);
+        var tNow=DateTime.UtcNow;
+
+        var baseline=new DiskAnalyzer.DiskSnapshot{
+            Version=1,
+            RootPath=root,
+            CapturedAtUtc=t1.ToString("o"),
+            TotalBytes=1000,
+            VolumeFreeBytes=50_000,
+            VolumeTotalBytes=100_000,
+            Folders=[
+                new(){Path=Path.Combine(root,"Media"),Bytes=500},
+                new(){Path=Path.Combine(root,"Media","Clips"),Bytes=400},
+                new(){Path=Path.Combine(root,"Removed"),Bytes=200},
+                new(){Path=Path.Combine(root,"Removed","Nested"),Bytes=150}
+            ]
+        };
+        var latest=new DiskAnalyzer.DiskSnapshot{
+            Version=1,
+            RootPath=root,
+            CapturedAtUtc=tNow.ToString("o"),
+            TotalBytes=1900,
+            VolumeFreeBytes=48_500,
+            VolumeTotalBytes=100_000,
+            Folders=[
+                new(){Path=Path.Combine(root,"Media"),Bytes=1100},
+                new(){Path=Path.Combine(root,"Media","Clips"),Bytes=1000},
+                new(){Path=Path.Combine(root,"Fresh"),Bytes=300}
+            ]
+        };
+
+        var diff=StorageChanges.Compare(baseline,latest,"last",["last"],512);
+        check(diff.Status=="ready"&&diff.LogicalDeltaBytes==900,"StorageChanges logical delta");
+        check(diff.VolumeFreeDeltaBytes==-1500&&diff.QuarantineBytes==512,"StorageChanges free delta & quarantine bytes");
+        // Media (+600) has descendant Media\Clips (+600 >= 50%), so only Clips is reported (no double-counting!)
+        check(diff.Grown.Length==1&&diff.Grown[0].Name=="Clips"&&diff.Grown[0].DeltaBytes==600,"StorageChanges no nested growth double-count");
+        check(diff.NewFolders.Length==1&&diff.NewFolders[0].Name=="Fresh"&&diff.NewFolders[0].DeltaBytes==300,"StorageChanges new folder");
+        // Removed (-200) and Removed\Nested (-150): only top-most Removed (-200) is counted
+        check(diff.RemovedFolders.Length==1&&diff.RemovedFolders[0].Name=="Removed"&&diff.RemovedFolders[0].DeltaBytes==-200,"StorageChanges no nested removed double-count");
+        // Arithmetic identity: 600 + 300 - 200 + other == 900 => other == +200
+        check(diff.OtherDeltaBytes==200,"StorageChanges exact other/unexplained reconciliation");
+
+        // 2. Multi-window history (last, 7d, 30d) read-only LoadSaved
+        var hist=new[]{
+            new DiskAnalyzer.DiskSnapshot{Version=1,RootPath=root,CapturedAtUtc=t0.ToString("o"),TotalBytes=200,Folders=[]},
+            new DiskAnalyzer.DiskSnapshot{Version=1,RootPath=root,CapturedAtUtc=t7.ToString("o"),TotalBytes=600,Folders=[]},
+            baseline,
+            latest
+        };
+        var histPath=Path.Combine(snapDir,DiskAnalyzer.SnapshotHistoryFileName(root));
+        File.WriteAllText(histPath,JsonSerializer.Serialize(hist));
+        var rLast=StorageChanges.LoadSaved(sandbox,"last",root,snapDir,vault);
+        var r7=StorageChanges.LoadSaved(sandbox,"7d",root,snapDir,vault);
+        var r30=StorageChanges.LoadSaved(sandbox,"30d",root,snapDir,vault);
+        check(rLast.AvailableModes.SequenceEqual(["last","7d","30d"]),"StorageChanges available modes last/7d/30d");
+        check(rLast.LogicalDeltaBytes==900&&r7.LogicalDeltaBytes==1300&&r30.LogicalDeltaBytes==1700,"StorageChanges window deltas last/7d/30d");
+
+        // 3. DiskAnalyzer real 2-pass snapshot history creation
+        var liveDir=Directory.CreateDirectory(Path.Combine(sandbox,"changes-live")).FullName;
+        var liveSnapDir=Path.Combine(sandbox,"changes-live-snaps");
+        var sub=Directory.CreateDirectory(Path.Combine(liveDir,"SubA")).FullName;
+        File.WriteAllBytes(Path.Combine(sub,"a.bin"),new byte[1024]);
+        DiskAnalyzer.Analyze(liveDir,default,null,null,liveSnapDir,0,100,200,24);
+        File.WriteAllBytes(Path.Combine(sub,"b.bin"),new byte[2048]);
+        DiskAnalyzer.Analyze(liveDir,default,null,null,liveSnapDir,0,100,200,24);
+        var liveChanges=StorageChanges.LoadSaved(sandbox,"last",liveDir,liveSnapDir,vault);
+        check(liveChanges.Status=="ready"&&liveChanges.LogicalDeltaBytes==2048&&liveChanges.Grown.Any(g=>g.Name=="SubA"&&g.DeltaBytes==2048),"StorageChanges real DiskAnalyzer 2-pass");
+    }
+
+    static void TestDeveloperStorageInspector(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        var home=Directory.CreateDirectory(Path.Combine(sandbox,"dev-home")).FullName;
+        var local=Directory.CreateDirectory(Path.Combine(sandbox,"dev-local")).FullName;
+        var vhdxPath=Path.Combine(local,"Docker","wsl","data","ext4.vhdx");
+        Directory.CreateDirectory(Path.GetDirectoryName(vhdxPath));
+        File.WriteAllBytes(vhdxPath,new byte[4096]);
+
+        var gradleCache=Directory.CreateDirectory(Path.Combine(home,".gradle","caches")).FullName;
+        File.WriteAllBytes(Path.Combine(gradleCache,"dep.jar"),new byte[2048]);
+
+        var shaderCache=Directory.CreateDirectory(Path.Combine(local,"NVIDIA","DXCache")).FullName;
+        File.WriteAllBytes(Path.Combine(shaderCache,"shader.bin"),new byte[1024]);
+
+        var unityCache=Directory.CreateDirectory(Path.Combine(local,"Unity","cache")).FullName;
+        Directory.CreateDirectory(Path.Combine(unityCache,"saves"));
+        File.WriteAllBytes(Path.Combine(unityCache,"saves","slot1.sav"),new byte[512]);
+
+        var result=DeveloperStorageInspector.Inspect(new DeveloperStorageOptions{
+            UserProfile=home,
+            LocalAppData=local,
+            AppData=Path.Combine(sandbox,"dev-roaming"),
+            ProgramFiles="",
+            IncludeRegistryWsl=false,
+            RunDockerDf=false
+        },default).GetAwaiter().GetResult();
+
+        var vhdx=result.Items.Single(i=>i.Category=="vhdx");
+        check(vhdx.ReadOnly&&!vhdx.CanQuarantine&&!DeveloperStorageInspector.IsQuarantineAllowed(vhdx)&&
+            vhdx.SizeBytes==4096&&vhdx.MaintenanceCommands.Any(c=>c.Contains("docker system prune")),"DevInspector .vhdx strictly read-only with commands");
+
+        var rulesLocal=Directory.CreateDirectory(Path.Combine(sandbox,"dev-rules")).FullName;
+        var rules=new Exclusions(rulesLocal,home);
+        var vault=new QuarantineStore(Path.Combine(sandbox,"dev-vault"));
+
+        // Hard invariant: .vhdx can NEVER be quarantined even if flags are forged
+        reject(()=>DeveloperStorageInspector.QuarantineSelected([vhdx],rules,vault,default),"DevInspector rejects .vhdx quarantine");
+        var forgedVhdx=new DeveloperStorageItem{
+            Category="developer",Platform="WSL2",Name="forged",Path=vhdxPath,
+            SizeBytes=4096,FileCount=1,ReadOnly=false,CanQuarantine=true,Expected=FileGuard.Capture(vhdxPath)
+        };
+        check(!DeveloperStorageInspector.IsQuarantineAllowed(forgedVhdx),"DevInspector IsQuarantineAllowed blocks forged .vhdx path");
+        reject(()=>DeveloperStorageInspector.QuarantineSelected([forgedVhdx],rules,vault,default),"DevInspector rejects forged .vhdx");
+        check(File.Exists(vhdxPath),"DevInspector .vhdx untouched");
+
+        // Protected subfolder (saves/) inside cache blocks quarantine
+        var unityItem=result.Items.Single(i=>i.Platform=="Unity");
+        check(unityItem.ReadOnly&&!unityItem.CanQuarantine,"DevInspector protects saves subfolder");
+
+        // Shader cache has recompile warning and can be safely quarantined & restored
+        var shaderItem=result.Items.Single(i=>i.Platform=="NVIDIA");
+        check(shaderItem.ReasonCode=="shader-recompile"&&shaderItem.CanQuarantine,"DevInspector shader warning");
+        var gradleItem=result.Items.Single(i=>i.Platform=="Gradle");
+        var outcome=DeveloperStorageInspector.QuarantineSelected([gradleItem,shaderItem],rules,vault,default);
+        check(outcome.QuarantinedCount==2&&outcome.FreedBytes==3072&&!Directory.Exists(gradleCache)&&!Directory.Exists(shaderCache),"DevInspector safe cache quarantine");
+        foreach(var entry in vault.ListEntries())vault.RestoreEntry(entry.Id,default);
+        check(File.Exists(Path.Combine(gradleCache,"dep.jar"))&&File.Exists(Path.Combine(shaderCache,"shader.bin")),"DevInspector cache restore");
+    }
+
+    static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        var home=Directory.CreateDirectory(Path.Combine(sandbox,"ai2-home")).FullName;
+        var local=Directory.CreateDirectory(Path.Combine(sandbox,"ai2-local")).FullName;
+        var roaming=Directory.CreateDirectory(Path.Combine(sandbox,"ai2-roaming")).FullName;
+
+        // 1. ComfyUI: models + extra_model_paths.yaml + protected output + separate temp
+        var comfy=Directory.CreateDirectory(Path.Combine(home,"ComfyUI")).FullName;
+        var comfyModels=Directory.CreateDirectory(Path.Combine(comfy,"models","checkpoints")).FullName;
+        var comfyOutput=Directory.CreateDirectory(Path.Combine(comfy,"output")).FullName;
+        var comfyTemp=Directory.CreateDirectory(Path.Combine(comfy,"temp")).FullName;
+        var comfyExtra=Directory.CreateDirectory(Path.Combine(sandbox,"comfy-extra","loras")).FullName;
+
+        File.WriteAllBytes(Path.Combine(comfyModels,"sdxl.safetensors"),Enumerable.Repeat((byte)0x11,2048).ToArray());
+        File.WriteAllBytes(Path.Combine(comfyExtra,"style.safetensors"),Enumerable.Repeat((byte)0x22,2048).ToArray());
+        File.WriteAllBytes(Path.Combine(comfyOutput,"user-render.safetensors"),Enumerable.Repeat((byte)0x33,2048).ToArray());
+        File.WriteAllBytes(Path.Combine(comfyTemp,"preview.tmp"),new byte[512]);
+        File.WriteAllText(Path.Combine(comfy,"extra_model_paths.yaml"),$"""
+            comfyui:
+              base_path: {Path.Combine(sandbox,"comfy-extra")}
+              loras: loras
+            """);
+
+        // 2. Jan & LM Studio: true cross-ecosystem duplicate (same bytes, different physical files)
+        var janDir=Directory.CreateDirectory(Path.Combine(home,"jan","models")).FullName;
+        var lmDir=Directory.CreateDirectory(Path.Combine(home,".lmstudio","models")).FullName;
+        var sharedWeights=Enumerable.Range(0,4096).Select(i=>(byte)(i%251)).ToArray();
+        File.WriteAllBytes(Path.Combine(janDir,"llama3-q4.gguf"),sharedWeights);
+        File.WriteAllBytes(Path.Combine(lmDir,"llama3-q4-copy.gguf"),sharedWeights);
+
+        // 3. Same filename & same size, DIFFERENT content -> NOT a duplicate!
+        var koboldDir=Directory.CreateDirectory(Path.Combine(sandbox,"koboldcpp-models")).FullName;
+        var genericDir=Directory.CreateDirectory(Path.Combine(home,"models")).FullName;
+        File.WriteAllBytes(Path.Combine(koboldDir,"same-name.gguf"),Enumerable.Repeat((byte)0xAA,3072).ToArray());
+        File.WriteAllBytes(Path.Combine(genericDir,"same-name.gguf"),Enumerable.Repeat((byte)0xBB,3072).ToArray());
+
+        // 4. Hard link across Jan and LM Studio -> NOT an independent duplicate!
+        var hlOriginal=Path.Combine(janDir,"hardlinked.gguf");
+        var hlAlias=Path.Combine(lmDir,"hardlinked-alias.gguf");
+        File.WriteAllBytes(hlOriginal,Enumerable.Range(0,5120).Select(i=>(byte)((i*7)%251)).ToArray());
+        bool hlCreated=CreateHardLink(hlAlias,hlOriginal,IntPtr.Zero);
+        check(hlCreated,"AI Radar 2.0 NTFS hard link fixture created");
+
+        // 5. vLLM Windows cache
+        var vllmCache=Directory.CreateDirectory(Path.Combine(sandbox,"vllm-cache")).FullName;
+        File.WriteAllBytes(Path.Combine(vllmCache,"kernel.bin"),new byte[768]);
+
+        var scan=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=home,
+            LocalAppData=local,
+            AppData=roaming,
+            VllmCacheRootEnv=vllmCache,
+            CustomFolders=[koboldDir],
+            MinModelBytes=1024,
+            IncludeDefaultCaches=false,
+            ActiveProcessProvider=()=>[]
+        },default);
+
+        // ComfyUI assertions
+        check(scan.Items.Any(i=>i.Platform=="ComfyUI"&&i.Name=="sdxl.safetensors"),"AI Radar 2.0 ComfyUI models");
+        check(scan.Items.Any(i=>i.Platform=="ComfyUI"&&i.Name=="style.safetensors"),"AI Radar 2.0 ComfyUI extra_model_paths.yaml");
+        check(scan.Items.Any(i=>i.Platform=="ComfyUI"&&i.Kind=="cache"&&i.Format=="comfy-temp"),"AI Radar 2.0 ComfyUI temp separate");
+        check(!scan.Items.Any(i=>i.Path.Contains("user-render.safetensors",StringComparison.OrdinalIgnoreCase)),"AI Radar 2.0 ComfyUI output excluded");
+        check(AiRadar.IsProtectedComfyOutput(Path.Combine(comfyOutput,"user-render.safetensors")),"AI Radar 2.0 ComfyUI output guard");
+
+        // Jan, KoboldCpp, vLLM assertions
+        check(scan.Items.Any(i=>i.Platform=="Jan"),"AI Radar 2.0 Jan models");
+        check(scan.Items.Any(i=>i.Platform=="KoboldCpp"&&i.Name=="same-name.gguf"),"AI Radar 2.0 KoboldCpp custom GGUF");
+        check(scan.Items.Any(i=>i.Platform=="vLLM"&&i.Kind=="cache"),"AI Radar 2.0 vLLM cache");
+
+        // Cross-ecosystem duplicate vs same-name-different-bytes vs hard-link
+        var trueDups=scan.Items.Where(i=>i.DuplicateGroup!=null).ToArray();
+        check(trueDups.Length==2&&trueDups.All(i=>i.CrossEcosystemDuplicate)&&scan.CrossEcosystemDuplicateGroups==1&&scan.DuplicateBytes==4096,
+            "AI Radar 2.0 cross-ecosystem duplicate confirmed");
+        check(scan.Items.Where(i=>i.Name=="same-name.gguf").All(i=>i.DuplicateGroup==null),
+            "AI Radar 2.0 same filename + same size + different content NOT duplicate");
+        check(scan.Items.Where(i=>i.Name.StartsWith("hardlinked")).All(i=>i.DuplicateGroup==null),
+            "AI Radar 2.0 hard link NOT counted as independent duplicate");
+        // LogicalBytes includes both hardlink entries (5120*2), TotalBytes counts physical file once (LogicalBytes - TotalBytes == 5120)
+        check(scan.LogicalBytes-scan.TotalBytes==5120,"AI Radar 2.0 unique data deduplicates hard link bytes");
+
+        // ComfyUI output blocked even if manually passed to QuarantineSelected
+        var rules=new Exclusions(Directory.CreateDirectory(Path.Combine(sandbox,"ai2-rules")).FullName,home);
+        var vault=new QuarantineStore(Path.Combine(sandbox,"ai2-vault"));
+        var outputItem=new AiRadarItem{
+            Platform="ComfyUI",Kind="model",Name="user-render.safetensors",
+            Path=Path.Combine(comfyOutput,"user-render.safetensors"),SizeBytes=2048,UniqueBytes=2048,
+            Expected=FileGuard.Capture(Path.Combine(comfyOutput,"user-render.safetensors"))
+        };
+        reject(()=>AiRadar.QuarantineSelected([outputItem],rules,vault,default,()=>[]),"AI Radar 2.0 blocks ComfyUI output quarantine");
+    }
+
+    static void TestReadOnlyCli(string sandbox,Action<bool,string> check){
+        var stdout=Console.Out;
+        string RunCli(string[] args,out int code){
+            using var sw=new StringWriter();
+            try{Console.SetOut(sw);code=Cli.Run(args);}
+            finally{Console.SetOut(stdout);}
+            return sw.ToString();
+        }
+
+        // 1. --scan-json with --privacy
+        var scanOut=RunCli(["--scan-json","--profile","Basic","--privacy"],out int scanCode);
+        using(var doc=JsonDocument.Parse(scanOut)){
+            var root=doc.RootElement;
+            check(scanCode==0&&root.GetProperty("schemaVersion").GetInt32()==2&&
+                root.GetProperty("mode").GetString()=="scan"&&
+                root.GetProperty("privacy").GetBoolean(),"CLI --scan-json schema v2");
+            check(!scanOut.Contains(Environment.UserName,StringComparison.OrdinalIgnoreCase)||Environment.UserName.Length<3,
+                "CLI --scan-json privacy filter");
+        }
+
+        // 2. --report --format json --privacy --output <file> (FileGuard create-new)
+        var outJson=Path.Combine(sandbox,"cli-report.json");
+        RunCli(["--report","--format","json","--privacy","--output",outJson],out int repJsonCode);
+        check(repJsonCode==0&&File.Exists(outJson),"CLI --report json to FileGuard file");
+        string repJsonText=File.ReadAllText(outJson);
+        using(var doc=JsonDocument.Parse(repJsonText)){
+            check(doc.RootElement.GetProperty("schemaVersion").GetInt32()==2&&
+                doc.RootElement.GetProperty("privacy").GetBoolean(),"CLI --report json schema v2 & privacy");
+        }
+        // Refuses overwrite of existing file
+        RunCli(["--report","--format","json","--output",outJson,"--silent"],out int overwriteCode);
+        check(overwriteCode==1,"CLI --output refuses overwriting existing file");
+
+        // 3. --report --format html --privacy --output <file>
+        var outHtml=Path.Combine(sandbox,"cli-report.html");
+        RunCli(["--report","--format","html","--privacy","--output",outHtml],out int repHtmlCode);
+        string htmlText=File.ReadAllText(outHtml);
+        check(repHtmlCode==0&&htmlText.Contains("<!doctype html>")&&htmlText.Contains("<svg"),"CLI --report html");
+
+        // 4. Invalid args rejected with exit code 2
+        RunCli(["--report","--format","xml"],out int badFmt);
+        RunCli(["--scan-json","--report"],out int conflict);
+        check(badFmt==2&&conflict==2,"CLI rejects invalid arguments");
+    }
+}

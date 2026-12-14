@@ -7,6 +7,7 @@ using System.Threading;
 namespace CleanupStudio;
 
 internal sealed class SweeperItem {
+    internal ScanEntry Expected;
     internal Guid Id {get;set;}=Guid.NewGuid();
     internal string Name {get;set;}
     internal string Path {get;set;}
@@ -77,7 +78,7 @@ internal static class DownloadsSweeper {
 
             result.Items.Add(new SweeperItem{
                 Name=entry.Name,
-                Path=entry.Path,
+                Expected=entry,Path=entry.Path,
                 Extension=ext.ToLowerInvariant(),
                 Category=category,
                 SizeBytes=entry.Length,
@@ -115,6 +116,7 @@ internal static class DownloadsSweeper {
             onProgress(doneItems,selected.Length,currentBytes,totalPlanned,label);
         }
 
+        using var batch=store.BeginBatch();
         foreach(var item in selected){
             token.ThrowIfCancellationRequested();
             Report(item.Name,freed,force:true);
@@ -122,7 +124,7 @@ internal static class DownloadsSweeper {
             string path=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path));
             if(!File.Exists(path)||rules.Matches(path)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
             long baseBytes=freed;
-            var rec=store.QuarantineFile(path,QuarantineKind.Downloads,token,onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied));
+            var rec=store.QuarantineFile(item.Expected,null,QuarantineKind.Downloads,token,onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied));
             freed+=rec.SizeBytes;
             moved++;
             doneItems++;

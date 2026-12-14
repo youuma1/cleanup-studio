@@ -33,28 +33,37 @@ internal sealed partial class Shell {
         web.WebMessageReceived+=Receive;
     }
     void Send(object message){
-        if(!closing && web.Source==Rpc.Page)web.PostWebMessageAsJson(JsonSerializer.Serialize(message));
+        if(!closing && web.Source==Rpc.Page){
+            string json=JsonSerializer.Serialize(message);
+            web.PostWebMessageAsJson(prefs?.Privacy==true?PrivacyPolicy.FilterJson(json):json);
+        }
     }
-    void Notify(string method,object data)=>Send(new {jsonrpc="2.0",method,@params=data});
-    object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=prefs.Language,
+    readonly OperationCoordinator operations=new();
+    void Notify(string method,object data,int operationId=0){
+        if(operationId==0||operations.Active(operationId))
+            Send(new {jsonrpc="2.0",method,@params=data,operationId});
+    }
+    object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=L.Code,choice=prefs.Language??"auto",languages=L.Languages,dict=L.Dict,
         accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakHistoryStore.Catalog.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe};
-    bool Confirm(int count,long bytes)=>MessageBox.Show(this,Ru?
-        $"Удалить безвозвратно {count:N0} объектов ({bytes:N0} байт)?":
-        $"Permanently delete {count:N0} items ({bytes:N0} bytes)?",
+    bool Confirm(int count,long bytes)=>MessageBox.Show(this,L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes),
         Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
 
     async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs e){
         if(closing || e.Source!=Rpc.Page || web.Source!=Rpc.Page)return;
         Request req=null;
+        int reserved=0;
         try{
             req=Rpc.Parse(e.Source,e.WebMessageAsJson);
             var p=req.Data;
             object result=true;
-            if(toolBusy&&req.Method!="cancel")throw new InvalidOperationException();
-            using var bar=req.Method is "cleanup.scan" or "cleanup.execute" or "disk.analyze" or "dev.scan" or "dev.execute" or "hub.list" or "hub.execute" or "tools.execute" or "duplicates.pick" or "duplicates.drop" or "ai.scan" or "ai.execute" or "sweeper.scan" or "sweeper.execute" ? activity=new TaskbarProgress(Handle) : null;
-            IProgress<string> progress=new Progress<string>(v=>{bar?.Report(v);Notify("stage",v.All(c=>char.IsAsciiLetterOrDigit(c)||c is '/' or '-' or '_')?v:"scan");});
+            if(req.Method is not ("init" or "ready" or "cancel")){
+                operations.Reserve(req.Id);
+                reserved=req.Id;
+            }
+            using var bar=req.Method is "cleanup.scan" or "cleanup.execute" or "disk.analyze" or "dev.scan" or "dev.execute" or "dev.inspect" or "dev.inspect.execute" or "hub.list" or "hub.execute" or "tools.execute" or "duplicates.pick" or "duplicates.drop" or "ai.scan" or "ai.execute" or "sweeper.scan" or "sweeper.execute" ? activity=new TaskbarProgress(Handle) : null;
+            IProgress<string> progress=new Progress<string>(v=>{if(!operations.Active(req.Id))return;bar?.Report(v);Notify("stage",v.All(c=>char.IsAsciiLetterOrDigit(c)||c is '/' or '-' or '_')?v:"scan",req.Id);});
             long files=0,bytes=0,last=0;
-            IProgress<object> meter=new Progress<object>(v=>Notify("meter",v));
+            IProgress<object> meter=new Progress<object>(v=>Notify("meter",v,req.Id));
             FastScanner.Meter.Value=n=>{
                 var f=System.Threading.Interlocked.Increment(ref files);
                 var b=System.Threading.Interlocked.Add(ref bytes,n);
@@ -67,7 +76,7 @@ internal sealed partial class Shell {
                 case "preferences":
                     var updated=Rpc.Merge(prefs,p);
                     if(!probe)AppSettings.Save(root,updated);
-                    prefs=updated;
+                    prefs=updated;L.Use(prefs.Language);
                     if(!probe&&tray!=null)ConfigureTray();Theme();result=Preferences();break;
                 case "settings" or "settings.save" or "rules.edit" or "rules.drop" or "games" or "games.add" or "games.remove" or "games.open" or "report" or "utility" or "share" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
@@ -79,13 +88,14 @@ internal sealed partial class Shell {
                     result=await Task.Run(HandleForecast);break;
                 case "trust.status" when !probe:
                     result=await HandleTrustAndUpdates(req,default);break;
-                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "trust.export" or "updates.check" or "updates.open" when !probe:
+                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "dev.inspect" or "dev.inspect.prepare" or "dev.inspect.execute" or "trust.export" or "updates.check" or "updates.open" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{
                         using var cancel=toolCancel=new();
                         result=req.Method.StartsWith("ai.")?await HandleAiRadar(req,cancel.Token)
                             :req.Method.StartsWith("sweeper.")?await HandleSweeper(req,cancel.Token)
+                            :req.Method.StartsWith("dev.inspect")?await HandleDevInspect(req,cancel.Token)
                             :await HandleTrustAndUpdates(req,cancel.Token);
                     }finally{toolBusy=false;toolCancel=null;}
                     break;
@@ -102,14 +112,19 @@ internal sealed partial class Shell {
                     try{using var cancel=toolCancel=new();result=req.Method.StartsWith("hub.")?await Hub(req,cancel.Token):await Tools(req,e,cancel.Token);}
                     finally{toolBusy=false;toolCancel=null;}
                     break;
-                case "cancel":toolCancel?.Cancel();workflow.Cancel();space.Cancel();break;
+                case "cancel":
+                    if(operations.Cancel(p.GetProperty("operationId").GetInt32())){
+                        toolCancel?.Cancel();workflow.Cancel();space.Cancel();
+                    }
+                    break;
                 case "shell.openApprovedLocation" or "shell.copyPath" or "disk.exclude" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     result=ActOnLocation(req);break;
                 case "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
-                     "disk.getStale" or "disk.getGrowth" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
+                     "disk.getStale" or "disk.getGrowth" or "disk.changes" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
                     await Task.Yield();
                     if(closing)return;
+                    if(!operations.Active(req.Id))throw new OperationCanceledException();
                     if(workflow.Busy)throw new InvalidOperationException();
                     result=await space.Dispatch(req,PickRoot,Confirm,devConfirm:Ask,Ru:Ru);break;
                 case "cleanup.scan":
@@ -117,14 +132,15 @@ internal sealed partial class Shell {
                 case "cleanup.execute" when !probe:
                     await Task.Yield();
                     if(closing)return;
+                    if(!operations.Active(req.Id))throw new OperationCanceledException();
                     if(space.Busy)throw new InvalidOperationException();
-                    result=await workflow.Dispatch(req,Confirm,progress.Report);break;
+                    result=await workflow.Dispatch(req,(n,b)=>workflow.Direct?Confirm(n,b):Ask((L.T("Quarantine without freeing space? "))+n+" · "+b+" B"),progress.Report);break;
                 default:Send(new {jsonrpc="2.0",id=req.Id,error=new {code=-32601,message="Method not found"}});return;
             }
             Send(new {jsonrpc="2.0",id=req.Id,result});
         }catch(Exception ex){
-            int code=req==null?-32600:ex is OperationCanceledException?-32800:-32000;
+            int code=req==null?-32600:ex is OperationCanceledException?-32800:ex.Message=="changedSinceScan"?-32001:-32000;
             Send(new {jsonrpc="2.0",id=req?.Id,error=new {code,message="Request rejected"}});
-        }finally{if(closing && !workflow.Busy && !space.Busy && !toolBusy && Handle!=0)DestroyHandle();}
+        }finally{operations.Finish(reserved);if(closing && !workflow.Busy && !space.Busy && !toolBusy && Handle!=0)DestroyHandle();}
     }
 }

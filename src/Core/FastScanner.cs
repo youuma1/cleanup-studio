@@ -8,7 +8,6 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Collections.Concurrent;
 using Microsoft.Win32.SafeHandles;
 
 namespace CleanupStudio {
@@ -156,11 +155,13 @@ namespace CleanupStudio {
         }
         internal static FolderScan Analyze(string path,CancellationToken token,IProgress<string> progress,ScanTotals totals) {
             var folders=new Dictionary<string,FolderSize>(StringComparer.OrdinalIgnoreCase);
+            bool reported=false;
             var timer=Stopwatch.StartNew();
             int prefix=Path.GetFullPath(path).TrimEnd('\\').Length+1;
             foreach(var entry in Walk(path,totals,token,false,false,DateTime.MinValue,true)) {
                 if(progress!=null && timer.ElapsedMilliseconds>=150) {
-                    progress.Report("Файлов: "+totals.Files.ToString("N0")+" · "+Engine.Size(totals.Bytes));
+                    progress.Report(L.T("Files")+": "+totals.Files.ToString("N0")+" · "+Engine.Size(totals.Bytes));
+                    reported=true;
                     timer.Restart();
                 }
                 int boundary=entry.Path.IndexOf('\\',prefix);
@@ -170,7 +171,7 @@ namespace CleanupStudio {
                 if(!folders.TryGetValue(key,out group))folders.Add(key,group=new FolderSize{Path=key});
                 if(!entry.Directory){group.Files++;group.Bytes+=entry.Length;}
             }
-            if(progress!=null)progress.Report("Файлов: "+totals.Files.ToString("N0")+" · "+Engine.Size(totals.Bytes));
+            if(progress!=null&&(!reported||timer.ElapsedMilliseconds>=100))progress.Report(L.T("Files")+": "+totals.Files.ToString("N0")+" · "+Engine.Size(totals.Bytes));
             return new FolderScan {Totals=totals,Folders=folders.Values.OrderByDescending(g=>g.Bytes).ToList()};
         }
     }
@@ -193,7 +194,7 @@ namespace CleanupStudio {
             var firstBySize=new Dictionary<long,ScanEntry>();
             var repeated=new Dictionary<long,List<ScanEntry>>();
             var reporter=new DuplicateProgress(progress);
-            reporter.Begin("Обход файлов", "0 файлов");
+            reporter.Begin(L.T("Scanning"), DuplicateProgress.FileCount(0));
             foreach(var item in FastScanner.Walk(path,scan.Totals,token,false,false,DateTime.MinValue)) {
                 if(item.Length>1048576) {
                     List<ScanEntry> group;
@@ -210,7 +211,7 @@ namespace CleanupStudio {
             }
             reporter.Files(scan.Totals.Files,true);
             if(repeated.Count==0)return scan;
-            reporter.Begin("Группировка по размеру", DuplicateProgress.FileCount(scan.Totals.Files));
+            reporter.Begin(L.T("Size"), DuplicateProgress.FileCount(scan.Totals.Files));
             var repeatedSizes=new List<List<ScanEntry>>();
             foreach(var group in repeated.Values) {
                 token.ThrowIfCancellationRequested();
@@ -218,7 +219,7 @@ namespace CleanupStudio {
                 if(distinct.Count>1)repeatedSizes.Add(distinct);
             }
             if(repeatedSizes.Count==0)return scan;
-            reporter.Begin("Хэширование кандидатов", "прочитано 0 Б");
+            reporter.Begin(L.T("Duplicates"), Engine.Size(0));
             var candidates=repeatedSizes.SelectMany(group=>group);
             foreach(var quick in HashGroup(candidates,true,token,scan,reporter).Values) {
                 token.ThrowIfCancellationRequested();
@@ -248,33 +249,33 @@ namespace CleanupStudio {
         sealed class DuplicateProgress {
             readonly IProgress<string> output;
             readonly Stopwatch clock=Stopwatch.StartNew();
-            long processed, last;
+            long processed, last=-101;
             string stage;
             internal DuplicateProgress(IProgress<string> output) {this.output=output;}
             internal long Bytes {get{return Interlocked.Read(ref processed);}}
             internal void Begin(string name,string initial) {
                 stage=name;
-                Interlocked.Exchange(ref last,clock.ElapsedMilliseconds);
-                if(output!=null)output.Report(stage+": "+initial);
+                if(CanReport())output.Report(stage+": "+initial);
             }
             bool CanReport() {
                 if(output==null)return false;
                 long now=clock.ElapsedMilliseconds, previous=Interlocked.Read(ref last);
                 return now-previous>=100 && Interlocked.CompareExchange(ref last,now,previous)==previous;
             }
-            internal static string FileCount(long count) {return count.ToString("N0")+" файлов";}
+            internal static string FileCount(long count) {return count.ToString("N0")+" "+L.T("Files");}
             internal void Files(long count,bool force=false) {
-                if(output!=null && (force || CanReport()))output.Report(stage+": "+FileCount(count));
+                if(CanReport())output.Report(stage+": "+FileCount(count));
             }
             internal void Advance(int count) {
                 Interlocked.Add(ref processed,count);
-                if(CanReport())output.Report(stage+": прочитано "+Engine.Size(Bytes));
+                if(CanReport())output.Report(stage+": "+Engine.Size(Bytes));
             }
         }
         static Dictionary<string,List<Tuple<ScanEntry,string>>> HashGroup(IEnumerable<ScanEntry> files,bool partial,
             CancellationToken token,DuplicateScan scan,DuplicateProgress progress) {
-            var matches=new ConcurrentBag<Tuple<ScanEntry,string>>();
-            Parallel.ForEach(files,new ParallelOptions{CancellationToken=token,MaxDegreeOfParallelism=2},file=>{
+            var matches=new List<Tuple<ScanEntry,string>>();
+            foreach(var file in files){
+                token.ThrowIfCancellationRequested();
                 try {
                     string hash=Hash(file,partial,token,progress.Advance);
                     matches.Add(Tuple.Create(file,hash));
@@ -284,7 +285,7 @@ namespace CleanupStudio {
                     if(!(error is IOException || error is UnauthorizedAccessException || error is Win32Exception))throw;
                     lock(scan.Totals)scan.Totals.Error(file.Path,error);
                 }
-            });
+            }
             var groups=new Dictionary<string,List<Tuple<ScanEntry,string>>>(StringComparer.Ordinal);
             foreach(var match in matches) {
                 token.ThrowIfCancellationRequested();

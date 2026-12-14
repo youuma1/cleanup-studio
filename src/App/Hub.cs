@@ -87,22 +87,22 @@ internal sealed partial class Shell {
             return true;
         }
         string title=action switch {
-            "uninstall"=>Ru?"Запустить деинсталлятор?":"Run uninstaller?",
-            "move"=>Ru?"Переместить в карантин?":"Move to quarantine?",
-            "toggle"=>Ru?"Изменить автозагрузку?":"Change startup state?",
-            "apply"=>Ru?"Применить изменения HKCU?":"Apply HKCU changes?",
-            "undo"=>Ru?"Восстановить значения HKCU?":"Restore HKCU values?",
-            "remove"=>Ru?"Удалить для текущего пользователя? Вернуть можно через Store или WinGet.":"Remove for this user? Reinstall via Store or WinGet.",
-            "empty"=>Ru?"Очистить корзину безвозвратно?":"Permanently empty recycle bin?",
-            "cleanup"=>Ru?"Запустить очистку WinSxS через DISM?":"Run DISM component cleanup?",
+            "uninstall"=>L.T("Run uninstaller?"),
+            "move"=>L.T("Move to quarantine?"),
+            "toggle"=>L.T("Change startup state?"),
+            "apply"=>L.T("Apply HKCU changes?"),
+            "undo"=>L.T("Restore HKCU values?"),
+            "remove"=>L.T("Remove for this user? Reinstall via Store or WinGet."),
+            "empty"=>L.T("Permanently empty recycle bin?"),
+            "cleanup"=>L.T("Run DISM component cleanup?"),
             "analyze"=>"DISM /AnalyzeComponentStore?",
             "vss"=>"VSS • vssadmin list shadowstorage?",
-            "pin" or "unpin" or "update"=>"WinGet "+action+"?",
+            "pin" or "unpin" or "update"=>"WinGet "+L.T(action switch{"pin"=>"Pin","unpin"=>"Unpin",_=>"Update"})+"?",
             _=>throw new FormatException()
         };
         var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,
             Tweak t=>t.Key+@"\"+t.Name,StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
-        if(action is not ("analyze" or "vss") && !Ask(title+" ("+rows.Length+")\n"+string.Join("\n",names.Take(12))))throw new OperationCanceledException();
+        if(action is not ("analyze" or "vss") && !Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
         if(action=="toggle")return await Toggle((StartupItem)rows.Single(),null);
         if(StorageWorker.Allowed(action)&&rows.Single() is "worker")return await StorageWorker.Start(action);
         return await Task.Run<object>(async ()=>{

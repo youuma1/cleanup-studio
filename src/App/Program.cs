@@ -19,6 +19,7 @@ internal static class Program {
     internal static double Age=>(DateTime.UtcNow-Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalMilliseconds;
     [STAThread]
     static int Main(string[] args) {
+        if(args is ["--version"] or ["--help"])return Cli.Run(args);
         Init=Age; Timing=args is ["--timing"] or ["--visible-timing"];
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         if(args.FirstOrDefault()=="--elevated-worker")return StorageWorker.Run(args);
@@ -41,8 +42,8 @@ internal static class Program {
             Application.Run();
             GC.KeepAlive(shell);
             return 0;
-        }catch(Exception e){
-            MessageBox.Show(e.Message,Brand,MessageBoxButtons.OK,MessageBoxIcon.Error);
+        }catch(Exception){
+            MessageBox.Show(Brand,Brand,MessageBoxButtons.OK,MessageBoxIcon.Error);
             return 1;
         }
     }
@@ -71,18 +72,18 @@ internal sealed partial class Shell:NativeWindow {
     bool minimized,ready,sampling,closing;
     CoreWebView2Controller controller;
     CoreWebView2 web;
-    bool Ru=>prefs.Language=="ru";
+    bool Ru=>L.Code=="ru";
     internal Shell(bool probe) {
         this.probe=probe;
         FileGuard.CreateSettingsDirectory(Storage);
         FileGuard.ValidateSettingsDirectory(Storage);
         prefs=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local);
-        prefs.Language??=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru"?"ru":"en";
+        L.Use(prefs.Language);
         
         var area=Screen.PrimaryScreen.WorkingArea;
         int w=Math.Min(area.Width,(int)(1100*GetDpiForSystem()/96));
         int h=Math.Min(area.Height,(int)(770*GetDpiForSystem()/96));
-        CreateHandle(new CreateParams{Caption=Program.Brand+"   ·   v1.0.0",Style=0x02CF0000,
+        CreateHandle(new CreateParams{Caption=Program.Brand+"   ·   v"+ReleaseChecker.CurrentVersion,Style=0x02CF0000,
             X=area.Left+(area.Width-w)/2,Y=area.Top+(area.Height-h)/2,Width=w,Height=h});
         int mica=2;
         var margins=new Rectangle(-1,-1,-1,-1);
@@ -128,9 +129,9 @@ internal sealed partial class Shell:NativeWindow {
             await Task.Delay(15000);
             if(!ready && !closing)throw new TimeoutException("Dashboard");
         } catch(Exception e){
-            if(Program.Timing){Console.WriteLine(e.Message);DestroyHandle();return;}
+            if(Program.Timing){Console.WriteLine(e.GetType().Name);DestroyHandle();return;}
             if(closing)return;
-            MessageBox.Show((Ru?"Не удалось открыть интерфейс. Проверьте WebView2 Runtime.":"Check the WebView2 Runtime.")+"\n"+e.Message,Program.Brand);
+            MessageBox.Show((L.T("Check the WebView2 Runtime.")),Program.Brand);
             DestroyHandle();
         }
     }

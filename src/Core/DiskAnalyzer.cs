@@ -12,7 +12,28 @@ using System.Text.Json;
 namespace CleanupStudio {
     public sealed class DiskNode {
         public string Name;
-        public string FullPath;
+        string rootPath;
+        public string FullPath {
+            get {
+                if(Parent==null)return rootPath;
+                var parts=new Stack<string>();
+                var node=this;
+                while(node.Parent!=null){parts.Push(node.Name);node=node.Parent;}
+                return Path.Join(node.rootPath,string.Join('\\',parts));
+            }
+            set=>rootPath=value;
+        }
+
+        public record Segment(string kind,long bytes,[property:System.Text.Json.Serialization.JsonIgnore] DiskNode Node);
+        public IEnumerable<Segment> Treemap(int limit){
+            long rest=TotalBytes-SelfBytes;
+            foreach(var child in Children.Take(limit)){
+                rest-=child.TotalBytes;
+                if(child.TotalBytes>0)yield return new("folder",child.TotalBytes,child);
+            }
+            if(rest>0)yield return new("other",rest,null);
+            if(SelfBytes>0)yield return new("self",SelfBytes,null);
+        }
         public DiskNode Parent;
         public long SelfBytes;
         public long SelfFiles;
@@ -67,12 +88,18 @@ namespace CleanupStudio {
         public TimeSpan Elapsed;
         public bool HasPreviousSnapshot;
         public DateTime? PreviousSnapshotUtc;
-        internal Dictionary<string,DiskNode> NodesByPath;
+        internal Dictionary<(DiskNode,string),DiskNode> NodesByPath;
 
         public DiskNode FindNode(string path) {
             if(String.IsNullOrEmpty(path) || NodesByPath==null)return null;
-            DiskNode found;
-            return NodesByPath.TryGetValue(DiskAnalyzer.NormalizeDirKey(path),out found)?found:null;
+            var node=Root;
+            var full=DiskAnalyzer.NormalizeDirKey(path);
+            if(full.Equals(node.FullPath,StringComparison.OrdinalIgnoreCase))return node;
+            var prefix=node.FullPath.TrimEnd('\\')+"\\";
+            if(!full.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return null;
+            foreach(var part in full[prefix.Length..].Split('\\'))
+                if(!NodesByPath.TryGetValue((node,part.ToUpperInvariant()),out node))return null;
+            return node;
         }
 
         public bool RemoveFileFromTree(string filePath,long sizeBytes) {
@@ -165,7 +192,7 @@ namespace CleanupStudio {
             stack.Push(target);
             while(stack.Count>0) {
                 var n=stack.Pop();
-                if(NodesByPath!=null)NodesByPath.Remove(n.FullPath);
+                if(NodesByPath!=null)NodesByPath.Remove((n.Parent,n.Name.ToUpperInvariant()));
                 if(n.SelfCategoryBytes!=null) {
                     for(int c=0;c<removedCatBytes.Length && c<n.SelfCategoryBytes.Length;c++)
                         removedCatBytes[c]+=n.SelfCategoryBytes[c];
@@ -332,6 +359,7 @@ namespace CleanupStudio {
         static readonly Encoding Utf8=new UTF8Encoding(false,true);
 
         public sealed class SnapshotFolderEntry {
+            public long? PreviousBytes {get;set;}
             public string Path {get;set;}
             public long Bytes {get;set;}
         }
@@ -341,6 +369,8 @@ namespace CleanupStudio {
             public string RootPath {get;set;}
             public string CapturedAtUtc {get;set;}
             public long TotalBytes {get;set;}
+            public long? VolumeFreeBytes {get;set;}
+            public long? VolumeTotalBytes {get;set;}
             public SnapshotFolderEntry[] Folders {get;set;}
         }
 
@@ -439,6 +469,7 @@ namespace CleanupStudio {
 
             var stats=totals??new ScanTotals();
             var elapsed=Stopwatch.StartNew();
+            bool reported=false;
             var reportClock=Stopwatch.StartNew();
 
             string rootKey=NormalizeDirKey(root);
@@ -454,14 +485,15 @@ namespace CleanupStudio {
 
             foreach(var entry in FastScanner.Walk(rootKey,stats,token,false,false,DateTime.MinValue,true)) {
                 if(progress!=null && reportClock.ElapsedMilliseconds>=150) {
-                    progress.Report("Файлов: "+stats.Files.ToString("N0")+" · "+Engine.Size(stats.Bytes));
+                    progress.Report(L.T("Files")+": "+stats.Files.ToString("N0")+" · "+Engine.Size(stats.Bytes));
+                    reported=true;
                     reportClock.Restart();
                 }
                 if(entry.Directory) {
                     string dirKey=NormalizeDirKey(entry.Path);
                     if(!nodes.ContainsKey(dirKey)) {
                         DiskNode parent=EnsureNode(ParentDirectoryOf(dirKey),rootKey,rootNode,nodes);
-                        var child=new DiskNode {Name=entry.Name,FullPath=dirKey,Parent=parent};
+                        var child=new DiskNode {Name=entry.Name,Parent=parent};
                         nodes[dirKey]=child;
                         parent.Children.Add(child);
                     }
@@ -516,7 +548,7 @@ namespace CleanupStudio {
                 GrowthNodes=new List<DiskNode>(),
                 Totals=stats,
                 Elapsed=elapsed.Elapsed,
-                NodesByPath=nodes
+                NodesByPath=nodes.Values.ToDictionary(n=>(n.Parent,n.Name.ToUpperInvariant()))
             };
             result.RefreshCategoryBreakdown();
 
@@ -525,8 +557,8 @@ namespace CleanupStudio {
             }
             result.RebuildGrowthNodes();
 
-            if(progress!=null) {
-                progress.Report("Файлов: "+stats.Files.ToString("N0")+" · "+Engine.Size(stats.Bytes));
+            if(progress!=null && (!reported||reportClock.ElapsedMilliseconds>=100)) {
+                progress.Report(L.T("Files")+": "+stats.Files.ToString("N0")+" · "+Engine.Size(stats.Bytes));
             }
             result.Elapsed=elapsed.Elapsed;
             return result;
@@ -554,7 +586,7 @@ namespace CleanupStudio {
             }
             while(chain.Count>0) {
                 string nextKey=chain.Pop();
-                var created=new DiskNode {Name=DisplayName(nextKey),FullPath=nextKey,Parent=anchor};
+                var created=new DiskNode {Name=DisplayName(nextKey),Parent=anchor};
                 nodes[nextKey]=created;
                 anchor.Children.Add(created);
                 anchor=created;
@@ -599,6 +631,10 @@ namespace CleanupStudio {
                 sb.Append(".json");
                 return sb.ToString();
             }
+        }
+
+        internal static string SnapshotHistoryFileName(string rootKey) {
+            return "hist-"+SnapshotFileName(rootKey).Substring(5);
         }
 
         static void EnsureSnapshotDirectoryLocked(string dir) {
@@ -681,14 +717,25 @@ namespace CleanupStudio {
                             .OrderByDescending(n=>n.TotalBytes)
                             .ThenBy(n=>n.FullPath,StringComparer.OrdinalIgnoreCase)
                             .Take(snapshotFolderLimit)
-                            .Select(n=>new SnapshotFolderEntry {Path=n.FullPath,Bytes=n.TotalBytes})
+                            .Select(n=>new SnapshotFolderEntry {Path=n.FullPath,Bytes=n.TotalBytes,PreviousBytes=n.IsNew?null:n.TotalBytes-n.DeltaBytes})
                             .ToArray();
+
+                        long? volFree=null,volTotal=null;
+                        try {
+                            string volRoot=Path.GetPathRoot(result.RootPath);
+                            if(!String.IsNullOrEmpty(volRoot)) {
+                                var di=new DriveInfo(volRoot);
+                                if(di.IsReady){volFree=di.AvailableFreeSpace;volTotal=di.TotalSize;}
+                            }
+                        } catch {}
 
                         var current=new DiskSnapshot {
                             Version=1,
                             RootPath=result.RootPath,
                             CapturedAtUtc=DateTime.UtcNow.ToString("o"),
                             TotalBytes=result.Root.TotalBytes,
+                            VolumeFreeBytes=volFree,
+                            VolumeTotalBytes=volTotal,
                             Folders=snapshotFolders
                         };
 
@@ -708,12 +755,73 @@ namespace CleanupStudio {
                                 try {FileGuard.RemoveFileSafe(temp);} catch {}
                             }
                         }
+                        SaveSnapshotHistoryLocked(dir,result.RootPath,previous,current);
                     } finally {
                         if(existing!=null)existing.Dispose();
                     }
 
                     PruneOldSnapshots(dir,snapPath,maxSnapshots);
                 }
+            }
+        }
+
+        static void SaveSnapshotHistoryLocked(string dir,string rootPath,DiskSnapshot previous,DiskSnapshot current) {
+            const int MaxHistorySnapshots=24;
+            const int MaxHistoryBytes=6*1024*1024;
+            string histPath=Path.Combine(dir,SnapshotHistoryFileName(rootPath));
+            FileGuard.VerifiedRead existingHist=null;
+            var list=new List<DiskSnapshot>();
+            try {
+                if(FileGuard.PathExists(histPath)) {
+                    try {
+                        existingHist=FileGuard.OpenRegularRead(histPath,allowReplace:true);
+                        FileGuard.ValidateSettingsFile(existingHist);
+                    } catch {
+                        existingHist?.Dispose();
+                        return;
+                    }
+                    if(existingHist.Stream.Length<=MaxHistoryBytes) {
+                        try {
+                            using var reader=new StreamReader(existingHist.Stream,Utf8,false,4096,leaveOpen:true);
+                            var loaded=JsonSerializer.Deserialize<DiskSnapshot[]>(reader.ReadToEnd());
+                            if(loaded!=null)list.AddRange(loaded.Where(s=>s!=null&&s.Folders!=null));
+                        } catch {}
+                    }
+                }
+                if(list.Count==0 && previous!=null && previous.Folders!=null)list.Add(previous);
+                list.Add(current);
+                if(list.Count>MaxHistorySnapshots) {
+                    // Preserve recent snapshots plus older milestones for 7d/30d comparisons.
+                    var kept=new List<DiskSnapshot>(MaxHistorySnapshots);
+                    int tailCount=8;
+                    int headBudget=MaxHistorySnapshots-tailCount;
+                    int headEnd=list.Count-tailCount;
+                    for(int i=0;i<headBudget;i++) {
+                        int idx=(int)Math.Round(i*(headEnd-1)/(double)Math.Max(1,headBudget-1));
+                        if(idx>=0 && idx<headEnd && !kept.Contains(list[idx]))kept.Add(list[idx]);
+                    }
+                    for(int i=headEnd;i<list.Count;i++)kept.Add(list[i]);
+                    list=kept;
+                }
+                string temp=Path.Combine(dir,"hist-"+Guid.NewGuid().ToString("N")+".tmp");
+                try {
+                    string payload=JsonSerializer.Serialize(list);
+                    using(var handle=FileGuard.CreateExclusiveNewFile(temp))
+                    using(var stream=new FileStream(handle,FileAccess.Write,4096))
+                    using(var writer=new StreamWriter(stream,Utf8,4096,true)) {
+                        writer.Write(payload);
+                        writer.Flush();
+                        stream.Flush(true);
+                    }
+                    FileGuard.PublishSettingsFile(temp,histPath,existingHist,validateExistingAcl:existingHist!=null);
+                } finally {
+                    if(FileGuard.PathExists(temp)) {
+                        try {FileGuard.RemoveFileSafe(temp);} catch {}
+                    }
+                }
+            } catch {}
+            finally {
+                existingHist?.Dispose();
             }
         }
 

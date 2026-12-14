@@ -1,0 +1,299 @@
+using Microsoft.Win32;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace CleanupStudio;
+
+internal sealed class DeveloperStorageOptions {
+    internal string UserProfile {get;set;}
+    internal string LocalAppData {get;set;}
+    internal string AppData {get;set;}
+    internal string ProgramFiles {get;set;}
+    internal string[] ExtraVhdxPaths {get;set;}=[];
+    internal bool IncludeRegistryWsl {get;set;}=true;
+    internal bool RunDockerDf {get;set;}=true;
+}
+
+internal sealed class DeveloperStorageItem {
+    internal Guid Id {get;set;}=Guid.NewGuid();
+    internal string Category {get;set;} // "vhdx" | "developer" | "engine" | "shader"
+    internal string Platform {get;set;}
+    internal string Name {get;set;}
+    internal string Path {get;set;}
+    internal long SizeBytes {get;set;}
+    internal int FileCount {get;set;}
+    internal bool ReadOnly {get;set;}
+    internal bool CanQuarantine {get;set;}
+    internal string ReasonCode {get;set;} // "vhdx-growth" | "build-cache" | "engine-ddc" | "shader-recompile"
+    internal string[] MaintenanceCommands {get;set;}=[];
+    internal string[] SampleFiles {get;set;}=[];
+    internal ScanEntry Expected;
+}
+
+internal sealed class DeveloperStorageResult {
+    internal List<DeveloperStorageItem> Items {get;}=[];
+    internal string DockerSummary {get;set;}
+    internal long TotalVhdxBytes {get;set;}
+    internal long TotalCacheBytes {get;set;}
+    internal long Skipped {get;set;}
+    internal long Errors {get;set;}
+}
+
+internal sealed record DeveloperStorageOutcome(long FreedBytes,int QuarantinedCount,int Skipped);
+
+internal static class DeveloperStorageInspector {
+    static readonly HashSet<string> ProtectedSubfolders=new(StringComparer.OrdinalIgnoreCase){
+        "saves","savegames","savedgames","mods","assets","content","source","projectsettings"
+    };
+
+    internal static bool IsVhdxPath(string path){
+        if(string.IsNullOrWhiteSpace(path))return false;
+        return path.EndsWith(".vhdx",StringComparison.OrdinalIgnoreCase)||
+               path.EndsWith(".vhd",StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool IsQuarantineAllowed(DeveloperStorageItem item){
+        if(item==null)return false;
+        if(item.ReadOnly||!item.CanQuarantine)return false;
+        if(string.Equals(item.Category,"vhdx",StringComparison.OrdinalIgnoreCase))return false;
+        if(IsVhdxPath(item.Path))return false;
+        return true;
+    }
+
+    internal static Task<DeveloperStorageResult> InspectDefault(CancellationToken token){
+        var options=new DeveloperStorageOptions{
+            UserProfile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            LocalAppData=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            AppData=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            ProgramFiles=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+        };
+        return Inspect(options,token);
+    }
+
+    internal static async Task<DeveloperStorageResult> Inspect(DeveloperStorageOptions options,CancellationToken token){
+        token.ThrowIfCancellationRequested();
+        var result=new DeveloperStorageResult();
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddVhdx(string path,string platform,string label,string[] commands){
+            token.ThrowIfCancellationRequested();
+            if(string.IsNullOrWhiteSpace(path)||!FileGuard.IsAbsoluteDrivePath(path))return;
+            string full;
+            try{full=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path));}
+            catch{return;}
+            if(!IsVhdxPath(full))return;
+            string parent=Path.GetDirectoryName(full);
+            if(string.IsNullOrEmpty(parent)||!FileGuard.SafeDirectory(parent)){result.Skipped++;return;}
+            if(!File.Exists(full))return;
+            try{
+                var info=new FileInfo(full);
+                if(info.Attributes.HasFlag(FileAttributes.ReparsePoint)||info.Attributes.HasFlag(FileAttributes.Directory)){
+                    result.Skipped++;
+                    return;
+                }
+                if(!seen.Add(full))return;
+                result.Items.Add(new DeveloperStorageItem{
+                    Category="vhdx",
+                    Platform=platform,
+                    Name=label,
+                    Path=full,
+                    SizeBytes=info.Length,
+                    FileCount=1,
+                    ReadOnly=true,
+                    CanQuarantine=false,
+                    ReasonCode="vhdx-growth",
+                    MaintenanceCommands=commands
+                });
+                result.TotalVhdxBytes+=info.Length;
+            }catch{result.Errors++;}
+        }
+
+        // 1. Read-only WSL2 & Docker Desktop virtual disks (.vhdx)
+        if(options.IncludeRegistryWsl){
+            try{
+                using var lx=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss");
+                foreach(string key in lx?.GetSubKeyNames()??[]){
+                    using var distro=lx.OpenSubKey(key);
+                    string distroName=distro?.GetValue("DistributionName") as string??"WSL2";
+                    if(distro?.GetValue("BasePath") is string dir){
+                        bool isDocker=distroName.Contains("docker",StringComparison.OrdinalIgnoreCase);
+                        AddVhdx(
+                            Path.Combine(FileGuard.StripExtendedPrefix(dir),"ext4.vhdx"),
+                            isDocker?"Docker Desktop":"WSL2",
+                            $"{distroName} · ext4.vhdx",
+                            isDocker
+                                ?["docker system df","docker system prune","docker builder prune","wsl --shutdown"]
+                                :["wsl --shutdown","wsl --list --verbose"]
+                        );
+                    }
+                }
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException){}
+        }
+
+        if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
+            foreach(var (suffix,label) in new[]{
+                (@"Docker\wsl\data\ext4.vhdx","Docker Desktop · data\\ext4.vhdx"),
+                (@"Docker\wsl\disk\docker_data.vhdx","Docker Desktop · docker_data.vhdx"),
+                (@"Docker\wsl\distro\ext4.vhdx","Docker Desktop · distro\\ext4.vhdx")
+            }){
+                AddVhdx(
+                    Path.Combine(options.LocalAppData,suffix),
+                    "Docker Desktop",
+                    label,
+                    ["docker system df","docker system prune","docker builder prune","wsl --shutdown"]
+                );
+            }
+        }
+
+        foreach(var extra in options.ExtraVhdxPaths??[]){
+            bool isDocker=(extra??"").Contains("docker",StringComparison.OrdinalIgnoreCase);
+            AddVhdx(
+                extra,
+                isDocker?"Docker Desktop":"WSL2",
+                Path.GetFileName(extra??"disk.vhdx"),
+                isDocker
+                    ?["docker system df","docker system prune","wsl --shutdown"]
+                    :["wsl --shutdown","wsl --list --verbose"]
+            );
+        }
+
+        if(options.RunDockerDf){
+            result.DockerSummary=await QueryDockerDf(options.ProgramFiles,token);
+        }
+
+        // 2. Rebuildable Developer, Engine, and Shader Caches (never saves/projects/mods, never .vhdx)
+        void ScanCache(string path,string category,string platform,string name,string reasonCode){
+            token.ThrowIfCancellationRequested();
+            if(string.IsNullOrWhiteSpace(path)||!Directory.Exists(path))return;
+            string full;
+            try{full=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)));}
+            catch{return;}
+            if(!FileGuard.SafeDirectory(full)){result.Skipped++;return;}
+            if(!seen.Add(full))return;
+
+            var totals=new ScanTotals();
+            long bytes=0;
+            int files=0;
+            bool hasProtected=false;
+            var samples=new List<string>(8);
+            foreach(var entry in FastScanner.Walk(full,totals,token,false,false,DateTime.MinValue,true)){
+                if(entry.Directory){
+                    if(ProtectedSubfolders.Contains(entry.Name))hasProtected=true;
+                    continue;
+                }
+                if(IsVhdxPath(entry.Path)){hasProtected=true;continue;}
+                files++;
+                bytes+=entry.Length;
+                if(samples.Count<8)samples.Add(entry.Path);
+            }
+            result.Skipped+=totals.Skipped;
+            result.Errors+=totals.Errors;
+            if(files==0||bytes<=0)return;
+
+            ScanEntry rootEntry=null;
+            if(!hasProtected){
+                try{rootEntry=FileGuard.Capture(full,true);}
+                catch{hasProtected=true;}
+            }
+
+            result.Items.Add(new DeveloperStorageItem{
+                Category=category,
+                Platform=platform,
+                Name=name,
+                Path=full,
+                SizeBytes=bytes,
+                FileCount=files,
+                ReadOnly=hasProtected,
+                CanQuarantine=!hasProtected,
+                ReasonCode=reasonCode,
+                SampleFiles=samples.ToArray(),
+                Expected=rootEntry
+            });
+            result.TotalCacheBytes+=bytes;
+        }
+
+        if(!string.IsNullOrWhiteSpace(options.UserProfile)){
+            ScanCache(Path.Combine(options.UserProfile,".gradle","caches"),"developer","Gradle","Gradle Caches","build-cache");
+            ScanCache(Path.Combine(options.UserProfile,".android","cache"),"developer","Android SDK","Android SDK Cache","build-cache");
+            ScanCache(Path.Combine(options.UserProfile,".android","build-cache"),"developer","Android SDK","Android Build Cache","build-cache");
+        }
+        if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
+            ScanCache(Path.Combine(options.LocalAppData,"Unity","cache"),"engine","Unity","Unity Package & GI Cache","engine-ddc");
+            ScanCache(Path.Combine(options.LocalAppData,"UnrealEngine","Common","DerivedDataCache"),"engine","Unreal Engine","Unreal DerivedDataCache (DDC)","engine-ddc");
+            ScanCache(Path.Combine(options.LocalAppData,"D3DSCache"),"shader","DirectX","DirectX Shader Cache","shader-recompile");
+            ScanCache(Path.Combine(options.LocalAppData,"NVIDIA","DXCache"),"shader","NVIDIA","NVIDIA DXCache","shader-recompile");
+            ScanCache(Path.Combine(options.LocalAppData,"NVIDIA","GLCache"),"shader","NVIDIA","NVIDIA GLCache","shader-recompile");
+            ScanCache(Path.Combine(options.LocalAppData,"AMD","DxCache"),"shader","AMD","AMD DxCache","shader-recompile");
+            ScanCache(Path.Combine(options.LocalAppData,"AMD","GLCache"),"shader","AMD","AMD GLCache","shader-recompile");
+            ScanCache(Path.Combine(options.LocalAppData,"AMD","VkCache"),"shader","AMD","AMD VkCache","shader-recompile");
+        }
+
+        result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
+        return result;
+    }
+
+    static async Task<string> QueryDockerDf(string programFiles,CancellationToken token){
+        if(string.IsNullOrWhiteSpace(programFiles))return null;
+        string exe=Path.Combine(programFiles,@"Docker\Docker\resources\bin\docker.exe");
+        if(!Path.IsPathFullyQualified(exe)||!File.Exists(exe)||!FileGuard.SafeDirectory(Path.GetDirectoryName(exe))||
+            File.GetAttributes(exe).HasFlag(FileAttributes.ReparsePoint))return null;
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(6000);
+        using var p=new Process{StartInfo=new(exe,@"--host npipe:////./pipe/docker_engine system df"){
+            WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false,CreateNoWindow=true,
+            RedirectStandardOutput=true,RedirectStandardError=true}};
+        p.StartInfo.Environment.Clear();
+        p.StartInfo.Environment["SystemRoot"]=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        try{
+            p.Start();
+            var stdout=p.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderr=p.StandardError.ReadToEndAsync(timeout.Token);
+            await p.WaitForExitAsync(timeout.Token);
+            await stderr;
+            var text=await stdout;
+            return p.ExitCode==0&&text.Length<=4096?text.Trim():"unavailable";
+        }catch(OperationCanceledException){
+            if(!p.HasExited)try{p.Kill();}catch{}
+            token.ThrowIfCancellationRequested();
+            return "unavailable";
+        }catch(Exception e) when(e is IOException or System.ComponentModel.Win32Exception){
+            return "unavailable";
+        }
+    }
+
+    internal static DeveloperStorageOutcome QuarantineSelected(
+        DeveloperStorageItem[] selected,
+        Exclusions rules,
+        QuarantineStore store,
+        CancellationToken token){
+        if(selected==null||selected.Length==0)return new(0,0,0);
+        if(rules.State!=ExclusionStorageState.Ready)throw new IOException("Exclusions unavailable.");
+        foreach(var item in selected){
+            if(!IsQuarantineAllowed(item))throw new InvalidOperationException("vhdxForbidden");
+        }
+
+        long freed=0;
+        int moved=0,skipped=0;
+        using var batch=store.BeginBatch();
+        foreach(var item in selected){
+            token.ThrowIfCancellationRequested();
+            string target=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path)));
+            if(IsVhdxPath(target))throw new InvalidOperationException("vhdxForbidden");
+            if(rules.Matches(target)||!FileGuard.SafeDirectory(target)){skipped++;continue;}
+            if(item.Expected==null){skipped++;continue;}
+            var rec=store.QuarantineDirectory(item.Expected,entry=>{
+                if(IsVhdxPath(entry.Path))throw new InvalidOperationException("vhdxForbidden");
+                if(entry.Directory&&ProtectedSubfolders.Contains(entry.Name))throw new IOException("protectedContent");
+                if(rules.Matches(entry.Path))throw new IOException("Excluded file inside target.");
+            },token,QuarantineKind.Leftover);
+            freed+=rec.SizeBytes;
+            moved++;
+        }
+        return new(freed,moved,skipped);
+    }
+}

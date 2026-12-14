@@ -23,6 +23,9 @@ internal sealed class Workflow {
     }
     BinPlan bin;
     bool emptyBin;
+    internal bool Direct {get;private set;}
+    static bool Cache(string id)=>id.StartsWith("browser-",StringComparison.Ordinal)||
+        id is "windows-thumbnails" or "gpu-directx-shaders" or "gpu-amd-shaders" or "gpu-nvidia-shaders" or "gpu-intel-shaders";
     Guid scanId;
     CleanupPlan[] prepared=[];
     CleanupPlan[] plans=[];
@@ -53,9 +56,9 @@ internal sealed class Workflow {
             scanId=preview?Guid.Empty:Guid.NewGuid();
             expiry=now()+300000;
             return new {preview,scanId,profile=(int)(profileFilter??CleanupProfile.All), rows=plans.Select(p=>new {
-                id=p.Id,group=Array.IndexOf(CleanupGroups.Ordered,p.Group),profile=(int)p.Profile,files=p.Items.Take(50).Select(x=>x.Path).ToArray(),bytes=p.Bytes,count=p.Items.Length,selected=!preview && p.Recommended && Eligible(p),
+                direct=Cache(p.Id),id=p.Id,group=Array.IndexOf(CleanupGroups.Ordered,p.Group),profile=(int)p.Profile,files=p.Items.Take(50).Select(x=>x.Path).ToArray(),bytes=p.Bytes,count=p.Items.Length,selected=!preview && p.Recommended && Eligible(p),
                 enabled=!preview && Eligible(p),status=p.Busy?"busy":p.Limited || p.Errors>0 || p.SkippedRoots.Length>0?"partial":"ok"
-            }).Cast<object>().Append(new {id="bin",group=0,profile=0,files=Array.Empty<string>(),bytes=bin.Bytes,count=bin.Count,selected=false,enabled=!preview&&bin.Count>0&&bin.Errors.Count==0,status=bin.Errors.Count>0?"partial":"ok"}).ToArray()};
+            }).Cast<object>().Append(new {direct=true,id="bin",group=0,profile=0,files=Array.Empty<string>(),bytes=bin.Bytes,count=bin.Count,selected=false,enabled=!preview&&bin.Count>0&&bin.Errors.Count==0,status=bin.Errors.Count>0?"partial":"ok"}).ToArray()};
         } finally {operation=null;Busy=false;}
     }
 
@@ -63,18 +66,20 @@ internal sealed class Workflow {
         var p=request.Data;
         return request.Method switch {
             "cleanup.scan"=>Scan(progress,p.TryGetProperty("profile",out var prof)?(CleanupProfile?)prof.GetInt32():null),
-            "cleanup.prepare"=>Task.FromResult(Prepare(p.GetProperty("scanId").GetGuid(),p.GetProperty("ids").Deserialize<string[]>())),
+            "cleanup.prepare"=>Task.FromResult(Prepare(p.GetProperty("scanId").GetGuid(),p.GetProperty("ids").Deserialize<string[]>(),p.TryGetProperty("direct",out var mode)&&mode.GetBoolean())),
             "cleanup.execute"=>Execute(p.GetProperty("planId").GetGuid(),confirm,progress),
             _=>throw new FormatException()
         };
     }
 
-    object Prepare(Guid id,string[] ids){
+    object Prepare(Guid id,string[] ids,bool direct){
         if(Busy || id==Guid.Empty || id!=scanId || now()>=expiry || ids.Length==0)
             throw new InvalidOperationException();
         var chosen=plans.Where(p=>ids.Contains(p.Id) && Eligible(p)).ToArray();
         var include=ids.Contains("bin")&&bin.Count>0&&bin.Errors.Count==0;
         if(chosen.Length+(include?1:0)!=ids.Length)throw new InvalidOperationException();
+        if(direct?chosen.Any(x=>!Cache(x.Id)):include)throw new InvalidOperationException();
+        Direct=direct;
         emptyBin=include;prepared=chosen;
         ticket=Guid.NewGuid();
         return new {planId=ticket};
@@ -94,17 +99,18 @@ internal sealed class Workflow {
             if(now()>=expiry)throw new InvalidOperationException();
             var clock=Stopwatch.StartNew();
             BinResult emptied=null;
+            bool measured=CleanupCore.TryReadSystemFreeSpace(out var before);
             var result=await Task.Run(()=>{
                 var rules=new Exclusions(local,profile);
                 if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
                 if(emptyBin)emptied=RecycleBin.Empty(bin,cts.Token);
-                return engine.Clean(chosen,cts.Token,liveRules:rules,onProgress:(i,n)=>progress($"{i}/{n}"));
+                return engine.Clean(chosen,cts.Token,liveRules:rules,quarantine:Direct?null:new QuarantineStore(Path.Combine(AppSettings.AppDataDirectory(local),"Quarantine")),onProgress:(i,n)=>progress($"{i}/{n}"));
             });
             var totalBytes=result.Categories.Sum(c=>c.Bytes)+(emptied?.Outcome==CleanupOutcome.Completed?bin.Bytes:0);
             var outcomeStr=(emptied!=null&&emptied.Outcome!=CleanupOutcome.Completed?emptied.Outcome:result.Outcome).ToString();
-            new AuditLogStore(local).Append("cleanup",chosen.Length+(emptyBin?1:0),totalBytes,outcomeStr.ToLowerInvariant(),false,$"{chosen.Length} categories");
+            new AuditLogStore(local).Append("cleanup",chosen.Length+(emptyBin?1:0),totalBytes,outcomeStr.ToLowerInvariant(),!Direct,$"{chosen.Length} categories");
             return new {groups=result.Categories.Select(c=>new {group=Array.IndexOf(CleanupGroups.Ordered,chosen.FirstOrDefault(x=>x.Name==c.Category)?.Group),bytes=c.Bytes}).Append(new {group=5,bytes=emptied?.Outcome==CleanupOutcome.Completed?bin.Bytes:0L}),bytes=totalBytes,seconds=clock.Elapsed.TotalSeconds,
-                delta=result.HasDiskDelta?(long?)result.DiskDeltaBytes:null,
+                quarantined=!Direct,delta=measured&&CleanupCore.TryReadSystemFreeSpace(out var after)?(long?)(after-before):null,
                 outcome=outcomeStr,failed=result.Categories.Sum(c=>c.Failed)+(emptied?.Errors.Count??0),
                 skipped=result.Categories.Sum(c=>c.Skipped)};
         } finally {operation=null;Busy=false;}

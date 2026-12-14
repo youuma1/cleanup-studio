@@ -4,26 +4,41 @@ interface Host extends EventTarget {
 }
 const host=(window as unknown as {chrome:{webview:Host}}).chrome.webview
 let seq=0
-const waiting=new Map<number,{resolve:(value:any)=>void,reject:(code:number)=>void}>()
+const waiting=new Map<number,{method:string,resolve:(value:any)=>void,reject:(code:number)=>void}>()
+function abortAll(code:number){
+  for(const task of waiting.values())task.reject(code)
+  waiting.clear()
+}
+window.addEventListener('pagehide',()=>abortAll(-32000))
 export const events=new EventTarget()
 host.addEventListener('message', e=>{
   const msg=(e as MessageEvent).data
   if(msg.jsonrpc!=='2.0')return
   if(msg.method){
+    if(msg.operationId&&!waiting.has(msg.operationId))return
     events.dispatchEvent(new CustomEvent(msg.method,{detail:msg.params}))
     return
   }
+  if(msg.id===null&&msg.error){abortAll(msg.error.code);return}
   const task=waiting.get(msg.id)
   if(!task)return
   waiting.delete(msg.id)
-  if(msg.error)task.reject(msg.error.code)
+  if(msg.error){
+    task.reject(msg.error.code)
+    if(msg.error.code===-32001)setTimeout(()=>events.dispatchEvent(new Event('changedSinceScan')),0)
+  }
   else task.resolve(msg.result)
 })
 export function call<T>(method:string,params:object={},files?:File[]):Promise<T>{
   return new Promise((resolve,reject)=>{
     const id=++seq
+    if(method==='cancel'){
+      const operationId=[...waiting].find(([,task])=>!['cancel','ready','init'].includes(task.method))?.[0]
+      if(!operationId){resolve(undefined as T);return}
+      params={operationId}
+    }
     const msg={jsonrpc:'2.0',id,method,params}
-    waiting.set(id,{resolve,reject})
+    waiting.set(id,{method,resolve,reject})
     try{
       if(files)host.postMessageWithAdditionalObjects(msg,files)
       else host.postMessage(msg)
@@ -33,5 +48,5 @@ export function call<T>(method:string,params:object={},files?:File[]):Promise<T>
 
 export async function perform(action:string,ids:string[],keepers?:string[]){
  const plan=await call<{planId:string}>('tools.prepare',{action,ids,keepers})
- await call('tools.execute',{planId:plan.planId})
+ return await call<{delta:number|null}>('tools.execute',{planId:plan.planId})
 }

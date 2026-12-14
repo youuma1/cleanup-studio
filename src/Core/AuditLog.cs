@@ -53,10 +53,10 @@ internal sealed class AuditLogStore {
     internal static AuditEntry Mask(AuditEntry e)=>new(){
         Id=e.Id,
         Utc=e.Utc,
-        Kind=e.Kind,
+        Kind=PrivacyPolicy.Kind(e.Kind),
         Count=e.Count,
         Bytes=e.Bytes,
-        Status=e.Status,
+        Status=PrivacyPolicy.Status(e.Status),
         Reversible=e.Reversible,
         Detail=string.IsNullOrEmpty(e.Detail)?"":"[private]"
     };

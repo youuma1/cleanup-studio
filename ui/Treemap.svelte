@@ -44,7 +44,7 @@
  }
  let boxes=$derived(layout(items,width,height))
  function hit(x:number,y:number){return boxes.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)?.item}
- function click(e:MouseEvent,action:(id:string)=>void){const i=hit(e.offsetX,e.offsetY);if(i)action(i.id)}
+ function click(e:MouseEvent,action:(id:string)=>void){const i=hit(e.offsetX,e.offsetY);if(i&&!['self','other'].includes(i.id))action(i.id)}
  $effect(()=>{
    const data=boxes,id=selected
    const w=width,h=height,dpr=ratio,ctx=canvas.getContext('2d')

@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Cleanup Studio v1.0.0 — Fast, Zero-Telemetry Windows 10/11 Cleanup &amp; AI Storage Studio</title>
-  <meta name="description" content="Open-source Windows 10/11 storage studio (.NET 10 + Svelte 5 + WebView2). 0.46s startup, HiDPI Disk Treemap, AI & ML Storage Radar (Ollama, HuggingFace, GGUF), Unified Undo Center, and handle-based FileGuard." />
+  <title>Cleanup Studio v1.1.0 — Fast, Zero-Telemetry Windows 10/11 Storage Intelligence &amp; AI Radar</title>
+  <meta name="description" content="Open-source Windows 10/11 storage studio (.NET 10 + Svelte 5 + WebView2). 0.46s startup, 9 languages, Where did my space go? diffs, Docker/WSL2 &amp; Shader Inspector, AI Radar 2.0 (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM), and FileGuard." />
   <link rel="canonical" href="https://youuma1.github.io/cleanup-studio/" />
 
   <!-- OpenGraph -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://youuma1.github.io/cleanup-studio/" />
-  <meta property="og:title" content="Cleanup Studio v1.0.0 — Zero-Telemetry Windows Cleanup &amp; AI Storage Radar" />
-  <meta property="og:description" content="Find out where your disk space went before deleting a single byte. 0.46s startup, 240Hz HiDPI Treemap, AI &amp; ML Storage Radar with fail-closed Ollama shared-blob protection, x64 &amp; ARM64." />
+  <meta property="og:title" content="Cleanup Studio v1.1.0 — Zero-Telemetry Windows Storage Intelligence &amp; AI Radar 2.0" />
+  <meta property="og:description" content="Find out where your disk space went before deleting a single byte. 0.46s startup, 9 languages, Docker/WSL2 read-only inspector, AI Radar 2.0 with hardlink-safe deduplication, x64 &amp; ARM64." />
   <meta property="og:image" content="https://youuma1.github.io/cleanup-studio/screenshots/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Cleanup Studio v1.0.0 — Zero-Telemetry Windows Cleanup &amp; AI Storage Radar" />
-  <meta name="twitter:description" content="0.46s startup · HiDPI Disk Treemap · AI &amp; ML Storage Radar (Ollama/HuggingFace/GGUF) · Unified Undo · FileGuard · MIT Open Source." />
+  <meta name="twitter:title" content="Cleanup Studio v1.1.0 — Zero-Telemetry Windows Storage Intelligence &amp; AI Radar 2.0" />
+  <meta name="twitter:description" content="0.46s startup · 9 languages · Storage Changes · Docker/WSL2 &amp; Shader Inspector · AI Radar 2.0 · Read-Only CLI · FileGuard · MIT Open Source." />
   <meta name="twitter:image" content="https://youuma1.github.io/cleanup-studio/screenshots/social-preview.png" />
 
   <!-- Structured Data (JSON-LD SoftwareApplication) -->
@@ -30,7 +30,7 @@
     "name": "Cleanup Studio",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "Windows 10, Windows 11 (x64, ARM64)",
-    "softwareVersion": "1.0.0",
+    "softwareVersion": "1.1.0",
     "license": "https://opensource.org/licenses/MIT",
     "url": "https://youuma1.github.io/cleanup-studio/",
     "downloadUrl": "https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip",
@@ -161,16 +161,16 @@
 
     <main>
       <div class="hero">
-        <div class="eyebrow">v1.0.0 · 0.46s Startup · Zero Telemetry · MIT Open Source</div>
+        <div class="eyebrow">v1.1.0 · 0.46s Startup · 9 Languages · Zero Telemetry · MIT Open Source</div>
         <h1>See where your Windows SSD went <span>before deleting a single byte.</span></h1>
         <p class="lead">
           Native .NET 10 + Svelte 5 + WebView2 storage studio for Windows 10 &amp; 11 (x64 &amp; ARM64).
-          Featuring <strong>AI &amp; ML Storage Radar</strong>, HiDPI Disk Treemap, Dev Space Crusher, Smart Downloads Sweeper, and Unified Undo Center.
+          Featuring <strong>Where did my space go?</strong> snapshot diffs, <strong>Docker / WSL2 &amp; Shader Inspector</strong>, <strong>AI Radar 2.0</strong> (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM), read-only CLI, and crash-safe Quarantine.
         </p>
         <div class="cta-row">
           <a class="btn primary" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip">Download Standalone-x64.zip (Recommended)</a>
           <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip">Windows ARM64</a>
-          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip">Lite-x64 (~1 MB)</a>
+          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip">Lite-x64 (~1.14 MB)</a>
           <a class="btn" href="https://github.com/youuma1/cleanup-studio">★ Star on GitHub</a>
         </div>
         <div class="video-shell">
@@ -184,26 +184,26 @@
         <h2>Built for speed, clarity, and safety</h2>
         <div class="grid">
           <div class="card">
-            <h3>AI &amp; ML Storage Radar</h3>
-            <p>Finds local Ollama models, HuggingFace Hub repos &amp; <code>.incomplete</code> downloads (never <code>datasets--*</code>), LM Studio, GGUF/ComfyUI weights, and PyTorch/CUDA/IDE caches. Detects duplicates via SHA-256 and protects shared Ollama blobs fail-closed.</p>
+            <h3>AI Radar 2.0</h3>
+            <p>Unified radar for Ollama, HuggingFace Hub, LM Studio, ComfyUI (<code>output</code> protected, <code>temp</code> separate), Jan, KoboldCpp, and vLLM/CUDA caches. Cross-ecosystem duplicate detection verifies size → SHA-256 while excluding NTFS hard links and shared Ollama blobs.</p>
           </div>
           <div class="card">
-            <h3>240Hz HiDPI Treemap &amp; Forecast</h3>
-            <p>Explore giant folders visually, compare snapshot growth, and see a linear Storage Forecast (requires ≥ 3 daily snapshots) with zero fabricated countdowns.</p>
+            <h3>Where did my space go? &amp; Treemap</h3>
+            <p>Multi-window snapshot diffs (since last run, 7d, 30d) with zero nested double-counting, click-to-Treemap drilldown, and a linear Storage Forecast (requires ≥ 3 daily snapshots).</p>
           </div>
           <div class="card">
-            <h3>Smart Downloads &amp; Dev Space</h3>
-            <p>Sweeps forgotten heavy installers (<code>.exe</code>, <code>.msi</code>, <code>.iso</code>) and archives in Downloads to reversible Quarantine—never touching documents, photos, or code. Cleans manifest-verified build outputs.</p>
+            <h3>Docker / WSL2 &amp; Shader Inspector</h3>
+            <p>On-demand inspection: Docker Desktop and WSL2 <code>.vhdx</code> virtual disks are strictly read-only with copyable maintenance commands. Safely preview and quarantine Gradle, Android SDK, Unity, Unreal DDC, and GPU shader caches.</p>
           </div>
           <div class="card">
-            <h3>Unified Undo &amp; FileGuard</h3>
-            <p>One timeline to roll back quarantine items, Fluent-toggle startup entries, and HKCU tweaks. Protected by handle-based <code>FileGuard</code> ACLs (<code>0x500D0156</code>), non-admin WebView2, and zero telemetry.</p>
+            <h3>9 Languages, Read-Only CLI &amp; FileGuard</h3>
+            <p>Embedded Brotli locales (<code>EN</code>, <code>RU</code>, <code>DE</code>, <code>ES</code>, <code>FR</code>, <code>ZH-CN</code>, <code>JA</code>, <code>PT-BR</code>, <code>CS</code>), crash-safe journaled Quarantine, <code>--scan-json</code> / <code>--report</code> CLI, handle-based <code>FileGuard</code> ACLs (<code>0x500D0156</code>), and zero telemetry.</p>
           </div>
         </div>
       </section>
 
       <section id="download">
-        <h2>Download Cleanup Studio v1.0.0</h2>
+        <h2>Download Cleanup Studio v1.1.0</h2>
         <table class="dl-table">
           <thead>
             <tr><th>Package</th><th>Architecture</th><th>Size</th><th>Notes</th></tr>
@@ -224,13 +224,13 @@
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip"><strong>Lite-x64.zip</strong></a></td>
               <td>Windows x64</td>
-              <td>~1.05 MB</td>
+              <td>~1.14 MB</td>
               <td>Requires installed .NET 10 Desktop Runtime (x64)</td>
             </tr>
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip"><strong>Lite-arm64.zip</strong></a></td>
               <td>Windows ARM64</td>
-              <td>~1.03 MB</td>
+              <td>~1.12 MB</td>
               <td>Requires installed .NET 10 Desktop Runtime (ARM64)</td>
             </tr>
             <tr>

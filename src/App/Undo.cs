@@ -23,7 +23,7 @@ internal sealed partial class Shell {
             try{conflict=tweakStore.Status(t).Conflict;}catch{conflict=true;}
             rows.Add(new("tweak",t.Id,t.Id,utc,null,conflict));
         }
-        foreach(var x in vaultStore.ListEntries()){
+        foreach(var x in vaultStore.ListEntries().DistinctBy(x=>string.IsNullOrEmpty(x.GroupId)?x.Id:x.GroupId)){
             if(DateTime.TryParse(x.QuarantinedAtUtc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc))
                 rows.Add(new("vault",x.Id,x.OriginalPath,utc));
         }
@@ -41,13 +41,18 @@ internal sealed partial class Shell {
         var log=startupLog.Load();
         if(undo.HasValue&&(!log.TryGetValue(key,out var saved)||saved.Utc!=undo||saved.Enabled==current.Enabled))return "missing";
         bool before=current.Enabled;
+        if(!undo.HasValue){
+            log[key]=new(before,DateTime.UtcNow);
+            startupLog.Save(log);
+        }
         if(current.RequiresAdmin)await StartupApproval.Start(current,Ru);
         else manager.SetEnabled(current,!current.Enabled);
         if(!manager.LoadAll().Any(x=>Identity(x)==key&&x.Enabled!=before))throw new IOException();
-        log=startupLog.Load();
-        if(undo.HasValue)log.Remove(key);
-        else log[key]=new(before,DateTime.UtcNow);
-        startupLog.Save(log);
+        if(undo.HasValue){
+            log=startupLog.Load();
+            log.Remove(key);
+            startupLog.Save(log);
+        }
         return "ok";
     }
     internal static string RollbackNonStartup(UndoRow row,TweakHistoryStore tweakStore,QuarantineStore vaultStore,CancellationToken token){

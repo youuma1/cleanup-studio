@@ -1,0 +1,64 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using CleanupStudio;
+
+internal static class PrivacyTests {
+    internal static void Run(string root){
+        const string user="PrivateUser7f8", model="PrivateWeights40", reason="PrivateError532";
+        string dir=Directory.CreateDirectory(Path.Combine(root,"privacy")).FullName;
+        string profile=Path.Combine(dir,user);
+        string models=Directory.CreateDirectory(Path.Combine(profile,".lmstudio","models")).FullName;
+        string path=Path.Combine(models,model+".gguf");
+        File.WriteAllBytes(path,new byte[4096]);
+        var scan=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=profile,MinModelBytes=1,IncludeDefaultCaches=false,ActiveProcessProvider=()=>[]
+        },default);
+        var item=scan.Items.Single(x=>x.Path==path&&x.Platform=="LM Studio");
+        if(!item.Name.Contains(model))throw new InvalidOperationException("Missing model name in privacy fixture");
+        string error=new IOException(reason+" "+path).Message;
+        void CheckPrivate(string text,string channel){
+            foreach(string secret in new[]{user,model,reason})
+                if(text.Contains(secret,StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Private data in "+channel);
+        }
+
+        string raw=JsonSerializer.Serialize(new{
+            id=47,result=new{
+                rows=new[]{new{id=item.Id,name=item.Name,path=item.Path,bytes=item.SizeBytes}},
+                errorDetails=new[]{new{path,error,detail=item.Name}}
+            }
+        });
+        string payload=PrivacyPolicy.FilterJson(raw);
+        CheckPrivate(payload,"AI response");
+        using(var response=JsonDocument.Parse(payload)){
+            var row=response.RootElement.GetProperty("result").GetProperty("rows")[0];
+            if(response.RootElement.GetProperty("id").GetInt32()!=47||
+               row.GetProperty("id").GetGuid()!=item.Id||row.GetProperty("bytes").GetInt64()!=4096)
+                throw new InvalidOperationException("Private response lost RPC id, model id or size");
+        }
+
+        var audit=new AuditLogStore(dir);
+        audit.Append("ai",1,item.SizeBytes,"ok",true,item.Path);
+        audit.Append("ai",0,0,error,false,item.Name);
+        audit.Append(item.Name,0,0,"partial",false,error);
+        var entries=audit.Load(privacy:true);
+        if(entries.Length!=3||entries.Sum(e=>e.Bytes)!=item.SizeBytes)
+            throw new InvalidOperationException("Private audit lost entries or byte counts");
+        CheckPrivate(JsonSerializer.Serialize(entries),"audit DTO");
+        foreach(bool json in new[]{true,false}){
+            string file=Path.Combine(dir,json?"audit.json":"audit.txt");
+            audit.SaveExport(file,privacy:true,json:json);
+            string body=File.ReadAllText(file);
+            if(!body.Contains("4096"))throw new InvalidOperationException("Missing audit totals");
+            CheckPrivate(body,"audit "+Path.GetExtension(file));
+            string report=ReportExporter.Render(true,json,[],new(){[path]=4096},new(){
+                ["Quarantine"]=[new(path,item.Name)],[item.Name]=[new(item.Name,error)]
+            });
+            if(!report.Contains("Quarantine"))throw new InvalidOperationException("Missing report section");
+            CheckPrivate(report,json?"JSON report":"HTML report");
+        }
+        Console.WriteLine("PASS Privacy Mode protects AI responses, audit history and exports");
+    }
+}

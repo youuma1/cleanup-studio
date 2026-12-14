@@ -27,7 +27,7 @@ internal sealed partial class Shell {
                 updated.QuarantineTtlDays=p.GetProperty("ttl").GetInt32();
                 updated.LowDiskThresholdPercent=p.GetProperty("threshold").GetInt32();
                 if(S("schedule")!=(prefs.Schedule??"Off")||S("schedule")!="Off"&&(S("time")!=prefs.ScheduleTime||S("profile")!=prefs.ScheduleProfile)){
-                    if(!Ask((Ru?"Изменить автоматическую очистку кэшей? ":"Change automatic cache cleanup? ")+S("schedule")+" "+S("time")+" · "+S("profile")))throw new OperationCanceledException();
+                    if(!Ask((L.T("Change automatic cache cleanup? "))+S("schedule")+" "+S("time")+" · "+S("profile")))throw new OperationCanceledException();
                     TaskSchedulerClient.Apply(S("profile"),S("schedule"),S("time"));
                 }
                 updated.Schedule=S("schedule");updated.ScheduleTime=S("time");updated.ScheduleProfile=S("profile");
@@ -70,7 +70,7 @@ internal sealed partial class Shell {
                 using(var dialog=new SaveFileDialog{FileName=$"Cleanup-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}",Filter=ext+"|*."+ext}){
                     if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
                     if(!string.Equals(Path.GetExtension(dialog.FileName),"."+ext,StringComparison.OrdinalIgnoreCase)||!FileGuard.SafeDirectory(Path.GetDirectoryName(dialog.FileName)))throw new IOException();
-                    var body=await Task.Run(()=>ReportExporter.Export(privacy,json),token);
+                    var body=await Task.Run(()=>ReportExporter.Export(privacy,json,lastForecast,lastAi),token);
                     using var writer=new StreamWriter(new FileStream(dialog.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None));
                     writer.Write(body);return true;
                 }

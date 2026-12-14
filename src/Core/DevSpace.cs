@@ -94,7 +94,8 @@ internal sealed class DevSpace {
                     if(proof==null)continue;
                 }
                 var item=new Artifact(m.file,proof,m.kind,Is(m.file.Name,"pom.xml")?"mvn package":m.restore,d.Path);
-                item.Root=d;
+                try {item.Root=FileGuard.Capture(d.Path,true);}
+                catch(Exception ex) when(Access(ex)){Stats.Errors++;continue;}
                 item.Whole=Is(d.Name,"node_modules","target","bin","obj",".venv")&&m.kind!="JVM"&&!Is(Path.GetExtension(m.file.Name),".fsproj");
                 long before=Stats.Errors+Stats.Skipped;
                 foreach(var f in FastScanner.Walk(d.Path,Stats,token,false,false,DateTime.MaxValue,true)) {
@@ -122,6 +123,8 @@ internal sealed class DevSpace {
         if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
         long bytes=0;
         int skipped=0;
+        if(!dry&&!direct)store??=QuarantineStore.Default();
+        using var batch=!dry&&!direct?store.BeginBatch():null;
         foreach(var a in items) {
             var parent=Path.GetDirectoryName(a.Path);
             if(!Manifest(a.Manifest.Name,a.Kind)||!Is(parent,Path.GetDirectoryName(a.Manifest.Path))||
@@ -130,7 +133,7 @@ internal sealed class DevSpace {
             using var manifest=FileGuard.OpenVerifiedRead(a.Manifest,false);
             using var proof=a.Proof==null?null:FileGuard.OpenVerifiedRead(a.Proof,false);
             if(a.Partial||rules.Matches(a.Path))throw new IOException();
-            if(!dry&&!direct)store??=QuarantineStore.Default();
+
             if(a.Whole){
                 var expected=a.Files.Concat(a.Dirs).Append(a.Root).ToDictionary(f=>f.Path,StringComparer.Ordinal);
                 void Validate(ScanEntry f){

@@ -22,10 +22,10 @@ try {
     foreach($item in Get-ChildItem -Force -File){
         if($item.Name -match '^(\.gitignore|LICENSE|.*\.(md|ps1|slnx|props|targets))$'){$source[$item.Name]=$item.FullName}
     }
-    foreach($item in Get-ChildItem -LiteralPath src,ui,tests,.github,packaging,docs -File -Force -Recurse){
+    foreach($item in Get-ChildItem -LiteralPath src,ui,tests,locales,.github,packaging,docs -File -Force -Recurse){
         $key=$item.FullName.Substring($PSScriptRoot.Length+1).Replace('\','/')
         if($key -match '(^|/)(obj|bin|node_modules|bundle|dist|\.git|\.local|release|artifacts|_testroot)(/|$)'){continue}
-        if($key -match '\.(cs|csproj|json|svelte|ts|css|html|ps1|yml|yaml|md|txt|png)$'){$source[$key]=$item.FullName}
+        if($key -match '\.(cs|csproj|json|svelte|ts|mjs|css|html|ps1|yml|yaml|md|txt|png)$'){$source[$key]=$item.FullName}
     }
     foreach($kind in 'Standalone','Lite'){
         $files=@{'Cleanup Studio.exe'=(Resolve-Path "release/$kind-$arch/Cleanup Studio.exe").Path}
