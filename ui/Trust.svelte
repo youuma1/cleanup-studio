@@ -129,7 +129,7 @@
      <span>{row.status}</span>
      <span>{row.reversible?t('Reversible'):t('Direct')}</span>
      <b>{row.bytes>0?size(row.bytes):row.count+' ×'}</b>
-     <small class="detail">{privacy&&row.detail?'[private]':row.detail}</small>
+     <small class="detail">{privacy&&row.detail?t('Hidden value'):row.detail}</small>
     </div>
    {:else}
     <p>{t('No recorded operations yet.')}</p>

@@ -45,7 +45,7 @@ internal sealed partial class Shell {
             log[key]=new(before,DateTime.UtcNow);
             startupLog.Save(log);
         }
-        if(current.RequiresAdmin)await StartupApproval.Start(current,Ru);
+        if(current.RequiresAdmin)await StartupApproval.Start(current,Ru,prefs.Privacy);
         else manager.SetEnabled(current,!current.Enabled);
         if(!manager.LoadAll().Any(x=>Identity(x)==key&&x.Enabled!=before))throw new IOException();
         if(undo.HasValue){

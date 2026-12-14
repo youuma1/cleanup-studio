@@ -150,6 +150,18 @@ namespace CleanupStudio {
             }
         }
 
+        void SaveManifestStepLocked(List<QuarantineEntry> entries,ref FileGuard.VerifiedRead existing) {
+            SaveManifestLocked(entries,existing);
+            existing?.Dispose();
+            existing=OpenManifestForReplaceLocked();
+        }
+
+        FileGuard.VerifiedRead OpenManifestForReplaceLocked() {
+            var verified=FileGuard.OpenRegularRead(ManifestPath,true);
+            try {FileGuard.ValidateSettingsFile(verified);return verified;}
+            catch {verified.Dispose();throw;}
+        }
+
         internal QuarantineEntry[] ListEntries() {
             if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
             using(FileGuard.LockSettings(RootDirectory)) {
@@ -358,6 +370,7 @@ namespace CleanupStudio {
             bool allowReadOnly,bool forceCrossVolume,bool resolveLockOwner,CancellationToken cancel,Action<long,long> onBytesProgress=null,string groupId=null,bool isManifest=false,Action verifyReferences=null) {
             cancel.ThrowIfCancellationRequested();
             string normalized=FileGuard.NormalizePath(path);
+            ProtectedPaths.EnsureFileAllowed(normalized);
             string id=Guid.NewGuid().ToString("N");
             string destination=Path.Combine(ItemsDirectory,id);
             string sha256Hex;
@@ -400,6 +413,8 @@ namespace CleanupStudio {
             cancel.ThrowIfCancellationRequested();
             string rootPath=FileGuard.NormalizePath(rootEntry.Path);
             string rootTrimmed=rootPath.TrimEnd('\\');
+            string[] protectedRoots=ProtectedPaths.ProtectedVirtualDiskRoots();
+            ProtectedPaths.EnsureDirectoryAllowed(rootTrimmed,protectedRoots);
 
             string id=Guid.NewGuid().ToString("N");
             string destRoot=Path.Combine(ItemsDirectory,id);
@@ -426,6 +441,7 @@ namespace CleanupStudio {
                         if(totals.FirstError!=null)throw totals.FirstError;
                         if(totals.Skipped!=0)
                             throw new IOException("Каталог содержит точки перенаправления (junction/symlink) или недоступные объекты: "+rootPath);
+                        ProtectedPaths.EnsureEntryAllowed(item.Path,item.Directory,protectedRoots);
                         if(validateItem!=null)validateItem(item);
                         if(item.Directory)subDirs.Add(item.Path);
                         else files.Add(item);
@@ -492,7 +508,7 @@ namespace CleanupStudio {
                     if(rootLease!=null)rootLease.Dispose();
                 }
 
-                batch.Moved(record);
+                batch.Completed(record);
                 return record;
             }
         }
@@ -504,44 +520,61 @@ namespace CleanupStudio {
                 EnsureStoreLocked();
                 FileGuard.VerifiedRead existing;
                 var entries=ReadManifestLocked(out existing);
-                using(existing) {
+                FileStream restoreLog=null;
+                void Log(string line) {
+                    restoreLog??=new FileStream(FileGuard.CreateExclusiveNewFile(RestoreJournalPath),FileAccess.Write);
+                    restoreLog.Write(Utf8.GetBytes(line+"\n"));
+                    restoreLog.Flush(true);
+                }
+                try {
                     int index=entries.FindIndex(e=>String.Equals(e.Id,id,StringComparison.OrdinalIgnoreCase));
                     if(index<0)throw new IOException("Запись карантина не найдена: "+id);
                     var selected=entries[index];
                     var group=entries.Where(e=>e==selected||(!string.IsNullOrEmpty(selected.GroupId)&&e.GroupId==selected.GroupId))
                         .OrderBy(e=>e.IsManifest).ToArray();
-                    foreach(var member in group)
-                        if(FileGuard.PathExists(member.OriginalPath))throw new IOException("restoreConflict");
-                    int initialCount=entries.Count;
-                    try {
-                        foreach(var entry in group) {
-                            string payloadPath=Path.Combine(ItemsDirectory,entry.Id);
-                            string targetPath=FileGuard.NormalizePath(entry.OriginalPath);
+                    foreach(var entry in group) {
+                        cancel.ThrowIfCancellationRequested();
+                        string payloadPath=Path.Combine(ItemsDirectory,entry.Id);
+                        string targetPath=FileGuard.NormalizePath(entry.OriginalPath);
+                        bool payloadExists=FileGuard.PathExists(payloadPath);
+                        bool targetExists=FileGuard.PathExists(targetPath);
+
+                        if(!payloadExists) {
+                            if(targetExists&&IsRestoredContent(entry,targetPath)) {
+                                if(entries.Remove(entry))SaveManifestStepLocked(entries,ref existing);
+                                try {Log("Restored "+entry.Id);} catch {}
+                                continue;
+                            }
+                            if(targetExists)throw new IOException("restoreConflict");
+                            throw new IOException("missingQuarantinePayload");
+                        }
+                        if(targetExists)
+                            throw new IOException("Невозможно восстановить: по исходному пути уже существует файл или папка: "+entry.OriginalPath);
+                        Log("Prepared "+Json.Serialize(entry));
+                        string targetParent=Path.GetDirectoryName(targetPath);
+                        EnsureSafeTargetDirectory(targetParent);
+                        using(FileGuard.HoldDirectory(targetParent,reportPathErrors:true)) {
                             if(FileGuard.PathExists(targetPath))
                                 throw new IOException("Невозможно восстановить: по исходному пути уже существует файл или папка: "+entry.OriginalPath);
-
-                            string targetParent=Path.GetDirectoryName(targetPath);
-                            EnsureSafeTargetDirectory(targetParent);
-
-                            using(FileGuard.HoldDirectory(targetParent,reportPathErrors:true)) {
-                                if(FileGuard.PathExists(targetPath))
-                                    throw new IOException("Невозможно восстановить: по исходному пути уже существует файл или папка: "+entry.OriginalPath);
-                                if(!entry.IsDirectory) {
-                                    string restoredHash;
-                                    using(var open=FileGuard.OpenForQuarantine(payloadPath,null,true)) {
-                                        MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash);
-                                    }
-                                } else {
-                                    RestoreDirectoryTree(payloadPath,targetPath,cancel);
+                            if(!entry.IsDirectory) {
+                                string restoredHash;
+                                using(var open=FileGuard.OpenForQuarantine(payloadPath,null,true)) {
+                                    MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash);
                                 }
+                            } else {
+                                RestoreDirectoryTree(payloadPath,targetPath,cancel);
                             }
-
-                            entries.Remove(entry);
                         }
-                    } finally {
-                        if(entries.Count!=initialCount)SaveManifestLocked(entries,existing);
+                        entries.Remove(entry);
+                        SaveManifestStepLocked(entries,ref existing);
+                        try {Log("Restored "+entry.Id);} catch {}
                     }
+                    restoreLog?.Dispose();
+                    restoreLog=null;
+                    if(FileGuard.PathExists(RestoreJournalPath))FileGuard.RemoveFileSafe(RestoreJournalPath);
                     return selected;
+                } finally {
+                    try {restoreLog?.Dispose();} finally {existing?.Dispose();}
                 }
             }
         }

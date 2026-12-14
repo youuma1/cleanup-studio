@@ -11,7 +11,7 @@ export function renderCard(ru:boolean,bytes:number,seconds:number,groups:{group:
      c.fillStyle=color;c.font='600 '+n+'px Segoe UI';c.fillText(text,x,y,1080-x+60)
    }
    const mint='#61f2c4'
-   line('Cleanup Studio   /   '+(mode==='ai'?'AI Radar':mode==='dev'?'Dev Space':mode==='found'?'Smart Scan':t('Cleanup')),60,78,32,mint)
+   line('Cleanup Studio   /   '+(mode==='ai'?t('AI Radar'):mode==='dev'?t('Dev Space'):mode==='found'?t('Smart Scan'):t('Cleanup')),60,78,32,mint)
    line(mode==='found'?t('Found'):mode==='dev'?t('Processed'):mode==='ai'?t('Quarantined'):t('Freed'),60,176,32)
    const gb=(v:number)=>v>0&&v<1e7?'< 0.01':(v/1e9).toFixed(2)
    line(gb(bytes)+t(' GB'),60,290,104)
@@ -25,6 +25,6 @@ export function renderCard(ru:boolean,bytes:number,seconds:number,groups:{group:
      c.fillStyle=mint;c.fillRect(700,y+18,430*value/(totals[0].value||1),8)
    })
    c.fillStyle='#254449';c.beginPath();c.roundRect(60,520,430,58,29);c.fill()
-   line('Zero Telemetry · Open Source',88,558,26,mint)
+   line(t('Zero Telemetry · Open Source'),88,558,26,mint)
    return canvas.toDataURL('image/png').split(',')[1]
  }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,6 +17,10 @@ namespace CleanupStudio {
         public readonly List<string> Roots=new List<string>();
         public readonly List<string> Errors=new List<string>();
         public long Count, Bytes;
+        internal bool SameContent(BinPlan other) =>
+            other!=null && Count==other.Count && Bytes==other.Bytes &&
+            Roots.SequenceEqual(other.Roots,StringComparer.OrdinalIgnoreCase) &&
+            Errors.SequenceEqual(other.Errors,StringComparer.Ordinal);
     }
     internal sealed class BinResult {
         internal readonly List<string> Errors=new List<string>();

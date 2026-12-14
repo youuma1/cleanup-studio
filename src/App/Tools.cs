@@ -31,6 +31,7 @@ internal sealed partial class Shell {
             if(action is "disk" or "file"){
                 foreach(var id in ids){
                     var location=action=="disk"?space.Location(id):(path:id==targetId?target:throw new IOException(),directory:false);
+                    ProtectedPaths.EnsureEntryAllowed(location.path,location.directory);
                     bound.Add(id,FileGuard.Capture(location.path,location.directory));
                 }
             }
@@ -144,6 +145,7 @@ internal sealed partial class Shell {
                                 if(string.IsNullOrEmpty(parent)||!FileGuard.SafeDirectory(path)||
                                     Enum.GetValues<Environment.SpecialFolder>().Select(f=>Environment.GetFolderPath(f))
                                         .Any(p=>p.Equals(path,StringComparison.OrdinalIgnoreCase)||p.StartsWith(path+"\\",StringComparison.OrdinalIgnoreCase)))throw new IOException();
+                                ProtectedPaths.EnsureDirectoryAllowed(path);
                                 var rules=new Exclusions(Workflow.Local,home);
                                 var entry=bound[id];
                                 DuplicateQuarantineService.Check(rules,path);
@@ -151,6 +153,7 @@ internal sealed partial class Shell {
                                 break;
                             }
                             if(!File.Exists(path)||verb=="file"&&ProcessOwner.Owners(path).Length>0)throw new IOException();
+                            ProtectedPaths.EnsureFileAllowed(path);
                             DuplicateQuarantineService.Check(new Exclusions(Workflow.Local,home),path);
                             store.QuarantineFile(bound[id],null,QuarantineKind.DiskAnalyzer,token,onBytesProgress:(copied,tot)=>EmitTransfer(doneCount,idsToUse.Length,copied,tot,Path.GetFileName(path)));break;
                         default:throw new IOException();

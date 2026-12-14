@@ -52,7 +52,7 @@
  function selectCopies(){ids=groups?.filter(g=>!g.rows.some(r=>r.blocked)).flatMap(g=>g.rows.filter(r=>!r.keep&&!r.blocked).map(r=>r.id))??[]}
 </script>
 <svelte:window ondrop={drop}/>
-<h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates'):mode==='vault'?t('Quarantine'):'Unlocker'}</h1>
+<h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates'):mode==='vault'?t('Quarantine'):t('Unlocker')}</h1>
 {#if error}<p role="alert">{error}</p>{/if}
 <p role="status">{feedback}</p>
 <fieldset disabled={!!busy}>

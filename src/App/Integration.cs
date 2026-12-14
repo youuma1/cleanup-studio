@@ -14,10 +14,11 @@ internal static class Cli {
         if(!string.IsNullOrEmpty(outputPath)){
             string full=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(Path.GetFullPath(outputPath)));
             string parent=Path.GetDirectoryName(full);
-            if(!FileGuard.IsAbsoluteDrivePath(full)||string.IsNullOrEmpty(parent)||!FileGuard.SafeDirectory(parent))
+            if(!FileGuard.IsAbsoluteDrivePath(full)||string.IsNullOrEmpty(parent))
                 throw new IOException("Unsafe output path.");
             if(!string.IsNullOrEmpty(expectedExt)&&!string.Equals(Path.GetExtension(full),expectedExt,StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Invalid output extension.");
+            using var parentLease=FileGuard.HoldDirectory(parent,reportPathErrors:true);
             using var handle=FileGuard.CreateExclusiveNewFile(full);
             using var stream=new FileStream(handle,FileAccess.Write,4096);
             using var writer=new StreamWriter(stream,new System.Text.UTF8Encoding(false));
@@ -31,7 +32,7 @@ internal static class Cli {
     internal static int Run(string[] args){
         if(args is ["--version"]){Console.WriteLine(ReleaseChecker.CurrentVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] | --report --format json|html [--privacy] [--output <file>] | --dry-run [--profile Basic|GamerMedia|Developer|All] | --diagnostics-json]");
+            Console.WriteLine("cleanup-studio [--version | --help | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
@@ -44,8 +45,7 @@ internal static class Cli {
             bool privacy=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local).Privacy;
             void Print(object value,string outFile=null){
                 string json=JsonSerializer.Serialize(value);
-                string filtered=privacy?PrivacyPolicy.FilterJson(json):json;
-                WriteOutput(filtered,outFile,".json",silent);
+                WriteOutput(json,outFile,".json",silent);
             }
             if(args is ["--diagnostics-json"]){Print(new Telemetry().Sample());return 0;}
             if(scanJson&&reportMode)return 2;
@@ -62,7 +62,6 @@ internal static class Cli {
                 bool isJson=format=="json";
                 var forecast=StorageForecast.ComputeForSystemDrive(Workflow.Local,privacy);
                 string body=ReportExporter.Export(privacy,isJson,forecast,null);
-                if(isJson&&privacy)body=PrivacyPolicy.FilterJson(body);
                 WriteOutput(body,outputPath,isJson?".json":".html",silent);
                 return 0;
             }

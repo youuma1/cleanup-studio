@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using System.Threading;
@@ -29,9 +30,12 @@ namespace CleanupStudio {
         }
         public static string Size(long bytes) {
             double abs=Math.Abs((double)bytes);
-            return abs >= 1073741824d ? (bytes / 1073741824d).ToString("N2")+" ГиБ" :
-                   abs >= 1048576d ? (bytes / 1048576d).ToString("N1")+" МиБ" :
-                   abs >= 1024d ? (bytes / 1024d).ToString("N1")+" КиБ" : bytes.ToString("N0")+" Б";
+            var culture=CultureInfo.GetCultureInfo(L.Code);
+            bool cyrillic=L.Code=="ru";
+            string gib=cyrillic?"ГиБ":"GiB",mib=cyrillic?"МиБ":"MiB",kib=cyrillic?"КиБ":"KiB",b=cyrillic?"Б":"B";
+            return abs >= 1073741824d ? (bytes / 1073741824d).ToString("N2",culture)+" "+gib :
+                   abs >= 1048576d ? (bytes / 1048576d).ToString("N1",culture)+" "+mib :
+                   abs >= 1024d ? (bytes / 1024d).ToString("N1",culture)+" "+kib : bytes.ToString("N0",culture)+" "+b;
         }
     }
 }

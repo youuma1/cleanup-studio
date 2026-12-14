@@ -3,7 +3,7 @@
  import {onMount} from 'svelte'
  import {call} from './rpc'
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={id:string,name:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean}
+ type Row={id:string,name:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean}
  type Listing={rows:Row[],worker:string,files?:Record<string,number>,wer?:number,incomplete?:boolean}
  import {t} from './locale.svelte'
  const mask=(s:string)=>privacy?'••••••':s
@@ -16,7 +16,7 @@
  let showSystem=$state(false)
  const protectedCount=$derived(rows.filter(x=>x.risk==='protected').length)
  const visible=$derived.by(()=>{
-  const list=rows.filter(x=>(tab!=='appx'||showSystem||x.risk!=='protected')&&(x.name+' '+(x.info??'')).toLowerCase().includes(query.toLowerCase())&&
+  const list=rows.filter(x=>(tab!=='appx'||showSystem||x.risk!=='protected')&&((x.label??x.name)+' '+(x.info??'')).toLowerCase().includes(query.toLowerCase())&&
    (filter==='all'||(filter==='broken'?x.broken:filter==='on'?x.on:!x.on)))
   if(tab==='appx')list.sort((a,b)=>Number(a.risk==='protected')-Number(b.risk==='protected'))
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
@@ -99,7 +99,7 @@
    <button disabled={!picked.length} class="active" onclick={()=>act('apply')}><Check/>{t('Apply')} · {picked.length}</button>
    <button disabled={!rows.some(x=>x.saved)||rows.some(x=>x.conflict)} onclick={()=>act('undo',rows.filter(x=>x.saved).reverse().map(x=>x.id))}><Undo2/>{t('Undo all')}</button>
   </div>
-  {#if picked.length}<article>{t('Preview')}{#each rows.filter(x=>picked.includes(x.id)) as x}<p>{x.info}</p>{/each}</article>{/if}
+   {#if picked.length}<article>{t('Preview')}{#each rows.filter(x=>picked.includes(x.id)) as x}<p>{privacy?(x.label??'••••'):x.info}</p>{/each}</article>{/if}
  {:else}
   <div class="bar">
    <input type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/><b>{visible.length}</b>
@@ -121,8 +121,8 @@
    {#if tab==='left'||tab==='winget'&&!x.on||tab==='appx'&&x.risk==='safe'||tab==='tweaks'&&!x.on&&!x.conflict}
     <input type="checkbox" class:switch={tab==='tweaks'} aria-label={t('Select')} value={x.id} bind:group={picked}/>
    {/if}
-   <div class="text"><b>{tab==='tweaks'?labels[x.name]:tab==='storage'?x.name:mask(x.name)}</b>
-    {#if x.info}<p>{tab==='tweaks'?x.info:mask(x.info)}</p>{/if}
+    <div class="text"><b>{tab==='tweaks'?labels[x.label??x.name]:tab==='storage'?x.name:mask(x.name)}</b>
+     {#if x.info}<p>{tab==='tweaks'&&!privacy?x.info:mask(x.info)}</p>{/if}
     {#if x.date}<p>{x.date}</p>{/if}
     {#if x.files!=null}<p>{t('Items')} · {x.files} {x.days!=null?' · '+x.days+t(' days'):''}</p>{/if}
    </div>
@@ -151,7 +151,7 @@
  {/each}
  </article>{:else if !busy&&!note}<p>{t('No results')}</p>{/if}
 </fieldset>
-{#if busy}<article class="meter">{t('Working…')}{#if loading}<button onclick={()=>call('cancel')}>{t('Cancel')}</button>{/if}<progress aria-label={t('Progress')}></progress></article>{/if}
+ {#if busy}<article class="meter">{t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{/if}
 <style>
  fieldset{border:none;margin:0;padding:0;min-width:0}
  .entry,.bar{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:14px}

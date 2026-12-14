@@ -169,7 +169,7 @@ internal static class StorageChanges {
         var latest=ordered[^1];
         DateTime latestUtc=ParseUtc(latest.CapturedAtUtc)??DateTime.UtcNow;
 
-        DiskAnalyzer.DiskSnapshot FindForWindow(int targetDays,int minSpanDays){
+        DiskAnalyzer.DiskSnapshot FindForWindow(int targetDays,double minSpanDays,double maxSpanDays){
             var target=latestUtc.AddDays(-targetDays);
             DiskAnalyzer.DiskSnapshot best=null;
             double bestDist=double.MaxValue;
@@ -177,7 +177,7 @@ internal static class StorageChanges {
                 var dt=ParseUtc(ordered[i].CapturedAtUtc);
                 if(!dt.HasValue)continue;
                 double span=(latestUtc-dt.Value).TotalDays;
-                if(span<minSpanDays)continue;
+                if(span<minSpanDays||span>maxSpanDays)continue;
                 double dist=Math.Abs((dt.Value-target).TotalHours);
                 if(dist<bestDist){bestDist=dist;best=ordered[i];}
             }
@@ -185,8 +185,11 @@ internal static class StorageChanges {
         }
 
         var modes=new List<string>{"last"};
-        var b7=FindForWindow(7,1);
-        var b30=FindForWindow(30,7);
+        // A window is only offered when its baseline is plausibly close to the target
+        // interval; a 25-hour history must not be presented as "7 days" and an 8-day
+        // history must not be presented as "30 days".
+        var b7=FindForWindow(7,3,14);
+        var b30=FindForWindow(30,14,60);
         if(b7!=null)modes.Add("7d");
         if(b30!=null)modes.Add("30d");
 

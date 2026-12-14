@@ -334,7 +334,7 @@ internal static class SprintBTests {
         var rawEntries=audit.Load(privacy:false);
         var privEntries=audit.Load(privacy:true);
         check(rawEntries.Length==1&&rawEntries[0].Detail.Contains("SecretUser"),"AuditLog persists via FileGuard");
-        check(privEntries.Length==1&&privEntries[0].Detail=="[private]"&&!privEntries[0].Detail.Contains("SecretUser"),
+        check(privEntries.Length==1&&privEntries[0].Detail=="••••"&&!privEntries[0].Detail.Contains("SecretUser"),
               "AuditLog respects Privacy Mode masking");
         string auditPath=Path.Combine(AppSettings.AppDataDirectory(auditLocal),"audit-log.json");
         FileGuard.ValidateSettingsFile(auditPath);

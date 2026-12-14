@@ -643,7 +643,7 @@ namespace CleanupStudio {
             var path=PathToExe;
             if(path==null)throw new InvalidOperationException("WinGet недоступен. Откройте App Installer или включите псевдоним winget.exe.");
             var info=new ProcessStartInfo(path,arguments);
-            return Capture(info,preview?TimeSpan.FromMinutes(2):TimeSpan.FromMinutes(15),preview?token:CancellationToken.None);
+            return Capture(info,preview?TimeSpan.FromMinutes(2):TimeSpan.FromMinutes(15),token);
         }
         internal static WinGetOutput Capture(ProcessStartInfo info,TimeSpan timeout,CancellationToken cancel) {
             cancel.ThrowIfCancellationRequested();

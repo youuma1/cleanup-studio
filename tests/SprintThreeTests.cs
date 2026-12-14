@@ -265,6 +265,10 @@ internal static class SprintThreeTests {
                 root.GetProperty("privacy").GetBoolean(),"CLI --scan-json schema v2");
             check(!scanOut.Contains(Environment.UserName,StringComparison.OrdinalIgnoreCase)||Environment.UserName.Length<3,
                 "CLI --scan-json privacy filter");
+            var categories=root.GetProperty("categories").EnumerateArray().ToArray();
+            check(categories.Length>0&&categories.All(c=>c.GetProperty("id").GetString() is {Length:>0}&&
+                c.GetProperty("name").GetString() is {Length:>0}&&c.GetProperty("name").GetString()!="••••"&&c.GetProperty("name").GetString()!="[private]"),
+                "CLI --scan-json --privacy preserves category IDs and labels");
         }
 
         // 2. --report --format json --privacy --output <file> (FileGuard create-new)

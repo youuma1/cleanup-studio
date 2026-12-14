@@ -33,7 +33,7 @@
   return score
  }
  const commands=$derived.by(()=>{
-  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan')+' · Smart Scan',cleanup:t('Cleanup profiles'),sweeper:t('Smart Downloads Sweeper'),disk:t('Disk Space'),ai:'AI Radar · '+t('AI & ML Models'),dup:t('Duplicates'),dev:t('Developer'),unlock:'Unlocker',undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
+  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),cleanup:t('Cleanup profiles'),sweeper:t('Smart Downloads Sweeper'),disk:t('Disk Space'),ai:t('AI Radar')+' · '+t('AI & ML Models'),dup:t('Duplicates'),dev:t('Developer'),unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
   names['language/auto']=t('Language')+' · '+t('Same as Windows')
   for(const [code,name] of Object.entries(prefs?.languages??{}))names['language/'+code]=t('Language')+' · '+name
   for(const key of themes)names['theme/'+key]=t('Theme')+' · '+key
@@ -110,8 +110,8 @@
  import Space from './Space.svelte'
  let space=$state('')
  import {events,call} from './rpc'
- type Prefs={profile:number,dark:boolean,backdrop:boolean,brand:string,privacy:boolean,user:string|null,theme:string,lang:string,choice:string,languages:Record<string,string>,dict:Record<string,string>,probe:boolean,accent:string|null,tweaks:string[]}
- type Disk={name:string,free:number,total:number}
+ type Prefs={profile:number,dark:boolean,backdrop:boolean,brand:string,privacy:boolean,user:string|null,theme:string,lang:string,choice:string,languages:Record<string,string>,dict:Record<string,string>,probe:boolean,accent:string|null,tweaks:string[],version:string}
+ type Disk={name:string,label?:string,free:number,total:number}
  type Metrics={cpu:number|null,ram:number,total:number,disks:Disk[]}
  let direct=$state(false)
  type Row={direct:boolean,profile:number,group:number,files:string[],id:string,bytes:number,count:number,enabled:boolean,selected:boolean,status:string}
@@ -120,7 +120,7 @@
  let prefs=$state<Prefs>(), metrics=$state<Metrics>(), plan=$state<Plan>(), result=$state<Result>()
  let home=$state(true),saving=$state(false),busy=$state(''),stage=$state(''),error=$state(''),drive=$state(''),dropCount=$state(0)
  let history=$state<number[][]>([[],[]])
- let disk=$derived(metrics?.disks.find(d=>d.name===drive)??metrics?.disks[0])
+ let disk=$derived(metrics?.disks.find(d=>(d.label??d.name)===drive)??metrics?.disks[0])
  let percent=$derived(disk?100*disk.free/disk.total:0)
  let rows=$derived(plan?.rows.filter(r=>(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group))??[])
  let selected=$derived(rows.filter(r=>r.selected))
@@ -235,10 +235,10 @@
   <button title={t('Dashboard')} aria-label={t('Dashboard')} disabled={!!busy} class:active={!space&&home} onclick={()=>{space='';home=true}}><LayoutDashboard/><span>{t('Dashboard')}</span></button>
   <button title={t('Cleanup')} aria-label={t('Cleanup')} disabled={!!busy} class:active={(!space&&!home)||space==='storage'||space==='sweeper'} onclick={()=>{space='';home=false}}><Brush/><span>{t('Cleanup')}</span></button>
   <button title={t('Disk Space')} aria-label={t('Disk Space')} disabled={!!busy} class:active={space==='disk'} onclick={()=>space='disk'}><HardDrive/><span>{t('Disk Space')}</span></button>
-  <button title={'AI Radar'} aria-label={'AI Radar'} disabled={!!busy||prefs.probe} class:active={space==='ai'} onclick={()=>space='ai'}><BrainCircuit/><span>{'AI Radar'}</span></button>
+  <button title={t('AI Radar')} aria-label={t('AI Radar')} disabled={!!busy||prefs.probe} class:active={space==='ai'} onclick={()=>space='ai'}><BrainCircuit/><span>{t('AI Radar')}</span></button>
   <button title={t('Duplicates')} aria-label={t('Duplicates')} disabled={!!busy||prefs.probe} class:active={space==='dup'} onclick={()=>space='dup'}><Copy/><span>{t('Duplicates')}</span></button>
   <button title={t('Dev Space')} aria-label={t('Dev Space')} disabled={!!busy} class:active={space==='dev'} onclick={()=>space='dev'}><CodeXml/><span>{t('Dev Space')}</span></button>
-  <button title={'Unlocker'} aria-label={'Unlocker'} disabled={!!busy||prefs.probe} class:active={space==='unlock'} onclick={()=>space='unlock'}><LockOpen/><span>{'Unlocker'}</span></button>
+  <button title={t('Unlocker')} aria-label={t('Unlocker')} disabled={!!busy||prefs.probe} class:active={space==='unlock'} onclick={()=>space='unlock'}><LockOpen/><span>{t('Unlocker')}</span></button>
   <button title={t('Apps')} aria-label={t('Apps')} disabled={!!busy||prefs.probe} class:active={space==='apps'} onclick={()=>space='apps'}><PanelsTopLeft/><span>{t('Apps')}</span></button>
   <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class:active={space==='startup'} onclick={()=>space='startup'}><Rocket/><span>{t('Startup')}</span></button>
   <button title={t('Tweaks')} aria-label={t('Tweaks')} disabled={!!busy||prefs.probe} class:active={space==='tweaks'} onclick={()=>space='tweaks'}><SlidersHorizontal/><span>{t('Tweaks')}</span></button>
@@ -337,7 +337,7 @@
  <div class="overview">
  <article class="storage">
   <div class="row"><HardDrive/>{t('Storage')}
-  {#if disk}<select aria-label={t('Disk')} value={disk.name} onchange={e=>drive=e.currentTarget.value}>{#each metrics?.disks??[] as d}<option>{d.name}</option>{/each}</select>{/if}</div>
+  {#if disk}<select aria-label={t('Disk')} value={disk.label??disk.name} onchange={e=>drive=e.currentTarget.value}>{#each metrics?.disks??[] as d}<option value={d.label??d.name}>{d.label??d.name}</option>{/each}</select>{/if}</div>
   <div class="gauge">
    <svg viewBox="0 0 240 240" fill="none">
     <defs><linearGradient id="arc"><stop stop-color="var(--blue)"/><stop offset="1" stop-color="var(--mint)"/></linearGradient></defs>
@@ -398,7 +398,7 @@
   </article>
  {/if}
  {/if}
- <footer><ShieldCheck/>{t('Local processing')}<small>v1.1.0 {prefs.probe?'· PROBE':''}</small></footer>
+ <footer><ShieldCheck/>{t('Local processing')}<small>v{prefs.version} {prefs.probe?'· PROBE':''}</small></footer>
 {/key}
 </section>
 {/if}

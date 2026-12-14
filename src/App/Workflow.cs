@@ -93,26 +93,48 @@ internal sealed class Workflow {
         Busy=true;
         using var cts=operation=new();
         try {
+            if(emptyBin){
+                var fresh=RecycleBin.Scan(cts.Token);
+                if(!bin.SameContent(fresh))throw new IOException("binChanged");
+                bin=fresh;
+            }
             if(!confirm(checked(chosen.Sum(p=>p.Items.Length)+(emptyBin?(int)bin.Count:0)),chosen.Sum(p=>p.Bytes)+(emptyBin?bin.Bytes:0)))return new {declined=true};
             scanId=Guid.Empty;
             plans=[];
             if(now()>=expiry)throw new InvalidOperationException();
             var clock=Stopwatch.StartNew();
             BinResult emptied=null;
+            bool binCompleted=false;
             bool measured=CleanupCore.TryReadSystemFreeSpace(out var before);
             var result=await Task.Run(()=>{
                 var rules=new Exclusions(local,profile);
                 if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
-                if(emptyBin)emptied=RecycleBin.Empty(bin,cts.Token);
                 return engine.Clean(chosen,cts.Token,liveRules:rules,quarantine:Direct?null:new QuarantineStore(Path.Combine(AppSettings.AppDataDirectory(local),"Quarantine")),onProgress:(i,n)=>progress($"{i}/{n}"));
             });
-            var totalBytes=result.Categories.Sum(c=>c.Bytes)+(emptied?.Outcome==CleanupOutcome.Completed?bin.Bytes:0);
-            var outcomeStr=(emptied!=null&&emptied.Outcome!=CleanupOutcome.Completed?emptied.Outcome:result.Outcome).ToString();
+            if(emptyBin&&result.Outcome==CleanupOutcome.Completed&&!cts.Token.IsCancellationRequested){
+                var current=RecycleBin.Scan(cts.Token);
+                if(bin.SameContent(current)){
+                    emptied=RecycleBin.Empty(bin,cts.Token);
+                    binCompleted=emptied.Outcome==CleanupOutcome.Completed;
+                }
+            }
+            var finalOutcome=result.Outcome;
+            if(emptyBin&&result.Outcome==CleanupOutcome.Completed){
+                finalOutcome=emptied?.Outcome switch {
+                    CleanupOutcome.Completed=>CleanupOutcome.Completed,
+                    CleanupOutcome.Cancelled=>CleanupOutcome.Cancelled,
+                    _=>CleanupOutcome.Partial
+                };
+            }
+            var totalBytes=result.Categories.Sum(c=>c.Bytes)+(binCompleted?bin.Bytes:0);
+            var outcomeStr=finalOutcome.ToString();
+            int skippedCleanup=result.Categories.Sum(c=>c.Skipped);
+            if(emptyBin&&!binCompleted)skippedCleanup+=(int)Math.Min(bin.Count,int.MaxValue);
             new AuditLogStore(local).Append("cleanup",chosen.Length+(emptyBin?1:0),totalBytes,outcomeStr.ToLowerInvariant(),!Direct,$"{chosen.Length} categories");
-            return new {groups=result.Categories.Select(c=>new {group=Array.IndexOf(CleanupGroups.Ordered,chosen.FirstOrDefault(x=>x.Name==c.Category)?.Group),bytes=c.Bytes}).Append(new {group=5,bytes=emptied?.Outcome==CleanupOutcome.Completed?bin.Bytes:0L}),bytes=totalBytes,seconds=clock.Elapsed.TotalSeconds,
+            return new {groups=result.Categories.Select(c=>new {group=Array.IndexOf(CleanupGroups.Ordered,chosen.FirstOrDefault(x=>x.Name==c.Category)?.Group),bytes=c.Bytes}).Append(new {group=5,bytes=binCompleted?bin.Bytes:0L}),bytes=totalBytes,seconds=clock.Elapsed.TotalSeconds,
                 quarantined=!Direct,delta=measured&&CleanupCore.TryReadSystemFreeSpace(out var after)?(long?)(after-before):null,
                 outcome=outcomeStr,failed=result.Categories.Sum(c=>c.Failed)+(emptied?.Errors.Count??0),
-                skipped=result.Categories.Sum(c=>c.Skipped)};
+                skipped=skippedCleanup};
         } finally {operation=null;Busy=false;}
     }
 }

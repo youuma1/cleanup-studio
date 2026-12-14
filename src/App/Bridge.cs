@@ -39,12 +39,15 @@ internal sealed partial class Shell {
         }
     }
     readonly OperationCoordinator operations=new();
+    internal static bool NeedsOperationSlot(string method)=> method is not (
+        "init" or "ready" or "cancel" or "preferences" or "disk.forecast" or "disk.changes" or
+        "disk.getNode" or "disk.getCategories" or "disk.getLargest" or "disk.getStale" or "disk.getGrowth");
     void Notify(string method,object data,int operationId=0){
         if(operationId==0||operations.Active(operationId))
             Send(new {jsonrpc="2.0",method,@params=data,operationId});
     }
     object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=L.Code,choice=prefs.Language??"auto",languages=L.Languages,dict=L.Dict,
-        accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakHistoryStore.Catalog.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe};
+        accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakHistoryStore.Catalog.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe,version=ReleaseChecker.CurrentVersion};
     bool Confirm(int count,long bytes)=>MessageBox.Show(this,L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes),
         Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
 
@@ -56,7 +59,7 @@ internal sealed partial class Shell {
             req=Rpc.Parse(e.Source,e.WebMessageAsJson);
             var p=req.Data;
             object result=true;
-            if(req.Method is not ("init" or "ready" or "cancel")){
+            if(NeedsOperationSlot(req.Method)){
                 operations.Reserve(req.Id);
                 reserved=req.Id;
             }
@@ -78,7 +81,7 @@ internal sealed partial class Shell {
                     if(!probe)AppSettings.Save(root,updated);
                     prefs=updated;L.Use(prefs.Language);
                     if(!probe&&tray!=null)ConfigureTray();Theme();result=Preferences();break;
-                case "settings" or "settings.save" or "rules.edit" or "rules.drop" or "games" or "games.add" or "games.remove" or "games.open" or "report" or "utility" or "share" when !probe:
+                case "settings" or "settings.save" or "rules.edit" or "rules.drop" or "rules.recover" or "rules.reset" or "games" or "games.add" or "games.remove" or "games.open" or "report" or "utility" or "share" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=await Extra(req,e,cancel.Token);}
@@ -124,7 +127,7 @@ internal sealed partial class Shell {
                      "disk.getStale" or "disk.getGrowth" or "disk.changes" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
                     await Task.Yield();
                     if(closing)return;
-                    if(!operations.Active(req.Id))throw new OperationCanceledException();
+                    if(NeedsOperationSlot(req.Method)&&!operations.Active(req.Id))throw new OperationCanceledException();
                     if(workflow.Busy)throw new InvalidOperationException();
                     result=await space.Dispatch(req,PickRoot,Confirm,devConfirm:Ask,Ru:Ru);break;
                 case "cleanup.scan":

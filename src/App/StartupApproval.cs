@@ -6,10 +6,10 @@ internal static class StartupApproval {
     internal static string Fingerprint(StartupItem item) => Convert.ToHexString(SHA256.HashData(
         JsonSerializer.SerializeToUtf8Bytes(new {item.Source,item.ApprovedValueName,item.Command,item.Enabled})));
 
-    internal static async Task<bool> Start(StartupItem item,bool ru) {
+    internal static async Task<bool> Start(StartupItem item,bool ru,bool privacy=false) {
         if(item.IsCritical || !item.RequiresAdmin)throw new InvalidOperationException();
         using var child=Process.Start(new ProcessStartInfo(Environment.ProcessPath,
-            "--startup-approved "+Fingerprint(item)+" "+L.Code){
+            "--startup-approved "+Fingerprint(item)+" "+L.Code+(privacy?" private":"")){
             UseShellExecute=true,Verb="runas",WorkingDirectory=Environment.SystemDirectory});
         await child.WaitForExitAsync();
         if(child.ExitCode!=0)throw new InvalidOperationException();
@@ -17,7 +17,8 @@ internal static class StartupApproval {
     }
 
     internal static int Run(string[] args) {
-        if(args.Length!=3 || args[1].Length!=64 || !args[1].All(Uri.IsHexDigit) ||
+        if(args.Length is not (3 or 4) || args[1].Length!=64 || !args[1].All(Uri.IsHexDigit) ||
+            args.Length==4 && args[3]!="private" ||
             !L.Languages.ContainsKey(args[2]) || !StartupManager.IsCurrentProcessElevated())return 5;
         try {
             var configs=StartupManager.BuildDefaultConfigs().Where(c=>c.RequiresAdmin &&
@@ -27,7 +28,9 @@ internal static class StartupApproval {
             var item=Find();
             L.Use(args[2]);
             var question=item.Enabled?L.T("Disable startup for all users?"):L.T("Enable startup for all users?");
-            if(MessageBox.Show(question+"\n"+item.Name+"\n"+item.Command,Program.Brand,
+            bool privacy=args.Length==4;
+            string details=privacy?"":"\n"+item.Name+"\n"+item.Command;
+            if(MessageBox.Show(question+details,Program.Brand,
                 MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return 2;
             manager.SetEnabled(Find(),!item.Enabled);
             return 0;

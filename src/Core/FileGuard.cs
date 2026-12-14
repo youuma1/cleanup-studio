@@ -611,7 +611,7 @@ namespace CleanupStudio {
             internal VerifiedRead(FileStream stream,DirectoryLease lease) {Stream=stream;parents=lease;}
             public void Dispose() {try {Stream.Dispose();}finally{parents.Dispose();}}
         }
-        internal static VerifiedRead OpenRegularRead(string path,bool allowReplace=false) {
+        internal static VerifiedRead OpenRegularRead(string path,bool allowReplace=false,bool allowHardLinks=false) {
             if(!IsAbsoluteDrivePath(path))throw new IOException("Ожидался обычный путь к файлу.");
             path=NormalizePath(path);
             var parents=HoldDirectory(Path.GetDirectoryName(path));
@@ -623,7 +623,7 @@ namespace CleanupStudio {
                 FileInfo data;
                 if(!GetFileInformationByHandle(handle,out data))
                     throw new Win32Exception(Marshal.GetLastWin32Error(),"Не прочитан файл: "+path);
-                if((data.Attributes&0x441410)!=0 || data.Links!=1 || !SamePath(path,handle))
+                if((data.Attributes&0x441410)!=0 || (data.Links!=1 && !allowHardLinks) || !SamePath(path,handle))
                     throw new IOException("Файл перенаправлен или недоступен: "+path);
                 return new VerifiedRead(new FileStream(handle,FileAccess.Read,4096),parents);
             } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
@@ -646,9 +646,9 @@ namespace CleanupStudio {
             } catch { return false; }
         }
 
-        internal static ScanEntry Capture(string path,bool directory=false) {
+        internal static ScanEntry Capture(string path,bool directory=false,bool allowHardLinks=false) {
             using var folder=directory?HoldDirectory(path,true):null;
-            using var file=directory?null:OpenRegularRead(path);
+            using var file=directory?null:OpenRegularRead(path,false,allowHardLinks);
             if(!GetFileInformationByHandle(directory?folder.Last:file.Stream.SafeFileHandle,out var data))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             return new ScanEntry {Path=path,Directory=directory,Volume=data.Volume,IndexHigh=data.IndexHigh,

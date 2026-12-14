@@ -35,16 +35,18 @@
  let mode=$state<'last'|'7d'|'30d'>('last')
  let report=$state<ChangeReport>()
  let loading=$state(false)
+ let error=$state('')
 
  function signed(n:number){return (n>0?'+':n<0?'−':'')+size(Math.abs(n))}
 
  async function load(nextMode:'last'|'7d'|'30d'=mode){
-  if(disabled)return
-  loading=true
-  try{
-   mode=nextMode
-   report=await call<ChangeReport>('disk.changes',{mode:nextMode})
-  }catch{}
+   if(disabled)return
+   loading=true
+   error=''
+   try{
+    mode=nextMode
+    report=await call<ChangeReport>('disk.changes',{mode:nextMode})
+   }catch{error=t('Operation unavailable or failed')}
   finally{loading=false}
  }
 
@@ -67,7 +69,7 @@
    {#each [['last',t('Since last run')],['7d',t('7 days')],['30d',t('30 days')]] as [key,label]}
     <button
      class:active={mode===key}
-     disabled={loading||(report.status==='ready'&&!report.availableModes.includes(key)&&key!==mode)}
+     disabled={loading||(!report.availableModes.includes(key)&&key!==mode)}
      onclick={()=>load(key as 'last'|'7d'|'30d')}>{label}</button>
    {/each}
    <button class="primary" onclick={onSafeActions}><ShieldCheck/>{t('Show safe actions')}</button>
@@ -159,6 +161,9 @@
   {/if}
  {/if}
 </article>
+{/if}
+{#if !report&&error}
+ <article class="changes"><p role="alert">{error}</p></article>
 {/if}
 
 <style>

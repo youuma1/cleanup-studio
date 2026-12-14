@@ -65,7 +65,13 @@ internal static class Rpc {
                 Require(list.GetArrayLength() is >0 and <=10000&&list.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "hub.execute":case "tools.execute":case "ai.execute":case "sweeper.execute":case "dev.inspect.execute":
                 Require(count==1&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
-            case "ai.prepare":case "sweeper.prepare":case "dev.inspect.prepare":
+            case "ai.prepare":
+                Require((count is 2 or 3)&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);
+                var aiBatch=p.GetProperty("ids");
+                Require(aiBatch.GetArrayLength() is >0 and <=1000&&aiBatch.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
+                if(count==3)p.GetProperty("confirmAllCopies").GetBoolean();
+                break;
+            case "sweeper.prepare":case "dev.inspect.prepare":
                 Require(count==2&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);
                 var batch=p.GetProperty("ids");
                 Require(batch.GetArrayLength() is >0 and <=1000&&batch.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
@@ -108,6 +114,8 @@ internal static class Rpc {
                 p.GetProperty("tray").GetBoolean();p.GetProperty("accent").GetBoolean();break;
             case "rules.edit":
                 Require(count==3&&p.GetProperty("index").GetInt32()>=-1&&p.GetProperty("kind").GetString() is "Directory" or "File" or "Mask" or "remove"&&p.GetProperty("path").GetString()!=null);break;
+            case "rules.recover":case "rules.reset":
+                Require(count==0||(count==1&&p.GetProperty("token").GetString() is {Length:>0 and <=128}));break;
             case "report":case "trust.export":
                 Require(count==2);p.GetProperty("privacy").GetBoolean();p.GetProperty("json").GetBoolean();break;
             case "utility":Require(count==1&&p.GetProperty("name").GetString() is "taskmgr" or "msinfo32" or "resmon");break;

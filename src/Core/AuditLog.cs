@@ -58,7 +58,7 @@ internal sealed class AuditLogStore {
         Bytes=e.Bytes,
         Status=PrivacyPolicy.Status(e.Status),
         Reversible=e.Reversible,
-        Detail=string.IsNullOrEmpty(e.Detail)?"":"[private]"
+        Detail=string.IsNullOrEmpty(e.Detail)?"":"••••"
     };
 
     internal void Append(string kind,int count,long bytes,string status,bool reversible,string detail=""){

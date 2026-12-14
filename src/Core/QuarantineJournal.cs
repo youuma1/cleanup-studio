@@ -2,37 +2,125 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 
 namespace CleanupStudio;
 
 internal sealed partial class QuarantineStore {
     string JournalPath=>Path.Combine(RootDirectory,"pending.log");
+    string RestoreJournalPath=>Path.Combine(RootDirectory,"restore.log");
     Batch batch;
 
     // Recovery is lazy. All readers and writers already own the store mutex.
     List<QuarantineEntry> ReadManifestLocked(out FileGuard.VerifiedRead existing) {
         var entries=LoadManifestLocked(out existing);
         try {
-            if(!FileGuard.PathExists(JournalPath))return entries;
-            var known=entries.Select(e=>e.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            using(var file=FileGuard.OpenRegularRead(JournalPath,true)){
-                FileGuard.ValidateSettingsFile(file);
-                using var reader=new StreamReader(file.Stream,Utf8);
-                while(reader.ReadLine() is string line){
-                    if(!line.StartsWith("Prepared ",StringComparison.Ordinal))continue;
+            bool changed=false;
+            bool quarantineJournal=FileGuard.PathExists(JournalPath);
+            bool restoreJournal=FileGuard.PathExists(RestoreJournalPath);
+            if(FileGuard.PathExists(JournalPath)) {
+                changed=RecoverQuarantineJournalLocked(entries)||changed;
+            }
+            if(FileGuard.PathExists(RestoreJournalPath)) {
+                changed=RecoverRestoreJournalLocked(entries)||changed;
+            }
+            if(changed) {
+                SaveManifestLocked(entries,existing);
+                existing?.Dispose();
+                existing=null;
+                if(quarantineJournal&&FileGuard.PathExists(JournalPath))FileGuard.RemoveFileSafe(JournalPath);
+                if(restoreJournal&&FileGuard.PathExists(RestoreJournalPath))FileGuard.RemoveFileSafe(RestoreJournalPath);
+                return LoadManifestLocked(out existing);
+            }
+            if(quarantineJournal)FileGuard.RemoveFileSafe(JournalPath);
+            if(restoreJournal)FileGuard.RemoveFileSafe(RestoreJournalPath);
+            return entries;
+        } catch {existing?.Dispose();throw;}
+    }
+
+    bool RecoverQuarantineJournalLocked(List<QuarantineEntry> entries) {
+        var known=entries.Select(e=>e.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var complete=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var prepared=new List<QuarantineEntry>();
+        using(var file=FileGuard.OpenRegularRead(JournalPath,true)) {
+            FileGuard.ValidateSettingsFile(file);
+            using var reader=new StreamReader(file.Stream,Utf8);
+            while(reader.ReadLine() is string line) {
+                if(line.StartsWith("Prepared ",StringComparison.Ordinal)) {
                     QuarantineEntry entry;
                     try {entry=Json.Deserialize<QuarantineEntry>(line.Substring(9));}
-                    catch when(reader.EndOfStream){break;} // Torn prepare cannot precede a rename.
-                    if(!IsSafeEntryId(entry.Id))throw new IOException("invalidJournal");
-                    if(known.Add(entry.Id)&&FileGuard.PathExists(Path.Combine(ItemsDirectory,entry.Id)))
-                        entries.Add(entry);
+                    catch when(reader.EndOfStream){break;} // Torn last line cannot precede a completed rename.
+                    if(entry==null||!IsSafeEntryId(entry.Id))throw new IOException("invalidJournal");
+                    prepared.Add(entry);
+                } else if(line.StartsWith("Moved ",StringComparison.Ordinal)&&line.Length>6) {
+                    complete.Add(line.Substring(6).Trim());
+                } else if(line.StartsWith("Completed ",StringComparison.Ordinal)&&line.Length>10) {
+                    complete.Add(line.Substring(10).Trim());
                 }
             }
-            SaveManifestLocked(entries,existing);
-            existing?.Dispose();
-            FileGuard.RemoveFileSafe(JournalPath);
-            return LoadManifestLocked(out existing);
-        } catch {existing?.Dispose();throw;}
+        }
+        bool changed=false;
+        foreach(var entry in prepared) {
+            if(!known.Add(entry.Id))continue;
+            string payload=Path.Combine(ItemsDirectory,entry.Id);
+            if(!FileGuard.PathExists(payload))continue;
+            // Files are published by one atomic rename, so Prepared+payload is enough for
+            // compatibility with v1.0 journals. Directories are moved file-by-file and are
+            // only accepted after an explicit completion record.
+            if(entry.IsDirectory&&!complete.Contains(entry.Id))continue;
+            entries.Add(entry);
+            changed=true;
+        }
+        return changed;
+    }
+
+    bool RecoverRestoreJournalLocked(List<QuarantineEntry> entries) {
+        var restored=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var prepared=new List<QuarantineEntry>();
+        using(var file=FileGuard.OpenRegularRead(RestoreJournalPath,true)) {
+            FileGuard.ValidateSettingsFile(file);
+            using var reader=new StreamReader(file.Stream,Utf8);
+            while(reader.ReadLine() is string line) {
+                if(line.StartsWith("Prepared ",StringComparison.Ordinal)) {
+                    QuarantineEntry entry;
+                    try {entry=Json.Deserialize<QuarantineEntry>(line.Substring(9));}
+                    catch when(reader.EndOfStream){break;}
+                    if(entry==null||!IsSafeEntryId(entry.Id))continue;
+                    prepared.Add(entry);
+                } else if(line.StartsWith("Restored ",StringComparison.Ordinal)&&line.Length>9) {
+                    restored.Add(line.Substring(9).Trim());
+                }
+            }
+        }
+        bool changed=false;
+        foreach(var logged in prepared) {
+            if(restored.Contains(logged.Id))continue;
+            var entry=entries.FirstOrDefault(e=>e.Id.Equals(logged.Id,StringComparison.OrdinalIgnoreCase));
+            if(entry==null)continue;
+            string payload=Path.Combine(ItemsDirectory,entry.Id);
+            if(FileGuard.PathExists(payload))continue;
+            string target=entry.OriginalPath;
+            if(string.IsNullOrWhiteSpace(target)||!FileGuard.PathExists(target))continue;
+            if(!IsRestoredContent(entry,target))continue;
+            entries.Remove(entry);
+            changed=true;
+        }
+        return changed;
+    }
+
+    bool IsRestoredContent(QuarantineEntry entry,string target) {
+        if(entry.IsDirectory)return true; // RestoreDirectoryTree removes the payload root only after restoring the tree.
+        if(string.IsNullOrWhiteSpace(entry.Sha256))return false;
+        try {
+            using var verified=FileGuard.OpenRegularRead(target,false,true);
+            if(verified.Stream.Length!=entry.SizeBytes)return false;
+            using var sha=SHA256.Create();
+            var buffer=new byte[65536];
+            int read;
+            while((read=verified.Stream.Read(buffer,0,buffer.Length))>0)sha.TransformBlock(buffer,0,read,buffer,0);
+            sha.TransformFinalBlock(buffer,0,0);
+            return Convert.ToHexString(sha.Hash).Equals(entry.Sha256,StringComparison.OrdinalIgnoreCase);
+        } catch {return false;}
     }
 
     internal IDisposable BeginBatch()=>new Batch(this);
@@ -75,6 +163,12 @@ internal sealed partial class QuarantineStore {
 
         internal void Moved(QuarantineEntry entry){
             Append("Moved "+entry.Id);
+            entries.Add(entry);
+            pending.Remove(entry.Id);
+        }
+
+        internal void Completed(QuarantineEntry entry){
+            Append("Completed "+entry.Id);
             entries.Add(entry);
             pending.Remove(entry.Id);
         }

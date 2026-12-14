@@ -16,10 +16,11 @@ internal static class PrivacyPolicy {
                 foreach(var pair in obj.ToArray())Filter(pair.Value,pair.Key.ToLowerInvariant());
             }else if(node is JsonArray array){
                 foreach(var child in array)Filter(child,field);
-            }else if(node is JsonValue value&&value.TryGetValue<string>(out string text)&&
-                (field is "name" or "path" or "info" or "error" or "detail" or "reason" or "drivername" or "item" or "user" or "folders" or "files" or "command" or "publisher" or "title" or "location" or "activeprocesses" or "ext" ||
-                 text.Contains('\\')||(text.Contains('/')&&text!="GGUF / Models"&&!(field=="stage"&&text.All(c=>char.IsDigit(c)||c=='/'))))){
-                value.ReplaceWith("[private]");
+            }else if(node is JsonValue value&&value.TryGetValue<string>(out _)&&
+                field is "name" or "path" or "rootpath" or "info" or "error" or "detail" or "details" or
+                    "drivername" or "item" or "user" or "folder" or "folders" or "files" or "command" or
+                    "publisher" or "title" or "location" or "activeprocesses"){
+                value.ReplaceWith("••••");
             }
         }
         Filter(root,"");

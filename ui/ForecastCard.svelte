@@ -8,10 +8,12 @@
  let {ru,privacy,size,disabled=false}:{ru:boolean,privacy:boolean,size:(n:number)=>string,disabled?:boolean}=$props()
  import {t} from './locale.svelte'
  let data=$state<Forecast>()
+ let error=$state('')
 
  async function load(){
    if(disabled)return
-   try{data=await call<Forecast>('disk.forecast')}catch{}
+   error=''
+   try{data=await call<Forecast>('disk.forecast')}catch{error=t('Operation unavailable or failed')}
  }
  onMount(()=>{void load()})
 </script>
@@ -46,6 +48,9 @@
    </div>
   {/if}
  </article>
+{/if}
+{#if !data&&error}
+ <article class="forecast"><div><b>{t('Storage Forecast')}</b><div>{error}</div></div></article>
 {/if}
 
 <style>

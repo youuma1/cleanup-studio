@@ -100,7 +100,7 @@ internal static class Live {
             Console.WriteLine($"DPI {state}");
             if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth && document.querySelector('header').classList.contains('compact')===(innerWidth<1100)")!="true"||double.Parse(await web.ExecuteScriptAsync("devicePixelRatio"),System.Globalization.CultureInfo.InvariantCulture)!=scale)throw new Exception("DPI");
         }
-        foreach(var locale in new[]{"en","de","ru","cs","zh-CN","ja"}){
+        foreach(var locale in new[]{"en","ru","de","es","fr","zh-CN","ja","pt-BR","cs"}){
             await web.ExecuteScriptAsync($"window.testLanguage('{locale}')");
             await Task.Delay(350);
             var layout=await web.ExecuteScriptAsync("[document.documentElement.lang,innerWidth,devicePixelRatio,document.documentElement.scrollWidth]");
@@ -123,6 +123,10 @@ internal static class Live {
                 await Task.Delay(150);
             }
         }
+        await web.ExecuteScriptAsync("window.testLanguage('en')");
+        await Task.Delay(200);
+        await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[0].click()");
+        await Task.Delay(150);
         var focus=await web.ExecuteScriptAsync("""
             (()=>{
                 const origin=document.querySelector('.tools button');
@@ -194,7 +198,22 @@ internal static class Live {
 
                             // 2. Disk Space + Treemap
                             await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('nav button')).find(b=>b.title==='Disk Space')?.click()");
-                            await Task.Delay(350);
+                            string cards="";
+                            for(int attempt=0;attempt<16&&cards!="true";attempt++){
+                                await Task.Delay(150);
+                                cards=await web.ExecuteScriptAsync("""
+                                (()=>{
+                                    const f=document.querySelector('section .forecast');
+                                    const c=document.querySelector('section .changes');
+                                    return !!f&&!!c&&!f.innerText.includes('Operation unavailable')&&!c.innerText.includes('Operation unavailable');
+                                })()
+                                """);
+                            }
+                            if(cards!="true"){
+                                var details=await web.ExecuteScriptAsync("JSON.stringify({f:document.querySelector('section .forecast')?.innerText,c:document.querySelector('section .changes')?.innerText,main:document.querySelector('section')?.innerText?.slice(0,700)})");
+                                Console.WriteLine("Cards debug "+details);
+                                throw new Exception("Forecast and StorageChanges must both load concurrently");
+                            }
                             await web.ExecuteScriptAsync("document.querySelector('section .heading button.primary')?.click()");
                             await Task.Delay(1200);
                             await Snap("disk-treemap.png");
@@ -202,6 +221,8 @@ internal static class Live {
                             // 3. AI Radar 2.0 (Privacy Mode ON)
                             await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('nav button')).find(b=>b.title==='AI Radar')?.click()");
                             await Task.Delay(2500);
+                            var aiText=System.Text.Json.JsonSerializer.Deserialize<string>(await web.ExecuteScriptAsync("document.body.innerText"))??"";
+                            if(aiText.Contains("[private]")||aiText.Contains("[hidden path]"))throw new Exception("Privacy placeholders remain on AI Radar");
                             await Snap("ai-radar.png");
 
                             // 4. Dev Space -> Docker / WSL2 & Shader Storage Inspector (Privacy Mode ON)
@@ -211,12 +232,19 @@ internal static class Live {
                             await Task.Delay(350);
                             await web.ExecuteScriptAsync("document.querySelector('section .intro-box button.primary')?.click()");
                             await Task.Delay(2000);
+                            var devText=System.Text.Json.JsonSerializer.Deserialize<string>(await web.ExecuteScriptAsync("document.body.innerText"))??"";
+                            if(devText.Contains("[private]")||devText.Contains("[hidden path]"))throw new Exception("Privacy placeholders remain in Dev Inspector");
                             await Snap("dev-inspector.png");
 
                             // 5. Safe Tweaks
                             await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('nav button')).find(b=>b.title==='Tweaks')?.click()");
                             await Task.Delay(1000);
+                            var tweakText=System.Text.Json.JsonSerializer.Deserialize<string>(await web.ExecuteScriptAsync("document.body.innerText"))??"";
                             await Snap("tweaks-undo.png");
+                            if(!tweakText.Contains("Show file extensions")||!tweakText.Contains("Show hidden files"))
+                                Console.WriteLine("Tweaks text "+tweakText.Replace("\n"," | "));
+                            if(tweakText.Contains("[private]")||tweakText.Contains("[hidden path]"))throw new Exception("Privacy placeholders remain in Tweaks");
+                            if(!tweakText.Contains("Show file extensions")||!tweakText.Contains("Show hidden files"))throw new Exception("Tweak labels missing in Privacy Mode");
 
                             complete=true;
                         }catch(Exception ex){failure=ex;}

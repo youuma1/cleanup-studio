@@ -33,6 +33,7 @@ internal sealed class DeveloperStorageItem {
     internal string[] MaintenanceCommands {get;set;}=[];
     internal string[] SampleFiles {get;set;}=[];
     internal ScanEntry Expected;
+    internal string DisplayLabel(bool privacy)=>privacy&&string.Equals(Category,"vhdx",StringComparison.OrdinalIgnoreCase)?"••••":Name;
 }
 
 internal sealed class DeveloperStorageResult {
@@ -52,9 +53,7 @@ internal static class DeveloperStorageInspector {
     };
 
     internal static bool IsVhdxPath(string path){
-        if(string.IsNullOrWhiteSpace(path))return false;
-        return path.EndsWith(".vhdx",StringComparison.OrdinalIgnoreCase)||
-               path.EndsWith(".vhd",StringComparison.OrdinalIgnoreCase);
+        return ProtectedPaths.IsVirtualDiskPath(path);
     }
 
     internal static bool IsQuarantineAllowed(DeveloperStorageItem item){
@@ -62,6 +61,7 @@ internal static class DeveloperStorageInspector {
         if(item.ReadOnly||!item.CanQuarantine)return false;
         if(string.Equals(item.Category,"vhdx",StringComparison.OrdinalIgnoreCase))return false;
         if(IsVhdxPath(item.Path))return false;
+        if(ProtectedPaths.IsInProtectedVirtualDiskRoot(item.Path))return false;
         return true;
     }
 
@@ -275,6 +275,8 @@ internal static class DeveloperStorageInspector {
         if(rules.State!=ExclusionStorageState.Ready)throw new IOException("Exclusions unavailable.");
         foreach(var item in selected){
             if(!IsQuarantineAllowed(item))throw new InvalidOperationException("vhdxForbidden");
+            string guarded=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path)));
+            ProtectedPaths.EnsureDirectoryAllowed(guarded);
         }
 
         long freed=0;
@@ -288,6 +290,7 @@ internal static class DeveloperStorageInspector {
             if(item.Expected==null){skipped++;continue;}
             var rec=store.QuarantineDirectory(item.Expected,entry=>{
                 if(IsVhdxPath(entry.Path))throw new InvalidOperationException("vhdxForbidden");
+                ProtectedPaths.EnsureEntryAllowed(entry.Path,entry.Directory);
                 if(entry.Directory&&ProtectedSubfolders.Contains(entry.Name))throw new IOException("protectedContent");
                 if(rules.Matches(entry.Path))throw new IOException("Excluded file inside target.");
             },token,QuarantineKind.Leftover);

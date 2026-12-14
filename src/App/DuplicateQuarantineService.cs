@@ -8,6 +8,7 @@ internal static class DuplicateQuarantineService {
         try {action();} finally {mutex.ReleaseMutex();}
     }
     internal static void Check(Exclusions rules,string path){
+        ProtectedPaths.EnsureFileAllowed(path);
         if(rules.State!=ExclusionStorageState.Ready||rules.Matches(path)||DuplicateSelectionPolicy.ProtectedDuplicatePath(path))
             throw new IOException();
     }

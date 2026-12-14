@@ -31,7 +31,7 @@ internal sealed partial class Shell {
                 info=x.Source.ToString()+" · "+x.Command,on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray();
             case "tweaks":return TweakHistoryStore.Catalog.Select(x=>{
                 var s=tweaks.Status(x);
-                return new {id=AddRow(x),name=x.Id,info=@"HKCU\"+x.Key+@"\"+x.Name+" → "+JsonSerializer.Serialize(x.Target),
+                return new {id=AddRow(x),label=x.Id,name=x.Id,info=@"HKCU\"+x.Key+@"\"+x.Name+" → "+JsonSerializer.Serialize(x.Target),
                     privacy=x.Privacy,on=s.Applied,saved=s.Saved,conflict=s.Conflict};
             }).ToArray();
             case "appx":return (await StoreApp.Query(token)).Select(x=>new {id=AddRow(x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray();

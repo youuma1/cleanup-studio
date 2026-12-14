@@ -6,7 +6,7 @@
  import DeveloperStorage from './DeveloperStorage.svelte'
  import {call,perform} from './rpc'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
- type Row={id:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
+ type Row={id:string,code?:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
  type Artifact=Row & {kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
  type Page<T>={total:number,rows:T[]}
  let map=$state<Row[]>([])
@@ -20,7 +20,7 @@
  let devTab=$state<'projects'|'inspector'>('projects')
  import {t} from './locale.svelte'
  const categories:Record<string,string>=$derived({video:t('Video'),images:t('Images'),audio:t('Audio'),archives:t('Archives'),installers:t('Images and installers'),documents:t('Documents'),code:t('Code and builds'),other:t('Other')})
- const title=(r:Row)=>r.category?categories[r.name]??r.name:privacy?'••••':r.name
+ const title=(r:Row)=>r.category?categories[r.code??r.name]??r.code??r.name:privacy?'••••':r.name
  const methods=['getNode','getCategories','getLargest','getStale','getGrowth']
  let tabs=$derived([t('Tree + Treemap'),t('File Categories'),t('Largest Files'),t('Forgotten Giants'),t('Where did my space go?')])
  let message=$state(''),disk=$state<Disk>(),trail=$state<Row[]>([]),tab=$state(0),offset=$state(0)

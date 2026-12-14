@@ -73,6 +73,13 @@ internal static class LocalizationTests {
             CheckKeys(path,code,@"\bt",english);
             if(path.EndsWith(".svelte"))CheckMarkup(path,code);
         }
+        foreach(string path in Directory.GetFiles(ui,"*.ts"))
+            CheckProseLiterals(path,RemoveTCalls(StripComments(File.ReadAllText(path))),english);
+        foreach(string path in Directory.GetFiles(ui,"*.svelte")){
+            string markup=Regex.Replace(File.ReadAllText(path),@"(?s)<(style|script)\b.*?</\1>|<!--.*?-->","");
+            foreach(string expression in Expressions(markup))
+                CheckProseLiterals(path,RemoveTCalls(expression),english);
+        }
         foreach(string project in new[]{"App","Core"})
             foreach(string path in Directory.GetFiles(Path.Combine(root,"src",project),"*.cs"))
                 CheckKeys(path,File.ReadAllText(path),@"\bL\.T",english);
@@ -99,6 +106,59 @@ internal static class LocalizationTests {
             // Product names, protocol identifiers, units and keyboard legends.
             string prose=Regex.Replace(text,@"--include-unknown|\bv(?=[@\d])|\b(?:AI Radar|FileGuard ACL|Ctrl K|GPU|Workshop|WSL2|Docker|PID|HKLM|UAC|HTML|JSON|TXT|Δ)\b","");
             Require(!Regex.IsMatch(prose,@"\p{L}"),Path.GetFileName(path)+" hardcoded UI text "+text);
+        }
+    }
+
+    static string StripComments(string code){
+        code=Regex.Replace(code,@"(?s)/\*.*?\*/","");
+        return Regex.Replace(code,@"//[^\r\n]*","");
+    }
+
+    static string RemoveTCalls(string text)=>
+        Regex.Replace(text,@"\bt\(\s*(['""])(?:\\.|(?!\1).)*\1\s*[,)]","t()");
+
+    static IEnumerable<string> Expressions(string markup){
+        for(int i=0;i<markup.Length;i++){
+            if(markup[i]!='{')continue;
+            int depth=1;char quote='\0';bool escaped=false;
+            int j=i+1;
+            for(;j<markup.Length&&depth>0;j++){
+                char c=markup[j];
+                if(quote!='\0'){
+                    if(escaped){escaped=false;continue;}
+                    if(c=='\\'){escaped=true;continue;}
+                    if(c==quote)quote='\0';
+                }else if(c=='\''||c=='"'){
+                    quote=c;
+                }else if(c=='{')depth++;
+                else if(c=='}')depth--;
+            }
+            if(depth==0){
+                yield return markup.Substring(i+1,j-i-2);
+                i=j-1;
+            }
+        }
+    }
+
+    static void CheckProseLiterals(string path,string code,Dictionary<string,string> english){
+        foreach(Match match in Regex.Matches(code,"""(['"])((?:\\.|(?!\1).)*?)\1""")){
+            string raw=match.Groups[2].Value;
+            string value;
+            try{value=Regex.Unescape(raw);}catch{value=raw;}
+            if(!value.Any(char.IsLetter))continue;
+            bool prose=value.Any(char.IsWhiteSpace)||value.Any(c=>c>127&&char.IsLetter(c));
+            if(!prose)continue;
+            if(english.ContainsKey(value)||english.ContainsKey(raw))continue;
+            if(value.StartsWith("Cleanup Studio",StringComparison.Ordinal)||
+               value.Contains("Segoe UI",StringComparison.Ordinal)||
+               value.StartsWith("px ",StringComparison.Ordinal)||
+               value.Contains("PROBE",StringComparison.Ordinal))continue;
+            if(Regex.IsMatch(value,@"^[MLHVCSQTAZmlhvcsqtaz0-9\s.,+\-]+$"))continue;
+            // CSS classes, SVG data, selectors and protocol strings contain technical punctuation.
+            if(value.IndexOfAny(new[]{'.','/','#','[',']',',','=','(',')',':',';','<','>','&','|','{','}','$'})>=0)continue;
+            // Lowercase class-name lists such as "tag dup" and "badge critical".
+            if(value.All(c=>char.IsLower(c)||char.IsDigit(c)||c=='-'||c==' '))continue;
+            Require(false,Path.GetFileName(path)+" hardcoded literal "+value);
         }
     }
 }

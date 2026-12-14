@@ -7,6 +7,7 @@
   id:string,
   category:'vhdx'|'developer'|'engine'|'shader',
   platform:string,
+  label?:string,
   name:string,
   path:string,
   bytes:number,
@@ -127,7 +128,7 @@
     <div class="row-top">
      <span class="tag">{item.platform}</span>
      <span class="tag ro">{t('Read only')}</span>
-     <strong>{privacy?'••••':item.name}</strong>
+     <strong>{privacy?'••••':(item.label??item.name)}</strong>
      <b>{size(item.bytes)}</b>
     </div>
     <small>{privacy?'••••':item.path}</small>
@@ -163,7 +164,7 @@
          <span class="tag">{item.platform}</span>
          {#if item.category==='shader'}<span class="tag warn-tag"><AlertTriangle/>{t('Shader recompile warning')}</span>{/if}
          {#if item.readOnly}<span class="tag ro">{t('Read only')}</span>{/if}
-         <strong>{item.name}</strong>
+         <strong>{item.label??item.name}</strong>
         </div>
         <small>{privacy?'••••':item.path} · {item.files}</small>
         <p class="reason">{reasonText(item.reasonCode)}</p>

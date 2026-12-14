@@ -261,10 +261,25 @@ namespace CleanupStudio {
         }
         internal CleanupResult Clean(CleanupPlan[] plans,CancellationToken token,bool rotateLogs=false,Exclusions liveRules=null,
             Action<int,int> onProgress=null,QuarantineStore quarantine=null) {
-            bool Remove(ScanEntry item){
-                if(quarantine==null)return FileGuard.TryRemoveCleanup(item);
-                if(item.Directory)return false;
-                quarantine.QuarantineFile(item,null,QuarantineKind.Leftover,token,resolveLockOwner:false);
+            Exclusions.CompiledRules rulesSnapshot=null;
+            bool rulesUnavailable=false;
+            bool Remove(ScanEntry item,out long movedBytes){
+                movedBytes=0;
+                if(quarantine==null){
+                    if(!FileGuard.TryRemoveCleanup(item))return false;
+                    movedBytes=item.Directory?0:item.Length;
+                    return true;
+                }
+                if(item.Directory){
+                    var rec=quarantine.QuarantineDirectory(item,entry=>{
+                        if(rulesUnavailable||(rulesSnapshot!=null&&rulesSnapshot.Matches(entry.Path)))
+                            throw new IOException("Excluded file inside target.");
+                    },token,QuarantineKind.Leftover);
+                    movedBytes=rec.SizeBytes;
+                    return true;
+                }
+                var fileRec=quarantine.QuarantineFile(item,null,QuarantineKind.Leftover,token,resolveLockOwner:false);
+                movedBytes=fileRec.SizeBytes;
                 return true;
             }
             using(var mutex=NamedMutex.Cleanup()) {
@@ -284,8 +299,8 @@ namespace CleanupStudio {
                     }
                     // One immutable exclusions snapshot for the whole operation:
                     // no per-file reload, ACL validation or JSON parsing.
-                    var rulesSnapshot=liveRules==null?null:liveRules.CaptureSnapshot();
-                    bool rulesUnavailable=liveRules!=null && liveRules.State==ExclusionStorageState.Recovery;
+                    rulesSnapshot=liveRules==null?null:liveRules.CaptureSnapshot();
+                    rulesUnavailable=liveRules!=null && liveRules.State==ExclusionStorageState.Recovery;
                     using var batch=quarantine?.BeginBatch();
                     long freeBefore=0;
                     bool hasBefore=TryReadSystemFreeSpace(out freeBefore);
@@ -304,29 +319,38 @@ namespace CleanupStudio {
                             if(onProgress!=null)onProgress(processedPlans,plans.Length);
                             continue;
                         }
-                        for(int i=0;i<plan.Items.Length;i++) {
+                        var movedDirs=new List<string>();
+                        var ordered=quarantine==null
+                            ?plan.Items
+                            :plan.Items.OrderBy(x=>x.Directory?0:1).ThenBy(x=>x.Directory?x.Path.Length:0).ToArray();
+                        for(int i=0;i<ordered.Length;i++) {
                             if(token.IsCancellationRequested || (i%25==0 && (BlockingNames(plan.Process).Length>0 ||
                                 (plan.SystemCache && IsUpdatePlan(plan) && WindowsUpdateActive())))) {
-                                category.Skipped+=plan.Items.Length-i;break;
+                                category.Skipped+=ordered.Length-i;break;
                             }
-                            var item=plan.Items[i];
+                            var item=ordered[i];
                             try {
+                                if(quarantine!=null&&movedDirs.Any(dir=>Inside(item.Path,dir)))continue;
                                 if(item.Created>=plan.Cutoff || item.Written>=plan.Cutoff) {category.Skipped++;continue;}
                                 string refusal=null;
-                                bool removed;
-                                if(rulesSnapshot==null)removed=Remove(item);
+                                bool removed=false;
+                                long movedBytes=0;
+                                if(rulesSnapshot==null)removed=Remove(item,out movedBytes);
                                 else if(rulesSnapshot.Matches(item.Path)) {
                                     refusal=rulesUnavailable?"Исключения недоступны: "+liveRules.RecoveryError:
                                         "Объект добавлен в исключения.";
                                     removed=false;
-                                } else removed=!token.IsCancellationRequested && Remove(item);
+                                } else if(!token.IsCancellationRequested) removed=Remove(item,out movedBytes);
                                 if(!removed) {
                                     category.Skipped++;
                                     if(refusal!=null && category.FirstError==null)category.FirstError=item.Path+": "+refusal;
                                     continue;
                                 }
-                                if(item.Directory)category.DeletedDirectories++;
-                                else {category.DeletedFiles++;category.Bytes+=item.Length;}
+                                if(item.Directory){
+                                    category.DeletedDirectories++;
+                                    category.Bytes+=movedBytes;
+                                    if(quarantine!=null)movedDirs.Add(item.Path);
+                                } else {category.DeletedFiles++;category.Bytes+=movedBytes;}
                             } catch(Exception error) {
                                 if(FileGuard.IsSkipped(error,emptyDirectory:item.Directory)) {
                                     category.Skipped++;

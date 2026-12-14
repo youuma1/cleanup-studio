@@ -4,7 +4,7 @@
  import {call} from './rpc'
  import Share from './Share.svelte'
 
- type Row={id:string,platform:string,kind:'model'|'incomplete'|'cache',format:string,name:string,path:string,bytes:number,uniqueBytes:number,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,isDirectory:boolean,busy:boolean}
+ type Row={id:string,platform:string,kind:'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,isDirectory:boolean,busy:boolean,partial?:boolean}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
  type Scan={scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[]}
@@ -19,6 +19,7 @@
  let message=$state('')
  let outcome=$state<Outcome>()
  let showErrors=$state(false)
+ let keepers=$state<Record<string,string>>({})
 
  function reasonLabel(code:string){
    if(code==='access-denied')return t('Access denied')
@@ -40,9 +41,29 @@
    if(!scan||!row.duplicateGroup)return
    const siblings=scan.rows.filter(r=>r.duplicateGroup===row.duplicateGroup)
    const otherIds=siblings.filter(r=>r.id!==row.id&&!r.busy).map(r=>r.id)
-   const next=new Set(selected)
-   next.delete(row.id)
-   for(const id of otherIds)next.add(id)
+  const next=new Set(selected)
+  next.delete(row.id)
+  for(const id of otherIds)next.add(id)
+  selected=[...next]
+  keepers={...keepers,[row.duplicateGroup]:row.id}
+ }
+
+ function selectAll(){
+   if(selected.length){selected=[];return}
+   const candidates=visible.filter(r=>!r.busy)
+   const next=new Set(candidates.map(r=>r.id))
+   const groups=new Map<string,Row[]>()
+   for(const row of candidates){
+     if(!row.duplicateGroup)continue
+     const list=groups.get(row.duplicateGroup)??[]
+     list.push(row)
+     groups.set(row.duplicateGroup,list)
+   }
+   for(const [group,rows] of groups){
+     const keeper=keepers[group]
+     const keep=rows.find(r=>r.id===keeper)??rows[0]
+     if(keep)next.delete(keep.id)
+   }
    selected=[...next]
  }
 
@@ -80,7 +101,7 @@
 </script>
 
 <div class="heading">
- <h1><BrainCircuit/>AI Radar</h1>
+  <h1><BrainCircuit/>{t('AI Radar')}</h1>
  <div class="actions">
   <button disabled={!!busy||disabled} onclick={()=>run('ai.folders.add')}><FolderPlus/>{t('Add folder')}</button>
   <button class="primary" disabled={!!busy||disabled} onclick={()=>run('ai.scan')}><RefreshCw/>{t('Rescan')}</button>
@@ -186,8 +207,8 @@
       {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup}</span>{/if}
       {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
       {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}</span>{/if}
-      {#if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
-      <strong>{r.name}</strong>
+      {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
+      <strong>{r.label??r.name}</strong>
      </div>
      <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
     </div>
@@ -204,7 +225,7 @@
  {#if visible.length}
   <div class="bar">
    <b>{selected.length} · {size(selectedBytes)}</b>
-   <button disabled={!!busy} onclick={()=>selected=selected.length?[]:visible.filter(r=>!r.busy).map(r=>r.id)}>
+   <button disabled={!!busy} onclick={selectAll}>
     {selected.length?t('Clear'):t('Select all')}
    </button>
    <button class="primary" disabled={!selected.length||!!busy} onclick={quarantine}>

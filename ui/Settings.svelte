@@ -3,11 +3,12 @@
  import {onMount} from 'svelte'
  import {call} from './rpc'
  import Trust from './Trust.svelte'
- type Settings={ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,rules:{path:string,kind:string}[]}
+ type Settings={ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,recoveryToken?:string|null,rules:{path:string,kind:string}[]}
  let {prefs,t,save,apply,themes,report,size,initialTab='general',busy=$bindable()}:{prefs:{choice:string,languages:Record<string,string>,lang:string,theme:string,privacy:boolean},t:(a:string)=>string,save:(v:{lang?:string,theme?:string,privacy?:boolean})=>void,apply:(v:any)=>void,themes:string[],report:(json:boolean,privacy:boolean)=>void,size:(n:number)=>string,initialTab?:'general'|'trust',busy:string}=$props()
  let tab=$state<'general'|'trust'>('general')
  $effect(()=>{tab=initialTab})
  let s=$state<Settings>(),message=$state(''),path=$state(''),index=$state(-1),kind=$state('Directory'),redact=$state(true)
+ const kindLabel=(value:string)=>value==='Directory'?t('Folder'):value==='File'?t('File'):t('Mask')
  function reset(){path='';index=-1;kind='Directory'}
  async function edit(method='settings',params={},files?:File[]){
   if(busy)return
@@ -18,7 +19,7 @@
     apply(await call(method,{ttl,threshold,accent,tray,profile,time,schedule}))
    }else{
     const next=await call<Settings>(method,params,files)
-    if(s)s.rules=next.rules;else s=next
+    if(s){s.rules=next.rules;s.recovery=next.recovery;s.recoveryToken=next.recoveryToken}else s=next
     reset()
    }
    if(method!=='settings')message=t('Saved')
@@ -50,7 +51,7 @@
  <label>{t('Low disk warning (%)')}<input class="field" type="number" min="1" max="90" bind:value={s.threshold}/></label>
  <label>{t('Quarantine (days)')}<input class="field" type="number" min="0" max="365" bind:value={s.ttl}/></label>
  <label>{t('Automatic cleanup')}<select bind:value={s.schedule}><option value="Off">{t('Off')}</option><option value="Daily">{t('Daily')}</option><option value="Weekly">{t('Mondays')}</option></select></label>
- <label><select bind:value={s.profile}>{#each ['Basic','GamerMedia','Developer','All'] as p}<option>{p}</option>{/each}</select><input class="field" type="time" bind:value={s.time}/></label>
+ <label><select bind:value={s.profile}>{#each [['Basic','Basic'],['GamerMedia','Gaming and media'],['Developer','Developer'],['All','All safe']] as [value,label]}<option value={value}>{t(label)}</option>{/each}</select><input class="field" type="time" bind:value={s.time}/></label>
  <button class="primary" disabled={!!busy} onclick={()=>edit('settings.save')}><Check/>{t('Apply')}</button>
 </article>
 <article><strong><FileOutput/>{t('Export report')}</strong>
@@ -59,11 +60,12 @@
 </article>
 <article><strong><FolderLock/>{t('Exclusions')}</strong>
 {#if s.recovery}<p>{t('Recovery required')}</p>
+ <div class="bar"><button disabled={!!busy} onclick={()=>edit('rules.recover',{token:s?.recoveryToken})}>{t('Repair storage')}</button><button disabled={!!busy} onclick={()=>edit('rules.reset',{token:s?.recoveryToken})}>{t('Reset rules')}</button></div>
 {:else}
  <p>{t('Drop files or folders here')}</p>
  <label><input class="field" type={prefs.privacy?'password':'text'} placeholder={t('Path or mask')} bind:value={path}/><select bind:value={kind}><option value="Directory">{t('Folder')}</option><option value="File">{t('File')}</option><option value="Mask">{t('Mask')}</option></select></label>
  <label><button disabled={!path||!!busy} onclick={()=>edit('rules.edit',{path,index,kind})}><Plus/>{index<0?t('Add'):t('Save')}</button><button onclick={reset} aria-label={t("Reset")}><X/></button></label>
- {#each s.rules as r,i}<div><button onclick={()=>{index=i;path=prefs.privacy?'':r.path;kind=r.kind}}>{r.kind} · {prefs.privacy?'[hidden path]':r.path} <Pencil/></button><button disabled={!!busy} onclick={()=>edit('rules.edit',{index:i,path:'',kind:'remove'})}><Trash2/>{t('Remove')}</button></div>{/each}
+ {#each s.rules as r,i}<div><button onclick={()=>{index=i;path=prefs.privacy?'':r.path;kind=r.kind}}>{kindLabel(r.kind)} · {prefs.privacy?t('Hidden path'):r.path} <Pencil/></button><button disabled={!!busy} onclick={()=>edit('rules.edit',{index:i,path:'',kind:'remove'})}><Trash2/>{t('Remove')}</button></div>{/each}
 {/if}</article>
 {/if}
 {/if}

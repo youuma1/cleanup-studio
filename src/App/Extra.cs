@@ -12,7 +12,8 @@ internal sealed partial class Shell {
         editor=new Exclusions(Workflow.Local,home);
         return new {ttl=prefs.QuarantineTtlDays,threshold=prefs.LowDiskThresholdPercent,accent=prefs.UseSystemAccent,tray=prefs.MinimizeToTray,
             profile=prefs.ScheduleProfile??"Basic",time=prefs.ScheduleTime??"09:00",schedule=prefs.Schedule??"Off",portable=AppSettings.IsPortable,
-            recovery=editor.State!=ExclusionStorageState.Ready,rules=editor.TypedRules.Select(x=>new {kind=x.Kind.ToString(),path=x.Path})};
+            recovery=editor.State!=ExclusionStorageState.Ready,recoveryToken=editor.State==ExclusionStorageState.Recovery?editor.RecoveryToken:null,
+            rules=editor.TypedRules.Select(x=>new {kind=x.Kind.ToString(),path=x.Path})};
     }
     async Task<object> Extra(Request req,CoreWebView2WebMessageReceivedEventArgs e,CancellationToken token){
         var p=req.Data;
@@ -47,6 +48,22 @@ internal sealed partial class Shell {
                     if(Index()<0)rules.Add(rule);else rules[Index()]=rule;
                 }
                 editor.SaveRules(rules);return Settings();
+            case "rules.recover":{
+                if(editor?.State!=ExclusionStorageState.Recovery)throw new IOException();
+                string recoveryToken=p.TryGetProperty("token",out var tokenValue)?tokenValue.GetString():null;
+                if(string.IsNullOrEmpty(recoveryToken)||!string.Equals(recoveryToken,editor.RecoveryToken,StringComparison.Ordinal))throw new IOException();
+                editor.SaveRules(Array.Empty<ExclusionRule>(),recoveryToken);
+                return Settings();
+            }
+            case "rules.reset":{
+                if(editor==null)throw new IOException();
+                if(editor.State==ExclusionStorageState.Recovery){
+                    string recoveryToken=p.TryGetProperty("token",out var tokenValue)?tokenValue.GetString():null;
+                    if(string.IsNullOrEmpty(recoveryToken)||!string.Equals(recoveryToken,editor.RecoveryToken,StringComparison.Ordinal))throw new IOException();
+                    editor.SaveRules(Array.Empty<ExclusionRule>(),recoveryToken);
+                }else editor.SaveRules(Array.Empty<ExclusionRule>());
+                return Settings();
+            }
             case "games.open":
                 var game=library.Games.Single(x=>x.id==p.GetProperty("id").GetGuid());
                 if(prefs.Privacy||!GameLibrary.Local(game.path))throw new IOException();

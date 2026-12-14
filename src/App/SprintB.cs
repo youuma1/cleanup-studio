@@ -37,6 +37,7 @@ internal sealed partial class Shell {
         aiScanExpiry=Environment.TickCount64+900_000;
         aiPlanId=Guid.Empty;
         aiSelected=[];
+        string Label(AiRadarItem x)=>x.DisplayLabel(prefs.Privacy);
         return new {
             scanId=aiScanId,
             activeProcesses=scan.ActiveProcesses,
@@ -59,7 +60,8 @@ internal sealed partial class Shell {
                 platform=x.Platform,
                 kind=x.Kind,
                 format=x.Format,
-                name=prefs.Privacy&&x.Platform is "GGUF / Models" or "KoboldCpp" or "ComfyUI" or "Jan"?"••••":x.Name,
+                label=Label(x),
+                name=x.Name,
                 path=prefs.Privacy?"••••":x.Path,
                 bytes=x.SizeBytes,
                 uniqueBytes=x.UniqueBytes,
@@ -68,7 +70,8 @@ internal sealed partial class Shell {
                 crossEcosystem=x.CrossEcosystemDuplicate,
                 sharedBlobs=x.SharedBlobCount,
                 isDirectory=x.IsDirectory,
-                busy=x.Busy
+                busy=x.Busy,
+                partial=x.Partial
             }).ToArray()
         };
     }
@@ -120,7 +123,9 @@ internal sealed partial class Shell {
                 var wanted=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).Distinct().ToArray();
                 if(wanted.Length==0||wanted.Any(id=>!aiItems.ContainsKey(id)))throw new InvalidOperationException();
                 var chosen=wanted.Select(id=>aiItems[id]).ToArray();
-                if(chosen.Any(x=>x.Busy))throw new InvalidOperationException();
+                if(chosen.Any(x=>x.Busy||x.Partial))throw new InvalidOperationException();
+                bool allowAllCopies=p.TryGetProperty("confirmAllCopies",out var allow)&&allow.GetBoolean();
+                AiRadar.ValidateKeeperSelection(chosen,aiItems.Values,allowAllCopies);
                 aiSelected=chosen;
                 aiPlanId=Guid.NewGuid();
                 aiPlanExpiry=Math.Min(aiScanExpiry,Environment.TickCount64+60_000);
@@ -302,6 +307,7 @@ internal sealed partial class Shell {
                         id=x.Id,
                         category=x.Category,
                         platform=x.Platform,
+                        label=x.DisplayLabel(prefs.Privacy),
                         name=x.Name,
                         path=prefs.Privacy?"••••":x.Path,
                         bytes=x.SizeBytes,

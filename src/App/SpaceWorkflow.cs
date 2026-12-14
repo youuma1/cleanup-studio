@@ -52,7 +52,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 }
                 case "disk.getNode":return Branch((DiskNode)objects[Id("id")],offset);
                 case "disk.getCategories":return Page(disk.CategoryBreakdown,offset,c=>new {
-                    id=Register(c),name=c.Id,bytes=c.TotalBytes,files=c.FileCount,category=true});
+                    id=Register(c),code=c.Id,name=c.Id,bytes=c.TotalBytes,files=c.FileCount,category=true});
                 case "disk.getLargest":return Page(p.TryGetProperty("id",out _)?
                     ((DiskCategoryStats)objects[Id("id")]).TopFiles:disk.TopFiles,offset,FileRow);
                 case "disk.getStale":return Page(disk.StaleLargeFiles,offset,FileRow);

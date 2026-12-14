@@ -58,7 +58,11 @@ foreach(var right in new[]{FileSystemRights.WriteData,FileSystemRights.AppendDat
 }
 Reject(()=>FileGuard.ValidateSettingsAcl(TestAcl(2,"OIIO")),"child-only write");
 Reject(()=>FileGuard.ValidateSettingsAcl(TestAcl(1,"","BU")),"untrusted owner");
-string dir=Path.Combine(Path.GetFullPath(".local"),Guid.NewGuid().ToString("N"));
+var neutral=Environment.GetEnvironmentVariable("CLEANUP_TEST_ROOT")??Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+var sandbox=Path.GetFullPath(Path.Combine(neutral,"CleanupE2E-"+Guid.NewGuid().ToString("N")));
+Check(!sandbox.Split(Path.DirectorySeparatorChar).Contains("AppData",StringComparer.OrdinalIgnoreCase),"neutral test sandbox");
+Directory.CreateDirectory(sandbox);
+string dir=Path.Combine(sandbox,"local-tests");
 Directory.CreateDirectory(dir);
 var settings=new AppSettings.SettingsData{ThemeMode="Light",QuarantineTtlDays=67,Privacy=true,Language="ru"};
 AppSettings.Save(dir,settings);
@@ -97,10 +101,6 @@ foreach(var (filter,count) in new[]{(CleanupProfile.Basic,13),(CleanupProfile.Ga
     (CleanupProfile.Developer,27),(CleanupProfile.All,46)})
     Check(catalog.Count(r=>CleanupCatalog.MatchesProfile(r.Profile,filter))==count,$"{filter} {count}");
 
-var neutral=Environment.GetEnvironmentVariable("CLEANUP_TEST_ROOT")??Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-var sandbox=Path.GetFullPath(Path.Combine(neutral,"CleanupE2E-"+Guid.NewGuid().ToString("N")));
-Check(!sandbox.Split(Path.DirectorySeparatorChar).Contains("AppData",StringComparer.OrdinalIgnoreCase),"neutral test sandbox");
-Directory.CreateDirectory(sandbox);
 try{
 QuarantineRecoveryTests.Run(sandbox);
 OperationIdentityTests.Run(sandbox);
@@ -271,8 +271,9 @@ bool Neutral(JsonElement e)=>e.ValueKind switch {
     _=>true
 };
 Check(Neutral(outcome)&&Neutral(found),"locale independent responses");
-LocalizationTests.Run();
-ReportSchemaTests.Run();
+    LocalizationTests.Run();
+    VersionTests.Run(Check);
+    ReportSchemaTests.Run();
 LargeDiskTests.Run(sandbox);
 if(args is [string legacy]){
     var expected=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(legacy,"walk.json")));
@@ -394,7 +395,7 @@ foreach(var report in new[]{"For volume: (C:)\\\nUsed Shadow Copy Storage space:
     Check(SystemStorageAnalyzer.ParseVssShadowStorage(report).TotalUsedBytes==1073741824,"VSS");
 Check(RecycleBin.QueryByDrive().All(d=>Path.GetPathRoot(d.RootPath)==d.RootPath),"recycle drive roots");
 Check(StorageWorker.Allowed("cleanup")&&StorageWorker.Allowed("vss")&&StorageWorker.Allowed("analyze")&&!StorageWorker.Allowed("cmd")&&
-    StorageWorker.Run(["--elevated-worker","cleanup",Guid.NewGuid().ToString("N"),@"C:\"])==5,"worker allowlist");
+    StorageWorker.Run(["--elevated-worker","cleanup",Guid.NewGuid().ToString("N"),"en"])==5,"worker allowlist");
 Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8bbwe",false).Risk=="protected","Store protected");
 {
     string Folder(params string[] parts)=>Directory.CreateDirectory(Path.Combine(new[]{isolated}.Concat(parts).ToArray())).FullName;
@@ -491,7 +492,8 @@ Check(!Shell.StartupRows([startupFixture],historyFixture).Any(),"Reject substitu
 using(var emptyBar=new TaskbarProgress(0)){emptyBar.Report("1/2");Check(!emptyBar.Active,"No taskbar without HWND");}
 Reject(()=>Shell.Card("AAAA"),"Reject invalid card");
 SprintBTests.Run(sandbox,Check,Reject);
-SprintThreeTests.Run(sandbox,Check,Reject);
+    SprintThreeTests.Run(sandbox,Check,Reject);
+    RegressionTests.Run(sandbox,Check,Reject);
 if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run();Check(true,"Live HWND theme matrix and COM");}
 Console.WriteLine($"{passed} passed");
 
@@ -501,4 +503,3 @@ Console.WriteLine($"{passed} passed");
         catch(Exception ex) when(attempt<5 && ex is IOException or UnauthorizedAccessException){System.Threading.Thread.Sleep(150);}
     }
 }
-
