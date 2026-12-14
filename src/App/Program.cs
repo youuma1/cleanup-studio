@@ -72,13 +72,13 @@ internal sealed partial class Shell:NativeWindow {
     bool minimized,ready,sampling,closing;
     CoreWebView2Controller controller;
     CoreWebView2 web;
-    bool Ru=>prefs.Language=="ru";
+    bool Ru=>L.Code=="ru";
     internal Shell(bool probe) {
         this.probe=probe;
         FileGuard.CreateSettingsDirectory(Storage);
         FileGuard.ValidateSettingsDirectory(Storage);
         prefs=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local);
-        prefs.Language??=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru"?"ru":"en";
+        L.Use(prefs.Language);
         
         var area=Screen.PrimaryScreen.WorkingArea;
         int w=Math.Min(area.Width,(int)(1100*GetDpiForSystem()/96));
@@ -131,7 +131,7 @@ internal sealed partial class Shell:NativeWindow {
         } catch(Exception e){
             if(Program.Timing){Console.WriteLine(e.GetType().Name);DestroyHandle();return;}
             if(closing)return;
-            MessageBox.Show((Ru?"Не удалось открыть интерфейс. Проверьте WebView2 Runtime.":"Check the WebView2 Runtime."),Program.Brand);
+            MessageBox.Show((L.T("Check the WebView2 Runtime.")),Program.Brand);
             DestroyHandle();
         }
     }

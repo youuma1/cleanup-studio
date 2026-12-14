@@ -166,7 +166,7 @@ namespace CleanupStudio {
             var data=source??Defaults();
             var normalized=new SettingsData {
                 Version=1,
-                Language=source?.Language is "ru" or "en"?source.Language:null, Privacy=data.Privacy,
+                Language=L.Valid(source?.Language)?source.Language:null, Privacy=data.Privacy,
                 GameFolders=data.GameFolders??new string[0],
                 AiFolders=data.AiFolders??new string[0],
                 Schedule=data.Schedule??"Off",ScheduleTime=data.ScheduleTime??"09:00",ScheduleProfile=data.ScheduleProfile??"Basic",

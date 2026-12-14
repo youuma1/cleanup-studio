@@ -43,11 +43,9 @@ internal sealed partial class Shell {
         if(operationId==0||operations.Active(operationId))
             Send(new {jsonrpc="2.0",method,@params=data,operationId});
     }
-    object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=prefs.Language,
+    object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=L.Code,choice=prefs.Language??"auto",languages=L.Languages,dict=L.Dict,
         accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakHistoryStore.Catalog.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe};
-    bool Confirm(int count,long bytes)=>MessageBox.Show(this,Ru?
-        $"Удалить безвозвратно {count:N0} объектов ({bytes:N0} байт)?":
-        $"Permanently delete {count:N0} items ({bytes:N0} bytes)?",
+    bool Confirm(int count,long bytes)=>MessageBox.Show(this,L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes),
         Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
 
     async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs e){
@@ -78,7 +76,7 @@ internal sealed partial class Shell {
                 case "preferences":
                     var updated=Rpc.Merge(prefs,p);
                     if(!probe)AppSettings.Save(root,updated);
-                    prefs=updated;
+                    prefs=updated;L.Use(prefs.Language);
                     if(!probe&&tray!=null)ConfigureTray();Theme();result=Preferences();break;
                 case "settings" or "settings.save" or "rules.edit" or "rules.drop" or "games" or "games.add" or "games.remove" or "games.open" or "report" or "utility" or "share" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
@@ -135,7 +133,7 @@ internal sealed partial class Shell {
                     if(closing)return;
                     if(!operations.Active(req.Id))throw new OperationCanceledException();
                     if(space.Busy)throw new InvalidOperationException();
-                    result=await workflow.Dispatch(req,(n,b)=>workflow.Direct?Confirm(n,b):Ask((Ru?"В карантин без освобождения места? ":"Quarantine without freeing space? ")+n+" · "+b+" B"),progress.Report);break;
+                    result=await workflow.Dispatch(req,(n,b)=>workflow.Direct?Confirm(n,b):Ask((L.T("Quarantine without freeing space? "))+n+" · "+b+" B"),progress.Report);break;
                 default:Send(new {jsonrpc="2.0",id=req.Id,error=new {code=-32601,message="Method not found"}});return;
             }
             Send(new {jsonrpc="2.0",id=req.Id,result});

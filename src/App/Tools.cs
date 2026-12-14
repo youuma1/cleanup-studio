@@ -89,10 +89,10 @@ internal sealed partial class Shell {
             return true;
         }
         string question=verb switch {
-            "purge"=>Ru?"Удалить навсегда?":"Delete permanently?",
-            "restore" or "folder"=>Ru?"Восстановить?":"Restore?",
-            "close"=>(Ru?"Запросить закрытие окна? PID ":"Request window close? PID ")+owners[idsToUse.Single()].Pid,
-            _=>Ru?"Переместить в карантин?":"Move to quarantine?"};
+            "purge"=>L.T("Delete permanently?"),
+            "restore" or "folder"=>L.T("Restore?"),
+            "close"=>(L.T("Request window close? PID "))+owners[idsToUse.Single()].Pid,
+            _=>L.T("Move to quarantine?")};
         if(!Ask(question+" × "+idsToUse.Length)||plan.expires<=Environment.TickCount64)throw new OperationCanceledException();
         var meterUi=new Progress<object>(v=>Notify("meter",v,request.Id));
         void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string label){

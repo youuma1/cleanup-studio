@@ -1,0 +1,51 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO.Compression;
+using System.Text.Json;
+
+namespace CleanupStudio;
+internal static class L {
+    static Dictionary<string,string> Read(string name){
+        using var stream=typeof(L).Assembly.GetManifestResourceStream("locale."+name+".br");
+        using var reader=new BrotliStream(stream,CompressionMode.Decompress);
+        if(name is not ("metadata" or "en")){
+            var values=JsonSerializer.Deserialize<string[]>(reader);
+            var result=new Dictionary<string,string>();
+            int i=0;
+            foreach(var key in English.Keys)result[key]=values[i++];
+            return result;
+        }
+        return JsonSerializer.Deserialize<Dictionary<string,string>>(reader);
+    }
+    internal static readonly Dictionary<string,string> Languages=Read("metadata");
+    static readonly Dictionary<string,string> English=Read("en");
+    internal static string Code {get;private set;}="en";
+    internal static Dictionary<string,string> Dict {get;private set;}=English;
+    internal static bool Valid(string choice)=>choice=="auto"||choice!=null&&Languages.ContainsKey(choice);
+    internal static string Resolve(string name){
+        if(string.IsNullOrEmpty(name)||name=="auto")name=CultureInfo.CurrentUICulture.Name;
+        var tag=name.ToLowerInvariant();
+        if(tag.StartsWith("zh-"))return tag.Contains("hant")||tag.EndsWith("-tw")||tag.EndsWith("-hk")||tag.EndsWith("-mo")?"en":
+            tag.StartsWith("zh-hans")||tag is "zh-cn" or "zh-sg"?"zh-CN":"en";
+        while(tag.Length>0){
+            foreach(var key in Languages.Keys)if(key.Equals(tag,StringComparison.OrdinalIgnoreCase))return key;
+            int split=tag.LastIndexOf('-');
+            if(split<0)break;
+            tag=tag[..split];
+        }
+        return "en";
+    }
+    internal static void Use(string choice){
+        var code=Resolve(choice);
+        if(Code==code)return;
+        var dict=code=="en"?English:Read(code);
+        foreach(var pair in English)dict.TryAdd(pair.Key,pair.Value);
+        Dict=dict;
+        Code=code;
+    }
+    internal static string T(string key,params object[] args){
+        var value=Dict.GetValueOrDefault(key,key);
+        return args.Length==0?value:string.Format(CultureInfo.GetCultureInfo(Code),value,args);
+    }
+}

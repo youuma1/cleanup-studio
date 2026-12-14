@@ -87,17 +87,17 @@ internal sealed partial class Shell {
             return true;
         }
         string title=action switch {
-            "uninstall"=>Ru?"Запустить деинсталлятор?":"Run uninstaller?",
-            "move"=>Ru?"Переместить в карантин?":"Move to quarantine?",
-            "toggle"=>Ru?"Изменить автозагрузку?":"Change startup state?",
-            "apply"=>Ru?"Применить изменения HKCU?":"Apply HKCU changes?",
-            "undo"=>Ru?"Восстановить значения HKCU?":"Restore HKCU values?",
-            "remove"=>Ru?"Удалить для текущего пользователя? Вернуть можно через Store или WinGet.":"Remove for this user? Reinstall via Store or WinGet.",
-            "empty"=>Ru?"Очистить корзину безвозвратно?":"Permanently empty recycle bin?",
-            "cleanup"=>Ru?"Запустить очистку WinSxS через DISM?":"Run DISM component cleanup?",
+            "uninstall"=>L.T("Run uninstaller?"),
+            "move"=>L.T("Move to quarantine?"),
+            "toggle"=>L.T("Change startup state?"),
+            "apply"=>L.T("Apply HKCU changes?"),
+            "undo"=>L.T("Restore HKCU values?"),
+            "remove"=>L.T("Remove for this user? Reinstall via Store or WinGet."),
+            "empty"=>L.T("Permanently empty recycle bin?"),
+            "cleanup"=>L.T("Run DISM component cleanup?"),
             "analyze"=>"DISM /AnalyzeComponentStore?",
             "vss"=>"VSS • vssadmin list shadowstorage?",
-            "pin" or "unpin" or "update"=>"WinGet "+action+"?",
+            "pin" or "unpin" or "update"=>"WinGet "+L.T(action switch{"pin"=>"Pin","unpin"=>"Unpin",_=>"Update"})+"?",
             _=>throw new FormatException()
         };
         var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,

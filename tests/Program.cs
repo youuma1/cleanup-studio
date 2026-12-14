@@ -271,9 +271,7 @@ bool Neutral(JsonElement e)=>e.ValueKind switch {
     _=>true
 };
 Check(Neutral(outcome)&&Neutral(found),"locale independent responses");
-var translations=Directory.GetFiles(Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\ui"),"*.svelte")
-    .SelectMany(f=>System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f),@"\bt\('([^']*)'\s*,")).ToArray();
-Check(translations.Length>60&&translations.All(m=>Latin(m.Groups[1].Value)),"English translations");
+LocalizationTests.Run();
 if(args is [string legacy]){
     var expected=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(legacy,"walk.json")));
     var stats=new ScanTotals();

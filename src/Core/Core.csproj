@@ -3,4 +3,12 @@
   <InternalsVisibleTo Include="CoreAndBridge.Tests"/>
   <PackageReference Include="System.Management" Version="10.0.0"/>
   <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0"/>
-</ItemGroup></Project>
+</ItemGroup>
+<Target Name="PackLocales" BeforeTargets="PrepareForBuild">
+  <Exec Command="node ../../locales/pack.mjs &quot;$(IntermediateOutputPath)locales&quot;" />
+  <ItemGroup>
+    <_Locale Include="$(IntermediateOutputPath)locales/*.br" />
+    <EmbeddedResource Include="@(_Locale)" LogicalName="locale.%(_Locale.Filename).br" WithCulture="false"/>
+  </ItemGroup>
+</Target>
+</Project>

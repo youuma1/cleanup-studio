@@ -116,7 +116,7 @@ internal static class Rpc {
             case "preferences":
                 Require(count>0 && p.EnumerateObject().All(x=>x.Name switch {
                     "theme"=>x.Value.GetString() is "Dark" or "Light" or "System" or "AMOLED" or "Graphite" or "Midnight",
-                    "lang"=>x.Value.GetString() is "en" or "ru",
+                    "lang"=>L.Valid(x.Value.GetString()),
                     "privacy"=>x.Value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                     "profile"=>x.Value.TryGetInt32(out int profile) && profile is >=0 and <=3,
                     _=>false

@@ -93,6 +93,26 @@ internal static class Live {
             Console.WriteLine($"DPI {state}");
             if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth && document.querySelector('header').classList.contains('compact')===(innerWidth<1100)")!="true"||double.Parse(await web.ExecuteScriptAsync("devicePixelRatio"),System.Globalization.CultureInfo.InvariantCulture)!=scale)throw new Exception("DPI");
         }
+        foreach(var locale in new[]{"de","ru","cs","zh-CN","ja"}){
+            await web.ExecuteScriptAsync($"window.testLanguage('{locale}')");
+            await Task.Delay(350);
+            var layout=await web.ExecuteScriptAsync("[document.documentElement.lang,innerWidth,devicePixelRatio,document.documentElement.scrollWidth]");
+            Console.WriteLine("Locale "+layout);
+            if(await web.ExecuteScriptAsync($"document.documentElement.lang==='{locale}' && document.documentElement.scrollWidth<=innerWidth")!="true")
+                throw new Exception("Locale layout "+locale);
+        }
+        var focus=await web.ExecuteScriptAsync("""
+            (()=>{
+                const origin=document.querySelector('.tools button');
+                origin.focus();
+                origin.dispatchEvent(new KeyboardEvent('keydown',{key:'?',code:'Comma',shiftKey:true,bubbles:true}));
+                const help=document.querySelector('dialog[open][aria-labelledby="shortcut-heading"]');
+                if(!help)return false;
+                help.querySelector('button').click();
+                return document.activeElement===origin;
+            })()
+            """);
+        if(focus!="true")throw new Exception("Shortcut help or focus restoration");
         var png=await web.ExecuteScriptAsync("window.testCard()");
         Console.WriteLine("PNG bytes "+Shell.Card(System.Text.Json.JsonSerializer.Deserialize<string>(png)).Length);
         if(!active)throw new Exception("COM inactive");

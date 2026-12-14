@@ -93,10 +93,10 @@ internal sealed partial class Shell {
         DisposeTray(ref tray);
         if(!prefs.MinimizeToTray)return;
         var menu=new ContextMenuStrip();
-        menu.Items.Add(Ru?"Открыть":"Open",null,(_,_)=>Activate());
-        menu.Items.Add(Ru?"Быстрая очистка":"Quick clean",null,(_,_)=>{Activate();Notify("shortcut","scan");});
-        menu.Items.Add(Ru?"Карантин":"Quarantine",null,(_,_)=>{Activate();Notify("shortcut","vault");});
-        menu.Items.Add(Ru?"Выход":"Exit",null,(_,_)=>SendMessage(Handle,16,0,0));
+        menu.Items.Add(L.T("Open"),null,(_,_)=>Activate());
+        menu.Items.Add(L.T("Quick clean"),null,(_,_)=>{Activate();Notify("shortcut","scan");});
+        menu.Items.Add(L.T("Quarantine"),null,(_,_)=>{Activate();Notify("shortcut","vault");});
+        menu.Items.Add(L.T("Exit"),null,(_,_)=>SendMessage(Handle,16,0,0));
         tray=new(){Text=Program.Brand,Icon=SystemIcons.Application,ContextMenuStrip=menu,Visible=true};
         tray.DoubleClick+=(_,_)=>Activate();
     }
@@ -109,7 +109,7 @@ internal sealed partial class Shell {
                 DateTimeOffset.TryParse(prefs.LastLowDiskNoticeDate,out var last)&&now-last<TimeSpan.FromDays(1))return;
             prefs.LastLowDiskNoticeDate=now.ToString("O");
             AppSettings.Save(root,prefs);
-            tray.ShowBalloonTip(5000,Program.Brand,Ru?"Мало места на системном диске":"Low system disk space",ToolTipIcon.Warning);
+            tray.ShowBalloonTip(5000,Program.Brand,L.T("Low system disk space"),ToolTipIcon.Warning);
         }catch(Exception ex){System.Diagnostics.Trace.TraceWarning(ex.GetType().Name);}
     }
 }

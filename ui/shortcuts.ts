@@ -1,0 +1,18 @@
+export const shortcuts = [
+ ['palette','Ctrl+K','Command palette','KeyK'],
+ ['find','Ctrl+F','Find','KeyF'],
+ ['refresh','F5','Refresh','F5'],
+ ['back','Alt+←','Back','ArrowLeft'],
+ ['help','?','Shortcuts','Slash'],
+ ['close','Esc','Close','Escape']
+] as const
+
+export function shortcut(e:KeyboardEvent){
+ if(e.defaultPrevented||e.metaKey||e.isComposing)return
+ if(e.target instanceof HTMLElement&&
+   (e.target.isContentEditable||e.target.closest('input,textarea,select,[role=textbox]')))return
+ return shortcuts.find(([action,keys,,code])=>
+  e.ctrlKey===keys.startsWith('Ctrl+')&&e.altKey===keys.startsWith('Alt+')&&
+  (action==='help'?e.key==='?'||e.shiftKey&&e.code===code:!e.shiftKey&&e.code===code)
+ )?.[0]
+}
