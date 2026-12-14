@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report issues affecting the latest 1.0.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
+Report issues affecting the latest 1.1.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
 
 Include the version, archive hash, Windows and WebView2 versions, privilege level, expected boundary, observed impact and minimal steps using disposable fixtures. Maintainers should reproduce privately, add a regression test, coordinate a fix with the reporter and publish an advisory with affected and fixed versions. No response deadline is guaranteed.
 

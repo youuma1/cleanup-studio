@@ -8,7 +8,7 @@
 
 [Русский](README.ru.md) · [Website &amp; Demo](https://youuma1.github.io/cleanup-studio/) · [CLI Reference](docs/CLI.md) · [Translating](docs/TRANSLATING.md) · [Security](SECURITY.md) · [Release audit](AUDIT.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-**Fast, zero-telemetry Windows 10/11 cleanup & storage intelligence studio** built with `.NET 10`, Win32/DWM + `WebView2`, and `Svelte 5` (`~460 ms` startup, `~1.14 MiB` Lite zip, **277+ automated tests**). Find out where your disk space went before deleting a single byte: **"Where did my space go?"** multi-window snapshot diffing, **Docker / WSL2 / Developer & Shader Storage Inspector** (`.vhdx` strictly read-only), **AI Radar 2.0** (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM + hardlink-safe cross-ecosystem deduplication), HiDPI Disk Treemap, Unified Undo Center, **9 languages** (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS` + Same as Windows), 5 themes, and `Privacy Mode`.
+**Fast, zero-telemetry Windows 10/11 cleanup & storage intelligence studio** built with `.NET 10`, Win32/DWM + `WebView2`, and `Svelte 5` (`~460 ms` startup, `~1.17 MiB` Lite zip, **325+ automated tests**). Find out where your disk space went before deleting a single byte: **"Where did my space go?"** multi-window snapshot diffing, **Docker / WSL2 / Developer & Shader Storage Inspector** (`.vhdx` strictly read-only), **AI Radar 2.0** (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM + hardlink-safe cross-ecosystem deduplication), HiDPI Disk Treemap, Unified Undo Center, **9 languages** (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS` + Same as Windows), 5 themes, and `Privacy Mode`.
 
 [![Cleanup Studio Promo Demo](docs/screenshots/demo.gif)](https://youuma1.github.io/cleanup-studio/)
 
@@ -18,10 +18,10 @@ Get the latest archives and `SHA256SUMS.txt` from **[GitHub Releases](https://gi
 
 | Package | Architecture | Size | Notes |
 | --- | --- | --- | --- |
-| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** | Windows x64 | ~45 MB | **Recommended — 1-click run, .NET 10 bundled** |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | Windows ARM64 | ~43 MB | Self-contained for Snapdragon / ARM64 Windows |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | Windows x64 | ~1.14 MB | Requires installed .NET 10 Desktop Runtime (x64) |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | Windows ARM64 | ~1.12 MB | Requires installed .NET 10 Desktop Runtime (ARM64) |
+| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** | Windows x64 | ~45.1 MiB | **Recommended — 1-click run, .NET 10 bundled** |
+| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | Windows ARM64 | ~43.3 MiB | Self-contained for Snapdragon / ARM64 Windows |
+| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | Windows x64 | ~1.17 MiB | Requires installed .NET 10 Desktop Runtime (x64) |
+| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | Windows ARM64 | ~1.14 MiB | Requires installed .NET 10 Desktop Runtime (ARM64) |
 | **[SHA256SUMS.txt](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)** | All | — | SHA-256 checksums for all release archives & `Source.zip` |
 
 > Both editions require the built-in Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern Windows 10). Always launch **Cleanup Studio.exe** as a standard (non-admin) user.

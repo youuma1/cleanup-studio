@@ -8,7 +8,7 @@
 
 [English](README.md) · [Сайт и демо](https://youuma1.github.io/cleanup-studio/) · [Справка CLI](docs/CLI.md) · [Перевод](docs/TRANSLATING.md) · [Безопасность](SECURITY.md) · [Аудит релиза](AUDIT.md) · [История версий](CHANGELOG.md) · [Сборка и участие](CONTRIBUTING.md)
 
-**Быстрая студия анализа диска и безопасной очистки Windows 10/11 без телеметрии** (`.NET 10`, Win32/DWM + `WebView2`, `Svelte 5`, старт `~460 мс`, `Lite-x64` `~1,14 МиБ`, **277+ автотестов**). Узнайте, куда ушло место на диске, до удаления первого байта: **«Куда исчезло место?»** (сравнение снимков за прошлый запуск / 7 / 30 дней), **Инспектор Docker / WSL2 / кэшей разработчика и шейдеров** (`.vhdx` строго только чтение), **AI Radar 2.0** (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM + кросс-экосистемный поиск дубликатов с защитой hard links), HiDPI Treemap, Единый центр отката, **9 языков** (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS` + «Как в Windows»), 5 тем и `Privacy Mode`.
+**Быстрая студия анализа диска и безопасной очистки Windows 10/11 без телеметрии** (`.NET 10`, Win32/DWM + `WebView2`, `Svelte 5`, старт `~460 мс`, `Lite-x64` `~1,17 МиБ`, **325+ автотестов**). Узнайте, куда ушло место на диске, до удаления первого байта: **«Куда исчезло место?»** (сравнение снимков за прошлый запуск / 7 / 30 дней), **Инспектор Docker / WSL2 / кэшей разработчика и шейдеров** (`.vhdx` строго только чтение), **AI Radar 2.0** (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM + кросс-экосистемный поиск дубликатов с защитой hard links), HiDPI Treemap, Единый центр отката, **9 языков** (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS` + «Как в Windows»), 5 тем и `Privacy Mode`.
 
 [![Демо Cleanup Studio](docs/screenshots/demo.gif)](https://youuma1.github.io/cleanup-studio/)
 
@@ -18,10 +18,10 @@
 
 | Сборка | Архитектура | Размер | Примечание |
 | --- | --- | --- | --- |
-| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** | Windows x64 | ~45 МБ | **Рекомендуется — запуск в 1 клик, .NET 10 уже внутри** |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | Windows ARM64 | ~43 МБ | Автономная сборка для Windows на ARM64 |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | Windows x64 | ~1,14 МБ | Требует установленную .NET 10 Desktop Runtime (x64) |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | Windows ARM64 | ~1,12 МБ | Требует установленную .NET 10 Desktop Runtime (ARM64) |
+| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** | Windows x64 | ~45,1 МиБ | **Рекомендуется — запуск в 1 клик, .NET 10 уже внутри** |
+| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | Windows ARM64 | ~43,3 МиБ | Автономная сборка для Windows на ARM64 |
+| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | Windows x64 | ~1,17 МиБ | Требует установленную .NET 10 Desktop Runtime (x64) |
+| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | Windows ARM64 | ~1,14 МиБ | Требует установленную .NET 10 Desktop Runtime (ARM64) |
 | **[SHA256SUMS.txt](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)** | Все | — | Контрольные суммы SHA-256 всех релизных архивов и `Source.zip` |
 
 > Обе версии используют встроенную среду Microsoft Edge WebView2 Runtime. Запускайте **Cleanup Studio.exe** от обычного пользователя (без прав администратора).
@@ -46,12 +46,12 @@ Get-FileHash .\Standalone-x64.zip -Algorithm SHA256
 
 | Раздел | Что доступно |
 | --- | --- |
-| **Карта диска, «Куда исчезло место?» и прогноз** | HiDPI Canvas Treemap, сравнение снимков за прошлый запуск / 7 / 30 дней без двойного подсчёта вложенных папок с переходом в ветку Treemap и честный линейный прогноз заполнения диска. |
+| **Карта диска, «Куда исчезло место?» и прогноз** | HiDPI Canvas Treemap, сравнение снимков за прошлый запуск / 7 / 30 дней без двойного подсчёта вложенных папок с переходом в ветку Treemap и честный линейный прогноз заполнения диска (нужно ≥ 3 ежедневных снимка). |
 | **AI Radar 2.0** | Единый радар локальных моделей: **Ollama** (fail-closed защита общих слоёв + групповой Undo), **HuggingFace Hub** (модели и `.incomplete`, без `datasets--*`), **LM Studio**, **ComfyUI** (`models` + `extra_model_paths.yaml`, `output` защищён, `temp` отдельно), **Jan**, **KoboldCpp** и кэши **vLLM / PyTorch / Triton / CUDA / ИИ-IDE**. Кросс-экосистемный поиск дубликатов (размер → SHA-256, без ложных срабатываний на hard links) с кнопкой «Оставить эту копию». |
 | **Инспектор Docker / WSL2 и шейдеров** | Диагностика по запросу в `Dev Space`: виртуальные диски Docker Desktop и WSL2 `.vhdx` открываются **строго только для чтения** с командами обслуживания (`docker system prune`, `wsl --shutdown`). Безопасный предпросмотр и Карантин для кэшей Gradle, Android SDK, Unity, Unreal DDC и DirectX/NVIDIA/AMD Shader Cache (исключая сохранения, проекты и моды). |
 | **Очистка, Умные загрузки и Проекты** | Профильное сканирование кэшей (`Basic`, `GamerMedia`, `Developer`, `All`), «Умные загрузки» для забытых тяжёлых установщиков/образов/архивов и очистка артефактов сборки по манифестам. |
 | **Дубликаты, остатки и Центр отката** | Выбор сохраняемой копии, отказоустойчивый журнал Карантина (`Prepared → Moved → Committed`) и единая лента отката карантина, автозагрузки и твиков реестра. |
-| **Игры и Инструменты Windows** | Инвентаризация Steam/Epic в режиме чтения, автозагрузка с Fluent-тумблерами, WinGet, безопасные пакеты AppX, 10 обратимых HKCU-твиков и справка по шорткатам (`?`). |
+| **Игры и Инструменты Windows** | Инвентаризация Steam/Epic в режиме чтения, автозагрузка с Fluent-тумблерами, WinGet (обновления, pins, история), безопасные пакеты AppX, 10 обратимых HKCU-твиков и справка по шорткатам (`?`). |
 | **Безопасность, отчёты и 9 языков** | Живой статус инвариантов (`FileGuard ACL 0x500D0156`, WebView2 Zero-Network и Non-Admin, Zero Telemetry), отчёты HTML/JSON schema v2 со встроенным SVG и `Privacy Mode`, 9 встроенных языков (`docs/TRANSLATING.md`) и ручная проверка релизов GitHub. |
 
 ## Командная строка

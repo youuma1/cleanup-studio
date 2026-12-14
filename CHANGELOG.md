@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1 · 2026-12-14 — Safety, Privacy & Localization Patch
+
+- **Safety & reliability:** centralized `ProtectedPaths` guard now blocks `.vhdx/.vhd` files, WSL/Docker roots, and directories containing virtual disks across Disk Space, Duplicates, AI Radar, and generic Quarantine. Quarantine journaling now requires an explicit completion record for directory batches; restore is journaled, runs step by step, and resumes after a partial group failure. AI Radar detects full model identity (all files/blobs, not only the primary weight) and counts shared Ollama blobs once in unique data. “Keep this copy” is enforced by `ai.prepare`; hardlinked Ollama blobs no longer abort a scan. ComfyUI output protection uses real resolved output roots, and `extra_model_paths.yaml` parsing supports quoted `#`, block scalars, and multiple paths.
+- **Data & cleanup correctness:** “Old subfolders Temp” moves whole directories to Quarantine in the default reversible mode; WinGet cancellation now terminates the process/job and allows closing the window; Recycle Bin contents are rechecked before confirmation and before emptying and empty only after the rest of the plan completed; Startup/StorageWorker elevated actions authenticate the caller and show an in-app confirmation.
+- **Privacy Mode & RPC:** read-only forecast/changes cards and preference updates no longer fail behind a single global RPC slot; card errors are shown. Privacy filtering now preserves static labels (tweaks, cache names, category codes, drive labels, repo slug, AI reason codes) while masking user paths/model/file names. Startup approval receives the privacy flag.
+- **Recovery, localization & docs:** exclusion storage recovery has `rules.recover` / `rules.reset` actions in Settings. `Engine.Size` units follow the active locale; PowerShell CLI examples, `--help`, WinGet metadata, site footer/JSON-LD, version consistency, ARM64 notices, Source.zip media, and README.ru parity were fixed. Live QA now covers all 9 locales; localization tests inspect `.ts` files and Svelte expressions.
+
 ## 1.1.0 · 2026-12-14 — Storage Intelligence & Safety Update
 
 - **Safety & Reliability:**

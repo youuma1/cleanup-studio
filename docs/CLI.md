@@ -6,8 +6,8 @@ Cleanup Studio provides a non-UI, read-only and automation command-line interfac
 
 ### Version & Help
 ```powershell
-"Cleanup Studio.exe" --version
-"Cleanup Studio.exe" --help
+& "Cleanup Studio.exe" --version
+& "Cleanup Studio.exe" --help
 ```
 Both `--version` and `--help` execute immediately before elevation checks and perform zero disk writes.
 
@@ -15,14 +15,14 @@ Both `--version` and `--help` execute immediately before elevation checks and pe
 Scans safe cache categories for the selected profile and prints a schema v2 JSON summary without deleting or moving any files.
 
 ```powershell
-"Cleanup Studio.exe" --scan-json
-"Cleanup Studio.exe" --scan-json --profile Developer --privacy
-"Cleanup Studio.exe" --scan-json --profile All --privacy --output C:\Reports\scan.json
+& "Cleanup Studio.exe" --scan-json
+& "Cleanup Studio.exe" --scan-json --profile Developer --privacy
+& "Cleanup Studio.exe" --scan-json --profile All --privacy --output C:\Reports\scan.json
 ```
 
 Options:
 - `--profile Basic|GamerMedia|Developer|All` (default: `Basic`)
-- `--privacy` — enforces `PrivacyPolicy` redaction regardless of saved UI settings
+- `--privacy` — redacts user data via `PrivacyPolicy` regardless of saved UI settings; static category IDs and labels remain intact
 - `--output <path.json>` — writes to a brand-new file validated via `FileGuard` (refuses symlinks, junctions, and overwriting existing files)
 - `--silent` — suppresses stdout output
 
@@ -30,8 +30,8 @@ Options:
 Reuses `ReportExporter` (schema v2) to export system storage history, reserves, startup/WinGet/Quarantine metadata, and Storage Forecast summary.
 
 ```powershell
-"Cleanup Studio.exe" --report --format json
-"Cleanup Studio.exe" --report --format html --privacy --output C:\Reports\cleanup-report.html
+& "Cleanup Studio.exe" --report --format json
+& "Cleanup Studio.exe" --report --format html --privacy --output C:\Reports\cleanup-report.html
 ```
 
 Options:
@@ -42,17 +42,17 @@ Options:
 
 ### Live Telemetry Snapshot (`--diagnostics-json`)
 ```powershell
-"Cleanup Studio.exe" --diagnostics-json
+& "Cleanup Studio.exe" --diagnostics-json
 ```
 
 ### Dry Run (`--dry-run`)
 ```powershell
-"Cleanup Studio.exe" --dry-run --profile Basic --json
+& "Cleanup Studio.exe" --dry-run --profile Basic --json
 ```
 
 ## Scheduled Cache Quarantine
 ```powershell
-"Cleanup Studio.exe" --clean-caches --silent --profile Basic
+& "Cleanup Studio.exe" --clean-caches --silent --profile Basic
 ```
 Moves eligible safe caches to reversible Quarantine (respecting `Exclusions` and `FileGuard`).
 
