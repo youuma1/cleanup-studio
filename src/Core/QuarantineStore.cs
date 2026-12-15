@@ -245,7 +245,7 @@ namespace CleanupStudio {
             }
         }
 
-        static bool IsSystemRestoreTarget(string normalizedDir) {
+        internal static bool IsSystemRestoreTarget(string normalizedDir) {
             string clean=FileGuard.StripExtendedPrefix(normalizedDir).TrimEnd('\\');
             if(clean.Length<=2)return true;
             string[] forbidden={

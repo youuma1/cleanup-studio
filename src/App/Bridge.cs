@@ -41,7 +41,7 @@ internal sealed partial class Shell {
     }
     readonly OperationCoordinator operations=new();
     internal static bool NeedsOperationSlot(string method)=> method is not (
-        "init" or "ready" or "cancel" or "preferences" or "disk.forecast" or "disk.changes" or
+        "init" or "ready" or "cancel" or "preferences" or "disk.drives" or "disk.forecast" or "disk.changes" or
         "disk.getNode" or "disk.getCategories" or "disk.getLargest" or "disk.getStale" or "disk.getGrowth");
     void Notify(string method,object data,int operationId=0){
         if(operationId==0||operations.Active(operationId))
@@ -90,6 +90,8 @@ internal sealed partial class Shell {
                     try{using var cancel=toolCancel=new();result=await Extra(req,e,cancel.Token);}
                     finally{toolBusy=false;toolCancel=null;}
                     break;
+                case "disk.drives" when !probe:
+                    result=await Task.Run(()=>DriveSummary.Ready(prefs.Privacy).ToArray());break;
                 case "disk.forecast" when !probe:
                     result=await Task.Run(HandleForecast);break;
                 case "trust.status" when !probe:
@@ -147,7 +149,7 @@ internal sealed partial class Shell {
                 case "shell.openApprovedLocation" or "shell.copyPath" or "disk.exclude" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     result=ActOnLocation(req);break;
-                case "disk.current" or "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
+                case "disk.snapshots" or "disk.saveSnapshot" or "disk.diff" or "disk.current" or "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
                      "disk.getStale" or "disk.getGrowth" or "disk.changes" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
                     await Task.Yield();
                     if(closing)return;

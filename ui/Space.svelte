@@ -7,13 +7,13 @@
  import DeveloperStorage from './DeveloperStorage.svelte'
  import {call,perform} from './rpc'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
- type Row={alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
+ type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
  type Artifact=Row & {kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
  type Page<T>={total:number,rows:T[]}
  let map=$state<Row[]>([])
- type Branch={map:Row[],node:Row,page:Page<Row>}
+ type Branch={trail?:Row[],map:Row[],node:Row,page:Page<Row>}
  type Base={errors:number,skipped:number}
- type Disk=Base & {branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
+ type Disk=Base & {largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
  let {focus="",startingDisk=false,badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void}=$props()
@@ -28,9 +28,34 @@
  let windowIndex=$state(0)
  let message=$state(''),disk=$state<Disk>(),trail=$state<Row[]>([]),tab=$state(0),offset=$state(0)
  let page=$state<Page<Row>>({total:0,rows:[]}),selected=$state(''),category=$state<Row>()
+ type Drive={Letter:string,Name:string,Format:string,Used:number,Total:number,Free:number,Percent:number}
+ type Shot={id:string,name:string,date:string,path:string,bytes:number}
+ type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
+ let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),diff=$state<Diff>()
+ let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state('')
+ let fileKinds=$derived({video:t('Video'),model:t('AI models'),archive:t('Archives'),image:t('Disk images'),other:t('Other')})
+ let rows=$derived(tab===2?page.rows.filter(r=>(!kind||r.kind===kind)&&title(r).toLowerCase().includes(query.trim().toLowerCase())):page.rows)
+ const signed=(n:number)=>(n>0?'+':n<0?'−':'')+size(Math.abs(n))
+ $effect(()=>{
+   const mask=privacy, generation=refreshKey
+   let active=true
+   drives=[];shots=[];diff=undefined;label=query=kind=a=b=''
+   if(!dev&&!disabled)call<Drive[]>('disk.drives').then(result=>{if(active)drives=result}).catch(()=>{})
+   return ()=>{active=false}
+ })
+ function snapshots(save=false){run(async()=>{
+   shots=save?await call<Shot[]>('disk.saveSnapshot',{name:label.trim()}):await call<Shot[]>('disk.snapshots')
+   a=shots[1]?.id??'';b=shots[0]?.id??'';diff=undefined
+   if(save)label=''
+ })}
+ function up(event:KeyboardEvent){
+   if(event.key!=='Backspace'||event.defaultPrevented||busy||dev||!disk||tab!==0||trail.length<2)return
+   if(event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable],[role=textbox]'))return
+   event.preventDefault();back()
+ }
  let tiles=$derived(tab===0&&!offset?map:tab===4?page.rows.map(r=>({...r,bytes:r.delta??0})):
    tab===0||tab===5||tab===1&&!category?page.rows:[])
- let current=$derived(trail.at(-1)),choice=$derived(page.rows.find(r=>r.id===selected))
+ let current=$derived(trail.at(-1)),choice=$derived(rows.find(r=>r.id===selected))
  let projects=$state<Projects>(),days=$state(0),ids=$state<string[]>([]),result=$state<Outcome>()
  let visible=$derived(projects?.page.rows.filter(a=>!days||a.days>days)??[])
  let kinds=$derived([...new Set(visible.map(a=>a.kind))])
@@ -45,15 +70,15 @@
  export function resume(path:Row[]){run(async()=>{
    const snapshot=await call<Disk>('disk.current')
    const branch=await call<Branch>('disk.getNode',{offset:0,id:path.at(-1)!.id})
-   disk=snapshot;trail=path;page=branch.page;map=branch.map;refreshKey++
+   tab=offset=0;selected='';category=undefined;disk=snapshot;trail=branch.trail??path;page=branch.page;map=branch.map;refreshKey++
  })}
  export function back(){if(trail.length>1)show(0,0,trail.slice(0,-1))}
- export function scan(system=false,dropId?:string){run(async()=>{
+ export function scan(system=false,dropId?:string,drive?:string){run(async()=>{
    if(dev){
      projects=undefined;ids=[];result=undefined
      projects=await call<Projects>('dev.scan')
    }else{
-     disk=await call<Disk>('disk.analyze',dropId?{dropId}:{system})
+     disk=await call<Disk>('disk.analyze',dropId?{dropId}:drive?{drive}:{system})
      trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
      refreshKey++
    }
@@ -62,8 +87,9 @@
  function show(index:number,start=0,path=trail,cat?:Row){run(async()=>{
    if(index===0){
      const branch=await call<Branch>('disk.getNode',{offset:start,id:path.at(-1)!.id})
-     map=branch.map;page=branch.page;trail=path
-   }else if(index===5)page=disk!.recent[windowIndex]
+     map=branch.map;page=branch.page;trail=branch.trail??path
+   }else if(index===2&&disk?.largest)page={rows:disk.largest,total:disk.largest.length}
+   else if(index===5)page=disk!.recent[windowIndex]
    else page=await call<Page<Row>>('disk.'+(cat?'getLargest':methods[index]),cat?{id:cat.id,offset:start}:{offset:start})
    offset=start;tab=index;category=cat;selected=''
  })}
@@ -89,6 +115,7 @@
  })}
  let count=$derived(projects?.page.total??page.total)
 </script>
+<svelte:window onkeydown={up}/>
 <div class="heading">
  <h1>{#if dev}<CodeXml/>{t('Dev Space')}{:else}<ChartNoAxesCombined/>{t('Disk Space')}{/if}</h1>
  {#if dev}
@@ -106,6 +133,19 @@
 {:else}
 
 {#if message}<p role="status">{message}</p>{/if}
+{#if !dev&&drives.length}
+ <strong>{t('Multi-Drive Overview')}</strong>
+ <div class="drives">
+ {#each drives as d}
+  <button disabled={disabled||!!busy} onclick={()=>scan(false,undefined,d.Letter)}>
+   <b>{d.Letter}: {privacy?'••••':d.Name} · {d.Format} · {t('X-Ray')} →</b>
+   <progress class:warn={d.Percent>85} class:critical={d.Percent>95} max="100" value={d.Percent}></progress>
+   <span>{size(d.Used)} / {size(d.Total)} · {d.Percent.toFixed(1)}%</span>
+   <span>{t('Free space')} · {size(d.Free)}</span>
+  </button>
+ {/each}
+ </div>
+{/if}
 {#if !dev}{#key refreshKey}<ForecastCard {ru} {privacy} {size} {disabled}/>{/key}{/if}
 {#if !dev&&!disk&&!startingDisk&&!busy}<StorageChangesCard {privacy} {size} {disabled} {refreshKey} {onSafeActions}/>{/if}
 {#if result&&!result.declined}
@@ -126,6 +166,46 @@
 {/if}
 {#if stats}<p>{t('Skipped')} {stats.skipped} · {t('Errors')} {stats.errors}</p>{/if}
 {#if disk&&current}
+ {#if disk.largest}
+ {#key refreshKey}
+ <details ontoggle={e=>{if(e.currentTarget.open)snapshots()}}>
+  <summary>{t('Snapshot Diff')} · ① → ②</summary>
+  <div class="bar">
+   <input maxlength="80" placeholder={t('Snapshot')} bind:value={label}/>
+   <button disabled={!!busy||!label.trim()} onclick={()=>snapshots(true)}>{t('Save')}</button>
+  </div>
+  {#if shots.length}
+   <p>{privacy?'••••':shots[0].path}</p>
+   <div class="bar">
+    {#snippet options()}
+     <option value="">—</option>
+     {#each shots as s,i}
+      <option value={s.id}>{privacy?'#'+(shots.length-i):s.name} · {new Date(s.date).toLocaleString()} · {size(s.bytes)}</option>
+     {/each}
+    {/snippet}
+    <label>① <select bind:value={a} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
+    <label>→ ② <select bind:value={b} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
+    <button disabled={!!busy||!a||!b||a===b} onclick={()=>run(async()=>{diff=await call<Diff>('disk.diff',{a,b})})}>{t('Compare')}</button>
+   </div>
+  {/if}
+  {#if diff}
+   <strong>Δ {signed(diff.delta)}</strong>
+   {#each diff.groups as group,i}
+    <details open={i===0}>
+     <summary>{[t('Growth'),t('Freed'),t('New folders'),t('Removed folders')][i]} · {group.length}</summary>
+     <div class="list">
+      {#each group as item}
+       <button class="item" disabled={!item.id||!!busy} onclick={()=>item.id&&show(0,0,[{id:item.id,name:item.path,bytes:0}])}>
+        <span>{privacy?item.alias:item.path}</span><b>{signed(item.delta)}</b>
+       </button>
+      {/each}
+     </div>
+    </details>
+   {/each}
+  {/if}
+ </details>
+ {/key}
+ {/if}
  <Share mode="disk" bytes={disk.branch.node.bytes} count={disk.branch.node.files} groups={disk.categories.map(c=>({group:Object.keys(categories).indexOf(c.code),bytes:c.bytes}))}/>
  <StorageSpectrum {size} segments={disk.categories.map(c=>({...c,label:categories[c.code]}))}
   choose={id=>{
@@ -152,6 +232,15 @@
   <p>{t('Direct files')} · {size(current.self??0)} — </p>
  {:else if category}
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
+ {:else if tab===2&&disk.largest}
+  <div class="bar">
+   <input type="search" placeholder={t('Search')} bind:value={query}/>
+   <button class:active={!kind} onclick={()=>kind=''}>{t('All')}</button>
+   {#each Object.entries(fileKinds) as [key,text]}
+    <button class:active={key===kind} onclick={()=>kind=key}>{text}</button>
+   {/each}
+   <b>{rows.length} / {page.total}</b>
+  </div>
  {:else if tab===5}
   <div class="bar">{#each [t('24 hours'),t('7 days'),t('30 days')] as label,i}
    <button aria-pressed={windowIndex===i} class:active={windowIndex===i} onclick={()=>{windowIndex=i;show(5)}}>{label}</button>
@@ -173,7 +262,7 @@
   {#if choice.category||choice.folder}<button onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
  </div>{/if}
  <div class="list">
- {#each page.rows as r}
+ {#each rows as r}
   <div class="entry" class:chosen={selected===r.id}>
    <button class="item" id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
@@ -225,10 +314,18 @@
   {#if !privacy}<pre>{projects.containers.docker&&projects.containers.docker!=='unavailable'?projects.containers.docker:t('Docker unavailable')}</pre>{/if}
  </article>
 {/if}
-{#if count>50}<div class="bar"><button disabled={!offset} onclick={()=>paginate(offset-50)}><ChevronLeft/></button>
+{#if count>50&&!(tab===2&&disk?.largest)}<div class="bar"><button disabled={!offset} onclick={()=>paginate(offset-50)}><ChevronLeft/></button>
  {offset+1}–{Math.min(count,offset+50)} / {count}<button disabled={offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
 {/if}
 <style>
+ .drives{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px;margin:8px 0}
+ .drives button{display:grid;text-align:left;justify-content:stretch;gap:4px;overflow-wrap:anywhere}
+ progress{width:100%;height:8px;accent-color:#26b486}
+ progress.warn{accent-color:#e09821}
+ progress.critical{accent-color:#ef4959}
+ summary{cursor:pointer;padding:8px;font-weight:600}
+ select{max-width:min(36vw,400px)}
+
  .bar,h1,.entry,.summary-head{display:flex;align-items:center;gap:6px}
  .summary-head{justify-content:space-between;flex-wrap:wrap}
  .bar{flex-wrap:wrap;margin:10px 0}

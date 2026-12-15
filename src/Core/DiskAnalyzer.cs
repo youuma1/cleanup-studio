@@ -650,7 +650,7 @@ namespace CleanupStudio {
             return "hist-"+SnapshotFileName(rootKey).Substring(5);
         }
 
-        static void EnsureSnapshotDirectoryLocked(string dir) {
+        internal static void EnsureSnapshotDirectoryLocked(string dir) {
             string parent=Path.GetDirectoryName(dir);
             if(String.IsNullOrEmpty(parent))throw new IOException("Некорректный каталог снимков: "+dir);
             if(!FileGuard.DirectoryExists(parent))FileGuard.CreateSettingsDirectory(parent);

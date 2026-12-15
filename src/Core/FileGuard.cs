@@ -658,7 +658,7 @@ namespace CleanupStudio {
             using var file=directory?null:OpenRegularRead(path,false,allowHardLinks);
             if(!GetFileInformationByHandle(directory?folder.Last:file.Stream.SafeFileHandle,out var data))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
-            return new ScanEntry {Path=path,Directory=directory,Volume=data.Volume,IndexHigh=data.IndexHigh,
+            return new ScanEntry {Path=path,Directory=directory,Links=data.Links,Volume=data.Volume,IndexHigh=data.IndexHigh,
                 IndexLow=data.IndexLow,HasIdentity=true,Length=((long)data.SizeHigh<<32)|data.SizeLow,
                 Written=DateTime.FromFileTimeUtc(Time(data.Written)),Created=DateTime.FromFileTimeUtc(Time(data.Created))};
         }

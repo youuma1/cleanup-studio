@@ -590,5 +590,11 @@
   "Disk available": "Диск доступен",
   "Disk busy": "Диск занят",
   "Status unknown": "Статус неизвестен",
-  "Save your work first. wsl --shutdown stops all running WSL distributions.": "Сохраните работу. wsl --shutdown остановит все запущенные дистрибутивы WSL."
+  "Save your work first. wsl --shutdown stops all running WSL distributions.": "Сохраните работу. wsl --shutdown остановит все запущенные дистрибутивы WSL.",
+  "Multi-Drive Overview": "Обзор дисков",
+  "Snapshot Diff": "Сравнение снимков",
+  "Snapshot": "Снимок",
+  "Compare": "Сравнить",
+  "AI models": "Модели ИИ",
+  "Disk images": "Образы дисков"
 }

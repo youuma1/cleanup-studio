@@ -38,7 +38,14 @@ internal static class Rpc {
         int count=p.EnumerateObject().Count();
         switch(method) {
             case "cancel":Require(count==1&&p.GetProperty("operationId").GetInt32()>0);break;
+            case "disk.diff":
+                Require(count==2&&p.GetProperty("a").GetGuid()!=Guid.Empty&&p.GetProperty("b").GetGuid()!=Guid.Empty);break;
+            case "disk.saveSnapshot":
+                Require(count==1&&p.GetProperty("name").GetString()?.Trim().Length is >0 and <=80);break;
             case "disk.analyze":
+                if(count==1&&p.TryGetProperty("drive",out var drive)){
+                    Require(drive.GetString() is [>= 'A' and <= 'Z']);break;
+                }
                 Require(count==0||(count==1&&p.TryGetProperty("dropId",out var dropId)&&dropId.GetGuid()!=Guid.Empty)||(count==1&&p.GetProperty("system").ValueKind is JsonValueKind.True or JsonValueKind.False));break;
             case "disk.getNode":case "disk.getLargest":case "disk.getCategories":
             case "disk.getGrowth":case "disk.getStale":case "dev.page":
@@ -107,7 +114,7 @@ internal static class Rpc {
             case "disk.changes":
                 Require(count==0||(count==1&&p.GetProperty("mode").GetString() is "last" or "7d" or "30d"));break;
             case "watch.enable":case "watch.remove":case "preset.import":case "preset.export":case "settings":case "games":case "rules.drop":case "games.add":
-            case "ai.scan":case "ai.folders.add":case "disk.current":case "disk.forecast":case "dev.inspect":
+            case "ai.scan":case "ai.folders.add":case "disk.drives":case "disk.snapshots":case "disk.current":case "disk.forecast":case "dev.inspect":
             case "trust.status":case "updates.check":case "updates.open":
                 Require(count==0);break;
             case "settings.save":

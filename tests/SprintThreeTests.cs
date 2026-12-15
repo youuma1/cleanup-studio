@@ -11,10 +11,55 @@ internal static class SprintThreeTests {
 
     internal static void Run(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         TestStorageChanges(sandbox,check);
+        TestReview(sandbox,check,reject);
         TestStorage14(sandbox,check,reject);
         TestDeveloperStorageInspector(sandbox,check,reject);
         TestAiRadarTwo(sandbox,check,reject);
         TestReadOnlyCli(sandbox,check);
+    }
+
+    static void TestReview(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        DriveSummary Drive(DriveType type,bool ready=true,bool privacy=false)=>
+            DriveSummary.Describe(type,ready,@"Q:\","Label","NTFS",200,8,privacy);
+        check(Drive(DriveType.Fixed)==new DriveSummary("Q","Label","NTFS",200,192,8,96),"Drive capacity");
+        check(Drive(DriveType.Removable,true,true).Name=="","Private removable drive");
+        check(Drive(DriveType.Network)==null && Drive(DriveType.Fixed,false)==null,"Unavailable drives filtered");
+        var root=Directory.CreateDirectory(Path.Combine(sandbox,"review14")).FullName;
+        DiskScanResult Scan()=>DiskAnalyzer.Analyze(root,default,null,null,Path.Combine(sandbox,"auto14"),0,
+            DiskAnalyzer.DefaultTopFilesLimit,1000,3);
+        void Put(string folder,int bytes)=>File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(
+            Path.Combine(root,folder)).FullName,"file.dat"),new byte[bytes]);
+        Put("grow",10); Put("shrink",40); Put("gone",15);
+        for(int i=1;i<=110;i++)File.WriteAllBytes(Path.Combine(root,i+".mp4"),new byte[i]);
+        var scan=Scan();
+        check(scan.TopFiles.Count==100 && scan.TopFiles[0].SizeBytes==110 && scan.TopFiles[^1].SizeBytes==13,"Largest 100");
+        check(new[]{"a.MKV","a.gguf","a.zip","a.iso","a.txt"}.Select(LargestFiles.Kind)
+            .SequenceEqual(new[]{"video","model","archive","image","other"}),"Largest file categories");
+        var store=new NamedSnapshots(sandbox,scan.RootPath);
+        var a=store.Save(scan,"A");
+        Put("grow",60); Put("shrink",20);
+        Directory.Move(Path.Combine(root,"gone"),Path.Combine(root,"added"));
+        var b=store.Save(Scan(),"B");
+        store=new NamedSnapshots(sandbox,scan.RootPath);
+        check(store.List().Contains(a) && store.List().Contains(b),"Snapshot reload");
+        var diff=store.Compare(a.Id,b.Id);
+        FolderDelta Change(string name)=>diff.Changes.Single(c=>Path.GetFileName(c.Path)==name);
+        check(diff.Delta==30 && Change("grow").Delta==50 && Change("shrink").Delta==-20,"Snapshot growth and shrink");
+        check(Change("added").Added && Change("gone").Removed && store.Compare(b.Id,a.Id).Delta==-30,"Snapshot membership and direction");
+        var other=new NamedSnapshots(sandbox,sandbox);
+        reject(()=>other.Save(scan,"wrong"),"Snapshot root mismatch");
+        reject(()=>other.Compare(a.Id,b.Id),"Cross-root comparison blocked");
+        var original=scan.TopFiles[1];
+        var bound=LargestFiles.Capture(original);
+        File.Move(original.FullPath,original.FullPath+".saved");
+        File.WriteAllBytes(original.FullPath,new byte[original.SizeBytes]);
+        File.SetLastWriteTimeUtc(original.FullPath,original.LastWriteUtc);
+        reject(()=>LargestFiles.Capture(original,bound),"Largest replacement rejected despite same size and timestamp");
+        var file=scan.TopFiles[0];
+        var identity=LargestFiles.Capture(file);
+        check(CreateHardLink(Path.Combine(root,"alias.mp4"),file.FullPath,IntPtr.Zero),"Largest file linked");
+        reject(()=>LargestFiles.Capture(file,identity),"Largest file rechecks links");
+        reject(()=>LargestFiles.Capture(new DiskFileItem{FullPath=Path.Combine(Environment.SystemDirectory,"test14.dat")}),"Largest system file blocked");
     }
 
     static void TestStorage14(string sandbox,Action<bool,string> check,Action<Action,string> reject){

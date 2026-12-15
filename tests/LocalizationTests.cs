@@ -47,6 +47,21 @@ internal static class LocalizationTests {
             Require(L.Resolve(lang)==lang,"explicit choice "+lang);
             var strings=Read(Path.Combine(dir,lang+".json"));
             SameKeys(english.Keys,strings.Keys,lang);
+            if(lang!="en")foreach(var key in new[]{
+                "Hard link \u00b7 read only",
+                "Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.",
+                "Size on disk",
+                "Disk available",
+                "Disk busy",
+                "Status unknown",
+                "Save your work first. wsl --shutdown stops all running WSL distributions.",
+                "Multi-Drive Overview",
+                "Snapshot Diff",
+                "Snapshot",
+                "Compare",
+                "AI models",
+                "Disk images"
+            })Require(strings[key]!=english[key],lang+" untranslated "+key);
             L.Use(lang);
             Require(strings.All(p=>L.T(p.Key)==p.Value),lang+" embedded");
             foreach(var (key,value) in strings)

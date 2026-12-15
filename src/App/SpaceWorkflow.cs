@@ -46,9 +46,24 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     object Node(DiskNode n)=>new {id=Register(n),alias=Label(n.FullPath),name=n.Name,bytes=n.TotalBytes,files=n.FileCount,
         delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
     string[] protectedRoots;
-    object FileRow(DiskFileItem f)=>new {locked=ProtectedPaths.IsVirtualDiskPath(f.FullPath)||
+    Dictionary<string,ScanEntry> identities=new(StringComparer.OrdinalIgnoreCase);
+    internal ScanEntry Capture(Guid id){
+        var location=Location(id);
+        if(objects[id] is DiskFileItem file && identities.TryGetValue(file.FullPath,out var entry))
+            return LargestFiles.Capture(file,entry??throw new IOException());
+        return FileGuard.Capture(location.path,location.directory);
+    }
+    object[] Trail(DiskNode node){
+        if(node==null)return null;
+        var chain=new List<DiskNode>();
+        for(var cur=node;cur!=null;cur=cur.Parent)chain.Add(cur);
+        chain.Reverse();
+        return chain.Select(Node).ToArray();
+    }
+    object FileRow(DiskFileItem f)=>new {kind=LargestFiles.Kind(f.FullPath),
+        locked=identities.TryGetValue(f.FullPath,out var entry)&&entry==null||ProtectedPaths.IsVirtualDiskPath(f.FullPath)||
         ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedRoots),id=Register(f),alias=Label(f.FullPath,false),name=f.Name,bytes=f.SizeBytes,date=f.LastWriteUtc};
-    object Branch(DiskNode n,int offset)=>new {node=Node(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
+    object Branch(DiskNode n,int offset)=>new {node=Node(n),trail=Trail(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
         path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
         days=Math.Max(0,(int)(DateTime.UtcNow-a.Activity).TotalDays)});
@@ -64,9 +79,30 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
             int offset=p.TryGetProperty("offset",out var o)?o.GetInt32():0;
             Guid Id(string key)=>p.GetProperty(key).GetGuid();
             switch(request.Method) {
+                case "disk.snapshots":
+                case "disk.saveSnapshot":{
+                    var store=new NamedSnapshots(snapshotRoot??local,disk.RootPath);
+                    return await Task.Run(()=>{
+                        if(request.Method=="disk.saveSnapshot")store.Save(disk,p.GetProperty("name").GetString());
+                        return store.List().Select(h=>new {id=h.Id,name=h.Name,date=h.Date,bytes=h.Bytes,path=h.Root}).ToArray();
+                    },token);
+                }
+                case "disk.diff":{
+                    var store=new NamedSnapshots(snapshotRoot??local,disk.RootPath);
+                    var diff=await Task.Run(()=>store.Compare(Id("a"),Id("b")),token);
+                    object Group(Func<FolderDelta,bool> filter)=>diff.Changes.Where(filter).Take(100).Select(x=>new {
+                        path=x.Path,alias=Label(x.Path),delta=x.Delta,
+                        id=disk.FindNode(x.Path) is DiskNode n?(Guid?)Register(n):null
+                    }).ToArray();
+                    return new {delta=diff.Delta,groups=new[]{Group(x=>x.Delta>0),Group(x=>x.Delta<0),
+                        Group(x=>x.Added),Group(x=>x.Removed)}};
+                }
                 case "disk.analyze":{
+                    var captured=new Dictionary<string,ScanEntry>(StringComparer.OrdinalIgnoreCase);
                     bool system=p.TryGetProperty("system",out var flag)&&flag.GetBoolean();
-                    var root=system?(systemRoot?.Invoke()??Path.GetPathRoot(Environment.SystemDirectory)):pick();
+                    var root=p.TryGetProperty("drive",out var letter)
+                        ?(await Task.Run(()=>DriveSummary.Ready(true).Single(d=>d.Letter==letter.GetString()).Letter,token))+@":\"
+                        :system?(systemRoot?.Invoke()??Path.GetPathRoot(Environment.SystemDirectory)):pick();
                     var result=await Task.Run(()=>{
                         var scan=DiskAnalyzer.Analyze(root,token,null,null,
                             Path.Combine(AppSettings.AppDataDirectory(snapshotRoot??local),"disk-snapshots"),
@@ -83,15 +119,22 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                                 scan.Totals.Errors++;
                             }
                         }
+                        foreach(var file in scan.TopFiles){
+                            token.ThrowIfCancellationRequested();
+                            try { captured[file.FullPath]=LargestFiles.Capture(file); }
+                            catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
+                                captured[file.FullPath]=null;
+                            }
+                        }
                         return scan;
                     },token);
                     protectedRoots=(readProtectedRoots??ProtectedPaths.ProtectedVirtualDiskRoots)();
-                    disk=result;
+                    disk=result;identities=captured;
                     objects.Clear();ids.Clear();labels.Clear();
                     goto case "disk.current";
                 }
                 case "disk.current":{
-                    return new {recent=disk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
+                    return new {largest=disk.TopFiles.Select(FileRow).ToArray(),recent=disk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
                         categories=disk.CategoryBreakdown.Select(c=>new {id=Register(c),code=c.Id,bytes=c.TotalBytes}).ToArray(),
                         branch=Branch(disk.Root,0),previous=disk.PreviousSnapshotUtc,
                         errors=disk.Totals.Errors,skipped=disk.Totals.Skipped};
@@ -108,13 +151,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     var report=await Task.Run(()=>StorageChanges.LoadSaved(snapshotRoot??local,mode,disk?.RootPath),token);
                     object MapEntry(StorageChangeEntry e){
                         DiskNode node=disk?.FindNode(e.Path);
-                        object[] trail=null;
-                        if(node!=null){
-                            var chain=new List<DiskNode>();
-                            for(var cur=node;cur!=null;cur=cur.Parent)chain.Add(cur);
-                            chain.Reverse();
-                            trail=chain.Select(Node).ToArray();
-                        }
+                        var trail=Trail(node);
                         return new {
                             destination=Destination(e.Path),alias=Label(e.Path),path=e.Path,name=e.Name,currentBytes=e.CurrentBytes,previousBytes=e.PreviousBytes,
                             deltaBytes=e.DeltaBytes,kind=e.Kind,nodeId=node!=null?(Guid?)Register(node):null,trail

@@ -32,7 +32,7 @@ internal sealed partial class Shell {
                 foreach(var id in ids){
                     var location=action=="disk"?space.Location(id):(path:id==targetId?target:throw new IOException(),directory:false);
                     ProtectedPaths.EnsureEntryAllowed(location.path,location.directory);
-                    bound.Add(id,FileGuard.Capture(location.path,location.directory));
+                    bound.Add(id,action=="disk"?space.Capture(id):FileGuard.Capture(location.path,location.directory));
                 }
             }
             pending=(Guid.NewGuid(),Environment.TickCount64+60000,p.GetProperty("action").GetString(),ids,p.TryGetProperty("keepers",out var keep)?keep.EnumerateArray().Select(i=>i.GetGuid()).ToArray():[]);
