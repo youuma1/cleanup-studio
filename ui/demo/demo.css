@@ -1,0 +1,19 @@
+#demo{position:sticky;top:0;z-index:100;display:flex;align-items:center;justify-content:center;gap:14px;height:40px;background:#63e1c4;color:#0e1218;font:700 14px system-ui}
+#demo button{background:#10232b;color:white;padding:5px 13px;border-radius:8px;font-size:13px}
+#demo output{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#10232b;color:white;padding:12px;border-radius:12px}
+body header{top:40px;height:calc(100dvh - 40px);z-index:10;background:var(--panel)}
+body main{min-height:calc(100vh - 40px)}
+@media(max-width:760px){
+ #demo{font-size:11px;gap:7px}
+ body main{padding-left:0}
+ body header.compact{display:none}
+ body header:not(.compact){width:220px;box-shadow:0 10px 40px #0007}
+ body section{padding:0 12px}
+ body section :is(article,div,button,span,label){min-width:0;overflow-wrap:anywhere}
+ body section :is(.heading,.row,.action,footer){flex-wrap:wrap}
+ body section article{padding:14px}
+ body section h1{font-size:21px}
+ body section button{white-space:normal}
+ body section :is(.overview,.grid,.metrics){grid-template-columns:1fr}
+}
+@media(min-width:761px){#menu{display:none}}

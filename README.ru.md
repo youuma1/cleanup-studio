@@ -1,4 +1,4 @@
-[English](README.md) · [Сайт](https://youuma1.github.io/cleanup-studio/) · MIT · 9 языков · Без телеметрии
+[English](README.md) · **[Открыть интерактивное демо](https://youuma1.github.io/cleanup-studio/demo/)** · [Сайт](https://youuma1.github.io/cleanup-studio/) · MIT · 9 языков · Без телеметрии
 
 # Cleanup Studio 1.3.0 — Disk X-Ray
 
@@ -8,9 +8,9 @@
 
 **[Скачать для Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 (1,205 МиБ)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 (1,18 МиБ)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
-Размеры ZIP (x64 / ARM64) · Standalone 45,175 / 43,330 МиБ · Lite 1,205 / 1,177 МиБ
+Размеры ZIP (x64 / ARM64) · Standalone 45,175 / 43,330 МиБ · Lite 1,18 / 1,177 МиБ
 
 Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи, возможен запрос SmartScreen. Перед запуском сверьте SHA-256 архива с контрольной суммой в релизе.
 

@@ -1,0 +1,38 @@
+import {defineConfig} from 'vite'
+import {svelte} from '@sveltejs/vite-plugin-svelte'
+import {fileURLToPath} from 'node:url'
+import {createHash} from 'node:crypto'
+
+const local = name => fileURLToPath(new URL(name, import.meta.url))
+
+// Emit one offline document. Hash the exact script after minification.
+export default defineConfig({
+ root: local('.'),
+ base: './',
+ resolve: {alias: [{find: /^\.\/rpc$/, replacement: local('rpc.ts')}]},
+ plugins: [svelte(), {
+   name: 'offline-demo',
+   enforce: 'post',
+   generateBundle(_, bundle) {
+     const script = bundle['demo.js']
+     const css = bundle['demo.css']
+     if (!script?.code || !css?.source || Object.keys(bundle).length !== 2)
+       this.error('Expected one script and one stylesheet')
+     const code = script.code.replaceAll(/<\/script/gi,'<\\/script').replaceAll('\r\n','\n')
+     const hash = createHash('sha256').update(code).digest('base64')
+     const policy = "default-src 'none'; script-src 'sha256-"+hash+"'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+     const html = '<!doctype html><html lang="en"><meta charset="utf-8">'+
+       '<meta http-equiv="Content-Security-Policy" content="'+policy+'">'+
+       '<meta name="viewport" content="width=device-width, initial-scale=1">'+
+       '<title>Cleanup Studio · Interactive Browser Demo</title><link rel="icon" href="data:,">'+
+       '<style>'+css.source+'</style><body><aside id="demo"><button id="menu">☰</button>Interactive Browser Demo · Synthetic Data'+
+       '<button id="system">System</button><output hidden></output></aside><main></main>'+
+       '<script type="module">'+code+'</script></body></html>'
+     delete bundle['demo.js']
+     delete bundle['demo.css']
+     this.emitFile({type:'asset',fileName:'index.html',source:html})
+   }
+ }],
+ build: {outDir: local('../../docs/demo'),emptyOutDir:false,modulePreload:false,
+   rolldownOptions:{input:local('entry.ts'),output:{entryFileNames:'demo.js',assetFileNames:'demo[extname]'}}}
+})
