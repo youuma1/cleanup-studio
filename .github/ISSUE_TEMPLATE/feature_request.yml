@@ -1,0 +1,37 @@
+name: Feature request
+description: Suggest a change to an existing workflow or a new capability.
+title: "[Feature request] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Remove names, private paths and secrets.
+        Follow [SECURITY.md](https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md) for vulnerabilities.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do and where do you get stuck?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Suggested behavior
+      description: Describe the steps and the result you want.
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and recovery
+      description: Which files, permissions or settings could be affected? How should undo work?
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: What else have you tried?
+    validations:
+      required: false

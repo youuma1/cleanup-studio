@@ -1,0 +1,44 @@
+name: Bug report
+description: Report an error or unexpected scan result.
+title: "[Bug report] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Remove names, private paths and secrets.
+        Follow [SECURITY.md](https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md) for vulnerabilities.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Desktop version, edition, Windows build and architecture, or demo URL, browser and OS.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use synthetic data or disposable files. Include the relevant tab and actions.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What should happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: What happened instead? Include any error code.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized evidence
+      description: Optional screenshots or logs with identifying details removed.
+    validations:
+      required: false

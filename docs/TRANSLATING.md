@@ -39,14 +39,16 @@ With the project's dependencies already restored, run in PowerShell
 
 ```powershell
 npm.cmd --prefix ui run build
-dotnet run --project tests -c Release --no-restore
+.\Test.ps1 -TestRoot (Join-Path $PWD '_testroot')
 ```
 
 The full suite writes to the Windows clipboard. Save any important contents
-before running it. Localization tests compare source and embedded values,
+before running it. The console harness runs `LocalizationTests` to compare source and embedded values,
 keys, placeholders and plural families. They also check literal lookup keys
 and visible text in Svelte markup. Review dynamic messages manually.
 
 Select your language in Settings. Check a narrow window at high scaling,
 keyboard help, confirmations and an offline HTML report. Include the language,
 screens checked and any uncertain terminology in your contribution.
+
+Rebuild the [browser demo](../CONTRIBUTING.md#browser-demo) and verify the language at 390 px and 1440 px.

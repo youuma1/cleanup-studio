@@ -12,6 +12,19 @@ dotnet test Cleanup.slnx -c Release --no-build
 
 The last step runs the console test harness even if test discovery finds nothing. Tests use disposable filesystem fixtures and temporary HKCU keys. Use a disposable user profile. The optional compatibility suite requires legacy files described in AUDIT.md.
 
-Keep builds and personal logs out of commits. Include the risk, reproduction and regression test in a pull request. For UI work include screenshots in both languages when possible. For file operations test reparse points, protected paths, locked files and stale selections. Never test destructive changes against live user data. Report security issues privately under SECURITY.md.
+Keep builds and personal logs out of commits. Include the risk, reproduction and regression test in a pull request. For UI work include sanitized screenshots and list the languages you checked. See [Translating](docs/TRANSLATING.md) for locale changes. For file operations test reparse points, protected paths, locked files and stale selections. Never test destructive changes against live user data. Report security issues privately under SECURITY.md.
 
 Run `Build.ps1 -Runtime all` to generate release archives for `x64` and `arm64`, `Source.zip`, and `SHA256SUMS.txt`. Check the licenses against the actual runtime packs, verify the hashes, then test the extracted executables. Repository: `https://github.com/youuma1/cleanup-studio`.
+
+## Browser demo
+
+After installing the UI dependencies, run these commands from the repository root.
+
+~~~powershell
+Set-Location ui
+.\node_modules\.bin\svelte-check.cmd --tsconfig demo/tsconfig.json
+.\node_modules\.bin\vite.cmd build --config demo/vite.config.mjs
+Set-Location ..
+~~~
+
+Open `docs/demo/index.html` offline and test at 390 and 1440 px. Check X-Ray, Treemap and a quarantine round trip. Reload to reset the simulation. Keep all fixtures synthetic and all desktop calls inside the demo adapter. Commit the generated HTML with UI or locale changes. The standard desktop build uses its own entry point.
