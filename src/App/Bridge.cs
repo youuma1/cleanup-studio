@@ -84,7 +84,7 @@ internal sealed partial class Shell {
                     if(!probe)AppSettings.Save(root,updated);
                     prefs=updated;L.Use(prefs.Language);
                     if(!probe&&tray!=null)ConfigureTray();Theme();result=Preferences();break;
-                case "settings" or "settings.save" or "rules.edit" or "rules.drop" or "rules.recover" or "rules.reset" or "games" or "games.add" or "games.remove" or "games.open" or "report" or "utility" or "share" when !probe:
+                case "settings" or "settings.save" or "rules.edit" or "rules.drop" or "rules.recover" or "rules.reset" or "games" or "games.add" or "games.remove" or "games.open" or "games.move" or "readiness.open" or "report" or "utility" or "share" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=await Extra(req,e,cancel.Token);}
@@ -113,6 +113,12 @@ internal sealed partial class Shell {
                        !items.All(o=>o is CoreWebView2File f && Path.IsPathFullyQualified(f.Path)))throw new FormatException();
                     if(probe)dropMatched=items.Count==1 && ((CoreWebView2File)items[0]).Path==dropFixture;
                     result=drops.Inspect(items.Cast<CoreWebView2File>().Select(x=>x.Path).ToArray(),prefs.Privacy);break;
+                case "games" when probe:
+                    result=new {games=Array.Empty<object>(),gpu=0,skipped=0,folders=Array.Empty<string>(),
+                        findings=new[]{new Finding("Steam","Unmatched folders",new string('a',180),123,false)}};
+                    break;
+                case "hub.list" when probe&&p.GetProperty("tab").GetString()=="storage":
+                    result=await Task.Run(()=>ListHub("storage",default));break;
                 case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;

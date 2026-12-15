@@ -22,6 +22,60 @@ using System.Xml;
 using Microsoft.Win32;
 
 namespace CleanupStudio {
+    internal static class Readiness {
+        internal sealed record Item(string key,string label,string status,int? count=null);
+        internal static string Uri(string key)=>key switch {
+            "mode"=>"ms-settings:gaming-gamemode",
+            "gpu"=>"ms-settings:display-advancedgraphics",
+            "power"=>"ms-settings:powersleep",
+            "security"=>"windowsdefender://coreisolation",
+            "startup"=>"ms-settings:startupapps",
+            _=>null
+        };
+        static string Flag(bool value)=>value?"Enabled":"Disabled";
+        internal static string Setting(object value,bool gpu)=>value switch {
+            0 when !gpu=>"Disabled",1=>Flag(!gpu),2 when gpu=>"Enabled",_=>"Unknown"
+        };
+        [DllImport("powrprof.dll")]
+        static extern uint PowerGetActiveScheme(IntPtr root,out IntPtr scheme);
+        [DllImport("kernel32.dll")]
+        static extern IntPtr LocalFree(IntPtr pointer);
+        static string Power(){
+            if(PowerGetActiveScheme(IntPtr.Zero,out var ptr)!=0||ptr==IntPtr.Zero)return "Unknown";
+            try{
+                return Marshal.PtrToStructure<Guid>(ptr).ToString() switch {
+                    "381b4222-f694-41f0-9685-ff5bb260df2e"=>"Balanced",
+                    "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"=>"High performance",
+                    "a1841308-3541-4fab-bc81-f71556f20b4a"=>"Power saver",
+                    _=>"Custom plan"
+                };
+            }finally{LocalFree(ptr);}
+        }
+        internal static (string vbs,string integrity) Security(object state,object running)=>(
+            state switch {0u=>"Disabled",1u=>"Configured but inactive",2u=>"Enabled",_=>"Unknown"},
+            running switch {uint[] ids=>Flag(ids.Contains(2u)),ushort[] ids=>Flag(ids.Contains((ushort)2)),_=>"Unknown"});
+        internal static Item[] Check(){
+            static string Probe(Func<string> read){try{return read();}catch{return "Unknown";}}
+            var mode=Probe(()=>Setting(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\GameBar","AutoGameModeEnabled",null),false));
+            var gpu=Probe(()=>Setting(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GraphicsDrivers","HwSchMode",null),true));
+            string vbs="Unknown",integrity="Unknown";
+            try{
+                using var search=new ManagementObjectSearcher(@"root\Microsoft\Windows\DeviceGuard",
+                    "SELECT VirtualizationBasedSecurityStatus, SecurityServicesRunning FROM Win32_DeviceGuard");
+                search.Options.Timeout=TimeSpan.FromSeconds(4);
+                using var results=search.Get();
+                foreach(ManagementObject row in results)using(row){
+                    (vbs,integrity)=Security(row["VirtualizationBasedSecurityStatus"],row["SecurityServicesRunning"]);
+                    break;
+                }
+            }catch(Exception e) when(e is ManagementException or COMException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException){}
+            int? count=null;
+            try{count=new StartupManager().LoadAll().Count(x=>x.Enabled);}catch{}
+            return [new("mode","Game Mode",mode),new("gpu","HAGS",gpu),new("power","Power plan",Probe(Power)),
+                new("security","VBS",vbs),new("security","Memory integrity",integrity),new("startup","Startup","Unknown",count)];
+        }
+    }
+
     // Result of one independent diagnostic source: either a value or a readable error.
     internal sealed class Probe<T> {
         internal T Value;

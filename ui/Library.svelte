@@ -1,9 +1,8 @@
 <script lang="ts">
  import {FolderPlus,Gamepad2} from '@lucide/svelte'
- import {onMount} from 'svelte'
  import {call} from './rpc'
  type Game={id:string,source:string,name:string,path:string,bytes:number,workshop:number,shaders:number,played:string|null,partial:boolean}
- type Library={games:Game[],gpu:number,skipped:number,folders:string[]}
+ type Library={findings:{category:string,source:string,id:string,path:string,bytes:number,partial:boolean,eligible:boolean}[],games:Game[],gpu:number,skipped:number,folders:string[]}
  let {privacy,t,size,busy=$bindable()}:{privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
  let data=$state<Library>(),query=$state(''),sort=$state('size'),error=$state(false)
  const colors=['var(--mint)','var(--blue)','#be88ec','#ec9b67','#db7198','#89b24c','#a0acbc']
@@ -17,18 +16,38 @@
    busy='games';error=false
    try{data=await call<Library>(method,params)}catch{error=true}finally{busy=''}
  }
- onMount(()=>{void load()})
+ const summary=$derived.by(()=>{
+   const totals:Record<string,number>={'Installed games':0,'Steam Workshop':0,'Shader caches':data?.gpu??0,'Unmatched folders':0}
+   for(const g of games){totals['Installed games']+=g.bytes;totals['Steam Workshop']+=g.workshop;totals['Shader caches']+=g.shaders}
+   for(const f of data?.findings??[]){
+     const key=f.category==='Orphaned Workshop'?'Steam Workshop':f.category
+     if(key in totals)totals[key]+=f.bytes
+   }
+   return Object.entries(totals)
+ })
 </script>
-<div class="heading"><h1><Gamepad2/>{t('Games')}</h1><button disabled={!!busy||privacy} class="primary" onclick={()=>load('games.add')}><FolderPlus/>{t('Library folder')}</button></div>
+<div class="heading"><h1><Gamepad2/>{t('Games')}</h1><button data-library disabled={!!busy} onclick={()=>load()}>{t('Scan games')}</button><button disabled={!!busy||privacy} class="primary" onclick={()=>load('games.add')}><FolderPlus/>{t('Library folder')}</button></div>
 {#if error}<p role="alert">{t('Could not complete operation')}</p>{/if}
 {#if data}
-<article>
+<article data-summary>
+ <div class="legend">{#each summary as [key,value]}<div>{t(key)}<strong>{data.skipped?'≥ ':''}{size(value)}</strong></div>{/each}</div>
  <div class="row"><strong>{size(total)}</strong> · {games.length} {t('titles')} <small>{t('Skipped')} · {data.skipped}</small></div>
  <div class="bar">{#each groups as g,i}<div style:flex={g.n} style:background={colors[i%7]}></div>{/each}</div>
  <div class="legend">{#each groups as g,i}<span><i style:background={colors[i%7]}></i>{g.name} · {size(g.n)}</span>{/each}</div>
  <p>GPU · {size(data.gpu)} — {t('Clearing shader caches forces recompilation. Uninstall games in the launcher.')}</p>
  {#if !privacy}{#each data.folders as path,index}<div class="row">{path}<button disabled={!!busy} onclick={()=>load('games.remove',{index})}>{t('Forget folder')}</button></div>{/each}{/if}
 </article>
+{#if data.findings.length}
+ <p>{t('Check for mods, saves and manual installs. Only Steam downloads can be quarantined.')}</p>
+ {#each data.findings as f}
+ <article class="game">
+  <div><strong>{t(f.category)}</strong>{f.source} · {f.partial?'≥ ':''}{size(f.bytes)}
+   {#if !privacy}<p>{f.path}</p>{/if}</div>
+  {#if !privacy}<div><button disabled={!!busy} onclick={()=>call('games.open',{id:f.id}).catch(()=>error=true)}>{t('Open in Explorer')} ↗</button>
+   {#if f.eligible}<button disabled={!!busy} onclick={()=>load('games.move',{id:f.id})}>{t('Quarantine')}</button>{/if}</div>{/if}
+ </article>
+ {/each}
+{/if}
 <div class="heading"><input class="field" placeholder={t('Find a game or launcher')} bind:value={query}/>
 <select bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest played first')}</option></select></div>
 {#each visible as g}
@@ -44,6 +63,6 @@
 <style>
  .bar,.legend,.legend span,.game{display:flex;align-items:center;gap:12px}
  .bar{margin:18px 0;border-radius:8px;overflow:hidden;gap:2px}.bar div{height:16px}
- .legend{flex-wrap:wrap;font-weight:600}.game{justify-content:space-between;margin-bottom:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
- .game strong{color:var(--ink);margin-bottom:6px}.game p{margin:4px 0}.game button{color:var(--mint);padding:6px 0}.game>div{max-width:60%}
+ .legend{flex-wrap:wrap;font-weight:600}.legend>div{flex:1 1 130px;overflow-wrap:anywhere}.game{flex-wrap:wrap;justify-content:space-between;margin-bottom:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+ .game strong{color:var(--ink);margin-bottom:6px}.game p{margin:4px 0}.game button{color:var(--mint);padding:6px}.game>div{min-width:0;max-width:100%}
 </style>

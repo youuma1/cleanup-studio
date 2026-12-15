@@ -1,3 +1,8 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Diagnostics;
 using Microsoft.Win32;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -7,10 +12,81 @@ namespace CleanupStudio;
 internal sealed record Game(string source,string name,string path,long bytes,long workshop,long shaders,DateTimeOffset? played,bool partial){
     public Guid id {get;}=Guid.NewGuid();
 }
+internal sealed record Finding(string source,string category,string path,long bytes,bool partial,bool eligible=false){
+    public Guid id {get;}=Guid.NewGuid();
+}
 internal sealed class GameLibrary(CancellationToken token=default){
     internal readonly List<Game> Games=[];
     readonly HashSet<string> seen=new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> steamRoots=new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> epicRoots=new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> installed=[];
+    readonly Dictionary<string,List<Game>> copies=new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<Guid,ScanEntry> previews=[];
+    internal readonly List<Finding> Findings=[];
     internal int skipped;
+
+    internal string Resolve(Guid id)=>Games.SingleOrDefault(g=>g.id==id)?.path??Findings.Single(f=>f.id==id).path;
+    void Children(string root,Action<string> visit){
+        if(!Local(root))return;
+        Read(()=>{foreach(var path in Directory.EnumerateDirectories(root))Read(()=>{
+            if(Local(path))visit(path);else skipped++;
+        });});
+    }
+    void Inspect(string source,string category,string path,bool download=false){
+        int before=skipped;
+        var expected=download?FileGuard.Capture(path,true):null;
+        long bytes=Size(path);
+        var item=new Finding(source,category,path,bytes,before!=skipped,download&&before==skipped&&bytes>0);
+        Findings.Add(item);
+        if(item.eligible)previews.Add(item.id,expected);
+    }
+    internal void Xbox(string root)=>Children(root,path=>{
+        var content=Path.Combine(path,"Content");
+        if(Local(content)&&File.Exists(Path.Combine(content,"MicrosoftGame.config"))&&
+            !File.GetAttributes(Path.Combine(content,"MicrosoftGame.config")).HasFlag(FileAttributes.ReparsePoint))Add("Xbox",null,path);
+        else Inspect("Xbox","Unmatched folders",path);
+    });
+    // Compare against every library before classifying a Workshop subscription.
+    internal void Detect(){
+        foreach(var root in epicRoots)Children(root,p=>{if(!seen.Contains(p))Inspect("Epic","Unmatched folders",p);});
+        foreach(var apps in steamRoots){
+            Children(Path.Combine(apps,"common"),p=>{if(!seen.Contains(p))Inspect("Steam","Unmatched folders",p);});
+            Children(Path.Combine(apps,"workshop","content"),p=>{
+                if(AppId(p)&&!installed.Contains(Path.GetFileName(p)))Inspect("Steam","Orphaned Workshop",p);
+                else if(!Games.Any(g=>g.path.StartsWith(Path.Combine(apps,"common")+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)
+                    &&copies.GetValueOrDefault("Steam:"+Path.GetFileName(p))?.Contains(g)==true))Inspect("Steam","Steam Workshop",p);
+            });
+            foreach(var kind in new[]{"temp","downloading"})Children(Path.Combine(apps,kind),p=>
+                Inspect("Steam","Pending downloads",p,kind=="downloading"&&AppId(p)&&!Games.Any(g=>Overlaps(g.path,p))));
+        }
+        foreach(var group in copies.Values.Where(g=>g.Count>1))
+            foreach(var g in group)Findings.Add(new(g.source,"Multiple installs",g.path,g.bytes,g.partial));
+    }
+    static bool AppId(string path)=>Regex.IsMatch(Path.GetFileName(path),@"\A[1-9][0-9]{0,9}\z");
+    static bool Overlaps(string a,string b)=>ProtectedPaths.IsUnderRoot(a,b)||ProtectedPaths.IsUnderRoot(b,a);
+    internal Finding Download(Guid id){
+        var item=Findings.Single(x=>x.id==id);
+        if(!item.eligible||!previews.ContainsKey(id)||!Local(item.path)||!AppId(item.path)||
+            !steamRoots.Contains(Path.GetDirectoryName(Path.GetDirectoryName(item.path)))||
+            Path.GetFileName(Path.GetDirectoryName(item.path))!="downloading"||
+            Findings.Any(f=>f.id!=id&&Overlaps(item.path,f.path)))throw new InvalidOperationException();
+        return item;
+    }
+    internal void MoveDownload(Guid id,QuarantineStore store,Func<string,bool> excluded,CancellationToken cancel){
+        var item=Download(id);
+        var processes=Process.GetProcessesByName("steam");
+        foreach(var process in processes)process.Dispose();
+        if(processes.Length!=0||excluded(item.path))throw new IOException();
+        var expected=previews[id];
+        previews.Remove(id);
+        store.QuarantineDirectory(expected,entry=>{
+            if(excluded(entry.Path))throw new IOException();
+            if(!entry.Directory){
+                using var check=File.Open(entry.Path,FileMode.Open,FileAccess.Read,FileShare.None);
+            }
+        },cancel,QuarantineKind.Downloads);
+    }
     internal static bool Local(string path)=>!string.IsNullOrWhiteSpace(path)&&Regex.IsMatch(path,@"\A[A-Za-z]:[\\/]")&&
         !path[2..].Contains(':')&&new DriveInfo(path[..3]).DriveType==DriveType.Fixed&&FileGuard.SafeDirectory(path);
     void Read(Action read){
@@ -45,14 +121,20 @@ internal sealed class GameLibrary(CancellationToken token=default){
     void Add(string source,string name,string path,string apps=null,string id=null,long last=0){
         if(!Local(path))return;
         path=Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        if(source!="Custom"&&Utility(name,id))return;
         if(path.Length<=3||!seen.Add(path))return;
+        if(apps!=null)installed.Add(id);
+        if(source!="Custom"&&Utility(name,id))return;
         int errors=skipped;
         long bytes=Size(path);
         long workshop=apps==null?0:Size(Path.Combine(apps,"workshop","content",id));
         long shaders=apps==null?0:Size(Path.Combine(apps,"shadercache",id));
         Games.Add(new(source,string.IsNullOrWhiteSpace(name)?Path.GetFileName(path):name,path,bytes,workshop,shaders,
             last>0&&last<=DateTimeOffset.UtcNow.ToUnixTimeSeconds()?DateTimeOffset.FromUnixTimeSeconds(last):null,errors!=skipped));
+        if(source!="Custom"){
+            var key=source+":"+(id??Games[^1].name);
+            if(!copies.TryGetValue(key,out var group))copies[key]=group=[];
+            group.Add(Games[^1]);
+        }
     }
     // Parse the entire KeyValues document before trusting any path.
     static List<(string key,string value)> Fields(string file){
@@ -103,7 +185,7 @@ internal sealed class GameLibrary(CancellationToken token=default){
         if(File.Exists(vdf))Read(()=>{foreach(var (key,value) in Fields(vdf))if(key=="path"||int.TryParse(key,out _)&&value.Contains(':'))roots.Add(value);});
         foreach(var folder in roots)Read(()=>{
             var apps=Path.Combine(folder,"steamapps");
-            if(!Local(apps))return;
+            if(!Local(apps)||!steamRoots.Add(Path.GetFullPath(apps)))return;
             foreach(var file in Directory.EnumerateFiles(apps,"appmanifest_*.acf"))Read(()=>{
                 var data=Fields(file).ToDictionary(x=>x.key,x=>x.value);
                 string id=data["appid"],dir=data["installdir"];
@@ -120,7 +202,12 @@ internal sealed class GameLibrary(CancellationToken token=default){
             using var doc=JsonDocument.Parse(Text(file),new JsonDocumentOptions{AllowDuplicateProperties=false,MaxDepth=32});
             var item=doc.RootElement;
             if(item.TryGetProperty("bIsIncompleteInstall",out var incomplete)&&incomplete.GetBoolean())return;
-            Add("Epic",item.GetProperty("DisplayName").GetString(),item.GetProperty("InstallLocation").GetString());
+            var path=item.GetProperty("InstallLocation").GetString();
+            if(!Local(path))return;
+            var parent=Directory.GetParent(Path.TrimEndingDirectorySeparator(path));
+            if(parent?.Parent!=null&&(parent.Name.Contains("Epic",StringComparison.OrdinalIgnoreCase)||
+                parent.Name.Contains("Games",StringComparison.OrdinalIgnoreCase)))epicRoots.Add(parent.FullName);
+            Add("Epic",item.GetProperty("DisplayName").GetString(),path,id:item.TryGetProperty("AppName",out var key)?key.GetString():null);
         });
     }
     internal object Scan(string[] folders){
@@ -139,13 +226,14 @@ internal sealed class GameLibrary(CancellationToken token=default){
             });
         }
         foreach(var drive in DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed))Read(()=>{
-            var xbox=Path.Combine(drive.Name,"XboxGames");
-            if(Local(xbox))foreach(var path in Directory.EnumerateDirectories(xbox))
-                if(File.Exists(Path.Combine(path,@"Content\MicrosoftGame.config")))Read(()=>Add("Xbox",null,path));
+            Xbox(Path.Combine(drive.Name,"XboxGames"));
+            epicRoots.Add(Path.Combine(drive.Name,"Epic Games"));
         });
+        epicRoots.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Epic Games"));
         foreach(var folder in folders)Read(()=>Add("Custom",null,folder));
+        Detect();
         long gpu=0;
-        foreach(var cache in new[]{"D3DSCache",@"NVIDIA\DXCache",@"NVIDIA\GLCache",@"AMD\DxCache",@"AMD\GLCache"})Read(()=>gpu+=Size(Path.Combine(Workflow.Local,cache)));
-        return new {games=Games,gpu,skipped,folders};
+        foreach(var cache in new[]{"D3DSCache",@"NVIDIA\DXCache",@"NVIDIA\GLCache",@"AMD\DxCache",@"AMD\GLCache"})Read(()=>gpu+=Size(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),cache)));
+        return new {games=Games,findings=Findings,gpu,skipped,folders};
     }
 }

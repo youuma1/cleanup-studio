@@ -41,7 +41,7 @@ internal static class PrivacyPolicy {
             if(node is JsonObject obj){
                 foreach(var pair in obj.ToArray())Filter(pair.Value,pair.Key.ToLowerInvariant());
             }else if(node is JsonArray array){
-                foreach(var child in array)Filter(child,field);
+                for(int i=0;i<array.Count;i++)Filter(array[i],field);
             }else if(node is JsonValue value&&value.TryGetValue<string>(out _)&&
                 field is "name" or "path" or "rootpath" or "info" or "error" or "detail" or "details" or
                     "drivername" or "item" or "user" or "folder" or "folders" or "files" or "command" or

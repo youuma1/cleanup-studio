@@ -4,7 +4,7 @@
  import {call} from './rpc'
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
  type Row={id:string,name:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean}
- type Listing={rows:Row[],worker:string,files?:Record<string,number>,wer?:number,incomplete?:boolean}
+ type Listing={rows:Row[],worker:string,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  import {t} from './locale.svelte'
  const mask=(s:string)=>privacy?'••••••':s
  let tab=$state(''),rows=$state<Row[]>([]),data=$state<Listing>(),unknown=$state(false),query=$state(''),filter=$state('all'),order=$state('name')
@@ -53,10 +53,6 @@
   if(action==='show'){details=mask(result.details);return}
   if(action==='uninstall'){reset('left');rows=result.rows;note=t('Post-uninstall scan');return}
   if(action==='move')await badge()
-  if(action==='vss'||action==='analyze'){
-   note=labels[action]+' · '+size(result.bytes)+' · '+(action==='vss'?t('Volumes')+' '+result.other:t('Reclaimable')+' '+size(result.other))
-   return
-  }
   if(action!=='export')await load(action==='update'?'history':tab)
   note=t('Completed')+(result.done==null?'':' · '+result.done+' / '+ids.length)
  })}
@@ -83,13 +79,27 @@
   {:else if tab==='history'}<button onclick={retry}>{t('Retry failed')}</button>{/if}
  </div>{/if}
  {#if tab==='storage'}
-  <div class="bar">{#each ['analyze','cleanup','vss'] as op}
-   <button disabled={!data} onclick={()=>act(op,[data!.worker])}><ExternalLink/>{labels[op]}</button>
-  {/each}</div>
-  <p>{t('Each request requires administrator approval. VSS reports space used.')}</p>
-  {#if data?.files}<article>{#each Object.entries(data.files) as [key,value]}
-   <div class="entry"><b>{key}</b><span>{value<0?'—':size(value)} {key==='WER'?' · '+data.wer:key==='Windows.old'&&data.incomplete?t('Incomplete'):''}</span></div>
-  {/each}</article><h2>{t('Recycle Bin')}</h2>{/if}
+  {#if data?.readiness}
+   <article class="reserve" data-readiness>
+    <h2>{t('Gaming readiness')}</h2>
+    <p>{t('Configuration note')}</p>
+    {#each data.readiness as x}
+     <div class="entry"><b>{t(x.label)}</b><span>{x.count??t(x.status)}</span>
+      <button aria-label={t(x.label)+' · '+t('Settings')} onclick={()=>run(async()=>{await call('readiness.open',{key:x.key})})}><ExternalLink/>{t('Settings')}</button>
+     </div>
+    {/each}
+    <p>{t('Security note')}</p>
+   </article>
+  {/if}
+  {#if data?.storage}
+   <article class="reserve" data-storage>
+    {#each data.storage as x}
+     <div class="entry"><div class="text"><b>{t(x.label)} {x.drive}</b><p>{t(x.hint)}</p></div>
+      <span>{x.bytes==null?'':size(x.bytes)+' · '}{t(x.status)}</span>
+     </div>
+    {/each}
+   </article>
+  {/if}
  {:else if tab==='tweaks'}
   <p>{t('Review HKCU changes. Some settings take effect after signing in again.')}</p>
   <div class="bar">
@@ -146,13 +156,15 @@
    {:else if tab==='tweaks'}
     {x.conflict?t('Changed externally'):x.on?labels.on:''}
     <button disabled={!x.saved||x.conflict} onclick={()=>act('undo',[x.id])}><Undo2/>{t('Undo')}</button>
-   {:else if tab==='storage'}<button disabled={!!x.error||!x.files} onclick={()=>act('empty',[x.id])}><Trash2/>{t('Empty')}</button>{/if}
+{/if}
   </div>
  {/each}
- </article>{:else if !busy&&!note}<p>{t('No results')}</p>{/if}
+ </article>{:else if !busy&&!note&&tab!=='storage'}<p>{t('No results')}</p>{/if}
 </fieldset>
  {#if busy}<article class="meter">{t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{/if}
 <style>
+ .reserve .entry{flex-wrap:wrap;overflow-wrap:anywhere}
+ .reserve .text,.reserve b{flex-basis:45%}
  fieldset{border:none;margin:0;padding:0;min-width:0}
  .entry,.bar{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:14px}
  .bar{flex-wrap:wrap;gap:6px}

@@ -55,7 +55,7 @@ internal static class Rpc {
                 Require(count==2&&p.GetProperty("tab").GetString() is "undo" or "apps" or "winget" or "pins" or "history" or "left" or "startup" or "tweaks" or "appx" or "storage");
                 p.GetProperty("unknown").GetBoolean();break;
             case "hub.prepare":
-                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "unpin" or "show" or "update" or "export" or "move" or "toggle" or "apply" or "undo" or "remove" or "empty" or "analyze" or "cleanup" or "vss");
+                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "unpin" or "show" or "update" or "export" or "move" or "toggle" or "apply" or "undo" or "remove");
                 var items=p.GetProperty("ids");
                 Require(items.GetArrayLength() is >0 and <=10000&&items.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "tools.prepare":
@@ -101,7 +101,8 @@ internal static class Rpc {
                 var ids=p.GetProperty("ids");
                 Require(ids.GetArrayLength() is >0 and <=64 && ids.EnumerateArray().All(i=>i.GetString() is {Length:>0 and <=64}));
                 break;
-            case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
+            case "readiness.open":Require(count==1&&Readiness.Uri(p.GetProperty("key").GetString())!=null);break;
+            case "games.move":case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "games.remove":Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
             case "disk.changes":
                 Require(count==0||(count==1&&p.GetProperty("mode").GetString() is "last" or "7d" or "30d"));break;

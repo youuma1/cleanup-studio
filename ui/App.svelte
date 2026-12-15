@@ -166,7 +166,7 @@
      query=''; notice=''; revision++
    }
    prefs=p
-   if(p.probe)Object.assign(window,{testLanguage:(lang:string)=>save({lang}),testCard:()=>renderCard({mode:'disk',bytes:2e9,count:120,seconds:1.2,parts:[2e9,0,0,0,0,0,0,0]})})
+   if(p.probe)Object.assign(window,{testSpace:(key:string)=>space=key,testLanguage:(lang:string)=>save({lang}),testCard:()=>renderCard({mode:'disk',bytes:2e9,count:120,seconds:1.2,parts:[2e9,0,0,0,0,0,0,0]})})
    profile=p.profile
    document.documentElement.lang=p.lang
    document.documentElement.dataset.theme=p.theme==='System'?(p.dark?'Dark':'Light'):p.theme

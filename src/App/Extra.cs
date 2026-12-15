@@ -64,13 +64,22 @@ internal sealed partial class Shell {
                 }else editor.SaveRules(Array.Empty<ExclusionRule>());
                 return Settings();
             }
+            case "readiness.open":
+                Process.Start(new ProcessStartInfo(Readiness.Uri(S("key"))??throw new InvalidDataException()){UseShellExecute=true});
+                return true;
             case "games.open":
-                var game=library.Games.Single(x=>x.id==p.GetProperty("id").GetGuid());
-                if(prefs.Privacy||!GameLibrary.Local(game.path))throw new IOException();
-                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){ArgumentList={game.path}});return true;
+                var game=library.Resolve(p.GetProperty("id").GetGuid());
+                if(prefs.Privacy||!GameLibrary.Local(game))throw new IOException();
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){ArgumentList={game}});return true;
+            case "games.move":
+                if(prefs.Privacy)throw new IOException();
+                var download=library.Download(p.GetProperty("id").GetGuid());
+                if(!Ask(L.T("Quit Steam before moving this download to quarantine.")+"\n"+download.path+"\n"+download.bytes+" B"))throw new OperationCanceledException();
+                await Task.Run(()=>library.MoveDownload(download.id,QuarantineStore.Default(),new Exclusions(Workflow.Local,home).Matches,token),token);
+                goto case "games";
             case "games":case "games.add":case "games.remove":
                 var folders=(prefs.GameFolders??[]).ToList();
-                if(req.Method!="games"){
+                if(req.Method is "games.add" or "games.remove"){
                     if(req.Method=="games.add"){
                         string folder=PickRoot();
                         if(GameLibrary.Local(folder)&&folder.Length>3&&!folders.Contains(folder,StringComparer.OrdinalIgnoreCase))folders.Add(folder);

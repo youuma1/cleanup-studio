@@ -80,6 +80,71 @@ namespace CleanupStudio {
     }
 
     internal static class SystemStorageAnalyzer {
+        internal sealed record Reserve(string label,string hint,string status,long? bytes=null,string drive="");
+        internal static Reserve Measure(string path,string label,string hint,bool directory,CancellationToken token){
+            long bytes=0;
+            bool started=false;
+            try{
+                token.ThrowIfCancellationRequested();
+                for(var parent=Directory.GetParent(path);parent!=null;parent=parent.Parent)
+                    if(File.GetAttributes(parent.FullName).HasFlag(FileAttributes.ReparsePoint))return new(label,hint,"Unavailable");
+                var attr=File.GetAttributes(path);
+                if((attr&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0||directory!=attr.HasFlag(FileAttributes.Directory))
+                    return new(label,hint,"Unavailable");
+                if(!directory)return new(label,hint,"Measured",new FileInfo(path).Length);
+                var pending=new Stack<DirectoryInfo>();
+                pending.Push(new(path));
+                int budget=200000;
+                bool partial=false;
+                while(pending.TryPop(out var dir)){
+                    using var held=FileGuard.HoldDirectory(dir.FullName);
+                    foreach(var entry in dir.EnumerateFileSystemInfos()){
+                        token.ThrowIfCancellationRequested();
+                        if(--budget==0)return new(label,hint,"Incomplete",bytes);
+                        started=true;
+                        if((entry.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0){partial=true;continue;}
+                        if(entry is DirectoryInfo sub)pending.Push(sub);
+                        else bytes+=((FileInfo)entry).Length;
+                    }
+                }
+                return new(label,hint,partial?"Incomplete":"Measured",bytes);
+            }catch(OperationCanceledException){throw;}
+            catch(Exception e){
+                if(started)return new(label,hint,"Incomplete",bytes);
+                return new(label,hint,e switch {
+                    FileNotFoundException or DirectoryNotFoundException=>"Not found",
+                    UnauthorizedAccessException or System.Security.SecurityException or Win32Exception {NativeErrorCode:5}=>"Access denied",
+                    _=>"Unavailable"
+                });
+            }
+        }
+        internal static List<Reserve> Explain(CancellationToken token){
+            var windows=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            var root=Path.GetPathRoot(windows);
+            var rows=new List<Reserve>();
+            foreach(var file in new[]{"hiberfil.sys","pagefile.sys","swapfile.sys"})
+                rows.Add(Measure(Path.Combine(root,file),file,file=="hiberfil.sys"?"Sleep image":"Paging space",false,token));
+            rows.Add(Measure(Path.Combine(root,"Windows.old"),"Windows.old","Rollback files",true,token));
+            rows.Add(Measure(Path.Combine(windows,@"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache"),
+                "Delivery Optimization","Update cache",true,token));
+            void Admin(string label,string hint,Func<long?> query){
+                if(!IsElevated()){rows.Add(new(label,hint,"Requires administrator"));return;}
+                try{
+                    var bytes=query();
+                    rows.Add(new(label,hint,bytes.HasValue?"Measured":"Unavailable",bytes));
+                }catch(Exception e) when(e is not OperationCanceledException){rows.Add(new(label,hint,"Unavailable"));}
+            }
+            Admin("WinSxS","Shared components",()=>QueryWinSxS(token,RunSystemCommand) is {Available:true,ActualSizeBytes:>0} store?store.ActualSizeBytes:null);
+            Admin("System Restore","Shadow copies",()=>QueryVss(token,RunSystemCommand) is {Available:true} vss?vss.TotalUsedBytes:null);
+            int before=rows.Count;
+            try{
+                foreach(var bin in RecycleBin.QueryByDrive(token))
+                    rows.Add(new("Recycle Bin","Deleted files",bin.Error==null?"Measured":"Unavailable",bin.Error==null?bin.Bytes:null,bin.RootPath));
+            }catch(Exception e) when(e is not OperationCanceledException){}
+            if(rows.Count==before)rows.Add(new("Recycle Bin","Deleted files","Unavailable"));
+            return rows;
+        }
+
         static readonly TimeSpan DismAnalyzeTimeout=TimeSpan.FromSeconds(90);
         static readonly TimeSpan DismCleanupTimeout=TimeSpan.FromMinutes(15);
         static readonly TimeSpan VssTimeout=TimeSpan.FromSeconds(20);

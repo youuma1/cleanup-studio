@@ -35,14 +35,8 @@ internal sealed partial class Shell {
                     privacy=x.Privacy,on=s.Applied,saved=s.Saved,conflict=s.Conflict};
             }).ToArray();
             case "appx":return (await StoreApp.Query(token)).Select(x=>new {id=AddRow(x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray();
-            case "storage":{
-                var s=SystemStorageAnalyzer.Analyze(token,false);
-                return new {files=new Dictionary<string,long>{{"hiberfil.sys",s.HiberfilBytes},{"pagefile.sys",s.PagefileBytes},
-                    {"swapfile.sys",s.SwapfileBytes},{"Windows.old",s.WindowsOldBytes},{"WER",s.WerBytes}},wer=s.WerFiles,
-                    incomplete=s.WindowsOldTruncated||s.WindowsOldAccessDenied,
-                    rows=s.RecycleByDrive.Select(x=>new {id=AddRow(x),name=x.RootPath,files=x.ItemCount,bytes=x.Bytes,error=x.Error}).ToArray(),
-                    worker=AddRow("worker")};
-            }
+            case "storage":
+                return new {rows=Array.Empty<object>(),storage=SystemStorageAnalyzer.Explain(token),readiness=Readiness.Check()};
             case "pins":{
                 var pins=await WinGet.ListPinnedAsync(token);
                 if(!pins.Supported)throw new IOException();
@@ -92,19 +86,15 @@ internal sealed partial class Shell {
             "toggle"=>L.T("Change startup state?"),
             "apply"=>L.T("Apply HKCU changes?"),
             "undo"=>L.T("Restore HKCU values?"),
-            "remove"=>L.T("Remove for this user? Reinstall via Store or WinGet."),
-            "empty"=>L.T("Permanently empty recycle bin?"),
-            "cleanup"=>L.T("Run DISM component cleanup?"),
-            "analyze"=>"DISM /AnalyzeComponentStore?",
-            "vss"=>"VSS • vssadmin list shadowstorage?",
             "pin" or "unpin" or "update"=>"WinGet "+L.T(action switch{"pin"=>"Pin","unpin"=>"Unpin",_=>"Update"})+"?",
+            "remove"=>L.T("Remove for this user? Reinstall via Store or WinGet."),
             _=>throw new FormatException()
         };
         var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,
             Tweak t=>t.Key+@"\"+t.Name,StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
-        if(action is not ("analyze" or "vss") && !Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
+        if(!Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
         if(action=="toggle")return await Toggle((StartupItem)rows.Single(),null);
-        if(StorageWorker.Allowed(action)&&rows.Single() is "worker")return await StorageWorker.Start(action);
+
         return await Task.Run<object>(async ()=>{
             switch(action){
                 case "uninstall":{
@@ -132,9 +122,6 @@ internal sealed partial class Shell {
                     auditLog.Append("tweak",rows.Length,0,"ok",true,action);
                     break;
                 case "remove":foreach(var app in rows.Cast<StoreApp>())await StoreApp.Query(token,app);break;
-                case "empty":
-                    if(RecycleBin.EmptyDrive(((DriveRecycleInfo)rows.Single()).RootPath,token).ClearedVolumes==0)throw new IOException();
-                    break;
                 case "pin":if(await WinGet.PinPackageAsync(((Package)rows.Single()).Id,token)!=null)throw new IOException();break;
                 case "unpin":if(await WinGet.UnpinPackageAsync(((PinnedPackage)rows.Single()).Id,token)!=null)throw new IOException();break;
                 case "update":{
