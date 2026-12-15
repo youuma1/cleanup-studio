@@ -37,12 +37,12 @@ internal sealed class GameLibrary(CancellationToken token=default){
         int before=skipped;
         var expected=download?FileGuard.Capture(path,true):null;
         long bytes=Size(path);
-        if(bytes==0&&before==skipped)return;
+        if(bytes==0&&(category=="Unmatched folders"||before==skipped))return;
         var item=new Finding(source,category,path,bytes,before!=skipped,download&&before==skipped&&bytes>0);
         Findings.Add(item);
         if(item.eligible)previews.Add(item.id,expected);
     }
-    static readonly HashSet<string> epicService=new(StringComparer.OrdinalIgnoreCase){"Launcher","DirectXRedist","GamingRepairBot",".egstore","EOSOverlay"};
+    static readonly HashSet<string> epicService=new(StringComparer.OrdinalIgnoreCase){"Launcher","DirectXRedist","GamingRepairBot","GameRepairBot",".egstore","EOSOverlay"};
     static readonly HashSet<string> xboxService=new(StringComparer.OrdinalIgnoreCase){"GameSave","SystemAppData",".GamingRoot"};
     static readonly HashSet<string> steamService=new(StringComparer.OrdinalIgnoreCase){"Steamworks Shared","Steam.dll","SteamVR","Steam Controller Configs","Steam Linux Runtime","SteamLinuxRuntime","SteamLinuxRuntime_soldier","SteamLinuxRuntime_sniper","_CommonRedist"};
     internal void Xbox(string root)=>Children(root,path=>{

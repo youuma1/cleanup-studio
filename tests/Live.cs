@@ -131,11 +131,19 @@ internal static class Live {
                         throw new Exception("Missing panel or overflow "+panel+" "+locale+await web.ExecuteScriptAsync("[innerWidth,document.documentElement.scrollWidth,document.querySelectorAll('[data-readiness] button').length,document.body.innerText.slice(-250)]"));
                 }
                 Console.WriteLine("Games and storage layout PASS "+locale);
-                // Verify Disk Space (StorageChanges) and Dev Space (DeveloperStorage tab) have zero overflow
-                await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[2].click()");
+                await web.ExecuteScriptAsync("window.testSpace('settings')");
+                for(int tick=0;tick<100&&await web.ExecuteScriptAsync("!!document.querySelector('.presets button')")!="true";tick++)await Task.Delay(50);
+                if(await web.ExecuteScriptAsync("(()=>{const buttons=[...document.querySelectorAll('.presets button')];return buttons.length===2&&buttons.every(b=>b.offsetHeight>=40&&b.offsetHeight<=64)&&document.documentElement.scrollWidth<=innerWidth})()")!="true")
+                    throw new Exception("Preset height "+locale);
+                await web.ExecuteScriptAsync("window.testSpace('disk')");
                 await Task.Delay(200);
                 if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth")!="true")
                     throw new Exception("Disk Space overflow "+locale);
+                await web.ExecuteScriptAsync("(()=>{const b=document.querySelector('section .heading button.primary');b.disabled=false;b.click()})()");
+                for(int tick=0;tick<100&&await web.ExecuteScriptAsync("!!document.querySelector('.mapModes')")!="true";tick++)await Task.Delay(50);
+                if(await web.ExecuteScriptAsync("document.querySelectorAll('.mapModes button').length===4&&[...document.querySelectorAll('.mapModes button')].every(b=>b.offsetHeight>0&&b.offsetWidth>0)&&document.documentElement.scrollWidth<=innerWidth")!="true")
+                    throw new Exception("Map modes "+locale);
+                Console.WriteLine("Presets and treemap PASS "+locale);
                 await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[5].click()");
                 await Task.Delay(200);
                 await web.ExecuteScriptAsync("document.querySelectorAll('section .heading .bar button')[1]?.click()");

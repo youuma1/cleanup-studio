@@ -120,6 +120,13 @@ internal sealed partial class Shell {
                        !items.All(o=>o is CoreWebView2File f && Path.IsPathFullyQualified(f.Path)))throw new FormatException();
                     if(probe)dropMatched=items.Count==1 && ((CoreWebView2File)items[0]).Path==dropFixture;
                     result=drops.Inspect(items.Cast<CoreWebView2File>().Select(x=>x.Path).ToArray(),prefs.Privacy);break;
+                case "settings" when probe:
+                    result=new {watch="Unavailable",rules=Array.Empty<object>(),ttl=30,threshold=10,schedule="Off",time="09:00",profile="Basic"};break;
+                case "disk.analyze" when probe:{
+                    var page=new {total=0,rows=Array.Empty<object>()};
+                    var node=new {id="root",name="Test",bytes=123,files=1,self=123};
+                    result=new {branch=new {node,map=new[]{node},page},categories=new[]{new {id="other",code="other",bytes=123}},recent=new[]{page,page,page},errors=0,skipped=0};break;
+                }
                 case "games" when probe:
                     result=new {games=Array.Empty<object>(),gpu=0,skipped=0,folders=Array.Empty<string>(),
                         findings=new[]{new Finding("Steam","Unmatched folders",new string('a',180),123,false)}};

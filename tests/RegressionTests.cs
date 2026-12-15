@@ -307,9 +307,9 @@ internal static class RegressionTests {
     static void TestSizeAndBinPlan(string sandbox,Action<bool,string> check){
         L.Use("en");
         string english=Engine.Size(1536);
-        check(english.Contains("KiB")&&!english.Any(c=>c>='А'&&c<='я'),"Engine.Size uses Latin units for en");
+        check(english=="1.54 KB"&&!english.Any(c=>c>='А'&&c<='я'),"Engine.Size uses Latin units for en");
         L.Use("ru");
-        check(Engine.Size(1536).Contains("КиБ"),"Engine.Size uses Cyrillic units for ru");
+        check(Engine.Size(1536)=="1,54 КБ"&&Engine.Size(0)=="0 Б"&&Engine.Size(1250000000)=="1,25 ГБ","Engine.Size uses Cyrillic units for ru");
         L.Use("en");
         var planA=new BinPlan{Count=2,Bytes=100};planA.Roots.Add("C:\\");
         var planB=new BinPlan{Count=2,Bytes=100};planB.Roots.Add("C:\\");

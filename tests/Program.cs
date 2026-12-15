@@ -467,7 +467,7 @@ Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8
     Folder("Epic Games","Private123");
     File.WriteAllText(Path.Combine(manifests,"valid.item"),JsonSerializer.Serialize(new{DisplayName="Private123",InstallLocation=Folder("Epic Games","Installed")}));
     Folder("XboxGames","Private123");
-    foreach(var serviceDir in new[]{"Launcher","DirectXRedist","GamingRepairBot",".egstore","EOSOverlay"})
+    foreach(var serviceDir in new[]{"Launcher","DirectXRedist","GamingRepairBot","GameRepairBot",".egstore","EOSOverlay"})
         File.WriteAllText(Path.Combine(Folder("Epic Games",serviceDir),"data"),"x");
     foreach(var serviceDir in new[]{"GameSave","SystemAppData",".GamingRoot"})
         File.WriteAllText(Path.Combine(Folder("XboxGames",serviceDir),"data"),"x");
@@ -475,6 +475,9 @@ Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8
         File.WriteAllText(Path.Combine(Folder("steam","steamapps","common",serviceDir),"data"),"x");
     foreach(var path in new[]{Folder("Epic Games","Private123"),Folder("XboxGames","Private123"),Folder("steam","steamapps","common","Private123"),Folder("steam","steamapps","workshop","content","999")})
         File.WriteAllText(Path.Combine(path,"data"),"x");
+    var placeholder=Path.Combine(Folder("steam","steamapps","common","Logo Legacy"),"empty");
+    File.WriteAllText(placeholder,"");
+    File.SetAttributes(placeholder,FileAttributes.Offline);
     Folder("Epic Games","empty");
     Folder("steam","steamapps","workshop","content","888");
     var detective=new GameLibrary();
@@ -483,7 +486,7 @@ Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8
     detective.Xbox(Folder("XboxGames"));
     detective.Detect();
     var findings=detective.Findings;
-    Check(findings.All(f=>f.category!="Unmatched folders"||f.path.EndsWith("Private123")),"Launcher service folders and empty directories excluded");
+    Check(findings.All(f=>f.category!="Unmatched folders"||f.path.EndsWith("Private123")),"Launcher service folders including GameRepairBot and zero-byte Logo Legacy excluded");
     Check(findings.Count(f=>f.category=="Multiple installs")==2&&findings.Single(f=>f.category=="Orphaned Workshop").path.EndsWith("999"),"Duplicate and global Workshop IDs");
     Check(findings.Count(f=>f.category=="Unmatched folders"&&f.path.EndsWith("Private123"))==3,"Steam Epic Xbox unmatched");
     foreach(var f in findings.Where(f=>!f.eligible))Reject(()=>detective.Download(f.id),"Read-only "+f.category);

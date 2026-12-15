@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {formatSize} from './format'
  import {diskProgress,quantity} from './progress'
  import {renderCard} from './card'
  import {onMount,tick} from 'svelte'
@@ -156,10 +157,7 @@
    if(id==='scan')return t('Scanning')
    return names[id]??id.replace('browser-',t('Browser cache · ')).replace(/\b[a-z]/g,c=>c.toUpperCase())
  }
- function size(bytes:number){
-   const n=Math.min(4,Math.max(0,Math.floor(Math.log10(Math.abs(bytes)||1)/3)))
-   return (bytes/1000**n).toLocaleString(prefs?.lang,{maximumFractionDigits:n?2:0})+' '+['B','KB','MB','GB','TB'][n]
- }
+ function size(bytes:number){return formatSize(bytes,prefs?.lang??'en',t)}
  function apply(p:Prefs){
    install(p.dict)
    if(prefs && p.privacy!==prefs.privacy){

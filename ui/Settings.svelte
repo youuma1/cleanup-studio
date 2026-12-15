@@ -66,10 +66,10 @@
  {#if s.watch==='Enabled'||s.watch==='Disabled'}<button disabled={!!busy} onclick={()=>edit('watch.remove')}>{t('Remove')}</button>{/if}
 </article>
 <article><strong><Settings2/>{t('Presets')}</strong>
- <section class="presets">
+ <div class="presets">
  <button disabled={!!busy||s.recovery} onclick={()=>edit('preset.export')}>{t('Export preset')}</button>
  <button disabled={!!busy||s.recovery} onclick={()=>edit('preset.import')}>{t('Import preset')}</button>
- </section>
+ </div>
 </article>
 <article><strong><FileOutput/>{t('Export report')}</strong>
  <label><input type="checkbox" role="switch" class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy} onchange={()=>redact=!redact}/>{t('Export with Privacy Mode')}</label>
@@ -88,10 +88,10 @@
 {/if}
 <style>
  .presets{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
- .presets button{min-height:42px;border:1px solid var(--line);justify-content:center}
+ .presets button{height:42px;border:1px solid var(--line);justify-content:center}
  .tabs{display:flex;gap:6px;flex-wrap:wrap}
  article{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:18px;margin-bottom:16px}
- div:not(.heading):not(.tabs){grid-column:1/-1;display:flex;justify-content:space-between;overflow-wrap:anywhere}
+ div:not(.heading):not(.tabs):not(.presets){grid-column:1/-1;display:flex;justify-content:space-between;overflow-wrap:anywhere}
  input.field{width:120px;margin-left:auto}input.field:not([type]){flex:1}
  label{min-width:0;min-height:42px}
  @media(max-width:940px){article{grid-template-columns:minmax(0,1fr)}}

@@ -29,13 +29,11 @@ namespace CleanupStudio {
             public long ElapsedMs {get;set;}
         }
         public static string Size(long bytes) {
-            double abs=Math.Abs((double)bytes);
-            var culture=CultureInfo.GetCultureInfo(L.Code);
-            bool cyrillic=L.Code=="ru";
-            string gib=cyrillic?"ГиБ":"GiB",mib=cyrillic?"МиБ":"MiB",kib=cyrillic?"КиБ":"KiB",b=cyrillic?"Б":"B";
-            return abs >= 1073741824d ? (bytes / 1073741824d).ToString("N2",culture)+" "+gib :
-                   abs >= 1048576d ? (bytes / 1048576d).ToString("N1",culture)+" "+mib :
-                   abs >= 1024d ? (bytes / 1024d).ToString("N1",culture)+" "+kib : bytes.ToString("N0",culture)+" "+b;
+            decimal value=bytes;
+            int index=0;
+            while(Math.Abs(value)>=1000 && index<4){value/=1000;index++;}
+            string unit=index switch {0=>L.T("B"),1=>L.T("KB"),2=>L.T("MB"),3=>L.T("GB"),_=>L.T("TB")};
+            return value.ToString("#,0.##",CultureInfo.GetCultureInfo(L.Code))+" "+unit;
         }
     }
 }

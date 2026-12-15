@@ -133,7 +133,15 @@
    if(c)open({...c,name:c.code,category:true})
    else show(1)
   }}/>
- <div class="bar">{#each tabs as text,i}<button class:active={tab===i} onclick={()=>show(i)}>{text}</button>{/each}</div>
+ <div class="bar">
+  <div class="bar mapModes" role="group" aria-label={tabs[0]}>
+   <strong>{tabs[0]} 2.0</strong>
+   {#each [{i:0,label:'Size'},{i:4,label:'Growth'},{i:5,label:'Recent'},{i:1,label:'Categories'}] as {i,label}}
+    <button class:active={tab===i} aria-pressed={tab===i} title={tabs[i]} onclick={()=>show(i)}>{t(label)}</button>
+   {/each}
+  </div>
+  {#each [2,3] as i}<button class:active={tab===i} onclick={()=>show(i)}>{tabs[i]}</button>{/each}
+ </div>
  <article>
  {#if tab===0}
   <div class="bar">
@@ -224,6 +232,7 @@
  .bar,h1,.entry,.summary-head{display:flex;align-items:center;gap:6px}
  .summary-head{justify-content:space-between;flex-wrap:wrap}
  .bar{flex-wrap:wrap;margin:10px 0}
+ .bar.mapModes{padding:6px 10px;border:1px solid var(--line);border-radius:12px;margin:0}
  .bar button{max-width:100%;overflow:hidden;text-overflow:ellipsis}
  article{margin:12px 0;padding:20px}
  .intro{padding:42px;background:linear-gradient(110deg,var(--panel),var(--tint))}
