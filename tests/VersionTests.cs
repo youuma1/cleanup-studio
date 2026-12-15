@@ -18,10 +18,13 @@ internal static class VersionTests {
         }
         string installer=Read(Path.Combine("packaging","winget","youuma1.CleanupStudio.installer.yaml"));
         check(installer.Contains($"/download/v{version}/Standalone-x64.zip")&&installer.Contains($"/download/v{version}/Standalone-arm64.zip"),"WinGet installer URLs use release version");
+        var scoop=System.Text.Json.Nodes.JsonNode.Parse(Read("packaging/scoop/cleanup-studio.json"));
+        check((string)scoop["version"]==version&&new[]{"64bit","arm64"}.All(arch=>
+            ((string)scoop["architecture"][arch]["url"]).EndsWith($"/download/v{version}/Standalone-{(arch=="64bit"?"x64":arch)}.zip")),"Scoop release version and URLs");
         string site=Read(Path.Combine("docs","index.html"));
         check(site.Contains($"\"softwareVersion\": \"{version}\"")&&site.Contains($"v{version}")&&
-              !site.Contains("v1.0.0")&&!site.Contains("v1.1.0"),"public site version matches release version");
-        check(Regex.IsMatch(Read("CHANGELOG.md"),$@"(?m)^## {Regex.Escape(version)}\b"),"CHANGELOG has the release version");
-        check(Read("SECURITY.md").Contains("latest 1.2.x"),"security policy references the current release line");
+              !site.Contains("v1.0.0")&&!site.Contains("v1.1.0")&&!site.Contains("v1.2.0"),"public site version matches release version");
+        check(Regex.IsMatch(Read("CHANGELOG.md"),$@"(?m)^## \[{Regex.Escape(version)}\]"),"CHANGELOG has the release version");
+        check(Read("SECURITY.md").Contains($"latest {Version.Parse(version).ToString(2)}.x"),"security policy references the current release line");
     }
 }

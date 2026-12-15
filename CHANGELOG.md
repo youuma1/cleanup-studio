@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.0] — Gamers, System & Automation
+
+- **Game Library Detective** compares library folders with manifests, flags duplicate installs and orphaned Steam Workshop content, and totals shader caches. Unmatched folders are read-only.
+- **Windows Storage Explained** breaks down system files, restore points and per-drive Recycle Bins. It explains access limits and why hard links inflate WinSxS totals.
+- **Gaming & System Readiness** shows Game Mode, GPU scheduling, power plan, virtualization security and startup entries with shortcuts to Windows settings.
+- **Space Watch** records one local free-space sample per day with `--snapshot`. Daily scheduling is off by default and requires confirmation.
+- **Photo Duplicate Preview** opens small JPEG and PNG thumbnails on request. Privacy Mode blocks image transfer.
+- **Safe Preset Export/Import** shares extension exclusions and interface preferences without paths. Imports are validated before saving.
+
 ## 1.2.0 — Disk X-Ray
 
 - Start a system-volume scan from the dashboard. Follow live counts, cancel without replacing history, or review recently modified files over 24 hours, 7 days and 30 days.
