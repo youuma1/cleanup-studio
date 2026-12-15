@@ -12,14 +12,14 @@ internal static class Live {
     [DllImport("user32")] static extern bool SetWindowPos(nint h,nint order,int x,int y,int w,int height,int flags);
     [DllImport("user32")] static extern bool GetWindowRect(nint h,out Rectangle bounds);
     [DllImport("user32")] static extern bool PrintWindow(nint hwnd,nint dc,uint flags);
-    internal static void Run(){
+    internal static void Run(string sandbox){
         Exception failure=null;
         bool complete=false;
         var thread=new Thread(()=>{
             try{
                 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-                var shell=new Shell(true);
+                var shell=new Shell(true,Path.Combine(sandbox,"live-data"));
                 shell.LiveTest=async web=>{
                     try{await Verify(shell.Handle,web);complete=true;}
                     catch(Exception ex){failure=ex;}
@@ -191,7 +191,7 @@ internal static class Live {
                 try{
                     Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
                     SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-                    var shell=new Shell(false){PickRootOverride=()=>demoRoot};
+                    var shell=new Shell(false,Path.Combine(demoRoot,"showcase-data")){PickRootOverride=()=>demoRoot};
                     shell.LiveTest=async web=>{
                         try{
                             SetWindowPos(shell.Handle,0,40,40,1440,900,0x14);

@@ -75,7 +75,10 @@ internal sealed partial class Shell:NativeWindow {
     CoreWebView2Controller controller;
     CoreWebView2 web;
     bool Ru=>L.Code=="ru";
-    internal Shell(bool probe) {
+    readonly string snapshotLocal;
+    internal Shell(bool probe,string snapshotRoot=null) {
+        snapshotLocal=snapshotRoot??Workflow.Local;
+        space=new(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),()=>Environment.TickCount64,snapshotRoot:snapshotLocal);
         this.probe=probe;
         FileGuard.CreateSettingsDirectory(Storage);
         FileGuard.ValidateSettingsDirectory(Storage);

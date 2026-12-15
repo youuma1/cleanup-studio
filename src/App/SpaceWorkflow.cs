@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Threading;
 
 namespace CleanupStudio;
-internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock,Func<string> systemRoot=null) {
+internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock,Func<string> systemRoot=null,Func<string[]> readProtectedRoots=null,string snapshotRoot=null) {
     readonly Dictionary<Guid,object> objects=new();
     readonly Dictionary<object,Guid> ids=new();
     DiskScanResult disk;
@@ -47,7 +47,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
     string[] protectedRoots;
     object FileRow(DiskFileItem f)=>new {locked=ProtectedPaths.IsVirtualDiskPath(f.FullPath)||
-        ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedRoots??=ProtectedPaths.ProtectedVirtualDiskRoots()),id=Register(f),alias=Label(f.FullPath,false),name=f.Name,bytes=f.SizeBytes,date=f.LastWriteUtc};
+        ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedRoots),id=Register(f),alias=Label(f.FullPath,false),name=f.Name,bytes=f.SizeBytes,date=f.LastWriteUtc};
     object Branch(DiskNode n,int offset)=>new {node=Node(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
         path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
@@ -69,7 +69,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     var root=system?(systemRoot?.Invoke()??Path.GetPathRoot(Environment.SystemDirectory)):pick();
                     var result=await Task.Run(()=>{
                         var scan=DiskAnalyzer.Analyze(root,token,null,null,
-                            Path.Combine(AppSettings.AppDataDirectory(local),"disk-snapshots"),
+                            Path.Combine(AppSettings.AppDataDirectory(snapshotRoot??local),"disk-snapshots"),
                             DiskAnalyzer.DefaultSnapshotMinBytes,DiskAnalyzer.DefaultTopFilesLimit,
                             DiskAnalyzer.DefaultSnapshotFolderLimit,DiskAnalyzer.DefaultMaxSnapshots,
                             DiskAnalyzer.DefaultStaleMinBytes,DiskAnalyzer.DefaultStaleMinAgeDays,
@@ -78,13 +78,14 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                         if(system) {
                             try {
                                 var drive=new DriveInfo(Path.GetPathRoot(root));
-                                DiagnosticsService.SaveSpaceSnapshot(local,drive.Name,drive.AvailableFreeSpace,drive.TotalSize,DateTime.Now);
+                                DiagnosticsService.SaveSpaceSnapshot(snapshotRoot??local,drive.Name,drive.AvailableFreeSpace,drive.TotalSize,DateTime.Now);
                             } catch(Exception e) when(e is IOException or UnauthorizedAccessException) {
                                 scan.Totals.Errors++;
                             }
                         }
                         return scan;
                     },token);
+                    protectedRoots=(readProtectedRoots??ProtectedPaths.ProtectedVirtualDiskRoots)();
                     disk=result;
                     objects.Clear();ids.Clear();labels.Clear();
                     goto case "disk.current";
@@ -104,7 +105,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 case "disk.getGrowth":return Page(disk.GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
                 case "disk.changes":{
                     string mode=p.TryGetProperty("mode",out var mv)?mv.GetString():"last";
-                    var report=await Task.Run(()=>StorageChanges.LoadSaved(local,mode,disk?.RootPath),token);
+                    var report=await Task.Run(()=>StorageChanges.LoadSaved(snapshotRoot??local,mode,disk?.RootPath),token);
                     object MapEntry(StorageChangeEntry e){
                         DiskNode node=disk?.FindNode(e.Path);
                         object[] trail=null;
@@ -173,7 +174,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
 }
 
 internal sealed partial class Shell {
-    readonly SpaceWorkflow space=new(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),()=>Environment.TickCount64);
+    readonly SpaceWorkflow space;
     internal Func<string> PickRootOverride;
     string PickRoot(){
         if(PickRootOverride!=null)return PickRootOverride();

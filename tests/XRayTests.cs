@@ -47,7 +47,8 @@ internal static class XRayTests {
         var folder=inspector.Inspect([root],true).Single();
         check(inspector.Resolve(folder.id)==root&&Refused(()=>inspector.Resolve(folder.id))&&
             !JsonSerializer.Serialize(folder).Contains("Secret"),"Private drop folder token is single use");
-        var workflow=new SpaceWorkflow(local,sandbox,()=>0L,()=>root);
+        int reads=0;
+        var workflow=new SpaceWorkflow(local,sandbox,()=>0L,()=>root,()=>{reads++;return ProtectedPaths.ProtectedVirtualDiskRoots();});
         var req=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="disk.analyze",@params=new{system=true}}));
         JsonElement RunScan(IProgress<object> meter)=>JsonSerializer.SerializeToElement(
             workflow.Dispatch(req,()=>throw new Exception("unexpected picker"),(_,_)=>false,meter:meter).GetAwaiter().GetResult());
@@ -58,7 +59,9 @@ internal static class XRayTests {
             "X-Ray virtual disks locked");
         check(new[]{progress,result.GetRawText()}.All(json=>json.Contains("Secret")&&
             !PrivacyPolicy.FilterJson(json).Contains("Secret")),"X-Ray privacy for progress and results");
+        check(reads==1,"Protected roots read once for all X-Ray rows");
         RunScan(null);
+        check(reads==2,"Protected roots refreshed on next scan");
         bool stale=false;
         try {workflow.Location(rows[0].GetProperty("id").GetGuid());}
         catch(System.Collections.Generic.KeyNotFoundException){stale=true;}

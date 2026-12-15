@@ -149,7 +149,7 @@ internal static class TaskSchedulerClient {
             if(sample==null)return null;
             var path=Path.Combine(AppSettings.AppDataDirectory(Workflow.Local),"space",DiagnosticsService.SpaceFileName(sample.Date,drive.Name));
             using var file=FileGuard.OpenRegularRead(path);
-            return File.GetLastWriteTime(file.Stream.SafeFileHandle).ToString("yyyy-MM-dd HH:mm");
+            return File.GetLastWriteTimeUtc(file.Stream.SafeFileHandle).ToString("O");
         }catch{return null;}
     }
     internal static string Watch(string action=null){
@@ -214,7 +214,7 @@ internal sealed partial class Shell {
     void CheckDisk(){
         try{
             var d=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
-            DiagnosticsService.SaveSpaceSnapshot(Workflow.Local,d.Name,d.AvailableFreeSpace,d.TotalSize,DateTime.Now);
+            DiagnosticsService.SaveSpaceSnapshot(snapshotLocal,d.Name,d.AvailableFreeSpace,d.TotalSize,DateTime.Now);
             var now=DateTime.UtcNow;
             if(tray==null||100d*d.AvailableFreeSpace/d.TotalSize>=prefs.LowDiskThresholdPercent||
                 DateTimeOffset.TryParse(prefs.LastLowDiskNoticeDate,out var last)&&now-last<TimeSpan.FromDays(1))return;

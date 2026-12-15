@@ -72,20 +72,23 @@ namespace CleanupStudio {
             return new ScanCursor(Walk(root,stats,cancel,flat,oldFolders,cutoff));
         }
         static IEnumerable<ScanEntry> WalkCore(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff,bool includeDirectories) {
-            var pending=new Stack<ScanEntry>();
-            pending.Push(new ScanEntry {Path=root});
-            while(pending.Count>0) {
-                cancel.ThrowIfCancellationRequested();
-                var expected=pending.Pop();
-                FileGuard.DirectoryLease lease;
-                try {
-                    lease=FileGuard.HoldDirectory(expected.Path);
-                } catch(Exception error) { if(!(error is IOException || error is UnauthorizedAccessException || error is Win32Exception))throw;
-                    if(expected.Path==root)stats.RootUnavailable=true;
-                    stats.Error(expected.Path,error);
-                    continue;
-                }
-                using(lease) {
+            var pending=new Stack<(ScanEntry entry,int depth)>();
+            pending.Push((new ScanEntry {Path=root},0));
+            var ancestors=new Stack<FileGuard.DirectoryLease>();
+            try {
+                while(pending.Count>0) {
+                    cancel.ThrowIfCancellationRequested();
+                    var (expected,depth)=pending.Pop();
+                    while(ancestors.Count>depth)ancestors.Pop().Dispose();
+                    FileGuard.DirectoryLease lease;
+                    try {
+                        lease=FileGuard.HoldDirectory(expected.Path,pinnedParent:ancestors.Count==0?null:ancestors.Peek());
+                    } catch(Exception error) { if(!(error is IOException || error is UnauthorizedAccessException || error is Win32Exception))throw;
+                        if(expected.Path==root)stats.RootUnavailable=true;
+                        stats.Error(expected.Path,error);
+                        continue;
+                    }
+                    ancestors.Push(lease);
                     if(expected.HasIdentity && (expected.Volume!=lease.Volume || expected.IndexHigh!=lease.High || expected.IndexLow!=lease.Low)) {
                         stats.Error(expected.Path,new IOException("Идентичность каталога изменилась."));
                         continue;
@@ -94,7 +97,7 @@ namespace CleanupStudio {
                     foreach(var entry in entries) {
                         if(entry.Directory) {
                             if(oldFolders && (entry.Written>=cutoff || entry.Created>=cutoff))continue;
-                            if(!flat)pending.Push(entry);
+                            if(!flat)pending.Push((entry,depth+1));
                             if(!oldFolders && !includeDirectories)continue;
                         } else {
                             Interlocked.Increment(ref stats.Files);
@@ -103,6 +106,8 @@ namespace CleanupStudio {
                         yield return entry;
                     }
                 }
+            } finally {
+                while(ancestors.Count>0)ancestors.Pop().Dispose();
             }
             cancel.ThrowIfCancellationRequested();
         }

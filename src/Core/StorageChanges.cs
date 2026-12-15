@@ -266,6 +266,15 @@ internal static class StorageChanges {
             .OrderBy(s=>ParseUtc(s.CapturedAtUtc)??DateTime.MinValue)
             .ToList();
 
+        var newest=ordered[^1];
+        var sourcePath=newest.RootPath;
+        if(Path.IsPathFullyQualified(sourcePath)&&!sourcePath.StartsWith(@"\")){
+            bool missing=false;
+            try{missing=!File.GetAttributes(sourcePath).HasFlag(FileAttributes.Directory);}
+            catch(IOException e) when(e is DirectoryNotFoundException or FileNotFoundException){missing=true;}
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException){}
+            if(missing)return new("missing",mode,[],DiskAnalyzer.NormalizeDirKey(sourcePath),ParseUtc(newest.CapturedAtUtc),null,newest.TotalBytes,0,0,null,quarantineBytes,0,[],[],[]);
+        }
         if(ordered.Count<2){
             var only=ordered[0];
             return new("single",mode,[],DiskAnalyzer.NormalizeDirKey(only.RootPath),ParseUtc(only.CapturedAtUtc),null,only.TotalBytes,0,0,null,quarantineBytes,0,[],[],[]);

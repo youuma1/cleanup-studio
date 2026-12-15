@@ -69,7 +69,7 @@ internal sealed partial class Shell {
             IProgress<string> progress=new Progress<string>(v=>{if(!operations.Active(req.Id))return;bar?.Report(v);Notify("stage",v.All(c=>char.IsAsciiLetterOrDigit(c)||c is '/' or '-' or '_')?v:"scan",req.Id);});
             long files=0,bytes=0,last=0;
             IProgress<object> meter=new Progress<object>(v=>Notify("meter",v,req.Id));
-            FastScanner.Meter.Value=n=>{
+            FastScanner.Meter.Value=req.Method=="disk.analyze"?null:n=>{
                 var f=System.Threading.Interlocked.Increment(ref files);
                 var b=System.Threading.Interlocked.Add(ref bytes,n);
                 long now=Environment.TickCount64;

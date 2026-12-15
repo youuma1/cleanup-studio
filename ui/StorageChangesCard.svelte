@@ -7,7 +7,7 @@
  type NodeRef={id:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean}
  type ChangeEntry={destination:string,alias:string,path:string,name:string,currentBytes:number,previousBytes:number,deltaBytes:number,kind:string,nodeId?:string|null,trail?:NodeRef[]|null}
  type ChangeReport={
-  status:'ready'|'single'|'none'|'insufficientWindow',
+  status:'ready'|'missing'|'single'|'none'|'insufficientWindow',
   mode:'last'|'7d'|'30d',
   availableModes:string[],
   rootPath:string,
@@ -58,7 +58,7 @@
 </script>
 
 {#if report}
-<article class="changes" class:compact={report.status==='none'||report.status==='single'}>
+<article class="changes" class:compact={report.status==='missing'||report.status==='none'||report.status==='single'}>
  <div class="head">
   <div>
    <h2><TrendingUp/>{t('Where did my space go?')}</h2>
@@ -66,7 +66,7 @@
     <small>{privacy?'••••':report.rootPath}{#if report.baselineUtc&&report.latestUtc}{' · '}{new Date(report.baselineUtc).toLocaleDateString(document.documentElement.lang)} → {new Date(report.latestUtc).toLocaleDateString(document.documentElement.lang)}{/if}</small>
    {/if}
   </div>
-  {#if report.status!=='none'&&report.status!=='single'}
+  {#if report.status!=='missing'&&report.status!=='none'&&report.status!=='single'}
   <div class="controls">
    {#each [['last',t('Since last run')],['7d',t('7 days')],['30d',t('30 days')]] as [key,label]}
     <button
@@ -81,6 +81,9 @@
 
  {#if report.status==='none'}
   <p>{t('No saved folder snapshots yet. Analyze a folder to save a baseline snapshot.')}</p>
+ {:else if report.status==='missing'}
+  <p>{t('Source folder deleted')}</p>
+  <button {disabled} onclick={()=>onSafeActions('new-disk')}>{t('New X-Ray')}</button>
  {:else if report.status==='single'}
   <p>{t('One saved snapshot found. Scan the same folder again later to see what grew or disappeared.')}</p>
  {:else if report.status==='insufficientWindow'}

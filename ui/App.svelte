@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {diskProgress,quantity} from './progress'
  import {renderCard} from './card'
  import {onMount,tick} from 'svelte'
  import Undo from './Undo.svelte'
@@ -11,6 +12,7 @@
  let focus=$state('')
  async function safeActions(route:string,trail?:{id:string,name:string,bytes:number}[]|null){
   if(busy||prefs?.probe)return
+  if(route==='new-disk'){space='disk';await tick();explorer?.scan();return}
   focus=['shader','engine','developer','virtual'].includes(route)?route:''
   space=focus?'dev':route
   if(route==='disk'&&trail?.length){await tick();explorer?.resume(trail)}
@@ -113,8 +115,7 @@
  function theme(e:Event){if(prefs)apply({...prefs,dark:(e as CustomEvent).detail})}
  async function badge(){if(!prefs?.probe)try{count=(await call<unknown[]>('vault')).length}catch{}}
  function items(n:number){
-  const form=new Intl.PluralRules(prefs?.lang).select(n)
-  return n+' '+t('file.count.'+form)
+  return quantity(n,'file',prefs?.lang??'en',t)
  }
  import Hub from './Hub.svelte'
  import Space from './Space.svelte'
@@ -201,7 +202,10 @@
    events.addEventListener('stage',progress)
    events.addEventListener('theme',theme)
    events.addEventListener('shortcut',e=>void choose((e as CustomEvent).detail))
-   events.addEventListener('meter',e=>meter=(e as CustomEvent).detail)
+   events.addEventListener('meter',e=>{
+    const next:Meter=(e as CustomEvent).detail
+    meter=busy==='space'&&space==='disk'?diskProgress(meter,next):next
+   })
    call<Prefs>('init').then(async p=>{
      apply(p)
      await tick()
@@ -354,7 +358,7 @@
  {:else if space==='sweeper'}
   <Sweeper {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='games'}
- <Library {t} {size} privacy={prefs.privacy} bind:busy/>
+ <Library lang={prefs.lang} {t} {size} privacy={prefs.privacy} bind:busy/>
  {:else if space==='settings'}
  <Settings bind:this={settings} {prefs} {save} {apply} {t} {themes} {report} {size} initialTab={settingsTab} bind:busy/>
  {:else if ['apps','startup','tweaks','storage'].includes(space)}

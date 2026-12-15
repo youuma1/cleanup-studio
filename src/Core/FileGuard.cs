@@ -26,6 +26,7 @@ namespace CleanupStudio {
         }
         internal sealed class DirectoryLease : IDisposable {
             readonly List<SafeFileHandle> handles=new List<SafeFileHandle>();
+            internal string PinnedPath;
             internal uint Volume, High, Low;
             internal DateTime Written;
             internal SafeFileHandle Last {get{return handles[handles.Count-1];}}
@@ -81,16 +82,21 @@ namespace CleanupStudio {
                 path[offset+1]==':' && (separator=='\\' || (offset==0 && separator=='/')) &&
                 path.IndexOf(':',offset+2)<0;
         }
-        internal static DirectoryLease HoldDirectory(string path,bool reportPathErrors=false,bool readSecurity=false) {
+        internal static DirectoryLease HoldDirectory(string path,bool reportPathErrors=false,bool readSecurity=false,DirectoryLease pinnedParent=null) {
             if(!IsAbsoluteDrivePath(path))
                 throw new IOException("Ожидался локальный фиксированный том: "+path);
             string full=NormalizePath(path);
-            if(new DriveInfo(full.Substring(DriveOffset(full),3)).DriveType!=DriveType.Fixed)
+            // A scanner keeps the full ancestor chain open without delete sharing.
+            if(pinnedParent!=null && (pinnedParent.Last.IsClosed ||
+                !String.Equals(Path.GetDirectoryName(full),pinnedParent.PinnedPath,StringComparison.Ordinal)))
+                throw new IOException("Invalid pinned parent");
+            if(pinnedParent==null && new DriveInfo(full.Substring(DriveOffset(full),3)).DriveType!=DriveType.Fixed)
                 throw new IOException("Ожидался локальный фиксированный том: "+path);
             var lease=new DirectoryLease();
             try {
                 var parents=new Stack<string>();
-                for(var folder=new DirectoryInfo(full);folder!=null;folder=folder.Parent)parents.Push(folder.FullName);
+                if(pinnedParent!=null)parents.Push(full);
+                else for(var folder=new DirectoryInfo(full);folder!=null;folder=folder.Parent)parents.Push(folder.FullName);
                 foreach(string parent in parents) {
                     if(parent.EndsWith(".") || parent.EndsWith(" "))throw new IOException("Недопустимый путь: "+parent);
                     var handle=CreateFile(NativePath(parent),0x81u | (readSecurity && String.Equals(parent.TrimEnd('\\'),full.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)?0x20000u:0u),3u,
@@ -108,6 +114,7 @@ namespace CleanupStudio {
                         throw new IOException("Фактический путь каталога изменился: "+parent);
                     lease.Written=DateTime.FromFileTimeUtc(Time(data.Written));lease.Volume=data.Volume;lease.High=data.IndexHigh;lease.Low=data.IndexLow;
                 }
+                lease.PinnedPath=full;
                 return lease;
             } catch {lease.Dispose();throw;}
         }

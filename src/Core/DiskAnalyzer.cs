@@ -481,7 +481,7 @@ namespace CleanupStudio {
             var staleHeap=new TopFileHeap(staleFilesLimit);
             var cutoffs=new[]{nowUtc.AddDays(-1),nowUtc.AddDays(-7),nowUtc.AddDays(-30)};
             var recent=cutoffs.Select(_=>new TopFileHeap(20)).ToArray();
-            void ReportMeter()=>meter?.Report(new {files=stats.Files,bytes=stats.Bytes,top=topHeap.Preview()});
+            void ReportMeter()=>meter?.Report(new {files=stats.Visited,bytes=stats.Bytes,top=topHeap.Preview()});
             var catBytes=new long[CategoryCount];
             var catFiles=new long[CategoryCount];
             var catHeaps=new TopFileHeap[CategoryCount];
