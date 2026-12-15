@@ -500,13 +500,19 @@ Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8
     Check(missing.status=="Not found"&&missing.bytes==null&&SystemStorageAnalyzer.Measure(mod,"test","test",false,default).bytes==1,"System file missing vs measured");
     var noList=new DirectoryInfo(Folder("deniedStorage"));
     var blockedAcl=noList.GetAccessControl();
+    var originalAcl=blockedAcl.GetSecurityDescriptorBinaryForm();
     using(var current=System.Security.Principal.WindowsIdentity.GetCurrent())
         blockedAcl.AddAccessRule(new FileSystemAccessRule(current.User,FileSystemRights.ListDirectory,AccessControlType.Deny));
     try{
         noList.SetAccessControl(blockedAcl);
         var denied=SystemStorageAnalyzer.Measure(noList.FullName,"Windows.old","Rollback files",true,default);
         Check(denied.status=="Access denied"&&denied.bytes==null,"Storage denied");
-    }finally{blockedAcl.RemoveAccessRuleSpecific(blockedAcl.GetAccessRules(true,false,typeof(System.Security.Principal.SecurityIdentifier)).Cast<FileSystemAccessRule>().Single());noList.SetAccessControl(blockedAcl);}
+    }finally{
+        // The runner may have other explicit access rules. Restore the entire original DACL.
+        blockedAcl.SetSecurityDescriptorBinaryForm(originalAcl,AccessControlSections.Access);
+        noList.SetAccessControl(blockedAcl);
+    }
+    Check(!noList.EnumerateFileSystemInfos().Any(),"Storage test directory accessible after ACL restore");
     var reserves=SystemStorageAnalyzer.Explain(default);
     Check(reserves.Count>=8&&reserves.All(x=>x.status!="Measured"||x.bytes.HasValue),"Storage explained live");
     Check(Readiness.Setting(1,false)=="Enabled"&&Readiness.Setting(1,true)=="Disabled"&&Readiness.Setting(2,true)=="Enabled"&&Readiness.Setting(null,false)=="Unknown"&&Readiness.Security(1u,new uint[]{2})==("Configured but inactive","Enabled"),"Readiness values");
