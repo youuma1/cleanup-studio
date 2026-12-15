@@ -81,7 +81,8 @@ internal static class SprintThreeTests {
         var histPath=Path.Combine(snapDir,DiskAnalyzer.SnapshotHistoryFileName(root));
         File.WriteAllText(histPath,JsonSerializer.Serialize(hist));
         var removed=Path.Combine(sandbox,"removed-folder");
-        var missingDir=Directory.CreateDirectory(Path.Combine(sandbox,"missing-history")).FullName;
+        var missingDir=Path.Combine(sandbox,"missing-history");
+        FileGuard.CreateSettingsDirectory(missingDir);
         File.WriteAllText(Path.Combine(missingDir,DiskAnalyzer.SnapshotHistoryFileName(removed)),JsonSerializer.Serialize(new[]{new DiskAnalyzer.DiskSnapshot{Version=1,RootPath=removed,CapturedAtUtc=t0.ToString("o"),TotalBytes=200,Folders=[]}}));
         check(StorageChanges.LoadSaved(sandbox,"last",removed,missingDir,vault).Status=="missing","Deleted source never prompts for same folder");
         var rLast=StorageChanges.LoadSaved(sandbox,"last",root,snapDir,vault);
