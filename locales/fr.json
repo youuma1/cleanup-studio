@@ -559,5 +559,10 @@
   "Schedule a daily free space sample at 09:00?": "Planifier une mesure quotidienne de l’espace libre à 09:00 ?",
   "Disable photo previews": "Désactiver les aperçus photo",
   "Photo preview": "Aperçu photo",
-  "Preview unavailable": "Aperçu indisponible"
+  "Preview unavailable": "Aperçu indisponible",
+  "Presets": "Préréglages",
+  "Export preset": "Exporter le préréglage",
+  "Import preset": "Importer le préréglage",
+  "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "Exporter l’apparence et les masques du profil (*.ext) ? Vérifiez les extensions sensibles. Chemins exclus.",
+  "Merge masks and replace theme, language and photo preview settings?": "Fusionner les masques et remplacer le thème, la langue et l’aperçu photo ?"
 }

@@ -18,7 +18,7 @@ namespace CleanupStudio {
             return (Kind==ExclusionKind.Directory?"Папка":Kind==ExclusionKind.Mask?"Маска":"Файл")+"   "+Path;
         }
     }
-    internal sealed class Exclusions {
+    internal sealed partial class Exclusions {
         readonly string file,folder,profile,local;
         string revision="missing";
         static readonly LegacyJson Json=new LegacyJson {MaxJsonLength=131072};

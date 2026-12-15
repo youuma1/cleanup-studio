@@ -559,5 +559,10 @@
   "Schedule a daily free space sample at 09:00?": "每天 09:00 记录可用空间？",
   "Disable photo previews": "禁用照片预览",
   "Photo preview": "预览照片",
-  "Preview unavailable": "预览不可用"
+  "Preview unavailable": "预览不可用",
+  "Presets": "预设",
+  "Export preset": "导出预设",
+  "Import preset": "导入预设",
+  "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "导出外观和用户目录掩码 (*.ext)？请检查扩展名是否含隐私信息。路径已排除。",
+  "Merge masks and replace theme, language and photo preview settings?": "合并掩码并替换主题、语言和照片预览设置？"
 }

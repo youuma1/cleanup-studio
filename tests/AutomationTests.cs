@@ -27,6 +27,24 @@ internal static class AutomationTests {
                 check(PhotoPreview.Load(FileGuard.Capture(path),false)==null,"Oversized "+ext);
             }
         }
+        string preset=Path.Combine(local,"preset.json");
+        var rules=new Exclusions(local,sandbox);
+        rules.Save([Path.Combine(sandbox,"*.jpg"),Path.Combine(sandbox,"personal.txt")]);
+        var prefs=AppSettings.Defaults();
+        prefs.HidePhotos=true;prefs.Language="ru";prefs.ThemeMode="Dark";prefs.Privacy=true;
+        rules.ExportPreset(preset,prefs);
+        string json=File.ReadAllText(preset);
+        check(!json.Contains("personal")&&!json.Contains("Privacy")&&!json.Contains('\\')&&json.Contains("*.jpg"),"Preset excludes paths and privacy");
+        rules.Save([Path.Combine(sandbox,"*.png")]);
+        var imported=rules.ImportPreset(preset,AppSettings.Defaults());
+        check(imported.HidePhotos&&!imported.Privacy&&imported.Language=="ru"&&AppSettings.Load(local).ThemeMode=="Dark"&&
+            new Exclusions(local,sandbox).Rules.Length==2,"Preset merges masks and persists UI");
+        foreach(string invalid in new[]{"{",new string('x',131073),json.Replace("*.jpg","*.vhdx"),json.Replace("*.jpg","../a"),
+            json.Replace("*.jpg","*.*"),json.Replace("Dark","bad"),json.Replace("{","{\"version\":1,"),json.Replace("{","{\"Privacy\":true,")}){
+            File.WriteAllText(preset,invalid);
+            reject(()=>rules.ImportPreset(preset,prefs),"Reject invalid preset");
+        }
+        check(new Exclusions(local,sandbox).Rules.Length==2,"Rejected imports preserve exclusions");
         var xml=TaskSchedulerClient.BuildTaskXml("studio.exe","Basic","Daily","09:00",true,true);
         check(xml.Contains("LeastPrivilege")&&xml.Contains("InteractiveToken")&&xml.Contains("--snapshot --portable")&&!xml.Contains("--clean"),"Watch is unprivileged and snapshot-only");
     }

@@ -13,7 +13,7 @@ void Check(bool ok,string name){
     passed++;
 }
 void Reject(Action act,string name){
-    try {act();}catch(Exception e) when(e is IOException or FormatException or JsonException or InvalidOperationException){
+    try {act();}catch(Exception e) when(e is IOException or InvalidDataException or FormatException or JsonException or InvalidOperationException){
         Check(true,name);return;
     }
     throw new Exception(name);

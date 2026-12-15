@@ -559,5 +559,10 @@
   "Schedule a daily free space sample at 09:00?": "Naplánovat denní měření volného místa v 09:00?",
   "Disable photo previews": "Vypnout náhledy fotek",
   "Photo preview": "Náhled fotky",
-  "Preview unavailable": "Náhled není dostupný"
+  "Preview unavailable": "Náhled není dostupný",
+  "Presets": "Předvolby",
+  "Export preset": "Exportovat předvolbu",
+  "Import preset": "Importovat předvolbu",
+  "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "Exportovat vzhled a masky profilu (*.ext)? Zkontrolujte důvěrné přípony. Bez cest.",
+  "Merge masks and replace theme, language and photo preview settings?": "Sloučit masky a nahradit motiv, jazyk a náhled fotek?"
 }

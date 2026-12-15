@@ -559,5 +559,10 @@
   "Schedule a daily free space sample at 09:00?": "毎日 09:00 に空き容量を記録しますか？",
   "Disable photo previews": "写真のプレビューを無効化",
   "Photo preview": "写真を表示",
-  "Preview unavailable": "プレビューできません"
+  "Preview unavailable": "プレビューできません",
+  "Presets": "プリセット",
+  "Export preset": "エクスポート",
+  "Import preset": "インポート",
+  "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "外観とプロファイルのマスク (*.ext) を出力しますか？拡張子に個人情報がないか確認してください。パスは除外されます。",
+  "Merge masks and replace theme, language and photo preview settings?": "マスクを統合し、テーマ、言語、写真プレビュー設定を置き換えますか？"
 }

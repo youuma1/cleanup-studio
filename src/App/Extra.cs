@@ -22,6 +22,19 @@ internal sealed partial class Shell {
         var updated=AppSettings.Normalize(prefs);
         switch(req.Method){
             case "settings":return Settings();
+            case "preset.export":
+                if(editor==null||!Ask(L.T("Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.")))throw new OperationCanceledException();
+                using(var save=new SaveFileDialog{FileName="Cleanup-preset.json",Filter="JSON|*.json",CreatePrompt=false,DereferenceLinks=false}){
+                    if(save.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
+                    editor.ExportPreset(save.FileName,prefs);
+                }
+                return Settings();
+            case "preset.import":
+                using(var open=new OpenFileDialog{Filter="JSON|*.json",DereferenceLinks=false}){
+                    if(editor==null||open.ShowDialog(this)!=DialogResult.OK||!Ask(L.T("Merge masks and replace theme, language and photo preview settings?")))throw new OperationCanceledException();
+                    prefs=editor.ImportPreset(open.FileName,prefs);
+                }
+                L.Use(prefs.Language);Theme();ConfigureTray();return Preferences();
             case "watch.enable":case "watch.remove":
                 if(req.Method=="watch.enable"&&!Ask(L.T("Schedule a daily free space sample at 09:00?")))throw new OperationCanceledException();
                 TaskSchedulerClient.Watch(req.Method);

@@ -559,5 +559,10 @@
   "Schedule a daily free space sample at 09:00?": "Schedule a daily free space sample at 09:00?",
   "Disable photo previews": "Disable photo previews",
   "Photo preview": "Photo preview",
-  "Preview unavailable": "Preview unavailable"
+  "Preview unavailable": "Preview unavailable",
+  "Presets": "Presets",
+  "Export preset": "Export preset",
+  "Import preset": "Import preset",
+  "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.",
+  "Merge masks and replace theme, language and photo preview settings?": "Merge masks and replace theme, language and photo preview settings?"
 }

@@ -17,6 +17,10 @@
    if(method==='settings.save'&&s){
     const {ttl,threshold,accent,tray,profile,time,schedule,hidePhotos}=s
     apply(await call(method,{ttl,threshold,accent,tray,profile,time,schedule,hidePhotos}))
+   }else if(method==='preset.import'){
+    apply(await call(method))
+    s=await call<Settings>('settings')
+    reset()
    }else{
     const next=await call<Settings>(method,params,files)
     if(s){s.watch=next.watch;s.last=next.last;s.rules=next.rules;s.recovery=next.recovery;s.recoveryToken=next.recoveryToken}else s=next
@@ -60,6 +64,10 @@
  <p>{t('Last sample (30 days)')} · {s.last??t('Unknown')}</p>
  <label><input type="checkbox" class="switch" role="switch" checked={s.watch==='Enabled'} disabled={!!busy||s.watch==='Unavailable'||s.watch==='Disabled'} onclick={e=>{e.preventDefault();void edit(s?.watch==='Off'?'watch.enable':'watch.remove')}}/>{t('Daily')} · 09:00</label>
  {#if s.watch==='Enabled'||s.watch==='Disabled'}<button disabled={!!busy} onclick={()=>edit('watch.remove')}>{t('Remove')}</button>{/if}
+</article>
+<article><strong><Settings2/>{t('Presets')}</strong>
+ <button disabled={!!busy||s.recovery} onclick={()=>edit('preset.export')}>{t('Export preset')}</button>
+ <button disabled={!!busy||s.recovery} onclick={()=>edit('preset.import')}>{t('Import preset')}</button>
 </article>
 <article><strong><FileOutput/>{t('Export report')}</strong>
  <label><input type="checkbox" role="switch" class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy} onchange={()=>redact=!redact}/>{t('Export with Privacy Mode')}</label>

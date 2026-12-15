@@ -559,5 +559,10 @@
   "Schedule a daily free space sample at 09:00?": "Создать задачу замера свободного места каждый день в 09:00?",
   "Disable photo previews": "Отключить предпросмотр фото",
   "Photo preview": "Просмотр фото",
-  "Preview unavailable": "Предпросмотр недоступен"
+  "Preview unavailable": "Предпросмотр недоступен",
+  "Presets": "Пресеты",
+  "Export preset": "Экспорт пресета",
+  "Import preset": "Импорт пресета",
+  "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "Экспортировать сохранённое оформление и маски корня профиля (*.ext)? Проверьте расширения на личные данные. Пути исключены.",
+  "Merge masks and replace theme, language and photo preview settings?": "Объединить маски и заменить тему, язык и настройки предпросмотра фото?"
 }

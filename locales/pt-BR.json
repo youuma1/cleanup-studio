@@ -559,5 +559,10 @@
   "Schedule a daily free space sample at 09:00?": "Agendar medição diária de espaço livre às 09:00?",
   "Disable photo previews": "Desativar prévias de fotos",
   "Photo preview": "Prévia da foto",
-  "Preview unavailable": "Prévia indisponível"
+  "Preview unavailable": "Prévia indisponível",
+  "Presets": "Predefinições",
+  "Export preset": "Exportar predefinição",
+  "Import preset": "Importar predefinição",
+  "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "Exportar aparência e máscaras do perfil (*.ext)? Verifique as extensões privadas. Caminhos omitidos.",
+  "Merge masks and replace theme, language and photo preview settings?": "Mesclar máscaras e substituir tema, idioma e prévia de fotos?"
 }
