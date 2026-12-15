@@ -37,11 +37,16 @@ internal sealed class GameLibrary(CancellationToken token=default){
         int before=skipped;
         var expected=download?FileGuard.Capture(path,true):null;
         long bytes=Size(path);
+        if(bytes==0&&before==skipped)return;
         var item=new Finding(source,category,path,bytes,before!=skipped,download&&before==skipped&&bytes>0);
         Findings.Add(item);
         if(item.eligible)previews.Add(item.id,expected);
     }
+    static readonly HashSet<string> epicService=new(StringComparer.OrdinalIgnoreCase){"Launcher","DirectXRedist","GamingRepairBot",".egstore","EOSOverlay"};
+    static readonly HashSet<string> xboxService=new(StringComparer.OrdinalIgnoreCase){"GameSave","SystemAppData",".GamingRoot"};
+    static readonly HashSet<string> steamService=new(StringComparer.OrdinalIgnoreCase){"Steamworks Shared","Steam.dll","SteamVR","Steam Controller Configs","Steam Linux Runtime","SteamLinuxRuntime","SteamLinuxRuntime_soldier","SteamLinuxRuntime_sniper","_CommonRedist"};
     internal void Xbox(string root)=>Children(root,path=>{
+        if(xboxService.Contains(Path.GetFileName(path)))return;
         var content=Path.Combine(path,"Content");
         if(Local(content)&&File.Exists(Path.Combine(content,"MicrosoftGame.config"))&&
             !File.GetAttributes(Path.Combine(content,"MicrosoftGame.config")).HasFlag(FileAttributes.ReparsePoint))Add("Xbox",null,path);
@@ -49,9 +54,9 @@ internal sealed class GameLibrary(CancellationToken token=default){
     });
     // Compare against every library before classifying a Workshop subscription.
     internal void Detect(){
-        foreach(var root in epicRoots)Children(root,p=>{if(!seen.Contains(p))Inspect("Epic","Unmatched folders",p);});
+        foreach(var root in epicRoots)Children(root,p=>{if(!epicService.Contains(Path.GetFileName(p))&&!seen.Contains(p))Inspect("Epic","Unmatched folders",p);});
         foreach(var apps in steamRoots){
-            Children(Path.Combine(apps,"common"),p=>{if(!seen.Contains(p))Inspect("Steam","Unmatched folders",p);});
+            Children(Path.Combine(apps,"common"),p=>{if(!steamService.Contains(Path.GetFileName(p))&&!seen.Contains(p))Inspect("Steam","Unmatched folders",p);});
             Children(Path.Combine(apps,"workshop","content"),p=>{
                 if(AppId(p)&&!installed.Contains(Path.GetFileName(p)))Inspect("Steam","Orphaned Workshop",p);
                 else if(!Games.Any(g=>g.path.StartsWith(Path.Combine(apps,"common")+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)

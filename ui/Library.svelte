@@ -3,7 +3,8 @@
  import {call} from './rpc'
  type Game={id:string,source:string,name:string,path:string,bytes:number,workshop:number,shaders:number,played:string|null,partial:boolean}
  type Library={findings:{category:string,source:string,id:string,path:string,bytes:number,partial:boolean,eligible:boolean}[],games:Game[],gpu:number,skipped:number,folders:string[]}
- let {privacy,t,size,busy=$bindable()}:{privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
+ import {quantity} from './progress'
+ let {lang,privacy,t,size,busy=$bindable()}:{lang:string,privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
  let data=$state<Library>(),query=$state(''),sort=$state('size'),error=$state(false)
  const colors=['var(--mint)','var(--blue)','#be88ec','#ec9b67','#db7198','#89b24c','#a0acbc']
  const weight=(x:Game)=>x.bytes+x.workshop+x.shaders
@@ -31,7 +32,7 @@
 {#if data}
 <article data-summary>
  <div class="legend">{#each summary as [key,value]}<div>{t(key)}<strong>{data.skipped?'≥ ':''}{size(value)}</strong></div>{/each}</div>
- <div class="row"><strong>{size(total)}</strong> · {games.length} {t('titles')} <small>{t('Skipped')} · {data.skipped}</small></div>
+ <div class="row"><strong>{size(total)}</strong> · {quantity(games.length,'game',lang,t)} <small>{t('Skipped')} · {data.skipped}</small></div>
  <div class="bar">{#each groups as g,i}<div style:flex={g.n} style:background={colors[i%7]}></div>{/each}</div>
  <div class="legend">{#each groups as g,i}<span><i style:background={colors[i%7]}></i>{g.name} · {size(g.n)}</span>{/each}</div>
  <p>GPU · {size(data.gpu)} — {t('Clearing shader caches forces recompilation. Uninstall games in the launcher.')}</p>
