@@ -1,6 +1,6 @@
 [English](README.md) · [Сайт](https://youuma1.github.io/cleanup-studio/) · MIT · 9 языков · Без телеметрии
 
-# Cleanup Studio 1.2.0 — Disk X-Ray
+# Cleanup Studio 1.3.0 — Disk X-Ray
 
 ## Куда делось место на диске?
 
@@ -8,13 +8,27 @@
 
 **[Скачать для Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 (~1,2 МиБ)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 (1,205 МиБ)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+
+Размеры ZIP (x64 / ARM64) · Standalone 45,175 / 43,330 МиБ · Lite 1,205 / 1,177 МиБ
 
 Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи, возможен запрос SmartScreen. Перед запуском сверьте SHA-256 архива с контрольной суммой в релизе.
 
 ![Главная панель Disk X-Ray на демонстрационных данных](docs/screenshots/dashboard.png)
 
 [Светлая тема](docs/screenshots/light-theme.png) · [Карточка результата без имён и путей](docs/screenshots/share-card.png)
+
+## Новое в 1.3.0
+
+| Игровые библиотеки | Системные резервы и готовность к играм |
+| --- | --- |
+| [![Workshop, шейдеры и папки без манифеста](docs/screenshots/game-detective.png)](docs/screenshots/game-detective.png) | [![Разбор занятого места и проверка настроек Windows](docs/screenshots/system-readiness.png)](docs/screenshots/system-readiness.png) |
+
+Найдите повторные установки игр на разных дисках и оставшиеся материалы Workshop. Папки без манифеста можно только открыть в Проводнике, поскольку в них могут быть моды и сохранения. Раздел системных резервов объясняет, чем занято место, и показывает игровой режим, планирование GPU, схему питания и параметры безопасности без их изменения.
+
+- **Space Watch** сохраняет один замер свободного места в сутки. Запустите `--snapshot` или включите ежедневную задачу в настройках.
+- **Предпросмотр дубликатов** загружает миниатюры JPEG и PNG по запросу. В режиме приватности он заблокирован.
+- **Пресеты** переносят исключения по расширениям, язык, тему и настройки предпросмотра в JSON без локальных путей. При импорте приложение проверяет файл.
 
 ## Скриншоты
 

@@ -1,6 +1,6 @@
 [Русский](README.ru.md) · [Website](https://youuma1.github.io/cleanup-studio/) · MIT · 9 languages · Zero telemetry
 
-# Cleanup Studio 1.2.0 — Disk X-Ray
+# Cleanup Studio 1.3.0 — Disk X-Ray
 
 ## Where did your disk space go?
 
@@ -8,13 +8,27 @@ Start X-Ray in one click. Find large files modified in the last day, week or mon
 
 **[Download for Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 (~1.2 MiB)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 (1.205 MiB)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+
+ZIP sizes (x64 / ARM64) · Standalone 45.175 / 43.330 MiB · Lite 1.205 / 1.177 MiB
 
 Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable. Check the archive against the release SHA-256 before running.
 
 ![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
 
 [Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png)
+
+## New in 1.3.0
+
+| Game Library Detective | Windows Storage Explained & Gaming Readiness |
+| --- | --- |
+| [![Workshop, shaders and unmatched folders](docs/screenshots/game-detective.png)](docs/screenshots/game-detective.png) | [![Read-only Windows storage and gaming checks](docs/screenshots/system-readiness.png)](docs/screenshots/system-readiness.png) |
+
+Compare game installs across drives and inspect orphaned Workshop content. Unmatched folders may contain saves or mods, so you can only open them in Explorer. Windows Storage Explained breaks down Windows disk usage and shows Game Mode, GPU scheduling, power and security settings without changing them.
+
+- **Space Watch** records free space once a day. Run `--snapshot` or opt into a daily task in Settings.
+- **Photo Duplicate Preview** loads JPEG and PNG thumbnails on request. Privacy Mode blocks previews.
+- **Presets** transfer extension exclusions, language, theme and preview preferences in validated JSON without local paths.
 
 ## Screenshots
 

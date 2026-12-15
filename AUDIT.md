@@ -1,6 +1,6 @@
-# Cleanup Studio 1.2.0 · Windows x64 & ARM64 release audit
+# Cleanup Studio 1.3.0 · Windows x64 & ARM64 release audit
 
-Local release candidate on feat/v1.2. No publication or package submission.
+Local release candidate on feat/v1.3. No publication or package submission.
 
 ## 1. IPC, WebView2 and UI security
 
@@ -33,9 +33,9 @@ Local release candidate on feat/v1.2. No publication or package submission.
 
 ## 5. Verification
 
-- Svelte check reported 0 errors and 0 warnings. Vite and both runtime builds completed. CoreAndBridge passed 348 tests, 349 with live WebView2 enabled, including version, regression, nine locales and Share Card field filtering.
-- Live WebView2 on Windows x64 ran 1,575 layout checks across five themes and nine locales with emulated viewport sizes and DPI. No overflow detected. Idle animation frame sampling recorded 241 frames in one second, median 4.2 ms and p95 4.3 ms.
-- Lite x64 visible timing over ten consecutive launches on this machine measured 457.51 ms mean, 456.48 ms median and 447.00–469.38 ms range. Ready time averaged 389.24 ms with a 388.88 ms median. Sprint B averaged 466.57 ms in a separate run.
-- The release Lite x64 executable returned 0 for --version (1.2.0), --help, --scan-json --privacy and --report --format json --privacy. Both JSON outputs parsed.
-- Standalone x64 and ARM64 archives measure 45.15 and 43.31 MiB. Lite x64 and ARM64 measure 1.185 and 1.155 MiB. WinGet manifest validation passed. Scoop JSON was parsed locally.
-- Share Card accepts only operation type, aggregate bytes, file count, elapsed time and fixed category totals. Product images use the bundled UI with demo responses in Edge. Hardware DPI, ARM64 execution and package manager installs were outside this run.
+- Svelte check reported 0 errors and 0 warnings. Vite and both runtime builds completed. CoreAndBridge passed 391 tests with live WebView2 enabled and TEMP under AppData, including version, localization, game inventory, Windows storage, readiness, snapshots, photo preview and preset checks.
+- Live WebView2 on Windows x64 passed the theme matrix. All nine locales passed layout checks at 768 px and emulated 2.5× DPI with no overflow. Idle animation sampling recorded 241 frames, median 4.2 ms and p95 4.3 ms.
+- Lite x64 visible timing with WebView2 shutdown between launches averaged 471.11 ms over ten runs (441.68–571.02 ms, median 454.11 ms). The slowest run spent 172.52 ms creating WebView2. A second isolated series with a 1.6 s pause after shutdown averaged 455.63 ms over ten runs (428.51–480.62 ms, median 456.57 ms). Both series include every launch.
+- The release Lite x64 executable returned 0 for `--version` (1.3.0), `--help`, two consecutive `--snapshot --portable` calls, `--scan-json --privacy` and `--report --format json --privacy`. One daily sample remained with an unchanged digest. Both JSON outputs parsed.
+- Standalone x64 and ARM64 archives measure 45.175 and 43.330 MiB. Lite x64 and ARM64 measure 1.205 and 1.177 MiB. WinGet validation passed. Both package manifests reference the local Standalone ZIP digests.
+- The two new product images use the bundled UI with demo responses in Edge. Physical high-DPI displays, ARM64 execution, package manager installs and hosted workflows were outside this run.
