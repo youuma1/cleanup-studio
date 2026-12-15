@@ -309,7 +309,7 @@
   "Restore to…": "Restore to…",
   "Delete permanently": "Delete permanently",
   "· TTL expired": "· TTL expired",
-  "Drop a folder here · 1 MiB and up": "Drop a folder here · 1 MiB and up",
+  "Drop a folder here · 1 MiB and up": "Drop a folder here · 1 MB and up",
   "Drop a file to check for locks": "Drop a file to check for locks",
   "Choose folder": "Choose folder",
   "Choose file": "Choose file",
@@ -564,5 +564,17 @@
   "Export preset": "Export preset",
   "Import preset": "Import preset",
   "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.",
-  "Merge masks and replace theme, language and photo preview settings?": "Merge masks and replace theme, language and photo preview settings?"
+  "Merge masks and replace theme, language and photo preview settings?": "Merge masks and replace theme, language and photo preview settings?",
+  "Source folder deleted": "Source folder deleted",
+  "New X-Ray": "New X-Ray",
+  "Include unknown versions": "Include apps with unknown versions",
+  "Light": "Light",
+  "Dark": "Dark",
+  "Midnight": "Midnight",
+  "Graphite": "Graphite",
+  "AMOLED": "AMOLED",
+  "game.count.one": "game",
+  "game.count.few": "games",
+  "game.count.many": "games",
+  "game.count.other": "games"
 }

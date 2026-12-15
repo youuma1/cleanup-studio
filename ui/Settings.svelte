@@ -48,7 +48,7 @@
 {#if s}
 <article>
  <label>{t('Language')}<select value={prefs.choice} onchange={e=>save({lang:e.currentTarget.value})}><option value="auto">{t('Same as Windows')}</option>{#each Object.entries(prefs.languages) as [id,name]}<option value={id}>{name}</option>{/each}</select></label>
- <label>{t('Theme')}<select value={prefs.theme} onchange={e=>save({theme:e.currentTarget.value})}>{#each themes as theme}<option>{theme}</option>{/each}</select></label>
+ <label>{t('Theme')}<select value={prefs.theme} onchange={e=>save({theme:e.currentTarget.value})}>{#each themes as theme}<option value={theme}>{t(theme)}</option>{/each}</select></label>
  <label><input type="checkbox" role="switch" class="switch" checked={prefs.privacy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/>{t('Privacy Mode')}</label>
  <label><input type="checkbox" role="switch" class="switch" bind:checked={s.hidePhotos}/>{t('Disable photo previews')}</label>
  <label><input type="checkbox" role="switch" class="switch" bind:checked={s.accent}/>{t('Windows accent')}</label>
@@ -61,13 +61,15 @@
 </article>
 <article>
  <strong>{t('Space Watch')} · {s.watch==='Enabled'?t('Enabled'):s.watch==='Disabled'?t('Disabled'):s.watch==='Off'?t('Off'):t('Unavailable')}</strong>
- <p>{t('Last sample (30 days)')} · {s.last??t('Unknown')}</p>
+ <p>{t('Last sample (30 days)')} · {s.last?new Intl.DateTimeFormat(prefs.lang,{dateStyle:'short',timeStyle:'short'}).format(new Date(s.last)):t('Unknown')}</p>
  <label><input type="checkbox" class="switch" role="switch" checked={s.watch==='Enabled'} disabled={!!busy||s.watch==='Unavailable'||s.watch==='Disabled'} onclick={e=>{e.preventDefault();void edit(s?.watch==='Off'?'watch.enable':'watch.remove')}}/>{t('Daily')} · 09:00</label>
  {#if s.watch==='Enabled'||s.watch==='Disabled'}<button disabled={!!busy} onclick={()=>edit('watch.remove')}>{t('Remove')}</button>{/if}
 </article>
 <article><strong><Settings2/>{t('Presets')}</strong>
+ <section class="presets">
  <button disabled={!!busy||s.recovery} onclick={()=>edit('preset.export')}>{t('Export preset')}</button>
  <button disabled={!!busy||s.recovery} onclick={()=>edit('preset.import')}>{t('Import preset')}</button>
+ </section>
 </article>
 <article><strong><FileOutput/>{t('Export report')}</strong>
  <label><input type="checkbox" role="switch" class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy} onchange={()=>redact=!redact}/>{t('Export with Privacy Mode')}</label>
@@ -85,6 +87,8 @@
 {/if}
 {/if}
 <style>
+ .presets{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+ .presets button{min-height:42px;border:1px solid var(--line);justify-content:center}
  .tabs{display:flex;gap:6px;flex-wrap:wrap}
  article{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:18px;margin-bottom:16px}
  div:not(.heading):not(.tabs){grid-column:1/-1;display:flex;justify-content:space-between;overflow-wrap:anywhere}

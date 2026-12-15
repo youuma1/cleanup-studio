@@ -330,11 +330,11 @@ namespace CleanupStudio {
                 return scan;
             },token);
         }
-        public static Task<List<PackageUpdate>> Update(IEnumerable<Package> chosen,CancellationToken token,IProgress<string> progress,
+        public static Task<List<PackageUpdate>> Update(IEnumerable<Package> chosen,CancellationToken token,IProgress<(int step,int total,string name)> progress,
             Action<int,int> onProgress=null,bool includeUnknown=false) {
             return Task.Run(()=>RunQueue(chosen,token,progress,(args,cancel)=>Execute(args,cancel,false),onProgress,includeUnknown));
         }
-        internal static List<PackageUpdate> RunQueue(IEnumerable<Package> chosen,CancellationToken token,IProgress<string> progress,
+        internal static List<PackageUpdate> RunQueue(IEnumerable<Package> chosen,CancellationToken token,IProgress<(int step,int total,string name)> progress,
             Func<string,CancellationToken,WinGetOutput> run,Action<int,int> onProgress=null,bool includeUnknown=false) {
             var results=new List<PackageUpdate>();
             var queue=chosen.ToList();
@@ -342,7 +342,7 @@ namespace CleanupStudio {
             for(int index=0;index<queue.Count;index++) {
                 if(token.IsCancellationRequested)break;
                 var package=queue[index];
-                if(progress!=null)progress.Report("Обновляется: "+package.Name+" ("+(index+1)+" из "+queue.Count+")...");
+                progress?.Report((index+1,queue.Count,package.Name));
                 var update=new PackageUpdate{Package=package};
                 try {
                     var result=run(UpdateArguments(package,includeUnknown),token);

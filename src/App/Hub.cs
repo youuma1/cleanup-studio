@@ -125,9 +125,12 @@ internal sealed partial class Shell {
                 case "pin":if(await WinGet.PinPackageAsync(((Package)rows.Single()).Id,token)!=null)throw new IOException();break;
                 case "unpin":if(await WinGet.UnpinPackageAsync(((PinnedPackage)rows.Single()).Id,token)!=null)throw new IOException();break;
                 case "update":{
-                    int completed=0;
                     var bar=activity;
-                    var updates=await WinGet.Update(rows.Cast<Package>(),token,new Progress<string>(_=>bar?.Report($"{completed++}/{rows.Length}")),includeUnknown:includeUnknown);
+                    var updates=await WinGet.Update(rows.Cast<Package>(),token,new Progress<(int step,int total,string name)>(p=>{
+                        if(!operations.Active(req.Id))return;
+                        bar?.Report($"{p.step-1}/{p.total}");
+                        Notify("package",new{p.step,p.total,name=prefs.Privacy?"••••":p.name},req.Id);
+                    }),includeUnknown:includeUnknown);
                     var session=Guid.NewGuid().ToString();
                     var entries=updates.Select(u=>new WinGetHistoryEntry{Utc=DateTime.UtcNow.ToString("O"),SessionId=session,
                         Id=u.Package.Id,Name=u.Package.Name,FromVersion=u.Package.Installed,ToVersion=u.Package.Available,

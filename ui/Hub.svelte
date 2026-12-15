@@ -1,11 +1,17 @@
 <script lang="ts">
  import {Download,ExternalLink,PinOff,FileOutput,Info,RefreshCw,Check,Undo2,Trash2} from '@lucide/svelte'
  import {onMount} from 'svelte'
- import {call} from './rpc'
+ import {call,events} from './rpc'
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
  type Row={id:string,name:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean}
  type Listing={rows:Row[],worker:string,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  import {t} from './locale.svelte'
+ let current=$state<{step:number,total:number,name:string}>()
+ $effect(()=>{
+  const update=(e:Event)=>current=(e as CustomEvent).detail
+  events.addEventListener('package',update)
+  return ()=>events.removeEventListener('package',update)
+ })
  const mask=(s:string)=>privacy?'••••••':s
  let tab=$state(''),rows=$state<Row[]>([]),data=$state<Listing>(),unknown=$state(false),query=$state(''),filter=$state('all'),order=$state('name')
  let picked=$state<string[]>([]),note=$state(''),details=$state(''),loading=$state(false)
@@ -26,7 +32,7 @@
   if(busy)return
   busy='hub';note=details=''
   try{await fn()}catch(e){note=e===-32800?t('Cancelled'):t('Operation unavailable or failed')+' · '+e}
-  finally{busy='';loading=false}
+  finally{current=undefined;busy='';loading=false}
  }
  function reset(key:string){
   tab=key;query='';filter='all';picked=[];rows=[];data=undefined
@@ -66,6 +72,7 @@
 </script>
 <div class="heading"><h1>{mode==='apps'?t('Apps'):labels[mode]}</h1>
  <button disabled={!!busy} onclick={()=>open(tab)}><RefreshCw/>{t('Refresh')}</button></div>
+ {#if busy}<article class="meter">{current?current.step+' / '+current.total+' · '+mask(current.name):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{/if}
 <fieldset disabled={!!busy}>
  {#if tabs.length}<div class="bar">{#each tabs as key}
   <button class:active={key===tab||key==='winget'&&wing} onclick={()=>open(key)}>{labels[key]}</button>
@@ -73,7 +80,7 @@
  {#if wing}<div class="bar">
   {#each ['winget','pins','history'] as key}<button class:active={tab===key} onclick={()=>open(key)}>{labels[key]}</button>{/each}
   {#if tab==='winget'}
-   <label><input class="switch" type="checkbox" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>--include-unknown</label>
+   <label><input class="switch" type="checkbox" title="--include-unknown" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
    <button disabled={!data} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
    <button class="active" disabled={!picked.length} onclick={()=>act('update')}><Download/>{t('Update')} · {picked.length}</button>
   {:else if tab==='history'}<button onclick={retry}>{t('Retry failed')}</button>{/if}
@@ -161,7 +168,6 @@
  {/each}
  </article>{:else if !busy&&!note&&tab!=='storage'}<p>{t('No results')}</p>{/if}
 </fieldset>
- {#if busy}<article class="meter">{t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{/if}
 <style>
  .reserve .entry{flex-wrap:wrap;overflow-wrap:anywhere}
  .reserve .text,.reserve b{flex-basis:45%}

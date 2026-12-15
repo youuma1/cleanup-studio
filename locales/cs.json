@@ -309,7 +309,7 @@
   "Restore to…": "Obnovit do…",
   "Delete permanently": "Trvale odstranit",
   "· TTL expired": "· lhůta vypršela",
-  "Drop a folder here · 1 MiB and up": "Přetáhněte složku · od 1 MiB",
+  "Drop a folder here · 1 MiB and up": "Přetáhněte složku · od 1 MB",
   "Drop a file to check for locks": "Přetažením ověřte zámky souboru",
   "Choose folder": "Vybrat složku",
   "Choose file": "Vybrat soubor",
@@ -564,5 +564,17 @@
   "Export preset": "Exportovat předvolbu",
   "Import preset": "Importovat předvolbu",
   "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "Exportovat vzhled a masky profilu (*.ext)? Zkontrolujte důvěrné přípony. Bez cest.",
-  "Merge masks and replace theme, language and photo preview settings?": "Sloučit masky a nahradit motiv, jazyk a náhled fotek?"
+  "Merge masks and replace theme, language and photo preview settings?": "Sloučit masky a nahradit motiv, jazyk a náhled fotek?",
+  "Source folder deleted": "Zdrojová složka byla odstraněna",
+  "New X-Ray": "Nový X-Ray",
+  "Include unknown versions": "Zahrnout aplikace s neznámou verzí",
+  "Light": "Světlý",
+  "Dark": "Tmavý",
+  "Midnight": "Půlnoc",
+  "Graphite": "Grafit",
+  "AMOLED": "Černý (AMOLED)",
+  "game.count.one": "hra",
+  "game.count.few": "hry",
+  "game.count.many": "hry",
+  "game.count.other": "her"
 }

@@ -309,7 +309,7 @@
   "Restore to…": "Wiederherstellen nach…",
   "Delete permanently": "Endgültig löschen",
   "· TTL expired": "· Frist abgelaufen",
-  "Drop a folder here · 1 MiB and up": "Ordner ablegen · ab 1 MiB",
+  "Drop a folder here · 1 MiB and up": "Ordner ablegen · ab 1 MB",
   "Drop a file to check for locks": "Datei zur Sperrprüfung ablegen",
   "Choose folder": "Ordner wählen",
   "Choose file": "Datei wählen",
@@ -564,5 +564,17 @@
   "Export preset": "Vorlage exportieren",
   "Import preset": "Vorlage importieren",
   "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "Darstellung und Profilmasken (*.ext) exportieren? Erweiterungen auf private Daten prüfen. Ohne Pfade.",
-  "Merge masks and replace theme, language and photo preview settings?": "Masken zusammenführen und Design, Sprache und Fotovorschau ersetzen?"
+  "Merge masks and replace theme, language and photo preview settings?": "Masken zusammenführen und Design, Sprache und Fotovorschau ersetzen?",
+  "Source folder deleted": "Quellordner gelöscht",
+  "New X-Ray": "Neuer X-Ray-Scan",
+  "Include unknown versions": "Apps mit unbekannter Version einbeziehen",
+  "Light": "Hell",
+  "Dark": "Dunkel",
+  "Midnight": "Mitternacht",
+  "Graphite": "Graphit",
+  "AMOLED": "Schwarz (AMOLED)",
+  "game.count.one": "Spiel",
+  "game.count.few": "Spiele",
+  "game.count.many": "Spiele",
+  "game.count.other": "Spiele"
 }

@@ -309,7 +309,7 @@
   "Restore to…": "恢复到…",
   "Delete permanently": "永久删除",
   "· TTL expired": "· 已过期",
-  "Drop a folder here · 1 MiB and up": "拖入文件夹 · 至少 1 MiB",
+  "Drop a folder here · 1 MiB and up": "拖入文件夹 · 至少 1 MB",
   "Drop a file to check for locks": "拖入文件检查锁定",
   "Choose folder": "选择文件夹",
   "Choose file": "选择文件",
@@ -564,5 +564,17 @@
   "Export preset": "导出预设",
   "Import preset": "导入预设",
   "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "导出外观和用户目录掩码 (*.ext)？请检查扩展名是否含隐私信息。路径已排除。",
-  "Merge masks and replace theme, language and photo preview settings?": "合并掩码并替换主题、语言和照片预览设置？"
+  "Merge masks and replace theme, language and photo preview settings?": "合并掩码并替换主题、语言和照片预览设置？",
+  "Source folder deleted": "源文件夹已删除",
+  "New X-Ray": "新建 X-Ray 扫描",
+  "Include unknown versions": "包含版本未知的应用",
+  "Light": "浅色",
+  "Dark": "深色",
+  "Midnight": "午夜",
+  "Graphite": "石墨",
+  "AMOLED": "纯黑 (AMOLED)",
+  "game.count.one": "款游戏",
+  "game.count.few": "款游戏",
+  "game.count.many": "款游戏",
+  "game.count.other": "款游戏"
 }

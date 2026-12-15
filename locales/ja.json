@@ -309,7 +309,7 @@
   "Restore to…": "復元先…",
   "Delete permanently": "完全に削除",
   "· TTL expired": "· 期限切れ",
-  "Drop a folder here · 1 MiB and up": "フォルダーをドロップ · 1 MiB 以上",
+  "Drop a folder here · 1 MiB and up": "フォルダーをドロップ · 1 MB 以上",
   "Drop a file to check for locks": "ファイルをドロップしてロックを確認",
   "Choose folder": "フォルダー選択",
   "Choose file": "ファイル選択",
@@ -564,5 +564,17 @@
   "Export preset": "エクスポート",
   "Import preset": "インポート",
   "Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.": "外観とプロファイルのマスク (*.ext) を出力しますか？拡張子に個人情報がないか確認してください。パスは除外されます。",
-  "Merge masks and replace theme, language and photo preview settings?": "マスクを統合し、テーマ、言語、写真プレビュー設定を置き換えますか？"
+  "Merge masks and replace theme, language and photo preview settings?": "マスクを統合し、テーマ、言語、写真プレビュー設定を置き換えますか？",
+  "Source folder deleted": "元のフォルダーは削除されました",
+  "New X-Ray": "新しい X-Ray",
+  "Include unknown versions": "バージョンが不明なアプリを含める",
+  "Light": "ライト",
+  "Dark": "ダーク",
+  "Midnight": "ミッドナイト",
+  "Graphite": "グラファイト",
+  "AMOLED": "ブラック (AMOLED)",
+  "game.count.one": "タイトル",
+  "game.count.few": "タイトル",
+  "game.count.many": "タイトル",
+  "game.count.other": "タイトル"
 }
