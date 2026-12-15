@@ -583,5 +583,12 @@
   "game.count.one": "игра",
   "game.count.few": "игры",
   "game.count.many": "игр",
-  "game.count.other": "игры"
+  "game.count.other": "игры",
+  "Hard link · read only": "Жёсткая ссылка · только чтение",
+  "Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.": "При одинаковом размере сверяем по 64 КиБ в начале, середине и конце. Копии подтверждаем полным SHA-256.",
+  "Size on disk": "На диске",
+  "Disk available": "Диск доступен",
+  "Disk busy": "Диск занят",
+  "Status unknown": "Статус неизвестен",
+  "Save your work first. wsl --shutdown stops all running WSL distributions.": "Сохраните работу. wsl --shutdown остановит все запущенные дистрибутивы WSL."
 }

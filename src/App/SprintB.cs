@@ -294,7 +294,7 @@ internal sealed partial class Shell {
         var p=req.Data;
         switch(req.Method){
             case "dev.inspect":{
-                var scan=await DeveloperStorageInspector.InspectDefault(token);
+                var scan=await Task.Run(()=>DeveloperStorageInspector.InspectDefault(token),token);
                 devInspectItems.Clear();
                 foreach(var item in scan.Items)devInspectItems[item.Id]=item;
                 devInspectScanId=Guid.NewGuid();
@@ -313,7 +313,9 @@ internal sealed partial class Shell {
                         category=x.Category,
                         platform=x.Platform,
                         label=x.DisplayLabel(prefs.Privacy),
-                        name=x.Name,
+                        name=x.DisplayLabel(prefs.Privacy),
+                        allocatedBytes=x.AllocatedBytes,
+                        availability=x.Availability,
                         path=prefs.Privacy?"••••":x.Path,
                         bytes=x.SizeBytes,
                         files=x.FileCount,

@@ -11,9 +11,78 @@ internal static class SprintThreeTests {
 
     internal static void Run(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         TestStorageChanges(sandbox,check);
+        TestStorage14(sandbox,check,reject);
         TestDeveloperStorageInspector(sandbox,check,reject);
         TestAiRadarTwo(sandbox,check,reject);
         TestReadOnlyCli(sandbox,check);
+    }
+
+    static void TestStorage14(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        var home=Path.Combine(sandbox,"storage14");
+        var local=Path.Combine(home,"local");
+        var roaming=Path.Combine(home,"roaming");
+        string Write(string relative,int length=4096){
+            var path=Path.Combine(home,relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path,new byte[length]);
+            return path;
+        }
+        foreach(var folder in new[]{"checkpoints","loras","vae","controlnet"})
+            Write($@"Documents\ComfyUI\models\{folder}\{folder}.safetensors");
+        Write(@".cache\torch\hub\checkpoints\model.pt");
+        const int length=512*1024;
+        var original=Write(@"custom\a.gguf",length);
+        Write(@"custom\b.gguf",length);
+        var other=Write(@"custom\other.gguf",length);
+        const long binLimit=100L*1024*1024;
+        using(var file=File.Create(Path.Combine(home,"custom","limit.bin")))file.SetLength(binLimit);
+        using(var file=File.Create(Path.Combine(home,"custom","large.bin")))file.SetLength(binLimit+1);
+        var sample=AiRadar.ComputeSampleSha256(original,default);
+        foreach(int position in new[]{0,length/2,length-1,100000}){
+            var bytes=new byte[length];
+            bytes[position]=1;
+            File.WriteAllBytes(other,bytes);
+            check((AiRadar.ComputeSampleSha256(other,default)==sample)==(position==100000),"GGUF sample offset "+position);
+        }
+        var linked=Write(@"custom\linked.gguf",length);
+        check(CreateHardLink(Path.Combine(home,"external.gguf"),linked,IntPtr.Zero),"External model link created");
+        var scan=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=home,LocalAppData=local,AppData=roaming,MinModelBytes=1,IncludeDefaultCaches=true,
+            CustomFolders=[Path.GetDirectoryName(original)],ActiveProcessProvider=()=>[]
+        },default);
+        check(scan.Items.Count(i=>i.Platform=="ComfyUI"&&i.Kind=="model")==4,"ComfyUI Desktop four model folders");
+        check(scan.Items.Any(i=>i.Platform=="PyTorch"&&i.SizeBytes==4096),"TorchHub detected");
+        check(!scan.Items.Any(i=>i.Name=="limit.bin")&&scan.Items.Any(i=>i.Name=="large.bin"),
+            "BIN files must exceed 100 MiB");
+        var group=scan.Items.Single(i=>i.Path==original).DuplicateGroup;
+        check(group!=null&&scan.Items.Single(i=>i.Name=="b.gguf").DuplicateGroup==group,"GGUF confirmed independent copies");
+        check(scan.Items.Single(i=>i.Path==other).DuplicateGroup==null,"Full hash rejects matching samples");
+        var shared=scan.Items.Single(i=>i.Path==linked);
+        check(shared.Linked&&!shared.Reviewable&&shared.DuplicateGroup==null,"External hard link excluded from plan");
+
+        var disk=Write(@"local\Packages\Distro\LocalState\ext4.vhdx",8192);
+        var roots=new[]{@"local\uv\cache",@"local\pip\cache",@".cargo\registry\cache",@".nuget\packages",@"local\npm-cache",@"local\pnpm\store"};
+        var files=roots.Select(r=>Write(Path.Combine(r,"sample.dat"))).ToArray();
+        var options=new DeveloperStorageOptions{UserProfile=home,LocalAppData=local,AppData=roaming,
+            ProgramFiles="",IncludeRegistryWsl=false,RunDockerDf=false};
+        DeveloperStorageItem[] Inspect()=>DeveloperStorageInspector.Inspect(options,default).GetAwaiter().GetResult().Items.ToArray();
+        var items=Inspect();
+        var wsl=items.Single(i=>i.Path==disk);
+        check(wsl.ReadOnly&&!wsl.CanQuarantine&&wsl.Availability=="available"&&wsl.AllocatedBytes.HasValue,"WSL package disk metadata");
+        using(var handle=File.OpenRead(disk))
+            check(Inspect().Single(i=>i.Path==disk).Availability=="busy","Open VHDX reported busy");
+        var caches=items.Where(i=>i.Category=="developer").ToArray();
+        check(caches.Length==6&&caches.All(i=>i.CanQuarantine),"Six developer caches eligible");
+        var rules=new Exclusions(Directory.CreateDirectory(Path.Combine(sandbox,"rules14")).FullName,home);
+        var vault=new QuarantineStore(Path.Combine(sandbox,"vault14"));
+        var result=DeveloperStorageInspector.QuarantineSelected(caches,rules,vault,default);
+        check(result.QuarantinedCount==6&&files.All(f=>!File.Exists(f))&&File.Exists(disk),"Cache quarantine leaves WSL intact");
+        foreach(var entry in vault.ListEntries())vault.RestoreEntry(entry.Id,default);
+        check(files.All(File.Exists),"Restore six caches");
+        var uv=Inspect().Single(i=>i.Platform=="uv");
+        check(CreateHardLink(Path.Combine(home,"dependency.dat"),files[0],IntPtr.Zero),"Cache link created after scan");
+        reject(()=>DeveloperStorageInspector.QuarantineSelected([uv],rules,vault,default),"Revalidate hard links before cache move");
+        check(Inspect().Single(i=>i.Platform=="uv").ReadOnly&&File.Exists(files[0]),"Linked cache stays read-only");
     }
 
     static void TestStorageChanges(string sandbox,Action<bool,string> check){
@@ -131,7 +200,7 @@ internal static class SprintThreeTests {
 
         var vhdx=result.Items.Single(i=>i.Category=="vhdx");
         check(vhdx.ReadOnly&&!vhdx.CanQuarantine&&!DeveloperStorageInspector.IsQuarantineAllowed(vhdx)&&
-            vhdx.SizeBytes==4096&&vhdx.MaintenanceCommands.Any(c=>c.Contains("docker system prune")),"DevInspector .vhdx strictly read-only with commands");
+            vhdx.SizeBytes==4096&&vhdx.MaintenanceCommands.SequenceEqual(["docker system df","wsl --shutdown"]),"DevInspector .vhdx strictly read-only with commands");
 
         var rulesLocal=Directory.CreateDirectory(Path.Combine(sandbox,"dev-rules")).FullName;
         var rules=new Exclusions(rulesLocal,home);

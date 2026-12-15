@@ -160,6 +160,7 @@
   <button disabled={!!busy} onclick={()=>{filter='dup';selectAll(true)}}>1 · {t('Safe Reclaim Plan')}</button>
   <b>2 · {t('Review candidates')}: {size(selectedBytes)}</b>
   <span>{t('Shared or linked data')}: {size(scan.sharedBytes)}</span>
+  <small>{t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.')}</small>
   <small>{t('Shared links may save no space.')} {t('Apps may download models again.')}</small>
   {#if scan.duplicateBytes>0}<em><Copy/>{t('Duplicates')}: {size(scan.duplicateBytes)}</em>{/if}
   <div class="stats-right">
@@ -212,7 +213,7 @@
       {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
       {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}</span>{/if}
       {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
-      {#if r.linked}<small>{t('Shared or linked data')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
+      {#if r.linked}<small>{t('Hard link · read only')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
       <strong>{r.label??r.name}</strong>
      </div>
      <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>

@@ -583,5 +583,12 @@
   "game.count.one": "jogo",
   "game.count.few": "jogos",
   "game.count.many": "jogos",
-  "game.count.other": "jogos"
+  "game.count.other": "jogos",
+  "Hard link · read only": "Hard link · read only",
+  "Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.": "Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.",
+  "Size on disk": "Size on disk",
+  "Disk available": "Disk available",
+  "Disk busy": "Disk busy",
+  "Status unknown": "Status unknown",
+  "Save your work first. wsl --shutdown stops all running WSL distributions.": "Save your work first. wsl --shutdown stops all running WSL distributions."
 }

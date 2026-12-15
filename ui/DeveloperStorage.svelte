@@ -11,6 +11,8 @@
   name:string,
   path:string,
   bytes:number,
+  allocatedBytes?:number|null,
+  availability?:string,
   files:number,
   readOnly:boolean,
   canQuarantine:boolean,
@@ -134,6 +136,8 @@
     </div>
     <small>{privacy?'••••':item.path}</small>
     <p class="reason">{reasonText(item.reasonCode)}</p>
+    <small>{t('Size on disk')}: {item.allocatedBytes==null?'—':size(item.allocatedBytes)} · {item.availability==='available'?t('Disk available'):item.availability==='busy'?t('Disk busy'):t('Status unknown')}</small>
+    <small>{t('Save your work first. wsl --shutdown stops all running WSL distributions.')}</small>
     <div class="cmds">
      {#each item.commands as cmd}
       <button onclick={()=>copyCommand(cmd)} title={t('Copy command')}>

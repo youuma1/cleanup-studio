@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -16,7 +17,7 @@ internal sealed class DeveloperStorageOptions {
     internal string ProgramFiles {get;set;}
     internal string[] ExtraVhdxPaths {get;set;}=[];
     internal bool IncludeRegistryWsl {get;set;}=true;
-    internal bool RunDockerDf {get;set;}=true;
+    internal bool RunDockerDf {get;set;}
 }
 
 internal sealed class DeveloperStorageItem {
@@ -26,6 +27,8 @@ internal sealed class DeveloperStorageItem {
     internal string Name {get;set;}
     internal string Path {get;set;}
     internal long SizeBytes {get;set;}
+    internal long? AllocatedBytes {get;set;}
+    internal string Availability {get;set;}
     internal int FileCount {get;set;}
     internal bool ReadOnly {get;set;}
     internal bool CanQuarantine {get;set;}
@@ -51,6 +54,24 @@ internal static class DeveloperStorageInspector {
     static readonly HashSet<string> ProtectedSubfolders=new(StringComparer.OrdinalIgnoreCase){
         "saves","savegames","savedgames","mods","assets","content","source","projectsettings"
     };
+
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    static extern uint GetCompressedFileSizeW(string path,out uint high);
+
+    static long? DiskUsage(string path){
+        uint low=GetCompressedFileSizeW(path,out uint high);
+        if(low==uint.MaxValue&&Marshal.GetLastWin32Error()!=0)return null;
+        return ((long)high<<32)|low;
+    }
+
+    // Only probe the sharing mode. Never read sectors, mount or modify the disk.
+    static string ProbeAvailability(string path){
+        try{
+            using var probe=File.OpenHandle(path,FileMode.Open,FileAccess.Read,FileShare.None);
+            return "available";
+        }catch(IOException e) when((e.HResult&0xffff) is 32 or 33){return "busy";}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException){return "unknown";}
+    }
 
     internal static bool IsVhdxPath(string path){
         return ProtectedPaths.IsVirtualDiskPath(path);
@@ -103,6 +124,8 @@ internal static class DeveloperStorageInspector {
                     Name=label,
                     Path=full,
                     SizeBytes=info.Length,
+                    AllocatedBytes=DiskUsage(full),
+                    Availability=ProbeAvailability(full),
                     FileCount=1,
                     ReadOnly=true,
                     CanQuarantine=false,
@@ -127,7 +150,7 @@ internal static class DeveloperStorageInspector {
                             isDocker?"Docker Desktop":"WSL2",
                             $"{distroName} · ext4.vhdx",
                             isDocker
-                                ?["docker system df","docker system prune","docker builder prune","wsl --shutdown"]
+                                ?["docker system df","wsl --shutdown"]
                                 :["wsl --shutdown","wsl --list --verbose"]
                         );
                     }
@@ -136,7 +159,20 @@ internal static class DeveloperStorageInspector {
         }
 
         if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
+            string packages=Path.Combine(options.LocalAppData,"Packages");
+            if(Directory.Exists(packages)&&FileGuard.SafeDirectory(packages)){
+                try{
+                    foreach(var dir in Directory.EnumerateDirectories(packages)){
+                        token.ThrowIfCancellationRequested();
+                        string state=Path.Combine(dir,"LocalState");
+                        if(!FileGuard.SafeDirectory(dir)||!Directory.Exists(state))continue;
+                        AddVhdx(Path.Combine(state,"ext4.vhdx"),"WSL2",Path.GetFileName(dir)+" · ext4.vhdx",
+                            ["wsl --list --verbose","wsl --shutdown"]);
+                    }
+                }catch(Exception e) when(e is IOException or UnauthorizedAccessException){result.Errors++;}
+            }
             foreach(var (suffix,label) in new[]{
+                (@"Docker\wsl\ext4.vhdx","Docker Desktop · ext4.vhdx"),
                 (@"Docker\wsl\data\ext4.vhdx","Docker Desktop · data\\ext4.vhdx"),
                 (@"Docker\wsl\disk\docker_data.vhdx","Docker Desktop · docker_data.vhdx"),
                 (@"Docker\wsl\distro\ext4.vhdx","Docker Desktop · distro\\ext4.vhdx")
@@ -145,7 +181,7 @@ internal static class DeveloperStorageInspector {
                     Path.Combine(options.LocalAppData,suffix),
                     "Docker Desktop",
                     label,
-                    ["docker system df","docker system prune","docker builder prune","wsl --shutdown"]
+                    ["docker system df","wsl --shutdown"]
                 );
             }
         }
@@ -157,7 +193,7 @@ internal static class DeveloperStorageInspector {
                 isDocker?"Docker Desktop":"WSL2",
                 Path.GetFileName(extra??"disk.vhdx"),
                 isDocker
-                    ?["docker system df","docker system prune","wsl --shutdown"]
+                    ?["docker system df","wsl --shutdown"]
                     :["wsl --shutdown","wsl --list --verbose"]
             );
         }
@@ -187,6 +223,8 @@ internal static class DeveloperStorageInspector {
                     continue;
                 }
                 if(IsVhdxPath(entry.Path)){hasProtected=true;continue;}
+                if(!FileGuard.TryGetFileIdentity(entry.Path,out _,out _,out _,out var links)||links!=1)
+                    hasProtected=true;
                 files++;
                 bytes+=entry.Length;
                 if(samples.Count<8)samples.Add(entry.Path);
@@ -194,6 +232,7 @@ internal static class DeveloperStorageInspector {
             result.Skipped+=totals.Skipped;
             result.Errors+=totals.Errors;
             if(files==0||bytes<=0)return;
+            hasProtected|=totals.Errors!=0||totals.Skipped!=0;
 
             ScanEntry rootEntry=null;
             if(!hasProtected){
@@ -218,11 +257,17 @@ internal static class DeveloperStorageInspector {
         }
 
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
+            ScanCache(Path.Combine(options.UserProfile,".cargo","registry","cache"),"developer","Cargo","Cargo Registry Cache","build-cache");
+            ScanCache(Path.Combine(options.UserProfile,".nuget","packages"),"developer","NuGet","NuGet Packages","build-cache");
             ScanCache(Path.Combine(options.UserProfile,".gradle","caches"),"developer","Gradle","Gradle Caches","build-cache");
             ScanCache(Path.Combine(options.UserProfile,".android","cache"),"developer","Android SDK","Android SDK Cache","build-cache");
             ScanCache(Path.Combine(options.UserProfile,".android","build-cache"),"developer","Android SDK","Android Build Cache","build-cache");
         }
         if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
+            ScanCache(Path.Combine(options.LocalAppData,"uv","cache"),"developer","uv","uv Cache","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"pip","cache"),"developer","pip","pip Cache","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"npm-cache"),"developer","npm","npm Cache","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"pnpm","store"),"developer","pnpm","pnpm Store","build-cache");
             ScanCache(Path.Combine(options.LocalAppData,"Unity","cache"),"engine","Unity","Unity Package & GI Cache","engine-ddc");
             ScanCache(Path.Combine(options.LocalAppData,"UnrealEngine","Common","DerivedDataCache"),"engine","Unreal Engine","Unreal DerivedDataCache (DDC)","engine-ddc");
             ScanCache(Path.Combine(options.LocalAppData,"D3DSCache"),"shader","DirectX","DirectX Shader Cache","shader-recompile");
@@ -290,6 +335,8 @@ internal static class DeveloperStorageInspector {
             if(item.Expected==null){skipped++;continue;}
             var rec=store.QuarantineDirectory(item.Expected,entry=>{
                 if(IsVhdxPath(entry.Path))throw new InvalidOperationException("vhdxForbidden");
+                if(!entry.Directory&&(!FileGuard.TryGetFileIdentity(entry.Path,out _,out _,out _,out var links)||links!=1))
+                    throw new IOException("protectedContent");
                 ProtectedPaths.EnsureEntryAllowed(entry.Path,entry.Directory);
                 if(entry.Directory&&ProtectedSubfolders.Contains(entry.Name))throw new IOException("protectedContent");
                 if(rules.Matches(entry.Path))throw new IOException("Excluded file inside target.");
