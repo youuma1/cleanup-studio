@@ -27,3 +27,13 @@ Path-based checks cannot eliminate all races with concurrent writers. Stop appli
 ## Data handling
 
 Standard exports can contain names and paths. Privacy Mode substitutes labels for free text and keeps selected categories and measurements. Counts and sizes can still identify a machine. Inspect exports before sharing. Portable settings can fall back to LocalAppData. WebView2 and Windows can retain local state. SHA-256 checks detect byte changes only when the reference hashes are trusted.
+
+## Verify release provenance
+
+For artifacts produced by the release workflow, verify the downloaded file with GitHub CLI. Replace the filename for each ZIP or SHA256SUMS.txt.
+
+```powershell
+gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
+```
+
+Check the source commit against the intended release tag. Manual runs can also produce attestations. This verifies build provenance and does not provide Windows Authenticode signing. The original v1.2.0 assets predate this workflow.
