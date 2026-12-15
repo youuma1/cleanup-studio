@@ -9,9 +9,9 @@ NestedInstallerFiles:
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/youuma1/cleanup-studio/releases/download/v1.3.0/Standalone-x64.zip
-  InstallerSha256: 99CFC646F28E4335113CF2ED1F4D8E690D27B35799C0054FB26231D9DB91F7DF
+  InstallerSha256: 81FB5FF51F7CC63CFAD5DCEBB1EA3F6B827EEDD934F585C939D5C2AE024A4BFE
 - Architecture: arm64
   InstallerUrl: https://github.com/youuma1/cleanup-studio/releases/download/v1.3.0/Standalone-arm64.zip
-  InstallerSha256: 1170020FBF1328D1366D5486BA762FFB4A6986EF42C0FBD7A7F2DB548CDEE829
+  InstallerSha256: FDED21F3E2AB9B3D15D548F65E99F473BFC0B10D5612D8AF9C0161DAFEE92760
 ManifestType: installer
 ManifestVersion: 1.6.0
