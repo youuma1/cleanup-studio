@@ -106,7 +106,7 @@ internal static class Rpc {
             case "games.remove":Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
             case "disk.changes":
                 Require(count==0||(count==1&&p.GetProperty("mode").GetString() is "last" or "7d" or "30d"));break;
-            case "settings":case "games":case "rules.drop":case "games.add":
+            case "watch.enable":case "watch.remove":case "settings":case "games":case "rules.drop":case "games.add":
             case "ai.scan":case "ai.folders.add":case "disk.current":case "disk.forecast":case "dev.inspect":
             case "trust.status":case "updates.check":case "updates.open":
                 Require(count==0);break;

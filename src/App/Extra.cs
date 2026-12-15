@@ -10,7 +10,7 @@ internal sealed partial class Shell {
     }
     object Settings(){
         editor=new Exclusions(Workflow.Local,home);
-        return new {ttl=prefs.QuarantineTtlDays,threshold=prefs.LowDiskThresholdPercent,accent=prefs.UseSystemAccent,tray=prefs.MinimizeToTray,
+        return new {watch=TaskSchedulerClient.Watch(),last=TaskSchedulerClient.LastSample(),ttl=prefs.QuarantineTtlDays,threshold=prefs.LowDiskThresholdPercent,accent=prefs.UseSystemAccent,tray=prefs.MinimizeToTray,
             profile=prefs.ScheduleProfile??"Basic",time=prefs.ScheduleTime??"09:00",schedule=prefs.Schedule??"Off",portable=AppSettings.IsPortable,
             recovery=editor.State!=ExclusionStorageState.Ready,recoveryToken=editor.State==ExclusionStorageState.Recovery?editor.RecoveryToken:null,
             rules=editor.TypedRules.Select(x=>new {kind=x.Kind.ToString(),path=x.Path})};
@@ -22,6 +22,10 @@ internal sealed partial class Shell {
         var updated=AppSettings.Normalize(prefs);
         switch(req.Method){
             case "settings":return Settings();
+            case "watch.enable":case "watch.remove":
+                if(req.Method=="watch.enable"&&!Ask(L.T("Schedule a daily free space sample at 09:00?")))throw new OperationCanceledException();
+                TaskSchedulerClient.Watch(req.Method);
+                return Settings();
             case "settings.save":
                 updated.UseSystemAccent=p.GetProperty("accent").GetBoolean();
                 updated.MinimizeToTray=p.GetProperty("tray").GetBoolean();

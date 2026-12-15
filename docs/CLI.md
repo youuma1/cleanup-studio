@@ -62,3 +62,7 @@ Moves eligible safe caches to reversible Quarantine (respecting `Exclusions` and
 - `2` — Invalid CLI arguments
 - `3` — Exclusions file is unavailable or requires recovery (fail-closed)
 - `5` — Refused to start elevated (non-admin WebView2 invariant)
+
+## Space Watch
+
+Run `cleanup-studio --snapshot` to record available bytes and capacity for the Windows volume. It runs as the current user without WebView2, scanning or cleanup. Repeated calls on the same local day keep the first sample and return 0. The private local history retains 30 days per volume. Settings can optionally schedule this command at 09:00 daily while signed in. Removing the task keeps the history.

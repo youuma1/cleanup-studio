@@ -537,6 +537,16 @@ namespace CleanupStudio {
         static bool ValidVolume(string volume) {
             return volume!=null && volume.Length==3 && Char.IsLetter(volume[0]) && volume[0]<128 && volume[1]==':' && volume[2]=='\\';
         }
+        static void PruneSamples(string folder,string volume,DateTime today) {
+            foreach(var file in Directory.EnumerateFiles(folder,"space-????-??-??-"+Char.ToUpperInvariant(volume[0])+".txt")) {
+                string name=Path.GetFileName(file);
+                if(name.Length!=22 || !DateTime.TryParseExact(name.Substring(6,10),"yyyy-MM-dd",CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,out var date) || date>today.Date.AddDays(-30) || name!=SpaceFileName(date,volume))continue;
+                try {
+                    if(ReadSpaceFile(file,null,true,out _)==true)FileGuard.RemoveFileSafe(file);
+                } catch(Exception ex) when(Recoverable(ex)) {}
+            }
+        }
         internal static bool SaveSpaceSnapshot(string local,string volume,long free,long capacity,DateTime when) {
             if(!ValidVolume(volume) || free<0 || capacity<=0 || free>capacity)throw new ArgumentException("Некорректный замер свободного места.");
             string studio=AppSettings.AppDataDirectory(local),folder=Path.Combine(studio,"space");
@@ -551,6 +561,7 @@ namespace CleanupStudio {
                     FileGuard.CreateSettingsDirectory(folder);
                     using(FileGuard.HoldDirectory(folder)) {
                         FileGuard.ValidateSettingsDirectory(folder);
+                        PruneSamples(folder,volume,when);
                         using(var existing=AppSettings.OpenExisting(path,false))if(existing!=null)return false;
                         string temporary=Path.Combine(folder,Guid.NewGuid().ToString("N")+".tmp");
                         try {
@@ -618,7 +629,7 @@ namespace CleanupStudio {
             return history;
         }
         // null: file is absent; false: rejected (corrupt, oversized, redirected or untrusted); true: parsed.
-        static bool? ReadSpaceFile(string path,long capacity,bool requireStrictAcl,out long free) {
+        static bool? ReadSpaceFile(string path,long? capacity,bool requireStrictAcl,out long free) {
             free=0;
             try {
                 using(var file=FileGuard.OpenRegularRead(path)) {
@@ -635,7 +646,7 @@ namespace CleanupStudio {
                     long size;
                     if(parts.Length==2 && Int64.TryParse(parts[0],NumberStyles.None,CultureInfo.InvariantCulture,out free) &&
                         Int64.TryParse(parts[1],NumberStyles.None,CultureInfo.InvariantCulture,out size) &&
-                        size==capacity && free>=0 && free<=size)return true;
+                        (capacity==null || size==capacity) && size>0 && free>=0 && free<=size)return true;
                     free=0;
                     return false;
                 }

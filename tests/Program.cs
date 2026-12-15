@@ -550,6 +550,7 @@ Check(!Shell.StartupRows([startupFixture],historyFixture).Any(),"Reject substitu
 using(var emptyBar=new TaskbarProgress(0)){emptyBar.Report("1/2");Check(!emptyBar.Active,"No taskbar without HWND");}
 Reject(()=>Shell.Card("AAAA"),"Reject invalid card");
 SprintBTests.Run(sandbox,Check,Reject);
+    AutomationTests.Run(sandbox,Check,Reject);
     SprintThreeTests.Run(sandbox,Check,Reject);
     RegressionTests.Run(sandbox,Check,Reject);
 if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run();Check(true,"Live HWND theme matrix and COM");}

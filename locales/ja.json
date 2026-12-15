@@ -553,5 +553,8 @@
   "WinSxS": "WinSxS",
   "VBS": "VBS",
   "HAGS": "HAGS",
-  "Steam Workshop": "Steam Workshop"
+  "Steam Workshop": "Steam Workshop",
+  "Space Watch": "Space Watch",
+  "Last sample (30 days)": "過去30日間の最終計測",
+  "Schedule a daily free space sample at 09:00?": "毎日 09:00 に空き容量を記録しますか？"
 }

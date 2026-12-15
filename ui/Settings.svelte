@@ -3,7 +3,7 @@
  import {onMount} from 'svelte'
  import {call} from './rpc'
  import Trust from './Trust.svelte'
- type Settings={ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,recoveryToken?:string|null,rules:{path:string,kind:string}[]}
+ type Settings={watch:string,last:string|null,ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,recoveryToken?:string|null,rules:{path:string,kind:string}[]}
  let {prefs,t,save,apply,themes,report,size,initialTab='general',busy=$bindable()}:{prefs:{choice:string,languages:Record<string,string>,lang:string,theme:string,privacy:boolean},t:(a:string)=>string,save:(v:{lang?:string,theme?:string,privacy?:boolean})=>void,apply:(v:any)=>void,themes:string[],report:(json:boolean,privacy:boolean)=>void,size:(n:number)=>string,initialTab?:'general'|'trust',busy:string}=$props()
  let tab=$state<'general'|'trust'>('general')
  $effect(()=>{tab=initialTab})
@@ -19,7 +19,7 @@
     apply(await call(method,{ttl,threshold,accent,tray,profile,time,schedule}))
    }else{
     const next=await call<Settings>(method,params,files)
-    if(s){s.rules=next.rules;s.recovery=next.recovery;s.recoveryToken=next.recoveryToken}else s=next
+    if(s){s.watch=next.watch;s.last=next.last;s.rules=next.rules;s.recovery=next.recovery;s.recoveryToken=next.recoveryToken}else s=next
     reset()
    }
    if(method!=='settings')message=t('Saved')
@@ -53,6 +53,12 @@
  <label>{t('Automatic cleanup')}<select bind:value={s.schedule}><option value="Off">{t('Off')}</option><option value="Daily">{t('Daily')}</option><option value="Weekly">{t('Mondays')}</option></select></label>
  <label><select bind:value={s.profile}>{#each [['Basic','Basic'],['GamerMedia','Gaming and media'],['Developer','Developer'],['All','All safe']] as [value,label]}<option value={value}>{t(label)}</option>{/each}</select><input class="field" type="time" bind:value={s.time}/></label>
  <button class="primary" disabled={!!busy} onclick={()=>edit('settings.save')}><Check/>{t('Apply')}</button>
+</article>
+<article>
+ <strong>{t('Space Watch')} · {s.watch==='Enabled'?t('Enabled'):s.watch==='Disabled'?t('Disabled'):s.watch==='Off'?t('Off'):t('Unavailable')}</strong>
+ <p>{t('Last sample (30 days)')} · {s.last??t('Unknown')}</p>
+ <label><input type="checkbox" class="switch" role="switch" checked={s.watch==='Enabled'} disabled={!!busy||s.watch==='Unavailable'||s.watch==='Disabled'} onclick={e=>{e.preventDefault();void edit(s?.watch==='Off'?'watch.enable':'watch.remove')}}/>{t('Daily')} · 09:00</label>
+ {#if s.watch==='Enabled'||s.watch==='Disabled'}<button disabled={!!busy} onclick={()=>edit('watch.remove')}>{t('Remove')}</button>{/if}
 </article>
 <article><strong><FileOutput/>{t('Export report')}</strong>
  <label><input type="checkbox" role="switch" class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy} onchange={()=>redact=!redact}/>{t('Export with Privacy Mode')}</label>

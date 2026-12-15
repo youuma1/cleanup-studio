@@ -553,5 +553,8 @@
   "WinSxS": "WinSxS",
   "VBS": "VBS",
   "HAGS": "HAGS",
-  "Steam Workshop": "Steam Workshop"
+  "Steam Workshop": "Steam Workshop",
+  "Space Watch": "Space Watch",
+  "Last sample (30 days)": "近 30 天最后一次记录",
+  "Schedule a daily free space sample at 09:00?": "每天 09:00 记录可用空间？"
 }

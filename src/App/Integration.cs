@@ -29,10 +29,10 @@ internal static class Cli {
         }
         if(!silent)Console.WriteLine(content);
     }
-    internal static int Run(string[] args){
+    internal static int Run(string[] args,string snapshotRoot=null){
         if(args is ["--version"]){Console.WriteLine(ReleaseChecker.CurrentVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
@@ -41,6 +41,11 @@ internal static class Cli {
         string format=null,outputPath=null;
         bool forcePrivacy=false;
         try{
+            if(args is ["--snapshot"]){
+                var drive=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
+                DiagnosticsService.SaveSpaceSnapshot(snapshotRoot??Workflow.Local,drive.Name,drive.AvailableFreeSpace,drive.TotalSize,DateTime.Now);
+                return 0;
+            }
             var root=AppSettings.IsPortable?Workflow.Local:Path.Combine(Workflow.Local,"CleanupStudio.Next");
             bool privacy=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local).Privacy;
             void Print(object value,string outFile=null){
@@ -123,7 +128,7 @@ internal static class Cli {
     }
 }
 internal static class TaskSchedulerClient {
-    internal static string BuildTaskXml(string exe,string profile,string frequency,string time,bool portable=false){
+    internal static string BuildTaskXml(string exe,string profile,string frequency,string time,bool portable=false,bool watch=false){
         if(!Cli.Profile(profile)||frequency is not ("Daily" or "Weekly")||
            !TimeOnly.TryParseExact(time,"HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _))throw new FormatException();
         XNamespace ns="http://schemas.microsoft.com/windows/2004/02/mit/task";
@@ -135,7 +140,35 @@ internal static class TaskSchedulerClient {
             E("Triggers",E("CalendarTrigger",E("StartBoundary",day.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture)+"T"+time+":00"),trigger)),
             E("Principals",E("Principal",E("UserId",WindowsIdentity.GetCurrent().User.Value),E("LogonType","InteractiveToken"),E("RunLevel","LeastPrivilege"))),
             E("Settings",E("DisallowStartIfOnBatteries",true),E("StartWhenAvailable",true)),
-            E("Actions",E("Exec",E("Command",exe),E("Arguments","--clean-caches --silent --profile "+profile+(portable?" --portable":""))))).ToString();
+            E("Actions",E("Exec",E("Command",exe),E("Arguments",(watch?"--snapshot":"--clean-caches --silent --profile "+profile)+(portable?" --portable":""))))).ToString();
+    }
+    internal static string LastSample(){
+        try{
+            var drive=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
+            var sample=DiagnosticsService.ReadSpaceSnapshots(Workflow.Local,drive.Name,drive.TotalSize,DateTime.Today).Samples.FirstOrDefault();
+            if(sample==null)return null;
+            var path=Path.Combine(AppSettings.AppDataDirectory(Workflow.Local),"space",DiagnosticsService.SpaceFileName(sample.Date,drive.Name));
+            using var file=FileGuard.OpenRegularRead(path);
+            return File.GetLastWriteTime(file.Stream.SafeFileHandle).ToString("yyyy-MM-dd HH:mm");
+        }catch{return null;}
+    }
+    internal static string Watch(string action=null){
+        try{
+            dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true));
+            service.Connect();
+            dynamic folder=service.GetFolder(@"\");
+            string name="CleanupStudio.SpaceWatch."+WindowsIdentity.GetCurrent().User.Value;
+            if(action=="watch.enable")
+                folder.RegisterTask(name,BuildTaskXml(Environment.ProcessPath,"Basic","Daily","09:00",AppSettings.IsPortable,true),2,null,null,3,null);
+            dynamic task;
+            try{task=folder.GetTask(name);}
+            catch(Exception e) when(e.HResult==unchecked((int)0x80070002)){return "Off";}
+            dynamic actions=task.Definition.Actions;
+            if(actions.Count!=1 || !String.Equals((string)actions[1].Path,Environment.ProcessPath,StringComparison.OrdinalIgnoreCase) ||
+                actions[1].Arguments!="--snapshot"+(AppSettings.IsPortable?" --portable":""))throw new InvalidOperationException();
+            if(action=="watch.remove"){folder.DeleteTask(name,0);return "Off";}
+            return task.Enabled?"Enabled":"Disabled";
+        }catch when(action==null){return "Unavailable";}
     }
     internal static void Apply(string profile,string frequency,string time){
         dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true));
