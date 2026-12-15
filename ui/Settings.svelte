@@ -3,7 +3,7 @@
  import {onMount} from 'svelte'
  import {call} from './rpc'
  import Trust from './Trust.svelte'
- type Settings={watch:string,last:string|null,ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,recoveryToken?:string|null,rules:{path:string,kind:string}[]}
+ type Settings={hidePhotos:boolean,watch:string,last:string|null,ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,recoveryToken?:string|null,rules:{path:string,kind:string}[]}
  let {prefs,t,save,apply,themes,report,size,initialTab='general',busy=$bindable()}:{prefs:{choice:string,languages:Record<string,string>,lang:string,theme:string,privacy:boolean},t:(a:string)=>string,save:(v:{lang?:string,theme?:string,privacy?:boolean})=>void,apply:(v:any)=>void,themes:string[],report:(json:boolean,privacy:boolean)=>void,size:(n:number)=>string,initialTab?:'general'|'trust',busy:string}=$props()
  let tab=$state<'general'|'trust'>('general')
  $effect(()=>{tab=initialTab})
@@ -15,8 +15,8 @@
   busy='hub';message=''
   try{
    if(method==='settings.save'&&s){
-    const {ttl,threshold,accent,tray,profile,time,schedule}=s
-    apply(await call(method,{ttl,threshold,accent,tray,profile,time,schedule}))
+    const {ttl,threshold,accent,tray,profile,time,schedule,hidePhotos}=s
+    apply(await call(method,{ttl,threshold,accent,tray,profile,time,schedule,hidePhotos}))
    }else{
     const next=await call<Settings>(method,params,files)
     if(s){s.watch=next.watch;s.last=next.last;s.rules=next.rules;s.recovery=next.recovery;s.recoveryToken=next.recoveryToken}else s=next
@@ -46,6 +46,7 @@
  <label>{t('Language')}<select value={prefs.choice} onchange={e=>save({lang:e.currentTarget.value})}><option value="auto">{t('Same as Windows')}</option>{#each Object.entries(prefs.languages) as [id,name]}<option value={id}>{name}</option>{/each}</select></label>
  <label>{t('Theme')}<select value={prefs.theme} onchange={e=>save({theme:e.currentTarget.value})}>{#each themes as theme}<option>{theme}</option>{/each}</select></label>
  <label><input type="checkbox" role="switch" class="switch" checked={prefs.privacy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/>{t('Privacy Mode')}</label>
+ <label><input type="checkbox" role="switch" class="switch" bind:checked={s.hidePhotos}/>{t('Disable photo previews')}</label>
  <label><input type="checkbox" role="switch" class="switch" bind:checked={s.accent}/>{t('Windows accent')}</label>
  <label><input type="checkbox" role="switch" class="switch" bind:checked={s.tray}/>{t('Minimize to tray')}</label>
  <label>{t('Low disk warning (%)')}<input class="field" type="number" min="1" max="90" bind:value={s.threshold}/></label>

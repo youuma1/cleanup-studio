@@ -102,7 +102,7 @@ internal static class Rpc {
                 Require(ids.GetArrayLength() is >0 and <=64 && ids.EnumerateArray().All(i=>i.GetString() is {Length:>0 and <=64}));
                 break;
             case "readiness.open":Require(count==1&&Readiness.Uri(p.GetProperty("key").GetString())!=null);break;
-            case "games.move":case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
+            case "duplicates.preview":case "games.move":case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "games.remove":Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
             case "disk.changes":
                 Require(count==0||(count==1&&p.GetProperty("mode").GetString() is "last" or "7d" or "30d"));break;
@@ -111,7 +111,7 @@ internal static class Rpc {
             case "trust.status":case "updates.check":case "updates.open":
                 Require(count==0);break;
             case "settings.save":
-                Require(count==7&&p.GetProperty("ttl").GetInt32() is >=0 and <=365&&p.GetProperty("threshold").GetInt32() is >=1 and <=90&&
+                Require((count==7||count==8&&p.TryGetProperty("hidePhotos",out var hide)&&hide.ValueKind is JsonValueKind.True or JsonValueKind.False)&&p.GetProperty("ttl").GetInt32() is >=0 and <=365&&p.GetProperty("threshold").GetInt32() is >=1 and <=90&&
                     p.GetProperty("schedule").GetString() is "Off" or "Daily" or "Weekly"&&Cli.Profile(p.GetProperty("profile").GetString())&&
                     TimeOnly.TryParseExact(p.GetProperty("time").GetString(),"HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _));
                 p.GetProperty("tray").GetBoolean();p.GetProperty("accent").GetBoolean();break;

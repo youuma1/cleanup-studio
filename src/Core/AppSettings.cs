@@ -27,6 +27,7 @@ namespace CleanupStudio {
         public sealed class SettingsData {
             public int Version {get;set;}
             public string Language {get;set;}
+            public bool HidePhotos {get;set;}
             public bool Privacy {get;set;}
             public string[] GameFolders {get;set;}
             public string[] AiFolders {get;set;}
@@ -166,7 +167,7 @@ namespace CleanupStudio {
             var data=source??Defaults();
             var normalized=new SettingsData {
                 Version=1,
-                Language=L.Valid(source?.Language)?source.Language:null, Privacy=data.Privacy,
+                Language=L.Valid(source?.Language)?source.Language:null, Privacy=data.Privacy, HidePhotos=data.HidePhotos,
                 GameFolders=data.GameFolders??new string[0],
                 AiFolders=data.AiFolders??new string[0],
                 Schedule=data.Schedule??"Off",ScheduleTime=data.ScheduleTime??"09:00",ScheduleProfile=data.ScheduleProfile??"Basic",

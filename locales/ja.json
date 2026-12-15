@@ -556,5 +556,8 @@
   "Steam Workshop": "Steam Workshop",
   "Space Watch": "Space Watch",
   "Last sample (30 days)": "過去30日間の最終計測",
-  "Schedule a daily free space sample at 09:00?": "毎日 09:00 に空き容量を記録しますか？"
+  "Schedule a daily free space sample at 09:00?": "毎日 09:00 に空き容量を記録しますか？",
+  "Disable photo previews": "写真のプレビューを無効化",
+  "Photo preview": "写真を表示",
+  "Preview unavailable": "プレビューできません"
 }

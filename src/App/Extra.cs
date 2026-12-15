@@ -10,7 +10,7 @@ internal sealed partial class Shell {
     }
     object Settings(){
         editor=new Exclusions(Workflow.Local,home);
-        return new {watch=TaskSchedulerClient.Watch(),last=TaskSchedulerClient.LastSample(),ttl=prefs.QuarantineTtlDays,threshold=prefs.LowDiskThresholdPercent,accent=prefs.UseSystemAccent,tray=prefs.MinimizeToTray,
+        return new {hidePhotos=prefs.HidePhotos,watch=TaskSchedulerClient.Watch(),last=TaskSchedulerClient.LastSample(),ttl=prefs.QuarantineTtlDays,threshold=prefs.LowDiskThresholdPercent,accent=prefs.UseSystemAccent,tray=prefs.MinimizeToTray,
             profile=prefs.ScheduleProfile??"Basic",time=prefs.ScheduleTime??"09:00",schedule=prefs.Schedule??"Off",portable=AppSettings.IsPortable,
             recovery=editor.State!=ExclusionStorageState.Ready,recoveryToken=editor.State==ExclusionStorageState.Recovery?editor.RecoveryToken:null,
             rules=editor.TypedRules.Select(x=>new {kind=x.Kind.ToString(),path=x.Path})};
@@ -27,6 +27,7 @@ internal sealed partial class Shell {
                 TaskSchedulerClient.Watch(req.Method);
                 return Settings();
             case "settings.save":
+                if(p.TryGetProperty("hidePhotos",out var hide))updated.HidePhotos=hide.GetBoolean();
                 updated.UseSystemAccent=p.GetProperty("accent").GetBoolean();
                 updated.MinimizeToTray=p.GetProperty("tray").GetBoolean();
                 updated.QuarantineTtlDays=p.GetProperty("ttl").GetInt32();

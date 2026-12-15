@@ -105,6 +105,13 @@ internal sealed partial class Shell {
                             :await HandleTrustAndUpdates(req,cancel.Token);
                     }finally{toolBusy=false;toolCancel=null;}
                     break;
+                case "duplicates.preview" when !probe:
+                    result=null;
+                    if(!prefs.Privacy&&!prefs.HidePhotos&&matches.TryGetValue(p.GetProperty("id").GetGuid(),out var hit)){
+                        var photo=await Task.Run(()=>PhotoPreview.Load(hit.file,false));
+                        if(!prefs.Privacy&&!prefs.HidePhotos)result=photo;
+                    }
+                    break;
                 case "share.preview":result=PrivacyPolicy.Card(p);break;
                 case "share.png" when !probe:result=SharePng(p);break;
                 case "drop":

@@ -17,6 +17,21 @@
  let dup=$derived(mode==='dup')
  function typeName(k:string){return k==='Duplicate'?t('Duplicate'):k==='Leftover'?t('Leftover'):t('Disk')}
  async function refresh(){entries=await call<Entry[]>('vault');count=entries.length;ids=[]}
+ type Thumb={width:number,height:number,pixels:string}
+ let photo=$state<{id:string,thumb:Thumb|null}>()
+ $effect(()=>{if(privacy)photo=undefined})
+ function paint(canvas:HTMLCanvasElement,data:Thumb){
+  const bytes=Uint8ClampedArray.from(atob(data.pixels),c=>c.charCodeAt(0))
+  canvas.getContext('2d')?.putImageData(new ImageData(bytes,data.width,data.height),0,0)
+ }
+ function preview(id:string){
+  return run(async()=>{
+   photo=undefined
+   if(privacy)return
+   const thumb=await call<Thumb|null>('duplicates.preview',{id})
+   if(!privacy)photo={id,thumb}
+  })
+ }
  async function run(fn:()=>Promise<void>){
   if(busy)return
   busy=mode;error=''
@@ -26,7 +41,7 @@
  onMount(()=>{if(mode==='vault')void run(refresh)})
  export function pick(method:string,files?:File[]){void run(async()=>{
   ids=[]
-  if(dup){groups=undefined;groups=await call<Group[]>(method,{},files)}
+  if(dup){photo=undefined;groups=undefined;groups=await call<Group[]>(method,{},files)}
   else{file=undefined;file=await call<Target>(method,{},files)}
  })}
  function drop(e:DragEvent){
@@ -84,7 +99,14 @@
  {#each g.rows as r}
  <div class="line"><input type="checkbox" aria-label={t('Select copy')} disabled={r.keep||g.rows.some(x=>x.blocked)} value={r.id} bind:group={ids}/>
  <button class:active={r.keep} disabled={g.rows.some(x=>x.blocked)} onclick={()=>{g.rows.forEach(x=>x.keep=x.id===r.id);ids=ids.filter(id=>id!==r.id)}}>{r.keep?t('Original'):t('Copy')}</button>
- <span>{mask(r.name)}</span></div>{/each}</article>
+ <span>{mask(r.name)}
+ {#if !privacy&&photo?.id===r.id}
+  {#if photo.thumb}<canvas width={photo.thumb.width} height={photo.thumb.height} use:paint={photo.thumb} style="display:block;max-width:100%;height:auto"></canvas>
+  {:else}<small>{t('Preview unavailable')}</small>{/if}
+ {/if}</span>
+ {#if privacy}<small>{t('Privacy Mode')}</small>
+ {:else if /\.(jpe?g|png)$/i.test(r.name)}<button disabled={!!busy} onclick={()=>preview(r.id)}>{t('Photo preview')}</button>{/if}
+ </div>{/each}</article>
  {/each}
  {:else if groups}<p>{t('No duplicates')}</p>{/if}
  {:else if file}

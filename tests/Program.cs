@@ -219,8 +219,12 @@ Reject(()=>DevSpace.Execute([beforeGit],rules,false,default,false,vaultTest),"gi
 Check(Projects().Items.Single(a=>a.Path.EndsWith("node_modules")).Partial&&File.Exists(js),"git blocked");
 var junction=Path.Combine(devRoot,@"py\.venv\link");
 var psi=new System.Diagnostics.ProcessStartInfo("powershell.exe"){CreateNoWindow=true,UseShellExecute=false,ArgumentList={"-NoProfile","-NonInteractive","-Command","New-Item -ItemType Junction -Path $env:LINKTEST -Target $env:DESTTEST -ErrorAction Stop | Out-Null"}};
+var photoPath=Path.Combine(dest,"junction.png");
+using(var bitmap=new System.Drawing.Bitmap(4,4))bitmap.Save(photoPath,System.Drawing.Imaging.ImageFormat.Png);
+var linkedPhoto=FileGuard.Capture(photoPath);
+linkedPhoto.Path=Path.Combine(junction,"junction.png");
 psi.Environment["LINKTEST"]=junction;psi.Environment["DESTTEST"]=dest;
-try{using(var proc=System.Diagnostics.Process.Start(psi)){proc.WaitForExit();Check(proc.ExitCode==0&&Projects().Items.Single(a=>a.Path.EndsWith(".venv")).Partial,"junction blocked");}}finally{if(Directory.Exists(junction))Directory.Delete(junction,false);}
+try{using(var proc=System.Diagnostics.Process.Start(psi)){proc.WaitForExit();Check(proc.ExitCode==0&&Projects().Items.Single(a=>a.Path.EndsWith(".venv")).Partial,"junction blocked");Check(PhotoPreview.Load(linkedPhoto,false)==null,"Preview rejects junction");}}finally{if(Directory.Exists(junction))Directory.Delete(junction,false);}
 using(var handle=File.Open(locked,FileMode.Open,FileAccess.Read,FileShare.None))
     Check(ProcessOwner.Owners(locked).Any(x=>x.Pid==Environment.ProcessId),"Restart Manager live owner");
 using(var system=System.Diagnostics.Process.GetProcessById(4))Check(!ProcessOwner.CanClose(system),"system blocked");

@@ -556,5 +556,8 @@
   "Steam Workshop": "Steam Workshop",
   "Space Watch": "Space Watch",
   "Last sample (30 days)": "Последний замер за 30 дней",
-  "Schedule a daily free space sample at 09:00?": "Создать задачу замера свободного места каждый день в 09:00?"
+  "Schedule a daily free space sample at 09:00?": "Создать задачу замера свободного места каждый день в 09:00?",
+  "Disable photo previews": "Отключить предпросмотр фото",
+  "Photo preview": "Просмотр фото",
+  "Preview unavailable": "Предпросмотр недоступен"
 }
