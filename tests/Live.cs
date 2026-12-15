@@ -119,6 +119,18 @@ internal static class Live {
             if(await web.ExecuteScriptAsync($"document.documentElement.lang==='{locale}' && document.documentElement.scrollWidth<=innerWidth")!="true")
                 throw new Exception("Locale layout "+locale);
             {
+                foreach(var (panel,selector) in new[]{("games","[data-summary]"),("storage","[data-storage] .entry")}){
+                    await web.ExecuteScriptAsync($"window.testSpace('{panel}')");
+                    await Task.Delay(150);
+                    if(panel=="games"){
+                        if(await web.ExecuteScriptAsync("!!document.querySelector('[data-summary]')")!="false")throw new Exception("Automatic game scan");
+                        await web.ExecuteScriptAsync("document.querySelector('[data-library]').click()");
+                    }
+                    for(int tick=0;tick<150&&await web.ExecuteScriptAsync($"!!document.querySelector('{selector}')")!="true";tick++)await Task.Delay(100);
+                    if(await web.ExecuteScriptAsync($"!!document.querySelector('{selector}') && innerWidth===768 && devicePixelRatio===2.5 && document.documentElement.scrollWidth<=innerWidth && (document.querySelector('[data-summary]')!==null || document.querySelectorAll('[data-readiness] button').length===6)")!="true")
+                        throw new Exception("Missing panel or overflow "+panel+" "+locale+await web.ExecuteScriptAsync("[innerWidth,document.documentElement.scrollWidth,document.querySelectorAll('[data-readiness] button').length,document.body.innerText.slice(-250)]"));
+                }
+                Console.WriteLine("Games and storage layout PASS "+locale);
                 // Verify Disk Space (StorageChanges) and Dev Space (DeveloperStorage tab) have zero overflow
                 await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[2].click()");
                 await Task.Delay(200);

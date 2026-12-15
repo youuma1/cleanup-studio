@@ -454,6 +454,47 @@ Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8
     Check(library.Games.Any(g=>g.name=="Игра"&&g.bytes==4&&g.workshop==1&&g.shaders==2&&g.played?.ToUnixTimeSeconds()==123),"Steam libraries");
     Check(library.Games.Any(g=>g.name=="Epic Game"&&g.played==null)&&library.Games.Count==3&&library.skipped>=6&&library.Games.Any(g=>g.name=="Quoted \"title\"")&&File.ReadAllBytes(mod)[0]==7,"Epic and malformed manifests");
     Check(File.ReadAllBytes(saves).SequenceEqual(new byte[]{1,2,3}),"saves intact");
+    File.Copy(Path.Combine(apps,"appmanifest_42.acf"),Path.Combine(mainApps,"appmanifest_42.acf"));
+    Folder("steam","steamapps","common","Game");
+    Folder("steam","steamapps","common","Private123");
+    Folder("steam","steamapps","workshop","content","999");
+    Folder("steam","steamapps","temp","42");
+    File.WriteAllBytes(Path.Combine(Folder("steam","steamapps","downloading","42"),"chunk"),[1,2]);
+    Folder("Epic Games","Private123");
+    File.WriteAllText(Path.Combine(manifests,"valid.item"),JsonSerializer.Serialize(new{DisplayName="Private123",InstallLocation=Folder("Epic Games","Installed")}));
+    Folder("XboxGames","Private123");
+    var detective=new GameLibrary();
+    detective.Steam(Folder("steam"));
+    detective.Epic(manifests);
+    detective.Xbox(Folder("XboxGames"));
+    detective.Detect();
+    var findings=detective.Findings;
+    Check(findings.Count(f=>f.category=="Multiple installs")==2&&findings.Single(f=>f.category=="Orphaned Workshop").path.EndsWith("999"),"Duplicate and global Workshop IDs");
+    Check(findings.Count(f=>f.category=="Unmatched folders"&&f.path.EndsWith("Private123"))==3,"Steam Epic Xbox unmatched");
+    foreach(var f in findings.Where(f=>!f.eligible))Reject(()=>detective.Download(f.id),"Read-only "+f.category);
+    Check(findings.Count(f=>f.category=="Pending downloads")==2&&detective.Download(findings.Single(f=>f.eligible).id).bytes==2,"Only downloading eligible");
+    var eligible=findings.Single(f=>f.eligible);
+    var chunk=Path.Combine(eligible.path,"chunk");
+    using(var lockedChunk=File.Open(chunk,FileMode.Open,FileAccess.Read,FileShare.None))
+        Reject(()=>detective.MoveDownload(eligible.id,store,_=>false,default),"Busy download blocked");
+    Check(File.ReadAllBytes(chunk).SequenceEqual(new byte[]{1,2}),"Busy download intact");
+    var missing=SystemStorageAnalyzer.Measure(Path.Combine(apps,"missing.sys"),"pagefile.sys","Paging space",false,default);
+    Check(missing.status=="Not found"&&missing.bytes==null&&SystemStorageAnalyzer.Measure(mod,"test","test",false,default).bytes==1,"System file missing vs measured");
+    var noList=new DirectoryInfo(Folder("deniedStorage"));
+    var blockedAcl=noList.GetAccessControl();
+    using(var current=System.Security.Principal.WindowsIdentity.GetCurrent())
+        blockedAcl.AddAccessRule(new FileSystemAccessRule(current.User,FileSystemRights.ListDirectory,AccessControlType.Deny));
+    try{
+        noList.SetAccessControl(blockedAcl);
+        var denied=SystemStorageAnalyzer.Measure(noList.FullName,"Windows.old","Rollback files",true,default);
+        Check(denied.status=="Access denied"&&denied.bytes==null,"Storage denied");
+    }finally{blockedAcl.RemoveAccessRuleSpecific(blockedAcl.GetAccessRules(true,false,typeof(System.Security.Principal.SecurityIdentifier)).Cast<FileSystemAccessRule>().Single());noList.SetAccessControl(blockedAcl);}
+    var reserves=SystemStorageAnalyzer.Explain(default);
+    Check(reserves.Count>=8&&reserves.All(x=>x.status!="Measured"||x.bytes.HasValue),"Storage explained live");
+    Check(Readiness.Setting(1,false)=="Enabled"&&Readiness.Setting(1,true)=="Disabled"&&Readiness.Setting(2,true)=="Enabled"&&Readiness.Setting(null,false)=="Unknown"&&Readiness.Security(1u,new uint[]{2})==("Configured but inactive","Enabled"),"Readiness values");
+    Check(new[]{"mode","gpu","power","security","startup"}.Select(Readiness.Uri).SequenceEqual(new[]{"ms-settings:gaming-gamemode","ms-settings:display-advancedgraphics","ms-settings:powersleep","windowsdefender://coreisolation","ms-settings:startupapps"})&&Readiness.Uri("ms-settings:appsfeatures")==null&&Readiness.Uri("mode ")==null,"Settings allowlist");
+    var filtered=PrivacyPolicy.FilterJson(JsonSerializer.Serialize(new{findings,games=detective.Games,folders=new[]{"Private123"},storage=reserves,readiness=Readiness.Check()}));
+    Check(!filtered.Contains("Private123")&&!filtered.Contains("steamapps"),"Private game and system DTOs");
     string Report(bool privacy,bool json)=>ReportExporter.Render(privacy,json,[new SpaceSample{Date=DateTime.Today,Free=10}],new(){["Private123"]=1},new(){["Private123"]=[new(@"C:\Users\Private123\<script>",@"error D:\Private123\<img>")]});
     var html=Report(false,false);
     Check(html.Contains("<svg")&&html.Contains("&lt;script&gt;")&&!html.Contains("<script>")&&html.Contains("@media print"),"HTML encoding");
