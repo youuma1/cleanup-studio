@@ -7,6 +7,10 @@
         "64bit": {
             "url": "https://github.com/youuma1/cleanup-studio/releases/download/v1.2.0/Standalone-x64.zip",
             "hash": "145e3337e07268c557d6413b2eacc787490b740145c1c0261c4f4cf0cdeb26bb"
+        },
+        "arm64": {
+            "url": "https://github.com/youuma1/cleanup-studio/releases/download/v1.2.0/Standalone-arm64.zip",
+            "hash": "29c4d5936ccb9bb1debe5dabe3a5fddc7563401b2f4bd34af7a0935a2e54753c"
         }
     },
     "bin": [
@@ -29,6 +33,13 @@
                 "hash": {
                     "url": "$baseurl/SHA256SUMS.txt",
                     "regex": "$sha256\\s+Standalone-x64\\.zip"
+                }
+            },
+            "arm64": {
+                "url": "https://github.com/youuma1/cleanup-studio/releases/download/v$version/Standalone-arm64.zip",
+                "hash": {
+                    "url": "$baseurl/SHA256SUMS.txt",
+                    "regex": "$sha256\\s+Standalone-arm64\\.zip"
                 }
             }
         }
