@@ -8,7 +8,9 @@ try {
     }
     npm.cmd --prefix ui run build
     if($LASTEXITCODE){throw 'UI failed'}
-    dotnet run --project tests -c Release
+    dotnet build Cleanup.slnx -c Release
+    if($LASTEXITCODE){throw 'Release build failed'}
+    dotnet run --project tests -c Release --no-build
     if($LASTEXITCODE){throw 'Tests failed'}
     $runtimes=if($Runtime -eq 'all'){@('win-x64','win-arm64')}else{@($Runtime)}
     foreach($rid in $runtimes){
@@ -21,6 +23,6 @@ try {
             Copy-Item -LiteralPath "artifacts/$kind-$arch/App.exe" -Destination "release/$kind-$arch/Cleanup Studio.exe" -Force
             Get-Item -LiteralPath "release/$kind-$arch/Cleanup Studio.exe" | Select-Object FullName,Length
         }
-        & (Join-Path $PSScriptRoot 'Package.ps1') -Runtime $rid
     }
+    & (Join-Path $PSScriptRoot 'Package.ps1') -Runtime $Runtime
 } finally {Pop-Location}

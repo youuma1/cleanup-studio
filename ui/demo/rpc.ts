@@ -153,8 +153,7 @@ async function dispatch(method:string,p:Params){
  case 'dev.inspect':return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(devCaches.filter(available)),skipped:0,errors:0,rows:[...virtual,...devCaches.filter(available)]}
  case 'duplicates.pick':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
  case 'unlock.pick':return {id:'sample',name:'Replay.mp4',rows:[]}
- case 'trust.status':return {invariants:{fileGuardAcl:true,aclMask:0,webViewZeroNetwork:true,webViewNonAdmin:true,
-   zeroTelemetry:true,mode:'Demo',origin:'Offline',csp:true},version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:[]}
+ case 'trust.status':return {runtime:null,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:[]}
  default:return simulated()
  }
 }

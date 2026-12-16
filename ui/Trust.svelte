@@ -5,7 +5,7 @@
 
  type AuditRow={id:string,utc:string,kind:string,count:number,bytes:number,status:string,reversible:boolean,detail:string}
  type TrustStatus={
-   invariants:{fileGuardAcl:boolean,aclMask:string,webViewZeroNetwork:boolean,webViewNonAdmin:boolean,zeroTelemetry:boolean,mode:string,origin:string,csp:string},
+   runtime:{fileGuardAcl:boolean,resourceFilterInstalled:boolean,nonAdmin:boolean,mode:string}|null,
    version:string,
    repoSlug:string,
    audit:AuditRow[]
@@ -21,7 +21,7 @@
  let exportMsg=$state('')
  let checking=$state(false)
 
- const neverTouches=$derived([t('Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)'),t('Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies'),t('Windows system directories (C:\\Windows, Program Files, System Volume Information)'),t('Junctions, symlinks, OneDrive cloud placeholders, hardlinks, and alternate data streams (ADS)'),t('Shared Ollama blobs still referenced by another installed model'),t('Anything matching your Exclusions list'),t('Zero background telemetry and zero automatic network calls at startup')])
+ const neverTouches=$derived([t('Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)'),t('Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies'),t('Windows system directories (C:\\Windows, Program Files, System Volume Information)'),t('Junctions, symlinks, OneDrive cloud placeholders, hardlinks, and alternate data streams (ADS)'),t('Shared Ollama blobs still referenced by another installed model'),t('Anything matching your Exclusions list')])
 
  async function load(){
    try{status=await call<TrustStatus>('trust.status')}catch{}
@@ -56,30 +56,33 @@
 </script>
 
 {#if status}
+ {#if status.runtime}
  <article class="card">
-  <strong><ShieldCheck/>{t('Live Security Invariants')}</strong>
+  <strong><Activity/>{t('Checked at runtime')}</strong>
   <div class="grid">
-   <div class="pill" class:bad={!status.invariants.fileGuardAcl}>
-    {#if status.invariants.fileGuardAcl}<ShieldCheck/>{:else}<ShieldAlert/>{/if}
-    <div><b>FileGuard ACL</b><small>{status.invariants.fileGuardAcl?t('Active'):t('Warning')} · {status.invariants.aclMask}</small></div>
+   <div class="pill" class:bad={!status.runtime.fileGuardAcl}>
+    {#if status.runtime.fileGuardAcl}<ShieldCheck/>{:else}<ShieldAlert/>{/if}
+    <div><b>FileGuard ACL</b><small>{status.runtime.fileGuardAcl?t('Active'):t('Warning')}</small></div>
    </div>
-   <div class="pill">
-    <Lock/>
-    <div><b>{t('WebView2 Zero-Network')}</b><small>{status.invariants.csp}</small></div>
+   <div class="pill" class:bad={!status.runtime.resourceFilterInstalled}>
+    {#if status.runtime.resourceFilterInstalled}<Lock/>{:else}<ShieldAlert/>{/if}
+    <div><b>{t('WebView2 request filter')}</b><small>{status.runtime.resourceFilterInstalled?t('Active'):t('Warning')}</small></div>
    </div>
-   <div class="pill" class:bad={!status.invariants.webViewNonAdmin}>
-    <ShieldCheck/>
-    <div><b>{t('WebView2 Non-Admin')}</b><small>{status.invariants.webViewNonAdmin?t('Standard user'):t('Elevated')}</small></div>
-   </div>
-   <div class="pill">
-    <ShieldCheck/>
-    <div><b>{t('Zero Telemetry')}</b><small>{t('0 background calls')}</small></div>
+   <div class="pill" class:bad={!status.runtime.nonAdmin}>
+    {#if status.runtime.nonAdmin}<ShieldCheck/>{:else}<ShieldAlert/>{/if}
+    <div><b>{t('Process privileges')}</b><small>{status.runtime.nonAdmin?t('Standard user'):t('Elevated')}</small></div>
    </div>
    <div class="pill">
     <Activity/>
-    <div><b>{t('Storage Mode')}</b><small>{status.invariants.mode}</small></div>
+    <div><b>{t('Storage Mode')}</b><small>{status.runtime.mode}</small></div>
    </div>
   </div>
+ </article>
+ {/if}
+
+ <article class="card">
+  <strong><Lock/>{t('Architectural invariant')}</strong>
+  <p>{t('No built-in telemetry or automatic background network requests.')}</p>
  </article>
 
  <article class="card">

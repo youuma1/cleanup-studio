@@ -402,15 +402,11 @@ internal sealed partial class Shell {
                 try{FileGuard.ValidateSettingsDirectory(Storage);aclActive=true;}catch{aclActive=false;}
                 var entries=await Task.Run(()=>auditLog.Load(prefs.Privacy),token);
                 return new {
-                    invariants=new {
+                    runtime=new {
                         fileGuardAcl=aclActive,
-                        aclMask="0x500D0156",
-                        webViewZeroNetwork=true,
-                        webViewNonAdmin=!SystemStorageAnalyzer.IsElevated(),
-                        zeroTelemetry=true,
-                        mode=AppSettings.IsPortable?"Portable":"Standard",
-                        origin=Rpc.Origin,
-                        csp="connect-src 'none'"
+                        resourceFilterInstalled,
+                        nonAdmin=!SystemStorageAnalyzer.IsElevated(),
+                        mode=AppSettings.IsPortable?"Portable":"Standard"
                     },
                     version=Program.BuildVersion,
                     repoSlug=ReleaseChecker.RepoSlug,

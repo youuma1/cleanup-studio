@@ -14,6 +14,8 @@ The last step runs the console test harness even if test discovery finds nothing
 
 Keep builds and personal logs out of commits. Include the risk, reproduction and regression test in a pull request. For UI work include sanitized screenshots and list the languages you checked. See [Translating](docs/TRANSLATING.md) for locale changes. For file operations test reparse points, protected paths, locked files and stale selections. Never test destructive changes against live user data. Report security issues privately under SECURITY.md.
 
+`Package.ps1` reads the working copies of files listed by `git ls-files -z`. Stage new source files before packaging. Outside Git, keep the `.source-files.txt` inventory included in `Source.zip`. Packaging stops if neither source of file names is available.
+
 Run `Build.ps1 -Runtime all` to generate release archives for `x64` and `arm64`, `Source.zip`, and `SHA256SUMS.txt`. Check the licenses against the actual runtime packs, verify the hashes, then test the extracted executables. Repository: `https://github.com/youuma1/cleanup-studio`.
 
 ## Browser demo

@@ -2,6 +2,7 @@ namespace CleanupStudio;
 internal sealed partial class Shell {
     readonly DropInspector drops=new();
     internal const string Policy="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    bool resourceFilterInstalled;
     void Configure(CoreWebView2Environment env){
         var s=web.Settings;
         s.AreHostObjectsAllowed=s.AreDevToolsEnabled=s.AreDefaultContextMenusEnabled=false;
@@ -31,6 +32,7 @@ internal sealed partial class Shell {
                     $"Content-Type: {type}; charset=utf-8\r\nContent-Security-Policy: {Policy}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store");
             else e.Response=env.CreateWebResourceResponse(null,403,"Forbidden","");
         };
+        resourceFilterInstalled=true;
         web.WebMessageReceived+=Receive;
     }
     void Send(object message){

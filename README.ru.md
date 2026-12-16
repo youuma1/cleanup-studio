@@ -2,6 +2,10 @@
 
 # Cleanup Studio 1.4.0 — Disk X-Ray
 
+[![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
+[![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio)](https://github.com/youuma1/cleanup-studio/releases/latest)
+
 ## Куда делось место на диске?
 
 Запустите X-Ray одним нажатием. Найдите крупные файлы, изменённые за сутки, неделю или месяц. Сравните снимки, чтобы отличить недавнее изменение от реального прироста. В AI Radar выберите, какую копию модели сохранить.
@@ -10,7 +14,9 @@
 
 [Lite x64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
-Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи, возможен запрос SmartScreen. Перед запуском сверьте SHA-256 архива с контрольной суммой в релизе.
+Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи, возможен запрос SmartScreen. В будущем планируем подключить бесплатную подпись через SignPath Foundation, когда проект станет более известным.
+
+Перед запуском проверьте происхождение сборки через [GitHub Artifact Attestations](SECURITY.md#verify-release-provenance) и сверьте SHA-256 архива с `SHA256SUMS.txt`.
 
 ![Главная панель Disk X-Ray на демонстрационных данных](docs/screenshots/dashboard.png)
 
@@ -54,7 +60,7 @@ Disk X-Ray показывает ход сканирования и причин�
 | **Очистка, Умные загрузки и Проекты** | Профильное сканирование кэшей (`Basic`, `GamerMedia`, `Developer`, `All`), «Умные загрузки» для забытых тяжёлых установщиков/образов/архивов и очистка артефактов сборки по манифестам. |
 | **Дубликаты, остатки и Центр отката** | Выбор сохраняемой копии, отказоустойчивый журнал Карантина (`Prepared → Moved → Committed`) и единая лента отката карантина, автозагрузки и твиков реестра. |
 | **Игры и Инструменты Windows** | Инвентаризация Steam/Epic в режиме чтения, автозагрузка с Fluent-тумблерами, WinGet (обновления, pins, история), безопасные пакеты AppX, 10 обратимых HKCU-твиков и справка по шорткатам (`?`). |
-| **Безопасность, отчёты и 9 языков** | Живой статус инвариантов (`FileGuard ACL 0x500D0156`, WebView2 Zero-Network и Non-Admin, Zero Telemetry), отчёты HTML/JSON schema v2 со встроенным SVG и `Privacy Mode`, 9 встроенных языков (`docs/TRANSLATING.md`) и ручная проверка релизов GitHub. |
+| **Безопасность, отчёты и 9 языков** | При запуске центра проверяются ACL FileGuard, права процесса и регистрация фильтра запросов WebView2. Отсутствие встроенной телеметрии и автоматических фоновых запросов указано отдельно как архитектурный инвариант. Доступны отчёты HTML/JSON schema v2 со встроенным SVG и `Privacy Mode`, 9 встроенных языков (`docs/TRANSLATING.md`) и ручная проверка релизов GitHub. |
 
 ## Командная строка
 
@@ -78,6 +84,18 @@ Read-only сканирование и экспорт отчётов schema v2 б
 ## Сборка из исходников
 
 См. [CONTRIBUTING.md](CONTRIBUTING.md). Команда `.\Build.ps1 -Runtime all` выполняет `svelte-check`, сборку Vite, `CoreAndBridge.Tests`, публикует `Standalone` и `Lite` под `x64` и `ARM64`, собирает `Source.zip` и обновляет `release/SHA256SUMS.txt`. Исходный код распространяется по [лицензии MIT](LICENSE); сторонние компоненты указаны в [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Структура репозитория
+
+| Каталог | Назначение |
+| --- | --- |
+| [src/App](src/App/) | Оболочка Windows и мост WebView2 |
+| [src/Core](src/Core/) | Анализ диска и безопасная очистка |
+| [ui](ui/) | Интерфейс Svelte и браузерное демо |
+| [locales](locales/) | Словари перевода |
+| [tests](tests/) | Тесты .NET и проверки прогресса |
+| [packaging](packaging/) | Манифесты WinGet и Scoop, лицензии |
+| [docs](docs/) | Сайт, демо и документация |
 
 ## Windows SmartScreen
 

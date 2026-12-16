@@ -181,6 +181,7 @@
           <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt">SHA-256</a>
         </div>
         <p>Windows 10/11 · WebView2 required · Lite needs .NET 10 Desktop Runtime. <a href="#faq">Unsigned app and SmartScreen</a></p>
+        <p><a href="https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md#verify-release-provenance">Verify build provenance with GitHub Artifact Attestations</a> and check the archive against <code>SHA256SUMS.txt</code>.</p>
         <div class="video-shell">
           <img src="screenshots/disk-treemap.png" width="1440" height="1320" style="display:block;width:100%;height:auto" alt="Disk X-Ray treemap and category spectrum on a demo dataset">
         </div>
@@ -278,7 +279,7 @@
         <div class="grid">
           <div class="card">
             <h3>Why does Windows SmartScreen warn on first run?</h3>
-            <p>Cleanup Studio is an independent MIT open-source release without a paid EV code-signing certificate. Until the binary builds SmartScreen reputation, Windows shows a standard unsigned-app warning. You can verify the SHA-256 hash against the official release or build directly from source.</p>
+            <p>Cleanup Studio is an independent, MIT-licensed project. Its binaries are not Authenticode-signed. Windows SmartScreen may show a warning. You can verify the SHA-256 hash against the official release or build directly from source.</p>
           </div>
           <div class="card">
             <h3>How do I verify my download?</h3>

@@ -40,7 +40,9 @@ Check the source commit against the intended release tag. Manual runs can also p
 
 ## Code Signing Policy
 
-**Status — onboarding planned.** Free code signing planned through [SignPath.io](https://signpath.io/), with a certificate from the [SignPath Foundation](https://signpath.org/). Enrollment is pending. The v1.4.0 binaries have no Authenticode signature. GitHub Artifact Attestations verify build provenance separately.
+**The v1.4.0 binaries are not Authenticode-signed.** No certificate has been issued. We plan to pursue free code signing through the [SignPath Foundation](https://signpath.org/) once the project gains more public visibility.
+
+[Verify build provenance with GitHub Artifact Attestations](#verify-release-provenance) for the archive and `SHA256SUMS.txt`, then compare the archive’s SHA-256 with the corresponding entry in that file.
 
 ### Privacy
 

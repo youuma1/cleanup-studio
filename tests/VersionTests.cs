@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using CleanupStudio;
 
 internal static class VersionTests {
@@ -8,6 +9,12 @@ internal static class VersionTests {
         string root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,@"..\..\..\.."));
         string version=ReleaseChecker.CurrentVersion;
         string Read(string relative)=>File.ReadAllText(Path.Combine(root,relative));
+        var project=XDocument.Parse(Read("src/App/App.csproj"));
+        check(project.Root.Element("PropertyGroup")?.Element("ApplicationManifest")?.Value=="app.manifest","app uses explicit manifest");
+        XNamespace asm="urn:schemas-microsoft-com:asm.v3";
+        var level=XDocument.Parse(Read("src/App/app.manifest")).Root.Element(asm+"trustInfo")?
+            .Element(asm+"security")?.Element(asm+"requestedPrivileges")?.Element(asm+"requestedExecutionLevel");
+        check((string)level?.Attribute("level")=="asInvoker"&&(string)level?.Attribute("uiAccess")=="false","app runs as invoker without UI access");
         check(Regex.IsMatch(Read("Directory.Build.props"),$"<Version>{Regex.Escape(version)}</Version>"),"release version matches Directory.Build.props");
         check(Read("ui/package.json").Contains($"\"version\":\"{version}\"")&&
               Read("ui/package-lock.json").Contains($"\"version\":\"{version}\""),"release version matches UI package manifests");

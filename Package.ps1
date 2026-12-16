@@ -1,48 +1,93 @@
-param([ValidateSet('win-x64','win-arm64')][string]$Runtime='win-x64',[switch]$SourceOnly)
-$arch=$Runtime.Substring(4)
+param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64',[switch]$SourceOnly)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Push-Location $PSScriptRoot
 try {
     New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot 'release') | Out-Null
-    function Write-ReleaseZip($name,$files) {
-        $path = Join-Path $PSScriptRoot "release\$name.zip"
+    $epoch=[DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
+    $inventory='.source-files.txt'
+    function Get-SourcePaths {
+        if(!(Test-Path -LiteralPath '.git')){
+            # Only trust the explicit file list shipped in an extracted Source.zip.
+            if(!(Test-Path -LiteralPath $inventory -PathType Leaf)){throw 'Package from a Git checkout or an extracted Source.zip'}
+            return Get-Content -LiteralPath $inventory -Encoding UTF8
+        }
+        # Windows PowerShell otherwise decodes native output using the console code page.
+        $info=[Diagnostics.ProcessStartInfo]::new('git.exe','ls-files -z --cached')
+        $info.WorkingDirectory=$PSScriptRoot
+        $info.UseShellExecute=$false
+        $info.RedirectStandardOutput=$true
+        $info.StandardOutputEncoding=[Text.Encoding]::UTF8
+        $process=[Diagnostics.Process]::Start($info)
+        try {
+            $paths=$process.StandardOutput.ReadToEnd()
+            $process.WaitForExit()
+            if($process.ExitCode){throw 'git ls-files failed'}
+            return $paths.Split([char[]]@([char]0),[StringSplitOptions]::RemoveEmptyEntries)
+        } finally { $process.Dispose() }
+    }
+    function Write-ReleaseZip($name,$files,[switch]$IncludeInventory) {
+        $path=Join-Path $PSScriptRoot "release\$name.zip"
+        [string[]]$keys=$files.Keys
+        [Array]::Sort($keys,[StringComparer]::Ordinal)
         $stream=[IO.File]::Open($path,[IO.FileMode]::Create)
         try {
             $zip=New-Object IO.Compression.ZipArchive($stream,[IO.Compression.ZipArchiveMode]::Create)
             try {
-                foreach($file in $files.Keys | Sort-Object) {
-                    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$files[$file],$file) | Out-Null
+                foreach($file in $keys){
+                    $entry=$zip.CreateEntry($file)
+                    $entry.LastWriteTime=$epoch
+                    $sourceStream=[IO.File]::OpenRead($files[$file])
+                    try {
+                        $target=$entry.Open()
+                        try { $sourceStream.CopyTo($target) } finally { $target.Dispose() }
+                    } finally { $sourceStream.Dispose() }
+                }
+                if($IncludeInventory){
+                    $entry=$zip.CreateEntry($inventory)
+                    $entry.LastWriteTime=$epoch
+                    $writer=[IO.StreamWriter]::new($entry.Open(),[Text.UTF8Encoding]::new($false))
+                    try { $writer.Write(($keys -join "`n")+"`n") } finally { $writer.Dispose() }
                 }
             } finally { $zip.Dispose() }
         } finally { $stream.Dispose() }
+        "$name.zip"
     }
     $source=@{}
-    foreach($item in Get-ChildItem -Force -File){
-        if($item.Name -match '^(\.gitignore|LICENSE|.*\.(md|ps1|slnx|props|targets))$'){$source[$item.Name]=$item.FullName}
-    }
-    foreach($item in Get-ChildItem -LiteralPath src,ui,tests,locales,.github,packaging,docs -File -Force -Recurse){
-        $key=$item.FullName.Substring($PSScriptRoot.Length+1).Replace('\','/')
-        if($key -match '(^|/)(obj|bin|node_modules|bundle|dist|\.git|\.local|release|artifacts|_testroot)(/|$)'){continue}
-        if($key -match '\.(cs|csproj|json|svelte|ts|mjs|css|html|ps1|yml|yaml|md|txt|png|gif|mp4)$'){$source[$key]=$item.FullName}
-    }
-    if(!$SourceOnly){
-    foreach($kind in 'Standalone','Lite'){
-        $files=@{'Cleanup Studio.exe'=(Resolve-Path "release/$kind-$arch/Cleanup Studio.exe").Path}
-        foreach($key in $source.Keys){
-            if($key -in 'LICENSE','THIRD-PARTY-NOTICES.md' -or $key -like 'packaging/licenses/*'){$files[$key]=$source[$key]}
+    foreach($key in Get-SourcePaths){
+        if($key -eq $inventory -or $key -match '[\\:\r\n]|(^|/)(\.{1,2}|\.git|\.local|release|artifacts|_testroot|node_modules|bin|obj|bundle|dist)(/|$)'){
+            throw "Invalid source path: $key"
         }
-        Write-ReleaseZip "$kind-$arch" $files
+        $path=$PSScriptRoot
+        foreach($part in $key.Split('/')){
+            if(!$part -or $part -match '[. ]$'){throw "Invalid path component: $key"}
+            $path=Join-Path $path $part
+            if([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint){throw "Linked path: $key"}
+        }
+        $source.Add($key,$path)
     }
+    foreach($required in '.gitattributes','LICENSE','THIRD-PARTY-NOTICES.md','src/App/app.manifest'){
+        if(!$source.ContainsKey($required)){throw "Missing source file: $required"}
     }
-    Write-ReleaseZip Source $source
-    $archiveNames=@('Standalone-x64.zip','Lite-x64.zip','Standalone-arm64.zip','Lite-arm64.zip','Source.zip')
+    $archiveNames=@(
+        if(!$SourceOnly){
+            $arches=if($Runtime -eq 'all'){'x64','arm64'}else{$Runtime.Substring(4)}
+            foreach($arch in $arches){
+                foreach($kind in 'Standalone','Lite'){
+                    $files=@{'Cleanup Studio.exe'=(Resolve-Path -LiteralPath "release/$kind-$arch/Cleanup Studio.exe").Path}
+                    foreach($key in $source.Keys){
+                        if($key -in 'LICENSE','THIRD-PARTY-NOTICES.md' -or $key -like 'packaging/licenses/*'){$files[$key]=$source[$key]}
+                    }
+                    Write-ReleaseZip "$kind-$arch" $files
+                }
+            }
+        }
+        Write-ReleaseZip Source $source -IncludeInventory
+    )
     $lines=foreach($name in $archiveNames){
         $full=Join-Path $PSScriptRoot "release\$name"
-        if(Test-Path -LiteralPath $full){
-            (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name
-        }
+        (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name
     }
     [IO.File]::WriteAllLines("$PSScriptRoot\release\SHA256SUMS.txt",[string[]]$lines,[Text.UTF8Encoding]::new($false))
 } finally {Pop-Location}

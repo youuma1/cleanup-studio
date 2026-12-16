@@ -15,6 +15,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Match release tag to project version
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content -Raw -LiteralPath 'Directory.Build.props')).Project.PropertyGroup.Version
+          if ($version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Expected tag v$version, got $env:GITHUB_REF_NAME"
+          }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
@@ -43,7 +51,7 @@ jobs:
           '@ | python -
       - name: Install locked UI dependencies
         run: npm.cmd --prefix ui ci --no-audit --no-fund
-      - name: Run svelte-check, vite build, CoreAndBridge.Tests and package both architectures
+      - name: Check app and demo, build Vite and .NET, run tests and package both architectures
         shell: powershell
         run: |
           $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'
@@ -51,28 +59,17 @@ jobs:
           $env:CLEANUP_TEST_ROOT = Join-Path $env:GITHUB_WORKSPACE '_testroot'
           New-Item -ItemType Directory -Force -Path $env:TEMP,$env:CLEANUP_TEST_ROOT | Out-Null
           .\Build.ps1 -Runtime all
-      - name: Normalize ZIP timestamps and hash the final archives
-        working-directory: release
-        run: |
-          $names = 'Standalone-x64.zip','Lite-x64.zip','Standalone-arm64.zip','Lite-arm64.zip','Source.zip'
-          $lines = foreach ($name in $names) {
-            $zip = [IO.Compression.ZipFile]::Open((Resolve-Path $name).Path, 'Update')
-            try {
-              if (!$zip.Entries.Count) { throw "Empty archive $name" }
-              foreach ($entry in $zip.Entries) {
-                $entry.LastWriteTime = [DateTimeOffset]'2000-01-01T00:00:00Z'
-              }
-            } finally { $zip.Dispose() }
-            (Get-FileHash -LiteralPath $name -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $name
-          }
-          $lines | Set-Content -LiteralPath SHA256SUMS.txt -Encoding utf8NoBOM
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
           compression-level: 0
           if-no-files-found: error
           path: |
-            release/*.zip
+            release/Standalone-x64.zip
+            release/Lite-x64.zip
+            release/Standalone-arm64.zip
+            release/Lite-arm64.zip
+            release/Source.zip
             release/SHA256SUMS.txt
 
   attest:
@@ -91,5 +88,9 @@ jobs:
         with:
           create-storage-record: false
           subject-path: |
-            release/*.zip
+            release/Standalone-x64.zip
+            release/Lite-x64.zip
+            release/Standalone-arm64.zip
+            release/Lite-arm64.zip
+            release/Source.zip
             release/SHA256SUMS.txt

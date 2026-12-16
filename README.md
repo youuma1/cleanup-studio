@@ -2,6 +2,10 @@
 
 # Cleanup Studio 1.4.0 — Disk X-Ray
 
+[![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
+[![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio)](https://github.com/youuma1/cleanup-studio/releases/latest)
+
 ## Where did your disk space go?
 
 Start X-Ray in one click. Find large files modified in the last day, week or month. Compare snapshots to see which folders actually grew. In AI Radar, choose which copy of a model to keep.
@@ -10,7 +14,9 @@ Start X-Ray in one click. Find large files modified in the last day, week or mon
 
 [Lite x64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
-Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable. Check the archive against the release SHA-256 before running.
+Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable.
+
+Before running, verify build provenance with [GitHub Artifact Attestations](SECURITY.md#verify-release-provenance) and compare the archive’s SHA-256 with `SHA256SUMS.txt`.
 
 ![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
 
@@ -58,7 +64,7 @@ Compare game installs across drives and inspect orphaned Workshop content. Unmat
 | **Cleanup, Smart Downloads & Dev Space** | Profile-scoped cache scans (`Basic`, `GamerMedia`, `Developer`, `All`), Smart Downloads Sweeper for forgotten heavy installers/images/archives, and manifest-verified Dev Space build artifact cleanup. |
 | **Duplicates, Leftovers & Undo Center** | Choose keepers, crash-safe journaled Quarantine (`Prepared → Moved → Committed`), and roll back quarantine batches, startup toggles, or HKCU tweaks from one unified timeline. |
 | **Games Inventory & Windows Tools** | Read-only Steam/Epic inventory, Fluent-toggle Startup manager, WinGet updates/pins/history, safe AppX packages, 10 reversible HKCU tweaks, and `?` keyboard shortcuts modal. |
-| **Trust Center, Reports & 9 Languages** | Live security invariants (`FileGuard ACL 0x500D0156`, WebView2 zero-network & non-admin, zero telemetry), schema v2 HTML/JSON reports with inline SVG & `Privacy Mode`, 9 embedded locales (`docs/TRANSLATING.md`), and opt-in GitHub release check. |
+| **Trust Center, Reports & 9 Languages** | Runtime checks cover the FileGuard ACL, process privileges and registration of the WebView2 request filter. The absence of built-in telemetry and automatic background requests is listed separately as an architectural invariant. Includes schema v2 HTML/JSON reports with inline SVG & `Privacy Mode`, 9 embedded locales (`docs/TRANSLATING.md`), and opt-in GitHub release check. |
 
 ## CLI
 
@@ -82,6 +88,18 @@ Profiles: `Basic`, `Developer`, `GamerMedia`, `All`. Use `--clean-caches` only a
 ## Build from source
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-check`, Vite build, `CoreAndBridge.Tests`, publishes `Standalone` and `Lite` for `x64` & `ARM64`, packages `Source.zip`, and writes `release/SHA256SUMS.txt`. Original code is [MIT licensed](LICENSE); [third-party notices](THIRD-PARTY-NOTICES.md) apply separately.
+
+## Repository layout
+
+| Directory | Purpose |
+| --- | --- |
+| [src/App](src/App/) | Windows shell and WebView2 bridge |
+| [src/Core](src/Core/) | Disk analysis and cleanup safeguards |
+| [ui](ui/) | Svelte interface and browser demo |
+| [locales](locales/) | Translation dictionaries |
+| [tests](tests/) | .NET tests and progress checks |
+| [packaging](packaging/) | WinGet and Scoop manifests, licenses |
+| [docs](docs/) | Website, demo and guides |
 
 ## Windows SmartScreen
 
