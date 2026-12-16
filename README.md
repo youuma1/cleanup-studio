@@ -1,6 +1,6 @@
 [Русский](README.ru.md) · **[Try Interactive Demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · MIT · 9 languages · Zero telemetry
 
-# Cleanup Studio 1.3.0 — Disk X-Ray
+# Cleanup Studio 1.4.0 — Disk X-Ray
 
 ## Where did your disk space go?
 
@@ -8,9 +8,7 @@ Start X-Ray in one click. Find large files modified in the last day, week or mon
 
 **[Download for Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 (1.18 MiB)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
-
-ZIP sizes (x64 / ARM64) · Standalone 45.175 / 43.330 MiB · Lite 1.18 / 1.177 MiB
+[Lite x64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable. Check the archive against the release SHA-256 before running.
 
@@ -18,9 +16,9 @@ Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Li
 
 [Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png)
 
-## 1.4.0 preview (unreleased)
+## New in 1.4.0
 
-[Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/) with synthetic data. Changes last until the page reloads. The current Windows release is still **1.3.0**.
+[Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/) with synthetic data. Changes last until the page reloads.
 
 - Start X-Ray from a drive card, compare any two snapshots of the same root and explore the 100 largest files by name or category. Use the treemap breadcrumbs or Backspace to go up.
 - AI Radar adds ComfyUI, TorchHub and local model folders. Sampled hashes identify potential matches. Hard-linked models stay read-only.
@@ -28,7 +26,7 @@ Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Li
 
 See the [Code Signing Policy](SECURITY.md#code-signing-policy) for the planned SignPath integration.
 
-## New in 1.3.0
+## Games and system tools
 
 | Game Library Detective | Windows Storage Explained & Gaming Readiness |
 | --- | --- |

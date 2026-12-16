@@ -5,7 +5,7 @@ const dictionaries=import.meta.glob<Record<string,string>>('../../locales/*.json
 const locale=(key:string)=>dictionaries['../../locales/'+key+'.json']
 const languages=locale('metadata')
 let prefs={profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
- theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:[],version:'1.4.0-preview'}
+ theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:[],version:'1.4.0'}
 const disk={name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
 let generation=0
 function emit(type:string,detail:unknown){events.dispatchEvent(new CustomEvent(type,{detail}))}

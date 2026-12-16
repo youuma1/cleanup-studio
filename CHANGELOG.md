@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-### 1.4.0 preview
+## [1.4.0] - 2026-12-16
 
 - X-Ray now shows cancellable scan progress with file and folder counts, bytes and a privacy-aware current folder. Results and private JSON/Markdown reports explain access failures, skipped reparse points and cloud allocation.
 - Quarantine shows total size, oldest date and ages. Preview file counts and bytes before permanently clearing entries older than 14 or 30 days. Mixed-age groups stay together and restore conflicts leave existing files intact.
