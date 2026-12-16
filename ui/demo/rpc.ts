@@ -76,7 +76,8 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
 let plan:string[]=[]
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
-type Params={name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+let lastDiff:ReturnType<typeof compare>|undefined
+type Params={markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  switch(method){
  case 'init':return prefs
@@ -90,11 +91,24 @@ async function dispatch(method:string,p:Params){
    return prefs
  }
  case 'cancel':generation++;return
+ case 'disk.report':{
+   const mask=prefs.privacy||p.private
+   const row=(section:string,label:string,bytes:number,allocated?:number)=>({section,label:mask?'••••':label,bytes,allocated})
+   const rows=[...drives.map(d=>row('Drive (used / total)',d.Letter+': '+d.Name,d.Used,d.Total)),
+     row('X-Ray',root.name,root.bytes)]
+   if(lastDiff)rows.push(row('Snapshot Δ','',lastDiff.delta),...lastDiff.groups.flat().map(x=>row('Folder Δ',x.path,x.delta)))
+   rows.push(...models.filter(available).map(x=>row('AI Radar',x.path,x.cloudOnly?x.logicalBytes:x.bytes,x.uniqueBytes)),
+     ...devCaches.filter(available).map(x=>row('Dev',x.path,x.bytes)),
+     ...virtual.map(x=>row('WSL / Docker',x.path,x.bytes,x.allocatedBytes)))
+   const json=JSON.stringify(rows,null,2)
+   await navigator.clipboard.writeText(p.markdown?'# Cleanup Studio (bytes)\n\n~~~json\n'+json+'\n~~~':json)
+   return true
+ }
  case 'disk.drives':return drives
  case 'disk.snapshots':return history()
  case 'disk.saveSnapshot':return history(p.name)
- case 'disk.diff':return compare(p.a!,p.b!)
- case 'disk.analyze':selectDrive(p.drive??'C',removed);return analyze()
+ case 'disk.diff':return lastDiff=compare(p.a!,p.b!)
+ case 'disk.analyze':lastDiff=undefined;selectDrive(p.drive??'C',removed);return analyze()
  case 'disk.current':return snapshot
  case 'disk.getNode':return branch(p.id)
  case 'disk.getCategories':return page(categories)

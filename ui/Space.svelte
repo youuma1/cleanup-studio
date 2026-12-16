@@ -13,7 +13,12 @@
  let map=$state<Row[]>([])
  type Branch={trail?:Row[],map:Row[],node:Row,page:Page<Row>}
  type Base={errors:number,skipped:number}
- type Disk=Base & {largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
+ let redact=$state(true)
+ function report(markdown:boolean){run(async()=>{
+   await call('disk.report',{markdown,private:privacy||redact})
+   message=t('Copied')
+ })}
+ type Disk=Base & {cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
  let {focus="",startingDisk=false,badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void}=$props()
@@ -166,6 +171,18 @@
 {/if}
 {#if stats}<p>{t('Skipped')} {stats.skipped} · {t('Errors')} {stats.errors}</p>{/if}
 {#if disk&&current}
+ <div class="bar">
+  <label><input type="checkbox" checked={privacy||redact} disabled={privacy} onchange={e=>redact=e.currentTarget.checked}/> {t('Hide personal data')}</label>
+  <button disabled={!!busy} onclick={()=>report(true)}>{t('Copy report')} · {'Markdown'}</button>
+  <button disabled={!!busy} onclick={()=>report(false)}>{t('Copy report')} · {'JSON'}</button>
+ </div>
+ {#if disk.cloud?.length}
+  <details><summary>{t('Cloud-only')} ({disk.cloud.length}) · {t('Skipped to prevent download')}</summary>
+   {#each disk.cloud as file}
+    <p style="overflow-wrap:anywhere">{privacy?'••••':file.path} · {size(file.logical)} · {t('On disk')} {size(file.bytes)}</p>
+   {/each}
+  </details>
+ {/if}
  {#if disk.largest}
  {#key refreshKey}
  <details ontoggle={e=>{if(e.currentTarget.open)snapshots()}}>
@@ -274,6 +291,7 @@
     <b>{size(r.bytes)}</b>
    </button>
    {#if tab>=2&&tab!==4&&!privacy&&!r.locked}
+    <button onclick={()=>{selected=r.id;action('shell.copyPath')}}>{t('Copy path')}</button>
     <button onclick={()=>{selected=r.id;action('shell.openApprovedLocation')}}>{t('Explorer')}</button>
     <button onclick={()=>{selected=r.id;action('disk.exclude')}}>{t('Exclude')}</button>
     <button disabled={r.locked} onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;await badge()})}>{t('Quarantine')}</button>

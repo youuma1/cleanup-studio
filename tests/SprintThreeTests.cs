@@ -9,7 +9,48 @@ internal static class SprintThreeTests {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
     static extern bool CreateHardLink(string lpFileName,string lpExistingFileName,IntPtr lpSecurityAttributes);
 
+    static void TestSprintFour(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        foreach(uint attr in new uint[]{0x1000,0x40000,0x400000})
+            check(FileGuard.IsCloud(attr)&&!FileGuard.IsCloud(0x20),"Cloud flag "+attr);
+        var root=Directory.CreateDirectory(Path.Combine(sandbox,"PrivateUser")).FullName;
+        var folder=Directory.CreateDirectory(Path.Combine(root,new string('d',140),new string('e',130))).FullName;
+        var path=Path.Combine(folder,"remote.gguf");
+        File.WriteAllBytes(path,new byte[4096]);
+        var info=Shell.Reveal(path);
+        check(!info.UseShellExecute&&Path.GetFileName(info.FileName)=="explorer.exe"&&
+            info.ArgumentList.SequenceEqual(new[]{"/select,",path}),"Reveal selects long path as data");
+        reject(()=>Shell.Reveal(path+".exe"),"Reveal missing target");
+        File.SetAttributes(path,FileAttributes.Offline);
+        try{
+            var entry=FastScanner.Walk(root,new ScanTotals(),default,false,false,DateTime.MinValue,false,true).Single();
+            check(entry.CloudOnly&&entry.LogicalBytes==4096,"Cloud metadata on long path");
+            check(!FastScanner.Walk(root,new ScanTotals(),default,false,false,DateTime.MinValue).Any(),"Photo walk excludes offline");
+            void Blocked(Action read,string message){
+                try{read();}catch(System.ComponentModel.Win32Exception e) when(e.NativeErrorCode==5){
+                    check(true,message);return;
+                }
+                check(false,message);
+            }
+            Blocked(()=>FileGuard.OpenRegularRead(path).Dispose(),"Cloud read blocked");
+            Blocked(()=>FileGuard.Capture(path),"Cloud identity blocked");
+            var scan=AiRadar.Scan(new AiRadarOptions{
+                UserProfile=root,LocalAppData=root,AppData=root,MinModelBytes=1,IncludeDefaultCaches=false,
+                CustomFolders=[root],ActiveProcessProvider=()=>[]
+            },default);
+            check(scan.Items.Any(i=>i.CloudOnly&&!i.Reviewable&&i.DuplicateGroup==null),"Cloud AI read only");
+            foreach(bool md in new[]{true,false}){
+                string Report(bool mask)=>StorageReport.Render(mask,md,[new DriveSummary("Q","SecretVolume","NTFS",200,192,8,96)],null,null,scan.Items,[]);
+                var raw=Report(false);
+                var safe=Report(true);
+                check(raw.Contains("SecretVolume")&&raw.Contains("PrivateUser")&&!safe.Contains("SecretVolume")&&
+                    !safe.Contains("PrivateUser")&&!safe.Contains("remote.gguf")&&
+                    (md?safe.StartsWith("#"):JsonDocument.Parse(safe).RootElement.GetArrayLength()>=2),"Report redaction "+md);
+            }
+        }finally{File.SetAttributes(path,FileAttributes.Normal);}
+    }
+
     internal static void Run(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        TestSprintFour(sandbox,check,reject);
         TestStorageChanges(sandbox,check);
         TestReview(sandbox,check,reject);
         TestStorage14(sandbox,check,reject);

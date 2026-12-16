@@ -33,8 +33,23 @@ namespace CleanupStudio {
             internal void Add(SafeFileHandle handle) {handles.Add(handle);}
             public void Dispose() {foreach(var handle in handles)handle.Dispose();}
         }
-        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
-        static extern SafeFileHandle CreateFile(string path,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template);
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true, EntryPoint="CreateFileW", ExactSpelling=true)]
+        static extern SafeFileHandle NativeCreateFile(string path,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template);
+
+        public static bool IsCloud(uint attributes)=>(attributes&0x441000u)!=0;
+
+        // Check before requesting a handle. Keep the handle-based checks for races.
+        static SafeFileHandle CreateFile(string path,uint access,uint share,IntPtr security,uint disposition,uint flags,IntPtr template) {
+            if(disposition==3) {
+                uint attrs=GetFileAttributes(path);
+                if(attrs==uint.MaxValue||IsCloud(attrs)) {
+                    int error=attrs==uint.MaxValue?Marshal.GetLastWin32Error():5;
+                    Marshal.SetLastPInvokeError(error);
+                    return new SafeFileHandle(IntPtr.Zero,true);
+                }
+            }
+            return NativeCreateFile(path,access,share,security,disposition,flags,template);
+        }
         [DllImport("kernel32.dll", SetLastError=true)]
         static extern bool GetFileInformationByHandle(SafeFileHandle file,out FileInfo data);
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
@@ -647,7 +662,7 @@ namespace CleanupStudio {
                 using var handle=CreateFile(NativePath(path),0x80u,7u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero);
                 if(handle.IsInvalid)return false;
                 if(!GetFileInformationByHandle(handle,out var data))return false;
-                if((data.Attributes&0x410u)!=0)return false; // skip reparse points and directories
+                if((data.Attributes&0x441410u)!=0)return false; // skip reparse points and directories
                 volume=data.Volume;indexHigh=data.IndexHigh;indexLow=data.IndexLow;links=data.Links;
                 return true;
             } catch { return false; }

@@ -80,6 +80,7 @@ namespace CleanupStudio {
     public sealed class DiskScanResult {
         public string RootPath;
         public DiskNode Root;
+        public List<ScanEntry> CloudFiles=new();
         public List<DiskFileItem> TopFiles;
         public List<DiskCategoryStats> CategoryBreakdown;
         public List<DiskFileItem> StaleLargeFiles;
@@ -484,10 +485,11 @@ namespace CleanupStudio {
             void ReportMeter()=>meter?.Report(new {files=stats.Visited,bytes=stats.Bytes,top=topHeap.Preview()});
             var catBytes=new long[CategoryCount];
             var catFiles=new long[CategoryCount];
+            var cloudFiles=new List<ScanEntry>();
             var catHeaps=new TopFileHeap[CategoryCount];
             for(int c=0;c<CategoryCount;c++)catHeaps[c]=new TopFileHeap(DefaultCategoryTopFilesLimit);
 
-            foreach(var entry in FastScanner.Walk(rootKey,stats,token,false,false,DateTime.MinValue,true)) {
+            foreach(var entry in FastScanner.Walk(rootKey,stats,token,false,false,DateTime.MinValue,true,includeCloud:true)) {
                 if((progress!=null||meter!=null) && reportClock.ElapsedMilliseconds>=150) {
                     ReportMeter();
                     progress?.Report(L.T("Files")+": "+stats.Files.ToString("N0")+" · "+Engine.Size(stats.Bytes));
@@ -516,6 +518,7 @@ namespace CleanupStudio {
                     parent.SelfCategoryFiles[catIdx]++;
                     catBytes[catIdx]+=entry.Length;
                     catFiles[catIdx]++;
+                    if(entry.CloudOnly){if(cloudFiles.Count<100)cloudFiles.Add(entry);continue;}
                     catHeaps[catIdx].Offer(filePath,entry.Name,entry.Length,entry.Written);
 
                     // Walk supplies UTC file times. Windows overlap, each heap is independently bounded.
@@ -554,7 +557,7 @@ namespace CleanupStudio {
             var result=new DiskScanResult {
                 RootPath=rootKey,
                 Root=rootNode,
-                TopFiles=topFiles,
+                CloudFiles=cloudFiles,TopFiles=topFiles,
                 CategoryBreakdown=categories,
                 StaleLargeFiles=staleFiles,
                 RecentFiles=recent.Select(h=>h.ToSortedList()).ToArray(),

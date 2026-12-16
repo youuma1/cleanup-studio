@@ -23,6 +23,8 @@ namespace CleanupStudio {
         }
     }
     public sealed class ScanEntry {
+        public long LogicalBytes;
+        public bool CloudOnly=>FileGuard.IsCloud(Attributes);
         public string Path, Name;
         public string Root;
         public long Length;
@@ -64,14 +66,14 @@ namespace CleanupStudio {
         [DllImport("kernel32.dll",SetLastError=true)]
         static extern bool GetFileInformationByHandleEx(SafeFileHandle file,int kind,IntPtr buffer,uint size);
         public static bool SafeDirectory(string path) {return FileGuard.SafeDirectory(path);}
-        public static IEnumerable<ScanEntry> Walk(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff,bool includeDirectories=false) {
+        public static IEnumerable<ScanEntry> Walk(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff,bool includeDirectories=false,bool includeCloud=false) {
             cancel.ThrowIfCancellationRequested();
-            return WalkCore(Path.GetFullPath(root),stats,cancel,flat,oldFolders,cutoff,includeDirectories);
+            return WalkCore(Path.GetFullPath(root),stats,cancel,flat,oldFolders,cutoff,includeDirectories,includeCloud);
         }
         public static ScanCursor Open(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff) {
             return new ScanCursor(Walk(root,stats,cancel,flat,oldFolders,cutoff));
         }
-        static IEnumerable<ScanEntry> WalkCore(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff,bool includeDirectories) {
+        static IEnumerable<ScanEntry> WalkCore(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff,bool includeDirectories,bool includeCloud) {
             var pending=new Stack<(ScanEntry entry,int depth)>();
             pending.Push((new ScanEntry {Path=root},0));
             var ancestors=new Stack<FileGuard.DirectoryLease>();
@@ -93,7 +95,7 @@ namespace CleanupStudio {
                         stats.Error(expected.Path,new IOException("Идентичность каталога изменилась."));
                         continue;
                     }
-                    var entries=ReadDirectory(expected.Path,lease,stats,cancel);
+                    var entries=ReadDirectory(expected.Path,lease,stats,cancel,includeCloud);
                     foreach(var entry in entries) {
                         if(entry.Directory) {
                             if(oldFolders && (entry.Written>=cutoff || entry.Created>=cutoff))continue;
@@ -111,7 +113,7 @@ namespace CleanupStudio {
             }
             cancel.ThrowIfCancellationRequested();
         }
-        static IEnumerable<ScanEntry> ReadDirectory(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel) {
+        static IEnumerable<ScanEntry> ReadDirectory(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel,bool includeCloud) {
             const int capacity=65536, nameOffset=104;
             IntPtr buffer=Marshal.AllocHGlobal(capacity);
             try {
@@ -133,14 +135,18 @@ namespace CleanupStudio {
                         if(name!="." && name!="..") {
                             Interlocked.Increment(ref stats.Visited);
                             uint attributes=(uint)Marshal.ReadInt32(buffer,offset+56);
-                            if((attributes&Excluded)!=0 || name.EndsWith(".") || name.EndsWith(" "))
+                            bool cloud=includeCloud && (attributes&16)==0 && FileGuard.IsCloud(attributes)
+                                && ((attributes&1024)==0 || (Marshal.ReadInt32(buffer,offset+64)&0xffff0fff)==0x9000001a);
+                            if((!cloud && (attributes&Excluded)!=0) || name.EndsWith(".") || name.EndsWith(" "))
                                 Interlocked.Increment(ref stats.Skipped);
                             else {
                                 long id=Marshal.ReadInt64(buffer,offset+96);
                                 bool isDirectory=(attributes&16)!=0;
-                                if(!isDirectory)Meter.Value?.Invoke(Marshal.ReadInt64(buffer,offset+40));
+                                long logical=isDirectory?0:Marshal.ReadInt64(buffer,offset+40);
+                                long local=cloud?DeveloperStorageInspector.DiskUsage(prefix+name)??0:logical;
+                                if(!isDirectory)Meter.Value?.Invoke(local);
                                 yield return new ScanEntry {Path=prefix+name,Name=name,Directory=isDirectory,
-                                    Length=isDirectory?0:Marshal.ReadInt64(buffer,offset+40),
+                                    Length=local,LogicalBytes=logical,
                                     Created=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+8)),
                                     Written=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+24)),
                                     Volume=directory.Volume,IndexHigh=(uint)(id>>32),IndexLow=(uint)id,HasIdentity=id!=0,Attributes=attributes};

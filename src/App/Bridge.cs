@@ -146,6 +146,13 @@ internal sealed partial class Shell {
                         toolCancel?.Cancel();workflow.Cancel();space.Cancel();
                     }
                     break;
+                case "disk.report" when !probe:
+                    if(workflow.Busy||space.Busy)throw new InvalidOperationException();
+                    var mask=prefs.Privacy||p.GetProperty("private").GetBoolean();
+                    var volumes=await Task.Run(()=>DriveSummary.Ready(mask).ToArray());
+                    Clipboard.SetText(StorageReport.Render(mask||prefs.Privacy,p.GetProperty("markdown").GetBoolean(),
+                        volumes,space.Disk,space.Diff,aiItems.Values,devInspectItems.Values));
+                    result=true;break;
                 case "shell.openApprovedLocation" or "shell.copyPath" or "disk.exclude" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     result=ActOnLocation(req);break;

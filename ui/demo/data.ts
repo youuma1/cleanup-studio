@@ -85,7 +85,7 @@ function scan(tree:Node,removed:Set<string>){
    const trail=trails.get(id)??[root],node=trail.at(-1)!,map=node.children??[]
    return {node,map,page:page(map),trail}
  }
- const snapshot={errors:0,skipped:0,branch:branch(),categories,previous:ago(3),largest:files.slice(0,100),
+ const snapshot={cloud:root.name.startsWith('C')?[{path:'C:\\Cloud\\Aurora.gguf',logical:20*GB,bytes:0}]:[],errors:0,skipped:0,branch:branch(),categories,previous:ago(3),largest:files.slice(0,100),
    recent:[1,7,30].map(days=>page(files.filter(x=>x.date>=ago(days))))}
  return {root,folders:root.children!,files,categories,branch,snapshot}
 }
@@ -156,7 +156,7 @@ export const system={
 export const models=['Atlas-Q6.gguf','Atlas-copy.gguf','Nebula.gguf','Nebula-copy.gguf','Orbit:latest','Orbit:stable'].map((name,i)=>{
  const bytes=[28,28,14,14,20,20][i]*GB
  const platform=['LM Studio','Hugging Face','Hugging Face','LM Studio','Ollama','Ollama'][i]
- return {id:'model'+i,name,platform,bytes,uniqueBytes:i===5?0:bytes,sharedBlobs:i>=4?1:0,
+ return {cloudOnly:false,logicalBytes:bytes,id:'model'+i,name,platform,bytes,uniqueBytes:i===5?0:bytes,sharedBlobs:i>=4?1:0,
    blocked:i>=4,linked:false,kind:'model',format:i>=4?'Ollama':'GGUF',path:'C:\\Models\\'+(i>=4?'Ollama':name),
    lastUsed:ago(i*11+1),isDirectory:false,busy:false}
 })
@@ -169,6 +169,9 @@ for(const [i,part] of ['checkpoints','loras','vae','controlnet','TorchHub'].entr
  models.push({...models[0],id:'extra'+i,name,platform,path:base+name,bytes,uniqueBytes:bytes,
    linked:i===4,blocked:i===4,format:i===4?'BIN':'SafeTensors'})
 }
+models.push({...models[0],id:'cloud',name:'Aurora.gguf',path:'C:\\Cloud\\Aurora.gguf',
+ platform:'Local',cloudOnly:true,blocked:true,logicalBytes:20*GB,bytes:0,uniqueBytes:0})
+
 export const devCaches=['uv','pip','Cargo','NuGet','npm','pnpm'].map((name,i)=>({
  id:'cache-'+i,category:'developer',name,platform:name,bytes:[7,3,4,8,2,6][i]*GB,
  path:'C:\\Sandbox\\'+['uv\\cache','pip\\cache','.cargo\\registry\\cache','.nuget\\packages','npm-cache','pnpm\\store'][i],

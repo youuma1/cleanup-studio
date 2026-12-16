@@ -37,6 +37,8 @@ internal sealed class AiRadarItem {
     internal string PrimaryWeightPath {get;set;}
     internal string OllamaRoot {get;set;}
     internal ScanEntry Expected;
+    public bool CloudOnly=>Expected?.CloudOnly==true;
+    public long LogicalBytes=>CloudOnly?Expected.LogicalBytes:SizeBytes;
     internal ScanEntry[] Blocks=[];
     internal string[] OllamaBlobs {get;set;}=[];
     internal string[] ProtectedComfyOutputs {get;set;}=[];
@@ -301,7 +303,7 @@ internal static class AiRadar {
 
         result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         result.TotalModels=result.Items.Count(x=>x.Kind=="model");
-        result.LogicalBytes=result.Items.Sum(x=>x.SizeBytes);
+        result.LogicalBytes=result.Items.Sum(x=>x.LogicalBytes);
         result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token,out result.SharedBytes);
         DetectDuplicates(result,token);
         return result;
@@ -499,7 +501,7 @@ internal static class AiRadar {
                             Kind="incomplete",
                             Format="hf-incomplete",
                             Name=dir.Name.Substring(8).Replace("--","/")+" · "+item.Name,
-                            Expected=item,Path=item.Path,
+                            Expected=item,Path=item.Path,Unverified=item.CloudOnly,
                             SizeBytes=item.Length,
                             UniqueBytes=item.Length,
                             LastUsedUtc=item.Written,
@@ -684,21 +686,21 @@ internal static class AiRadar {
     static void ScanWeightDirectory(string root,string platform,HashSet<string> allowedExtensions,long minBytes,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token,bool skipComfyOutput=false,string[] protectedComfyOutputs=null){
         if(!FileGuard.SafeDirectory(root)){result.Skipped++;return;}
         var totals=new ScanTotals();
-        foreach(var item in FastScanner.Walk(root,totals,token,false,false,DateTime.MinValue,false)){
+        foreach(var item in FastScanner.Walk(root,totals,token,false,false,DateTime.MinValue,false,includeCloud:true)){
             token.ThrowIfCancellationRequested();
             if(item.Directory)continue;
             if((skipComfyOutput||protectedComfyOutputs!=null)&&IsProtectedComfyOutput(item.Path,protectedComfyOutputs))continue;
             string ext=Path.GetExtension(item.Name);
             if(!allowedExtensions.Contains(ext))continue;
-            if(ext.Equals(".bin",StringComparison.OrdinalIgnoreCase)&&item.Length<=100L*1024*1024)continue;
-            if(item.Length<minBytes)continue;
+            if(ext.Equals(".bin",StringComparison.OrdinalIgnoreCase)&&item.LogicalBytes<=100L*1024*1024)continue;
+            if(item.LogicalBytes<minBytes)continue;
             if(!seenPaths.Add(item.Path))continue;
             result.Items.Add(new AiRadarItem{
                 Platform=platform,
                 Kind="model",
                 Format=ext.TrimStart('.').ToLowerInvariant(),
                 Name=item.Name,
-                Expected=item,Path=item.Path,
+                Expected=item,Path=item.Path,Unverified=item.CloudOnly,
                 SizeBytes=item.Length,
                 UniqueBytes=item.Length,
                 LastUsedUtc=item.Written,
@@ -833,6 +835,7 @@ internal static class AiRadar {
     }
 
     static ModelIdentity ModelSignature(AiRadarItem item,CancellationToken token,bool sample=false){
+        if(item.CloudOnly)return null;
         var files=ModelFiles(item,token);
         if(files==null||files.Count==0)return null;
         var content=new List<string>();
@@ -864,6 +867,7 @@ internal static class AiRadar {
         var shared=new HashSet<string>();
         foreach(var item in items) {
             token.ThrowIfCancellationRequested();
+            if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
             var files=ModelFiles(item,token);
             if(files==null){item.Unverified=true;continue;}
             var keys=new List<string>();

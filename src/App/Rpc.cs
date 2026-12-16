@@ -55,6 +55,10 @@ internal static class Rpc {
                     Require(count==2&&p.GetProperty("id").GetGuid()!=Guid.Empty);
                 else Require(count==1);
                 break;
+            case "disk.report":
+                Require(count==2);
+                p.GetProperty("markdown").GetBoolean();
+                p.GetProperty("private").GetBoolean();break;
             case "shell.openApprovedLocation":case "shell.copyPath":case "disk.exclude":
                 Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);
                 break;

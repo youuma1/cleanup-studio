@@ -58,8 +58,8 @@ internal static class DeveloperStorageInspector {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
     static extern uint GetCompressedFileSizeW(string path,out uint high);
 
-    static long? DiskUsage(string path){
-        uint low=GetCompressedFileSizeW(path,out uint high);
+    internal static long? DiskUsage(string path){
+        uint low=GetCompressedFileSizeW(FileGuard.NativePath(path),out uint high);
         if(low==uint.MaxValue&&Marshal.GetLastWin32Error()!=0)return null;
         return ((long)high<<32)|low;
     }
@@ -113,7 +113,7 @@ internal static class DeveloperStorageInspector {
             if(!File.Exists(full))return;
             try{
                 var info=new FileInfo(full);
-                if(info.Attributes.HasFlag(FileAttributes.ReparsePoint)||info.Attributes.HasFlag(FileAttributes.Directory)){
+                if(FileGuard.IsCloud((uint)info.Attributes)||info.Attributes.HasFlag(FileAttributes.ReparsePoint)||info.Attributes.HasFlag(FileAttributes.Directory)){
                     result.Skipped++;
                     return;
                 }

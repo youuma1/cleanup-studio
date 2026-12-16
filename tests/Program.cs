@@ -225,6 +225,14 @@ var linkedPhoto=FileGuard.Capture(photoPath);
 linkedPhoto.Path=Path.Combine(junction,"junction.png");
 psi.Environment["LINKTEST"]=junction;psi.Environment["DESTTEST"]=dest;
 try{using(var proc=System.Diagnostics.Process.Start(psi)){proc.WaitForExit();Check(proc.ExitCode==0&&Projects().Items.Single(a=>a.Path.EndsWith(".venv")).Partial,"junction blocked");Check(PhotoPreview.Load(linkedPhoto,false)==null,"Preview rejects junction");}}finally{if(Directory.Exists(junction))Directory.Delete(junction,false);}
+psi.Environment["DESTTEST"]=Path.GetDirectoryName(junction);
+try{
+    using var loop=System.Diagnostics.Process.Start(psi);
+    loop.WaitForExit();
+    var totals=new ScanTotals();
+    var entries=FastScanner.Walk(Path.GetDirectoryName(junction),totals,default,false,false,DateTime.MinValue,true,true).Take(100).ToArray();
+    Check(loop.ExitCode==0&&totals.Skipped>0&&!entries.Any(e=>e.Path.Contains(junction)),"Junction cycle excluded");
+}finally{if(Directory.Exists(junction))Directory.Delete(junction,false);}
 using(var handle=File.Open(locked,FileMode.Open,FileAccess.Read,FileShare.None))
     Check(ProcessOwner.Owners(locked).Any(x=>x.Pid==Environment.ProcessId),"Restart Manager live owner");
 using(var system=System.Diagnostics.Process.GetProcessById(4))Check(!ProcessOwner.CanClose(system),"system blocked");

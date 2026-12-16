@@ -68,7 +68,7 @@ internal sealed partial class Shell {
                 name=prefs.Privacy?"••••":x.Name,
                 path=prefs.Privacy?"••••":x.Path,
                 bytes=x.SizeBytes,
-                uniqueBytes=x.UniqueBytes,
+                uniqueBytes=x.UniqueBytes,cloudOnly=x.CloudOnly,logicalBytes=x.LogicalBytes,
                 lastUsed=x.LastUsedUtc,
                 duplicateGroup=x.DuplicateGroup==null?null:groups[x.DuplicateGroup],
                 crossEcosystem=x.CrossEcosystemDuplicate,

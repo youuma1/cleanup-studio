@@ -1,6 +1,7 @@
 <script lang="ts">
  import {HardDrive,ShieldCheck,Copy,AlertTriangle,RefreshCw,Layers,Cpu,X} from '@lucide/svelte'
  import {call} from './rpc'
+ import QuickActions from './QuickActions.svelte'
  import {t} from './locale.svelte'
 
  type DevItem={
@@ -135,6 +136,7 @@
      <b>{size(item.bytes)}</b>
     </div>
     <small>{privacy?'••••':item.path}</small>
+    {#if !privacy}<QuickActions id={item.id}/>{/if}
     <p class="reason">{reasonText(item.reasonCode)}</p>
     <small>{t('Size on disk')}: {item.allocatedBytes==null?'—':size(item.allocatedBytes)} · {item.availability==='available'?t('Disk available'):item.availability==='busy'?t('Disk busy'):t('Status unknown')}</small>
     <small>{t('Save your work first. wsl --shutdown stops all running WSL distributions.')}</small>
@@ -176,6 +178,7 @@
        </div>
        <b>{size(item.bytes)}</b>
       </label>
+      {#if !privacy}<QuickActions id={item.id}/>{/if}
       {#if !privacy&&item.samples.length}
        <details>
         <summary>{t('Preview')} · {item.samples.length}</summary>

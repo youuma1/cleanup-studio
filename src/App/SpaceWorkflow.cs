@@ -7,6 +7,8 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     readonly Dictionary<Guid,object> objects=new();
     readonly Dictionary<object,Guid> ids=new();
     DiskScanResult disk;
+    internal DiskScanResult Disk=>disk;
+    internal SnapshotDiff Diff {get;private set;}
     DevSpace dev;
     Guid scan,plan;
     long expiry,planExpiry;
@@ -90,6 +92,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 case "disk.diff":{
                     var store=new NamedSnapshots(snapshotRoot??local,disk.RootPath);
                     var diff=await Task.Run(()=>store.Compare(Id("a"),Id("b")),token);
+                    Diff=diff;
                     object Group(Func<FolderDelta,bool> filter)=>diff.Changes.Where(filter).Take(100).Select(x=>new {
                         path=x.Path,alias=Label(x.Path),delta=x.Delta,
                         id=disk.FindNode(x.Path) is DiskNode n?(Guid?)Register(n):null
@@ -129,12 +132,13 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                         return scan;
                     },token);
                     protectedRoots=(readProtectedRoots??ProtectedPaths.ProtectedVirtualDiskRoots)();
-                    disk=result;identities=captured;
+                    disk=result;identities=captured;Diff=null;
                     objects.Clear();ids.Clear();labels.Clear();
                     goto case "disk.current";
                 }
                 case "disk.current":{
-                    return new {largest=disk.TopFiles.Select(FileRow).ToArray(),recent=disk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
+                    return new {cloud=disk.CloudFiles.Select(x=>new {path=x.Path,logical=x.LogicalBytes,bytes=x.Length}).ToArray(),
+                        largest=disk.TopFiles.Select(FileRow).ToArray(),recent=disk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
                         categories=disk.CategoryBreakdown.Select(c=>new {id=Register(c),code=c.Id,bytes=c.TotalBytes}).ToArray(),
                         branch=Branch(disk.Root,0),previous=disk.PreviousSnapshotUtc,
                         errors=disk.Totals.Errors,skipped=disk.Totals.Skipped};
@@ -219,15 +223,23 @@ internal sealed partial class Shell {
         if(dialog.ShowDialog(this)!=DialogResult.OK||!FileGuard.SafeDirectory(dialog.SelectedPath))throw new OperationCanceledException();
         return dialog.SelectedPath;
     }
+    internal static ProcessStartInfo Reveal(string path){
+        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||path.Contains('"')||
+           !File.Exists(path)&&!Directory.Exists(path))throw new IOException();
+        return new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){
+            UseShellExecute=false,ArgumentList={"/select,",path}};
+    }
     bool ActOnLocation(Request req){
-        var (path,dir)=space.Location(req.Data.GetProperty("id").GetGuid());
+        var id=req.Data.GetProperty("id").GetGuid();
+        bool quick=req.Method!="disk.exclude";
+        var (path,dir)=quick&&aiItems.TryGetValue(id,out var ai)?(ai.Path,ai.IsDirectory):
+            quick&&devInspectItems.TryGetValue(id,out var dev)?(dev.Path,Directory.Exists(dev.Path)):space.Location(id);
         path=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path));
         var parent=dir?path:Path.GetDirectoryName(path);
         if(prefs.Privacy||!FileGuard.SafeDirectory(parent)||!dir&&(!File.Exists(path)||File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)))throw new IOException();
         if(req.Method=="shell.copyPath"){Clipboard.SetText(path);return true;}
         if(req.Method=="shell.openApprovedLocation"){
-            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){
-                UseShellExecute=false,ArgumentList={parent}})?.Dispose();
+            Process.Start(Reveal(path))?.Dispose();
             return true;
         }
         if(MessageBox.Show(this,(L.T("Exclude this location?"))+"\n"+(prefs.Privacy?"":path),
