@@ -162,7 +162,7 @@ internal sealed partial class Shell {
                     if(closing)return;
                     if(NeedsOperationSlot(req.Method)&&!operations.Active(req.Id))throw new OperationCanceledException();
                     if(workflow.Busy)throw new InvalidOperationException();
-                    result=await space.Dispatch(req,()=>p.TryGetProperty("dropId",out var dropped)?drops.Resolve(dropped.GetGuid()):PickRoot(),Confirm,devConfirm:Ask,Ru:Ru,meter:meter);break;
+                    result=await space.Dispatch(req,()=>p.TryGetProperty("dropId",out var dropped)?drops.Resolve(dropped.GetGuid()):PickRoot(),Confirm,devConfirm:Ask,Ru:Ru,meter:meter,privacy:prefs.Privacy);break;
                 case "cleanup.scan":
                 case "cleanup.prepare" when !probe:
                 case "cleanup.execute" when !probe:
@@ -175,7 +175,7 @@ internal sealed partial class Shell {
             }
             Send(new {jsonrpc="2.0",id=req.Id,result});
         }catch(Exception ex){
-            int code=req==null?-32600:ex is OperationCanceledException?-32800:ex.Message=="changedSinceScan"?-32001:-32000;
+            int code=req==null?-32600:ex is OperationCanceledException?-32800:ex.Message=="restoreConflict"?-32002:ex.Message=="changedSinceScan"?-32001:-32000;
             Send(new {jsonrpc="2.0",id=req?.Id,error=new {code,message="Request rejected"}});
         }finally{operations.Finish(reserved);if(closing && !workflow.Busy && !space.Busy && !toolBusy && Handle!=0)DestroyHandle();}
     }

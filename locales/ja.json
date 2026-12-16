@@ -1,4 +1,11 @@
 {
+  "Folders": "フォルダー",
+  "Why disk properties differ": "ディスクのプロパティと異なる理由",
+  "Skipped reparse points": "スキップした再解析ポイントとジャンクション",
+  "Volume usage explained": "使用領域には非表示のシステムデータ、シャドウコピー、予約ファイルが含まれます (System Volume Information, pagefile.sys, hiberfil.sys).",
+  "Oldest": "最も古い項目",
+  "Purge older than": "経過日数が次を超える項目を削除",
+  "Restore conflict": "復元を停止しました。元の場所に同名のファイルまたはフォルダーがあります。",
   "Preview PNG": "PNG プレビュー",
   "AI Radar": "AIレーダー",
   "Unlocker": "ロック解除",

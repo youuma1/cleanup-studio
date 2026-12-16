@@ -1,4 +1,11 @@
 {
+  "Folders": "Ordner",
+  "Why disk properties differ": "Warum die Laufwerkseigenschaften abweichen",
+  "Skipped reparse points": "Übersprungene Analysepunkte und Verbindungen",
+  "Volume usage explained": "Der belegte Platz umfasst versteckte Systemdaten, Schattenkopien und reservierte Dateien (System Volume Information, pagefile.sys, hiberfil.sys).",
+  "Oldest": "Ältester Eintrag",
+  "Purge older than": "Löschen, wenn älter als",
+  "Restore conflict": "Wiederherstellung gestoppt. Am ursprünglichen Ort existiert bereits eine Datei oder ein Ordner.",
   "Preview PNG": "PNG-Vorschau",
   "AI Radar": "KI-Radar",
   "Unlocker": "Datei-Entsperrer",

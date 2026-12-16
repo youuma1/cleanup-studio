@@ -18,7 +18,7 @@
    await call('disk.report',{markdown,private:privacy||redact})
    message=t('Copied')
  })}
- type Disk=Base & {cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
+ type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
  let {focus="",startingDisk=false,badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void}=$props()
@@ -176,6 +176,12 @@
   <button disabled={!!busy} onclick={()=>report(true)}>{t('Copy report')} · {'Markdown'}</button>
   <button disabled={!!busy} onclick={()=>report(false)}>{t('Copy report')} · {'JSON'}</button>
  </div>
+ <section class="breakdown">
+  <strong>{t('Why disk properties differ')}</strong>
+  <div>{t('Access denied')} {disk.breakdown.accessDenied} · {t('Skipped reparse points')} {disk.breakdown.reparseSkipped}</div>
+  <div>{t('Cloud-only')} {disk.breakdown.cloudOnly} · {t('Logical size')} {size(disk.breakdown.cloudLogical)} · {t('On disk')} {size(disk.breakdown.cloudPhysical)}</div>
+  <small>{t('Volume usage explained')}</small>
+ </section>
  {#if disk.cloud?.length}
   <details><summary>{t('Cloud-only')} ({disk.cloud.length}) · {t('Skipped to prevent download')}</summary>
    {#each disk.cloud as file}
@@ -336,6 +342,7 @@
  {offset+1}–{Math.min(count,offset+50)} / {count}<button disabled={offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
 {/if}
 <style>
+ .breakdown{margin:1rem 0;padding:.8rem;border:1px solid #8886;border-radius:12px;line-height:1.55;overflow-wrap:anywhere}
  .drives{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px;margin:8px 0}
  .drives button{display:grid;text-align:left;justify-content:stretch;gap:4px;overflow-wrap:anywhere}
  progress{width:100%;height:8px;accent-color:#26b486}

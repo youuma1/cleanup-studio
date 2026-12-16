@@ -51,6 +51,7 @@ internal static class SprintThreeTests {
 
     internal static void Run(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         TestSprintFour(sandbox,check,reject);
+        SprintFiveTests.Run(sandbox,check,reject);
         TestStorageChanges(sandbox,check);
         TestReview(sandbox,check,reject);
         TestStorage14(sandbox,check,reject);

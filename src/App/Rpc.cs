@@ -73,7 +73,7 @@ internal static class Rpc {
                 if(p.GetProperty("action").GetString()=="copies"){
                     var originals=p.GetProperty("keepers");
                     Require(count==3&&originals.GetArrayLength() is >0 and <=10000&&originals.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
-                }else Require(count==2&&p.GetProperty("action").GetString() is "restore" or "folder" or "purge" or "disk" or "file" or "close" or "show");
+                }else Require(count==2&&p.GetProperty("action").GetString() is "restore" or "folder" or "purge" or "purge14" or "purge30" or "disk" or "file" or "close" or "show");
                 var list=p.GetProperty("ids");
                 Require(list.GetArrayLength() is >0 and <=10000&&list.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "hub.execute":case "tools.execute":case "ai.execute":case "sweeper.execute":case "dev.inspect.execute":

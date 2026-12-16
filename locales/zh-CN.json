@@ -1,4 +1,11 @@
 {
+  "Folders": "文件夹",
+  "Why disk properties differ": "为何与磁盘属性不同",
+  "Skipped reparse points": "已跳过的重分析点和联接点",
+  "Volume usage explained": "已用空间包括隐藏的系统数据、卷影副本和保留文件 (System Volume Information, pagefile.sys, hiberfil.sys).",
+  "Oldest": "最早记录",
+  "Purge older than": "清除存放时间超过以下天数的项目",
+  "Restore conflict": "恢复已停止。原路径已有文件或文件夹。",
   "Preview PNG": "预览 PNG",
   "AI Radar": "AI 雷达",
   "Unlocker": "解锁器",

@@ -1,4 +1,11 @@
 {
+  "Folders": "Dossiers",
+  "Why disk properties differ": "Pourquoi les propriétés du disque diffèrent",
+  "Skipped reparse points": "Points d’analyse et jonctions ignorés",
+  "Volume usage explained": "L’espace occupé inclut les données système cachées, les clichés instantanés et les fichiers réservés (System Volume Information, pagefile.sys, hiberfil.sys).",
+  "Oldest": "Entrée la plus ancienne",
+  "Purge older than": "Supprimer les éléments de plus de",
+  "Restore conflict": "Restauration interrompue. Un fichier ou dossier existe déjà à l’emplacement initial.",
   "Preview PNG": "Aperçu PNG",
   "AI Radar": "Radar IA",
   "Unlocker": "Débloqueur",

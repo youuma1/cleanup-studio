@@ -1,4 +1,11 @@
 {
+  "Folders": "Carpetas",
+  "Why disk properties differ": "Por qué difieren las propiedades del disco",
+  "Skipped reparse points": "Puntos de reanálisis y uniones omitidos",
+  "Volume usage explained": "El espacio usado incluye datos ocultos del sistema, instantáneas y archivos reservados (System Volume Information, pagefile.sys, hiberfil.sys).",
+  "Oldest": "Entrada más antigua",
+  "Purge older than": "Eliminar elementos de más de",
+  "Restore conflict": "Restauración detenida. Ya existe un archivo o carpeta en la ruta original.",
   "Preview PNG": "Vista previa PNG",
   "AI Radar": "Radar de IA",
   "Unlocker": "Desbloqueador",

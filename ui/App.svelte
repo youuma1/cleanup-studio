@@ -111,7 +111,7 @@
  }
  import Tools from './Tools.svelte'
  let count=$state(0),profile=$state(0),group=$state(-1)
- type Meter={top?:{name:string,bytes:number}[],files:number,bytes:number,totalFiles?:number,totalBytes?:number,item?:string,action?:string}
+ type Meter={directories?:number,top?:{name:string,bytes:number}[],files:number,bytes:number,totalFiles?:number,totalBytes?:number,item?:string,action?:string}
  let meter=$state<Meter>({files:0,bytes:0})
  function theme(e:Event){if(prefs)apply({...prefs,dark:(e as CustomEvent).detail})}
  async function badge(){if(!prefs?.probe)try{count=(await call<unknown[]>('vault')).length}catch{}}
@@ -309,8 +309,8 @@
     {:else}
      {t('Moving to quarantine…')}
     {/if}
-   {:else if meter.files>0||meter.bytes>0}
-    {t('Scanning')} · {items(meter.files)} · {size(meter.bytes)}
+   {:else if meter.directories||meter.files>0||meter.bytes>0}
+    {t('Scanning')} · {t('Files')} {meter.files}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories:''} · {size(meter.bytes)}{meter.item&&!prefs.privacy?' · '+meter.item:''}
    {:else}
     {t('Preparing…')}
    {/if}

@@ -1,4 +1,11 @@
 {
+  "Folders": "Složky",
+  "Why disk properties differ": "Proč se údaje liší od vlastností disku",
+  "Skipped reparse points": "Přeskočené body změny zpracování a spojení",
+  "Volume usage explained": "Obsazené místo zahrnuje skrytá systémová data, stínové kopie a vyhrazené soubory (System Volume Information, pagefile.sys, hiberfil.sys).",
+  "Oldest": "Nejstarší záznam",
+  "Purge older than": "Odstranit položky starší než",
+  "Restore conflict": "Obnovení zastaveno. V původním umístění už existuje soubor nebo složka.",
   "Preview PNG": "Náhled PNG",
   "AI Radar": "AI radar",
   "Unlocker": "Odemykač souborů",

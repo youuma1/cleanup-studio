@@ -72,7 +72,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     internal (string path,bool directory) Location(Guid id)=>objects[id] switch {
         DiskNode node=>(node.FullPath,true), DiskFileItem file=>(file.FullPath,false),_=>throw new IOException()
     };
-    internal async Task<object> Dispatch(Request request,Func<string> pick,Func<int,long,bool> confirm,bool inspect=true,Func<string,bool> devConfirm=null,bool Ru=false,IProgress<object> meter=null) {
+    internal async Task<object> Dispatch(Request request,Func<string> pick,Func<int,long,bool> confirm,bool inspect=true,Func<string,bool> devConfirm=null,bool Ru=false,IProgress<object> meter=null,bool privacy=false) {
         if(Busy)throw new InvalidOperationException();
         using var cts=active=new();
         try {
@@ -112,7 +112,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                             DiskAnalyzer.DefaultSnapshotMinBytes,DiskAnalyzer.DefaultTopFilesLimit,
                             DiskAnalyzer.DefaultSnapshotFolderLimit,DiskAnalyzer.DefaultMaxSnapshots,
                             DiskAnalyzer.DefaultStaleMinBytes,DiskAnalyzer.DefaultStaleMinAgeDays,
-                            DiskAnalyzer.DefaultStaleFilesLimit,null,meter);
+                            DiskAnalyzer.DefaultStaleFilesLimit,null,meter,privacy);
                         if(scan.Totals.RootUnavailable)throw new IOException();
                         if(system) {
                             try {
@@ -131,13 +131,14 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                         }
                         return scan;
                     },token);
+                    token.ThrowIfCancellationRequested();
                     protectedRoots=(readProtectedRoots??ProtectedPaths.ProtectedVirtualDiskRoots)();
                     disk=result;identities=captured;Diff=null;
                     objects.Clear();ids.Clear();labels.Clear();
                     goto case "disk.current";
                 }
                 case "disk.current":{
-                    return new {cloud=disk.CloudFiles.Select(x=>new {path=x.Path,logical=x.LogicalBytes,bytes=x.Length}).ToArray(),
+                    return new {breakdown=disk.Totals.Breakdown,cloud=disk.CloudFiles.Select(x=>new {path=x.Path,logical=x.LogicalBytes,bytes=x.Length}).ToArray(),
                         largest=disk.TopFiles.Select(FileRow).ToArray(),recent=disk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
                         categories=disk.CategoryBreakdown.Select(c=>new {id=Register(c),code=c.Id,bytes=c.TotalBytes}).ToArray(),
                         branch=Branch(disk.Root,0),previous=disk.PreviousSnapshotUtc,

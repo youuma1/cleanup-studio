@@ -1,4 +1,11 @@
 {
+  "Folders": "Pastas",
+  "Why disk properties differ": "Por que as propriedades do disco diferem",
+  "Skipped reparse points": "Pontos de nova análise e junções ignorados",
+  "Volume usage explained": "O espaço usado inclui dados ocultos do sistema, cópias de sombra e arquivos reservados (System Volume Information, pagefile.sys, hiberfil.sys).",
+  "Oldest": "Registro mais antigo",
+  "Purge older than": "Excluir itens com mais de",
+  "Restore conflict": "Restauração interrompida. Já existe um arquivo ou pasta no caminho original.",
   "Preview PNG": "Prévia do PNG",
   "AI Radar": "Radar de IA",
   "Unlocker": "Desbloqueador",

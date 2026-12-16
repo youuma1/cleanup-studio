@@ -15,21 +15,26 @@ async function analyze(){
  for(;;){
    if(token!==generation)throw -32800
    const progress=Math.min(1,(performance.now()-start)/1500)
-   emit('meter',{files:Math.floor(183412*progress),bytes:root.bytes*progress,top:files.slice(0,3)})
+   emit('meter',{directories:Math.floor(3142*progress),item:prefs.privacy?'':root.name,files:Math.floor(183412*progress),bytes:root.bytes*progress,top:files.slice(0,3)})
    if(progress===1)break
-   await new Promise(resolve=>setTimeout(resolve,30))
+   await new Promise(resolve=>setTimeout(resolve,120))
  }
  return snapshot
 }
 
 type Item={id:string,name:string,bytes:number}
-const vault=new Map<string,Item & {date:string,kind:string,expired:boolean,grouped:boolean}>()
+const vault=new Map<string,Item & {count:number,files:number,old14:boolean,old30:boolean,date:string,kind:string,expired:boolean,grouped:boolean}>()
+for(const days of [0,19,45]){
+ const id='sample-'+days
+ vault.set(id,{id,name:'Archive-'+days+'.zip',kind:'Disk',date:ago(days),bytes:(days+1)*1048576,
+  count:1,files:1,old14:days>14,old30:days>30,expired:days>30,grouped:false})
+}
 const removed=new Set<string>()
 function available(item:Item){return !removed.has(item.id)}
 function move(items:Item[],ids:string[],kind:string){
  const selected=items.filter(x=>available(x)&&ids.includes(x.id))
  for(const {id,name,bytes} of selected){
-   vault.set(id,{id,name,bytes,date:ago(0),kind,expired:false,grouped:false})
+   vault.set(id,{id,name,bytes,count:1,files:1,old14:false,old30:false,date:ago(0),kind,expired:false,grouped:false})
    removed.add(id)
  }
  return {bytes:sum(selected),quarantined:selected.length,skipped:0,seconds:.4,failed:0,delta:0}
@@ -62,6 +67,7 @@ function simulated(){
 }
 export async function perform(action:string,ids:string[],keepers?:string[]){
  let delta=0
+ if(action==='purge14'||action==='purge30')action='purge'
  if(['restore','folder','purge'].includes(action)){
    for(const id of ids){
      if(action==='purge')delta+=vault.get(id)?.bytes??0
@@ -95,7 +101,7 @@ async function dispatch(method:string,p:Params){
    const mask=prefs.privacy||p.private
    const row=(section:string,label:string,bytes:number,allocated?:number)=>({section,label:mask?'••••':label,bytes,allocated})
    const rows=[...drives.map(d=>row('Drive (used / total)',d.Letter+': '+d.Name,d.Used,d.Total)),
-     row('X-Ray',root.name,root.bytes)]
+     {...row('X-Ray',root.name,root.bytes),breakdown:snapshot.breakdown}]
    if(lastDiff)rows.push(row('Snapshot Δ','',lastDiff.delta),...lastDiff.groups.flat().map(x=>row('Folder Δ',x.path,x.delta)))
    rows.push(...models.filter(available).map(x=>row('AI Radar',x.path,x.cloudOnly?x.logicalBytes:x.bytes,x.uniqueBytes)),
      ...devCaches.filter(available).map(x=>row('Dev',x.path,x.bytes)),

@@ -1,4 +1,11 @@
 {
+  "Folders": "Folders",
+  "Why disk properties differ": "Why disk properties differ",
+  "Skipped reparse points": "Skipped reparse points and junctions",
+  "Volume usage explained": "Volume usage includes hidden system data, shadow copies and reserved files (System Volume Information, pagefile.sys, hiberfil.sys).",
+  "Oldest": "Oldest",
+  "Purge older than": "Purge older than",
+  "Restore conflict": "Restore stopped. A file or folder already exists at the original path.",
   "Preview PNG": "Preview PNG",
   "AI Radar": "AI Radar",
   "Unlocker": "Unlocker",

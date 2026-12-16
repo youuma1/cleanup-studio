@@ -1,4 +1,11 @@
 {
+  "Folders": "Папки",
+  "Why disk properties differ": "Почему итог отличается от свойств диска",
+  "Skipped reparse points": "Пропущено точек повторной обработки и соединений",
+  "Volume usage explained": "В занятое место входят скрытые системные данные, теневые копии и резервные файлы (System Volume Information, pagefile.sys, hiberfil.sys).",
+  "Oldest": "Самая старая запись",
+  "Purge older than": "Очистить старше",
+  "Restore conflict": "Восстановление остановлено. По исходному пути уже есть файл или папка.",
   "Preview PNG": "Предпросмотр PNG",
   "AI Radar": "ИИ-радар",
   "Unlocker": "Разблокировщик",

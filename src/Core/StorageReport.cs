@@ -13,7 +13,9 @@ internal static class StorageReport {
             rows.Add(new {section,label=mask?"••••":label,bytes,allocated});
         }
         foreach(var d in drives)Add("Drive (used / total)",d.Letter+": "+d.Name,d.Used,d.Total);
-        if(disk!=null)Add("X-Ray",disk.RootPath,disk.Root.TotalBytes);
+        if(disk!=null)rows.Add(new {section="X-Ray",label=mask?"••••":disk.RootPath,bytes=disk.Root.TotalBytes,
+            breakdown=disk.Totals.Breakdown,
+            note="Volume usage can include inaccessible system files, System Volume Information, pagefile.sys, hiberfil.sys and shadow copies. Logical sizes can differ from allocation."});
         if(diff!=null){
             Add("Snapshot Δ","",diff.Delta);
             foreach(var x in diff.Changes.Take(100))Add("Folder Δ",x.Path,x.Delta);

@@ -51,6 +51,8 @@ internal static class LocalizationTests {
                 "Hard link \u00b7 read only",
                 "Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.",
                 "Size on disk",
+                "Folders","Why disk properties differ","Skipped reparse points","Volume usage explained",
+                "Oldest","Purge older than","Restore conflict",
                 "Disk available",
                 "Disk busy",
                 "Status unknown",

@@ -7,7 +7,7 @@ internal sealed partial class Shell {
     CancellationTokenSource toolCancel;
     readonly Dictionary<Guid,(DuplicateSet group,ScanEntry file)> matches=new();
     readonly Dictionary<Guid,ProcessOwner.Owner> owners=new();
-    readonly Dictionary<Guid,string> vault=new();
+    readonly Dictionary<Guid,QuarantineEntry[]> vault=new();
     readonly Dictionary<Guid,ScanEntry> bound=new();
     string target;
     Guid targetId;
@@ -42,12 +42,15 @@ internal sealed partial class Shell {
         if(method=="tools.execute")pending=default;
         if(method=="vault"){
             var entries=await Task.Run(()=>QuarantineStore.Default().ListEntries(),token);
-            var expired=QuarantineStore.GetExpiredEntries(entries,prefs.QuarantineTtlDays,DateTime.UtcNow).Select(x=>x.Id).ToHashSet();
+            var now=DateTime.UtcNow;
             vault.Clear();
             return entries.GroupBy(x=>string.IsNullOrEmpty(x.GroupId)?x.Id:x.GroupId).Select(group=>{
                 var x=group.First();
-                var id=Guid.NewGuid();vault.Add(id,x.Id);
-                return new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),bytes=group.Sum(e=>e.SizeBytes),date=x.QuarantinedAtUtc,expired=expired.Contains(x.Id)};
+                var members=group.ToArray();
+                var summary=QuarantineStore.Summarize(members);
+                bool Old(int days)=>QuarantineStore.GetExpiredEntries(members,days,now).Length==members.Length;
+                var id=Guid.NewGuid();vault.Add(id,members);
+                return new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),bytes=summary.TotalBytes,count=summary.Count,files=group.Sum(e=>(long)e.FileCount),date=summary.OldestUtc,expired=Old(prefs.QuarantineTtlDays),old14=Old(14),old30=Old(30)};
             }).ToArray();
         }
         if(method.StartsWith("unlock.")){
@@ -81,6 +84,8 @@ internal sealed partial class Shell {
         if(plan.id==Guid.Empty||plan.id!=p.GetProperty("planId").GetGuid()||plan.expires<=Environment.TickCount64)throw new IOException();
         var idsToUse=plan.ids;
         var verb=plan.verb;
+        int days=verb switch {"purge14"=>14,"purge30"=>30,_=>0};
+        if(days>0)verb="purge";
         var folder=verb=="folder"?PickRoot():null;
         if(verb=="folder"&&string.IsNullOrEmpty(folder))throw new OperationCanceledException();
         if(verb=="show"){
@@ -94,7 +99,11 @@ internal sealed partial class Shell {
             "restore" or "folder"=>L.T("Restore?"),
             "close"=>(L.T("Request window close? PID "))+owners[idsToUse.Single()].Pid,
             _=>L.T("Move to quarantine?")};
-        if(!Ask(question+" × "+idsToUse.Length)||plan.expires<=Environment.TickCount64)throw new OperationCanceledException();
+        if(verb=="purge"){
+            var selection=idsToUse.SelectMany(id=>vault[id]).ToArray();
+            question+=$"\n{L.T("Files")} {selection.Sum(e=>(long)e.FileCount):N0} · {L.T("Total bytes")} {selection.Sum(e=>e.SizeBytes):N0}";
+        }else question+=" × "+idsToUse.Length;
+        if(!Ask(question)||plan.expires<=Environment.TickCount64)throw new OperationCanceledException();
         var meterUi=new Progress<object>(v=>Notify("meter",v,request.Id));
         void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string label){
             activity?.Report($"{done}/{Math.Max(1,total)}");
@@ -132,9 +141,9 @@ internal sealed partial class Shell {
                 foreach(var id in idsToUse){
                     token.ThrowIfCancellationRequested();
                     switch(verb){
-                        case "restore":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntry(vault[id],token);break;
-                        case "folder":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntryTo(vault[id],folder,token);break;
-                        case "purge":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.PurgeEntry(vault[id],token);break;
+                        case "restore":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntry(vault[id][0].Id,token);break;
+                        case "folder":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntryTo(vault[id][0].Id,folder,token);break;
+                        case "purge":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.PurgeEntry(vault[id][0].Id,token,vault[id],days);break;
                         case "disk":case "file":
                             string path=verb=="disk"?space.Location(id).path:id==targetId?target:throw new IOException();
                             long fSize=File.Exists(path)?new FileInfo(path).Length:0;
