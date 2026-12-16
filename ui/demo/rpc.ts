@@ -1,12 +1,12 @@
-import {GB,ago,page,sum,root,branch,snapshot,categories,files,folders,changes,system,models,library} from './data'
+import {GB,ago,page,sum,root,branch,snapshot,categories,files,folders,changes,system,models,library,drives,history,compare,selectDrive,devCaches,virtual} from './data'
 
 export const events=new EventTarget()
 const dictionaries=import.meta.glob<Record<string,string>>('../../locales/*.json',{eager:true,import:'default'})
 const locale=(key:string)=>dictionaries['../../locales/'+key+'.json']
 const languages=locale('metadata')
 let prefs={profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
- theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:[],version:'1.3.0'}
-const disk={name:root.name,system:true,total:1e12,free:1e12-root.bytes}
+ theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:[],version:'1.4.0'}
+const disk={name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
 let generation=0
 function emit(type:string,detail:unknown){events.dispatchEvent(new CustomEvent(type,{detail}))}
 async function analyze(){
@@ -15,33 +15,38 @@ async function analyze(){
  for(;;){
    if(token!==generation)throw -32800
    const progress=Math.min(1,(performance.now()-start)/1500)
-   emit('meter',{files:Math.floor(183412*progress),bytes:root.bytes*progress,top:files.slice(0,3)})
+   emit('meter',{directories:Math.floor(3142*progress),item:prefs.privacy?'':root.name,files:Math.floor(183412*progress),bytes:root.bytes*progress,top:files.slice(0,3)})
    if(progress===1)break
-   await new Promise(resolve=>setTimeout(resolve,30))
+   await new Promise(resolve=>setTimeout(resolve,120))
  }
  return snapshot
 }
 
 type Item={id:string,name:string,bytes:number}
-const vault=new Map<string,Item & {date:string,kind:string,expired:boolean,grouped:boolean}>()
+const vault=new Map<string,Item & {count:number,files:number,old14:boolean,old30:boolean,date:string,kind:string,expired:boolean,grouped:boolean}>()
+for(const days of [0,19,45]){
+ const id='sample-'+days
+ vault.set(id,{id,name:'Archive-'+days+'.zip',kind:'Disk',date:ago(days),bytes:(days+1)*1048576,
+  count:1,files:1,old14:days>14,old30:days>30,expired:days>30,grouped:false})
+}
 const removed=new Set<string>()
 function available(item:Item){return !removed.has(item.id)}
 function move(items:Item[],ids:string[],kind:string){
  const selected=items.filter(x=>available(x)&&ids.includes(x.id))
  for(const {id,name,bytes} of selected){
-   vault.set(id,{id,name,bytes,date:ago(0),kind,expired:false,grouped:false})
+   vault.set(id,{id,name,bytes,count:1,files:1,old14:false,old30:false,date:ago(0),kind,expired:false,grouped:false})
    removed.add(id)
  }
  return {bytes:sum(selected),quarantined:selected.length,skipped:0,seconds:.4,failed:0,delta:0}
 }
 function radar(){
  const active=models.filter(available)
- const pairs=active.filter(r=>!r.blocked&&active.some(x=>x!==r&&x.bytes===r.bytes))
+ const pairs=active.filter(r=>!r.blocked&&active.some(x=>x!==r&&!x.blocked&&x.bytes===r.bytes))
  const rows=active.map(r=>({...r,duplicateGroup:pairs.includes(r)?String(r.bytes):null,crossEcosystem:pairs.includes(r)}))
  return {rows,scanId:'ai',activeProcesses:[],totalModels:rows.length,logicalBytes:sum(rows),
    totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0),sharedBytes:20*GB,duplicateBytes:sum(pairs)/2,
    duplicateGroupCount:pairs.length/2,crossEcosystemDuplicateGroups:pairs.length/2,skipped:0,errors:0,errorDetails:[],
-   locations:['Ollama','LM Studio','Hugging Face'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:'C:\\Models\\'+platform}))}
+   locations:['Ollama','LM Studio','Hugging Face','ComfyUI','TorchHub'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:'C:\\Models\\'+platform}))}
 }
 const caches=['Browser cache','Temporary files','Thumbnail cache'].map((name,i)=>({
  name,id:'cache'+i,group:i,files:[name],direct:false,count:245*(i+1),enabled:true,selected:true,status:'Ready',bytes:GB*(3-i)
@@ -62,13 +67,14 @@ function simulated(){
 }
 export async function perform(action:string,ids:string[],keepers?:string[]){
  let delta=0
+ if(action==='purge14'||action==='purge30')action='purge'
  if(['restore','folder','purge'].includes(action)){
    for(const id of ids){
      if(action==='purge')delta+=vault.get(id)?.bytes??0
      else removed.delete(id)
      vault.delete(id)
    }
- }else if(['disk','copies','file'].includes(action))move([...copies,...files],ids,action)
+ }else if(['disk','copies','file'].includes(action))move([...copies,...files.filter(x=>!x.locked)],ids,action)
  else simulated()
  return {delta}
 }
@@ -76,7 +82,8 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
 let plan:string[]=[]
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
-type Params={ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+let lastDiff:ReturnType<typeof compare>|undefined
+type Params={markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  switch(method){
  case 'init':return prefs
@@ -90,20 +97,40 @@ async function dispatch(method:string,p:Params){
    return prefs
  }
  case 'cancel':generation++;return
- case 'disk.analyze':return analyze()
+ case 'disk.report':{
+   const mask=prefs.privacy||p.private
+   const row=(section:string,label:string,bytes:number,allocated?:number)=>({section,label:mask?'••••':label,bytes,allocated})
+   const rows=[...drives.map(d=>row('Drive (used / total)',d.Letter+': '+d.Name,d.Used,d.Total)),
+     {...row('X-Ray',root.name,root.bytes),breakdown:snapshot.breakdown}]
+   if(lastDiff)rows.push(row('Snapshot Δ','',lastDiff.delta),...lastDiff.groups.flat().map(x=>row('Folder Δ',x.path,x.delta)))
+   rows.push(...models.filter(available).map(x=>row('AI Radar',x.path,x.cloudOnly?x.logicalBytes:x.bytes,x.uniqueBytes)),
+     ...devCaches.filter(available).map(x=>row('Dev',x.path,x.bytes)),
+     ...virtual.map(x=>row('WSL / Docker',x.path,x.bytes,x.allocatedBytes)))
+   const json=JSON.stringify(rows,null,2)
+   await navigator.clipboard.writeText(p.markdown?'# Cleanup Studio (bytes)\n\n~~~json\n'+json+'\n~~~':json)
+   return true
+ }
+ case 'disk.drives':return drives
+ case 'disk.snapshots':return history()
+ case 'disk.saveSnapshot':return history(p.name)
+ case 'disk.diff':return lastDiff=compare(p.a!,p.b!)
+ case 'disk.analyze':lastDiff=undefined;selectDrive(p.drive??'C',removed);return analyze()
  case 'disk.current':return snapshot
  case 'disk.getNode':return branch(p.id)
  case 'disk.getCategories':return page(categories)
  case 'disk.getLargest':return page(files.filter(x=>!p.id||x.code===p.id))
  case 'disk.getStale':return page(files.filter(x=>x.date<ago(60)))
  case 'disk.getGrowth':return page(folders.filter(x=>x.delta>0))
- case 'disk.changes':return changes(p.mode)
- case 'disk.forecast':return {status:'declining',confidence:'high',drive:disk.name,sampleCount:14,spanDays:28,
-   currentFreeBytes:disk.free,totalBytes:disk.total,bytesPerWeek:24*GB,daysUntilFull:Math.floor(disk.free*7/(24*GB)),driverName:'Games'}
+ case 'disk.changes':return {...changes(p.mode),quarantineCount:vault.size}
+ case 'disk.forecast':{
+   const volume=drives.find(d=>d.Letter===root.name[0])!
+   const disk={name:root.name,total:volume.Total,free:volume.Free}
+   return {status:'declining',confidence:'high',drive:disk.name,sampleCount:14,spanDays:28,
+   currentFreeBytes:disk.free,totalBytes:disk.total,bytesPerWeek:24*GB,daysUntilFull:Math.floor(disk.free*7/(24*GB)),driverName:folders[0].name}}
  case 'share.png':simulated();return false
  case 'share.preview':return p
  case 'ai.scan':case 'ai.folders.add':case 'ai.folders.remove':return radar()
- case 'ai.prepare':case 'cleanup.prepare':case 'dev.prepare':case 'sweeper.prepare':
+ case 'ai.prepare':case 'cleanup.prepare':case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
    plan=p.ids??[];return {planId:method}
  case 'ai.execute':return {...move(models.filter(x=>!x.blocked),plan,'Duplicate'),preservedSharedBlobs:1}
  case 'vault':return Array.from(vault.values())
@@ -122,7 +149,8 @@ async function dispatch(method:string,p:Params){
  case 'sweeper.execute':return move(downloads,plan,'Downloads')
  case 'dev.scan':return {errors:0,skipped:0,page:page(projects.filter(available)),scanId:'dev',containers:{disks:[]}}
  case 'dev.execute':return move(projects,plan,'Build')
- case 'dev.inspect':return {scanId:'dev',dockerSummary:null,totalVhdxBytes:0,totalCacheBytes:0,skipped:0,errors:0,rows:[]}
+ case 'dev.inspect.execute':return move(devCaches,plan,'Build')
+ case 'dev.inspect':return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(devCaches.filter(available)),skipped:0,errors:0,rows:[...virtual,...devCaches.filter(available)]}
  case 'duplicates.pick':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
  case 'unlock.pick':return {id:'sample',name:'Replay.mp4',rows:[]}
  case 'trust.status':return {invariants:{fileGuardAcl:true,aclMask:0,webViewZeroNetwork:true,webViewNonAdmin:true,

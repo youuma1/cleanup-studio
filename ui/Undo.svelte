@@ -4,11 +4,12 @@
  import {call} from './rpc'
  let {ru,privacy,badge,busy=$bindable()}:{ru:boolean,privacy:boolean,badge:()=>Promise<void>,busy:string}=$props()
  type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak',enabled?:boolean,conflict?:boolean}
+ let loaded=$state(false)
  let rows=$state<Entry[]>([]),filter=$state(''),status=$state('')
  import {t} from './locale.svelte'
  const labels=$derived({startup:t('Startup'),vault:t('Quarantine'),tweak:t('Registry')})
  async function refresh(id?:string){
-   busy='undo';status=''
+   busy='undo';status='';loaded=false
    try{
      if(id){
        const {planId}=await call<{planId:string}>('hub.prepare',{action:'rollback',ids:[id]})
@@ -18,7 +19,7 @@
        else status=t('Rollback completed.')
        await badge()
      }
-     rows=await call<Entry[]>('hub.list',{tab:'undo',unknown:false})
+     rows=await call<Entry[]>('hub.list',{tab:'undo',unknown:false});loaded=true
    }catch{status=t('Check the current state and refresh with F5.')}finally{busy=''}
  }
  onMount(()=>{void refresh()})
@@ -32,7 +33,7 @@
  <b>{privacy&&x.kind!=='tweak'?'••••':x.name}</b>
  {#if x.kind==='startup'} · {x.enabled?t('Enabled'):t('Disabled')}{/if}</div>
  <button disabled={!!busy} onclick={()=>refresh(x.id)}><Undo2/>{t('Undo')}</button></article>
-{:else}{#if !busy&&!status}<p>{t('No reversible actions')}</p>{/if}{/each}
+{:else}{#if !busy&&(!status||loaded)}<article role="status"><strong>{t('No reversible actions')}</strong><p>{t('Quarantine')} · {t('Startup')} · {t('Registry')}</p></article>{/if}{/each}
 <style>
  article{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;overflow-wrap:anywhere;padding:16px}
  button{flex:none;color:var(--mint);background:var(--tint)}

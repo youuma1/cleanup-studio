@@ -60,7 +60,23 @@ internal static class XRayTests {
         check(new[]{progress,result.GetRawText()}.All(json=>json.Contains("Secret")&&
             !PrivacyPolicy.FilterJson(json).Contains("Secret")),"X-Ray privacy for progress and results");
         check(reads==1,"Protected roots read once for all X-Ray rows");
+        JsonElement Call(string method,object data){
+            var request=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=2,method,@params=data}));
+            return JsonSerializer.SerializeToElement(workflow.Dispatch(request,()=>throw new Exception(),(_,_)=>false).GetAwaiter().GetResult());
+        }
+        check(result.GetProperty("largest").GetArrayLength()==100,"X-Ray returns flat top 100");
+        var first=Call("disk.saveSnapshot",new{name="Secret A"})[0].GetProperty("id").GetGuid();
+        Directory.CreateDirectory(Path.Combine(root,"SecretFolder"));
+        Add(Path.Combine("SecretFolder","test.zip"),321,now);
         RunScan(null);
+        var saved=Call("disk.saveSnapshot",new{name="Secret B"});
+        var second=saved.EnumerateArray().Single(x=>x.GetProperty("name").GetString()=="Secret B").GetProperty("id").GetGuid();
+        var diff=Call("disk.diff",new{a=first,b=second});
+        var node=diff.GetProperty("groups")[2][0].GetProperty("id").GetGuid();
+        check(diff.GetProperty("delta").GetInt64()==321 && Call("disk.getNode",new{id=node,offset=0}).GetProperty("trail").GetArrayLength()==2,
+            "Named snapshot RPC navigates to added folder");
+        check(!PrivacyPolicy.FilterJson(saved.GetRawText()).Contains("Secret") &&
+            !PrivacyPolicy.FilterJson(diff.GetRawText()).Contains("Secret"),"Private snapshot names and paths");
         check(reads==2,"Protected roots refreshed on next scan");
         bool stale=false;
         try {workflow.Location(rows[0].GetProperty("id").GetGuid());}

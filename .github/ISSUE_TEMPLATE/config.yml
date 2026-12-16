@@ -3,3 +3,6 @@ contact_links:
   - name: Discussions
     url: https://github.com/youuma1/cleanup-studio/discussions
     about: Ask questions, share workflows or discuss ideas before filing an issue.
+  - name: Security policy
+    url: https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md
+    about: Read the private reporting instructions before disclosing a vulnerability.

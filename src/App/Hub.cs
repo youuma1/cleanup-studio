@@ -80,13 +80,38 @@ internal sealed partial class Shell {
             if(await WinGet.ExportPackagesAsync(dialog.FileName,token)!=null)throw new IOException();
             return true;
         }
+        if(action=="update"){
+            if(!p.TryGetProperty("confirmed",out var ok)||!ok.GetBoolean())throw new OperationCanceledException();
+            // Capture the UI synchronization context before starting the WinGet worker.
+            var bar=activity;
+            var updates=await WinGet.Update(rows.Cast<Package>(),token,new Progress<(int step,int total,string name)>(p=>{
+                if(!operations.Active(req.Id))return;
+                try {
+                    bar?.Report($"{p.step-1}/{p.total}");
+                    Notify("package",new{p.step,p.total,name=prefs.Privacy?"••••":p.name},req.Id);
+                } catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
+            }),includeUnknown:includeUnknown);
+            var session=Guid.NewGuid().ToString();
+            var entries=updates.Select(u=>new WinGetHistoryEntry{Utc=DateTime.UtcNow.ToString("O"),SessionId=session,
+                Id=u.Package.Id,Name=u.Package.Name,FromVersion=u.Package.Installed,ToVersion=u.Package.Available,
+                Source=u.Package.Source,Success=u.State is PackageUpdateState.Updated or PackageUpdateState.Current,Message=u.State.ToString()}).ToArray();
+            bool historySaved=true;
+            try { await Task.Run(()=>WinGet.AppendHistory(entries)); }
+            catch(Exception error) {
+                historySaved=false;
+                System.Diagnostics.Debug.WriteLine(error.GetType().Name);
+            }
+            return new {historySaved,done=entries.Count(x=>x.Success),results=rows.Cast<Package>().Select((pkg,i)=>new {
+                name=prefs.Privacy?"••••":pkg.Name,state=updates.ElementAtOrDefault(i)?.State.ToString()??"Skipped",
+                code=updates.ElementAtOrDefault(i)?.ErrorCode}).ToArray()};
+        }
         string title=action switch {
             "uninstall"=>L.T("Run uninstaller?"),
             "move"=>L.T("Move to quarantine?"),
             "toggle"=>L.T("Change startup state?"),
             "apply"=>L.T("Apply HKCU changes?"),
             "undo"=>L.T("Restore HKCU values?"),
-            "pin" or "unpin" or "update"=>"WinGet "+L.T(action switch{"pin"=>"Pin","unpin"=>"Unpin",_=>"Update"})+"?",
+            "pin" or "unpin"=>"WinGet "+L.T(action switch{"pin"=>"Pin","unpin"=>"Unpin",_=>"Update"})+"?",
             "remove"=>L.T("Remove for this user? Reinstall via Store or WinGet."),
             _=>throw new FormatException()
         };
@@ -124,20 +149,6 @@ internal sealed partial class Shell {
                 case "remove":foreach(var app in rows.Cast<StoreApp>())await StoreApp.Query(token,app);break;
                 case "pin":if(await WinGet.PinPackageAsync(((Package)rows.Single()).Id,token)!=null)throw new IOException();break;
                 case "unpin":if(await WinGet.UnpinPackageAsync(((PinnedPackage)rows.Single()).Id,token)!=null)throw new IOException();break;
-                case "update":{
-                    var bar=activity;
-                    var updates=await WinGet.Update(rows.Cast<Package>(),token,new Progress<(int step,int total,string name)>(p=>{
-                        if(!operations.Active(req.Id))return;
-                        bar?.Report($"{p.step-1}/{p.total}");
-                        Notify("package",new{p.step,p.total,name=prefs.Privacy?"••••":p.name},req.Id);
-                    }),includeUnknown:includeUnknown);
-                    var session=Guid.NewGuid().ToString();
-                    var entries=updates.Select(u=>new WinGetHistoryEntry{Utc=DateTime.UtcNow.ToString("O"),SessionId=session,
-                        Id=u.Package.Id,Name=u.Package.Name,FromVersion=u.Package.Installed,ToVersion=u.Package.Available,
-                        Source=u.Package.Source,Success=u.State is PackageUpdateState.Updated or PackageUpdateState.Current,Message=u.State.ToString()}).ToArray();
-                    WinGet.AppendHistory(entries);
-                    return new {done=entries.Count(x=>x.Success)};
-                }
                 default:throw new FormatException();
             }
             return true;

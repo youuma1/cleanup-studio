@@ -92,7 +92,7 @@ internal sealed partial class Shell {
             case "games.move":
                 if(prefs.Privacy)throw new IOException();
                 var download=library.Download(p.GetProperty("id").GetGuid());
-                if(!Ask(L.T("Quit Steam before moving this download to quarantine.")+"\n"+download.path+"\n"+download.bytes+" B"))throw new OperationCanceledException();
+                if(!Ask(L.T(download.category=="Shader caches"?"Move to quarantine?":"Quit Steam before moving this download to quarantine.")+"\n"+download.path+"\n"+download.bytes+" B"))throw new OperationCanceledException();
                 await Task.Run(()=>library.MoveDownload(download.id,QuarantineStore.Default(),new Exclusions(Workflow.Local,home).Matches,token),token);
                 goto case "games";
             case "games":case "games.add":case "games.remove":

@@ -33,7 +33,7 @@ export function call<T>(method:string,params:object={},files?:File[]):Promise<T>
   return new Promise((resolve,reject)=>{
     const id=++seq
     if(method==='cancel'){
-      const passive=new Set(['cancel','ready','init','preferences','disk.forecast','disk.changes','disk.getNode','disk.getCategories','disk.getLargest','disk.getStale','disk.getGrowth'])
+      const passive=new Set(['cancel','ready','init','preferences','disk.drives','disk.forecast','disk.changes','disk.getNode','disk.getCategories','disk.getLargest','disk.getStale','disk.getGrowth'])
       const operationId=[...waiting].find(([,task])=>!passive.has(task.method))?.[0]
       if(!operationId){resolve(undefined as T);return}
       params={operationId}

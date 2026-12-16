@@ -20,7 +20,9 @@
 
 {#if data}
  <article class="forecast" class:compact={data.sampleCount<3} class:warn={data.status==='declining'}>
-  {#if data.status==='full'}
+  {#if data.sampleCount<2}
+   <strong>{t('Insufficient measurements for forecast')}</strong>
+  {:else if data.status==='full'}
    <strong>{t('Disk full')} · {data.drive}</strong>
   {:else if data.status==='declining'}
    <TrendingDown/>

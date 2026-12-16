@@ -37,6 +37,8 @@ internal sealed class AiRadarItem {
     internal string PrimaryWeightPath {get;set;}
     internal string OllamaRoot {get;set;}
     internal ScanEntry Expected;
+    public bool CloudOnly=>Expected?.CloudOnly==true;
+    public long LogicalBytes=>CloudOnly?Expected.LogicalBytes:SizeBytes;
     internal ScanEntry[] Blocks=[];
     internal string[] OllamaBlobs {get;set;}=[];
     internal string[] ProtectedComfyOutputs {get;set;}=[];
@@ -74,7 +76,7 @@ internal sealed record AiQuarantineOutcome(long FreedBytes,int QuarantinedCount,
 
 internal static class AiRadar {
     enum RootCoverage { Full, Ollama, HuggingFaceHub, ComfyRoot }
-    static readonly HashSet<string> ModelExtensions=new(StringComparer.OrdinalIgnoreCase){".gguf",".safetensors",".ckpt",".onnx"};
+    static readonly HashSet<string> ModelExtensions=new(StringComparer.OrdinalIgnoreCase){".gguf",".safetensors",".ckpt",".onnx",".bin"};
     static readonly HashSet<string> LmStudioExtensions=new(StringComparer.OrdinalIgnoreCase){".gguf",".safetensors",".onnx",".bin"};
     static readonly string[] EngineProcessMarkers=["ollama","llama-server","llama-cli","lm studio","lmstudio","comfyui","koboldcpp","jan","vllm"];
 
@@ -212,6 +214,8 @@ internal static class AiRadar {
 
         // 4. ComfyUI (models + extra_model_paths.yaml + temp separate; output is strictly user data and excluded)
         if(!string.IsNullOrWhiteSpace(options.UserProfile))
+            TryAddRoot(comfyRoots,Path.Combine(options.UserProfile,"Documents","ComfyUI"),coverage:RootCoverage.ComfyRoot);
+        if(!string.IsNullOrWhiteSpace(options.UserProfile))
             TryAddRoot(comfyRoots,Path.Combine(options.UserProfile,"ComfyUI"),coverage:RootCoverage.ComfyRoot);
         if(!string.IsNullOrWhiteSpace(options.LocalAppData))
             TryAddRoot(comfyRoots,Path.Combine(options.LocalAppData,"Programs","@comfyorgcomfyui-electron","resources","ComfyUI"),coverage:RootCoverage.ComfyRoot);
@@ -272,7 +276,7 @@ internal static class AiRadar {
                 ScanCacheDir(options.VllmCacheRootEnv,"vLLM","vLLM Cache",result,seenPaths,token,protectedComfyOutputs:protectedComfyOutputs);
         if(options.IncludeDefaultCaches){
             if(!string.IsNullOrWhiteSpace(options.UserProfile)){
-                Cache(Path.Combine(options.UserProfile,".cache","torch"),"PyTorch","PyTorch Cache",result,seenPaths,token);
+                Cache(Path.Combine(options.UserProfile,".cache","torch"),"PyTorch","PyTorch / TorchHub Cache",result,seenPaths,token);
                 Cache(Path.Combine(options.UserProfile,".triton","cache"),"Triton","Triton Kernel Cache",result,seenPaths,token);
                 Cache(Path.Combine(options.UserProfile,".cache","vllm"),"vLLM","vLLM Cache",result,seenPaths,token);
             }
@@ -296,12 +300,12 @@ internal static class AiRadar {
             item.ProtectedComfyOutputs=protectedComfyOutputs;
             item.Busy=IsPlatformBusy(item.Platform,result.ActiveProcesses)||item.Partial;
         }
-        DetectDuplicates(result,token);
 
         result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         result.TotalModels=result.Items.Count(x=>x.Kind=="model");
-        result.LogicalBytes=result.Items.Sum(x=>x.SizeBytes);
+        result.LogicalBytes=result.Items.Sum(x=>x.LogicalBytes);
         result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token,out result.SharedBytes);
+        DetectDuplicates(result,token);
         return result;
     }
 
@@ -497,7 +501,7 @@ internal static class AiRadar {
                             Kind="incomplete",
                             Format="hf-incomplete",
                             Name=dir.Name.Substring(8).Replace("--","/")+" · "+item.Name,
-                            Expected=item,Path=item.Path,
+                            Expected=item,Path=item.Path,Unverified=item.CloudOnly,
                             SizeBytes=item.Length,
                             UniqueBytes=item.Length,
                             LastUsedUtc=item.Written,
@@ -682,20 +686,21 @@ internal static class AiRadar {
     static void ScanWeightDirectory(string root,string platform,HashSet<string> allowedExtensions,long minBytes,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token,bool skipComfyOutput=false,string[] protectedComfyOutputs=null){
         if(!FileGuard.SafeDirectory(root)){result.Skipped++;return;}
         var totals=new ScanTotals();
-        foreach(var item in FastScanner.Walk(root,totals,token,false,false,DateTime.MinValue,false)){
+        foreach(var item in FastScanner.Walk(root,totals,token,false,false,DateTime.MinValue,false,includeCloud:true)){
             token.ThrowIfCancellationRequested();
             if(item.Directory)continue;
             if((skipComfyOutput||protectedComfyOutputs!=null)&&IsProtectedComfyOutput(item.Path,protectedComfyOutputs))continue;
             string ext=Path.GetExtension(item.Name);
             if(!allowedExtensions.Contains(ext))continue;
-            if(item.Length<minBytes)continue;
+            if(ext.Equals(".bin",StringComparison.OrdinalIgnoreCase)&&item.LogicalBytes<=100L*1024*1024)continue;
+            if(item.LogicalBytes<minBytes)continue;
             if(!seenPaths.Add(item.Path))continue;
             result.Items.Add(new AiRadarItem{
                 Platform=platform,
                 Kind="model",
                 Format=ext.TrimStart('.').ToLowerInvariant(),
                 Name=item.Name,
-                Expected=item,Path=item.Path,
+                Expected=item,Path=item.Path,Unverified=item.CloudOnly,
                 SizeBytes=item.Length,
                 UniqueBytes=item.Length,
                 LastUsedUtc=item.Written,
@@ -744,6 +749,24 @@ internal static class AiRadar {
     sealed class ModelIdentity {
         internal string ContentHash="",PhysicalSignature="";
         internal long Bytes;
+    }
+
+    const int SampleWindow=64*1024;
+
+    internal static string ComputeSampleSha256(string path,CancellationToken token){
+        using var verified=FileGuard.OpenRegularRead(path,false,true);
+        var stream=verified.Stream;
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer=new byte[SampleWindow];
+        long last=Math.Max(0,stream.Length-SampleWindow);
+        foreach(long offset in new[]{0L,last/2,last}){
+            token.ThrowIfCancellationRequested();
+            stream.Position=offset;
+            int count=(int)Math.Min(SampleWindow,stream.Length-offset);
+            stream.ReadExactly(buffer,0,count);
+            hash.AppendData(buffer,0,count);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     static string ComputeFileSha256(string path,CancellationToken token){
@@ -811,7 +834,8 @@ internal static class AiRadar {
         }catch{return null;}
     }
 
-    static ModelIdentity ModelSignature(AiRadarItem item,CancellationToken token){
+    static ModelIdentity ModelSignature(AiRadarItem item,CancellationToken token,bool sample=false){
+        if(item.CloudOnly)return null;
         var files=ModelFiles(item,token);
         if(files==null||files.Count==0)return null;
         var content=new List<string>();
@@ -820,7 +844,10 @@ internal static class AiRadar {
         foreach(var file in files) {
             token.ThrowIfCancellationRequested();
             string hash;
-            try {hash=ComputeFileSha256(file.Path,token);} catch {return null;}
+            try {hash=sample?ComputeSampleSha256(file.Path,token):ComputeFileSha256(file.Path,token);}
+            catch(OperationCanceledException){throw;}
+            catch(IOException){return null;}
+            catch(UnauthorizedAccessException){return null;}
             bytes+=file.Length;
             string relative=item.IsDirectory?file.Relative.Replace('/','\\').ToLowerInvariant():"";
             content.Add(relative+"\n"+file.Length+"\n"+hash);
@@ -840,6 +867,7 @@ internal static class AiRadar {
         var shared=new HashSet<string>();
         foreach(var item in items) {
             token.ThrowIfCancellationRequested();
+            if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
             var files=ModelFiles(item,token);
             if(files==null){item.Unverified=true;continue;}
             var keys=new List<string>();
@@ -881,9 +909,16 @@ internal static class AiRadar {
         long duplicateReclaimable=0;
         int duplicateGroups=0;
         int crossEcoGroups=0;
-        foreach(var sizeGroup in result.Items.Where(i=>i.Kind=="model"&&i.SizeBytes>0).GroupBy(i=>i.SizeBytes).Where(g=>g.Count()>=2)){
+        foreach(var sizeGroup in result.Items.Where(i=>i.Kind=="model"&&!i.Linked&&!i.Unverified&&i.SizeBytes>0).GroupBy(i=>i.SizeBytes).Where(g=>g.Count()>=2)){
             var entries=new List<(AiRadarItem item,ModelIdentity identity)>();
-            foreach(var item in sizeGroup) {
+            // Sampling only rejects mismatches. Groups and reclaim plans require full SHA-256.
+            IEnumerable<AiRadarItem> candidates=sizeGroup;
+            if(sizeGroup.Key>3*SampleWindow){
+                candidates=sizeGroup.GroupBy(item=>ModelSignature(item,token,sample:true)?.ContentHash)
+                    .Where(group=>group.Key!=null&&group.Count()>1)
+                    .SelectMany(group=>group);
+            }
+            foreach(var item in candidates) {
                 token.ThrowIfCancellationRequested();
                 var identity=ModelSignature(item,token);
                 if(identity!=null)entries.Add((item,identity));

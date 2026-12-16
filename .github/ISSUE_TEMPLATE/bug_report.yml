@@ -7,10 +7,27 @@ body:
       value: |
         This issue is public. Remove names, private paths and secrets.
         Follow [SECURITY.md](https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md) for vulnerabilities.
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Edition
+      options:
+        - Lite
+        - Standalone
+        - Browser demo
+        - Source build
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version or demo URL
+    validations:
+      required: true
   - type: textarea
     id: environment
     attributes:
-      label: Environment
+      label: Windows version and build or browser environment
       description: Desktop version, edition, Windows build and architecture, or demo URL, browser and OS.
     validations:
       required: true
@@ -39,6 +56,6 @@ body:
     id: evidence
     attributes:
       label: Sanitized evidence
-      description: Optional screenshots or logs with identifying details removed.
+      description: Enable Privacy Mode before taking a screenshot. Check screenshots and logs for personal paths and remove any remaining identifiers.
     validations:
       required: false

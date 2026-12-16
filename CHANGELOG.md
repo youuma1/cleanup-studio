@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+## [1.4.0] - 2026-12-16
+
+- X-Ray now shows cancellable scan progress with file and folder counts, bytes and a privacy-aware current folder. Results and private JSON/Markdown reports explain access failures, skipped reparse points and cloud allocation.
+- Quarantine shows total size, oldest date and ages. Preview file counts and bytes before permanently clearing entries older than 14 or 30 days. Mixed-age groups stay together and restore conflicts leave existing files intact.
+- Added cloud placeholder protection and read-only cloud metadata across storage workflows, private storage exports and Explorer path actions for local files.
+
+- Extended AI Radar to ComfyUI checkpoints, LoRA, VAE and ControlNet, TorchHub and local model files. Added size and sampled-hash comparisons for large models and read-only handling for hard links.
+- Added reversible quarantine for eligible uv, pip, Cargo, NuGet, npm and pnpm cache files with identity and link checks. Added read-only WSL2 and Docker virtual disk diagnostics with logical size, allocated space and availability.
+- Added Multi-Drive Overview with capacity warnings and one-click X-Ray, plus named snapshots and same-root comparisons showing growth, shrinkage, new and removed folders.
+- Added a searchable, filterable top 100 with guarded quarantine and treemap navigation via breadcrumbs and Backspace.
+- Extended Privacy Mode and translated the new desktop workflows into all nine supported languages.
+- Updated the browser demo with three synthetic drives, session snapshots, simulated quarantine and examples for AI and developer storage.
+- Updated issue forms, security reporting links and the landing page. Documented the planned SignPath signing policy.
+
 ## [1.3.0] — Gamers, System & Automation
 
 - **Game Library Detective** compares library folders with manifests, flags duplicate installs and orphaned Steam Workshop content, and totals shader caches. Unmatched folders are read-only.

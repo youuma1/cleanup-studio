@@ -3,20 +3,26 @@
  import {onMount} from 'svelte'
  import {call,perform} from './rpc'
  let feedback=$state('')
- type Entry={grouped:boolean,id:string,name:string,kind:string,bytes:number,date:string,expired:boolean}
+ type Entry={count:number,files:number,old14:boolean,old30:boolean,grouped:boolean,id:string,name:string,kind:string,bytes:number,date:string,expired:boolean}
  type Copy={id:string,name:string,bytes:number,keep:boolean,blocked:boolean}
  type Group={hash:string,rows:Copy[]}
  type Target={id:string,name:string,rows:{id:string,name:string,pid:number,path:string,allowed:boolean}[]}
- let {mode,privacy,ru,size,busy=$bindable(),count=$bindable()}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,count:number}=$props()
+ let {mode,privacy,ru,size,busy=$bindable(),count=$bindable(),vaultBytes=$bindable()}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,count:number,vaultBytes:number|undefined}=$props()
  import {t} from './locale.svelte'
  const mask=(s:string)=>privacy?'••••••':s
  let entries=$state<Entry[]>([]),query=$state(''),kind=$state(''),ids=$state<string[]>([])
+ let threshold=$state(0)
+ let selectedOld=$derived(entries.filter(e=>threshold===14?e.old14:threshold===30&&e.old30))
+ let oldest=$derived(entries.map(e=>e.date).sort()[0])
+ const total=(rows:Entry[],key:'count'|'files'|'bytes')=>rows.reduce((n,e)=>n+e[key],0)
+ const age=(date:string)=>new Intl.RelativeTimeFormat(document.documentElement.lang,{numeric:'auto'}).format(-Math.floor((Date.now()-Date.parse(date))/86400000),'day')
+ const days=(n:number)=>new Intl.NumberFormat(document.documentElement.lang,{style:'unit',unit:'day',unitDisplay:'long'}).format(n)
  let groups=$state<Group[]>(),file=$state<Target>(),error=$state('')
  let visible=$derived(entries.filter(e=>(!kind||kind===e.kind)&&(privacy||e.name.toLowerCase().includes(query.toLowerCase()))))
  let checked=$derived(visible.filter(e=>ids.includes(e.id)).map(e=>e.id))
  let dup=$derived(mode==='dup')
  function typeName(k:string){return k==='Duplicate'?t('Duplicate'):k==='Leftover'?t('Leftover'):t('Disk')}
- async function refresh(){entries=await call<Entry[]>('vault');count=entries.length;ids=[]}
+ async function refresh(){threshold=0;entries=await call<Entry[]>('vault');count=total(entries,'count');vaultBytes=total(entries,'bytes');ids=[]}
  type Thumb={width:number,height:number,pixels:string}
  let photo=$state<{id:string,thumb:Thumb|null}>()
  $effect(()=>{if(privacy)photo=undefined})
@@ -35,7 +41,7 @@
  async function run(fn:()=>Promise<void>){
   if(busy)return
   busy=mode;error=''
-  try{await fn()}catch(e){error=e===-32800?t('Cancelled'):t('Operation incomplete. Check permissions and rescan.')}
+  try{await fn()}catch(e){error=e===-32002?t('Restore conflict'):e===-32800?t('Cancelled'):t('Operation incomplete. Check permissions and rescan.')}
   finally{busy=''}
  }
  onMount(()=>{if(mode==='vault')void run(refresh)})
@@ -53,7 +59,7 @@
   try{
    const originals=action==='copies'?groups?.filter(g=>g.rows.some(r=>list.includes(r.id))).map(g=>g.rows.find(r=>r.keep)!.id):undefined
    const result=await perform(action,list,originals)
-   feedback=action==='purge'?(result?.delta==null?t('Space change unknown'):t('Freed on quarantine volume (measured)')+' · '+size(Math.max(0,result.delta))):['copies','file'].includes(action)?t('Quarantined · space not freed'):''
+   feedback=action.startsWith('purge')?(result?.delta==null?t('Space change unknown'):t('Freed on quarantine volume (measured)')+' · '+size(Math.max(0,result.delta))):['copies','file'].includes(action)?t('Quarantined · space not freed'):''
    if(action==='copies')groups=groups?.map(g=>({...g,rows:g.rows.filter(r=>!list.includes(r.id))})).filter(g=>g.rows.length>1)
    if(action==='file')file=undefined
    if(action==='close')file=await call<Target>('unlock.refresh')
@@ -72,6 +78,20 @@
 <p role="status">{feedback}</p>
 <fieldset disabled={!!busy}>
 {#if mode==='vault'}
+ <p>{t('Items')} {total(entries,'count')} · {size(total(entries,'bytes'))}
+ {#if oldest} · {t('Oldest')} {new Date(oldest).toLocaleDateString(document.documentElement.lang)}{/if}</p>
+ <div class="actions">
+  {#each [14,30] as n}
+   <button data-days={n} disabled={!entries.some(e=>n===14?e.old14:e.old30)} onclick={()=>threshold=n}>{t('Purge older than')} {days(n)}</button>
+  {/each}
+ </div>
+ {#if threshold}
+  <div class="actions" data-preview>
+   <strong>{t('Delete permanently?')} · {t('Purge older than')} {days(threshold)} · {t('Files')} {total(selectedOld,'files')} · {t('Total bytes')} {total(selectedOld,'bytes').toLocaleString(document.documentElement.lang)} ({size(total(selectedOld,'bytes'))})</strong>
+   <button onclick={()=>threshold=0}>{t('Cancel')}</button>
+   <button data-confirm onclick={()=>act('purge'+threshold,selectedOld.map(e=>e.id))}>{t('Delete permanently')}</button>
+  </div>
+ {/if}
  <div class="actions">
  {#if !privacy}<input type="search" placeholder={t('Search path')} bind:value={query}/>{/if}
  <select bind:value={kind}><option value="">{t('All types')}</option>
@@ -83,7 +103,7 @@
  <button disabled={!checked.length||(a[0]==='folder'&&entries.some(e=>checked.includes(e.id)&&e.grouped))} onclick={()=>act(a[0],checked)}>{a[1]}</button>{/each} {checked.length}
  </div>
  {#each visible as e}
- <label><input type="checkbox"  value={e.id} bind:group={ids}/><span>{mask(e.name)}<small>{typeName(e.kind)} · {new Date(e.date).toLocaleString(document.documentElement.lang)} {e.expired?t('· TTL expired'):''}</small></span>{size(e.bytes)}</label>
+ <label><input type="checkbox"  value={e.id} bind:group={ids}/><span>{mask(e.name)}<small>{typeName(e.kind)} · {age(e.date)} · {new Date(e.date).toLocaleString(document.documentElement.lang)} {e.expired?t('· TTL expired'):''}</small></span>{size(e.bytes)}</label>
  {:else}<p>{t('No entries')}</p>{/each}
 {:else}
  <article class="drop">{dup?t('Drop a folder here · 1 MiB and up'):t('Drop a file to check for locks')}

@@ -13,6 +13,7 @@ using System.Runtime.InteropServices;
 namespace CleanupStudio;
 
 internal static class Program {
+    internal static readonly string BuildVersion=System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Program).Assembly).InformationalVersion.Split('+')[0];
     internal const string Brand="Cleanup Studio";
     internal static bool Timing;
     internal static double Init;
@@ -88,7 +89,7 @@ internal sealed partial class Shell:NativeWindow {
         var area=Screen.PrimaryScreen.WorkingArea;
         int w=Math.Min(area.Width,(int)(1100*GetDpiForSystem()/96));
         int h=Math.Min(area.Height,(int)(770*GetDpiForSystem()/96));
-        CreateHandle(new CreateParams{Caption=Program.Brand+"   ·   v"+ReleaseChecker.CurrentVersion,Style=0x02CF0000,
+        CreateHandle(new CreateParams{Caption=Program.Brand+"   ·   v"+Program.BuildVersion,Style=0x02CF0000,
             X=area.Left+(area.Width-w)/2,Y=area.Top+(area.Height-h)/2,Width=w,Height=h});
         int mica=2;
         var margins=new Rectangle(-1,-1,-1,-1);

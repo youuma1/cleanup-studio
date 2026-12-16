@@ -39,6 +39,7 @@ namespace CleanupStudio {
     internal sealed class QuarantineSummary {
         internal int Count;
         internal long TotalBytes;
+        internal string OldestUtc;
     }
 
     internal sealed partial class QuarantineStore {
@@ -162,7 +163,7 @@ namespace CleanupStudio {
             catch {verified.Dispose();throw;}
         }
 
-        internal QuarantineEntry[] ListEntries() {
+        internal QuarantineEntry[] ListEntries(bool presentOnly=false) {
             if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
             using(FileGuard.LockSettings(RootDirectory)) {
                 if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
@@ -170,16 +171,26 @@ namespace CleanupStudio {
                 FileGuard.VerifiedRead existing;
                 var list=ReadManifestLocked(out existing);
                 using(existing) {
+                    if(presentOnly && list.Count!=0) {
+                        if(!FileGuard.PathExists(ItemsDirectory))return Array.Empty<QuarantineEntry>();
+                        using var lease=FileGuard.HoldDirectory(ItemsDirectory,reportPathErrors:true);
+                        // Keep only entries whose payload still exists; the manifest is never
+                        // rewritten here, so partial groups remain recoverable.
+                        list=list.Where(e=>FileGuard.PathExists(Path.Combine(ItemsDirectory,e.Id))).ToList();
+                    }
                     return list.OrderByDescending(e=>e.QuarantinedAtUtc,StringComparer.Ordinal).ToArray();
                 }
             }
         }
 
         internal QuarantineSummary GetSummary() {
-            var entries=ListEntries();
+            return Summarize(ListEntries());
+        }
+
+        internal static QuarantineSummary Summarize(QuarantineEntry[] entries) {
             long total=0;
             foreach(var e in entries)total+=e.SizeBytes;
-            return new QuarantineSummary {Count=entries.Length,TotalBytes=total};
+            return new QuarantineSummary {Count=entries.Length,TotalBytes=total,OldestUtc=entries.Select(e=>e.QuarantinedAtUtc).OrderBy(d=>d,StringComparer.Ordinal).FirstOrDefault()};
         }
 
         internal QuarantineEntry[] GetExpiredEntries(int ttlDays,DateTime utcNow) {
@@ -245,7 +256,7 @@ namespace CleanupStudio {
             }
         }
 
-        static bool IsSystemRestoreTarget(string normalizedDir) {
+        internal static bool IsSystemRestoreTarget(string normalizedDir) {
             string clean=FileGuard.StripExtendedPrefix(normalizedDir).TrimEnd('\\');
             if(clean.Length<=2)return true;
             string[] forbidden={
@@ -549,13 +560,13 @@ namespace CleanupStudio {
                             throw new IOException("missingQuarantinePayload");
                         }
                         if(targetExists)
-                            throw new IOException("Невозможно восстановить: по исходному пути уже существует файл или папка: "+entry.OriginalPath);
+                            throw new IOException("restoreConflict");
                         Log("Prepared "+Json.Serialize(entry));
                         string targetParent=Path.GetDirectoryName(targetPath);
                         EnsureSafeTargetDirectory(targetParent);
                         using(FileGuard.HoldDirectory(targetParent,reportPathErrors:true)) {
                             if(FileGuard.PathExists(targetPath))
-                                throw new IOException("Невозможно восстановить: по исходному пути уже существует файл или папка: "+entry.OriginalPath);
+                                throw new IOException("restoreConflict");
                             if(!entry.IsDirectory) {
                                 string restoredHash;
                                 using(var open=FileGuard.OpenForQuarantine(payloadPath,null,true)) {
@@ -629,7 +640,7 @@ namespace CleanupStudio {
             }
         }
 
-        internal void PurgeEntry(string id,CancellationToken cancel) {
+        internal void PurgeEntry(string id,CancellationToken cancel,QuarantineEntry[] expected=null,int days=0) {
             if(!IsSafeEntryId(id))throw new ArgumentException("Некорректный идентификатор записи карантина.");
             cancel.ThrowIfCancellationRequested();
             using(FileGuard.LockSettings(RootDirectory)) {
@@ -641,6 +652,12 @@ namespace CleanupStudio {
                     if(index<0)throw new IOException("Запись карантина не найдена: "+id);
                     var entry=entries[index];
                     var group=entries.Where(x=>x==entry||(!string.IsNullOrEmpty(entry.GroupId)&&entry.GroupId==x.GroupId)).ToArray();
+                    if(expected!=null && (expected.Length!=group.Length || group.Any(m=>!expected.Any(e=>
+                        e.Id==m.Id && e.SizeBytes==m.SizeBytes && e.FileCount==m.FileCount &&
+                        e.QuarantinedAtUtc==m.QuarantinedAtUtc && e.OriginalPath==m.OriginalPath))))
+                        throw new IOException("Quarantine selection changed");
+                    if(days>0 && GetExpiredEntries(group,days,DateTime.UtcNow).Length!=group.Length)
+                        throw new IOException("Quarantine selection is too recent");
                     var removed=new HashSet<string>();
                     try {
                         foreach(var member in group){

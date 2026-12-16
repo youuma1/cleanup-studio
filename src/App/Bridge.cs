@@ -41,7 +41,7 @@ internal sealed partial class Shell {
     }
     readonly OperationCoordinator operations=new();
     internal static bool NeedsOperationSlot(string method)=> method is not (
-        "init" or "ready" or "cancel" or "preferences" or "disk.forecast" or "disk.changes" or
+        "init" or "ready" or "cancel" or "preferences" or "disk.drives" or "disk.forecast" or "disk.changes" or
         "disk.getNode" or "disk.getCategories" or "disk.getLargest" or "disk.getStale" or "disk.getGrowth");
     void Notify(string method,object data,int operationId=0){
         if(operationId==0||operations.Active(operationId))
@@ -49,7 +49,7 @@ internal sealed partial class Shell {
     }
     object initialPreferences;
     object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=L.Code,choice=prefs.Language??"auto",languages=L.Languages,dict=L.Dict,
-        accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakHistoryStore.Catalog.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe,version=ReleaseChecker.CurrentVersion};
+        accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakHistoryStore.Catalog.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe,version=Program.BuildVersion};
     bool Confirm(int count,long bytes)=>MessageBox.Show(this,L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes),
         Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
 
@@ -90,6 +90,8 @@ internal sealed partial class Shell {
                     try{using var cancel=toolCancel=new();result=await Extra(req,e,cancel.Token);}
                     finally{toolBusy=false;toolCancel=null;}
                     break;
+                case "disk.drives" when !probe:
+                    result=await Task.Run(()=>DriveSummary.Ready(prefs.Privacy).ToArray());break;
                 case "disk.forecast" when !probe:
                     result=await Task.Run(HandleForecast);break;
                 case "trust.status" when !probe:
@@ -144,16 +146,23 @@ internal sealed partial class Shell {
                         toolCancel?.Cancel();workflow.Cancel();space.Cancel();
                     }
                     break;
+                case "disk.report" when !probe:
+                    if(workflow.Busy||space.Busy)throw new InvalidOperationException();
+                    var mask=prefs.Privacy||p.GetProperty("private").GetBoolean();
+                    var volumes=await Task.Run(()=>DriveSummary.Ready(mask).ToArray());
+                    Clipboard.SetText(StorageReport.Render(mask||prefs.Privacy,p.GetProperty("markdown").GetBoolean(),
+                        volumes,space.Disk,space.Diff,aiItems.Values,devInspectItems.Values));
+                    result=true;break;
                 case "shell.openApprovedLocation" or "shell.copyPath" or "disk.exclude" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     result=ActOnLocation(req);break;
-                case "disk.current" or "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
+                case "disk.snapshots" or "disk.saveSnapshot" or "disk.diff" or "disk.current" or "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
                      "disk.getStale" or "disk.getGrowth" or "disk.changes" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
                     await Task.Yield();
                     if(closing)return;
                     if(NeedsOperationSlot(req.Method)&&!operations.Active(req.Id))throw new OperationCanceledException();
                     if(workflow.Busy)throw new InvalidOperationException();
-                    result=await space.Dispatch(req,()=>p.TryGetProperty("dropId",out var dropped)?drops.Resolve(dropped.GetGuid()):PickRoot(),Confirm,devConfirm:Ask,Ru:Ru,meter:meter);break;
+                    result=await space.Dispatch(req,()=>p.TryGetProperty("dropId",out var dropped)?drops.Resolve(dropped.GetGuid()):PickRoot(),Confirm,devConfirm:Ask,Ru:Ru,meter:meter,privacy:prefs.Privacy);break;
                 case "cleanup.scan":
                 case "cleanup.prepare" when !probe:
                 case "cleanup.execute" when !probe:
@@ -166,7 +175,7 @@ internal sealed partial class Shell {
             }
             Send(new {jsonrpc="2.0",id=req.Id,result});
         }catch(Exception ex){
-            int code=req==null?-32600:ex is OperationCanceledException?-32800:ex.Message=="changedSinceScan"?-32001:-32000;
+            int code=req==null?-32600:ex is OperationCanceledException?-32800:ex.Message=="restoreConflict"?-32002:ex.Message=="changedSinceScan"?-32001:-32000;
             Send(new {jsonrpc="2.0",id=req?.Id,error=new {code,message="Request rejected"}});
         }finally{operations.Finish(reserved);if(closing && !workflow.Busy && !space.Busy && !toolBusy && Handle!=0)DestroyHandle();}
     }

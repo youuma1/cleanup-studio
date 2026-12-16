@@ -72,13 +72,39 @@ var store=new QuarantineStore(Path.Combine(dir,"Quarantine"));
 FileGuard.CreateSettingsDirectory(store.RootDirectory);
 const string manifest="""{"Version":1,"Entries":[{"Id":"abc","Kind":"Duplicate","OriginalPath":"C:\\Тест\\a","QuarantinedAtUtc":"2026-01-01T00:00:00Z","SizeBytes":4294967297}]}""";
 File.WriteAllText(store.ManifestPath,manifest);
+Check(store.ListEntries(presentOnly:true).Length==0,"missing quarantine payload excluded from live totals");
 Check(store.GetSummary().TotalBytes==4294967297 && store.ListEntries().Single().OriginalPath==@"C:\Тест\a" && File.ReadAllText(store.ManifestPath)==manifest,"manifest read-only");
 File.WriteAllText(store.ManifestPath,manifest.Replace("abc","../abc"));
 Reject(()=>store.ListEntries(),"traversal");
 File.WriteAllText(store.ManifestPath,manifest.Replace(":1,",":2,"));
 Reject(()=>store.ListEntries(),"unknown version");
+var liveStore=new QuarantineStore(Path.Combine(dir,"QuarantineLive"));
+FileGuard.CreateSettingsDirectory(liveStore.RootDirectory);
+for(int i=0;i<3;i++){
+    var livePath=Path.Combine(dir,"live-"+i+".bin");
+    File.WriteAllBytes(livePath,new byte[i+1]);
+    liveStore.QuarantineFile(livePath,QuarantineKind.DiskAnalyzer,default);
+}
+var liveEntries=liveStore.ListEntries(presentOnly:true);
+Check(liveEntries.Length==3&&liveEntries.Sum(e=>e.SizeBytes)==6,"live quarantine count and sub-KB bytes");
+var liveReport=StorageChanges.LoadSaved(sandbox,"last",null,Path.Combine(dir,"no-snapshots"),liveStore);
+Check(liveReport.QuarantineCount==3&&liveReport.QuarantineBytes==6,"storage changes mirrors live quarantine");
+File.Delete(Path.Combine(liveStore.ItemsDirectory,liveEntries[0].Id));
+var remaining=liveStore.ListEntries(presentOnly:true);
+Check(remaining.Length==2&&remaining.Sum(e=>e.SizeBytes)==6-liveEntries[0].SizeBytes,"missing quarantine payload excluded from live count");
 const string request="""{"jsonrpc":"2.0","id":1,"method":"cleanup.scan","params":{}}""";
 Check(Rpc.Parse(Rpc.Page,request).Method=="cleanup.scan","valid rpc");
+const string confirmUpdate="""{"jsonrpc":"2.0","id":1,"method":"hub.execute","params":{"planId":"12345678-1234-1234-1234-123456789012","confirmed":true}}""";
+Reject(()=>Rpc.Parse(Rpc.Page,confirmUpdate.Replace("true","false")),"declined update rejected");
+var confirmation=Rpc.Parse(Rpc.Page,confirmUpdate);
+if(confirmation.Data.GetProperty("confirmed").GetBoolean()){
+    var fake=new Package{Id="Test.Fake",Name="Fake",Source="winget",Installed="1",Available="2"};
+    var failedQueue=WinGet.RunQueue([fake,fake],default,null,(_,ct)=>WinGet.Capture(
+        new System.Diagnostics.ProcessStartInfo(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString(),"winget.exe")){
+            UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true},TimeSpan.FromSeconds(2),ct));
+    Check(failedQueue.Count==1&&failedQueue[0].State==PackageUpdateState.Failed&&failedQueue[0].StopQueue&&
+        failedQueue[0].ErrorCode is 2 or 3,"confirmed update handles missing WinGet and stops queue");
+}
 Reject(()=>Rpc.Parse(Rpc.Page+".evil",request),"source");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("{}", """{"path":"x"}""")),"extra path");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("\"id\":1","\"id\":1,\"id\":2")),"duplicate key");
@@ -225,6 +251,14 @@ var linkedPhoto=FileGuard.Capture(photoPath);
 linkedPhoto.Path=Path.Combine(junction,"junction.png");
 psi.Environment["LINKTEST"]=junction;psi.Environment["DESTTEST"]=dest;
 try{using(var proc=System.Diagnostics.Process.Start(psi)){proc.WaitForExit();Check(proc.ExitCode==0&&Projects().Items.Single(a=>a.Path.EndsWith(".venv")).Partial,"junction blocked");Check(PhotoPreview.Load(linkedPhoto,false)==null,"Preview rejects junction");}}finally{if(Directory.Exists(junction))Directory.Delete(junction,false);}
+psi.Environment["DESTTEST"]=Path.GetDirectoryName(junction);
+try{
+    using var loop=System.Diagnostics.Process.Start(psi);
+    loop.WaitForExit();
+    var totals=new ScanTotals();
+    var entries=FastScanner.Walk(Path.GetDirectoryName(junction),totals,default,false,false,DateTime.MinValue,true,true).Take(100).ToArray();
+    Check(loop.ExitCode==0&&totals.Skipped>0&&!entries.Any(e=>e.Path.Contains(junction)),"Junction cycle excluded");
+}finally{if(Directory.Exists(junction))Directory.Delete(junction,false);}
 using(var handle=File.Open(locked,FileMode.Open,FileAccess.Read,FileShare.None))
     Check(ProcessOwner.Owners(locked).Any(x=>x.Pid==Environment.ProcessId),"Restart Manager live owner");
 using(var system=System.Diagnostics.Process.GetProcessById(4))Check(!ProcessOwner.CanClose(system),"system blocked");
@@ -490,8 +524,10 @@ Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8
     Check(findings.Count(f=>f.category=="Multiple installs")==2&&findings.Single(f=>f.category=="Orphaned Workshop").path.EndsWith("999"),"Duplicate and global Workshop IDs");
     Check(findings.Count(f=>f.category=="Unmatched folders"&&f.path.EndsWith("Private123"))==3,"Steam Epic Xbox unmatched");
     foreach(var f in findings.Where(f=>!f.eligible))Reject(()=>detective.Download(f.id),"Read-only "+f.category);
-    Check(findings.Count(f=>f.category=="Pending downloads")==1&&detective.Download(findings.Single(f=>f.eligible).id).bytes==2,"Only downloading eligible");
-    var eligible=findings.Single(f=>f.eligible);
+    Check(findings.Count(f=>f.category=="Pending downloads")==1&&detective.Download(findings.Single(f=>f.eligible&&f.category=="Pending downloads").id).bytes==2,"Pending download eligible");
+    var shader=findings.Single(f=>f.category=="Shader caches");
+    Check(detective.Download(shader.id).bytes==2&&shader.path==Path.Combine(apps,"shadercache","42"),"Steam shader preview and validation");
+    var eligible=findings.Single(f=>f.eligible&&f.category=="Pending downloads");
     var chunk=Path.Combine(eligible.path,"chunk");
     using(var lockedChunk=File.Open(chunk,FileMode.Open,FileAccess.Read,FileShare.None))
         Reject(()=>detective.MoveDownload(eligible.id,store,_=>false,default),"Busy download blocked");

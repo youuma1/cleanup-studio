@@ -4,7 +4,7 @@
  type Game={id:string,source:string,name:string,path:string,bytes:number,workshop:number,shaders:number,played:string|null,partial:boolean}
  type Library={findings:{category:string,source:string,id:string,path:string,bytes:number,partial:boolean,eligible:boolean}[],games:Game[],gpu:number,skipped:number,folders:string[]}
  import {quantity} from './progress'
- let {lang,privacy,t,size,busy=$bindable()}:{lang:string,privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
+ let {badge,lang,privacy,t,size,busy=$bindable()}:{badge:()=>Promise<void>,lang:string,privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
  let data=$state<Library>(),query=$state(''),sort=$state('size'),error=$state(false)
  const colors=['var(--mint)','var(--blue)','#be88ec','#ec9b67','#db7198','#89b24c','#a0acbc']
  const weight=(x:Game)=>x.bytes+x.workshop+x.shaders
@@ -12,23 +12,31 @@
  const groups=$derived([...new Set(games.map(x=>x.source))].map(name=>({name,n:games.filter(x=>x.source===name).reduce((a,x)=>a+weight(x),0)})).sort((a,b)=>b.n-a.n))
  const total=$derived(groups.reduce((a,x)=>a+x.n,0))
  const visible=$derived(games.filter(x=>(x.source+' '+(privacy?'':x.name)).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='size'?weight(b)-weight(a):(a.played??'z').localeCompare(b.played??'z')))
+ const scanning=$derived(busy==='games')
  async function load(method='games',params={}){
    if(busy)return
    busy='games';error=false
-   try{data=await call<Library>(method,params)}catch{error=true}finally{busy=''}
+   try{data=await call<Library>(method,params);if(method==='games.move')await badge()}catch{error=true}finally{busy=''}
  }
  const summary=$derived.by(()=>{
    const totals:Record<string,number>={'Installed games':0,'Steam Workshop':0,'Shader caches':data?.gpu??0,'Unmatched folders':0}
    for(const g of games){totals['Installed games']+=g.bytes;totals['Steam Workshop']+=g.workshop;totals['Shader caches']+=g.shaders}
    for(const f of data?.findings??[]){
      const key=f.category==='Orphaned Workshop'?'Steam Workshop':f.category
-     if(key in totals)totals[key]+=f.bytes
+     if(key in totals&&key!=='Shader caches')totals[key]+=f.bytes
    }
    return Object.entries(totals)
  })
 </script>
-<div class="heading"><h1><Gamepad2/>{t('Games')}</h1><button data-library disabled={!!busy} onclick={()=>load()}>{t('Scan games')}</button><button disabled={!!busy||privacy} class="primary" onclick={()=>load('games.add')}><FolderPlus/>{t('Library folder')}</button></div>
+<div class="heading"><h1><Gamepad2/>{t('Games')}</h1><button data-library disabled={!!busy} aria-busy={scanning} onclick={()=>load()}>{t('Scan games')}</button><button disabled={!!busy||privacy} class="primary" onclick={()=>load('games.add')}><FolderPlus/>{t('Library folder')}</button></div>
 {#if error}<p role="alert">{t('Could not complete operation')}</p>{/if}
+{#if scanning}
+<article class="loading" role="status" aria-live="polite" aria-busy="true">
+ <span class="spinner" aria-hidden="true"></span>
+ <strong>{t('Scanning…')}</strong>
+ <progress aria-label={t('Progress')}></progress>
+</article>
+{/if}
 {#if data}
 <article data-summary>
  <div class="legend">{#each summary as [key,value]}<div>{t(key)}<strong>{data.skipped?'≥ ':''}{size(value)}</strong></div>{/each}</div>
@@ -39,7 +47,7 @@
  {#if !privacy}{#each data.folders as path,index}<div class="row">{path}<button disabled={!!busy} onclick={()=>load('games.remove',{index})}>{t('Forget folder')}</button></div>{/each}{/if}
 </article>
 {#if data.findings.length}
- <p>{t('Check for mods, saves and manual installs. Only Steam downloads can be quarantined.')}</p>
+ <p>{t('Check for mods, saves and manual installs.')}</p>
  {#each data.findings as f}
  <article class="game">
   <div><strong>{t(f.category)}</strong>{f.source} · {f.partial?'≥ ':''}{size(f.bytes)}
@@ -66,4 +74,9 @@
  .bar{margin:18px 0;border-radius:8px;overflow:hidden;gap:2px}.bar div{height:16px}
  .legend{flex-wrap:wrap;font-weight:600}.legend>div{flex:1 1 130px;overflow-wrap:anywhere}.game{flex-wrap:wrap;justify-content:space-between;margin-bottom:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
  .game strong{color:var(--ink);margin-bottom:6px}.game p{margin:4px 0}.game button{color:var(--mint);padding:6px}.game>div{min-width:0;max-width:100%}
+ .loading{display:flex;align-items:center;gap:12px;margin:12px 0;padding:14px 18px}
+ .loading progress{flex:1;min-width:100px}
+ .spinner{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--mint);animation:spin .8s linear infinite;flex:none}
+ @keyframes spin{to{transform:rotate(360deg)}}
+ @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 </style>

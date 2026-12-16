@@ -4,13 +4,14 @@
  import {call} from './rpc'
  import Share from './Share.svelte'
 
- type Row={blocked:boolean,linked:boolean,id:string,platform:string,kind:'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,isDirectory:boolean,busy:boolean,partial?:boolean}
+ type Row={cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,isDirectory:boolean,busy:boolean,partial?:boolean}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
  type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[]}
  type Outcome={declined?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number}
 
  let {previewOnly=false,ru,privacy,size,badge,busy=$bindable(),disabled}:{previewOnly?:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
+ import QuickActions from './QuickActions.svelte'
  import {t} from './locale.svelte'
 
  let scan=$state<Scan>()
@@ -36,6 +37,7 @@
  })
  let selectedRows=$derived((scan?.rows??[]).filter(r=>selected.includes(r.id)))
  let selectedBytes=$derived(selectedRows.reduce((s,r)=>s+r.uniqueBytes,0))
+ let cacheCount=$derived((scan?.rows??[]).filter(r=>r.kind==='cache').length)
 
  function keepCopy(row:Row){
    if(!scan||!row.duplicateGroup)return
@@ -146,8 +148,9 @@
  <AiLocations rows={scan.locations} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
 
  <div class="summary-grid">
-  <div><small>{t('Total models')}</small><b>{scan.totalModels}</b></div>
-  <div><small>{t('Logical size')}</small><b>{size(scan.logicalBytes)}</b></div>
+  <div><small>{t('AI models')}</small><b>{scan.totalModels}</b></div>
+  <div><small>{t('Tool and GPU caches')}</small><b>{cacheCount}</b></div>
+  <div><small>{t('Logical size')} · {t('Models and caches')}</small><b>{size(scan.logicalBytes)}</b></div>
   <div><small>{t('Unique data')}</small><b>{size(scan.totalBytes)}</b></div>
   <div>
    <small>{t('Confirmed independent copies')}</small>
@@ -160,6 +163,7 @@
   <button disabled={!!busy} onclick={()=>{filter='dup';selectAll(true)}}>1 · {t('Safe Reclaim Plan')}</button>
   <b>2 · {t('Review candidates')}: {size(selectedBytes)}</b>
   <span>{t('Shared or linked data')}: {size(scan.sharedBytes)}</span>
+  <small>{t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.')}</small>
   <small>{t('Shared links may save no space.')} {t('Apps may download models again.')}</small>
   {#if scan.duplicateBytes>0}<em><Copy/>{t('Duplicates')}: {size(scan.duplicateBytes)}</em>{/if}
   <div class="stats-right">
@@ -201,7 +205,10 @@
  </div>
 
  <article class="list">
-  {#each visible as r (r.id)}
+  {#each visible.length?[false,true]:[] as cache}
+   {@const group=visible.filter(r=>(r.kind==='cache')===cache)}
+   <h3>{cache?t('Tool and GPU caches'):t('Local AI models')} · {group.length}</h3>
+   {#each group as r (r.id)}
    <label class:busyrow={r.busy}>
     <input type="checkbox" disabled={!!busy||r.blocked||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
     <div class="meta">
@@ -212,7 +219,7 @@
       {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
       {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}</span>{/if}
       {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
-      {#if r.linked}<small>{t('Shared or linked data')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
+      {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if r.linked}<small>{t('Hard link · read only')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
       <strong>{r.label??r.name}</strong>
      </div>
      <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
@@ -222,6 +229,8 @@
     {/if}
     <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
    </label>
+   {#if !privacy&&!r.cloudOnly}<QuickActions id={r.id}/>{/if}
+   {/each}
   {:else}
    <p class="empty">{t('No AI models or ML caches found in scanned locations. Add a custom folder if your models live elsewhere.')}</p>
   {/each}

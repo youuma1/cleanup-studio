@@ -111,10 +111,15 @@
  }
  import Tools from './Tools.svelte'
  let count=$state(0),profile=$state(0),group=$state(-1)
- type Meter={top?:{name:string,bytes:number}[],files:number,bytes:number,totalFiles?:number,totalBytes?:number,item?:string,action?:string}
+ type Meter={directories?:number,top?:{name:string,bytes:number}[],files:number,bytes:number,totalFiles?:number,totalBytes?:number,item?:string,action?:string}
  let meter=$state<Meter>({files:0,bytes:0})
  function theme(e:Event){if(prefs)apply({...prefs,dark:(e as CustomEvent).detail})}
- async function badge(){if(!prefs?.probe)try{count=(await call<unknown[]>('vault')).length}catch{}}
+ let vaultBytes=$state<number>()
+ async function badge(){if(!prefs?.probe)try{
+   const rows=await call<{count:number,bytes:number}[]>('vault')
+   count=rows.reduce((n,r)=>n+r.count,0)
+   vaultBytes=rows.reduce((n,r)=>n+r.bytes,0)
+ }catch{vaultBytes=undefined}}
  function items(n:number){
   return quantity(n,'file',prefs?.lang??'en',t)
  }
@@ -296,7 +301,7 @@
 {#key revision}
  {#if space&&busy&&busy!=='hub'}
  <article class="meter">
-  <strong>
+  <strong class="scan-path">
    {#if meter.action==='transfer'}
     {#if meter.totalBytes&&meter.totalBytes>0}
      {#if meter.bytes>0}
@@ -309,8 +314,8 @@
     {:else}
      {t('Moving to quarantine…')}
     {/if}
-   {:else if meter.files>0||meter.bytes>0}
-    {t('Scanning')} · {items(meter.files)} · {size(meter.bytes)}
+   {:else if meter.directories||meter.files>0||meter.bytes>0}
+    {t('Scanning')} · {t('Files')} {meter.files}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories:''} · {size(meter.bytes)}{meter.item&&!prefs.privacy?' · '+meter.item:''}
    {:else}
     {t('Preparing…')}
    {/if}
@@ -356,13 +361,13 @@
  {:else if space==='sweeper'}
   <Sweeper {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='games'}
- <Library lang={prefs.lang} {t} {size} privacy={prefs.privacy} bind:busy/>
+ <Library {badge} lang={prefs.lang} {t} {size} privacy={prefs.privacy} bind:busy/>
  {:else if space==='settings'}
  <Settings bind:this={settings} {prefs} {save} {apply} {t} {themes} {report} {size} initialTab={settingsTab} bind:busy/>
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
   {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy {badge}/>{/key}
  {:else if ['vault','dup','unlock'].includes(space)}
-  {#key space}<Tools bind:this={tools} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy bind:count/>{/key}
+  {#key space}<Tools bind:this={tools} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy bind:count bind:vaultBytes/>{/key}
  {:else if space}
   {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions}/>{/key}
  {:else}
@@ -415,7 +420,7 @@
  {/each}
  </div>
  </details>
- {#if revealed}<StorageChangesCard privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
+ {#if revealed}<StorageChangesCard {vaultBytes} vaultCount={count} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
  {/if}
  {#if !home||busy}
  <article class="action">

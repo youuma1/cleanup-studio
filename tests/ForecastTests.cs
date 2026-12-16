@@ -55,6 +55,10 @@ internal static class ForecastTests {
         Require(Forecast(0,0).Status=="full","zero free bytes is full even without history");
         var full=Forecast(10,0);
         Require(full.Status=="full"&&full.DaysUntilFull is null or 0,"full disk cannot have one day left");
+        foreach(int count in new[]{0,1,2}){
+            var sparse=Forecast(count,20*GiB);
+            Require(sparse.Status=="insufficient","fewer than three samples cannot claim a stable trend ("+count+")");
+        }
         string Confidence(int count)=>JsonSerializer.SerializeToElement(Forecast(count,20*GiB))
             .GetProperty("Confidence").GetString();
         Require(Confidence(3)=="low","three samples cannot provide high confidence");

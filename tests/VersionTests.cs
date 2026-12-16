@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
 using CleanupStudio;
 
@@ -12,15 +11,23 @@ internal static class VersionTests {
         check(Regex.IsMatch(Read("Directory.Build.props"),$"<Version>{Regex.Escape(version)}</Version>"),"release version matches Directory.Build.props");
         check(Read("ui/package.json").Contains($"\"version\":\"{version}\"")&&
               Read("ui/package-lock.json").Contains($"\"version\":\"{version}\""),"release version matches UI package manifests");
+        check(Read("ui/demo/rpc.ts").Contains($"version:'{version}'"),"demo displays release version");
+        // Package managers target published archives until CI supplies the new hashes.
+        var scoop=System.Text.Json.Nodes.JsonNode.Parse(Read("packaging/scoop/cleanup-studio.json"));
+        string packagedVersion=(string)scoop["version"];
+        check(packagedVersion==version||(version=="1.4.0"&&packagedVersion=="1.3.0"),"package version matches release or pending CI transition");
         foreach(string file in Directory.GetFiles(Path.Combine(root,"packaging","winget"),"*.yaml")){
             string text=File.ReadAllText(file);
-            check(text.Contains($"PackageVersion: {version}"),Path.GetFileName(file)+" package version");
+            check(Regex.IsMatch(text,$@"(?m)^PackageVersion: {Regex.Escape(packagedVersion)}\r?$"),Path.GetFileName(file)+" package version");
         }
-        string installer=Read(Path.Combine("packaging","winget","youuma1.CleanupStudio.installer.yaml"));
-        check(installer.Contains($"/download/v{version}/Standalone-x64.zip")&&installer.Contains($"/download/v{version}/Standalone-arm64.zip"),"WinGet installer URLs use release version");
-        var scoop=System.Text.Json.Nodes.JsonNode.Parse(Read("packaging/scoop/cleanup-studio.json"));
-        check((string)scoop["version"]==version&&new[]{"64bit","arm64"}.All(arch=>
-            ((string)scoop["architecture"][arch]["url"]).EndsWith($"/download/v{version}/Standalone-{(arch=="64bit"?"x64":arch)}.zip")),"Scoop release version and URLs");
+        string installer=Read(Path.Combine("packaging","winget","youuma1.CleanupStudio.installer.yaml")).Replace("\r\n","\n");
+        foreach(string arch in new[]{"x64","arm64"}){
+            var package=scoop["architecture"][arch=="x64"?"64bit":arch];
+            string url=$"https://github.com/youuma1/cleanup-studio/releases/download/v{packagedVersion}/Standalone-{arch}.zip";
+            string hash=(string)package["hash"];
+            check((string)package["url"]==url&&Regex.IsMatch(hash,"^[0-9a-fA-F]{64}$"),"Scoop URL and SHA-256 for "+arch);
+            check(installer.Contains($"InstallerUrl: {url}\n  InstallerSha256: {hash.ToUpperInvariant()}"),"WinGet matches Scoop URL and SHA-256 for "+arch);
+        }
         string site=Read(Path.Combine("docs","index.html"));
         check(site.Contains($"\"softwareVersion\": \"{version}\"")&&site.Contains($"v{version}")&&
               !site.Contains("v1.0.0")&&!site.Contains("v1.1.0")&&!site.Contains("v1.2.0"),"public site version matches release version");

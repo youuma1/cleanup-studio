@@ -33,7 +33,7 @@ internal static class SprintBTests {
         return Convert.ToBase64String(ms.ToArray());
     }
 
-    static void CreateJunction(string linkPath,string targetPath){
+    internal static void CreateJunction(string linkPath,string targetPath){
         using var p=Process.Start(new ProcessStartInfo("cmd.exe",$"/c mklink /J \"{linkPath}\" \"{targetPath}\""){
             CreateNoWindow=true,UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true
         });

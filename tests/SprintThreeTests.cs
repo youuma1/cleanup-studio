@@ -9,11 +9,167 @@ internal static class SprintThreeTests {
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
     static extern bool CreateHardLink(string lpFileName,string lpExistingFileName,IntPtr lpSecurityAttributes);
 
+    static void TestSprintFour(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        foreach(uint attr in new uint[]{0x1000,0x40000,0x400000})
+            check(FileGuard.IsCloud(attr)&&!FileGuard.IsCloud(0x20),"Cloud flag "+attr);
+        var root=Directory.CreateDirectory(Path.Combine(sandbox,"PrivateUser")).FullName;
+        var folder=Directory.CreateDirectory(Path.Combine(root,new string('d',140),new string('e',130))).FullName;
+        var path=Path.Combine(folder,"remote.gguf");
+        File.WriteAllBytes(path,new byte[4096]);
+        var info=Shell.Reveal(path);
+        check(!info.UseShellExecute&&Path.GetFileName(info.FileName)=="explorer.exe"&&
+            info.ArgumentList.SequenceEqual(new[]{"/select,",path}),"Reveal selects long path as data");
+        reject(()=>Shell.Reveal(path+".exe"),"Reveal missing target");
+        File.SetAttributes(path,FileAttributes.Offline);
+        try{
+            var entry=FastScanner.Walk(root,new ScanTotals(),default,false,false,DateTime.MinValue,false,true).Single();
+            check(entry.CloudOnly&&entry.LogicalBytes==4096,"Cloud metadata on long path");
+            check(!FastScanner.Walk(root,new ScanTotals(),default,false,false,DateTime.MinValue).Any(),"Photo walk excludes offline");
+            void Blocked(Action read,string message){
+                try{read();}catch(System.ComponentModel.Win32Exception e) when(e.NativeErrorCode==5){
+                    check(true,message);return;
+                }
+                check(false,message);
+            }
+            Blocked(()=>FileGuard.OpenRegularRead(path).Dispose(),"Cloud read blocked");
+            Blocked(()=>FileGuard.Capture(path),"Cloud identity blocked");
+            var scan=AiRadar.Scan(new AiRadarOptions{
+                UserProfile=root,LocalAppData=root,AppData=root,MinModelBytes=1,IncludeDefaultCaches=false,
+                CustomFolders=[root],ActiveProcessProvider=()=>[]
+            },default);
+            check(scan.Items.Any(i=>i.CloudOnly&&!i.Reviewable&&i.DuplicateGroup==null),"Cloud AI read only");
+            foreach(bool md in new[]{true,false}){
+                string Report(bool mask)=>StorageReport.Render(mask,md,[new DriveSummary("Q","SecretVolume","NTFS",200,192,8,96)],null,null,scan.Items,[]);
+                var raw=Report(false);
+                var safe=Report(true);
+                check(raw.Contains("SecretVolume")&&raw.Contains("PrivateUser")&&!safe.Contains("SecretVolume")&&
+                    !safe.Contains("PrivateUser")&&!safe.Contains("remote.gguf")&&
+                    (md?safe.StartsWith("#"):JsonDocument.Parse(safe).RootElement.GetArrayLength()>=2),"Report redaction "+md);
+            }
+        }finally{File.SetAttributes(path,FileAttributes.Normal);}
+    }
+
     internal static void Run(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        TestSprintFour(sandbox,check,reject);
+        SprintFiveTests.Run(sandbox,check,reject);
         TestStorageChanges(sandbox,check);
+        TestReview(sandbox,check,reject);
+        TestStorage14(sandbox,check,reject);
         TestDeveloperStorageInspector(sandbox,check,reject);
         TestAiRadarTwo(sandbox,check,reject);
         TestReadOnlyCli(sandbox,check);
+    }
+
+    static void TestReview(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        DriveSummary Drive(DriveType type,bool ready=true,bool privacy=false)=>
+            DriveSummary.Describe(type,ready,@"Q:\","Label","NTFS",200,8,privacy);
+        check(Drive(DriveType.Fixed)==new DriveSummary("Q","Label","NTFS",200,192,8,96),"Drive capacity");
+        check(Drive(DriveType.Removable,true,true).Name=="","Private removable drive");
+        check(Drive(DriveType.Network)==null && Drive(DriveType.Fixed,false)==null,"Unavailable drives filtered");
+        var root=Directory.CreateDirectory(Path.Combine(sandbox,"review14")).FullName;
+        DiskScanResult Scan()=>DiskAnalyzer.Analyze(root,default,null,null,Path.Combine(sandbox,"auto14"),0,
+            DiskAnalyzer.DefaultTopFilesLimit,1000,3);
+        void Put(string folder,int bytes)=>File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(
+            Path.Combine(root,folder)).FullName,"file.dat"),new byte[bytes]);
+        Put("grow",10); Put("shrink",40); Put("gone",15);
+        for(int i=1;i<=110;i++)File.WriteAllBytes(Path.Combine(root,i+".mp4"),new byte[i]);
+        var scan=Scan();
+        check(scan.TopFiles.Count==100 && scan.TopFiles[0].SizeBytes==110 && scan.TopFiles[^1].SizeBytes==13,"Largest 100");
+        check(new[]{"a.MKV","a.gguf","a.zip","a.iso","a.txt"}.Select(LargestFiles.Kind)
+            .SequenceEqual(new[]{"video","model","archive","image","other"}),"Largest file categories");
+        var store=new NamedSnapshots(sandbox,scan.RootPath);
+        var a=store.Save(scan,"A");
+        Put("grow",60); Put("shrink",20);
+        Directory.Move(Path.Combine(root,"gone"),Path.Combine(root,"added"));
+        var b=store.Save(Scan(),"B");
+        store=new NamedSnapshots(sandbox,scan.RootPath);
+        check(store.List().Contains(a) && store.List().Contains(b),"Snapshot reload");
+        var diff=store.Compare(a.Id,b.Id);
+        FolderDelta Change(string name)=>diff.Changes.Single(c=>Path.GetFileName(c.Path)==name);
+        check(diff.Delta==30 && Change("grow").Delta==50 && Change("shrink").Delta==-20,"Snapshot growth and shrink");
+        check(Change("added").Added && Change("gone").Removed && store.Compare(b.Id,a.Id).Delta==-30,"Snapshot membership and direction");
+        var other=new NamedSnapshots(sandbox,sandbox);
+        reject(()=>other.Save(scan,"wrong"),"Snapshot root mismatch");
+        reject(()=>other.Compare(a.Id,b.Id),"Cross-root comparison blocked");
+        var original=scan.TopFiles[1];
+        var bound=LargestFiles.Capture(original);
+        File.Move(original.FullPath,original.FullPath+".saved");
+        File.WriteAllBytes(original.FullPath,new byte[original.SizeBytes]);
+        File.SetLastWriteTimeUtc(original.FullPath,original.LastWriteUtc);
+        reject(()=>LargestFiles.Capture(original,bound),"Largest replacement rejected despite same size and timestamp");
+        var file=scan.TopFiles[0];
+        var identity=LargestFiles.Capture(file);
+        check(CreateHardLink(Path.Combine(root,"alias.mp4"),file.FullPath,IntPtr.Zero),"Largest file linked");
+        reject(()=>LargestFiles.Capture(file,identity),"Largest file rechecks links");
+        reject(()=>LargestFiles.Capture(new DiskFileItem{FullPath=Path.Combine(Environment.SystemDirectory,"test14.dat")}),"Largest system file blocked");
+    }
+
+    static void TestStorage14(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        var home=Path.Combine(sandbox,"storage14");
+        var local=Path.Combine(home,"local");
+        var roaming=Path.Combine(home,"roaming");
+        string Write(string relative,int length=4096){
+            var path=Path.Combine(home,relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllBytes(path,new byte[length]);
+            return path;
+        }
+        foreach(var folder in new[]{"checkpoints","loras","vae","controlnet"})
+            Write($@"Documents\ComfyUI\models\{folder}\{folder}.safetensors");
+        Write(@".cache\torch\hub\checkpoints\model.pt");
+        const int length=512*1024;
+        var original=Write(@"custom\a.gguf",length);
+        Write(@"custom\b.gguf",length);
+        var other=Write(@"custom\other.gguf",length);
+        const long binLimit=100L*1024*1024;
+        using(var file=File.Create(Path.Combine(home,"custom","limit.bin")))file.SetLength(binLimit);
+        using(var file=File.Create(Path.Combine(home,"custom","large.bin")))file.SetLength(binLimit+1);
+        var sample=AiRadar.ComputeSampleSha256(original,default);
+        foreach(int position in new[]{0,length/2,length-1,100000}){
+            var bytes=new byte[length];
+            bytes[position]=1;
+            File.WriteAllBytes(other,bytes);
+            check((AiRadar.ComputeSampleSha256(other,default)==sample)==(position==100000),"GGUF sample offset "+position);
+        }
+        var linked=Write(@"custom\linked.gguf",length);
+        check(CreateHardLink(Path.Combine(home,"external.gguf"),linked,IntPtr.Zero),"External model link created");
+        var scan=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=home,LocalAppData=local,AppData=roaming,MinModelBytes=1,IncludeDefaultCaches=true,
+            CustomFolders=[Path.GetDirectoryName(original)],ActiveProcessProvider=()=>[]
+        },default);
+        check(scan.Items.Count(i=>i.Platform=="ComfyUI"&&i.Kind=="model")==4,"ComfyUI Desktop four model folders");
+        check(scan.Items.Any(i=>i.Platform=="PyTorch"&&i.SizeBytes==4096),"TorchHub detected");
+        check(!scan.Items.Any(i=>i.Name=="limit.bin")&&scan.Items.Any(i=>i.Name=="large.bin"),
+            "BIN files must exceed 100 MiB");
+        var group=scan.Items.Single(i=>i.Path==original).DuplicateGroup;
+        check(group!=null&&scan.Items.Single(i=>i.Name=="b.gguf").DuplicateGroup==group,"GGUF confirmed independent copies");
+        check(scan.Items.Single(i=>i.Path==other).DuplicateGroup==null,"Full hash rejects matching samples");
+        var shared=scan.Items.Single(i=>i.Path==linked);
+        check(shared.Linked&&!shared.Reviewable&&shared.DuplicateGroup==null,"External hard link excluded from plan");
+
+        var disk=Write(@"local\Packages\Distro\LocalState\ext4.vhdx",8192);
+        var roots=new[]{@"local\uv\cache",@"local\pip\cache",@".cargo\registry\cache",@".nuget\packages",@"local\npm-cache",@"local\pnpm\store"};
+        var files=roots.Select(r=>Write(Path.Combine(r,"sample.dat"))).ToArray();
+        var options=new DeveloperStorageOptions{UserProfile=home,LocalAppData=local,AppData=roaming,
+            ProgramFiles="",IncludeRegistryWsl=false,RunDockerDf=false};
+        DeveloperStorageItem[] Inspect()=>DeveloperStorageInspector.Inspect(options,default).GetAwaiter().GetResult().Items.ToArray();
+        var items=Inspect();
+        var wsl=items.Single(i=>i.Path==disk);
+        check(wsl.ReadOnly&&!wsl.CanQuarantine&&wsl.Availability=="available"&&wsl.AllocatedBytes.HasValue,"WSL package disk metadata");
+        using(var handle=File.OpenRead(disk))
+            check(Inspect().Single(i=>i.Path==disk).Availability=="busy","Open VHDX reported busy");
+        var caches=items.Where(i=>i.Category=="developer").ToArray();
+        check(caches.Length==6&&caches.All(i=>i.CanQuarantine),"Six developer caches eligible");
+        var rules=new Exclusions(Directory.CreateDirectory(Path.Combine(sandbox,"rules14")).FullName,home);
+        var vault=new QuarantineStore(Path.Combine(sandbox,"vault14"));
+        var result=DeveloperStorageInspector.QuarantineSelected(caches,rules,vault,default);
+        check(result.QuarantinedCount==6&&files.All(f=>!File.Exists(f))&&File.Exists(disk),"Cache quarantine leaves WSL intact");
+        foreach(var entry in vault.ListEntries())vault.RestoreEntry(entry.Id,default);
+        check(files.All(File.Exists),"Restore six caches");
+        var uv=Inspect().Single(i=>i.Platform=="uv");
+        check(CreateHardLink(Path.Combine(home,"dependency.dat"),files[0],IntPtr.Zero),"Cache link created after scan");
+        reject(()=>DeveloperStorageInspector.QuarantineSelected([uv],rules,vault,default),"Revalidate hard links before cache move");
+        check(Inspect().Single(i=>i.Platform=="uv").ReadOnly&&File.Exists(files[0]),"Linked cache stays read-only");
     }
 
     static void TestStorageChanges(string sandbox,Action<bool,string> check){
@@ -90,6 +246,7 @@ internal static class SprintThreeTests {
         var r30=StorageChanges.LoadSaved(sandbox,"30d",root,snapDir,vault);
         check(rLast.AvailableModes.SequenceEqual(["last","7d","30d"]),"StorageChanges available modes last/7d/30d");
         check(rLast.LogicalDeltaBytes==900&&r7.LogicalDeltaBytes==1300&&r30.LogicalDeltaBytes==1700,"StorageChanges window deltas last/7d/30d");
+        check(rLast.QuarantineCount==1&&rLast.QuarantineBytes==512,"StorageChanges live quarantine count and bytes");
 
         // 3. DiskAnalyzer real 2-pass snapshot history creation
         var liveDir=Directory.CreateDirectory(Path.Combine(sandbox,"changes-live")).FullName;
@@ -131,7 +288,7 @@ internal static class SprintThreeTests {
 
         var vhdx=result.Items.Single(i=>i.Category=="vhdx");
         check(vhdx.ReadOnly&&!vhdx.CanQuarantine&&!DeveloperStorageInspector.IsQuarantineAllowed(vhdx)&&
-            vhdx.SizeBytes==4096&&vhdx.MaintenanceCommands.Any(c=>c.Contains("docker system prune")),"DevInspector .vhdx strictly read-only with commands");
+            vhdx.SizeBytes==4096&&vhdx.MaintenanceCommands.SequenceEqual(["docker system df","wsl --shutdown"]),"DevInspector .vhdx strictly read-only with commands");
 
         var rulesLocal=Directory.CreateDirectory(Path.Combine(sandbox,"dev-rules")).FullName;
         var rules=new Exclusions(rulesLocal,home);

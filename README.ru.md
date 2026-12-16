@@ -1,6 +1,6 @@
 [English](README.md) · **[Открыть интерактивное демо](https://youuma1.github.io/cleanup-studio/demo/)** · [Сайт](https://youuma1.github.io/cleanup-studio/) · MIT · 9 языков · Без телеметрии
 
-# Cleanup Studio 1.3.0 — Disk X-Ray
+# Cleanup Studio 1.4.0 — Disk X-Ray
 
 ## Куда делось место на диске?
 
@@ -8,9 +8,7 @@
 
 **[Скачать для Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 (1,18 МиБ)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
-
-Размеры ZIP (x64 / ARM64) · Standalone 45,175 / 43,330 МиБ · Lite 1,18 / 1,177 МиБ
+[Lite x64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи, возможен запрос SmartScreen. Перед запуском сверьте SHA-256 архива с контрольной суммой в релизе.
 
@@ -18,7 +16,13 @@ Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalon
 
 [Светлая тема](docs/screenshots/light-theme.png) · [Карточка результата без имён и путей](docs/screenshots/share-card.png)
 
-## Новое в 1.3.0
+## Новое в 1.4.0
+
+Disk X-Ray показывает ход сканирования и причины пропуска файлов. Перед очисткой карантина за 14 или 30 дней можно проверить количество и размер файлов старше выбранного срока.
+
+[Интерактивная демоверсия](https://youuma1.github.io/cleanup-studio/demo/) работает на вымышленных данных. Изменения сбрасываются при перезагрузке страницы. [Политика безопасности](SECURITY.md).
+
+## Игры и системные инструменты
 
 | Игровые библиотеки | Системные резервы и готовность к играм |
 | --- | --- |

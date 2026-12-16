@@ -79,13 +79,13 @@
 <canvas aria-hidden="true" bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height}
  onpointermove={e=>move(e.offsetX,e.offsetY)} onpointerleave={()=>move(-1,-1)}
  onclick={e=>click(e,choose)} ondblclick={e=>click(e,open)}></canvas>
-{#if hover}<aside style:transform={'translate3d('+Math.max(0,Math.min(pointer.x+10,width-305))+'px,'+Math.min(pointer.y+10,height-65)+'px,0)'}>
+{#if hover}<span class="tooltip" style:transform={'translate3d('+Math.max(0,Math.min(pointer.x+10,width-305))+'px,'+Math.min(pointer.y+10,height-65)+'px,0)'}>
  {hover.name}<br/>{size(hover.bytes)} · {(100*hover.bytes/(total||1)).toFixed(1)}% · Δ {hover.delta==null?'—':size(hover.delta)}
-</aside>{/if}
+</span>{/if}
 </div>
 <style>
  div{position:relative}
- aside{position:absolute;inset:0 auto auto 0;pointer-events:none;border-radius:10px;padding:10px;background:#101724;color:white;width:min(305px,100%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+ .tooltip{position:absolute;inset:0 auto auto 0;pointer-events:none;border-radius:10px;padding:10px;background:#101724;color:white;width:min(305px,100%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
  canvas{display:block;width:100%;height:300px;cursor:pointer;border-radius:10px}
  @media(prefers-reduced-motion:no-preference){canvas{animation:appear 160ms ease-out}}
  @keyframes appear{from{opacity:.35;transform:scale(.986)}}

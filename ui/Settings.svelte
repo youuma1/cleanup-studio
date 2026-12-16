@@ -73,7 +73,7 @@
 </article>
 <article><strong><FileOutput/>{t('Export report')}</strong>
  <label><input type="checkbox" role="switch" class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy} onchange={()=>redact=!redact}/>{t('Export with Privacy Mode')}</label>
- <label><button onclick={()=>report(false,redact)}>HTML ↗</button><button onclick={()=>report(true,redact)}>JSON ↗</button></label>
+ <label class="report-buttons"><button onclick={()=>report(false,redact)}>HTML ↗</button><button onclick={()=>report(true,redact)}>JSON ↗</button></label>
 </article>
 <article><strong><FolderLock/>{t('Exclusions')}</strong>
 {#if s.recovery}<p>{t('Recovery required')}</p>
@@ -89,6 +89,9 @@
 <style>
  .presets{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
  .presets button{height:42px;border:1px solid var(--line);justify-content:center}
+ label.report-buttons{gap:8px;flex-wrap:wrap;justify-content:flex-end}
+ label.report-buttons button{border:1px solid var(--line);background:var(--hover);color:var(--ink);padding:10px 14px;white-space:nowrap}
+ label.report-buttons button:hover{border-color:var(--mint);background:var(--tint);color:var(--ink)}
  .tabs{display:flex;gap:6px;flex-wrap:wrap}
  article{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:18px;margin-bottom:16px}
  div:not(.heading):not(.tabs):not(.presets){grid-column:1/-1;display:flex;justify-content:space-between;overflow-wrap:anywhere}
