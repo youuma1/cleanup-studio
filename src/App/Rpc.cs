@@ -62,6 +62,20 @@ internal static class Rpc {
             case "shell.openApprovedLocation":case "shell.copyPath":case "disk.exclude":
                 Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);
                 break;
+            case "tweaks.list":case "tweaks.recheck":Require(count==0);break;
+            case "tweaks.prepare":case "tweaks.export":
+                Require(method=="tweaks.export"?count==1:count==2&&p.GetProperty("action").GetString() is "apply" or "undo");
+                var tweakIds=p.GetProperty("ids");
+                Require(tweakIds.GetArrayLength() is >0 and <=64&&tweakIds.EnumerateArray().All(i=>i.GetString() is {Length:>0 and <=64}));
+                var names=tweakIds.EnumerateArray().Select(i=>i.GetString()).ToArray();
+                Require(names.Distinct().Count()==names.Length);
+                bool restoring=method=="tweaks.prepare"&&p.GetProperty("action").GetString()=="undo";
+                foreach(var name in names)
+                    if(!restoring||!TweakHistoryStore.Catalog.Any(t=>t.Id==name))TweakCatalog.Active(name);
+                break;
+            case "tweaks.import":
+                Require(count==1);
+                TweakCatalog.Import(p.GetProperty("profile").GetString());break;
             case "hub.list":
                 Require(count==2&&p.GetProperty("tab").GetString() is "undo" or "apps" or "winget" or "pins" or "history" or "left" or "startup" or "tweaks" or "appx" or "storage");
                 p.GetProperty("unknown").GetBoolean();break;
@@ -78,7 +92,7 @@ internal static class Rpc {
                 Require(list.GetArrayLength() is >0 and <=10000&&list.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "hub.execute":
                 Require((count==1||count==2&&p.GetProperty("confirmed").GetBoolean())&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
-            case "tools.execute":case "ai.execute":case "sweeper.execute":case "dev.inspect.execute":
+            case "tweaks.execute":case "tools.execute":case "ai.execute":case "sweeper.execute":case "dev.inspect.execute":
                 Require(count==1&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
             case "ai.prepare":
                 Require((count is 2 or 3)&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);

@@ -112,11 +112,12 @@ internal static class SprintBTests {
         string hk=@"Software\CleanupStudioUndoEdge-"+Guid.NewGuid().ToString("N");
         try{
             var twStore=new TweakHistoryStore(undoLocal,hk+@"\");
+            var twStoreFixture=new LegacyFixture(undoLocal,hk+@"\");
             var ext=TweakHistoryStore.Catalog.Single(x=>x.Id=="extensions");
             using var rKey=Registry.CurrentUser.CreateSubKey(hk);
             using var sub=rKey.CreateSubKey(ext.Key);
             sub.SetValue(ext.Name,1,RegistryValueKind.DWord);
-            twStore.Change(ext.Id,false);
+            twStoreFixture.Seed(ext.Id);
             var dates=twStore.Dates();
             var twRow=new Shell.UndoRow("tweak",ext.Id,ext.Id,dates[ext.Id]);
             // External manual edit

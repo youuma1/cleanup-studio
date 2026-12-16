@@ -1,3 +1,4 @@
+import {tweakIds} from '../labels'
 import {GB,ago,page,sum,root,branch,snapshot,categories,files,folders,changes,system,models,library,drives,history,compare,selectDrive,devCaches,virtual} from './data'
 
 export const events=new EventTarget()
@@ -79,11 +80,18 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
  return {delta}
 }
 
+const applied=new Set<string>()
+let undoTweaks=false
+const demoTweaks=()=>tweakIds.map((id,i)=>({
+ id,name:id,label:id,on:applied.has(id),saved:applied.has(id),privacy:i>=10,
+ blocked:i>=14||applied.has(id),reason:i>=14?'Policy only':undefined,
+ info:prefs.privacy?null:i>=14?'HKCU = — / HKLM = —':id
+}))
 let plan:string[]=[]
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
-type Params={markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  switch(method){
  case 'init':return prefs
@@ -135,9 +143,18 @@ async function dispatch(method:string,p:Params){
  case 'ai.execute':return {...move(models.filter(x=>!x.blocked),plan,'Duplicate'),preservedSharedBlobs:1}
  case 'vault':return Array.from(vault.values())
  case 'games':case 'games.add':return library
+ case 'tweaks.list':case 'tweaks.recheck':return demoTweaks()
+ case 'hub.prepare':case 'tweaks.prepare':
+   if(!p.ids?.every((id:string)=>tweakIds.slice(0,14).includes(id)))return simulated()
+   plan=p.ids;undoTweaks=p.action==='undo';return {planId:'tweaks'}
+ case 'hub.execute':case 'tweaks.execute':
+   if(p.planId!=='tweaks')return simulated()
+   for(const id of plan)if(undoTweaks)applied.delete(id);else applied.add(id)
+   return {done:plan.length,results:plan.map(id=>({id,status:'ok'}))}
  case 'hub.list':{
+   if(p.tab==='tweaks')return demoTweaks()
    if(p.tab==='undo')return []
-   const names=p.tab==='storage'?[]:p.tab==='tweaks'?['Game Mode','Dark mode']:['Orbit Launcher','Studio Editor','Vector Tools']
+   const names=p.tab==='storage'?[]:['Orbit Launcher','Studio Editor','Vector Tools']
    return {...system,worker:'',rows:names.map((name,i)=>({id:String(i),name,info:'Desktop',bytes:GB*(i+1),files:120,days:12,on:i===0}))}
  }
  case 'settings':return settings

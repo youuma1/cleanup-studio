@@ -29,11 +29,7 @@ internal sealed partial class Shell {
             case "left":return Leftovers(token);
             case "startup":return new StartupManager().LoadAll().Select(x=>new {id=AddRow(x),name=x.Name,
                 info=x.Source.ToString()+" · "+x.Command,on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray();
-            case "tweaks":return TweakHistoryStore.Catalog.Select(x=>{
-                var s=tweaks.Status(x);
-                return new {id=AddRow(x),label=x.Id,name=x.Id,info=@"HKCU\"+x.Key+@"\"+x.Name+" → "+JsonSerializer.Serialize(x.Target),
-                    privacy=x.Privacy,on=s.Applied,saved=s.Saved,conflict=s.Conflict};
-            }).ToArray();
+            case "tweaks":return TweakRows(true);
             case "appx":return (await StoreApp.Query(token)).Select(x=>new {id=AddRow(x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray();
             case "storage":
                 return new {rows=Array.Empty<object>(),storage=SystemStorageAnalyzer.Explain(token),readiness=Readiness.Check()};
@@ -62,9 +58,12 @@ internal sealed partial class Shell {
         }
         if(req.Method=="hub.prepare"){
             var items=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().Select(id=>hubItems[id]).ToArray();
+            if(p.GetProperty("action").GetString() is "apply" or "undo")
+                return PrepareTweaks(items.Cast<Definition>().Select(x=>x.Id).ToArray(),p.GetProperty("action").GetString()=="undo");
             hubPlan=(Guid.NewGuid(),Environment.TickCount64+60000,p.GetProperty("action").GetString(),items);
             return new {planId=hubPlan.Id};
         }
+        if(p.GetProperty("planId").GetGuid()==tweakPlan?.Id)return await ExecuteTweaks(tweakPlan.Id,token);
         if(p.GetProperty("planId").GetGuid()!=plan.Id||Environment.TickCount64>plan.Until)throw new InvalidOperationException();
         var rows=plan.Rows;
         var action=plan.Action;
@@ -109,14 +108,12 @@ internal sealed partial class Shell {
             "uninstall"=>L.T("Run uninstaller?"),
             "move"=>L.T("Move to quarantine?"),
             "toggle"=>L.T("Change startup state?"),
-            "apply"=>L.T("Apply HKCU changes?"),
-            "undo"=>L.T("Restore HKCU values?"),
             "pin" or "unpin"=>"WinGet "+L.T(action switch{"pin"=>"Pin","unpin"=>"Unpin",_=>"Update"})+"?",
             "remove"=>L.T("Remove for this user? Reinstall via Store or WinGet."),
             _=>throw new FormatException()
         };
         var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,
-            Tweak t=>t.Key+@"\"+t.Name,StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
+            StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
         if(!Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
         if(action=="toggle")return await Toggle((StartupItem)rows.Single(),null);
 
@@ -138,14 +135,6 @@ internal sealed partial class Shell {
                     auditLog.Append("leftovers",res.Moved.Count,batch.Where(b=>res.Moved.Contains(b.Path,StringComparer.OrdinalIgnoreCase)).Sum(b=>b.Length),"ok",true,"leftovers");
                     return new {done=res.Moved.Count};
                 }
-                case "apply":case "undo":
-                    DuplicateQuarantineService.Locked(()=>{
-                        var batch=rows.Cast<Tweak>().ToArray();
-                        if(batch.Any(x=>tweaks.Status(x).Conflict))throw new InvalidOperationException();
-                        foreach(var t in batch)tweaks.Change(t.Id,action=="undo");
-                    });
-                    auditLog.Append("tweak",rows.Length,0,"ok",true,action);
-                    break;
                 case "remove":foreach(var app in rows.Cast<StoreApp>())await StoreApp.Query(token,app);break;
                 case "pin":if(await WinGet.PinPackageAsync(((Package)rows.Single()).Id,token)!=null)throw new IOException();break;
                 case "unpin":if(await WinGet.UnpinPackageAsync(((PinnedPackage)rows.Single()).Id,token)!=null)throw new IOException();break;

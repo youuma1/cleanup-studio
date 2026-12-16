@@ -3,7 +3,7 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={id:string,name:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean}
+ type Row={id:string,name:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean}
  type Listing={rows:Row[],worker:string,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  import {t} from './locale.svelte'
  let current=$state<{step:number,total:number,name:string}>()
@@ -71,7 +71,7 @@
   if(action==='uninstall'){reset('left');rows=result.rows;note=t('Post-uninstall scan');return}
   if(action==='move')await badge()
   if(action!=='export')await load(action==='update'?'history':tab)
-  note=(result.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result.done==null?'':' · '+result.done+' / '+ids.length)
+  note=(tab==='tweaks'&&result.done<ids.length?t('Failed'):tab==='tweaks'&&result.results?.some((r:any)=>r.status==='retained')?t('Key retained'):result.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result.done==null?'':' · '+result.done+' / '+ids.length)
  })}
  let pending=''
  export function jump(key:string,value:string){
@@ -134,12 +134,12 @@
   <p>{t('Review HKCU changes. Some settings take effect after signing in again.')}</p>
   <div class="bar">
    {#each [false,true] as priv}
-    <button onclick={()=>picked=rows.filter(x=>!x.on&&!x.conflict&&(!priv||x.privacy)).map(x=>x.id)}>{priv?t('Privacy'):t('Clean Windows')}</button>
+    <button onclick={()=>picked=rows.filter(x=>!x.on&&!x.conflict&&!x.blocked&&x.label!=='hidden'&&x.label!=='input.noStickyKeysPrompt'&&(!priv||x.privacy)).map(x=>x.id)}>{priv?t('Privacy'):t('Clean Windows')}</button>
    {/each}
    <button disabled={!picked.length} class="active" onclick={()=>act('apply')}><Check/>{t('Apply')} · {picked.length}</button>
-   <button disabled={!rows.some(x=>x.saved)||rows.some(x=>x.conflict)} onclick={()=>act('undo',rows.filter(x=>x.saved).reverse().map(x=>x.id))}><Undo2/>{t('Undo all')}</button>
+   <button disabled={!rows.some(x=>x.saved)} onclick={()=>act('undo',rows.filter(x=>x.saved).reverse().map(x=>x.id))}><Undo2/>{t('Undo all')}</button>
   </div>
-   {#if picked.length}<article>{t('Preview')}{#each rows.filter(x=>picked.includes(x.id)) as x}<p>{privacy?(x.label??'••••'):x.info}</p>{/each}</article>{/if}
+   {#if picked.length}<article>{t('Preview')}{#each rows.filter(x=>picked.includes(x.id)) as x}<p>{privacy?(labels[x.label??'']??'••••'):x.info}</p>{/each}</article>{/if}
  {:else}
   <div class="bar">
    <input type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>{#if tab!=='history'}<b>{visible.length}</b>{/if}
@@ -158,11 +158,12 @@
  {#if visible.length}<article class:tweakGrid={tab==='tweaks'}>
  {#each visible as x (x.id)}
   <div class="entry">
-   {#if tab==='left'||tab==='winget'&&!x.on||tab==='appx'&&x.risk==='safe'||tab==='tweaks'&&!x.on&&!x.conflict}
+   {#if tab==='left'||tab==='winget'&&!x.on||tab==='appx'&&x.risk==='safe'||tab==='tweaks'&&!x.on&&!x.conflict&&!x.blocked}
     <input type="checkbox" class:switch={tab==='tweaks'} aria-label={t('Select')} value={x.id} bind:group={picked}/>
    {/if}
     <div class="text"><b>{tab==='tweaks'?labels[x.label??x.name]:tab==='storage'?x.name:mask(x.name)}</b>
      {#if x.info}<p>{tab==='tweaks'&&!privacy?x.info:mask(x.info)}</p>{/if}
+    {#if x.reason}<p>{t(x.reason)}</p>{:else if x.refresh}<p>{t(x.refresh)}</p>{/if}
     {#if x.date}<p>{x.date}</p>{/if}
     {#if x.files!=null}<p>{t('Items')} · {x.files} {x.days!=null?' · '+x.days+t(' days'):''}</p>{/if}
    </div>

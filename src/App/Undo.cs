@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace CleanupStudio;
 internal sealed partial class Shell {
     internal record Previous(bool Enabled,DateTime Utc);
-    internal record UndoRow(string Kind,string Key,string Name,DateTime Utc,StartupItem Startup=null,bool Conflict=false);
+    internal record UndoRow(string Kind,string Key,string Name,DateTime Utc,StartupItem Startup=null,bool Conflict=false,Guid? OperationId=null);
     readonly HistoryFile<Previous> startupLog=new(AppSettings.AppDataDirectory(Workflow.Local),"startup-history.json");
     internal static string Identity(StartupItem x)=>Convert.ToHexString(SHA256.HashData(
         JsonSerializer.SerializeToUtf8Bytes(new {x.Source,x.ApprovedValueName,x.Command,x.RequiresAdmin})));
@@ -16,6 +16,12 @@ internal sealed partial class Shell {
     }
     internal static List<UndoRow> BuildTimeline(IEnumerable<StartupItem> startups,Dictionary<string,Previous> startupHistory,TweakHistoryStore tweakStore,QuarantineStore vaultStore){
         var rows=StartupRows(startups,startupHistory).ToList();
+        var operations=tweakStore.Operations();
+        if(operations.Count!=0){
+            var states=tweakStore.Inspect(WindowsBuild.Current()).ToDictionary(x=>x.Id);
+            foreach(var (id,op) in operations)
+                rows.Add(new("tweak",id,id,op.Utc,null,states[id].Conflict,op.OperationId));
+        }
         var dates=tweakStore.Dates();
         foreach(var t in TweakHistoryStore.Catalog){
             if(!dates.TryGetValue(t.Id,out var utc))continue;
@@ -58,13 +64,18 @@ internal sealed partial class Shell {
     internal static string RollbackNonStartup(UndoRow row,TweakHistoryStore tweakStore,QuarantineStore vaultStore,CancellationToken token){
         token.ThrowIfCancellationRequested();
         if(row.Kind=="tweak"){
+            if(row.OperationId!=null){
+                var log=tweakStore.Operations();
+                if(log.GetValueOrDefault(row.Key)?.OperationId!=row.OperationId)return "missing";
+                return tweakStore.Restore(log,row.Key,null,false).Status;
+            }
             var dates=tweakStore.Dates();
             if(!dates.TryGetValue(row.Key,out var utc)||utc!=row.Utc)return "missing";
             var tweak=TweakHistoryStore.Catalog.FirstOrDefault(x=>x.Id==row.Key);
             if(tweak==null)return "missing";
             try{
                 if(tweakStore.Status(tweak).Conflict)return "conflict";
-                tweakStore.Change(row.Key,true);
+                tweakStore.RestoreLegacy(row.Key);
                 return "ok";
             }catch(InvalidOperationException){return "conflict";}
             catch(KeyNotFoundException){return "missing";}
