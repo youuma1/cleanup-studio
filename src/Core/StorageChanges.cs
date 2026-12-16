@@ -28,6 +28,7 @@ internal sealed record StorageChangeReport(
     long LogicalDeltaBytes,
     long? VolumeFreeDeltaBytes,
     long QuarantineBytes,
+    long QuarantineCount,
     long OtherDeltaBytes,
     StorageChangeEntry[] Grown,
     StorageChangeEntry[] NewFolders,
@@ -70,13 +71,14 @@ internal static class StorageChanges {
         string mode,
         string[] availableModes,
         long quarantineBytes,
+        long quarantineCount=0,
         long? volumeFreeDeltaBytes=null){
         if(latest==null)
-            return new("none",mode,availableModes??[],"",null,null,0,0,0,null,quarantineBytes,0,[],[],[]);
+            return new("none",mode,availableModes??[],"",null,null,0,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
         string rootKey=DiskAnalyzer.NormalizeDirKey(latest.RootPath??"");
         DateTime? latestUtc=ParseUtc(latest.CapturedAtUtc);
         if(baseline==null||!string.Equals(DiskAnalyzer.NormalizeDirKey(baseline.RootPath??""),rootKey,StringComparison.OrdinalIgnoreCase))
-            return new("single",mode,availableModes??[],rootKey,latestUtc,null,latest.TotalBytes,0,0,null,quarantineBytes,0,[],[],[]);
+            return new("single",mode,availableModes??[],rootKey,latestUtc,null,latest.TotalBytes,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
 
         DateTime? baselineUtc=ParseUtc(baseline.CapturedAtUtc);
         var prevMap=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
@@ -157,6 +159,7 @@ internal static class StorageChanges {
             logicalDelta,
             freeDelta,
             quarantineBytes,
+            quarantineCount,
             otherDelta,
             grown,
             added,
@@ -208,14 +211,18 @@ internal static class StorageChanges {
         string snapshotDirOverride=null,
         QuarantineStore quarantineOverride=null){
         mode=mode is "7d" or "30d"?mode:"last";
-        long quarantineBytes=0;
-        try{quarantineBytes=(quarantineOverride??QuarantineStore.Default()).ListEntries(presentOnly:true).Sum(e=>e.SizeBytes);}catch{}
+        long quarantineBytes=0,quarantineCount=0;
+        try{
+            var liveEntries=(quarantineOverride??QuarantineStore.Default()).ListEntries(presentOnly:true);
+            quarantineCount=liveEntries.Length;
+            quarantineBytes=liveEntries.Sum(e=>e.SizeBytes);
+        }catch{}
 
         string dir=snapshotDirOverride??Path.Combine(AppSettings.AppDataDirectory(local),"disk-snapshots");
         if(string.IsNullOrWhiteSpace(dir)||!Directory.Exists(dir)||!FileGuard.SafeDirectory(dir))
-            return new("none",mode,[],"",null,null,0,0,0,null,quarantineBytes,0,[],[],[]);
+            return new("none",mode,[],"",null,null,0,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
         try{FileGuard.ValidateSettingsDirectory(dir);}
-        catch{return new("none",mode,[],"",null,null,0,0,0,null,quarantineBytes,0,[],[],[]);}
+        catch{return new("none",mode,[],"",null,null,0,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);}
 
         var seriesByRoot=new Dictionary<string,List<DiskAnalyzer.DiskSnapshot>>(StringComparer.OrdinalIgnoreCase);
 
@@ -249,7 +256,7 @@ internal static class StorageChanges {
         }
 
         if(seriesByRoot.Count==0)
-            return new("none",mode,[],"",null,null,0,0,0,null,quarantineBytes,0,[],[],[]);
+            return new("none",mode,[],"",null,null,0,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
 
         List<DiskAnalyzer.DiskSnapshot> chosenSeries=null;
         if(!string.IsNullOrWhiteSpace(preferredRoot)){
@@ -273,17 +280,17 @@ internal static class StorageChanges {
             try{missing=!File.GetAttributes(sourcePath).HasFlag(FileAttributes.Directory);}
             catch(IOException e) when(e is DirectoryNotFoundException or FileNotFoundException){missing=true;}
             catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException){}
-            if(missing)return new("missing",mode,[],DiskAnalyzer.NormalizeDirKey(sourcePath),ParseUtc(newest.CapturedAtUtc),null,newest.TotalBytes,0,0,null,quarantineBytes,0,[],[],[]);
+            if(missing)return new("missing",mode,[],DiskAnalyzer.NormalizeDirKey(sourcePath),ParseUtc(newest.CapturedAtUtc),null,newest.TotalBytes,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
         }
         if(ordered.Count<2){
             var only=ordered[0];
-            return new("single",mode,[],DiskAnalyzer.NormalizeDirKey(only.RootPath),ParseUtc(only.CapturedAtUtc),null,only.TotalBytes,0,0,null,quarantineBytes,0,[],[],[]);
+            return new("single",mode,[],DiskAnalyzer.NormalizeDirKey(only.RootPath),ParseUtc(only.CapturedAtUtc),null,only.TotalBytes,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
         }
 
         var (baseline,available)=SelectBaseline(ordered,mode);
         if(baseline==null){
             var latestOnly=ordered[^1];
-            return new("insufficientWindow",mode,available,DiskAnalyzer.NormalizeDirKey(latestOnly.RootPath),ParseUtc(latestOnly.CapturedAtUtc),null,latestOnly.TotalBytes,0,0,null,quarantineBytes,0,[],[],[]);
+            return new("insufficientWindow",mode,available,DiskAnalyzer.NormalizeDirKey(latestOnly.RootPath),ParseUtc(latestOnly.CapturedAtUtc),null,latestOnly.TotalBytes,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
         }
 
         var latest=ordered[^1];
@@ -309,6 +316,6 @@ internal static class StorageChanges {
             }catch{}
         }
 
-        return Compare(baseline,latest,mode,available,quarantineBytes,freeDelta);
+        return Compare(baseline,latest,mode,available,quarantineBytes,quarantineCount,freeDelta);
     }
 }

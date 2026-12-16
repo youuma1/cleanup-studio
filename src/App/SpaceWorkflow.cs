@@ -167,7 +167,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                         rootPath=report.RootPath,latestUtc=report.LatestUtc,baselineUtc=report.BaselineUtc,
                         latestTotalBytes=report.LatestTotalBytes,baselineTotalBytes=report.BaselineTotalBytes,
                         logicalDeltaBytes=report.LogicalDeltaBytes,volumeFreeDeltaBytes=report.VolumeFreeDeltaBytes,
-                        quarantineBytes=report.QuarantineBytes,otherDeltaBytes=report.OtherDeltaBytes,
+                        quarantineBytes=report.QuarantineBytes,quarantineCount=report.QuarantineCount,otherDeltaBytes=report.OtherDeltaBytes,
                         grown=report.Grown.Select(MapEntry).ToArray(),
                         newFolders=report.NewFolders.Select(MapEntry).ToArray(),
                         removedFolders=report.RemovedFolders.Select(MapEntry).ToArray()

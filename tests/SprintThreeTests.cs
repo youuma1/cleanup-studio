@@ -246,6 +246,7 @@ internal static class SprintThreeTests {
         var r30=StorageChanges.LoadSaved(sandbox,"30d",root,snapDir,vault);
         check(rLast.AvailableModes.SequenceEqual(["last","7d","30d"]),"StorageChanges available modes last/7d/30d");
         check(rLast.LogicalDeltaBytes==900&&r7.LogicalDeltaBytes==1300&&r30.LogicalDeltaBytes==1700,"StorageChanges window deltas last/7d/30d");
+        check(rLast.QuarantineCount==1&&rLast.QuarantineBytes==512,"StorageChanges live quarantine count and bytes");
 
         // 3. DiskAnalyzer real 2-pass snapshot history creation
         var liveDir=Directory.CreateDirectory(Path.Combine(sandbox,"changes-live")).FullName;

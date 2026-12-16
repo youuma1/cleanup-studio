@@ -88,7 +88,7 @@
  <form method="dialog">
   <strong>{t('Update')} ({picked.length})?</strong>
   {#each rows.filter(x=>picked.includes(x.id)) as x}<p>{mask(x.name)}</p>{/each}
-  <div class="bar"><button value="no">{t('Cancel')}</button><button class="active" value="yes">{t('Update')}</button></div>
+  <div class="confirm-actions"><button value="no">{t('Cancel')}</button><button class="active" value="yes">{t('Update')}</button></div>
  </form>
 </dialog>
 <fieldset disabled={!!busy}>
@@ -142,7 +142,7 @@
    {#if picked.length}<article>{t('Preview')}{#each rows.filter(x=>picked.includes(x.id)) as x}<p>{privacy?(x.label??'••••'):x.info}</p>{/each}</article>{/if}
  {:else}
   <div class="bar">
-   <input type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/><b>{visible.length}</b>
+   <input type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>{#if tab!=='history'}<b>{visible.length}</b>{/if}
    {#if tab==='apps'}<select bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
    {:else if tab==='startup'}{#each ['all','on','off','broken'] as k}<button class:active={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}
    {:else if tab==='left'||tab==='appx'}
@@ -196,6 +196,11 @@
  .reserve .text,.reserve b{flex-basis:45%}
  dialog{background:var(--panel);color:inherit;border:1px solid #8886;border-radius:16px;max-height:75vh;overflow:auto;overflow-wrap:anywhere}
  dialog::backdrop{background:#0007}
+ .confirm-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:nowrap;margin:14px 0 0;max-height:none;overflow:visible}
+ .confirm-actions button{width:auto;flex:0 0 auto;padding:10px 16px;text-align:center;white-space:nowrap}
+ .confirm-actions button[value=no]{border:1px solid var(--line);color:var(--ink);background:transparent}
+ .confirm-actions button[value=no]:hover{background:var(--hover)}
+ .confirm-actions button[value=yes]{background:var(--mint);color:var(--bg)}
  fieldset{border:none;margin:0;padding:0;min-width:0}
  .entry,.bar{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:14px}
  .bar{flex-wrap:wrap;gap:6px}

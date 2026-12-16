@@ -78,6 +78,20 @@ File.WriteAllText(store.ManifestPath,manifest.Replace("abc","../abc"));
 Reject(()=>store.ListEntries(),"traversal");
 File.WriteAllText(store.ManifestPath,manifest.Replace(":1,",":2,"));
 Reject(()=>store.ListEntries(),"unknown version");
+var liveStore=new QuarantineStore(Path.Combine(dir,"QuarantineLive"));
+FileGuard.CreateSettingsDirectory(liveStore.RootDirectory);
+for(int i=0;i<3;i++){
+    var livePath=Path.Combine(dir,"live-"+i+".bin");
+    File.WriteAllBytes(livePath,new byte[i+1]);
+    liveStore.QuarantineFile(livePath,QuarantineKind.DiskAnalyzer,default);
+}
+var liveEntries=liveStore.ListEntries(presentOnly:true);
+Check(liveEntries.Length==3&&liveEntries.Sum(e=>e.SizeBytes)==6,"live quarantine count and sub-KB bytes");
+var liveReport=StorageChanges.LoadSaved(sandbox,"last",null,Path.Combine(dir,"no-snapshots"),liveStore);
+Check(liveReport.QuarantineCount==3&&liveReport.QuarantineBytes==6,"storage changes mirrors live quarantine");
+File.Delete(Path.Combine(liveStore.ItemsDirectory,liveEntries[0].Id));
+var remaining=liveStore.ListEntries(presentOnly:true);
+Check(remaining.Length==2&&remaining.Sum(e=>e.SizeBytes)==6-liveEntries[0].SizeBytes,"missing quarantine payload excluded from live count");
 const string request="""{"jsonrpc":"2.0","id":1,"method":"cleanup.scan","params":{}}""";
 Check(Rpc.Parse(Rpc.Page,request).Method=="cleanup.scan","valid rpc");
 const string confirmUpdate="""{"jsonrpc":"2.0","id":1,"method":"hub.execute","params":{"planId":"12345678-1234-1234-1234-123456789012","confirmed":true}}""";

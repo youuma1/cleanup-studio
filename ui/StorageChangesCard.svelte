@@ -3,6 +3,7 @@
  import {TrendingUp,FolderPlus,FolderMinus,ChevronRight} from '@lucide/svelte'
  import {call} from './rpc'
  import {t} from './locale.svelte'
+ import {quarantineSize} from './format'
 
  type NodeRef={id:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean}
  type ChangeEntry={destination:string,alias:string,path:string,name:string,currentBytes:number,previousBytes:number,deltaBytes:number,kind:string,nodeId?:string|null,trail?:NodeRef[]|null}
@@ -18,14 +19,16 @@
   logicalDeltaBytes:number,
   volumeFreeDeltaBytes:number|null,
   quarantineBytes:number,
+  quarantineCount:number,
   otherDeltaBytes:number,
   grown:ChangeEntry[],
   newFolders:ChangeEntry[],
   removedFolders:ChangeEntry[]
  }
 
- let {vaultBytes,privacy,size,disabled=false,refreshKey=0,onOpenBranch,onSafeActions}:{
+ let {vaultBytes,vaultCount,privacy,size,disabled=false,refreshKey=0,onOpenBranch,onSafeActions}:{
   vaultBytes?:number,
+  vaultCount?:number,
   privacy:boolean,
   size:(n:number)=>string,
   disabled?:boolean,
@@ -38,6 +41,9 @@
  let report=$state<ChangeReport>()
  let loading=$state(false)
  let error=$state('')
+ let quarantineCount=$derived(vaultCount??report?.quarantineCount??0)
+ let quarantineBytes=$derived(vaultBytes??report?.quarantineBytes??0)
+ let quarantineLabel=$derived(quarantineSize(quarantineBytes,quarantineCount,document.documentElement.lang,t))
 
  function signed(n:number){return (n>0?'+':n<0?'−':'')+size(Math.abs(n))}
 
@@ -102,8 +108,8 @@
     </div>
    {/if}
    <div>
-    <small>{t('Quarantine')}</small>
-    <b>{size(vaultBytes??report.quarantineBytes)}</b>
+    <small>{t('Quarantine')}{#if quarantineCount>0}{' · '}{quarantineCount}{/if}</small>
+    <b>{quarantineLabel}</b>
    </div>
   </div>
   <Share mode="changes" bytes={report.logicalDeltaBytes}/>

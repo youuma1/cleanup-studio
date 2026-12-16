@@ -40,6 +40,10 @@ internal static class StorageForecast {
             .ToList();
 
         if(currentFreeBytes==0)return new("full",drive??"C:\\",ordered.Count,0,0,totalBytes,0,0,null);
+        if(ordered.Count<2){
+            // With fewer than two measurements there is no honest trend to report.
+            return new("insufficient",drive??"C:\\",ordered.Count,0,Math.Max(0,currentFreeBytes),Math.Max(0,totalBytes),0,null,null);
+        }
         if(ordered.Count<3){
             return new("insufficient",drive??"C:\\",ordered.Count,0,Math.Max(0,currentFreeBytes),Math.Max(0,totalBytes),0,null,null);
         }

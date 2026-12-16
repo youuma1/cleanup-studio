@@ -174,10 +174,9 @@ namespace CleanupStudio {
                     if(presentOnly && list.Count!=0) {
                         if(!FileGuard.PathExists(ItemsDirectory))return Array.Empty<QuarantineEntry>();
                         using var lease=FileGuard.HoldDirectory(ItemsDirectory,reportPathErrors:true);
-                        // Preserve partial groups and the manifest for recovery.
-                        list=list.GroupBy(e=>string.IsNullOrEmpty(e.GroupId)?e.Id:e.GroupId)
-                            .Where(group=>group.Any(e=>FileGuard.PathExists(Path.Combine(ItemsDirectory,e.Id))))
-                            .SelectMany(group=>group).ToList();
+                        // Keep only entries whose payload still exists; the manifest is never
+                        // rewritten here, so partial groups remain recoverable.
+                        list=list.Where(e=>FileGuard.PathExists(Path.Combine(ItemsDirectory,e.Id))).ToList();
                     }
                     return list.OrderByDescending(e=>e.QuarantinedAtUtc,StringComparer.Ordinal).ToArray();
                 }

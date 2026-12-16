@@ -121,7 +121,7 @@ async function dispatch(method:string,p:Params){
  case 'disk.getLargest':return page(files.filter(x=>!p.id||x.code===p.id))
  case 'disk.getStale':return page(files.filter(x=>x.date<ago(60)))
  case 'disk.getGrowth':return page(folders.filter(x=>x.delta>0))
- case 'disk.changes':return changes(p.mode)
+ case 'disk.changes':return {...changes(p.mode),quarantineCount:vault.size}
  case 'disk.forecast':{
    const volume=drives.find(d=>d.Letter===root.name[0])!
    const disk={name:root.name,total:volume.Total,free:volume.Free}

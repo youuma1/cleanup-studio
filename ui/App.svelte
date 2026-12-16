@@ -420,7 +420,7 @@
  {/each}
  </div>
  </details>
- {#if revealed}<StorageChangesCard {vaultBytes} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
+ {#if revealed}<StorageChangesCard {vaultBytes} vaultCount={count} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
  {/if}
  {#if !home||busy}
  <article class="action">

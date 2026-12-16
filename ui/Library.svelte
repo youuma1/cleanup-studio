@@ -12,6 +12,7 @@
  const groups=$derived([...new Set(games.map(x=>x.source))].map(name=>({name,n:games.filter(x=>x.source===name).reduce((a,x)=>a+weight(x),0)})).sort((a,b)=>b.n-a.n))
  const total=$derived(groups.reduce((a,x)=>a+x.n,0))
  const visible=$derived(games.filter(x=>(x.source+' '+(privacy?'':x.name)).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='size'?weight(b)-weight(a):(a.played??'z').localeCompare(b.played??'z')))
+ const scanning=$derived(busy==='games')
  async function load(method='games',params={}){
    if(busy)return
    busy='games';error=false
@@ -27,8 +28,15 @@
    return Object.entries(totals)
  })
 </script>
-<div class="heading"><h1><Gamepad2/>{t('Games')}</h1><button data-library disabled={!!busy} onclick={()=>load()}>{t('Scan games')}</button><button disabled={!!busy||privacy} class="primary" onclick={()=>load('games.add')}><FolderPlus/>{t('Library folder')}</button></div>
+<div class="heading"><h1><Gamepad2/>{t('Games')}</h1><button data-library disabled={!!busy} aria-busy={scanning} onclick={()=>load()}>{t('Scan games')}</button><button disabled={!!busy||privacy} class="primary" onclick={()=>load('games.add')}><FolderPlus/>{t('Library folder')}</button></div>
 {#if error}<p role="alert">{t('Could not complete operation')}</p>{/if}
+{#if scanning}
+<article class="loading" role="status" aria-live="polite" aria-busy="true">
+ <span class="spinner" aria-hidden="true"></span>
+ <strong>{t('Scanning…')}</strong>
+ <progress aria-label={t('Progress')}></progress>
+</article>
+{/if}
 {#if data}
 <article data-summary>
  <div class="legend">{#each summary as [key,value]}<div>{t(key)}<strong>{data.skipped?'≥ ':''}{size(value)}</strong></div>{/each}</div>
@@ -66,4 +74,9 @@
  .bar{margin:18px 0;border-radius:8px;overflow:hidden;gap:2px}.bar div{height:16px}
  .legend{flex-wrap:wrap;font-weight:600}.legend>div{flex:1 1 130px;overflow-wrap:anywhere}.game{flex-wrap:wrap;justify-content:space-between;margin-bottom:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
  .game strong{color:var(--ink);margin-bottom:6px}.game p{margin:4px 0}.game button{color:var(--mint);padding:6px}.game>div{min-width:0;max-width:100%}
+ .loading{display:flex;align-items:center;gap:12px;margin:12px 0;padding:14px 18px}
+ .loading progress{flex:1;min-width:100px}
+ .spinner{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--mint);animation:spin .8s linear infinite;flex:none}
+ @keyframes spin{to{transform:rotate(360deg)}}
+ @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
 </style>

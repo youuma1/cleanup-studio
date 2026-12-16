@@ -614,5 +614,6 @@
   "Updated": "更新済み",
   "Current": "最新",
   "TimedOut": "タイムアウト",
-  "Check for mods, saves and manual installs.": "MOD、セーブデータ、手動インストールを確認してください。"
+  "Check for mods, saves and manual installs.": "MOD、セーブデータ、手動インストールを確認してください。",
+  "Models and caches": "モデルとキャッシュ"
 }

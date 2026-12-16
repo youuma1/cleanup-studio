@@ -37,6 +37,7 @@
  })
  let selectedRows=$derived((scan?.rows??[]).filter(r=>selected.includes(r.id)))
  let selectedBytes=$derived(selectedRows.reduce((s,r)=>s+r.uniqueBytes,0))
+ let cacheCount=$derived((scan?.rows??[]).filter(r=>r.kind==='cache').length)
 
  function keepCopy(row:Row){
    if(!scan||!row.duplicateGroup)return
@@ -147,8 +148,9 @@
  <AiLocations rows={scan.locations} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
 
  <div class="summary-grid">
-  <div><small>{t('Total models')}</small><b>{scan.totalModels}</b></div>
-  <div><small>{t('Logical size')}</small><b>{size(scan.logicalBytes)}</b></div>
+  <div><small>{t('AI models')}</small><b>{scan.totalModels}</b></div>
+  <div><small>{t('Tool and GPU caches')}</small><b>{cacheCount}</b></div>
+  <div><small>{t('Logical size')} · {t('Models and caches')}</small><b>{size(scan.logicalBytes)}</b></div>
   <div><small>{t('Unique data')}</small><b>{size(scan.totalBytes)}</b></div>
   <div>
    <small>{t('Confirmed independent copies')}</small>
