@@ -169,19 +169,19 @@
   <div class="bar">{#each (dev?['Node.js','Rust','.NET','Python','JVM','CMake']:tabs.slice(0,4)) as name}<strong>{name}</strong>{/each}</div>
  </article>
 {/if}
-{#if stats}<p>{t('Skipped')} {stats.skipped} · {t('Errors')} {stats.errors}</p>{/if}
+{#if stats&&dev}<p>{t('Skipped')} {stats.skipped} · {t('Errors')} {stats.errors}</p>{/if}
 {#if disk&&current}
- <div class="bar">
+ <div class="bar export">
   <label><input type="checkbox" checked={privacy||redact} disabled={privacy} onchange={e=>redact=e.currentTarget.checked}/> {t('Hide personal data')}</label>
   <button disabled={!!busy} onclick={()=>report(true)}>{t('Copy report')} · {'Markdown'}</button>
   <button disabled={!!busy} onclick={()=>report(false)}>{t('Copy report')} · {'JSON'}</button>
  </div>
- <section class="breakdown">
+ <div class="breakdown">
   <strong>{t('Why disk properties differ')}</strong>
   <div>{t('Access denied')} {disk.breakdown.accessDenied} · {t('Skipped reparse points')} {disk.breakdown.reparseSkipped}</div>
   <div>{t('Cloud-only')} {disk.breakdown.cloudOnly} · {t('Logical size')} {size(disk.breakdown.cloudLogical)} · {t('On disk')} {size(disk.breakdown.cloudPhysical)}</div>
   <small>{t('Volume usage explained')}</small>
- </section>
+ </div>
  {#if disk.cloud?.length}
   <details><summary>{t('Cloud-only')} ({disk.cloud.length}) · {t('Skipped to prevent download')}</summary>
    {#each disk.cloud as file}
@@ -280,8 +280,9 @@
      choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(tiles.find(r=>r.id===id)!)}/>
    {/key}
   {/if}
+ <h3>{title(current)}</h3>
  {#if choice}<div class="bar" style="position:sticky;top:0;background:var(--panel);z-index:1">
-  <strong>{title(choice)}</strong>{size(choice.bytes)} {#if choice.delta} (+{size(choice.delta)}){/if}
+  <span>{t('Select')} · {title(choice)}</span>{size(choice.bytes)} {#if choice.delta} (+{size(choice.delta)}){/if}
   {#if choice.category||choice.folder}<button onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
  </div>{/if}
  <div class="list">
@@ -342,7 +343,8 @@
  {offset+1}–{Math.min(count,offset+50)} / {count}<button disabled={offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
 {/if}
 <style>
- .breakdown{margin:1rem 0;padding:.8rem;border:1px solid #8886;border-radius:12px;line-height:1.55;overflow-wrap:anywhere}
+ .export{border:1px solid #8886;border-radius:12px;padding:.7rem}
+ .breakdown{text-align:left;margin:1rem 0;padding:.8rem;border:1px solid #8886;border-radius:12px;line-height:1.55;overflow-wrap:anywhere}
  .drives{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px;margin:8px 0}
  .drives button{display:grid;text-align:left;justify-content:stretch;gap:4px;overflow-wrap:anywhere}
  progress{width:100%;height:8px;accent-color:#26b486}

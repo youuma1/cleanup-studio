@@ -412,7 +412,7 @@ internal sealed partial class Shell {
                         origin=Rpc.Origin,
                         csp="connect-src 'none'"
                     },
-                    version=ReleaseChecker.CurrentVersion,
+                    version=Program.BuildVersion,
                     repoSlug=ReleaseChecker.RepoSlug,
                     audit=entries.Take(100).Select(x=>new {
                         id=x.Id,utc=x.Utc,kind=x.Kind,count=x.Count,bytes=x.Bytes,status=x.Status,reversible=x.Reversible,detail=x.Detail

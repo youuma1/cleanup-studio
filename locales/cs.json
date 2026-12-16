@@ -541,7 +541,6 @@
   "Shader caches": "Mezipaměti shaderů",
   "Scan games": "Vyhledat hry",
   "Quit Steam before moving this download to quarantine.": "Před přesunem do karantény ukončete Steam.",
-  "Check for mods, saves and manual installs. Only Steam downloads can be quarantined.": "Zkontrolujte mody, uložené pozice a ruční instalace. Do karantény lze přesunout jen stahování Steamu.",
   "Not found": "Nenalezeno",
   "Requires administrator": "Vyžaduje správce",
   "Measured": "Změřeno",
@@ -608,5 +607,12 @@
   "Snapshot": "Snímek",
   "Compare": "Porovnat",
   "AI models": "Modely AI",
-  "Disk images": "Obrazy disků"
+  "Disk images": "Obrazy disků",
+  "Tool and GPU caches": "Mezipaměti nástrojů a GPU",
+  "Local AI models": "Místní modely AI",
+  "Insufficient measurements for forecast": "Nedostatek měření pro předpověď",
+  "Updated": "Aktualizováno",
+  "Current": "Aktuální",
+  "TimedOut": "Časový limit vypršel",
+  "Check for mods, saves and manual installs.": "Zkontrolujte mody, uložené hry a ruční instalace."
 }

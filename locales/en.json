@@ -541,7 +541,6 @@
   "Shader caches": "Shader caches",
   "Scan games": "Scan games",
   "Quit Steam before moving this download to quarantine.": "Quit Steam before moving this download to quarantine.",
-  "Check for mods, saves and manual installs. Only Steam downloads can be quarantined.": "Check for mods, saves and manual installs. Only Steam downloads can be quarantined.",
   "Not found": "Not found",
   "Requires administrator": "Requires administrator",
   "Measured": "Measured",
@@ -608,5 +607,12 @@
   "Snapshot": "Snapshot",
   "Compare": "Compare",
   "AI models": "AI models",
-  "Disk images": "Disk images"
+  "Disk images": "Disk images",
+  "Tool and GPU caches": "Tool and GPU caches",
+  "Local AI models": "Local AI models",
+  "Insufficient measurements for forecast": "Insufficient measurements for forecast",
+  "Updated": "Updated",
+  "Current": "Up to date",
+  "TimedOut": "Timed out",
+  "Check for mods, saves and manual installs.": "Check for mods, saves and manual installs."
 }

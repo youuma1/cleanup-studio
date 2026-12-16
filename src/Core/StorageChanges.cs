@@ -209,7 +209,7 @@ internal static class StorageChanges {
         QuarantineStore quarantineOverride=null){
         mode=mode is "7d" or "30d"?mode:"last";
         long quarantineBytes=0;
-        try{quarantineBytes=(quarantineOverride??QuarantineStore.Default()).GetSummary().TotalBytes;}catch{}
+        try{quarantineBytes=(quarantineOverride??QuarantineStore.Default()).ListEntries(presentOnly:true).Sum(e=>e.SizeBytes);}catch{}
 
         string dir=snapshotDirOverride??Path.Combine(AppSettings.AppDataDirectory(local),"disk-snapshots");
         if(string.IsNullOrWhiteSpace(dir)||!Directory.Exists(dir)||!FileGuard.SafeDirectory(dir))

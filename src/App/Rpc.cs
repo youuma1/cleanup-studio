@@ -76,7 +76,9 @@ internal static class Rpc {
                 }else Require(count==2&&p.GetProperty("action").GetString() is "restore" or "folder" or "purge" or "purge14" or "purge30" or "disk" or "file" or "close" or "show");
                 var list=p.GetProperty("ids");
                 Require(list.GetArrayLength() is >0 and <=10000&&list.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
-            case "hub.execute":case "tools.execute":case "ai.execute":case "sweeper.execute":case "dev.inspect.execute":
+            case "hub.execute":
+                Require((count==1||count==2&&p.GetProperty("confirmed").GetBoolean())&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
+            case "tools.execute":case "ai.execute":case "sweeper.execute":case "dev.inspect.execute":
                 Require(count==1&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
             case "ai.prepare":
                 Require((count is 2 or 3)&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);

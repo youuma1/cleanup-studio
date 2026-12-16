@@ -4,7 +4,7 @@
  type Game={id:string,source:string,name:string,path:string,bytes:number,workshop:number,shaders:number,played:string|null,partial:boolean}
  type Library={findings:{category:string,source:string,id:string,path:string,bytes:number,partial:boolean,eligible:boolean}[],games:Game[],gpu:number,skipped:number,folders:string[]}
  import {quantity} from './progress'
- let {lang,privacy,t,size,busy=$bindable()}:{lang:string,privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
+ let {badge,lang,privacy,t,size,busy=$bindable()}:{badge:()=>Promise<void>,lang:string,privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
  let data=$state<Library>(),query=$state(''),sort=$state('size'),error=$state(false)
  const colors=['var(--mint)','var(--blue)','#be88ec','#ec9b67','#db7198','#89b24c','#a0acbc']
  const weight=(x:Game)=>x.bytes+x.workshop+x.shaders
@@ -15,14 +15,14 @@
  async function load(method='games',params={}){
    if(busy)return
    busy='games';error=false
-   try{data=await call<Library>(method,params)}catch{error=true}finally{busy=''}
+   try{data=await call<Library>(method,params);if(method==='games.move')await badge()}catch{error=true}finally{busy=''}
  }
  const summary=$derived.by(()=>{
    const totals:Record<string,number>={'Installed games':0,'Steam Workshop':0,'Shader caches':data?.gpu??0,'Unmatched folders':0}
    for(const g of games){totals['Installed games']+=g.bytes;totals['Steam Workshop']+=g.workshop;totals['Shader caches']+=g.shaders}
    for(const f of data?.findings??[]){
      const key=f.category==='Orphaned Workshop'?'Steam Workshop':f.category
-     if(key in totals)totals[key]+=f.bytes
+     if(key in totals&&key!=='Shader caches')totals[key]+=f.bytes
    }
    return Object.entries(totals)
  })
@@ -39,7 +39,7 @@
  {#if !privacy}{#each data.folders as path,index}<div class="row">{path}<button disabled={!!busy} onclick={()=>load('games.remove',{index})}>{t('Forget folder')}</button></div>{/each}{/if}
 </article>
 {#if data.findings.length}
- <p>{t('Check for mods, saves and manual installs. Only Steam downloads can be quarantined.')}</p>
+ <p>{t('Check for mods, saves and manual installs.')}</p>
  {#each data.findings as f}
  <article class="game">
   <div><strong>{t(f.category)}</strong>{f.source} · {f.partial?'≥ ':''}{size(f.bytes)}

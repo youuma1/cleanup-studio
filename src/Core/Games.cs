@@ -70,17 +70,28 @@ internal sealed class GameLibrary(CancellationToken token=default){
     }
     static bool AppId(string path)=>Regex.IsMatch(Path.GetFileName(path),@"\A[1-9][0-9]{0,9}\z");
     static bool Overlaps(string a,string b)=>ProtectedPaths.IsUnderRoot(a,b)||ProtectedPaths.IsUnderRoot(b,a);
+    static readonly HashSet<string> GpuCaches=new(new[]{"D3DSCache",@"NVIDIA\DXCache",@"NVIDIA\GLCache",@"AMD\DxCache",@"AMD\GLCache"}
+        .Select(cache=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),cache)),StringComparer.OrdinalIgnoreCase);
+    long Shader(string source,string path){
+        if(!Local(path))return 0;
+        int before=Findings.Count;
+        Inspect(source,"Shader caches",path,true);
+        return Findings.Count==before?0:Findings[^1].bytes;
+    }
     internal Finding Download(Guid id){
         var item=Findings.Single(x=>x.id==id);
-        if(!item.eligible||!previews.ContainsKey(id)||!Local(item.path)||!AppId(item.path)||
-            !steamRoots.Contains(Path.GetDirectoryName(Path.GetDirectoryName(item.path)))||
-            Path.GetFileName(Path.GetDirectoryName(item.path))!="downloading"||
+        string parent=Path.GetDirectoryName(item.path);
+        bool shader=item.category=="Shader caches";
+        bool steam=AppId(item.path)&&steamRoots.Contains(Path.GetDirectoryName(parent))&&
+            Path.GetFileName(parent)==(shader?"shadercache":"downloading");
+        if(!item.eligible||!previews.ContainsKey(id)||!Local(item.path)||!(steam||shader&&GpuCaches.Contains(item.path))||
+            Games.Any(g=>Overlaps(g.path,item.path))||
             Findings.Any(f=>f.id!=id&&Overlaps(item.path,f.path)))throw new InvalidOperationException();
         return item;
     }
     internal void MoveDownload(Guid id,QuarantineStore store,Func<string,bool> excluded,CancellationToken cancel){
         var item=Download(id);
-        var processes=Process.GetProcessesByName("steam");
+        var processes=GpuCaches.Contains(item.path)?Array.Empty<Process>():Process.GetProcessesByName("steam");
         foreach(var process in processes)process.Dispose();
         if(processes.Length!=0||excluded(item.path))throw new IOException();
         var expected=previews[id];
@@ -132,7 +143,7 @@ internal sealed class GameLibrary(CancellationToken token=default){
         int errors=skipped;
         long bytes=Size(path);
         long workshop=apps==null?0:Size(Path.Combine(apps,"workshop","content",id));
-        long shaders=apps==null?0:Size(Path.Combine(apps,"shadercache",id));
+        long shaders=apps==null?0:Shader(source,Path.Combine(apps,"shadercache",id));
         Games.Add(new(source,string.IsNullOrWhiteSpace(name)?Path.GetFileName(path):name,path,bytes,workshop,shaders,
             last>0&&last<=DateTimeOffset.UtcNow.ToUnixTimeSeconds()?DateTimeOffset.FromUnixTimeSeconds(last):null,errors!=skipped));
         if(source!="Custom"){
@@ -238,7 +249,7 @@ internal sealed class GameLibrary(CancellationToken token=default){
         foreach(var folder in folders)Read(()=>Add("Custom",null,folder));
         Detect();
         long gpu=0;
-        foreach(var cache in new[]{"D3DSCache",@"NVIDIA\DXCache",@"NVIDIA\GLCache",@"AMD\DxCache",@"AMD\GLCache"})Read(()=>gpu+=Size(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),cache)));
+        foreach(var cache in GpuCaches)Read(()=>gpu+=Shader("GPU",cache));
         return new {games=Games,findings=Findings,gpu,skipped,folders};
     }
 }

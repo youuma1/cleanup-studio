@@ -541,7 +541,6 @@
   "Shader caches": "着色器缓存",
   "Scan games": "扫描游戏",
   "Quit Steam before moving this download to quarantine.": "隔离此下载前请退出 Steam。",
-  "Check for mods, saves and manual installs. Only Steam downloads can be quarantined.": "请检查模组、存档和手动安装的游戏。仅可隔离 Steam 下载。",
   "Not found": "未找到",
   "Requires administrator": "需要管理员权限",
   "Measured": "已测量",
@@ -608,5 +607,12 @@
   "Snapshot": "快照",
   "Compare": "比较",
   "AI models": "AI 模型",
-  "Disk images": "磁盘映像"
+  "Disk images": "磁盘映像",
+  "Tool and GPU caches": "工具和 GPU 缓存",
+  "Local AI models": "本地 AI 模型",
+  "Insufficient measurements for forecast": "测量次数不足，无法预测",
+  "Updated": "已更新",
+  "Current": "已是最新版本",
+  "TimedOut": "已超时",
+  "Check for mods, saves and manual installs.": "请检查模组、游戏存档和手动安装的内容。"
 }

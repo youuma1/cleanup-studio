@@ -49,7 +49,7 @@ internal sealed partial class Shell {
     }
     object initialPreferences;
     object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=L.Code,choice=prefs.Language??"auto",languages=L.Languages,dict=L.Dict,
-        accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakHistoryStore.Catalog.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe,version=ReleaseChecker.CurrentVersion};
+        accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakHistoryStore.Catalog.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe,version=Program.BuildVersion};
     bool Confirm(int count,long bytes)=>MessageBox.Show(this,L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes),
         Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
 

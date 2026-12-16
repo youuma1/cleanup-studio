@@ -541,7 +541,6 @@
   "Shader caches": "Шейдерные кэши",
   "Scan games": "Проверить игры",
   "Quit Steam before moving this download to quarantine.": "Закройте Steam перед переносом этой загрузки в карантин.",
-  "Check for mods, saves and manual installs. Only Steam downloads can be quarantined.": "Проверьте папки на наличие модов, сохранений и установленных вручную игр. В карантин можно перенести только загрузки Steam.",
   "Not found": "Не найдено",
   "Requires administrator": "Нужны права администратора",
   "Measured": "Измерено",
@@ -608,5 +607,12 @@
   "Snapshot": "Снимок",
   "Compare": "Сравнить",
   "AI models": "Модели ИИ",
-  "Disk images": "Образы дисков"
+  "Disk images": "Образы дисков",
+  "Tool and GPU caches": "Кэши инструментов и GPU",
+  "Local AI models": "Локальные ИИ-модели",
+  "Insufficient measurements for forecast": "Недостаточно замеров для прогноза",
+  "Updated": "Обновлено",
+  "Current": "Актуальная версия",
+  "TimedOut": "Время ожидания истекло",
+  "Check for mods, saves and manual installs.": "Проверьте моды, сохранения и ручные установки."
 }

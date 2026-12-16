@@ -541,7 +541,6 @@
   "Shader caches": "シェーダーキャッシュ",
   "Scan games": "ゲームを検索",
   "Quit Steam before moving this download to quarantine.": "隔離する前に Steam を終了してください。",
-  "Check for mods, saves and manual installs. Only Steam downloads can be quarantined.": "MOD、セーブデータ、手動インストールを確認してください。隔離できるのは Steam のダウンロードのみです。",
   "Not found": "見つかりません",
   "Requires administrator": "管理者権限が必要",
   "Measured": "測定済み",
@@ -608,5 +607,12 @@
   "Snapshot": "スナップショット",
   "Compare": "比較",
   "AI models": "AI モデル",
-  "Disk images": "ディスクイメージ"
+  "Disk images": "ディスクイメージ",
+  "Tool and GPU caches": "ツールと GPU のキャッシュ",
+  "Local AI models": "ローカル AI モデル",
+  "Insufficient measurements for forecast": "予測に必要な測定回数が不足しています",
+  "Updated": "更新済み",
+  "Current": "最新",
+  "TimedOut": "タイムアウト",
+  "Check for mods, saves and manual installs.": "MOD、セーブデータ、手動インストールを確認してください。"
 }

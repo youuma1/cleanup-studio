@@ -41,7 +41,7 @@ internal sealed partial class Shell {
         var plan=pending;
         if(method=="tools.execute")pending=default;
         if(method=="vault"){
-            var entries=await Task.Run(()=>QuarantineStore.Default().ListEntries(),token);
+            var entries=await Task.Run(()=>QuarantineStore.Default().ListEntries(presentOnly:true),token);
             var now=DateTime.UtcNow;
             vault.Clear();
             return entries.GroupBy(x=>string.IsNullOrEmpty(x.GroupId)?x.Id:x.GroupId).Select(group=>{

@@ -72,6 +72,7 @@ var store=new QuarantineStore(Path.Combine(dir,"Quarantine"));
 FileGuard.CreateSettingsDirectory(store.RootDirectory);
 const string manifest="""{"Version":1,"Entries":[{"Id":"abc","Kind":"Duplicate","OriginalPath":"C:\\Тест\\a","QuarantinedAtUtc":"2026-01-01T00:00:00Z","SizeBytes":4294967297}]}""";
 File.WriteAllText(store.ManifestPath,manifest);
+Check(store.ListEntries(presentOnly:true).Length==0,"missing quarantine payload excluded from live totals");
 Check(store.GetSummary().TotalBytes==4294967297 && store.ListEntries().Single().OriginalPath==@"C:\Тест\a" && File.ReadAllText(store.ManifestPath)==manifest,"manifest read-only");
 File.WriteAllText(store.ManifestPath,manifest.Replace("abc","../abc"));
 Reject(()=>store.ListEntries(),"traversal");
@@ -79,6 +80,17 @@ File.WriteAllText(store.ManifestPath,manifest.Replace(":1,",":2,"));
 Reject(()=>store.ListEntries(),"unknown version");
 const string request="""{"jsonrpc":"2.0","id":1,"method":"cleanup.scan","params":{}}""";
 Check(Rpc.Parse(Rpc.Page,request).Method=="cleanup.scan","valid rpc");
+const string confirmUpdate="""{"jsonrpc":"2.0","id":1,"method":"hub.execute","params":{"planId":"12345678-1234-1234-1234-123456789012","confirmed":true}}""";
+Reject(()=>Rpc.Parse(Rpc.Page,confirmUpdate.Replace("true","false")),"declined update rejected");
+var confirmation=Rpc.Parse(Rpc.Page,confirmUpdate);
+if(confirmation.Data.GetProperty("confirmed").GetBoolean()){
+    var fake=new Package{Id="Test.Fake",Name="Fake",Source="winget",Installed="1",Available="2"};
+    var failedQueue=WinGet.RunQueue([fake,fake],default,null,(_,ct)=>WinGet.Capture(
+        new System.Diagnostics.ProcessStartInfo(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString(),"winget.exe")){
+            UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true},TimeSpan.FromSeconds(2),ct));
+    Check(failedQueue.Count==1&&failedQueue[0].State==PackageUpdateState.Failed&&failedQueue[0].StopQueue&&
+        failedQueue[0].ErrorCode is 2 or 3,"confirmed update handles missing WinGet and stops queue");
+}
 Reject(()=>Rpc.Parse(Rpc.Page+".evil",request),"source");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("{}", """{"path":"x"}""")),"extra path");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("\"id\":1","\"id\":1,\"id\":2")),"duplicate key");
@@ -498,8 +510,10 @@ Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8
     Check(findings.Count(f=>f.category=="Multiple installs")==2&&findings.Single(f=>f.category=="Orphaned Workshop").path.EndsWith("999"),"Duplicate and global Workshop IDs");
     Check(findings.Count(f=>f.category=="Unmatched folders"&&f.path.EndsWith("Private123"))==3,"Steam Epic Xbox unmatched");
     foreach(var f in findings.Where(f=>!f.eligible))Reject(()=>detective.Download(f.id),"Read-only "+f.category);
-    Check(findings.Count(f=>f.category=="Pending downloads")==1&&detective.Download(findings.Single(f=>f.eligible).id).bytes==2,"Only downloading eligible");
-    var eligible=findings.Single(f=>f.eligible);
+    Check(findings.Count(f=>f.category=="Pending downloads")==1&&detective.Download(findings.Single(f=>f.eligible&&f.category=="Pending downloads").id).bytes==2,"Pending download eligible");
+    var shader=findings.Single(f=>f.category=="Shader caches");
+    Check(detective.Download(shader.id).bytes==2&&shader.path==Path.Combine(apps,"shadercache","42"),"Steam shader preview and validation");
+    var eligible=findings.Single(f=>f.eligible&&f.category=="Pending downloads");
     var chunk=Path.Combine(eligible.path,"chunk");
     using(var lockedChunk=File.Open(chunk,FileMode.Open,FileAccess.Read,FileShare.None))
         Reject(()=>detective.MoveDownload(eligible.id,store,_=>false,default),"Busy download blocked");

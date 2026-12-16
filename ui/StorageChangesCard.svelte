@@ -24,7 +24,8 @@
   removedFolders:ChangeEntry[]
  }
 
- let {privacy,size,disabled=false,refreshKey=0,onOpenBranch,onSafeActions}:{
+ let {vaultBytes,privacy,size,disabled=false,refreshKey=0,onOpenBranch,onSafeActions}:{
+  vaultBytes?:number,
   privacy:boolean,
   size:(n:number)=>string,
   disabled?:boolean,
@@ -102,7 +103,7 @@
    {/if}
    <div>
     <small>{t('Quarantine')}</small>
-    <b>{size(report.quarantineBytes)}</b>
+    <b>{size(vaultBytes??report.quarantineBytes)}</b>
    </div>
   </div>
   <Share mode="changes" bytes={report.logicalDeltaBytes}/>

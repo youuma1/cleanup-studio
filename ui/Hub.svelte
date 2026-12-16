@@ -53,14 +53,25 @@
    if(!picked.length)note=t('No failed updates available')
   })
  }
+ let confirmation:HTMLDialogElement
+ let results=$state<{name:string,state:string,code?:number}[]>([])
  function act(action:string,ids=picked){return run(async()=>{
+  if(action==='update'){
+   confirmation.returnValue=''
+   const accepted=await new Promise<boolean>(resolve=>{
+    confirmation.onclose=()=>resolve(confirmation.returnValue==='yes')
+    confirmation.showModal()
+   })
+   if(!accepted)return
+  }
   const plan=await call<{planId:string}>('hub.prepare',{action,ids})
-  const result=await call<any>('hub.execute',{planId:plan.planId})
+  const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:{})})
+  if(action==='update')results=result.results
   if(action==='show'){details=mask(result.details);return}
   if(action==='uninstall'){reset('left');rows=result.rows;note=t('Post-uninstall scan');return}
   if(action==='move')await badge()
   if(action!=='export')await load(action==='update'?'history':tab)
-  note=t('Completed')+(result.done==null?'':' · '+result.done+' / '+ids.length)
+  note=(result.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result.done==null?'':' · '+result.done+' / '+ids.length)
  })}
  let pending=''
  export function jump(key:string,value:string){
@@ -73,7 +84,19 @@
 <div class="heading"><h1>{mode==='apps'?t('Apps'):labels[mode]}</h1>
  <button disabled={!!busy} onclick={()=>open(tab)}><RefreshCw/>{t('Refresh')}</button></div>
  {#if busy}<article class="meter">{current?current.step+' / '+current.total+' · '+mask(current.name):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{/if}
+<dialog bind:this={confirmation} aria-label={t('Update')}>
+ <form method="dialog">
+  <strong>{t('Update')} ({picked.length})?</strong>
+  {#each rows.filter(x=>picked.includes(x.id)) as x}<p>{mask(x.name)}</p>{/each}
+  <div class="bar"><button value="no">{t('Cancel')}</button><button class="active" value="yes">{t('Update')}</button></div>
+ </form>
+</dialog>
 <fieldset disabled={!!busy}>
+ {#if tab==='history'&&results.length}
+  <article aria-live="polite">{#each results as result}
+   <p>{mask(result.name)} · {t(result.state)} {result.code?'0x'+(result.code>>>0).toString(16):''}</p>
+  {/each}</article>
+ {/if}
  {#if tabs.length}<div class="bar">{#each tabs as key}
   <button class:active={key===tab||key==='winget'&&wing} onclick={()=>open(key)}>{labels[key]}</button>
  {/each}</div>{/if}
@@ -171,6 +194,8 @@
 <style>
  .reserve .entry{flex-wrap:wrap;overflow-wrap:anywhere}
  .reserve .text,.reserve b{flex-basis:45%}
+ dialog{background:var(--panel);color:inherit;border:1px solid #8886;border-radius:16px;max-height:75vh;overflow:auto;overflow-wrap:anywhere}
+ dialog::backdrop{background:#0007}
  fieldset{border:none;margin:0;padding:0;min-width:0}
  .entry,.bar{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:14px}
  .bar{flex-wrap:wrap;gap:6px}

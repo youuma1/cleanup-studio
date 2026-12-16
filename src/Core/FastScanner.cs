@@ -44,7 +44,7 @@ namespace CleanupStudio {
         public bool Directory;
         public StreamState Streams;
         internal uint Volume, IndexHigh, IndexLow, Links;
-        internal bool HasIdentity;
+        internal bool HasIdentity, Probed;
     }
     public sealed class FolderSize {
         public string Path;
@@ -89,6 +89,31 @@ namespace CleanupStudio {
                     cancel.ThrowIfCancellationRequested();
                     var (expected,depth)=pending.Pop();
                     while(ancestors.Count>depth)ancestors.Pop().Dispose();
+                    // Wide X-Ray trees (servicing staging directories) often contain thousands
+                    // of empty siblings. Keep their parent pinned until every probe has joined.
+                    if(includeDirectories && includeCloud && depth>0 && !expected.Probed && pending.Count>=128 &&
+                       pending.Peek().depth==depth && Meter.Value==null) {
+                        var parent=ancestors.Peek();
+                        var batch=new List<ScanEntry>(128){expected};
+                        while(batch.Count<128 && pending.TryPeek(out var sibling) && sibling.depth==depth)
+                            batch.Add(pending.Pop().entry);
+                        System.Threading.Tasks.Parallel.ForEach(batch,new System.Threading.Tasks.ParallelOptions {
+                            CancellationToken=cancel,MaxDegreeOfParallelism=6
+                        },item=>{
+                            item.Probed=true;
+                            try {
+                                using var child=FileGuard.HoldDirectory(item.Path,pinnedParent:parent);
+                                if(item.HasIdentity && (item.Volume!=child.Volume || item.IndexHigh!=child.High || item.IndexLow!=child.Low))return;
+                                var probe=new ScanTotals();
+                                item.Probed=System.Linq.Enumerable.Any(ReadDirectory(item.Path,child,probe,cancel,true,true)) || probe.Errors!=0;
+                            } catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception) {
+                                // Retry through the ordinary traversal for consistent error reporting.
+                            }
+                        });
+                        for(int i=batch.Count-1;i>=0;i--)
+                            if(batch[i].Probed)pending.Push((batch[i],depth));
+                        continue;
+                    }
                     FileGuard.DirectoryLease lease;
                     try {
                         lease=FileGuard.HoldDirectory(expected.Path,pinnedParent:ancestors.Count==0?null:ancestors.Peek());
@@ -121,7 +146,7 @@ namespace CleanupStudio {
             }
             cancel.ThrowIfCancellationRequested();
         }
-        static IEnumerable<ScanEntry> ReadDirectory(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel,bool includeCloud) {
+        static IEnumerable<ScanEntry> ReadDirectory(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel,bool includeCloud,bool probe=false) {
             const int capacity=65536, nameOffset=104;
             IntPtr buffer=Marshal.AllocHGlobal(capacity);
             try {
@@ -141,6 +166,7 @@ namespace CleanupStudio {
                         }
                         string name=Marshal.PtrToStringUni(IntPtr.Add(buffer,offset+nameOffset),bytes/2);
                         if(name!="." && name!="..") {
+                            if(probe){yield return null;yield break;}
                             Interlocked.Increment(ref stats.Visited);
                             uint attributes=(uint)Marshal.ReadInt32(buffer,offset+56);
                             bool cloud=includeCloud && (attributes&16)==0 && FileGuard.IsCloud(attributes)

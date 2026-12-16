@@ -203,7 +203,10 @@
  </div>
 
  <article class="list">
-  {#each visible as r (r.id)}
+  {#each visible.length?[false,true]:[] as cache}
+   {@const group=visible.filter(r=>(r.kind==='cache')===cache)}
+   <h3>{cache?t('Tool and GPU caches'):t('Local AI models')} · {group.length}</h3>
+   {#each group as r (r.id)}
    <label class:busyrow={r.busy}>
     <input type="checkbox" disabled={!!busy||r.blocked||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
     <div class="meta">
@@ -225,6 +228,7 @@
     <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
    </label>
    {#if !privacy&&!r.cloudOnly}<QuickActions id={r.id}/>{/if}
+   {/each}
   {:else}
    <p class="empty">{t('No AI models or ML caches found in scanned locations. Add a custom folder if your models live elsewhere.')}</p>
   {/each}

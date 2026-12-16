@@ -7,7 +7,7 @@
  type Copy={id:string,name:string,bytes:number,keep:boolean,blocked:boolean}
  type Group={hash:string,rows:Copy[]}
  type Target={id:string,name:string,rows:{id:string,name:string,pid:number,path:string,allowed:boolean}[]}
- let {mode,privacy,ru,size,busy=$bindable(),count=$bindable()}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,count:number}=$props()
+ let {mode,privacy,ru,size,busy=$bindable(),count=$bindable(),vaultBytes=$bindable()}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,count:number,vaultBytes:number|undefined}=$props()
  import {t} from './locale.svelte'
  const mask=(s:string)=>privacy?'••••••':s
  let entries=$state<Entry[]>([]),query=$state(''),kind=$state(''),ids=$state<string[]>([])
@@ -22,7 +22,7 @@
  let checked=$derived(visible.filter(e=>ids.includes(e.id)).map(e=>e.id))
  let dup=$derived(mode==='dup')
  function typeName(k:string){return k==='Duplicate'?t('Duplicate'):k==='Leftover'?t('Leftover'):t('Disk')}
- async function refresh(){threshold=0;entries=await call<Entry[]>('vault');count=entries.length;ids=[]}
+ async function refresh(){threshold=0;entries=await call<Entry[]>('vault');count=total(entries,'count');vaultBytes=total(entries,'bytes');ids=[]}
  type Thumb={width:number,height:number,pixels:string}
  let photo=$state<{id:string,thumb:Thumb|null}>()
  $effect(()=>{if(privacy)photo=undefined})

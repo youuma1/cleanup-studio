@@ -163,7 +163,7 @@ namespace CleanupStudio {
             catch {verified.Dispose();throw;}
         }
 
-        internal QuarantineEntry[] ListEntries() {
+        internal QuarantineEntry[] ListEntries(bool presentOnly=false) {
             if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
             using(FileGuard.LockSettings(RootDirectory)) {
                 if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
@@ -171,6 +171,14 @@ namespace CleanupStudio {
                 FileGuard.VerifiedRead existing;
                 var list=ReadManifestLocked(out existing);
                 using(existing) {
+                    if(presentOnly && list.Count!=0) {
+                        if(!FileGuard.PathExists(ItemsDirectory))return Array.Empty<QuarantineEntry>();
+                        using var lease=FileGuard.HoldDirectory(ItemsDirectory,reportPathErrors:true);
+                        // Preserve partial groups and the manifest for recovery.
+                        list=list.GroupBy(e=>string.IsNullOrEmpty(e.GroupId)?e.Id:e.GroupId)
+                            .Where(group=>group.Any(e=>FileGuard.PathExists(Path.Combine(ItemsDirectory,e.Id))))
+                            .SelectMany(group=>group).ToList();
+                    }
                     return list.OrderByDescending(e=>e.QuarantinedAtUtc,StringComparer.Ordinal).ToArray();
                 }
             }

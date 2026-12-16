@@ -30,7 +30,7 @@ internal static class Cli {
         if(!silent)Console.WriteLine(content);
     }
     internal static int Run(string[] args,string snapshotRoot=null){
-        if(args is ["--version"]){Console.WriteLine(ReleaseChecker.CurrentVersion);return 0;}
+        if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
             Console.WriteLine("cleanup-studio [--version | --help | --snapshot | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
             return 0;

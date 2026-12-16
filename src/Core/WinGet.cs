@@ -57,6 +57,7 @@ namespace CleanupStudio {
         public string Status;
         public bool StopQueue;
         public PackageUpdateState State;
+        public int? ErrorCode;
     }
     internal sealed class WinGetOutput {
         internal int ExitCode;
@@ -346,6 +347,7 @@ namespace CleanupStudio {
                 var update=new PackageUpdate{Package=package};
                 try {
                     var result=run(UpdateArguments(package,includeUnknown),token);
+                    update.ErrorCode=result.ExitCode;
                     update.StopQueue=result.TimedOut;
                     update.State=result.TimedOut?PackageUpdateState.TimedOut:result.ExitCode==0?PackageUpdateState.Updated:
                         result.ExitCode==NoUpdate?PackageUpdateState.Current:PackageUpdateState.Failed;
@@ -355,6 +357,7 @@ namespace CleanupStudio {
                 } catch(Exception error) {
                     if(!(error is InvalidOperationException || error is IOException || error is System.ComponentModel.Win32Exception ||
                         error is OperationCanceledException || error is TimeoutException || error is UnauthorizedAccessException))throw;
+                    update.ErrorCode=error is System.ComponentModel.Win32Exception native?native.NativeErrorCode:error.HResult;
                     update.StopQueue=true;
                     update.State=error is OperationCanceledException?PackageUpdateState.Cancelled:PackageUpdateState.Failed;
                     update.Status=error is OperationCanceledException?"Отменено. Проверьте установленную версию.":
