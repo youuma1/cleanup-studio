@@ -37,3 +37,21 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 ```
 
 Check the source commit against the intended release tag. Manual runs can also produce attestations. This verifies build provenance and does not provide Windows Authenticode signing. The original v1.2.0 assets predate this workflow.
+
+## Code Signing Policy
+
+**Status — onboarding planned.** Free code signing planned through [SignPath.io](https://signpath.io/), with a certificate from the [SignPath Foundation](https://signpath.org/). Enrollment is pending. The v1.3.0 binaries have no Authenticode signature. GitHub Artifact Attestations verify build provenance separately.
+
+### Privacy
+
+Disk scans, model inspection, snapshot comparisons and quarantine work entirely offline. They make no network requests and collect no telemetry. Scan data stays on the device. The optional update check described above contacts GitHub only at the user's request.
+
+### Responsibilities
+
+Cleanup Studio is a solo open-source project. The maintainer serves as **Author** (changes and tests), **Reviewer** (public diff and CI results) and **Approver** (release commit, checksums and signing request). These roles currently have one owner. Contributors can independently review the source and repeat the GitHub Actions build using the public workflow and dependency locks. Byte-for-byte reproducibility has not been verified.
+
+### Release and signing controls
+
+Under the planned signing policy, only GitHub Actions may produce binaries for signing. The approver must verify that the release tag points to a reviewed commit from protected `main`, that branch protections are in force and that CI passed. The [release workflow](.github/workflows/release.yml) accepts tags and manual runs. A successful run alone does not authorize signing.
+
+Before distribution, verify the workflow and source commit in GitHub Artifact Attestations and check each final archive against `SHA256SUMS.txt`. Local builds and arbitrary manual builds are ineligible for signing.

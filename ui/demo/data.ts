@@ -33,7 +33,7 @@ function folder(name:string,children:Node[]){
 const packs=(name:string,gb:number,age:number)=>folder(name,[
  node('textures.pak',gb*.5,'archives',age),node('world.pak',gb*.3,'archives',age+8),
  node('intro.mp4',gb*.15,'video',90),node('music.flac',gb*.05,'audio',90)])
-export const root=folder('C:\\',[
+const systemTree=folder('C:\\',[
  folder('Games',[...games.map((g,i)=>packs(g.name,g.bytes/GB,i?40+i:.2)),packs('Workshop',35,5),packs('Shaders',11,1)]),
  folder('Media',[folder('Captures',[node('Finals-4K.mov',47,'video',.1),node('Replay.mp4',29,'video',3),node('Recap.mov',16,'video',12)]),
  node('Panoramas.psb',23,'images',.5),node('Studio.wav',8,'audio',127)]),
@@ -45,16 +45,88 @@ export const root=folder('C:\\',[
  folder('Backups',[node('Snapshot.tar',27,'archives',122),node('Project.zip',11,'archives',18)]),
  folder('Documents',[node('Catalog.pdf',2,'documents',.3),node('Maps.psd',6,'images',16)])
 ])
-export const files=[...nodes.values()].filter(n=>!n.folder).sort((a,b)=>b.bytes-a.bytes)
-export const categories=codes.map(code=>({id:code,category:true,name:code,code,bytes:sum(files.filter(n=>n.code===code))}))
-export const folders=root.children!
-export function branch(id=root.id){
- const node=nodes.get(id)!
- const map=node.children??[]
- return {node,map,page:page(map)}
+const trees=[systemTree,folder('D:\\',[
+ packs('Racing League',146,1),packs('City Builder',92,90),
+ folder('Weights',[node('Aurora.gguf',64,'other',2),node('Canvas.safetensors',18,'other',20)])
+]),folder('E:\\',[
+ folder('Archive',[node('Season.zip',90,'archives',70)]),
+ folder('Footage',[node('Sunrise.mov',68,'video',1)]),
+ folder('Images',[node('Rescue.iso',7,'installers',10)])
+])]
+export const drives=trees.map(({name,bytes:Used},i)=>{
+ const Total=[768,1024,512][i]*GB
+ return {Letter:name[0],Name:['System','Games & Models','Portable SSD'][i],Format:i===2?'exFAT':'NTFS',
+   Total,Used,Free:Total-Used,Percent:Math.round(1000*Used/Total)/10}
+})
+function classify(n:Node){
+ if(n.code==='video')return 'video'
+ if(n.code==='archives')return 'archive'
+ if(n.name.endsWith('.iso'))return 'image'
+ return /\.(gguf|safetensors|blob)$/.test(n.name)?'model':'other'
 }
-export const snapshot={errors:0,skipped:0,branch:branch(),categories,previous:ago(3),
- recent:[1,7,30].map(days=>page(files.filter(x=>x.date>=ago(days))))}
+function scan(tree:Node,removed:Set<string>){
+ const trails=new Map<string,Node[]>()
+ const files:(Node & {kind:string,locked:boolean})[]=[]
+ function visit(n:Node,parents:Node[]):Node{
+   const row={...n},trail=[...parents,row]
+   trails.set(n.id,trail)
+   if(n.children){
+     row.children=n.children.filter(x=>!removed.has(x.id)).map(x=>visit(x,trail))
+     row.bytes=sum(row.children)
+     row.files=row.children.reduce((s,x)=>s+x.files,0)
+     row.delta=row.children.reduce((s,x)=>s+x.delta,0)
+   }else files.push({...row,kind:classify(n),locked:n.name.endsWith('.blob')||parents.some(x=>x.name==='Windows')})
+   return row
+ }
+ const root=visit(tree,[])
+ files.sort((a,b)=>b.bytes-a.bytes)
+ const categories=codes.map(code=>({id:code,category:true,name:code,code,bytes:sum(files.filter(n=>n.code===code))}))
+ function branch(id=root.id){
+   const trail=trails.get(id)??[root],node=trail.at(-1)!,map=node.children??[]
+   return {node,map,page:page(map),trail}
+ }
+ const snapshot={errors:0,skipped:0,branch:branch(),categories,previous:ago(3),largest:files.slice(0,100),
+   recent:[1,7,30].map(days=>page(files.filter(x=>x.date>=ago(days))))}
+ return {root,folders:root.children!,files,categories,branch,snapshot}
+}
+export let {root,folders,files,categories,branch,snapshot}=scan(systemTree,new Set())
+export function selectDrive(letter:string,removed:Set<string>){
+ const tree=trees.find(t=>t.name[0]===letter?.[0])??systemTree
+ ;({root,folders,files,categories,branch,snapshot}=scan(tree,removed))
+}
+function capture(name:string,days=0){
+ const entries=new Map(folders.map(n=>[n.name,n.bytes]))
+ if(days>=1){
+   const [first,second,third]=folders
+   entries.set(first.name,Math.max(0,first.bytes-32*GB))
+   entries.set(second.name,second.bytes+14*GB)
+   entries.delete(third.name)
+   entries.set('Old exports',9*GB)
+ }
+ return {id:String(++sequence),date:ago(days),name,path:root.name,entries,
+   bytes:[...entries.values()].reduce((s,n)=>s+n,0)}
+}
+let sequence=0
+const histories=new Map<string,ReturnType<typeof capture>[]>()
+export function history(name?:string){
+ if(!histories.has(root.name))histories.set(root.name,[capture('Today',.2),capture('Last week',7)])
+ const shots=histories.get(root.name)!
+ if(name!==undefined)shots.unshift(capture(name||'Snapshot '+(shots.length+1)))
+ return shots.map(({entries,...meta})=>meta)
+}
+export function compare(a:string,b:string){
+ const shots=histories.get(root.name)!
+ const from=shots.find(x=>x.id===a)!,to=shots.find(x=>x.id===b)!
+ const groups:{id?:string,path:string,alias:string,delta:number}[][]=[[],[],[],[]]
+ for(const key of new Set([...from.entries.keys(),...to.entries.keys()])){
+   const old=from.entries.get(key),now=to.entries.get(key),delta=(now??0)-(old??0)
+   const item=folders.find(n=>n.name===key)
+   if(delta)groups[old===undefined?2:now===undefined?3:delta>0?0:1].push({
+     path:root.name+key,alias:item?.alias??'••••',id:item?.id,delta})
+ }
+ for(const rows of groups)rows.sort((x,y)=>Math.abs(y.delta)-Math.abs(x.delta))
+ return {delta:to.bytes-from.bytes,groups}
+}
 export function changes(mode='last'){
  const days=mode==='7d'?7:mode==='30d'?30:3
  const grown=folders.map(n=>{
@@ -88,3 +160,24 @@ export const models=['Atlas-Q6.gguf','Atlas-copy.gguf','Nebula.gguf','Nebula-cop
    blocked:i>=4,linked:false,kind:'model',format:i>=4?'Ollama':'GGUF',path:'C:\\Models\\'+(i>=4?'Ollama':name),
    lastUsed:ago(i*11+1),isDirectory:false,busy:false}
 })
+
+for(const [i,part] of ['checkpoints','loras','vae','controlnet','TorchHub'].entries()){
+ const platform=i===4?'TorchHub':'ComfyUI'
+ const name=['Canvas.safetensors','Ink-LoRA.safetensors','Studio-VAE.safetensors','Edge-ControlNet.safetensors','vision.bin'][i]
+ const bytes=[8,0.6,0.4,2,3][i]*GB
+ const base=i===4?'C:\\.cache\\torch\\hub\\':'C:\\ComfyUI\\models\\'+part+'\\'
+ models.push({...models[0],id:'extra'+i,name,platform,path:base+name,bytes,uniqueBytes:bytes,
+   linked:i===4,blocked:i===4,format:i===4?'BIN':'SafeTensors'})
+}
+export const devCaches=['uv','pip','Cargo','NuGet','npm','pnpm'].map((name,i)=>({
+ id:'cache-'+i,category:'developer',name,platform:name,bytes:[7,3,4,8,2,6][i]*GB,
+ path:'C:\\Sandbox\\'+['uv\\cache','pip\\cache','.cargo\\registry\\cache','.nuget\\packages','npm-cache','pnpm\\store'][i],
+ files:1824+i*529,readOnly:false,canQuarantine:true,reasonCode:'cache',commands:[],samples:[]
+}))
+export const virtual=['WSL2','Docker Desktop'].map((platform,i)=>({
+ id:'virtual-'+i,category:'vhdx',platform,name:'ext4.vhdx',label:i?'Docker Desktop':'Ubuntu Studio',
+ path:i?'C:\\Docker\\wsl\\data\\ext4.vhdx':'C:\\Packages\\UbuntuStudio\\LocalState\\ext4.vhdx',
+ bytes:(i?86:54)*GB,allocatedBytes:(i?59:36)*GB,availability:i?'busy':'available',
+ files:1,readOnly:true,canQuarantine:false,reasonCode:'vhdx-growth',
+ commands:[i?'docker system df':'wsl --shutdown'],samples:[]
+}))

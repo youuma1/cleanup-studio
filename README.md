@@ -18,6 +18,16 @@ Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Li
 
 [Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png)
 
+## 1.4.0 preview (unreleased)
+
+[Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/) with synthetic data. Changes last until the page reloads. The current Windows release is still **1.3.0**.
+
+- Start X-Ray from a drive card, compare any two snapshots of the same root and explore the 100 largest files by name or category. Use the treemap breadcrumbs or Backspace to go up.
+- AI Radar adds ComfyUI, TorchHub and local model folders. Sampled hashes identify potential matches. Hard-linked models stay read-only.
+- Review uv, pip, Cargo, NuGet, npm and pnpm caches for reversible quarantine. Inspect WSL2 and Docker disk allocation and availability without modifying virtual disks.
+
+See the [Code Signing Policy](SECURITY.md#code-signing-policy) for the planned SignPath integration.
+
 ## New in 1.3.0
 
 | Game Library Detective | Windows Storage Explained & Gaming Readiness |
