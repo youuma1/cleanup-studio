@@ -50,7 +50,7 @@ internal sealed partial class Shell {
                     TaskSchedulerClient.Apply(S("profile"),S("schedule"),S("time"));
                 }
                 updated.Schedule=S("schedule");updated.ScheduleTime=S("time");updated.ScheduleProfile=S("profile");
-                AppSettings.Save(root,updated);prefs=updated;ConfigureTray();return Preferences();
+                AppSettings.Save(root,updated);prefs=updated;Theme();ConfigureTray();return Preferences();
             case "rules.drop":case "rules.edit":
                 if(editor?.State!=ExclusionStorageState.Ready)throw new IOException();
                 var rules=editor.TypedRules.ToList();

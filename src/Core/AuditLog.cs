@@ -126,15 +126,8 @@ internal sealed class AuditLogStore {
 
     internal void SaveExport(string filePath,bool privacy,bool json){
         string ext=json?".json":".txt";
-        if(string.IsNullOrWhiteSpace(filePath)||
-           !string.Equals(Path.GetExtension(filePath),ext,StringComparison.OrdinalIgnoreCase)||
-           !FileGuard.IsAbsoluteDrivePath(filePath))throw new IOException();
-        string full=Path.GetFullPath(filePath);
-        string parent=Path.GetDirectoryName(full);
-        if(string.IsNullOrEmpty(parent)||!FileGuard.SafeDirectory(parent))throw new IOException();
+        if(string.IsNullOrWhiteSpace(filePath))throw new IOException();
         string body=Export(privacy,json);
-        using var lease=FileGuard.HoldDirectory(parent,reportPathErrors:true);
-        using var existing=AppSettings.OpenExisting(full,true);
-        AppSettings.WriteText(full,body,Utf8,existing,settings:false);
+        FileGuard.WriteNewText(filePath,ext,body);
     }
 }

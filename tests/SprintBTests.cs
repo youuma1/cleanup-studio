@@ -76,6 +76,8 @@ internal static class SprintBTests {
         Shell.SavePngFile(savedPng,cleanPng);
         check(File.Exists(savedPng)&&File.ReadAllBytes(savedPng).AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}),
               "SavePngFile writes valid PNG via FileGuard");
+        reject(()=>Shell.SavePngFile(savedPng,cleanPng),"SavePngFile refuses overwriting existing file");
+        reject(()=>Shell.SavePngFile(savedPng+":alt.png",cleanPng),"SavePngFile rejects alternate data stream");
         reject(()=>Shell.SavePngFile(Path.Combine(root,"evil.exe"),cleanPng),"SavePngFile rejects non-.png");
         string realDir=Directory.CreateDirectory(Path.Combine(root,"png-real")).FullName;
         string juncDir=Path.Combine(root,"png-junc");
@@ -352,6 +354,12 @@ internal static class SprintBTests {
         check(exportedText.Contains("\"privacy\": true")&&!exportedText.Contains("SecretUser"),
               "AuditLog private export redacts sensitive details");
         reject(()=>audit.SaveExport(Path.Combine(juncDir,"audit.json"),true,true),"AuditLog export rejects junction directory");
+        reject(()=>audit.SaveExport(exportJson,true,true),"AuditLog export refuses overwriting existing file");
+        reject(()=>audit.SaveExport(exportJson+":stream.json",true,true),"AuditLog export rejects alternate data stream");
+        reject(()=>audit.SaveExport(Path.Combine(root,"audit.txt"),true,true),"AuditLog export rejects mismatched extension");
+        reject(()=>WinGet.ExportPackagesAsync(Path.Combine(root,"packages.txt"),CancellationToken.None).GetAwaiter().GetResult(),"WinGet export rejects non-.json extension");
+        reject(()=>WinGet.ExportPackagesAsync(exportJson,CancellationToken.None).GetAwaiter().GetResult(),"WinGet export refuses overwriting existing file");
+        reject(()=>WinGet.ExportPackagesAsync(Path.Combine(juncDir,"packages.json"),CancellationToken.None).GetAwaiter().GetResult(),"WinGet export rejects junction directory");
 
         // GitHub Releases API parser + strict https://github.com/ validation
         string validJson=JsonSerializer.Serialize(new{
