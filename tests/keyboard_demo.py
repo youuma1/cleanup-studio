@@ -105,6 +105,12 @@ with sync_playwright() as pw:
             expect(page.get_by_text(t[success], exact=True)).to_have_count(0)
         for ext in ['HTML', 'JSON']:
             simulate_export(ext, 'Report saved')
+        page.locator('#demo output').evaluate('(node) => node.hidden = true')
+        page.get_by_role('button', name=t['Export preset'], exact=True).press('Enter')
+        expect(page.locator('#demo output')).to_be_visible()
+        expect(page.locator('#demo output')).to_have_text(t['Demo only. No file was saved.'])
+        expect(page.get_by_text(t['Saved'], exact=True)).to_have_count(0)
+        expect(page.get_by_role('button', name=t['Export preset'], exact=True)).to_be_visible()
         button('Security & Transparency').press('Enter')
         for ext in ['JSON', 'TXT']:
             simulate_export(ext, 'Audit log exported.')

@@ -132,7 +132,10 @@ async function dispatch(method:string,p:Params){
    return {status:'declining',confidence:'high',drive:disk.name,sampleCount:14,spanDays:28,
    currentFreeBytes:disk.free,totalBytes:disk.total,bytesPerWeek:24*GB,daysUntilFull:Math.floor(disk.free*7/(24*GB)),driverName:folders[0].name}}
  case 'report':
+ case 'preset.export':
  case 'trust.export':simulated(prefs.dict['Demo only. No file was saved.']);return false
+ case 'watch.enable':case 'watch.remove':case 'rules.edit':case 'rules.drop':case 'rules.reset':case 'rules.recover':
+   simulated();return settings
  case 'share.png':simulated();return false
  case 'share.preview':return p
  case 'ai.scan':case 'ai.folders.add':case 'ai.folders.remove':return radar()
