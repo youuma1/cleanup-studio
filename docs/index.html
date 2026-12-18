@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Cleanup Studio v1.4.0 — Disk X-Ray</title>
-  <meta name="description" content="Open-source Windows 10/11 storage studio (.NET 10 + Svelte 5 + WebView2). Disk X-Ray, 9 languages, Where did my space go? diffs, Docker/WSL2 &amp; Shader Inspector, AI Radar 2.0 (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM), and FileGuard." />
+  <title>Cleanup Studio v1.5.0 — Tweaks 2.0</title>
+  <meta name="description" content="Open-source Windows 10/11 storage studio (.NET 10 + Svelte 5 + WebView2). Tweaks 2.0, Disk X-Ray, 9 languages, Where did my space go? diffs, Docker/WSL2 &amp; Shader Inspector, AI Radar 2.0 (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM), and FileGuard." />
   <link rel="canonical" href="https://youuma1.github.io/cleanup-studio/" />
 
   <!-- OpenGraph -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://youuma1.github.io/cleanup-studio/" />
-  <meta property="og:title" content="Cleanup Studio v1.4.0 — Disk X-Ray" />
-  <meta property="og:description" content="Find out where your disk space went before deleting a single byte. Disk X-Ray, 9 languages, Docker/WSL2 read-only inspector, AI Radar 2.0 with hardlink-safe deduplication, x64 &amp; ARM64." />
+  <meta property="og:title" content="Cleanup Studio v1.5.0 — Tweaks 2.0" />
+  <meta property="og:description" content="Find out where your disk space went before deleting a single byte. Tweaks 2.0, Disk X-Ray, 9 languages, Docker/WSL2 read-only inspector, AI Radar 2.0 with hardlink-safe deduplication, x64 &amp; ARM64." />
   <meta property="og:image" content="https://youuma1.github.io/cleanup-studio/screenshots/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Cleanup Studio v1.4.0 — Disk X-Ray" />
-  <meta name="twitter:description" content="Disk X-Ray, 9 languages · Storage Changes · Docker/WSL2 &amp; Shader Inspector · AI Radar 2.0 · Read-Only CLI · FileGuard · MIT Open Source." />
+  <meta name="twitter:title" content="Cleanup Studio v1.5.0 — Tweaks 2.0" />
+  <meta name="twitter:description" content="Tweaks 2.0, Disk X-Ray, 9 languages · Storage Changes · Docker/WSL2 &amp; Shader Inspector · AI Radar 2.0 · Read-Only CLI · FileGuard · MIT Open Source." />
   <meta name="twitter:image" content="https://youuma1.github.io/cleanup-studio/screenshots/social-preview.png" />
 
   <!-- Structured Data (JSON-LD SoftwareApplication) -->
@@ -30,7 +30,7 @@
     "name": "Cleanup Studio",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "Windows 10, Windows 11 (x64, ARM64)",
-    "softwareVersion": "1.4.0",
+    "softwareVersion": "1.5.0",
     "license": "https://opensource.org/licenses/MIT",
     "url": "https://youuma1.github.io/cleanup-studio/",
     "downloadUrl": "https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip",
@@ -52,7 +52,7 @@
       "HiDPI Canvas Disk Treemap, Storage Changes snapshot diffing and linear Storage Forecast",
       "AI Radar 2.0 (Ollama shared-blob protection, HuggingFace Hub, LM Studio, ComfyUI, Jan, KoboldCpp, vLLM caches)",
       "Docker / WSL2 / Developer & Shader Storage Inspector with strictly read-only virtual disks",
-      "Smart Downloads Sweeper, Duplicate Finder, Safe Windows Tweaks and Unified Undo Center",
+      "Smart Downloads Sweeper, Duplicate Finder, Tweaks 2.0 with Exact Snapshot Undo and Drift Detection",
       "Read-only CLI (--scan-json, --report), Privacy Mode, FileGuard ACL security and 9 languages",
       "Zero background telemetry and non-admin WebView2 architecture"
     ]
@@ -170,13 +170,13 @@
 
     <main>
       <div class="hero">
-        <div class="eyebrow">Cleanup Studio v1.4.0 · Disk X-Ray · 9 languages · Zero telemetry</div>
-        <h1>Where did your <span>disk space go?</span></h1>
-        <p class="lead">Map your Windows drive in one click. Spot large recent files, track folder growth and review duplicate AI models before moving anything.</p>
+        <div class="eyebrow">Cleanup Studio v1.5.0 · Tweaks 2.0 · 9 languages · Zero telemetry</div>
+        <h1>Preview changes to <span>Windows settings</span></h1>
+        <p class="lead">Review 14 per-user tweaks without UAC. See what changed, restore previous registry values and inspect three Windows AI policies in read-only mode.</p>
         <div class="cta-row">
           <a class="btn primary" href="./demo/">Try Interactive Demo</a>
           <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip">Download for Windows x64 — Standalone</a>
-          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip">Lite x64</a>
+          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip">Lite x64 · ~1.01 MiB</a>
           <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip">ARM64</a>
           <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt">SHA-256</a>
         </div>
@@ -189,8 +189,8 @@
       </div>
 
       <section>
-        <h2>Try v1.4.0 in the <a href="./demo/">interactive demo</a></h2>
-        <p>Pick a drive for X-Ray, compare two saved snapshots or filter the 100 largest files. AI Radar now covers ComfyUI and TorchHub. Inspect developer caches and see how much space WSL2 and Docker virtual disks occupy.</p>
+        <h2>Try v1.5.0 in the <a href="./demo/">interactive demo</a></h2>
+        <p>Open Tweaks, choose a profile and review its changes. Simulate a Windows update to see Drift Detection in action, then try Exact Snapshot Undo. You can also explore disk usage with X-Ray and compare saved snapshots.</p>
         <p>The demo uses synthetic data. Reload the page to reset your changes.</p>
       </section>
       <section id="features">
@@ -239,7 +239,7 @@
       </section>
 
       <section id="download">
-        <h2>Download Cleanup Studio v1.4.0</h2>
+        <h2>Download Cleanup Studio v1.5.0</h2>
         <table class="dl-table">
           <thead>
             <tr><th>Package</th><th>Architecture</th><th>Notes</th></tr>
@@ -258,7 +258,7 @@
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip"><strong>Lite-x64.zip</strong></a></td>
               <td>Windows x64</td>
-              <td>Requires installed .NET 10 Desktop Runtime (x64)</td>
+              <td>~1.01 MiB · Requires .NET 10 Desktop Runtime (x64)</td>
             </tr>
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip"><strong>Lite-arm64.zip</strong></a></td>
@@ -291,10 +291,11 @@
     </main>
 
     <footer>
-      <span>Cleanup Studio v1.4.0 · MIT License · Zero Telemetry</span>
+      <span>Cleanup Studio v1.5.0 · MIT License · Zero Telemetry</span>
       <span>
         <a href="https://github.com/youuma1/cleanup-studio">GitHub</a> ·
         <a href="https://github.com/youuma1/cleanup-studio/releases/latest">Releases</a> ·
+        <a href="https://github.com/youuma1/cleanup-studio/blob/main/docs/architecture.md">Architecture</a> ·
         <a href="https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md">Security</a> ·
         <a href="https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md#code-signing-policy">Code Signing Policy</a> (SignPath planned) ·
         <a href="https://github.com/youuma1/cleanup-studio/blob/main/AUDIT.md">Release Audit</a>

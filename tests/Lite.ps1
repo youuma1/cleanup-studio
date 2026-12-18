@@ -3,7 +3,7 @@ param(
     [string]$Executable='release/Lite-x64/Cleanup Studio.exe'
 )
 $ErrorActionPreference='Stop'
-$limit=1363148
+$limit=1150000
 $size=(Get-Item -LiteralPath $Archive).Length
 if($size -gt $limit){throw "Lite-x64.zip exceeds budget: $size bytes > $limit bytes (+$($size-$limit))"}
 $exe=(Resolve-Path -LiteralPath $Executable).Path

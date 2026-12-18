@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report issues affecting the latest 1.4.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
+Report issues affecting the latest 1.5.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
 
 Include the version, archive hash, Windows and WebView2 versions, privilege level, expected boundary, observed impact and minimal steps using disposable fixtures. Maintainers should reproduce privately, add a regression test, coordinate a fix with the reporter and publish an advisory with affected and fixed versions. No response deadline is guaranteed.
 
@@ -46,9 +46,11 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 
 Check the source commit against the intended release tag. Manual runs can also produce attestations. This verifies build provenance and does not provide Windows Authenticode signing. The original v1.2.0 assets predate this workflow.
 
+The release workflow includes `inputs.cdx.json` in the checksums and provenance attestation. This CycloneDX inventory covers committed application and UI dependency locks, including optional build inputs. It excludes the OS and SDK runtime packs.
+
 ## Code Signing Policy
 
-**The v1.4.0 binaries are not Authenticode-signed.** No certificate has been issued. We plan to pursue free code signing through the [SignPath Foundation](https://signpath.org/) once the project gains more public visibility.
+**The v1.5.0 binaries are not Authenticode-signed.** No certificate has been issued. We plan to pursue free code signing through the [SignPath Foundation](https://signpath.org/) once the project gains more public visibility.
 
 [Verify build provenance with GitHub Artifact Attestations](#verify-release-provenance) for the archive and `SHA256SUMS.txt`, then compare the archive’s SHA-256 with the corresponding entry in that file.
 

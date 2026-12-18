@@ -40,5 +40,5 @@ jobs:
       - name: Verify native loader, embedded resources and dependency inventory
         shell: pwsh
         run: |
-          .\tests\LiteLayout.ps1 'release/Lite-x64/Cleanup Studio.exe' -VerifyX64
+          .\tests\LiteLayout.ps1 'release/Lite-x64/Cleanup Studio.exe' -Architecture x64 -Archive release/Lite-x64.zip
           node .github/sbom.mjs release/inputs.cdx.json
