@@ -23,6 +23,9 @@ internal sealed partial class Shell {
         if(clean.Length>MaxPngBytes)throw new FormatException();
         return clean;
     }
+    internal static void CopyTextToClipboard(string text){
+        Clipboard.SetDataObject(text??"",true,5,50);
+    }
     internal static bool CopyPngToClipboard(byte[] bytes){
         if(bytes==null||bytes.Length<33||bytes.Length>MaxPngBytes||
            !bytes.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}))throw new FormatException();

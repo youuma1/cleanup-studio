@@ -107,7 +107,7 @@ internal sealed partial class Shell {
                 library=new(token);
                 return await Task.Run(()=>library.Scan(folders.ToArray()),token);
             case "utility":Process.Start(Path.Combine(Environment.SystemDirectory,S("name")+".exe"));return true;
-            case "share":Clipboard.SetText(S("text"));return true;
+            case "share":CopyTextToClipboard(S("text"));return true;
             case "report":
                 bool json=p.GetProperty("json").GetBoolean(),privacy=prefs.Privacy||p.GetProperty("privacy").GetBoolean();
                 string ext=json?"json":"html";

@@ -59,6 +59,28 @@ internal static class PrivacyTests {
             if(!report.Contains("Quarantine"))throw new InvalidOperationException("Missing report section");
             CheckPrivate(report,json?"JSON report":"HTML report");
         }
+        // Streaming FilterJson edge cases: nested string arrays, errorDetails, escaped keys, dict preservation
+        string complex=JsonSerializer.Serialize(new {
+            jsonrpc="2.0",id=77,
+            dict=new {name="Name",path="Path"},
+            activeProcesses=new[]{user,"ollama.exe"},
+            errorDetails=new[]{path},
+            files=new[]{new[]{path}},
+            nested=new {bytes=12345,ok=true,info=error,kind="model"}
+        });
+        string filtered=PrivacyPolicy.FilterJson(complex);
+        CheckPrivate(filtered,"streaming FilterJson complex");
+        using(var doc=JsonDocument.Parse(filtered)){
+            var r=doc.RootElement;
+            if(r.GetProperty("dict").GetProperty("name").GetString()!="Name"||
+               r.GetProperty("dict").GetProperty("path").GetString()!="Path"||
+               r.GetProperty("activeProcesses")[0].GetString()!="••••"||
+               r.GetProperty("errorDetails")[0].GetString()!="••••"||
+               r.GetProperty("files")[0][0].GetString()!="••••"||
+               r.GetProperty("nested").GetProperty("bytes").GetInt64()!=12345||
+               r.GetProperty("nested").GetProperty("kind").GetString()!="model")
+                throw new InvalidOperationException("Streaming FilterJson altered structure or missed redaction");
+        }
         Console.WriteLine("PASS Privacy Mode protects AI responses, audit history and exports");
     }
 }

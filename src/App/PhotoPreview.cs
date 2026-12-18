@@ -43,13 +43,15 @@ internal static class PhotoPreview {
             Fits(BinaryPrimitives.ReadUInt32BigEndian(b[16..]),BinaryPrimitives.ReadUInt32BigEndian(b[20..]));
         if(b[0]!=255||b[1]!=216||b[^2]!=255||b[^1]!=217)return false;
         int i=2;
-        while(i+9<b.Length&&b[i++]==255){
+        while(i+2<b.Length&&b[i++]==255){
+            while(i<b.Length&&b[i]==255)i++;
+            if(i>=b.Length)return false;
             byte marker=b[i++];
             if(marker is 0xc0 or 0xc1 or 0xc2)
-                return Fits(BinaryPrimitives.ReadUInt16BigEndian(b[(i+5)..]),BinaryPrimitives.ReadUInt16BigEndian(b[(i+3)..]));
-            if(marker is not (>=0xe0 and <=0xef or 0xdb or 0xc4 or 0xfe or 0xdd))return false;
+                return i+7<=b.Length&&Fits(BinaryPrimitives.ReadUInt16BigEndian(b[(i+5)..]),BinaryPrimitives.ReadUInt16BigEndian(b[(i+3)..]));
+            if(marker is not (>=0xe0 and <=0xef or 0xdb or 0xc4 or 0xfe or 0xdd)||i+2>b.Length)return false;
             int n=BinaryPrimitives.ReadUInt16BigEndian(b[i..]);
-            if(n<2)return false;
+            if(n<2||i+n>b.Length)return false;
             i+=n;
         }
         return false;

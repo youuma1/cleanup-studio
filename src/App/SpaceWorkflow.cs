@@ -238,7 +238,7 @@ internal sealed partial class Shell {
         path=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path));
         var parent=dir?path:Path.GetDirectoryName(path);
         if(prefs.Privacy||!FileGuard.SafeDirectory(parent)||!dir&&(!File.Exists(path)||File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)))throw new IOException();
-        if(req.Method=="shell.copyPath"){Clipboard.SetText(path);return true;}
+        if(req.Method=="shell.copyPath"){CopyTextToClipboard(path);return true;}
         if(req.Method=="shell.openApprovedLocation"){
             Process.Start(Reveal(path))?.Dispose();
             return true;
