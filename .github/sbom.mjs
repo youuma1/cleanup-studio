@@ -13,9 +13,16 @@ function add(ecosystem, name, version, digest) {
   components.set(purl, {type:'library', name, version, purl, hashes:[{alg:'SHA-512', content}]})
 }
 for (const project of ['App', 'Core']) {
-  for (const target of Object.values(read('src/' + project + '/packages.lock.json').dependencies)) {
-    for (const [name, pkg] of Object.entries(target)) {
-      if (pkg.type !== 'Project') add('nuget', name, pkg.resolved, pkg.contentHash)
+  for (const rid of ['', 'win-x64', 'win-arm64']) {
+    const file = 'src/' + project + '/packages.' + (rid ? rid + '.' : '') + 'lock.json'
+    const targets = read(file).dependencies
+    const platforms = Object.keys(targets).filter(key => key.includes('/'))
+    if (rid ? platforms.length !== 1 || !platforms[0].endsWith('/' + rid) : platforms.length)
+      throw Error('Unexpected restore targets in ' + file)
+    for (const target of Object.values(targets)) {
+      for (const [name, pkg] of Object.entries(target)) {
+        if (pkg.type !== 'Project') add('nuget', name, pkg.resolved, pkg.contentHash)
+      }
     }
   }
 }

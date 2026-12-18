@@ -1,4 +1,6 @@
 {
+  "This report can include file paths and app names.": "Dieser Bericht kann Dateipfade und App-Namen enthalten.",
+  "Demo only. No file was saved.": "Nur Demo. Es wurde keine Datei gespeichert.",
   "Folders": "Ordner",
   "Why disk properties differ": "Warum die Laufwerkseigenschaften abweichen",
   "Skipped reparse points": "Übersprungene Analysepunkte und Verbindungen",

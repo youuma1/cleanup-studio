@@ -7,6 +7,7 @@
  let {prefs,t,save,apply,themes,report,size,initialTab='general',busy=$bindable()}:{prefs:{choice:string,languages:Record<string,string>,lang:string,theme:string,privacy:boolean},t:(a:string)=>string,save:(v:{lang?:string,theme?:string,privacy?:boolean})=>void,apply:(v:any)=>void,themes:string[],report:(json:boolean,privacy:boolean)=>void,size:(n:number)=>string,initialTab?:'general'|'trust',busy:string}=$props()
  let tab=$state<'general'|'trust'>('general')
  $effect(()=>{tab=initialTab})
+ $effect(()=>{if(prefs.privacy)redact=true})
  let s=$state<Settings>(),message=$state(''),path=$state(''),index=$state(-1),kind=$state('Directory'),redact=$state(true)
  const kindLabel=(value:string)=>value==='Directory'?t('Folder'):value==='File'?t('File'):t('Mask')
  function reset(){path='';index=-1;kind='Directory'}
@@ -49,7 +50,7 @@
 <article>
  <label>{t('Language')}<select value={prefs.choice} onchange={e=>save({lang:e.currentTarget.value})}><option value="auto">{t('Same as Windows')}</option>{#each Object.entries(prefs.languages) as [id,name]}<option value={id}>{name}</option>{/each}</select></label>
  <label>{t('Theme')}<select value={prefs.theme} onchange={e=>save({theme:e.currentTarget.value})}>{#each themes as theme}<option value={theme}>{t(theme)}</option>{/each}</select></label>
- <label><input type="checkbox" role="switch" class="switch" checked={prefs.privacy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/>{t('Privacy Mode')}</label>
+ <label><input type="checkbox" role="switch" class="switch" checked={prefs.privacy} disabled={!!busy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/>{t('Privacy Mode')}</label>
  <label><input type="checkbox" role="switch" class="switch" bind:checked={s.hidePhotos}/>{t('Disable photo previews')}</label>
  <label><input type="checkbox" role="switch" class="switch" bind:checked={s.accent}/>{t('Windows accent')}</label>
  <label><input type="checkbox" role="switch" class="switch" bind:checked={s.tray}/>{t('Minimize to tray')}</label>
@@ -72,8 +73,12 @@
  </div>
 </article>
 <article><strong><FileOutput/>{t('Export report')}</strong>
- <label><input type="checkbox" role="switch" class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy} onchange={()=>redact=!redact}/>{t('Export with Privacy Mode')}</label>
- <label class="report-buttons"><button onclick={()=>report(false,redact)}>HTML ↗</button><button onclick={()=>report(true,redact)}>JSON ↗</button></label>
+ <label><input type="checkbox" role="switch" class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy||!!busy} onchange={()=>redact=!redact}/>{t('Export with Privacy Mode')}</label>
+ {#if !redact&&!prefs.privacy}<p role="status">{t('This report can include file paths and app names.')}</p>{/if}
+ <div role="group" class="report-buttons" aria-label={t('Export report')}>
+  <button disabled={!!busy} onclick={()=>report(false,redact||prefs.privacy)}>HTML ↗</button>
+  <button disabled={!!busy} onclick={()=>report(true,redact||prefs.privacy)}>JSON ↗</button>
+ </div>
 </article>
 <article><strong><FolderLock/>{t('Exclusions')}</strong>
 {#if s.recovery}<p>{t('Recovery required')}</p>
@@ -89,12 +94,12 @@
 <style>
  .presets{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
  .presets button{height:42px;border:1px solid var(--line);justify-content:center}
- label.report-buttons{gap:8px;flex-wrap:wrap;justify-content:flex-end}
- label.report-buttons button{border:1px solid var(--line);background:var(--hover);color:var(--ink);padding:10px 14px;white-space:nowrap}
- label.report-buttons button:hover{border-color:var(--mint);background:var(--tint);color:var(--ink)}
+ .report-buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+ .report-buttons button{border:1px solid var(--line);background:var(--hover);color:var(--ink);padding:10px 14px;white-space:nowrap}
+ .report-buttons button:hover{border-color:var(--mint);background:var(--tint);color:var(--ink)}
  .tabs{display:flex;gap:6px;flex-wrap:wrap}
  article{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:18px;margin-bottom:16px}
- div:not(.heading):not(.tabs):not(.presets){grid-column:1/-1;display:flex;justify-content:space-between;overflow-wrap:anywhere}
+ div:not(.heading):not(.tabs):not(.presets):not(.report-buttons){grid-column:1/-1;display:flex;justify-content:space-between;overflow-wrap:anywhere}
  input.field{width:120px;margin-left:auto}input.field:not([type]){flex:1}
  label{min-width:0;min-height:42px}
  @media(max-width:940px){article{grid-template-columns:minmax(0,1fr)}}

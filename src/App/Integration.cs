@@ -12,19 +12,7 @@ internal static class Cli {
     internal static bool Profile(string s)=>s is "Basic" or "GamerMedia" or "Developer" or "All";
     static void WriteOutput(string content,string outputPath,string expectedExt,bool silent){
         if(!string.IsNullOrEmpty(outputPath)){
-            string full=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(Path.GetFullPath(outputPath)));
-            string parent=Path.GetDirectoryName(full);
-            if(!FileGuard.IsAbsoluteDrivePath(full)||string.IsNullOrEmpty(parent))
-                throw new IOException("Unsafe output path.");
-            if(!string.IsNullOrEmpty(expectedExt)&&!string.Equals(Path.GetExtension(full),expectedExt,StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Invalid output extension.");
-            using var parentLease=FileGuard.HoldDirectory(parent,reportPathErrors:true);
-            using var handle=FileGuard.CreateExclusiveNewFile(full);
-            using var stream=new FileStream(handle,FileAccess.Write,4096);
-            using var writer=new StreamWriter(stream,new System.Text.UTF8Encoding(false));
-            writer.Write(content);
-            writer.Flush();
-            stream.Flush(true);
+            FileGuard.WriteNewText(Path.GetFullPath(outputPath),expectedExt,content);
             return;
         }
         if(!silent)Console.WriteLine(content);

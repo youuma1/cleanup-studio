@@ -1,4 +1,6 @@
 {
+  "This report can include file paths and app names.": "报告可能包含文件路径和应用名称。",
+  "Demo only. No file was saved.": "仅供演示。未保存任何文件。",
   "Folders": "文件夹",
   "Why disk properties differ": "为何与磁盘属性不同",
   "Skipped reparse points": "已跳过的重分析点和联接点",

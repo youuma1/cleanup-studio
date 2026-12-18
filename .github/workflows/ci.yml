@@ -4,6 +4,8 @@ permissions:
   contents: read
 jobs:
   verify:
+    env:
+      RestoreLockedMode: 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:

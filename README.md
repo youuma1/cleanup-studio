@@ -72,6 +72,8 @@ Compare game installs across drives and inspect orphaned Workshop content. Unmat
 
 ## CLI
 
+Settings starts with report redaction enabled. Turning it off can expose app names and original quarantine paths. Global Privacy Mode forces redaction. Dates, sizes and counts remain visible. Choose a new file on a local fixed drive. The browser demo simulates exports without saving files.
+
 Run read-only scans and schema v2 report exports without launching WebView2 (see full reference in **[docs/CLI.md](docs/CLI.md)**):
 
 ```powershell

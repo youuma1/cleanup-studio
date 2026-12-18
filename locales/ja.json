@@ -1,4 +1,6 @@
 {
+  "This report can include file paths and app names.": "レポートにファイルのパスやアプリ名が含まれる場合があります。",
+  "Demo only. No file was saved.": "デモのため、ファイルは保存されません。",
   "Folders": "フォルダー",
   "Why disk properties differ": "ディスクのプロパティと異なる理由",
   "Skipped reparse points": "スキップした再解析ポイントとジャンクション",

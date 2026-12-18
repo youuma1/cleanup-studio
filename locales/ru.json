@@ -1,4 +1,6 @@
 {
+  "This report can include file paths and app names.": "В отчёт могут попасть пути к файлам и названия приложений.",
+  "Demo only. No file was saved.": "Деморежим. Файл не сохранён.",
   "Folders": "Папки",
   "Why disk properties differ": "Почему итог отличается от свойств диска",
   "Skipped reparse points": "Пропущено точек повторной обработки и соединений",

@@ -25,7 +25,8 @@ internal static class ReportExporter {
             string key=!privacy||label is "Startup" or "WinGet" or "Quarantine"?label:"Section "+sections.Count;
             sections[key]=privacy?rows.Select((_,i)=>new Row(PrivacyPolicy.Ordinal(i),"—")).ToArray():rows;
         }
-        var trend=new {status=forecast?.Status??"notScanned",currentFreeBytes=forecast?.CurrentFreeBytes,bytesPerWeek=forecast?.BytesPerWeek,daysUntilFull=forecast?.DaysUntilFull};
+        string state=forecast?.Status is "declining" or "stable" or "insufficient" or "full"?forecast.Status:"notScanned";
+        var trend=new {status=state,currentFreeBytes=forecast?.CurrentFreeBytes,bytesPerWeek=forecast?.BytesPerWeek,daysUntilFull=forecast?.DaysUntilFull};
         var radar=new {status=ai==null?"notScanned":ai.Errors+ai.Skipped>0?"partial":"completed",totalBytes=ai?.TotalBytes,duplicateBytes=ai?.DuplicateBytes};
         if(json)return JsonSerializer.Serialize(new {schemaVersion=2,privacy,days,reserves,sections,forecast=trend,aiRadar=radar},new JsonSerializerOptions{WriteIndented=true});
         string H(string s)=>WebUtility.HtmlEncode(s);
@@ -44,15 +45,23 @@ internal static class ReportExporter {
             projection=$"<line x1='447' y1='{Y(f.CurrentFreeBytes)}' x2='{447+15*horizon}' y2='{Y(f.CurrentFreeBytes+f.BytesPerWeek*(horizon/7d))}' stroke='#be5300' stroke-width='3' stroke-dasharray='5 3'/>";
         }
         sections["System reserves (bytes)"]=reserves.Select(x=>new Row(x.Key,x.Value.ToString())).ToArray();
-        var tables=string.Concat(sections.Reverse().Select(x=>$"<h2>{H(L.T(x.Key))} · {x.Value.Length}</h2><table>"+
-            string.Concat(x.Value.Select(r=>$"<tr><td>{H(r.Name)}</td><td>{H(r.Detail)}</td></tr>"))+"</table>"));
-        return $$$"""
-        <!doctype html><meta charset="utf-8"><title>Cleanup Studio</title>
+        var html=new System.Text.StringBuilder();
+        html.Append($$$"""
+        <!doctype html><html lang="{{{H(L.Code)}}}"><meta charset="utf-8">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+        <meta name="viewport" content="width=device-width, initial-scale=1"><title>Cleanup Studio</title>
         <style>body{margin:4% auto;max-width:850px;padding:20px;font:16px system-ui;color:#172444;background:#f5f8ff}h2{margin-top:2em}table,svg{width:100%;background:white;border-radius:14px}td{padding:10px;overflow-wrap:anywhere;border-bottom:1px solid #dde4ef}td:last-child{text-align:right}@media print{body{background:white;margin:0}tr,h2{break-inside:avoid}h2{break-after:avoid}}</style>
-        <h1>Cleanup Studio · {{{DateTime.Today:yyyy-MM-dd}}}</h1>{{{H(L.T("Privacy"))}}} · {{{privacy}}}
+        <h1>Cleanup Studio · {{{DateTime.Today:yyyy-MM-dd}}}</h1>{{{H(L.T("Privacy Mode"))}}} · {{{H(L.T(privacy?"Enabled":"Disabled"))}}}
         <h2>{{{H(L.T("Free space"))}}} · {{{H(L.T("Samples"))}}} {{{days.Length}}}</h2>
-        <svg viewBox="0 0 604 140" fill="#3654cf"><polyline fill="none" stroke="#3654cf" stroke-width="3" points="{{{string.Join(" ",points)}}}"/>{{{dots}}}{{{projection}}}</svg>
-        {{{H(days.Length==0?L.T("No measurements"):$"{days[0].date:d} → {days[^1].date:d} · {days[^1].free:N0} B")}}}{{{tables}}}
-        """;
+        <svg role="img" aria-label="{{{H(L.T("Free space"))}}}" viewBox="0 0 604 140" fill="#3654cf"><polyline fill="none" stroke="#3654cf" stroke-width="3" points="{{{string.Join(" ",points)}}}"/>{{{dots}}}{{{projection}}}</svg>
+        {{{H(days.Length==0?L.T("No measurements"):$"{days[0].date:d} → {days[^1].date:d} · {days[^1].free:N0} B")}}}
+        """);
+        foreach(var (label,rows) in sections.Reverse()){
+            html.Append("<h2>").Append(H(L.T(label))).Append(" · ").Append(rows.Length).Append("</h2><table>");
+            foreach(var row in rows)
+                html.Append("<tr><td>").Append(H(row.Name)).Append("</td><td>").Append(H(row.Detail)).Append("</td></tr>");
+            html.Append("</table>");
+        }
+        return html.Append("</html>").ToString();
     }
 }

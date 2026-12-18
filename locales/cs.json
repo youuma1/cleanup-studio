@@ -1,4 +1,6 @@
 {
+  "This report can include file paths and app names.": "Sestava může obsahovat cesty k souborům a názvy aplikací.",
+  "Demo only. No file was saved.": "Ukázka. Žádný soubor nebyl uložen.",
   "Folders": "Složky",
   "Why disk properties differ": "Proč se údaje liší od vlastností disku",
   "Skipped reparse points": "Přeskočené body změny zpracování a spojení",

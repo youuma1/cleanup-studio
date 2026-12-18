@@ -40,6 +40,8 @@ Options:
 - `--output <path.json|path.html>` — writes to a brand-new file via `FileGuard`
 - `--silent` — suppresses stdout output
 
+Use an existing folder on a local fixed drive. Report, scan JSON and preset exports write to an exclusive temporary file in that folder, flush it, then rename it without replacing an existing file. A competing writer keeps its file. A process crash can leave a temporary file containing report data. Use a private folder and choose `--privacy` before sharing. Dates, byte totals and row counts remain visible.
+
 ### Live Telemetry Snapshot (`--diagnostics-json`)
 ```powershell
 & "Cleanup Studio.exe" --diagnostics-json
