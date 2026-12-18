@@ -22,10 +22,7 @@ internal sealed partial class Exclusions {
             .Select(r=>r.Path[profile.Length..]).Where(PortableMask).ToArray();
         var data=JsonSerializer.SerializeToUtf8Bytes(new {version=1,theme=prefs.ThemeMode,language=prefs.Language??"auto",hidePhotos=prefs.HidePhotos,masks});
         if(data.Length>PresetLimit)throw new InvalidDataException();
-        using var parent=FileGuard.HoldDirectory(Path.GetDirectoryName(path));
-        using var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None);
-        output.Write(data);
-        output.Flush(true);
+        FileGuard.WriteNewExport(path,".json",stream=>stream.Write(data));
     }
 
     internal AppSettings.SettingsData ImportPreset(string path,AppSettings.SettingsData prefs){

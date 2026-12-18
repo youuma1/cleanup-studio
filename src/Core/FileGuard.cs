@@ -273,6 +273,32 @@ namespace CleanupStudio {
                 throw;
             }
         }
+        // Keep the new file exclusively open through publication. Never reopen a temporary
+        // path for rename or cleanup, even if a different writer wins the final name.
+        internal static void WriteNewExport(string path,string extension,Action<Stream> write) {
+            string full=StripExtendedPrefix(NormalizePath(path));
+            if(!string.Equals(Path.GetExtension(full),extension,StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Invalid output extension.");
+            string parent=Path.GetDirectoryName(full);
+            using var lease=HoldDirectory(parent,reportPathErrors:true);
+            string temp=Path.Combine(parent,Guid.NewGuid().ToString("N")+".tmp");
+            using var handle=CreateExclusiveNewFile(temp);
+            using var stream=new FileStream(handle,FileAccess.Write,1);
+            try {
+                write(stream);
+                stream.Flush(true);
+                RenameOpenFile(handle,full,null);
+            } catch {
+                try {DeleteOpenHandle(handle);} catch(Win32Exception) {}
+                throw;
+            }
+        }
+        internal static void WriteNewText(string path,string extension,string content) {
+            WriteNewExport(path,extension,stream=>{
+                using var writer=new StreamWriter(stream,new UTF8Encoding(false),16384,leaveOpen:true);
+                writer.Write(content);
+            });
+        }
         internal static void CreateDirectoryStrict(string path) {
             string normalized=NormalizePath(path);
             if(!CreateDirectory(NativePath(normalized),IntPtr.Zero)) {

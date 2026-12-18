@@ -82,6 +82,7 @@ internal static class SprintBTests {
         CreateJunction(juncDir,realDir);
         reject(()=>new DropInspector().Inspect([juncDir],false),"Global drop rejects junction");
         reject(()=>Shell.SavePngFile(Path.Combine(juncDir,"out.png"),cleanPng),"SavePngFile rejects junction directory");
+        reject(()=>FileGuard.WriteNewText(Path.Combine(juncDir,"out.html"),".html","private"),"Report export rejects junction directory");
 
         // RPC share.png limit check
         string shareRpc=JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="share.png",@params=new{png=validPngB64,save=false}});

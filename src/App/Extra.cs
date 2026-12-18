@@ -111,12 +111,18 @@ internal sealed partial class Shell {
             case "report":
                 bool json=p.GetProperty("json").GetBoolean(),privacy=prefs.Privacy||p.GetProperty("privacy").GetBoolean();
                 string ext=json?"json":"html";
-                using(var dialog=new SaveFileDialog{FileName=$"Cleanup-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}",Filter=ext+"|*."+ext}){
+                using(var dialog=new SaveFileDialog{FileName=$"Cleanup-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}",Filter=ext+"|*."+ext,DereferenceLinks=false}){
                     if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
                     if(!string.Equals(Path.GetExtension(dialog.FileName),"."+ext,StringComparison.OrdinalIgnoreCase)||!FileGuard.SafeDirectory(Path.GetDirectoryName(dialog.FileName)))throw new IOException();
-                    var body=await Task.Run(()=>ReportExporter.Export(privacy,json,lastForecast,lastAi),token);
-                    using var writer=new StreamWriter(new FileStream(dialog.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None));
-                    writer.Write(body);return true;
+                    string destination=dialog.FileName;
+                    var forecast=lastForecast;
+                    var radar=lastAi;
+                    await Task.Run(()=>{
+                        var body=ReportExporter.Export(privacy,json,forecast,radar);
+                        token.ThrowIfCancellationRequested();
+                        FileGuard.WriteNewText(destination,"."+ext,body);
+                    },token);
+                    return true;
                 }
             default:throw new FormatException();
         }
