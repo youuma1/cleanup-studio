@@ -19,7 +19,7 @@ internal sealed record ReleaseCheckResult(
 
 internal static class ReleaseChecker {
     internal const string RepoSlug="youuma1/cleanup-studio";
-    internal const string CurrentVersion="1.5.0";
+    internal const string CurrentVersion="1.5.1";
     internal const int TimeoutSeconds=10;
     const int MaxResponseBytes=256*1024;
     const int MaxChangelogChars=4000;

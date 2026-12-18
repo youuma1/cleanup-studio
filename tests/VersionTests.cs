@@ -22,7 +22,7 @@ internal static class VersionTests {
         // Package managers target published archives until CI supplies the new hashes.
         var scoop=System.Text.Json.Nodes.JsonNode.Parse(Read("packaging/scoop/cleanup-studio.json"));
         string packagedVersion=(string)scoop["version"];
-        check(packagedVersion==version||(version=="1.5.0"&&packagedVersion=="1.4.0"),"package version matches release or pending CI transition");
+        check(packagedVersion==version||(version=="1.5.1"&&packagedVersion=="1.4.0"),"package version matches release or pending CI transition");
         foreach(string file in Directory.GetFiles(Path.Combine(root,"packaging","winget"),"*.yaml")){
             string text=File.ReadAllText(file);
             check(Regex.IsMatch(text,$@"(?m)^PackageVersion: {Regex.Escape(packagedVersion)}\r?$"),Path.GetFileName(file)+" package version");

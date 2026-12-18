@@ -1,6 +1,6 @@
 [Русский](README.ru.md) · **[Try Interactive Demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · MIT · 9 languages · Zero telemetry
 
-# Cleanup Studio 1.5.0 — Tweaks 2.0
+# Cleanup Studio 1.5.1 — Tweaks 2.0
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -26,13 +26,13 @@ Before running, verify build provenance with [GitHub Artifact Attestations](SECU
 
 [Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png)
 
-## New in 1.5.0
+## New in 1.5.1
 
 [Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/) with synthetic data. Changes last until the page reloads.
 
-- Check three Windows AI policies in read-only mode. Import or export JSON profiles and refresh Explorer settings without forcing a restart.
-- Drift Detection highlights changes after a Windows update or manual edit. Undo preserves conflicting edits for review.
-- Use Tab and Shift+Tab in confirmation dialogs or press Esc to cancel. Release checksums now include the CycloneDX inventory `inputs.cdx.json`.
+- Unified atomic non-overwriting exports (`FileGuard.WriteNewExport`) across reports, presets, audit logs, PNG share cards and WinGet exports, with `DereferenceLinks=false` on all file dialogs.
+- Streaming `PrivacyPolicy.FilterJson` (2.28× faster, −78.7% allocations), lower-allocation `DiskAnalyzer` / `FastScanner` passes, and smaller Lite bundles (~0.97 MiB x64, ~0.94 MiB ARM64) after removing ~970 lines of legacy WinForms code.
+- Hardened `StoreApps`, `StorageWorker`, `StartupApproval`, `DropInspector` cloud checks, `PhotoPreview` JPEG parsing, clipboard retries, and fixed browser demo Settings/Trust states. Release checksums include the CycloneDX inventory `inputs.cdx.json`.
 
 See the [Code Signing Policy](SECURITY.md#code-signing-policy) for the planned SignPath integration.
 
@@ -70,9 +70,11 @@ Compare game installs across drives and inspect orphaned Workshop content. Unmat
 | **Games Inventory & Windows Tools** | Read-only Steam/Epic inventory, Fluent-toggle Startup manager, WinGet updates/pins/history, safe AppX packages, 14 reversible HKCU tweaks, and `?` keyboard shortcuts modal. |
 | **Trust Center, Reports & 9 Languages** | Runtime checks cover the FileGuard ACL, process privileges and registration of the WebView2 request filter. The absence of built-in telemetry and automatic background requests is listed separately as an architectural invariant. Includes schema v2 HTML/JSON reports with inline SVG & `Privacy Mode`, 9 embedded locales (`docs/TRANSLATING.md`), and opt-in GitHub release check. |
 
-## CLI
+### Reports & export privacy
 
 Settings starts with report redaction enabled. Turning it off can expose app names and original quarantine paths. Global Privacy Mode forces redaction. Dates, sizes and counts remain visible. Choose a new file on a local fixed drive. The browser demo simulates exports without saving files.
+
+## CLI
 
 Run read-only scans and schema v2 report exports without launching WebView2 (see full reference in **[docs/CLI.md](docs/CLI.md)**):
 
