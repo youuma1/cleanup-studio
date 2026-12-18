@@ -49,6 +49,11 @@ jobs:
           with open('packaging/scoop/cleanup-studio.json', encoding='utf-8-sig') as source:
               jsonschema.validate(json.load(source), schema)
           '@ | python -
+      - name: Inventory committed dependency locks before restore
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          node .github/sbom.mjs release/inputs.cdx.json
       - name: Install locked UI dependencies
         run: npm.cmd --prefix ui ci --no-audit --no-fund
       - name: Check app and demo, build Vite and .NET, run tests and package both architectures
@@ -59,6 +64,13 @@ jobs:
           $env:CLEANUP_TEST_ROOT = Join-Path $env:GITHUB_WORKSPACE '_testroot'
           New-Item -ItemType Directory -Force -Path $env:TEMP,$env:CLEANUP_TEST_ROOT | Out-Null
           .\Build.ps1 -Runtime all
+          .\tests\Lite.ps1
+      - name: Verify Lite x64 native loader and embedded resources
+        shell: pwsh
+        run: |
+          .\tests\LiteLayout.ps1 'release/Lite-x64/Cleanup Studio.exe' -VerifyX64
+          $hash = (Get-FileHash -LiteralPath release/inputs.cdx.json -Algorithm SHA256).Hash.ToLowerInvariant()
+          Add-Content -LiteralPath release/SHA256SUMS.txt -Encoding utf8 -Value "$hash  inputs.cdx.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -71,6 +83,7 @@ jobs:
             release/Lite-arm64.zip
             release/Source.zip
             release/SHA256SUMS.txt
+            release/inputs.cdx.json
 
   attest:
     needs: build
@@ -88,6 +101,7 @@ jobs:
         with:
           create-storage-record: false
           subject-path: |
+            release/inputs.cdx.json
             release/Standalone-x64.zip
             release/Lite-x64.zip
             release/Standalone-arm64.zip

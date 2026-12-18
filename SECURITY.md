@@ -16,6 +16,14 @@ Assume a hostile renderer, forged messages, untrusted manifests, unusual filenam
 * UAC gates system storage operations. The worker independently checks elevation, argument count, a GUID nonce and a closed list of operations. It launches fixed system commands and only writes numeric results to a local pipe. A nonce alone does not authenticate a caller. Review the program path in the UAC prompt.
 * AppX actions check the package identity again and restrict eligible packages. They use a fixed script with data passed separately. Registry tweaks record previous values and types. Undo stops on a conflicting manual edit. Missing history, denied access or concurrent changes can prevent recovery.
 
+### Elevation and recovery limits
+
+The executable requests `asInvoker` with `uiAccess=false`. Exact standalone `--version` and `--help` requests exit before the privilege check. An administrator token or failed token lookup blocks UI startup with exit code 5. The storage and startup approval workers have separate entry points and never create the renderer.
+
+Exact Snapshot Undo for Tweaks 2.0 records value presence, native type and raw bytes for supported HKCU targets. It distinguishes absent values from zero and empty strings. Undo checks the recorded state and preserves conflicting edits. Compensation can be incomplete after access loss, interruption or a concurrent edit. Only recorded empty keys created by the operation are candidates for removal. Checksums detect corruption and provide no authentication against an attacker running as the same user.
+
+Handle checks and registry re-reads narrow user-mode races. They cannot make a sequence of checks, registry writes or path-based operations atomic. Another process can change state between calls. Quarantine requires an intact manifest and payload for recovery. Permanent deletion and emptying the Recycle Bin have no snapshot undo.
+
 ## What stays on disk
 
 FileGuard and the individual scanners restrict cleanup to supported locations and candidates. Reparse points can lead outside a selected tree. Protected system paths, exclusions and unsafe candidates must not become cleanup targets. An active browser can leave its caches unscanned. Developer artifacts require project evidence and extra checks for version-controlled content. A leftover suggestion is not proof of ownership. Check shared data before confirming.

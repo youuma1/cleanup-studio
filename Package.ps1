@@ -1,10 +1,13 @@
-param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64',[switch]$SourceOnly)
+param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64',[switch]$SourceOnly,[switch]$LiteOnly,
+      [string]$ReleaseDirectory=(Join-Path $PSScriptRoot 'release'))
 $ErrorActionPreference='Stop'
+if($SourceOnly -and $LiteOnly){throw 'Choose either SourceOnly or LiteOnly'}
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 Push-Location $PSScriptRoot
 try {
-    New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot 'release') | Out-Null
+    New-Item -ItemType Directory -Force -Path $ReleaseDirectory | Out-Null
+    $ReleaseDirectory=(Resolve-Path -LiteralPath $ReleaseDirectory).Path
     $epoch=[DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
     $inventory='.source-files.txt'
     function Get-SourcePaths {
@@ -28,7 +31,7 @@ try {
         } finally { $process.Dispose() }
     }
     function Write-ReleaseZip($name,$files,[switch]$IncludeInventory) {
-        $path=Join-Path $PSScriptRoot "release\$name.zip"
+        $path=Join-Path $ReleaseDirectory "$name.zip"
         [string[]]$keys=$files.Keys
         [Array]::Sort($keys,[StringComparer]::Ordinal)
         $stream=[IO.File]::Open($path,[IO.FileMode]::Create)
@@ -75,7 +78,8 @@ try {
             $arches=if($Runtime -eq 'all'){'x64','arm64'}else{$Runtime.Substring(4)}
             foreach($arch in $arches){
                 foreach($kind in 'Standalone','Lite'){
-                    $files=@{'Cleanup Studio.exe'=(Resolve-Path -LiteralPath "release/$kind-$arch/Cleanup Studio.exe").Path}
+                    if($LiteOnly -and $kind -ne 'Lite'){continue}
+                    $files=@{'Cleanup Studio.exe'=(Resolve-Path -LiteralPath "$ReleaseDirectory/$kind-$arch/Cleanup Studio.exe").Path}
                     foreach($key in $source.Keys){
                         if($key -in 'LICENSE','THIRD-PARTY-NOTICES.md' -or $key -like 'packaging/licenses/*'){$files[$key]=$source[$key]}
                     }
@@ -83,11 +87,11 @@ try {
                 }
             }
         }
-        Write-ReleaseZip Source $source -IncludeInventory
+        if(!$LiteOnly){Write-ReleaseZip Source $source -IncludeInventory}
     )
     $lines=foreach($name in $archiveNames){
-        $full=Join-Path $PSScriptRoot "release\$name"
+        $full=Join-Path $ReleaseDirectory "$name"
         (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name
     }
-    [IO.File]::WriteAllLines("$PSScriptRoot\release\SHA256SUMS.txt",[string[]]$lines,[Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllLines("$ReleaseDirectory\SHA256SUMS.txt",[string[]]$lines,[Text.UTF8Encoding]::new($false))
 } finally {Pop-Location}

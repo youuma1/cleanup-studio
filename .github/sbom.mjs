@@ -1,0 +1,35 @@
+// CycloneDX inventory of locked application and UI build inputs, including
+// optional platforms. No package execution, registry requests or SDK plugins.
+import {readFileSync, writeFileSync} from 'node:fs'
+
+const read = path => JSON.parse(readFileSync(path, 'utf8'))
+const components = new Map()
+function add(ecosystem, name, version, digest) {
+  const purl = 'pkg:' + ecosystem + '/' + name.replace('@', '%40') + '@' + version
+  const content = Buffer.from(digest, 'base64').toString('hex')
+  if (!name || !version || content.length !== 128) throw Error('Invalid lock entry ' + purl)
+  const existing = components.get(purl)
+  if (existing && existing.hashes[0].content !== content) throw Error('Conflicting hashes for ' + purl)
+  components.set(purl, {type:'library', name, version, purl, hashes:[{alg:'SHA-512', content}]})
+}
+for (const project of ['App', 'Core']) {
+  for (const target of Object.values(read('src/' + project + '/packages.lock.json').dependencies)) {
+    for (const [name, pkg] of Object.entries(target)) {
+      if (pkg.type !== 'Project') add('nuget', name, pkg.resolved, pkg.contentHash)
+    }
+  }
+}
+const ui = read('ui/package-lock.json')
+for (const [path, pkg] of Object.entries(ui.packages)) {
+  if (!path) continue
+  if (!pkg.integrity.startsWith('sha512-')) throw Error('Missing SHA-512 for ' + path)
+  add('npm', pkg.name ?? path.split('node_modules/').pop(), pkg.version, pkg.integrity.slice(7))
+}
+const bom = {
+  bomFormat:'CycloneDX', specVersion:'1.5', version:1,
+  metadata:{component:{type:'application', name:'Cleanup Studio', version:ui.version,
+    description:'Locked NuGet and npm inputs including build tools and optional platforms. Excludes SDK and operating system components.'}},
+  components:[...components.values()]
+}
+writeFileSync(process.argv[2], JSON.stringify(bom, null, 2) + '\n')
+console.log('Locked components:', components.size)

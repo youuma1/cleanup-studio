@@ -3,6 +3,10 @@
     <OutputType>WinExe</OutputType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- RID-specific NuGet native assets already supply WebView2Loader.dll.
+         Skip the three additional AnyCPU content copies only for Lite x64. -->
+    <WebView2NeverCopyLoaderDllToOutputDirectory
+      Condition="'$(RuntimeIdentifier)' == 'win-x64' And '$(PublishSingleFile)' == 'true' And '$(SelfContained)' == 'false'">true</WebView2NeverCopyLoaderDllToOutputDirectory>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="CoreAndBridge.Tests" />

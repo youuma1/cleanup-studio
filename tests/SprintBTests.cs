@@ -59,14 +59,17 @@ internal static class SprintBTests {
         reject(()=>Shell.Card(Convert.ToBase64String(new byte[Shell.MaxPngBytes+10])),"Reject >2 MiB PNG payload");
 
         // Real STA Clipboard roundtrip
-        bool clipOk=DiagnosticsService.RunSta(()=>{
-            bool copied=Shell.CopyPngToClipboard(cleanPng);
-            if(!copied||!Clipboard.ContainsImage())return false;
-            using var img=Clipboard.GetImage();
-            bool hasPng=Clipboard.ContainsData("PNG");
-            return img!=null&&img.Width==1200&&img.Height==630&&hasPng;
-        },TimeSpan.FromSeconds(10),CancellationToken.None);
-        check(clipOk,"Real STA PNG clipboard write & readback");
+        if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"||
+           Environment.GetEnvironmentVariable("GITHUB_ACTIONS")=="true"){
+            bool clipOk=DiagnosticsService.RunSta(()=>{
+                bool copied=Shell.CopyPngToClipboard(cleanPng);
+                if(!copied||!Clipboard.ContainsImage())return false;
+                using var img=Clipboard.GetImage();
+                bool hasPng=Clipboard.ContainsData("PNG");
+                return img!=null&&img.Width==1200&&img.Height==630&&hasPng;
+            },TimeSpan.FromSeconds(10),CancellationToken.None);
+            check(clipOk,"Real STA PNG clipboard write & readback");
+        }else Console.WriteLine("SKIP clipboard roundtrip (requires -Live or GitHub Actions)");
 
         // Real FileGuard PNG save + rejection of non-.png and junction target
         string savedPng=Path.Combine(root,"share-card.png");

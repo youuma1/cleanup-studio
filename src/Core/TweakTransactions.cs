@@ -40,7 +40,7 @@ internal sealed partial class TweakHistoryStore {
         var log=Journal.Load();
         foreach(var (id,op) in log){
             var d=TweakCatalog.Active(id);
-            if(op.Checksum!=Digest(id,op)||op.Revision!=d.Revision||op.Entries.Length!=d.Targets.Length||
+            if(op is null||op.Checksum!=Digest(id,op)||op.Revision!=d.Revision||op.Entries.Length!=d.Targets.Length||
                 op.CreatedSubkeys.Except(d.Targets.SelectMany(t=>RawRegistry.Paths(t.SubKey))).Any())throw new InvalidDataException();
             for(int i=0;i<op.Entries.Length;i++){
                 var e=op.Entries[i];

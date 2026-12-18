@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {confirmationKeys} from './confirmation'
  import {Download,ExternalLink,PinOff,FileOutput,Info,RefreshCw,Trash2} from '@lucide/svelte'
  import Tweaks from './Tweaks.svelte'
  import {onMount} from 'svelte'
@@ -57,24 +58,30 @@
  }
  let confirmation:HTMLDialogElement
  let results=$state<{name:string,state:string,code?:number}[]>([])
- function act(action:string,ids=picked){return run(async()=>{
+ async function act(action:string,ids=picked){
+  if(busy)return
   if(action==='update'){
    confirmation.returnValue=''
    const accepted=await new Promise<boolean>(resolve=>{
-    confirmation.onclose=()=>resolve(confirmation.returnValue==='yes')
+    confirmation.onclose=()=>{
+     confirmation.onclose=null
+     resolve(confirmation.returnValue==='yes')
+    }
     confirmation.showModal()
    })
    if(!accepted)return
   }
-  const plan=await call<{planId:string}>('hub.prepare',{action,ids})
-  const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:{})})
-  if(action==='update')results=result.results
-  if(action==='show'){details=mask(result.details);return}
-  if(action==='uninstall'){reset('left');rows=result.rows;note=t('Post-uninstall scan');return}
-  if(action==='move')await badge()
-  if(action!=='export')await load(action==='update'?'history':tab)
-  note=(result.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result.done==null?'':' · '+result.done+' / '+ids.length)
- })}
+  return run(async()=>{
+   const plan=await call<{planId:string}>('hub.prepare',{action,ids})
+   const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:{})})
+   if(action==='update')results=result.results
+   if(action==='show'){details=mask(result.details);return}
+   if(action==='uninstall'){reset('left');rows=result.rows;note=t('Post-uninstall scan');return}
+   if(action==='move')await badge()
+   if(action!=='export')await load(action==='update'?'history':tab)
+   note=(result.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result.done==null?'':' · '+result.done+' / '+ids.length)
+  })
+ }
  let pending=''
  export function jump(key:string,value:string){
    if(key==='item'&&tab==='tweaks'){query=value;return}
@@ -85,8 +92,8 @@
 </script>
 <div class="heading"><h1>{mode==='apps'?t('Apps'):labels[mode]}</h1>
  {#if tab!=='tweaks'}<button disabled={!!busy} onclick={()=>open(tab)}><RefreshCw/>{t('Refresh')}</button>{/if}</div>
- {#if busy}<article class="meter">{current?current.step+' / '+current.total+' · '+mask(current.name):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{/if}
-<dialog bind:this={confirmation} aria-label={t('Update')}>
+ {#if busy}<article class="meter" aria-live="polite">{current?current.step+' / '+current.total+' · '+mask(current.name):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{/if}
+<dialog use:confirmationKeys bind:this={confirmation} aria-label={t('Update')}>
  <form method="dialog">
   <strong>{t('Update')} ({picked.length})?</strong>
   {#each rows.filter(x=>picked.includes(x.id)) as x}<p>{mask(x.name)}</p>{/each}
@@ -189,13 +196,14 @@
  dialog{background:var(--panel);color:inherit;border:1px solid #8886;border-radius:16px;max-height:75vh;overflow:auto;overflow-wrap:anywhere}
  dialog::backdrop{background:#0007}
  .confirm-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:nowrap;margin:14px 0 0;max-height:none;overflow:visible}
- .confirm-actions button{width:auto;flex:0 0 auto;padding:10px 16px;text-align:center;white-space:nowrap}
+ .confirm-actions button{max-width:100%;flex:0 1 auto;padding:10px 16px;text-align:center;white-space:normal;overflow-wrap:anywhere}
  .confirm-actions button[value=no]{border:1px solid var(--line);color:var(--ink);background:transparent}
  .confirm-actions button[value=no]:hover{background:var(--hover)}
  .confirm-actions button[value=yes]{background:var(--mint);color:var(--bg)}
  fieldset{border:none;margin:0;padding:0;min-width:0}
- .entry,.bar{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:14px}
- .bar{flex-wrap:wrap;gap:6px}
+ .entry,.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;font-size:14px}
+ .bar{gap:6px}
+ .bar button,.entry button{max-width:100%;overflow-wrap:anywhere;text-wrap:pretty}
  .entry+.entry{border-top:1px solid var(--line)}
  .text,.entry>b{flex:1;min-width:0;overflow-wrap:anywhere}
  p,pre{color:var(--muted);font-size:13px;margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere}

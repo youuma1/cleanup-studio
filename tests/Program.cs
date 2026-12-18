@@ -78,6 +78,7 @@ File.WriteAllText(store.ManifestPath,manifest.Replace("abc","../abc"));
 Reject(()=>store.ListEntries(),"traversal");
 File.WriteAllText(store.ManifestPath,manifest.Replace(":1,",":2,"));
 Reject(()=>store.ListEntries(),"unknown version");
+HardeningTests.Run(dir,manifest,Check,Reject);
 var liveStore=new QuarantineStore(Path.Combine(dir,"QuarantineLive"));
 FileGuard.CreateSettingsDirectory(liveStore.RootDirectory);
 for(int i=0;i<3;i++){

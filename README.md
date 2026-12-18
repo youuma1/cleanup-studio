@@ -81,8 +81,10 @@ Profiles: `Basic`, `Developer`, `GamerMedia`, `All`. Use `--clean-caches` only a
 
 ## Security architecture · FileGuard + Zero-Trust WebView2
 
+[Architecture and recovery paths](docs/architecture.md)
+
 - **Zero-Network WebView2:** Serves embedded UI resources only for exact origin `https://app.cleanupstudio.localhost/` with strict CSP (`connect-src 'none'`, 0 CDNs), no `innerHTML` / `{@html}` / `eval`, and non-admin execution.
-- **Single-Use `planId` + `FileGuard` ACL (`0x500D0156`):** The renderer receives opaque IDs only; every mutation requires a short-lived `planId`, native Win32 confirmation, reparse/junction checks, and exclusion checks.
+- **Single-use plans and FileGuard ACLs** — Planned operations resolve opaque IDs against native state. FileGuard checks paths and handles for protected file operations. Tweaks 2.0 previews registry changes and requires explicit confirmation.
 - **Zero Background Telemetry:** Zero network calls at startup. The opt-in GitHub release check runs strictly on manual click on the C# side and validates links strictly against `https://github.com/youuma1/cleanup-studio/`. See [SECURITY.md](SECURITY.md) for the full threat model.
 
 ## Build from source

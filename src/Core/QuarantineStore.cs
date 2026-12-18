@@ -110,14 +110,13 @@ namespace CleanupStudio {
                 if(existing.Stream.Length>ManifestLimit)throw new IOException("Манифест карантина превышает допустимый размер.");
                 using(var reader=new StreamReader(existing.Stream,Utf8,false,4096,true)) {
                     string text=reader.ReadToEnd().TrimStart('\uFEFF');
-                    if(String.IsNullOrWhiteSpace(text))return new List<QuarantineEntry>();
+                    if(String.IsNullOrWhiteSpace(text))throw new InvalidDataException();
                     var manifest=Json.Deserialize<QuarantineManifest>(text);
                     if(manifest==null || manifest.Version!=1 || manifest.Entries==null)
                         throw new IOException("Некорректный формат манифеста карантина.");
                     var result=new List<QuarantineEntry>();
                     foreach(var e in manifest.Entries) {
-                        if(e==null)continue;
-                        if(!IsSafeEntryId(e.Id))throw new IOException("Некорректный идентификатор записи в манифесте карантина.");
+                        if(e==null || !IsSafeEntryId(e.Id))throw new IOException("Некорректный идентификатор записи в манифесте карантина.");
                         result.Add(e);
                     }
                     return result;

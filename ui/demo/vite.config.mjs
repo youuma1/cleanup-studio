@@ -25,7 +25,7 @@ export default defineConfig({
        '<meta http-equiv="Content-Security-Policy" content="'+policy+'">'+
        '<meta name="viewport" content="width=device-width, initial-scale=1">'+
        '<title>Cleanup Studio · Interactive Browser Demo</title><link rel="icon" href="data:,">'+
-       '<style>'+css.source+'</style><body><aside id="demo"><button id="menu">☰</button>Interactive Browser Demo · Synthetic Data'+
+       '<style>'+css.source+'</style><body><aside id="demo"><button id="menu" aria-label="Demo menu">☰</button>Interactive Browser Demo · Synthetic Data'+
        '<button id="system">System</button><output hidden></output></aside><main></main>'+
        '<script type="module">'+code+'</script></body></html>'
      delete bundle['demo.js']

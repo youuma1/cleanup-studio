@@ -69,6 +69,17 @@ internal static class TweakTests {
         using var stop=new CancellationTokenSource();
         var stopped=store.Execute(Plan(mouse),false,os,stop.Token,(id,i)=>{if(i==2)stop.Cancel();});
         check(stopped.Single().Status=="cancelled"&&m.Select(t=>io.Read(t)).SequenceEqual(old),"cancel restores group");
+        var partial=store.Execute(Plan(mouse),false,os,default,(id,i)=>{
+            if(i==2)throw new IOException();
+        });
+        check(partial.Single().Status=="failed"&&m.Select(t=>io.Read(t)).SequenceEqual(old)&&
+            store.Operations().Count==0,"two writes rolled back byte for byte");
+        var swapped=Plan("hidden");
+        explorer.SetValue(hidden.ValueName,new byte[]{0,0,0,0},RegistryValueKind.Binary);
+        check(store.Execute(swapped,false,os,default).Single().Status=="conflict"&&
+            explorer.GetValueKind(hidden.ValueName)==RegistryValueKind.Binary&&
+            ((byte[])explorer.GetValue(hidden.ValueName)).SequenceEqual(new byte[4]),"same bytes different type after prepare");
+        reject(()=>Plan("hidden"),"REG_BINARY refused");
         explorer.SetValue(hidden.ValueName,"wrong");
         reject(()=>Plan("hidden"),"unexpected type");
         explorer.SetValue(hidden.ValueName,0);
@@ -85,6 +96,21 @@ internal static class TweakTests {
         reject(()=>(stale with {Until=0}).Verify(os,false),"plan expiry");
         explorer.SetValue(hidden.ValueName,3);
         check(store.Execute(stale,false,os,default).Single().Status=="conflict"&&(int)explorer.GetValue(hidden.ValueName)==3,"stale before");
+        var journal=Path.Combine(AppSettings.AppDataDirectory(local),"tweaks-v2.json");
+        var original=File.ReadAllText(journal);
+        var prepared=Plan("hidden");
+        using(var lease=File.Open(journal,FileMode.Open,FileAccess.Read,FileShare.None)){
+            bool locked=false;
+            try{store.Execute(prepared,false,os,default);}
+            catch(System.ComponentModel.Win32Exception e) when(e.NativeErrorCode==32){locked=true;}
+            check(locked&&(int)explorer.GetValue(hidden.ValueName)==3,"locked journal blocks writes");
+        }
+        foreach(var bad in new[]{"{","[]","null","{\"hidden\":null}","{\"hidden\":42}"}){
+            File.WriteAllText(journal,bad);
+            reject(()=>store.Execute(prepared,false,os,default),"invalid journal blocks execution");
+            check(File.ReadAllText(journal)==bad&&(int)explorer.GetValue(hidden.ValueName)==3,"journal and target unchanged");
+        }
+        File.WriteAllText(journal,original);
         new LegacyFixture(local,prefix).Seed("web");
         reject(()=>Plan(search),"legacy web blocks alias");
         Undo("web");

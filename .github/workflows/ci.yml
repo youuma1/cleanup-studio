@@ -29,3 +29,16 @@ jobs:
           $testRoot = Join-Path $env:GITHUB_WORKSPACE '_testroot'
           New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
           .\Test.ps1 -TestRoot $testRoot
+      - name: Check packaged Lite x64 size, elevation manifest and CLI
+        run: |
+          dotnet publish src/App -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o artifacts/Lite-x64
+          if ($LASTEXITCODE) { throw 'Lite publish failed' }
+          New-Item -ItemType Directory -Force -Path release/Lite-x64 | Out-Null
+          Copy-Item -LiteralPath artifacts/Lite-x64/App.exe -Destination 'release/Lite-x64/Cleanup Studio.exe'
+          .\Package.ps1 -LiteOnly
+          .\tests\Lite.ps1
+      - name: Verify native loader, embedded resources and dependency inventory
+        shell: pwsh
+        run: |
+          .\tests\LiteLayout.ps1 'release/Lite-x64/Cleanup Studio.exe' -VerifyX64
+          node .github/sbom.mjs release/inputs.cdx.json

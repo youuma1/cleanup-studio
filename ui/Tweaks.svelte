@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {confirmationKeys} from './confirmation'
  import {onMount,tick} from 'svelte'
  import {call,demo} from './rpc'
  import {t} from './locale.svelte'
@@ -70,10 +71,14 @@
  }
  let reversing=$state(false)
  function prepare(ids:string[],back=false){
+  const opener=document.activeElement
   return run(async()=>{
    reversing=back
    plan=await call('tweaks.prepare',{action:back?'undo':'apply',ids})
    await tick()
+   dialog.addEventListener('close',()=>{
+    if(opener instanceof HTMLElement)opener.focus()
+   },{once:true})
    dialog.showModal()
    dialog.scrollTop=0
   })
@@ -94,11 +99,15 @@
  }
 </script>
 
+{#snippet registryPath(path:string)}
+ {#each path.split('\\') as part,i}{#if i}\<wbr/>{/if}{part}{/each}
+{/snippet}
+
 {#snippet diff(row:Preview,back=false)}
  {#if privacy||!row.diff}{t('Privacy Mode')}
  {:else}
   {#each row.diff as d}
-   <code>{d.path} · {d.kind}</code>
+   <code>{@render registryPath(d.path)} · {d.kind}</code>
    <b>{t('Now')} · {value(d.now)} → {t('Next value')} · {value(d.next)}</b>
    {#if !back}<div>{t('Undo restores')} · {value(d.before)}</div>{/if}
   {/each}
@@ -177,7 +186,7 @@
  {#if picked.length}<button onclick={clear}>{t('Clear')}</button>{/if}
  <button class="active" disabled={!picked.length} onclick={()=>prepare(picked,undo)}>{t(undo?'Undo':'Apply')} · {picked.length}</button>
 </article>
-<dialog bind:this={dialog} aria-label={t('Review')}>
+<dialog use:confirmationKeys bind:this={dialog} aria-label={t('Review')}>
  {#if plan}
   <strong>{t('Review')} · {plan.rows.length}</strong>
   {#each plan.rows as row}
@@ -185,7 +194,7 @@
    <section class="entry">
     <strong>{labels[row.id]}</strong>
     {#if row.conflict}<b>{t('Conflict')} · {t('Skipped')}</b>
-     {#each row.diff??[] as d}<code>{d.path} · {d.kind} · {value(d.now)}</code>{/each}
+     {#each row.diff??[] as d}<code>{@render registryPath(d.path)} · {d.kind} · {value(d.now)}</code>{/each}
     {:else}{@render diff(row,reversing)}{/if}
     <p>{t(x.refresh)}</p>
    </section>
@@ -196,9 +205,11 @@
 </dialog>
 
 <style>
+ .overview{display:block}
  .line{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
  .line+.line{margin-top:12px}
- select{margin:0;flex:1 1 135px}
+ select{margin:0;flex:1 1 135px;max-width:100%}
+ button{max-width:100%;text-wrap:pretty;overflow-wrap:anywhere}
  .field,textarea{width:100%;min-width:0}
  textarea{background:var(--bg);color:var(--ink);border:1px solid var(--line);margin-top:10px}
  article,dialog{overflow-wrap:anywhere}
