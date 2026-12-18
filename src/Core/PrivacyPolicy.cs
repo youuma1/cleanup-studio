@@ -1,10 +1,21 @@
 using System;
+using System.Buffers;
+using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json.Nodes;
+using System.Text;
 using System.Text.Json;
 
 namespace CleanupStudio;
 internal static class PrivacyPolicy {
+    static readonly byte[] RedactedUtf8="••••"u8.ToArray();
+    static readonly HashSet<string> SensitiveFields=new(StringComparer.OrdinalIgnoreCase){
+        "pixels","name","path","rootpath","info","error","errordetails","detail","details",
+        "drivername","item","user","folder","folders","files","command",
+        "publisher","title","location","activeprocesses"
+    };
+    static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> SensitiveLookup=
+        SensitiveFields.GetAlternateLookup<ReadOnlySpan<char>>();
+
     // Fixed category positions only. Never echo labels, arbitrary keys or input objects.
     internal static object Card(JsonElement input){
         var mode=input.GetProperty("mode").GetString();
@@ -34,22 +45,105 @@ internal static class PrivacyPolicy {
     internal static string Kind(string value)=>value is "ai" or "undo" or "cleanup" or "sweeper" or "dev" or "update-check" or "leftovers" or "tweak" or "purge"?value:"other";
     internal static string Status(string value)=>value is "ok" or "partial" or "declined" or "missing" or "conflict" or "completed" or "cancelled" or "failed"?value:"other";
 
-    internal static string FilterJson(string json){
-        var root=JsonNode.Parse(json);
-        void Filter(JsonNode node,string field){
-            if(field=="dict" && node is JsonObject)return;
-            if(node is JsonObject obj){
-                foreach(var pair in obj.ToArray())Filter(pair.Value,pair.Key.ToLowerInvariant());
-            }else if(node is JsonArray array){
-                for(int i=0;i<array.Count;i++)Filter(array[i],field);
-            }else if(node is JsonValue value&&value.TryGetValue<string>(out _)&&
-                field is "pixels" or "name" or "path" or "rootpath" or "info" or "error" or "detail" or "details" or
-                    "drivername" or "item" or "user" or "folder" or "folders" or "files" or "command" or
-                    "publisher" or "title" or "location" or "activeprocesses"){
-                value.ReplaceWith("••••");
-            }
+    static bool IsSensitive(string name)=>name.Length is >0 and <=15 && SensitiveFields.Contains(name);
+    static bool IsSensitive(ReadOnlySpan<byte> utf8){
+        if(utf8.Length is 0 or >15)return false;
+        Span<char> chars=stackalloc char[15];
+        for(int i=0;i<utf8.Length;i++){
+            byte b=utf8[i];
+            if(b>=128)return false;
+            chars[i]=(char)b;
         }
-        Filter(root,"");
-        return root.ToJsonString();
+        return SensitiveLookup.Contains(chars[..utf8.Length]);
+    }
+
+    // Single-pass UTF-8 streaming redaction avoids allocating a mutable JsonNode DOM.
+    internal static string FilterJson(string json){
+        int maxUtf8=Encoding.UTF8.GetMaxByteCount(json.Length);
+        byte[] rented=ArrayPool<byte>.Shared.Rent(maxUtf8);
+        try{
+            int utf8Len=Encoding.UTF8.GetBytes(json,rented);
+            var output=new ArrayBufferWriter<byte>(utf8Len);
+            using var writer=new Utf8JsonWriter(output);
+            var reader=new Utf8JsonReader(rented.AsSpan(0,utf8Len));
+            var maskStack=new Stack<bool>(16);
+            bool currentSensitive=false,inDict=false;
+            int dictDepth=0;
+            while(reader.Read()){
+                switch(reader.TokenType){
+                    case JsonTokenType.PropertyName:{
+                        bool isDictProp=!inDict && reader.ValueTextEquals("dict"u8);
+                        if(!inDict){
+                            currentSensitive=reader.ValueIsEscaped
+                                ?IsSensitive(reader.GetString())
+                                :IsSensitive(reader.ValueSpan);
+                        }
+                        if(reader.ValueIsEscaped)writer.WritePropertyName(reader.GetString());
+                        else writer.WritePropertyName(reader.ValueSpan);
+                        if(isDictProp){inDict=true;dictDepth=-1;}
+                        break;
+                    }
+                    case JsonTokenType.StartObject:
+                        writer.WriteStartObject();
+                        if(inDict){
+                            if(dictDepth<0)dictDepth=1;
+                            else dictDepth++;
+                        }
+                        maskStack.Push(false);
+                        currentSensitive=false;
+                        break;
+                    case JsonTokenType.EndObject:
+                        writer.WriteEndObject();
+                        if(maskStack.Count>0)maskStack.Pop();
+                        if(inDict && --dictDepth<=0){inDict=false;dictDepth=0;}
+                        currentSensitive=false;
+                        break;
+                    case JsonTokenType.StartArray:
+                        writer.WriteStartArray();
+                        if(inDict && dictDepth<0){inDict=false;dictDepth=0;}
+                        maskStack.Push(!inDict && (currentSensitive || (maskStack.Count>0 && maskStack.Peek())));
+                        currentSensitive=false;
+                        break;
+                    case JsonTokenType.EndArray:
+                        writer.WriteEndArray();
+                        if(maskStack.Count>0)maskStack.Pop();
+                        currentSensitive=false;
+                        break;
+                    case JsonTokenType.String:{
+                        if(inDict && dictDepth<0){inDict=false;dictDepth=0;}
+                        bool redact=!inDict && (currentSensitive || (maskStack.Count>0 && maskStack.Peek()));
+                        if(redact)writer.WriteStringValue(RedactedUtf8);
+                        else if(reader.ValueIsEscaped)writer.WriteStringValue(reader.GetString());
+                        else writer.WriteStringValue(reader.ValueSpan);
+                        currentSensitive=false;
+                        break;
+                    }
+                    case JsonTokenType.Number:
+                        if(inDict && dictDepth<0){inDict=false;dictDepth=0;}
+                        writer.WriteRawValue(reader.ValueSpan,skipInputValidation:true);
+                        currentSensitive=false;
+                        break;
+                    case JsonTokenType.True:
+                        if(inDict && dictDepth<0){inDict=false;dictDepth=0;}
+                        writer.WriteBooleanValue(true);
+                        currentSensitive=false;
+                        break;
+                    case JsonTokenType.False:
+                        if(inDict && dictDepth<0){inDict=false;dictDepth=0;}
+                        writer.WriteBooleanValue(false);
+                        currentSensitive=false;
+                        break;
+                    case JsonTokenType.Null:
+                        if(inDict && dictDepth<0){inDict=false;dictDepth=0;}
+                        writer.WriteNullValue();
+                        currentSensitive=false;
+                        break;
+                }
+            }
+            writer.Flush();
+            return Encoding.UTF8.GetString(output.WrittenSpan);
+        }finally{
+            ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 }

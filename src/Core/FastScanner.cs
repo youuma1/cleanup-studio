@@ -84,6 +84,7 @@ namespace CleanupStudio {
             var pending=new Stack<(ScanEntry entry,int depth)>();
             pending.Push((new ScanEntry {Path=root},0));
             var ancestors=new Stack<FileGuard.DirectoryLease>();
+            IntPtr sharedBuffer=Marshal.AllocHGlobal(65536);
             try {
                 while(pending.Count>0) {
                     cancel.ThrowIfCancellationRequested();
@@ -127,7 +128,7 @@ namespace CleanupStudio {
                         stats.Error(expected.Path,new IOException("Идентичность каталога изменилась."));
                         continue;
                     }
-                    var entries=ReadDirectory(expected.Path,lease,stats,cancel,includeCloud);
+                    var entries=ReadDirectory(expected.Path,lease,stats,cancel,includeCloud,false,sharedBuffer);
                     foreach(var entry in entries) {
                         if(entry.Directory) {
                             Interlocked.Increment(ref stats.Directories);
@@ -142,13 +143,15 @@ namespace CleanupStudio {
                     }
                 }
             } finally {
+                Marshal.FreeHGlobal(sharedBuffer);
                 while(ancestors.Count>0)ancestors.Pop().Dispose();
             }
             cancel.ThrowIfCancellationRequested();
         }
-        static IEnumerable<ScanEntry> ReadDirectory(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel,bool includeCloud,bool probe=false) {
+        static IEnumerable<ScanEntry> ReadDirectory(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel,bool includeCloud,bool probe=false,IntPtr sharedBuffer=default) {
             const int capacity=65536, nameOffset=104;
-            IntPtr buffer=Marshal.AllocHGlobal(capacity);
+            bool ownsBuffer=sharedBuffer==IntPtr.Zero;
+            IntPtr buffer=ownsBuffer?Marshal.AllocHGlobal(capacity):sharedBuffer;
             try {
                 string prefix=path.TrimEnd('\\')+"\\";
                 int kind=11; // FileIdBothDirectoryRestartInfo, then FileIdBothDirectoryInfo.
@@ -201,7 +204,7 @@ namespace CleanupStudio {
                 int error=Marshal.GetLastWin32Error();
                 cancel.ThrowIfCancellationRequested();
                 if(error!=18 && error!=2)stats.Error(path,new Win32Exception(error));
-            } finally {Marshal.FreeHGlobal(buffer);}
+            } finally {if(ownsBuffer)Marshal.FreeHGlobal(buffer);}
         }
         public static FolderScan Analyze(string path,CancellationToken token,IProgress<string> progress) {
             return Analyze(path,token,progress,new ScanTotals());
