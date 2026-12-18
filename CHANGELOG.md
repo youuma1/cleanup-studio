@@ -7,8 +7,11 @@
 - Tweaks 2.0 previews 14 per-user HKCU changes without UAC and offers three read-only Windows AI diagnostics. Export and import JSON profiles, then review each change before applying it.
 - Exact Snapshot Undo preserves registry types, raw bytes and missing values. Drift Detection flags changes since application. Refresh Explorer settings without forcing Explorer to restart.
 - Standalone `--version` and `--help` requests run before the elevation guard. The WebView2 UI refuses elevated or unverifiable tokens.
-- Lite x64 now weighs about 1.01 MiB. Each Windows bundle carries one WebView2 loader for its target architecture. Release artifacts include a CycloneDX dependency inventory.
-- Improved keyboard focus, progress announcements and layout across nine languages. The non-interactive regression suite now passes 567 checks.
+- Reports, scan JSON and presets now export through an exclusive temporary handle, flush to disk and publish with a non-replacing rename off the UI thread. Conflicts preserve existing files and clean up the temporary handle on error.
+- HTML reports now render with `StringBuilder`, enforce an offline CSP (`default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`), sanitize unknown forecast statuses and display localized privacy status. Settings warns when export redaction is off, global Privacy Mode locks redaction on, and the offline demo reports that no file was saved.
+- CI and release workflows enforce `RestoreLockedMode=true` with separate NuGet lock files for regular builds and `win-x64`/`win-arm64` single-file publishes. Release artifacts include a combined CycloneDX dependency inventory (`inputs.cdx.json`, 78 locked components).
+- Lite x64 weighs about 0.99 MiB (`1,039,352` bytes packaged with Windows PowerShell 5.1; CI budget `1,150,000` bytes). Each Windows bundle carries one WebView2 loader for its target architecture.
+- Improved keyboard focus, progress announcements and layout across nine languages. The non-interactive regression suite now passes 577 checks.
 
 ## [1.4.0] - 2026-12-16
 

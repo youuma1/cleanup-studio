@@ -32,5 +32,5 @@ Svelte UI (WebView2)  <-->  Bridge / RPC  <-->  Native operation coordinator
 ## Build and review
 
 - Vite emits HTML, CSS and JavaScript for App. Core embeds Brotli dictionaries. The framework-dependent Lite package relies on the installed .NET Desktop Runtime and WebView2.
-- [CI](../.github/workflows/ci.yml) and [release](../.github/workflows/release.yml) check the packaged Lite x64 binary, manifest, native loader and size budget. The release includes a separate CycloneDX inventory of committed NuGet and npm inputs, including optional build dependencies. It excludes the OS and SDK runtime packs.
+- [CI](../.github/workflows/ci.yml) and [release](../.github/workflows/release.yml) enforce `RestoreLockedMode=true` across separate NuGet locks for regular builds and `win-x64`/`win-arm64` single-file publishes, then check the packaged Lite x64 binary, manifest, native loader and size budget. The release includes a separate CycloneDX inventory of committed NuGet and npm inputs, including optional build dependencies. It excludes the OS and SDK runtime packs.
 - Review [trust boundaries and signing policy](../SECURITY.md) before changing an RPC method, worker, file mutation or journal format. Build provenance identifies the workflow and source commit. Signing requires a separate approval.
