@@ -45,7 +45,7 @@ function move(items:Item[],ids:string[],kind:string){
 function radar(){
  const active=models.filter(available)
  const pairs=active.filter(r=>!r.blocked&&active.some(x=>x!==r&&!x.blocked&&x.bytes===r.bytes))
- const rows=active.map(r=>({...r,duplicateGroup:pairs.includes(r)?String(r.bytes):null,crossEcosystem:pairs.includes(r)}))
+ const rows=active.map(r=>({...r,duplicateGroup:pairs.includes(r)?(r.bytes>=28*GB?'a1f4c2':'b8e3d1'):null,crossEcosystem:pairs.includes(r)}))
  return {rows,scanId:'ai',activeProcesses:[],totalModels:rows.length,logicalBytes:sum(rows),
    totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0),sharedBytes:20*GB,duplicateBytes:sum(pairs)/2,
    duplicateGroupCount:pairs.length/2,crossEcosystemDuplicateGroups:pairs.length/2,skipped:0,errors:0,errorDetails:[],
@@ -125,7 +125,7 @@ async function dispatch(method:string,p:Params){
  case 'disk.getLargest':return page(files.filter(x=>!p.id||x.code===p.id))
  case 'disk.getStale':return page(files.filter(x=>x.date<ago(60)))
  case 'disk.getGrowth':return page(folders.filter(x=>x.delta>0))
- case 'disk.changes':return {...changes(p.mode),quarantineCount:vault.size}
+ case 'disk.changes':return {...changes(p.mode),quarantineCount:vault.size,quarantineBytes:sum(Array.from(vault.values()))}
  case 'disk.forecast':{
    const volume=drives.find(d=>d.Letter===root.name[0])!
    const disk={name:root.name,total:volume.Total,free:volume.Free}
