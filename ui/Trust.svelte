@@ -1,5 +1,4 @@
 <script lang="ts">
- import {onMount} from 'svelte'
  import {ShieldCheck,ShieldAlert,Lock,RefreshCw,ExternalLink,FileOutput,Activity} from '@lucide/svelte'
  import {call} from './rpc'
 
@@ -12,10 +11,11 @@
  }
  type UpdateInfo={currentVersion:string,latestVersion:string,updateAvailable:boolean,changelog:string,releaseUrl:string,publishedAt:string}
 
- let {ru,privacy,size,busy=$bindable()}:{ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string}=$props()
+ let {privacy,size,busy=$bindable()}:{privacy:boolean,size:(n:number)=>string,busy:string}=$props()
  import {t} from './locale.svelte'
 
  let status=$state<TrustStatus>()
+ let loadError=$state(false)
  let update=$state<UpdateInfo>()
  let updateError=$state('')
  let exportMsg=$state('')
@@ -24,35 +24,40 @@
  const neverTouches=$derived([t('Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)'),t('Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies'),t('Windows system directories (C:\\Windows, Program Files, System Volume Information)'),t('Junctions, symlinks, OneDrive cloud placeholders, hardlinks, and alternate data streams (ADS)'),t('Shared Ollama blobs still referenced by another installed model'),t('Anything matching your Exclusions list')])
 
  async function load(){
-   try{status=await call<TrustStatus>('trust.status')}catch{}
+   loadError=false
+   try{status=await call<TrustStatus>('trust.status')}catch{loadError=true}
  }
 
  async function checkUpdates(){
    if(busy||checking)return
-   checking=true;updateError='';update=undefined
+   checking=true;busy='updates';updateError='';update=undefined
    try{
      update=await call<UpdateInfo>('updates.check')
-     await load()
    }catch{
      updateError=t('Could not reach GitHub Releases API (timeout or offline).')
-   }finally{checking=false}
+   }finally{checking=false;busy=''}
+   await load()
  }
 
  async function openRelease(){
+   if(busy)return
    try{await call('updates.open')}catch{updateError=t('Invalid release URL.')}
  }
 
  async function exportAudit(json:boolean){
    if(busy)return
-   exportMsg=''
+   busy='trust.export';exportMsg=''
    try{
      if(await call<boolean>('trust.export',{json,privacy}))exportMsg=t('Audit log exported.')
    }catch{
      exportMsg=t('Export failed.')
-   }
+   }finally{busy=''}
  }
 
- onMount(()=>{void load()})
+ $effect(()=>{
+   void privacy
+   void load()
+ })
 </script>
 
 {#if status}
@@ -94,7 +99,7 @@
   <div class="bar">
    <button class="primary" disabled={checking||!!busy} onclick={checkUpdates}><RefreshCw/>{checking?t('Checking…'):t('Check for updates')}</button>
    {#if update?.releaseUrl}
-    <button onclick={openRelease}><ExternalLink/>{t('Open GitHub Release')}</button>
+    <button disabled={!!busy} onclick={openRelease}><ExternalLink/>{t('Open GitHub Release')}</button>
    {/if}
   </div>
   {#if updateError}<p role="alert">{updateError}</p>{/if}
@@ -138,6 +143,11 @@
     <p>{t('No recorded operations yet.')}</p>
    {/each}
   </div>
+ </article>
+{:else if loadError}
+ <article class="card">
+  <p role="alert">{t('Unavailable')}</p>
+  <button disabled={!!busy} onclick={()=>load()}><RefreshCw/>{t('Recheck')}</button>
  </article>
 {/if}
 

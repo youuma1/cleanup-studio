@@ -11,6 +11,10 @@ if(args is ["--benchmark-report"]){
     ReportSchemaTests.Benchmark();
     return;
 }
+if(args is ["--benchmark-hotpaths"]){
+    LargeDiskTests.Benchmark();
+    return;
+}
 void Check(bool ok,string name){
     if(!ok)throw new Exception(name);
     Console.WriteLine("PASS "+name);

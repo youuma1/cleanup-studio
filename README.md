@@ -16,7 +16,7 @@ Start X-Ray in one click. Find large files modified in the last day, week or mon
 
 **[Download for Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 · ~0.99 MiB](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 · ~0.97 MiB](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable.
 

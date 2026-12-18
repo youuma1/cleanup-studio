@@ -76,6 +76,8 @@ internal static class SprintBTests {
         Shell.SavePngFile(savedPng,cleanPng);
         check(File.Exists(savedPng)&&File.ReadAllBytes(savedPng).AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}),
               "SavePngFile writes valid PNG via FileGuard");
+        reject(()=>Shell.SavePngFile(savedPng,cleanPng),"SavePngFile refuses overwriting existing file");
+        reject(()=>Shell.SavePngFile(savedPng+":alt.png",cleanPng),"SavePngFile rejects alternate data stream");
         reject(()=>Shell.SavePngFile(Path.Combine(root,"evil.exe"),cleanPng),"SavePngFile rejects non-.png");
         string realDir=Directory.CreateDirectory(Path.Combine(root,"png-real")).FullName;
         string juncDir=Path.Combine(root,"png-junc");
@@ -352,6 +354,31 @@ internal static class SprintBTests {
         check(exportedText.Contains("\"privacy\": true")&&!exportedText.Contains("SecretUser"),
               "AuditLog private export redacts sensitive details");
         reject(()=>audit.SaveExport(Path.Combine(juncDir,"audit.json"),true,true),"AuditLog export rejects junction directory");
+        reject(()=>audit.SaveExport(exportJson,true,true),"AuditLog export refuses overwriting existing file");
+        reject(()=>audit.SaveExport(exportJson+":stream.json",true,true),"AuditLog export rejects alternate data stream");
+        reject(()=>audit.SaveExport(Path.Combine(root,"audit.txt"),true,true),"AuditLog export rejects mismatched extension");
+        reject(()=>WinGet.ExportPackagesAsync(Path.Combine(root,"packages.txt"),CancellationToken.None).GetAwaiter().GetResult(),"WinGet export rejects non-.json extension");
+        reject(()=>WinGet.ExportPackagesAsync(exportJson,CancellationToken.None).GetAwaiter().GetResult(),"WinGet export refuses overwriting existing file");
+        reject(()=>WinGet.ExportPackagesAsync(Path.Combine(juncDir,"packages.json"),CancellationToken.None).GetAwaiter().GetResult(),"WinGet export rejects junction directory");
+
+        // PhotoPreview JPEG with 0xFF fill bytes and truncated SOF marker
+        string jpgPath=Path.Combine(root,"padded.jpg");
+        using(var bmp=new System.Drawing.Bitmap(16,12))
+        using(var ms=new MemoryStream()){
+            bmp.Save(ms,System.Drawing.Imaging.ImageFormat.Jpeg);
+            var raw=ms.ToArray();
+            // Insert an extra 0xFF fill byte before the first marker after SOI (valid ITU-T T.81)
+            var padded=new byte[raw.Length+1];
+            padded[0]=raw[0];padded[1]=raw[1];padded[2]=0xFF;
+            Array.Copy(raw,2,padded,3,raw.Length-2);
+            File.WriteAllBytes(jpgPath,padded);
+        }
+        var jpgEntry=FileGuard.Capture(jpgPath,false);
+        var thumb=PhotoPreview.Load(jpgEntry,privacy:false);
+        check(thumb!=null&&thumb.width==16&&thumb.height==12,"PhotoPreview decodes JPEG with 0xFF marker padding");
+        string badJpg=Path.Combine(root,"truncated-sof.jpg");
+        File.WriteAllBytes(badJpg,[0xFF,0xD8,0xFF,0xC0,0x00,0x04,0x08,0x00,0xFF,0xD9,0,0,0,0,0,0,0,0,0,0,0,0,0,0]);
+        check(PhotoPreview.Load(FileGuard.Capture(badJpg,false),privacy:false)==null,"PhotoPreview rejects truncated SOF marker");
 
         // GitHub Releases API parser + strict https://github.com/ validation
         string validJson=JsonSerializer.Serialize(new{

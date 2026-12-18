@@ -23,7 +23,8 @@
     s=await call<Settings>('settings')
     reset()
    }else{
-    const next=await call<Settings>(method,params,files)
+    const next=await call<Settings|false>(method,params,files)
+    if(!next)return
     if(s){s.watch=next.watch;s.last=next.last;s.rules=next.rules;s.recovery=next.recovery;s.recoveryToken=next.recoveryToken}else s=next
     reset()
    }
@@ -43,7 +44,7 @@
  {#if s?.portable}<small>{t('Portable')}</small>{/if}
 </div>
 {#if tab==='trust'}
- <Trust ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy/>
+ <Trust privacy={prefs.privacy} {size} bind:busy/>
 {:else}
 {#if message}<p role="status">{message}</p>{/if}
 {#if s}

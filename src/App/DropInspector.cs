@@ -17,7 +17,7 @@ internal sealed class DropInspector {
             var path=Path.TrimEndingDirectorySeparator(raw);
             using var lease=FileGuard.HoldDirectory(Path.GetDirectoryName(path)??path);
             var flags=File.GetAttributes(path);
-            if((flags&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)throw new IOException();
+            if((flags&FileAttributes.ReparsePoint)!=0||FileGuard.IsCloud((uint)flags))throw new IOException();
             bool directory=flags.HasFlag(FileAttributes.Directory);
             var file=new FileInfo(path);
             var ext=file.Extension.ToLowerInvariant();

@@ -37,9 +37,14 @@ internal record StoreApp(string Name,string Full,string Family,bool Locked){
         info.Environment["CS_REMOVE"]=remove?.Full??"";
         info.Environment["CS_FAMILY"]=remove?.Family??"";
         using var child=Process.Start(info);
-        var json=await child.StandardOutput.ReadToEndAsync(token);
-        await child.WaitForExitAsync(token);
-        if(child.ExitCode!=0)throw new IOException();
-        return JsonSerializer.Deserialize<StoreApp[]>(json);
+        try{
+            var json=await child.StandardOutput.ReadToEndAsync(token);
+            await child.WaitForExitAsync(token);
+            if(child.ExitCode!=0)throw new IOException();
+            return JsonSerializer.Deserialize<StoreApp[]>(json);
+        }catch{
+            try{if(!child.HasExited)child.Kill(entireProcessTree:true);}catch{}
+            throw;
+        }
     }
 }

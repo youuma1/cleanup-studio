@@ -11,7 +11,8 @@ internal static class StartupApproval {
         using var child=Process.Start(new ProcessStartInfo(Environment.ProcessPath,
             "--startup-approved "+Fingerprint(item)+" "+L.Code+(privacy?" private":"")){
             UseShellExecute=true,Verb="runas",WorkingDirectory=Environment.SystemDirectory});
-        await child.WaitForExitAsync();
+        using var timeout=new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(2));
+        await child.WaitForExitAsync(timeout.Token);
         if(child.ExitCode!=0)throw new InvalidOperationException();
         return true;
     }

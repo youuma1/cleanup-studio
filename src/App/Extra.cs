@@ -50,7 +50,7 @@ internal sealed partial class Shell {
                     TaskSchedulerClient.Apply(S("profile"),S("schedule"),S("time"));
                 }
                 updated.Schedule=S("schedule");updated.ScheduleTime=S("time");updated.ScheduleProfile=S("profile");
-                AppSettings.Save(root,updated);prefs=updated;ConfigureTray();return Preferences();
+                AppSettings.Save(root,updated);prefs=updated;Theme();ConfigureTray();return Preferences();
             case "rules.drop":case "rules.edit":
                 if(editor?.State!=ExclusionStorageState.Ready)throw new IOException();
                 var rules=editor.TypedRules.ToList();
@@ -107,7 +107,7 @@ internal sealed partial class Shell {
                 library=new(token);
                 return await Task.Run(()=>library.Scan(folders.ToArray()),token);
             case "utility":Process.Start(Path.Combine(Environment.SystemDirectory,S("name")+".exe"));return true;
-            case "share":Clipboard.SetText(S("text"));return true;
+            case "share":CopyTextToClipboard(S("text"));return true;
             case "report":
                 bool json=p.GetProperty("json").GetBoolean(),privacy=prefs.Privacy||p.GetProperty("privacy").GetBoolean();
                 string ext=json?"json":"html";

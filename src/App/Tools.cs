@@ -54,8 +54,11 @@ internal sealed partial class Shell {
             }).ToArray();
         }
         if(method.StartsWith("unlock.")){
-            using var dialog=new OpenFileDialog();
-            var path=method switch {"unlock.drop"=>Dropped(),"unlock.refresh"=>target,_=>dialog.ShowDialog(this)==DialogResult.OK?dialog.FileName:null};
+            string PickFile(){
+                using var dialog=new OpenFileDialog{DereferenceLinks=false};
+                return dialog.ShowDialog(this)==DialogResult.OK?dialog.FileName:null;
+            }
+            var path=method switch {"unlock.drop"=>Dropped(),"unlock.refresh"=>target,_=>PickFile()};
             owners.Clear();targetId=Guid.Empty;
             if(!File.Exists(path))throw new OperationCanceledException();
             target=path;
@@ -89,6 +92,7 @@ internal sealed partial class Shell {
         var folder=verb=="folder"?PickRoot():null;
         if(verb=="folder"&&string.IsNullOrEmpty(folder))throw new OperationCanceledException();
         if(verb=="show"){
+            if(prefs.Privacy)throw new IOException();
             var exe=owners[idsToUse.Single()].Exe;
             if(!File.Exists(exe))throw new IOException();
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){ArgumentList={Path.GetDirectoryName(exe)}})?.Dispose();

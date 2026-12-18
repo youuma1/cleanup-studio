@@ -352,9 +352,8 @@ namespace CleanupStudio {
             int slash=fileNameOrPath.LastIndexOf('\\');
             int dot=fileNameOrPath.LastIndexOf('.');
             if(dot<=slash || dot>=fileNameOrPath.Length-1)return CategoryCount-1;
-            string ext=fileNameOrPath.Substring(dot);
             int cat;
-            return ExtensionCategoryMap.TryGetValue(ext,out cat)?cat:CategoryCount-1;
+            return ExtensionCategoryMap.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(fileNameOrPath.AsSpan(dot),out cat)?cat:CategoryCount-1;
         }
 
         const int SnapshotMaxJsonBytes=2*1024*1024;
@@ -490,6 +489,8 @@ namespace CleanupStudio {
             var catHeaps=new TopFileHeap[CategoryCount];
             for(int c=0;c<CategoryCount;c++)catHeaps[c]=new TopFileHeap(DefaultCategoryTopFilesLimit);
 
+            string lastDir=rootKey;
+            DiskNode lastNode=rootNode;
             foreach(var entry in FastScanner.Walk(rootKey,stats,token,false,false,DateTime.MinValue,true,includeCloud:true)) {
                 if((progress!=null||meter!=null) && reportClock.ElapsedMilliseconds>=150) {
                     ReportMeter(entry.Directory?entry.Path:Path.GetDirectoryName(entry.Path));
@@ -498,16 +499,41 @@ namespace CleanupStudio {
                     reportClock.Restart();
                 }
                 if(entry.Directory) {
-                    string dirKey=NormalizeDirKey(entry.Path);
+                    string dirKey=entry.Path;
                     if(!nodes.ContainsKey(dirKey)) {
-                        DiskNode parent=EnsureNode(ParentDirectoryOf(dirKey),rootKey,rootNode,nodes);
+                        int parentLen=dirKey.Length-entry.Name.Length-1;
+                        DiskNode parent;
+                        if(parentLen==2 && dirKey.Length>=3 && dirKey[1]==':') {
+                            parent=rootKey.Length==3 && dirKey.AsSpan(0,3).Equals(rootKey.AsSpan(),StringComparison.OrdinalIgnoreCase)
+                                ?rootNode:EnsureNode(dirKey.Substring(0,3),rootKey,rootNode,nodes);
+                        } else if(parentLen==lastDir.Length && dirKey.AsSpan(0,parentLen).Equals(lastDir.AsSpan(),StringComparison.OrdinalIgnoreCase)) {
+                            parent=lastNode;
+                        } else {
+                            parent=EnsureNode(ParentDirectoryOf(dirKey),rootKey,rootNode,nodes);
+                        }
                         var child=new DiskNode {Name=entry.Name,Parent=parent};
                         nodes[dirKey]=child;
                         parent.Children.Add(child);
                     }
                 } else {
-                    string filePath=NormalizeFilePath(entry.Path);
-                    DiskNode parent=EnsureNode(ParentDirectoryOf(filePath),rootKey,rootNode,nodes);
+                    string filePath=entry.Path;
+                    int dirLen=filePath.Length-entry.Name.Length-1;
+                    DiskNode parent;
+                    if(dirLen==2 && filePath.Length>=3 && filePath[1]==':') {
+                        if(lastDir.Length==3 && filePath.AsSpan(0,3).Equals(lastDir.AsSpan(),StringComparison.OrdinalIgnoreCase)) {
+                            parent=lastNode;
+                        } else {
+                            string dirKey=filePath.Substring(0,3);
+                            parent=EnsureNode(dirKey,rootKey,rootNode,nodes);
+                            lastDir=dirKey;lastNode=parent;
+                        }
+                    } else if(dirLen==lastDir.Length && filePath.AsSpan(0,dirLen).Equals(lastDir.AsSpan(),StringComparison.OrdinalIgnoreCase)) {
+                        parent=lastNode;
+                    } else {
+                        string dirKey=dirLen>2?filePath.Substring(0,dirLen):ParentDirectoryOf(filePath);
+                        if(!nodes.TryGetValue(dirKey,out parent))parent=EnsureNode(dirKey,rootKey,rootNode,nodes);
+                        lastDir=dirKey;lastNode=parent;
+                    }
                     parent.SelfBytes+=entry.Length;
                     parent.SelfFiles++;
                     int catIdx=ClassifyCategoryIndex(entry.Name);

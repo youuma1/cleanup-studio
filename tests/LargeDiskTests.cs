@@ -8,6 +8,58 @@ using System.Threading;
 using CleanupStudio;
 
 internal static class LargeDiskTests {
+    internal static void Benchmark() {
+        // 1. PrivacyPolicy.FilterJson on a 2,000-row RPC payload (~350 KB)
+        var rows=Enumerable.Range(0,2000).Select(i=>new {
+            id=Guid.NewGuid(),
+            name=$"Model-{i}.gguf",
+            path=$@"C:\Users\Alice\Models\dir-{i%50}\Model-{i}.gguf",
+            bytes=(long)(i+1)*1024,
+            kind="model",
+            detail=$"detail-{i}"
+        }).ToArray();
+        string rpcJson=JsonSerializer.Serialize(new {jsonrpc="2.0",id=99,result=new {
+            dict=new Dictionary<string,string>{["Privacy Mode"]="Privacy Mode",["Name"]="Name"},
+            total=rows.Length,rows}});
+        var filterRuns=new (double ms,long bytes)[15];
+        for(int i=-3;i<filterRuns.Length;i++) {
+            long b0=GC.GetAllocatedBytesForCurrentThread();
+            long t0=Stopwatch.GetTimestamp();
+            string filtered=PrivacyPolicy.FilterJson(rpcJson);
+            var dt=Stopwatch.GetElapsedTime(t0);
+            long alloc=GC.GetAllocatedBytesForCurrentThread()-b0;
+            Require(!filtered.Contains("Alice")&&filtered.Contains("Privacy Mode"),"benchmark FilterJson");
+            if(i>=0)filterRuns[i]=(dt.TotalMilliseconds,alloc);
+        }
+        Console.WriteLine($"FilterJson ({rpcJson.Length} chars) median ms={filterRuns.OrderBy(r=>r.ms).ElementAt(7).ms:F3} allocated={filterRuns.OrderBy(r=>r.bytes).ElementAt(7).bytes:N0}");
+
+        // 2. DiskAnalyzer.Analyze on synthetic 5,000-file / 250-directory tree
+        string tempRoot=Path.Combine(Path.GetTempPath(),"cs-bench-"+Guid.NewGuid().ToString("N"));
+        try {
+            string[] exts=[".zip",".mp4",".jpg",".dll",".log",".cs",".gguf",".tmp",".pdf",".dat"];
+            for(int d=0;d<250;d++) {
+                string sub=Directory.CreateDirectory(Path.Combine(tempRoot,$"grp-{d/25}",$"dir-{d:D3}")).FullName;
+                for(int f=0;f<20;f++) {
+                    using var h=FileGuard.CreateExclusiveNewFile(Path.Combine(sub,$"file-{f:D2}{exts[(d+f)%exts.Length]}"));
+                }
+            }
+            var scanRuns=new (double ms,long bytes)[9];
+            for(int i=-2;i<scanRuns.Length;i++) {
+                long b0=GC.GetAllocatedBytesForCurrentThread();
+                long t0=Stopwatch.GetTimestamp();
+                var res=DiskAnalyzer.Analyze(tempRoot,CancellationToken.None,null,null,null,
+                    DiskAnalyzer.DefaultSnapshotMinBytes,100,100,1,0,0,0,null,null,false);
+                var dt=Stopwatch.GetElapsedTime(t0);
+                long alloc=GC.GetAllocatedBytesForCurrentThread()-b0;
+                Require(res.Totals.Files==5000,"benchmark file count");
+                if(i>=0)scanRuns[i]=(dt.TotalMilliseconds,alloc);
+            }
+            Console.WriteLine($"DiskAnalyzer (5000 files / 250 dirs) median ms={scanRuns.OrderBy(r=>r.ms).ElementAt(4).ms:F3} allocated={scanRuns.OrderBy(r=>r.bytes).ElementAt(4).bytes:N0}");
+        } finally {
+            try {Directory.Delete(tempRoot,true);} catch {}
+        }
+    }
+
     static void Require(bool ok,string message) {
         if(!ok)throw new InvalidOperationException("LargeDisk: "+message);
     }

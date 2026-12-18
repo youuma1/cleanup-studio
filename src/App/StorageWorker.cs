@@ -56,9 +56,18 @@ internal static class StorageWorker {
             PipeTransmissionMode.Byte,PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly);
         using var child=Process.Start(new ProcessStartInfo(Environment.ProcessPath,"--elevated-worker "+verb+" "+nonce+" "+L.Code){
             UseShellExecute=true,Verb="runas",WorkingDirectory=Environment.SystemDirectory});
-        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await pipe.WaitForConnectionAsync(timeout.Token);
-        await child.WaitForExitAsync();
+        using var connectTimeout=new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var exitTask=child.WaitForExitAsync();
+        var connectTask=pipe.WaitForConnectionAsync(connectTimeout.Token);
+        var first=await Task.WhenAny(connectTask,exitTask);
+        if(first==exitTask){
+            connectTimeout.Cancel();
+            try{await connectTask;}catch{}
+            throw new IOException();
+        }
+        await connectTask;
+        using var workTimeout=new CancellationTokenSource(TimeSpan.FromMinutes(verb=="cleanup"?15:2));
+        await child.WaitForExitAsync(workTimeout.Token);
         if(child.ExitCode!=0)throw new IOException();
         using var reader=new BinaryReader(pipe);
         return new {bytes=reader.ReadInt64(),other=reader.ReadInt64()};

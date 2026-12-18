@@ -23,6 +23,9 @@ internal sealed partial class Shell {
         if(clean.Length>MaxPngBytes)throw new FormatException();
         return clean;
     }
+    internal static void CopyTextToClipboard(string text){
+        Clipboard.SetDataObject(text??"",true,5,50);
+    }
     internal static bool CopyPngToClipboard(byte[] bytes){
         if(bytes==null||bytes.Length<33||bytes.Length>MaxPngBytes||
            !bytes.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}))throw new FormatException();
@@ -43,30 +46,13 @@ internal sealed partial class Shell {
     internal static void SavePngFile(string filePath,byte[] bytes){
         if(bytes==null||bytes.Length<33||bytes.Length>MaxPngBytes||
            !bytes.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}))throw new FormatException();
-        if(string.IsNullOrWhiteSpace(filePath)||
-           !string.Equals(Path.GetExtension(filePath),".png",StringComparison.OrdinalIgnoreCase)||
-           !FileGuard.IsAbsoluteDrivePath(filePath))throw new IOException();
-        string full=Path.GetFullPath(filePath);
-        string parent=Path.GetDirectoryName(full);
-        if(string.IsNullOrEmpty(parent)||!FileGuard.SafeDirectory(parent))throw new IOException();
-        using var lease=FileGuard.HoldDirectory(parent,reportPathErrors:true);
-        using var existing=AppSettings.OpenExisting(full,true);
-        string temp=Path.Combine(parent,"card-"+Guid.NewGuid().ToString("N")+".tmp");
-        try{
-            using(var handle=FileGuard.CreateExclusiveNewFile(temp))
-            using(var stream=new FileStream(handle,FileAccess.Write,65536)){
-                stream.Write(bytes,0,bytes.Length);
-                stream.Flush(true);
-            }
-            FileGuard.PublishRegularFile(temp,full,existing);
-        }finally{
-            if(FileGuard.PathExists(temp)){try{FileGuard.RemoveFileSafe(temp);}catch{}}
-        }
+        if(string.IsNullOrWhiteSpace(filePath))throw new IOException();
+        FileGuard.WriteNewExport(filePath,".png",stream=>stream.Write(bytes,0,bytes.Length));
     }
     bool SharePng(JsonElement p){
         byte[] bytes=Card(p.GetProperty("png").GetString());
         if(!p.GetProperty("save").GetBoolean())return CopyPngToClipboard(bytes);
-        using var dialog=new SaveFileDialog{Filter="PNG|*.png",FileName="Cleanup Studio.png",DefaultExt="png"};
+        using var dialog=new SaveFileDialog{Filter="PNG|*.png",FileName="Cleanup Studio.png",DefaultExt="png",DereferenceLinks=false};
         if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
         SavePngFile(dialog.FileName,bytes);
         return true;

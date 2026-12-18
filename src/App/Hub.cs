@@ -70,7 +70,7 @@ internal sealed partial class Shell {
             return new {details=string.Join("\n",d.Publisher,d.Version,d.License,d.Homepage,d.Description)};
         }
         if(action=="export"&&rows.Single() is "export"){
-            using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName="packages.json"};
+            using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName="packages.json",DereferenceLinks=false};
             if(dialog.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
             if(await WinGet.ExportPackagesAsync(dialog.FileName,token)!=null)throw new IOException();
             return true;

@@ -422,10 +422,12 @@ internal sealed partial class Shell {
                 using var dialog=new SaveFileDialog{
                     FileName=$"CleanupStudio-Audit-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}",
                     Filter=ext.ToUpperInvariant()+"|*."+ext,
-                    DefaultExt=ext
+                    DefaultExt=ext,
+                    DereferenceLinks=false
                 };
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
-                await Task.Run(()=>auditLog.SaveExport(dialog.FileName,privacy,json),token);
+                string destination=dialog.FileName;
+                await Task.Run(()=>auditLog.SaveExport(destination,privacy,json),token);
                 return true;
             }
             case "updates.check":{
