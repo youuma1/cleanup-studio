@@ -403,198 +403,6 @@ namespace CleanupStudio {
                 RenameOpenFile(file,destination,existing);
             }
         }
-        sealed class TreeItem {
-            internal bool Directory,HasIdentity;
-            internal uint Volume,IndexHigh,IndexLow;
-            internal long Length,Written,Created;
-            internal string Hash; // SHA-256 (Base64) of regular-file content; null for directories.
-        }
-        static void RootTimes(string root,out long written,out long created) {
-            using(var current=CreateFile(NativePath(root),0x81,7,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero)) {
-                FileInfo data;
-                if(current.IsInvalid || !GetFileInformationByHandle(current,out data))
-                    throw new IOException("Не удалось проверить время корневого каталога: "+root);
-                written=Time(data.Written);created=Time(data.Created);
-            }
-        }
-        static Dictionary<string,TreeItem> CaptureTree(string root,ScanEntry rootEntry,CancellationToken cancel) {
-            var stats=new ScanTotals();
-            var map=new Dictionary<string,TreeItem>(StringComparer.OrdinalIgnoreCase);
-            // Root times come from the live directory handle, not from the
-            // scan-time entry, so snapshot comparison can actually detect
-            // root metadata changes (including in the recycled $R tree).
-            long rootWritten,rootCreated;
-            RootTimes(root,out rootWritten,out rootCreated);
-            map[""]=new TreeItem{Directory=true,HasIdentity=rootEntry.HasIdentity,
-                Volume=rootEntry.Volume,IndexHigh=rootEntry.IndexHigh,IndexLow=rootEntry.IndexLow,
-                Length=0,Written=rootWritten,Created=rootCreated};
-            foreach(var item in FastScanner.Walk(root,stats,cancel,false,false,DateTime.MinValue,true)) {
-                string relative=item.Path.Length>root.Length?item.Path.Substring(root.Length).TrimStart('\\'):item.Path;
-                var treeItem=new TreeItem{Directory=item.Directory,HasIdentity=item.HasIdentity,
-                    Volume=item.Volume,IndexHigh=item.IndexHigh,IndexLow=item.IndexLow,
-                    Length=item.Length,Written=item.Written.ToFileTimeUtc(),Created=item.Created.ToFileTimeUtc()};
-                // Content hash per regular file: the same-size/same-times edit
-                // that structural fields cannot see must be caught by the
-                // callback compare (pre-transfer refusal) and by the $R
-                // compare (post-transfer detection). Any failure here throws:
-                // an unverifiable file makes the whole tree unverifiable.
-                // Limit check BEFORE hashing this item: Visited was already
-                // incremented by the walker when the item was yielded, so a
-                // tree over the limit is refused without spending time
-                // hashing the crossing file (which may be huge).
-                if(stats.Visited>50000)
-                    throw new IOException("Состав каталога не может быть полностью проверен.");
-                if(!item.Directory)treeItem.Hash=HashTreeFile(item,cancel);
-                map[relative]=treeItem;
-            }
-            if(stats.Skipped!=0 || stats.Errors!=0 || stats.RootUnavailable || stats.Visited>50000)
-                throw new IOException("Состав каталога не может быть полностью проверен.");
-            return map;
-        }
-        // Hashes one regular file through a verified handle: identity, size,
-        // times and single-link state must match the walk entry, and the file
-        // must have no alternate data streams (their content would not be
-        // covered by the default-stream hash). Opened with share=READ only,
-        // so writers are blocked during the read and a pre-opened writer
-        // makes the open fail — both are safe refusals via the thrown error.
-        static string HashTreeFile(ScanEntry item,CancellationToken cancel) {
-            if(!item.HasIdentity)
-                throw new IOException("Не удалось подтвердить идентичность файла: "+item.Path);
-            using(HoldDirectory(Path.GetDirectoryName(item.Path)))
-            using(var handle=CreateFile(NativePath(item.Path),0x80000080u,1,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero)) {
-                if(handle.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error(),"Не открыт файл: "+item.Path);
-                FileInfo data;
-                if(!GetFileInformationByHandle(handle,out data))
-                    throw new Win32Exception(Marshal.GetLastWin32Error(),"Не прочитан файл: "+item.Path);
-                if((data.Attributes&0x441410)!=0 || data.Links!=1 ||
-                    ((long)data.SizeHigh<<32|data.SizeLow)!=item.Length ||
-                    Time(data.Written)!=item.Written.ToFileTimeUtc() ||
-                    Time(data.Created)!=item.Created.ToFileTimeUtc() ||
-                    !MatchesIdentity(item,data) || !SamePath(item.Path,handle))
-                    throw new IOException("Файл изменился после сканирования: "+item.Path);
-                if(NamedStreams.Inspect(handle)!=StreamState.DefaultOnly)
-                    throw new IOException("Файл содержит альтернативные потоки данных, поэтому его содержимое нельзя полностью проверить: "+item.Path);
-                using(var stream=new FileStream(handle,FileAccess.Read,65536,false))
-                using(var sha=SHA256.Create()) {
-                    var buffer=new byte[65536];
-                    int count;
-                    while((count=stream.Read(buffer,0,buffer.Length))>0) {
-                        cancel.ThrowIfCancellationRequested();
-                        sha.TransformBlock(buffer,0,count,buffer,0);
-                    }
-                    sha.TransformFinalBlock(buffer,0,0);
-                    cancel.ThrowIfCancellationRequested();
-                    return Convert.ToBase64String(sha.Hash);
-                }
-            }
-        }
-        static bool TreesEqual(Dictionary<string,TreeItem> expected,Dictionary<string,TreeItem> actual) {
-            if(expected.Count!=actual.Count)return false;
-            foreach(var pair in expected) {
-                TreeItem item;
-                if(!actual.TryGetValue(pair.Key,out item))return false;
-                var want=pair.Value;
-                if(want.Directory!=item.Directory || want.HasIdentity!=item.HasIdentity ||
-                    want.Volume!=item.Volume || want.IndexHigh!=item.IndexHigh || want.IndexLow!=item.IndexLow ||
-                    want.Length!=item.Length || want.Written!=item.Written || want.Created!=item.Created ||
-                    want.Hash!=item.Hash)return false;
-            }
-            return true;
-        }
-        static bool RecycledTreeMatches(string recycled,Dictionary<string,TreeItem> snapshot,CancellationToken cancel) {
-            if(String.IsNullOrEmpty(recycled))return false;
-            try {
-                string root=NormalizePath(recycled);
-                TreeItem want;
-                if(!snapshot.TryGetValue("",out want))return false;
-                using(var current=CreateFile(NativePath(root),0x81,7,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero)) {
-                    FileInfo data;
-                    if(current.IsInvalid || !GetFileInformationByHandle(current,out data) ||
-                        (data.Attributes&16)==0 || (data.Attributes&UnsafeDirectoryAttributes)!=0) return false;
-                    if(want.HasIdentity && (want.Volume!=data.Volume || want.IndexHigh!=data.IndexHigh ||
-                        want.IndexLow!=data.IndexLow))return false;
-                }
-                var actual=CaptureTree(root,new ScanEntry{Directory=true,HasIdentity=want.HasIdentity,
-                    Volume=want.Volume,IndexHigh=want.IndexHigh,IndexLow=want.IndexLow,
-                    Written=DateTime.FromFileTimeUtc(want.Written),Created=DateTime.FromFileTimeUtc(want.Created)},cancel);
-                return TreesEqual(snapshot,actual);
-            } catch(Exception) {
-                // Deliberately catch-all, including OperationCanceledException:
-                // this check runs AFTER the object was actually transferred,
-                // so ANY failure here must surface as a failed post-transfer
-                // check (the caller reports "already in the Recycle Bin"),
-                // never as a bare cancellation or unexpected exception
-                // implying the source tree stayed in place. Same contract as
-                // RecycledFileMatches. A false result still throws the
-                // explicit already-transferred IOException in RecycleBin.TryMove.
-                return false;
-            }
-        }
-        internal static bool TryRecycleDirectory(ScanEntry entry,Func<bool> verify,CancellationToken cancel) {
-            string path=NormalizePath(entry.Path);
-            uint volume,high,low;
-            Dictionary<string,TreeItem> snapshot;
-            using(var lease=HoldDirectory(path,reportPathErrors:true)) {
-                if(!entry.Directory || !entry.HasIdentity || entry.Volume!=lease.Volume ||
-                    entry.IndexHigh!=lease.High || entry.IndexLow!=lease.Low)
-                    throw new IOException("Каталог был заменён после сканирования");
-                volume=lease.Volume;high=lease.High;low=lease.Low;
-                // Snapshot BEFORE the first policy verification: otherwise an
-                // object added between verify() and CaptureTree would be
-                // present in both snapshots and pass policy re-checks though
-                // it was never part of the scanned tree.
-                snapshot=CaptureTree(path,entry,cancel);
-                cancel.ThrowIfCancellationRequested();
-                if(!verify())return false;
-            }
-            // Directory handles cannot freeze a tree: holding them makes the
-            // Shell move fail with 0x80270021 and still allows creating files
-            // inside. Protection is therefore: a snapshot of every descendant
-            // (identity/size/times plus SHA-256 of regular-file contents)
-            // taken before policy verification, a full re-verification
-            // (policy + root identity + snapshot re-capture compare) inside
-            // the Shell callback immediately before PerformOperations, and a
-            // post-move re-capture compare of the $R object (hashes included).
-            // Residual risks, honestly: hashing does not make check and move
-            // atomic. A content change after the callback but before the
-            // move completes is only DETECTED afterwards by the $R hash
-            // compare — the object is then already in the Recycle Bin and
-            // the caller gets an explicit error, not a silent success. A
-            // change after the post-move compare cannot be seen, but by then
-            // the transfer itself was verified. Any step that cannot be
-            // confirmed (unreadable file, ADS, hard links, identity or hash
-            // mismatch, cancellation) is a safe refusal.
-            cancel.ThrowIfCancellationRequested();
-            if(!DirectoryIdentityMatches(path,volume,high,low))
-                throw new IOException("Каталог был заменён после сканирования");
-            bool changed=false;
-            bool moved=RecycleBin.TryMoveDirectory(path,()=>{
-                try {
-                    cancel.ThrowIfCancellationRequested();
-                    if(!verify()){changed=true;return false;}
-                    if(!DirectoryIdentityMatches(path,volume,high,low)){changed=true;return false;}
-                    if(!TreesEqual(snapshot,CaptureTree(path,entry,cancel))){changed=true;return false;}
-                    return true;
-                } catch(OperationCanceledException) {throw;}
-                catch(Exception error) {
-                    if(error is IOException || error is UnauthorizedAccessException || error is Win32Exception)
-                        {changed=true;return false;}
-                    throw;
-                }
-            },recycled=>RecycledTreeMatches(recycled,snapshot,cancel));
-            if(!moved && changed)
-                throw new IOException("Каталог не прошёл повторную проверку перед переносом в Корзину — перенос отменён. Проверьте каталог и повторите.");
-            return moved;
-        }
-        static bool DirectoryIdentityMatches(string path,uint volume,uint high,uint low) {
-            using(var current=CreateFile(NativePath(path),0x81,7,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero)) {
-                FileInfo data;
-                return !current.IsInvalid && GetFileInformationByHandle(current,out data) &&
-                    data.Volume==volume && data.IndexHigh==high && data.IndexLow==low &&
-                    (data.Attributes&16)!=0 && (data.Attributes&UnsafeDirectoryAttributes)==0 &&
-                    SamePath(path,current);
-            }
-        }
         public static bool SafeDirectory(string path) {
             try {using(HoldDirectory(path))return true;}
             catch(ArgumentException) {return false;}
@@ -757,65 +565,12 @@ namespace CleanupStudio {
             // can move a different file, so a post-transfer check is too late.
             throw new IOException("Перенос дубликатов временно отключён: нельзя гарантировать защиту от подмены файла.");
         }
-        static bool RecycledFileMatches(string recycled,ScanEntry entry,string expectedHash,CancellationToken cancel) {
-            if(String.IsNullOrEmpty(recycled))return false;
-            try {
-                using(var current=CreateFile(NativePath(recycled),0x81,7,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero)) {
-                    FileInfo data;
-                    if(current.IsInvalid || !GetFileInformationByHandle(current,out data))return false;
-                    if((data.Attributes&UnsafeAttributes)!=0 || data.Links!=1 ||
-                        ((long)data.SizeHigh<<32|data.SizeLow)!=entry.Length ||
-                        Time(data.Written)!=entry.Written.ToFileTimeUtc() ||
-                        Time(data.Created)!=entry.Created.ToFileTimeUtc() ||
-                        !SamePath(recycled,current))return false;
-                    if(entry.HasIdentity &&
-                        (entry.Volume!=data.Volume || entry.IndexHigh!=data.IndexHigh || entry.IndexLow!=data.IndexLow))return false;
-                    // Post-transfer detection only: the object is already in
-                    // the bin at this point. Content is re-hashed so a change
-                    // in the callback-to-Perform window (same size, restored
-                    // times) is at least detected and reported.
-                    if(NamedStreams.Inspect(current)!=StreamState.DefaultOnly)return false;
-                    using(var stream=new FileStream(current,FileAccess.Read,65536,false))
-                    using(var sha=SHA256.Create()) {
-                        var buffer=new byte[65536];
-                        int count;
-                        while((count=stream.Read(buffer,0,buffer.Length))>0) {
-                            cancel.ThrowIfCancellationRequested();
-                            sha.TransformBlock(buffer,0,count,buffer,0);
-                        }
-                        sha.TransformFinalBlock(buffer,0,0);
-                        cancel.ThrowIfCancellationRequested();
-                        if(Convert.ToBase64String(sha.Hash)!=expectedHash)return false;
-                    }
-                    return true;
-                }
-            } catch(Exception) {
-                // Even cancellation during the $R hash is reported as a failed
-                // post-transfer check (return false): the object is already in
-                // the bin, so callers must see the explicit "already recycled"
-                // message instead of a bare cancellation. The caller's loop
-                // still observes the token and stops after this copy.
-                return false;
-            }
-        }
-        internal static bool TryRecycleDuplicate(ScanEntry entry,string expected,CancellationToken cancel,
-            Func<string,Func<bool>,bool> recycleFile) {
-            if(DuplicateFinder.Hash(entry,false,cancel)!=expected)return false;
-            return WithHandle(entry.Path,entry.Length,entry.Written,entry.Created,true,expected,cancel,entry,recycleFile);
-        }
         static bool WithHandle(string path,long bytes,DateTime written,DateTime created,bool remove,
-            string expected=null,CancellationToken cancel=default(CancellationToken),ScanEntry identity=null,
-            Func<string,Func<bool>,bool> recycleFile=null) {
+            string expected=null,CancellationToken cancel=default(CancellationToken),ScanEntry identity=null) {
             path=NormalizePath(path);
-            uint access=recycleFile!=null?0x80000080u:DeleteAndReadAttributes|(expected==null?0u:0x80000000u);
+            uint access=DeleteAndReadAttributes|(expected==null?0u:0x80000000u);
             using (HoldDirectory(Path.GetDirectoryName(path)))
-            // Recycle via Shell needs FILE_SHARE_DELETE on the held handle,
-            // otherwise IFileOperation fails with 0x80270027. Share READ|DELETE
-            // (no WRITE) blocks new writers after validation; a writer that
-            // already holds the file open makes this open fail with a sharing
-            // violation, which is a safe refusal. ConfirmRecycleTarget detects
-            // earlier substitutions, but cannot close the subsequent Shell gap.
-            using (var file = CreateFile(NativePath(path),access,recycleFile==null?0u:5u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero)) {
+            using (var file = CreateFile(NativePath(path),access,0u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero)) {
                 if (file.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
                 FileInfo data;
                 if (!GetFileInformationByHandle(file,out data)) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -837,8 +592,6 @@ namespace CleanupStudio {
                         sha.TransformFinalBlock(buffer,0,0);
                         cancel.ThrowIfCancellationRequested();
                         if(Convert.ToBase64String(sha.Hash)!=expected || NamedStreams.Inspect(file)!=StreamState.DefaultOnly)return false;
-                        if(recycleFile!=null)return recycleFile(path,()=>ConfirmRecycleTarget(path,file,false,
-                            data.Volume,data.IndexHigh,data.IndexLow,cancel,bytes,written.ToFileTimeUtc(),created.ToFileTimeUtc(),expected,stream));
                         if(!remove)return true;
                         int flag=1;
                         if(!SetFileInformationByHandle(file,4,ref flag,4))throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -851,46 +604,6 @@ namespace CleanupStudio {
                 }
                 return true;
             }
-        }
-        static bool ConfirmRecycleTarget(string path,SafeFileHandle held,bool directory,
-            uint volume,uint indexHigh,uint indexLow,CancellationToken cancel,
-            long expectedSize=-1,long expectedWritten=-1,long expectedCreated=-1,string expectedHash=null,FileStream stream=null) {
-            cancel.ThrowIfCancellationRequested();
-            if(held.IsClosed)return false;
-            // Reopen the name while the validated object and its ancestors are still held.
-            // Identity alone is not enough for files: a pre-opened writer sharing
-            // DELETE can rewrite content in place, so size/times/streams and the
-            // full hash are re-checked through the held handle before release.
-            using(var current=CreateFile(NativePath(path),0x81,directory?3u:1u,
-                IntPtr.Zero,3,directory?DirectoryOpenFlags:OpenReparsePoint,IntPtr.Zero)) {
-                FileInfo data;
-                uint unsafeAttributes=directory?UnsafeDirectoryAttributes:UnsafeAttributes;
-                if(current.IsInvalid || !GetFileInformationByHandle(current,out data) ||
-                    data.Volume!=volume || data.IndexHigh!=indexHigh || data.IndexLow!=indexLow ||
-                    (data.Attributes&unsafeAttributes)!=0 || ((data.Attributes&16)!=0)!=directory ||
-                    (!directory && data.Links!=1) || !SamePath(path,current))return false;
-                if(!directory && expectedHash!=null) {
-                    if(((long)data.SizeHigh<<32|data.SizeLow)!=expectedSize ||
-                        Time(data.Written)!=expectedWritten || Time(data.Created)!=expectedCreated ||
-                        NamedStreams.Inspect(held)!=StreamState.DefaultOnly)return false;
-                    if(stream==null)return false;
-                    using(var sha=SHA256.Create()) {
-                        stream.Seek(0,SeekOrigin.Begin);
-                        var buffer=new byte[65536];
-                        int count;
-                        while((count=stream.Read(buffer,0,buffer.Length))>0) {
-                            cancel.ThrowIfCancellationRequested();
-                            sha.TransformBlock(buffer,0,count,buffer,0);
-                        }
-                        sha.TransformFinalBlock(buffer,0,0);
-                        cancel.ThrowIfCancellationRequested();
-                        if(Convert.ToBase64String(sha.Hash)!=expectedHash ||
-                            NamedStreams.Inspect(held)!=StreamState.DefaultOnly)return false;
-                    }
-                }
-            }
-            // Keep the handle open across the Shell call, including failure and cancellation.
-            return true;
         }
         internal static bool SamePath(string path,SafeFileHandle file,bool reportPathErrors=false) {
             var resolved = new StringBuilder(512);

@@ -184,11 +184,13 @@ namespace CleanupStudio {
 
         static readonly IntPtr InvalidHandle=new IntPtr(-1);
 
+        internal static bool CheckElevation() {
+            using(var identity=WindowsIdentity.GetCurrent())
+                return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+        }
         internal static bool IsElevated() {
-            try {
-                using(var identity=WindowsIdentity.GetCurrent())
-                    return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
-            } catch {return false;}
+            try {return CheckElevation();}
+            catch {return false;}
         }
 
         internal static bool TryGetSystemFileSize(string path,out long sizeBytes) {

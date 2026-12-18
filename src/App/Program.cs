@@ -20,14 +20,21 @@ internal static class Program {
     static readonly DateTime Started=StartUtc();
     static DateTime StartUtc(){using var process=Process.GetCurrentProcess();return process.StartTime.ToUniversalTime();}
     internal static double Age=>(DateTime.UtcNow-Started).TotalMilliseconds;
-    [STAThread]
-    static int Main(string[] args) {
+    internal static int? Preflight(string[] args,Func<bool> isElevated) {
+        // Only exact, side-effect-free requests may bypass the UI guard.
         if(args is ["--version"] or ["--help"])return Cli.Run(args);
         Init=Age; Timing=args is ["--timing"] or ["--visible-timing"];
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         if(args.FirstOrDefault()=="--elevated-worker")return StorageWorker.Run(args);
         if(args.FirstOrDefault()=="--startup-approved")return StartupApproval.Run(args);
-        if(SystemStorageAnalyzer.IsElevated())return 5;
+        // An unknown token cannot authorize creation of a renderer either.
+        try {return isElevated()?5:null;}
+        catch(Exception){return 5;}
+    }
+
+    [STAThread]
+    static int Main(string[] args) {
+        if(Preflight(args,SystemStorageAnalyzer.CheckElevation) is int exit)return exit;
         AppSettings.TryActivatePortable(AppContext.BaseDirectory,args.Contains("--portable"),Workflow.Local,out _);
         args=args.Where(a=>a!="--portable").ToArray();
         Timing=args is ["--timing"] or ["--visible-timing"];

@@ -7,7 +7,7 @@ using System.Text.Json;
 using Microsoft.Win32;
 
 namespace CleanupStudio;
-internal sealed class HistoryFile<T>(string dir,string name) {
+internal sealed class HistoryFile<T>(string dir,string name,JsonSerializerOptions options=null) {
     internal Dictionary<string,T> Load(){
         if(!Directory.Exists(dir))return new();
         FileGuard.ValidateSettingsDirectory(dir);
@@ -15,11 +15,11 @@ internal sealed class HistoryFile<T>(string dir,string name) {
         if(f==null)return new();
         FileGuard.ValidateSettingsFile(f);
         if(f.Stream.Length>1048576)throw new InvalidDataException();
-        return JsonSerializer.Deserialize<Dictionary<string,T>>(f.Stream)??throw new InvalidDataException();
+        return JsonSerializer.Deserialize<Dictionary<string,T>>(f.Stream,options)??throw new InvalidDataException();
     }
     internal void Save(Dictionary<string,T> entries){
-        var json=JsonSerializer.Serialize(entries);
-        if(json.Length>1048576)throw new InvalidDataException();
+        var json=JsonSerializer.Serialize(entries,options);
+        if(Encoding.UTF8.GetByteCount(json)>1048576)throw new InvalidDataException();
         using var guard=FileGuard.LockSettings(dir);
         using var parent=FileGuard.HoldDirectory(Path.GetDirectoryName(dir));
         FileGuard.CreateSettingsDirectory(dir);

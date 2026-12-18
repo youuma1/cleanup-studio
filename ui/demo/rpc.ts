@@ -1,3 +1,6 @@
+import {simulate} from './tweaks'
+export const demo=true
+import {tweakIds} from '../labels'
 import {GB,ago,page,sum,root,branch,snapshot,categories,files,folders,changes,system,models,library,drives,history,compare,selectDrive,devCaches,virtual} from './data'
 
 export const events=new EventTarget()
@@ -5,7 +8,7 @@ const dictionaries=import.meta.glob<Record<string,string>>('../../locales/*.json
 const locale=(key:string)=>dictionaries['../../locales/'+key+'.json']
 const languages=locale('metadata')
 let prefs={profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
- theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:[],version:'1.4.0'}
+ theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'1.5.0'}
 const disk={name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
 let generation=0
 function emit(type:string,detail:unknown){events.dispatchEvent(new CustomEvent(type,{detail}))}
@@ -83,8 +86,9 @@ let plan:string[]=[]
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
-type Params={markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
+ if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
  case 'init':return prefs
  case 'ready':emit('metrics',{cpu:16,ram:11*GB,total:32*GB,disks:[disk]});return
@@ -137,7 +141,7 @@ async function dispatch(method:string,p:Params){
  case 'games':case 'games.add':return library
  case 'hub.list':{
    if(p.tab==='undo')return []
-   const names=p.tab==='storage'?[]:p.tab==='tweaks'?['Game Mode','Dark mode']:['Orbit Launcher','Studio Editor','Vector Tools']
+   const names=p.tab==='storage'?[]:['Orbit Launcher','Studio Editor','Vector Tools']
    return {...system,worker:'',rows:names.map((name,i)=>({id:String(i),name,info:'Desktop',bytes:GB*(i+1),files:120,days:12,on:i===0}))}
  }
  case 'settings':return settings

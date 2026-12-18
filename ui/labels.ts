@@ -1,7 +1,9 @@
+export const tweakIds=['extensions', 'hidden', 'explorer.launchToPc', 'explorer.searchHistory', 'taskbar.endTask', 'taskbar.alignLeft', 'taskbar.lastActiveClick', 'ux.disableShake', 'input.noMouseAccel', 'input.noStickyKeysPrompt', 'start.section', 'start.sites', 'spotlight.thirdParty', 'privacy.tailored', 'ai.recall', 'ai.clickToDo', 'ai.copilot']
 export const labelsFor=(t:(a:string)=>string):Record<string,string>=>({
   apps:t('Installed'),winget:t('Updates'),left:t('Leftovers'),
   history:t('History'),pins:t('Pins'),startup:t('Startup'),
   tweaks:t('Windows tweaks'),appx:t('Store apps'),storage:t('System reserves'),
+  ...Object.fromEntries(tweakIds.slice(2).map(id=>[id,t(id)])),
   extensions:t('Show file extensions'),hidden:t('Show hidden files'),
   classic:t('Classic context menu'),web:t('Disable web search in Start'),
   animations:t('Reduce window animations'),start:t('Hide Start recommendations'),

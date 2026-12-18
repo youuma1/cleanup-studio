@@ -78,6 +78,7 @@ File.WriteAllText(store.ManifestPath,manifest.Replace("abc","../abc"));
 Reject(()=>store.ListEntries(),"traversal");
 File.WriteAllText(store.ManifestPath,manifest.Replace(":1,",":2,"));
 Reject(()=>store.ListEntries(),"unknown version");
+HardeningTests.Run(dir,manifest,Check,Reject);
 var liveStore=new QuarantineStore(Path.Combine(dir,"QuarantineLive"));
 FileGuard.CreateSettingsDirectory(liveStore.RootDirectory);
 for(int i=0;i<3;i++){
@@ -405,19 +406,22 @@ try{
         var bytes=(byte[])rootKey.GetValue("Approved");
         Check(bytes.Length==12&&StartupManager.IsApprovedEnabled(bytes)==enabled,"isolated StartupApproved "+enabled);
     }
+    TweakTests.Run(isolated,hk,Check,Reject);
     var testStore=new TweakHistoryStore(isolated,hk+"\\");
+    var testStoreFixture=new LegacyFixture(isolated,hk+"\\");
     Check(TweakHistoryStore.Catalog.Count==10,"ten tweaks");
     var tenStore=new TweakHistoryStore(isolated,hk+@"\all\");
+    var tenStoreFixture=new LegacyFixture(isolated,hk+@"\all\");
     foreach(var tweak in TweakHistoryStore.Catalog){
         using var key=rootKey.CreateSubKey(@"all\"+tweak.Key);
         key.SetValue(tweak.Name,"%TEMP%",RegistryValueKind.ExpandString);
-        tenStore.Change(tweak.Id,false);
+        tenStoreFixture.Seed(tweak.Id);
         Check(tenStore.Status(tweak).Applied,"apply "+tweak.Id);
         key.SetValue(tweak.Name,new byte[]{9,8},RegistryValueKind.Binary);
-        Reject(()=>tenStore.Change(tweak.Id,true),"conflict "+tweak.Id);
+        Reject(()=>tenStore.RestoreLegacy(tweak.Id),"conflict "+tweak.Id);
         Check(tenStore.Status(tweak).Conflict&&key.GetValue(tweak.Name) is byte[]{Length:2},"preserved "+tweak.Id);
         key.SetValue(tweak.Name,tweak.Target);
-        tenStore.Change(tweak.Id,true);
+        tenStore.RestoreLegacy(tweak.Id);
         Check(key.GetValueKind(tweak.Name)==RegistryValueKind.ExpandString&&
             (string)key.GetValue(tweak.Name,null,RegistryValueOptions.DoNotExpandEnvironmentNames)=="%TEMP%"&&!tenStore.Status(tweak).Saved,"restore "+tweak.Id);
         key.DeleteValue(tweak.Name);
@@ -425,21 +429,21 @@ try{
     var ext=TweakHistoryStore.Catalog.First();
     using var sub=rootKey.CreateSubKey(ext.Key);
     sub.SetValue(ext.Name,"%TEMP%",RegistryValueKind.ExpandString);
-    testStore.Change(ext.Id,false);
+    testStoreFixture.Seed(ext.Id);
     Check(testStore.Status(ext).Applied&&(int)sub.GetValue(ext.Name)==0,"tweak apply");
     sub.SetValue(ext.Name,42);
-    Reject(()=>testStore.Change(ext.Id,true),"manual edit blocks rollback");
+    Reject(()=>testStore.RestoreLegacy(ext.Id),"manual edit blocks rollback");
     Check(testStore.Status(ext).Conflict&&(int)sub.GetValue(ext.Name)==42,"manual edit preserved");
     sub.SetValue(ext.Name,0);
-    testStore.Change(ext.Id,true);
+    testStore.RestoreLegacy(ext.Id);
     Check(sub.GetValueKind(ext.Name)==RegistryValueKind.ExpandString&&(string)sub.GetValue(ext.Name,null,RegistryValueOptions.DoNotExpandEnvironmentNames)=="%TEMP%"&&!testStore.Status(ext).Saved,"typed rollback");
-    testStore.Change("lock",false);
-    testStore.Change("settings",false);
-    testStore.Change("lock",true);
-    testStore.Change("settings",true);
+    testStoreFixture.Seed("lock");
+    testStoreFixture.Seed("settings");
+    testStore.RestoreLegacy("lock");
+    testStore.RestoreLegacy("settings");
     Check(rootKey.OpenSubKey(TweakHistoryStore.Catalog.Single(t=>t.Id=="settings").Key)==null,"shared key rollback");
-    testStore.Change("classic",false);
-    testStore.Change("classic",true);
+    testStoreFixture.Seed("classic");
+    testStore.RestoreLegacy("classic");
     Check(rootKey.OpenSubKey(TweakHistoryStore.Catalog.Single(t=>t.Id=="classic").Key)==null,"rollback absent key");
 }finally{Registry.CurrentUser.DeleteSubKeyTree(hk,false);}
 foreach(var report in new[]{"Actual Size of Component Store : 2 GB","Фактический размер хранилища компонентов : 2 ГБ"})

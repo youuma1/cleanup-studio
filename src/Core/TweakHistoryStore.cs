@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 namespace CleanupStudio;
 internal record Tweak(string Id,string Key,string Name,object Target,bool Privacy=false);
-internal sealed class TweakHistoryStore(string local,string prefix="") {
+internal sealed partial class TweakHistoryStore(string local,string prefix="") {
     const string Explorer=@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     const string Content=@"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
     internal static readonly IReadOnlyList<Tweak> Catalog=Array.AsReadOnly<Tweak>([
@@ -45,17 +45,6 @@ internal sealed class TweakHistoryStore(string local,string prefix="") {
         Decode(state);
         return state;
     }
-    int Missing(Tweak t){
-        string path=t.Key;
-        int n=0;
-        while(!string.IsNullOrEmpty(path)){
-            using var k=Registry.CurrentUser.OpenSubKey(prefix+path);
-            if(k!=null)break;
-            n++;
-            path=Path.GetDirectoryName(path);
-        }
-        return n;
-    }
     HistoryFile<Saved> History=>new(dir,"tweaks.json");
     Dictionary<string,Saved> Load()=>History.Load();
     void Save(Dictionary<string,Saved> entries)=>History.Save(entries);
@@ -66,37 +55,13 @@ internal sealed class TweakHistoryStore(string local,string prefix="") {
         var saved=Load().GetValueOrDefault(t.Id);
         return (applied,saved!=null,saved!=null&&!applied&&current!=saved.Before);
     }
-    // Called under the cleanup mutex. A saved entry also covers interruption before the registry write.
-    internal void Change(string id,bool undo){
+    internal void RestoreLegacy(string id){
         var t=Catalog.Single(x=>x.Id==id);
         var path=prefix+t.Key;
         var entries=Load();
         var current=Current(t);
-        if(!undo){
-            if(current==Target(t))return;
-            if(entries.TryGetValue(id,out var prior)&&current!=prior.Before)throw new InvalidOperationException();
-            // Share ownership of newly created parents so individual undos work in any order.
-            int missing=Missing(t);
-            foreach(var sibling in Catalog){
-                if(!entries.TryGetValue(sibling.Id,out var other))continue;
-                string parent=sibling.Key;
-                for(int i=0;i<other.MissingLevels && !string.IsNullOrEmpty(parent);i++){
-                    if(t.Key==parent || t.Key.StartsWith(parent+@"\",StringComparison.OrdinalIgnoreCase)){
-                        missing=Math.Max(missing,1+t.Key[parent.Length..].Count(c=>c=='\\'));
-                        break;
-                    }
-                    parent=Path.GetDirectoryName(parent);
-                }
-            }
-            entries.TryAdd(id,new(current,missing,DateTime.UtcNow));
-            Save(entries);
-            if(Current(t)!=current)throw new InvalidOperationException();
-            using var key=Registry.CurrentUser.CreateSubKey(path);
-            key.SetValue(t.Name,t.Target,Target(t).Kind);
-            if(Current(t)!=Target(t))throw new IOException();
-            return;
-        }
         var saved=entries[id];
+        if(saved.MissingLevels<0||saved.MissingLevels>RawRegistry.Paths(t.Key).Count())throw new InvalidDataException();
         if(current!=saved.Before){
             if(current!=Target(t))throw new InvalidOperationException();
             using var key=Registry.CurrentUser.OpenSubKey(path,true);

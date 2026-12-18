@@ -1,10 +1,14 @@
 [Русский](README.ru.md) · **[Try Interactive Demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · MIT · 9 languages · Zero telemetry
 
-# Cleanup Studio 1.4.0 — Disk X-Ray
+# Cleanup Studio 1.5.0 — Tweaks 2.0
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio)](https://github.com/youuma1/cleanup-studio/releases/latest)
+
+## Review Windows settings before changing them
+
+Tweaks 2.0 previews the current and proposed values for 14 per-user settings. Apply changes without UAC and use Exact Snapshot Undo to restore the previous values.
 
 ## Where did your disk space go?
 
@@ -12,7 +16,7 @@ Start X-Ray in one click. Find large files modified in the last day, week or mon
 
 **[Download for Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 · ~1.01 MiB](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable.
 
@@ -22,13 +26,13 @@ Before running, verify build provenance with [GitHub Artifact Attestations](SECU
 
 [Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png)
 
-## New in 1.4.0
+## New in 1.5.0
 
 [Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/) with synthetic data. Changes last until the page reloads.
 
-- Start X-Ray from a drive card, compare any two snapshots of the same root and explore the 100 largest files by name or category. Use the treemap breadcrumbs or Backspace to go up.
-- AI Radar adds ComfyUI, TorchHub and local model folders. Sampled hashes identify potential matches. Hard-linked models stay read-only.
-- Review uv, pip, Cargo, NuGet, npm and pnpm caches for reversible quarantine. Inspect WSL2 and Docker disk allocation and availability without modifying virtual disks.
+- Check three Windows AI policies in read-only mode. Import or export JSON profiles and refresh Explorer settings without forcing a restart.
+- Drift Detection highlights changes after a Windows update or manual edit. Undo preserves conflicting edits for review.
+- Use Tab and Shift+Tab in confirmation dialogs or press Esc to cancel. Release checksums now include the CycloneDX inventory `inputs.cdx.json`.
 
 See the [Code Signing Policy](SECURITY.md#code-signing-policy) for the planned SignPath integration.
 
@@ -63,7 +67,7 @@ Compare game installs across drives and inspect orphaned Workshop content. Unmat
 | **Docker / WSL2 & Shader Storage Inspector** | On-demand inspector in `Dev Space`: Docker Desktop & WSL2 `.vhdx` virtual disks are **strictly read-only** with copyable maintenance commands (`docker system prune`, `wsl --shutdown`). Safe preview & Quarantine for Gradle, Android SDK, Unity, Unreal DDC, and DirectX/NVIDIA/AMD shader caches (excluding saves, projects & mods). |
 | **Cleanup, Smart Downloads & Dev Space** | Profile-scoped cache scans (`Basic`, `GamerMedia`, `Developer`, `All`), Smart Downloads Sweeper for forgotten heavy installers/images/archives, and manifest-verified Dev Space build artifact cleanup. |
 | **Duplicates, Leftovers & Undo Center** | Choose keepers, crash-safe journaled Quarantine (`Prepared → Moved → Committed`), and roll back quarantine batches, startup toggles, or HKCU tweaks from one unified timeline. |
-| **Games Inventory & Windows Tools** | Read-only Steam/Epic inventory, Fluent-toggle Startup manager, WinGet updates/pins/history, safe AppX packages, 10 reversible HKCU tweaks, and `?` keyboard shortcuts modal. |
+| **Games Inventory & Windows Tools** | Read-only Steam/Epic inventory, Fluent-toggle Startup manager, WinGet updates/pins/history, safe AppX packages, 14 reversible HKCU tweaks, and `?` keyboard shortcuts modal. |
 | **Trust Center, Reports & 9 Languages** | Runtime checks cover the FileGuard ACL, process privileges and registration of the WebView2 request filter. The absence of built-in telemetry and automatic background requests is listed separately as an architectural invariant. Includes schema v2 HTML/JSON reports with inline SVG & `Privacy Mode`, 9 embedded locales (`docs/TRANSLATING.md`), and opt-in GitHub release check. |
 
 ## CLI
@@ -81,8 +85,10 @@ Profiles: `Basic`, `Developer`, `GamerMedia`, `All`. Use `--clean-caches` only a
 
 ## Security architecture · FileGuard + Zero-Trust WebView2
 
+[Architecture and recovery paths](docs/architecture.md)
+
 - **Zero-Network WebView2:** Serves embedded UI resources only for exact origin `https://app.cleanupstudio.localhost/` with strict CSP (`connect-src 'none'`, 0 CDNs), no `innerHTML` / `{@html}` / `eval`, and non-admin execution.
-- **Single-Use `planId` + `FileGuard` ACL (`0x500D0156`):** The renderer receives opaque IDs only; every mutation requires a short-lived `planId`, native Win32 confirmation, reparse/junction checks, and exclusion checks.
+- **Single-use plans and FileGuard ACLs** — Planned operations resolve opaque IDs against native state. FileGuard checks paths and handles for protected file operations. Tweaks 2.0 previews registry changes and requires explicit confirmation.
 - **Zero Background Telemetry:** Zero network calls at startup. The opt-in GitHub release check runs strictly on manual click on the C# side and validates links strictly against `https://github.com/youuma1/cleanup-studio/`. See [SECURITY.md](SECURITY.md) for the full threat model.
 
 ## Build from source

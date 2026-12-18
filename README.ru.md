@@ -1,10 +1,14 @@
 [English](README.md) · **[Открыть интерактивное демо](https://youuma1.github.io/cleanup-studio/demo/)** · [Сайт](https://youuma1.github.io/cleanup-studio/) · MIT · 9 языков · Без телеметрии
 
-# Cleanup Studio 1.4.0 — Disk X-Ray
+# Cleanup Studio 1.5.0 — Tweaks 2.0
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio)](https://github.com/youuma1/cleanup-studio/releases/latest)
+
+## Проверьте настройки Windows перед изменением
+
+Tweaks 2.0 показывает текущие и будущие значения 14 настроек пользователя. Изменения не требуют UAC. Exact Snapshot Undo восстанавливает прежние значения с учётом их типа и отсутствия записи.
 
 ## Куда делось место на диске?
 
@@ -12,7 +16,7 @@
 
 **[Скачать для Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 · ~1,01 МиБ](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи, возможен запрос SmartScreen. В будущем планируем подключить бесплатную подпись через SignPath Foundation, когда проект станет более известным.
 
@@ -22,9 +26,11 @@ Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalon
 
 [Светлая тема](docs/screenshots/light-theme.png) · [Карточка результата без имён и путей](docs/screenshots/share-card.png)
 
-## Новое в 1.4.0
+## Новое в 1.5.0
 
-Disk X-Ray показывает ход сканирования и причины пропуска файлов. Перед очисткой карантина за 14 или 30 дней можно проверить количество и размер файлов старше выбранного срока.
+- Проверяйте три политики Windows AI в режиме чтения. Переносите профили в JSON и обновляйте параметры Проводника без принудительного перезапуска.
+- Drift Detection показывает расхождения после обновлений Windows и ручных правок. При конфликте откат сохраняет чужие изменения.
+- В окнах подтверждения работают Tab, Shift+Tab и Esc. В контрольные суммы релиза включён список зависимостей CycloneDX `inputs.cdx.json`.
 
 [Интерактивная демоверсия](https://youuma1.github.io/cleanup-studio/demo/) работает на вымышленных данных. Изменения сбрасываются при перезагрузке страницы. [Политика безопасности](SECURITY.md).
 
@@ -59,7 +65,7 @@ Disk X-Ray показывает ход сканирования и причин�
 | **Инспектор Docker / WSL2 и шейдеров** | Диагностика по запросу в `Dev Space`: виртуальные диски Docker Desktop и WSL2 `.vhdx` открываются **строго только для чтения** с командами обслуживания (`docker system prune`, `wsl --shutdown`). Безопасный предпросмотр и Карантин для кэшей Gradle, Android SDK, Unity, Unreal DDC и DirectX/NVIDIA/AMD Shader Cache (исключая сохранения, проекты и моды). |
 | **Очистка, Умные загрузки и Проекты** | Профильное сканирование кэшей (`Basic`, `GamerMedia`, `Developer`, `All`), «Умные загрузки» для забытых тяжёлых установщиков/образов/архивов и очистка артефактов сборки по манифестам. |
 | **Дубликаты, остатки и Центр отката** | Выбор сохраняемой копии, отказоустойчивый журнал Карантина (`Prepared → Moved → Committed`) и единая лента отката карантина, автозагрузки и твиков реестра. |
-| **Игры и Инструменты Windows** | Инвентаризация Steam/Epic в режиме чтения, автозагрузка с Fluent-тумблерами, WinGet (обновления, pins, история), безопасные пакеты AppX, 10 обратимых HKCU-твиков и справка по шорткатам (`?`). |
+| **Игры и Инструменты Windows** | Инвентаризация Steam/Epic в режиме чтения, автозагрузка с Fluent-тумблерами, WinGet (обновления, pins, история), безопасные пакеты AppX, 14 обратимых HKCU-твиков и справка по шорткатам (`?`). |
 | **Безопасность, отчёты и 9 языков** | При запуске центра проверяются ACL FileGuard, права процесса и регистрация фильтра запросов WebView2. Отсутствие встроенной телеметрии и автоматических фоновых запросов указано отдельно как архитектурный инвариант. Доступны отчёты HTML/JSON schema v2 со встроенным SVG и `Privacy Mode`, 9 встроенных языков (`docs/TRANSLATING.md`) и ручная проверка релизов GitHub. |
 
 ## Командная строка
@@ -77,8 +83,10 @@ Read-only сканирование и экспорт отчётов schema v2 б
 
 ## Архитектура безопасности · FileGuard + Zero-Trust WebView2
 
+[Архитектура и восстановление данных](docs/architecture.md)
+
 - **Zero-Network WebView2:** встроенные ресурсы обслуживаются строго на `https://app.cleanupstudio.localhost/` со строгим CSP (`connect-src 'none'`, 0 CDN), без `innerHTML` / `{@html}` / `eval` и без прав администратора.
-- **Одноразовый `planId` + `FileGuard` ACL (`0x500D0156`):** интерфейс оперирует только непрозрачными ID; любая мутация требует краткоживущего `planId`, нативного подтверждения Windows и проверки reparse/junction и исключений.
+- **Одноразовые планы и ACL FileGuard** — Для операций с планом приложение сверяет идентификаторы с данными на стороне C#. FileGuard проверяет пути и дескрипторы при защищённых файловых операциях. Tweaks 2.0 показывает изменения реестра и требует явного подтверждения.
 - **Ноль фоновой телеметрии:** 0 сетевых запросов при запуске. Ручная проверка релизов GitHub выполняется только по клику на стороне C# с жёсткой валидацией ссылки на `https://github.com/youuma1/cleanup-studio/`. Подробности — в [SECURITY.md](SECURITY.md).
 
 ## Сборка из исходников

@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report issues affecting the latest 1.4.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
+Report issues affecting the latest 1.5.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
 
 Include the version, archive hash, Windows and WebView2 versions, privilege level, expected boundary, observed impact and minimal steps using disposable fixtures. Maintainers should reproduce privately, add a regression test, coordinate a fix with the reporter and publish an advisory with affected and fixed versions. No response deadline is guaranteed.
 
@@ -15,6 +15,14 @@ Assume a hostile renderer, forged messages, untrusted manifests, unusual filenam
 * Selection IDs refer to native state. Preview a plan and check it before confirmation. Expired and replayed plans are rejected. Unattended CLI cleanup is a separate entry point. Grant scheduled tasks only the access needed for the chosen profile.
 * UAC gates system storage operations. The worker independently checks elevation, argument count, a GUID nonce and a closed list of operations. It launches fixed system commands and only writes numeric results to a local pipe. A nonce alone does not authenticate a caller. Review the program path in the UAC prompt.
 * AppX actions check the package identity again and restrict eligible packages. They use a fixed script with data passed separately. Registry tweaks record previous values and types. Undo stops on a conflicting manual edit. Missing history, denied access or concurrent changes can prevent recovery.
+
+### Elevation and recovery limits
+
+The executable requests `asInvoker` with `uiAccess=false`. Exact standalone `--version` and `--help` requests exit before the privilege check. An administrator token or failed token lookup blocks UI startup with exit code 5. The storage and startup approval workers have separate entry points and never create the renderer.
+
+Exact Snapshot Undo for Tweaks 2.0 records value presence, native type and raw bytes for supported HKCU targets. It distinguishes absent values from zero and empty strings. Undo checks the recorded state and preserves conflicting edits. Compensation can be incomplete after access loss, interruption or a concurrent edit. Only recorded empty keys created by the operation are candidates for removal. Checksums detect corruption and provide no authentication against an attacker running as the same user.
+
+Handle checks and registry re-reads narrow user-mode races. They cannot make a sequence of checks, registry writes or path-based operations atomic. Another process can change state between calls. Quarantine requires an intact manifest and payload for recovery. Permanent deletion and emptying the Recycle Bin have no snapshot undo.
 
 ## What stays on disk
 
@@ -38,9 +46,11 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 
 Check the source commit against the intended release tag. Manual runs can also produce attestations. This verifies build provenance and does not provide Windows Authenticode signing. The original v1.2.0 assets predate this workflow.
 
+The release workflow includes `inputs.cdx.json` in the checksums and provenance attestation. This CycloneDX inventory covers committed application and UI dependency locks, including optional build inputs. It excludes the OS and SDK runtime packs.
+
 ## Code Signing Policy
 
-**The v1.4.0 binaries are not Authenticode-signed.** No certificate has been issued. We plan to pursue free code signing through the [SignPath Foundation](https://signpath.org/) once the project gains more public visibility.
+**The v1.5.0 binaries are not Authenticode-signed.** No certificate has been issued. We plan to pursue free code signing through the [SignPath Foundation](https://signpath.org/) once the project gains more public visibility.
 
 [Verify build provenance with GitHub Artifact Attestations](#verify-release-provenance) for the archive and `SHA256SUMS.txt`, then compare the archive’s SHA-256 with the corresponding entry in that file.
 

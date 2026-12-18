@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-18
+
+- Tweaks 2.0 previews 14 per-user HKCU changes without UAC and offers three read-only Windows AI diagnostics. Export and import JSON profiles, then review each change before applying it.
+- Exact Snapshot Undo preserves registry types, raw bytes and missing values. Drift Detection flags changes since application. Refresh Explorer settings without forcing Explorer to restart.
+- Standalone `--version` and `--help` requests run before the elevation guard. The WebView2 UI refuses elevated or unverifiable tokens.
+- Lite x64 now weighs about 1.01 MiB. Each Windows bundle carries one WebView2 loader for its target architecture. Release artifacts include a CycloneDX dependency inventory.
+- Improved keyboard focus, progress announcements and layout across nine languages. The non-interactive regression suite now passes 567 checks.
+
 ## [1.4.0] - 2026-12-16
 
 - X-Ray now shows cancellable scan progress with file and folder counts, bytes and a privacy-aware current folder. Results and private JSON/Markdown reports explain access failures, skipped reparse points and cloud allocation.

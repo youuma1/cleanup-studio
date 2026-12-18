@@ -284,10 +284,12 @@
  <div class="tools">
   <button title={t('Privacy Mode')} aria-label={t('Privacy Mode')} aria-pressed={prefs.privacy} class:active={prefs.privacy} disabled={saving||!!busy} onclick={()=>save({privacy:!prefs?.privacy})}>
    {#if prefs.privacy}<EyeOff/>{:else}<Eye/>{/if}<span>{t('Privacy Mode')}</span></button>
+  <div class="language" data-code={prefs.choice==='auto'?'Auto':prefs.lang.slice(0,2).toUpperCase()}>
   <select class="lang-select" aria-label={t('Language')} title={t('Language')} disabled={saving} value={prefs.choice} onchange={e=>save({lang:e.currentTarget.value})}>
    <option value="auto">{t('Same as Windows')}</option>
    {#each Object.entries(prefs.languages) as [id,name]}<option value={id}>{name}</option>{/each}
   </select>
+  </div>
   <button disabled={saving} aria-label={t('Change theme')} onclick={()=>save({theme:themes[(themes.indexOf(prefs?.theme??'System')+1)%themes.length]})}>{#if prefs.theme==='Dark'}<Sun/>{:else}<Moon/>{/if}{prefs.theme==='System'?t('Auto'):''}</button>
  </div>
 </header>
@@ -301,7 +303,7 @@
 {#key revision}
  {#if space&&busy&&busy!=='hub'}
  <article class="meter">
-  <strong class="scan-path">
+  <strong class="scan-path" aria-live="polite">
    {#if meter.action==='transfer'}
     {#if meter.totalBytes&&meter.totalBytes>0}
      {#if meter.bytes>0}

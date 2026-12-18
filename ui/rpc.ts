@@ -1,3 +1,4 @@
+export const demo=false
 interface Host extends EventTarget {
   postMessage(data:unknown):void
   postMessageWithAdditionalObjects(data:unknown,files:File[]):void
