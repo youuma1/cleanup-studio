@@ -81,6 +81,33 @@ with sync_playwright() as pw:
         review(page, page.locator('button.active').filter(has_text=t['Update']+' ·'), path.stem+' updates')
         for key in ['Startup', 'Games', 'Undo Center', 'Quarantine', 'Settings']:
             visit(key)
+        mask = page.get_by_role('switch', name=t['Export with Privacy Mode'], exact=True)
+        privacy = page.get_by_role('switch', name=t['Privacy Mode'], exact=True)
+        warning = page.get_by_text(t['This report can include file paths and app names.'], exact=True)
+        expect(mask).to_be_checked()
+        mask.press('Space')
+        expect(warning).to_be_visible()
+        group = page.get_by_role('group', name=t['Export report'], exact=True)
+        assert group.bounding_box()['height'] < 120, path.stem
+        layout(page, path.stem+' private data warning')
+        privacy.press('Space')
+        expect(mask).to_be_disabled()
+        expect(mask).to_be_checked()
+        expect(warning).to_have_count(0)
+        privacy.press('Space')
+        expect(mask).to_be_enabled()
+        expect(mask).to_be_checked()
+        def simulate_export(ext, success):
+            page.locator('#demo output').evaluate('(node) => node.hidden = true')
+            page.get_by_role('button', name=ext+' ↗', exact=True).press('Enter')
+            expect(page.locator('#demo output')).to_be_visible()
+            expect(page.locator('#demo output')).to_have_text(t['Demo only. No file was saved.'])
+            expect(page.get_by_text(t[success], exact=True)).to_have_count(0)
+        for ext in ['HTML', 'JSON']:
+            simulate_export(ext, 'Report saved')
+        button('Security & Transparency').press('Enter')
+        for ext in ['JSON', 'TXT']:
+            simulate_export(ext, 'Audit log exported.')
         print('PASS keyboard', path.stem)
         page.close()
     browser.close()

@@ -1,4 +1,6 @@
 {
+  "This report can include file paths and app names.": "This report can include file paths and app names.",
+  "Demo only. No file was saved.": "Demo only. No file was saved.",
   "Folders": "Folders",
   "Why disk properties differ": "Why disk properties differ",
   "Skipped reparse points": "Skipped reparse points and junctions",

@@ -7,6 +7,10 @@ using System.Text.Json;
 using CleanupStudio;
 
 int passed=0;
+if(args is ["--benchmark-report"]){
+    ReportSchemaTests.Benchmark();
+    return;
+}
 void Check(bool ok,string name){
     if(!ok)throw new Exception(name);
     Console.WriteLine("PASS "+name);

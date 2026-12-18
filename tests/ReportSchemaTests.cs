@@ -5,6 +5,24 @@ using System.Text.RegularExpressions;
 using CleanupStudio;
 
 internal static class ReportSchemaTests {
+    internal static void Benchmark(){
+        var rows=Enumerable.Range(0,10000).Select(i=>new ReportExporter.Row(
+            $@"C:\Synthetic\Archive & Backup\file-{i}.zip","2026-01-01 · 1024 B")).ToArray();
+        foreach(bool privacy in new[]{false,true}){
+            var runs=new (double ms,long bytes)[25];
+            for(int i=-5;i<runs.Length;i++){
+                long before=GC.GetAllocatedBytesForCurrentThread();
+                long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                string html=ReportExporter.Render(privacy,false,[],new(),new(){["Quarantine"]=rows});
+                var elapsed=System.Diagnostics.Stopwatch.GetElapsedTime(start);
+                long allocated=GC.GetAllocatedBytesForCurrentThread()-before;
+                Require(html.Contains(privacy?"#10000":"file-9999.zip"),"benchmark missing last row");
+                if(i>=0)runs[i]=(elapsed.TotalMilliseconds,allocated);
+            }
+            Console.WriteLine($"privacy={privacy} median ms={runs.OrderBy(r=>r.ms).ElementAt(12).ms:F3} allocated={runs.OrderBy(r=>r.bytes).ElementAt(12).bytes}");
+        }
+    }
+
     static void Require(bool ok,string message){
         if(!ok)throw new InvalidOperationException("Report v2: "+message);
     }
@@ -29,6 +47,21 @@ internal static class ReportSchemaTests {
                 "missing AI scan must not look like a successful scan");
         }
 
+        foreach(bool json in new[]{true,false})
+            Require(!ReportExporter.Render(true,json,[],new(),new(),forecast with {Status=user}).Contains(user),
+                "unknown forecast status disclosed");
+        string previous=L.Code;
+        try{
+            foreach(var lang in L.Languages.Keys){
+                L.Use(lang);
+                foreach(bool mask in new[]{true,false}){
+                    string page=ReportExporter.Render(mask,false,[],new(),new());
+                    Require(page.Contains($"<html lang=\"{lang}\">")&&page.Contains("default-src 'none'")&&
+                        page.Contains("role=\"img\"")&&System.Net.WebUtility.HtmlDecode(page).Contains(L.T("Privacy Mode")+" · "+L.T(mask?"Enabled":"Disabled")),
+                        "localized privacy indicator and offline policy "+lang);
+                }
+            }
+        }finally{L.Use(previous);}
         foreach(bool privacy in new[]{true,false}){
             string Render(bool json)=>ReportExporter.Render(privacy,json,history,new(){["pagefile.sys"]=87654321},
                 new(){["Startup"]=[new(path,"<script>alert(1)</script>")]},forecast,ai);

@@ -60,9 +60,9 @@ const projects=['node_modules','target','bin'].map((name,i)=>({name,id:'dev'+i,k
  restore:['npm ci','cargo build','dotnet build'][i],bytes:(3+i)*GB,eligible:GB,days:50,partial:false}))
 const copies=['Archive','Backup'].map((folder,i)=>({name:'C:\\'+folder+'\\Replay.mp4',id:'dup'+i,bytes:4*GB,keep:!i,blocked:false}))
 let timer:number
-function simulated(){
+function simulated(message='Simulation only · No system access'){
  const out=document.querySelector('output')!
- out.textContent='Simulation only · No system access'
+ out.textContent=message
  out.hidden=false
  clearTimeout(timer)
  timer=window.setTimeout(()=>out.hidden=true,2300)
@@ -131,6 +131,8 @@ async function dispatch(method:string,p:Params){
    const disk={name:root.name,total:volume.Total,free:volume.Free}
    return {status:'declining',confidence:'high',drive:disk.name,sampleCount:14,spanDays:28,
    currentFreeBytes:disk.free,totalBytes:disk.total,bytesPerWeek:24*GB,daysUntilFull:Math.floor(disk.free*7/(24*GB)),driverName:folders[0].name}}
+ case 'report':
+ case 'trust.export':simulated(prefs.dict['Demo only. No file was saved.']);return false
  case 'share.png':simulated();return false
  case 'share.preview':return p
  case 'ai.scan':case 'ai.folders.add':case 'ai.folders.remove':return radar()

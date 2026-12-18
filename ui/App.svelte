@@ -32,7 +32,10 @@
  let timer:number
  function toast(text:string){notice=text;clearTimeout(timer);timer=window.setTimeout(()=>notice='',3000)}
  async function report(json=false,privacy=true){
+  if(busy)return
+  busy='report'
   try{if(await call<boolean>('report',{json,privacy}))toast(t('Report saved'))}catch{toast(t('Cannot save report. Choose a new file.'))}
+  finally{busy=''}
  }
  function summary(r:Result){return (r.quarantined?t('Quarantined · space not freed '):t('Deleted '))+size(r.bytes)+t(' in ')+r.seconds.toFixed(1)+t(' s')}
  function share(r:Result){call('share',{text:summary(r)+' · '+r.outcome+' · '+t('Errors')+' '+r.failed}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))}
