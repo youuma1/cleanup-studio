@@ -29,7 +29,6 @@ internal sealed partial class Shell {
             case "left":return Leftovers(token);
             case "startup":return new StartupManager().LoadAll().Select(x=>new {id=AddRow(x),name=x.Name,
                 info=x.Source.ToString()+" · "+x.Command,on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray();
-            case "tweaks":return TweakRows(true);
             case "appx":return (await StoreApp.Query(token)).Select(x=>new {id=AddRow(x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray();
             case "storage":
                 return new {rows=Array.Empty<object>(),storage=SystemStorageAnalyzer.Explain(token),readiness=Readiness.Check()};
@@ -58,12 +57,9 @@ internal sealed partial class Shell {
         }
         if(req.Method=="hub.prepare"){
             var items=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().Select(id=>hubItems[id]).ToArray();
-            if(p.GetProperty("action").GetString() is "apply" or "undo")
-                return PrepareTweaks(items.Cast<Definition>().Select(x=>x.Id).ToArray(),p.GetProperty("action").GetString()=="undo");
             hubPlan=(Guid.NewGuid(),Environment.TickCount64+60000,p.GetProperty("action").GetString(),items);
             return new {planId=hubPlan.Id};
         }
-        if(p.GetProperty("planId").GetGuid()==tweakPlan?.Id)return await ExecuteTweaks(tweakPlan.Id,token);
         if(p.GetProperty("planId").GetGuid()!=plan.Id||Environment.TickCount64>plan.Until)throw new InvalidOperationException();
         var rows=plan.Rows;
         var action=plan.Action;

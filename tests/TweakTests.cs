@@ -50,7 +50,13 @@ internal static class TweakTests {
         check(store.Inspect(os with {Ubr=4}).Single(x=>x.Id=="hidden") is
             {Drift:true,MatchesBefore:true,BuildChanged:true,Conflict:false},"drift before and UBR");
         check(store.Inspect(new(26200,3)).Single(x=>x.Id==mouse).BuildChanged,"build changed");
+        var initial=store.Operations()["hidden"].OperationId;
+        check(store.Inspector(true)(TweakCatalog.Active("hidden"),[zero],false)==null,"mask inspector");
+        var retry=store.Execute(Plan("hidden","extensions"),false,os,default,(id,i)=>{if(id=="extensions")throw new IOException();});
+        check(retry[0].Status=="compensated"&&io.Read(hidden)==zero&&store.Operations()["hidden"].OperationId==initial,"preserve history on failed drift repair");
+        check(RunPlan(false,"hidden").Single().Status=="ok"&&store.Operations()["hidden"].OperationId==initial,"recover drift");
         explorer.SetValue(hidden.ValueName,9);
+        reject(()=>Plan("hidden"),"cannot overwrite conflict");
         var undo=RunPlan(true,"hidden",mouse,sticky);
         check(undo.Select(x=>x.Status).SequenceEqual(["conflict","ok","ok"])&&(int)explorer.GetValue(hidden.ValueName)==9,"isolated bulk conflict");
         check(m.Select(t=>io.Read(t)).SequenceEqual(old)&&(string)flags.GetValue("Flags")=="00510","exact raw group restore");
@@ -86,15 +92,23 @@ internal static class TweakTests {
         var ai=TweakCatalog.All.Single(x=>x.Id=="ai.recall");
         var status=store.Inspect(os).Single(x=>x.Id==ai.Id);
         check(status.UserPolicy=="missingKey"&&status.MachinePolicy=="missingKey"&&status.Reason!=null,"AI read only");
-        check(Shell.TweakInfo(ai,status,true)==null&&Shell.TweakInfo(ai,status,false).Contains("HKLM"),"privacy masks diagnostics");
+        check(store.Inspector(true)(ai,null,false)==null,"privacy masks diagnostics");
+        string Diff(Snapshot value,bool undo)=>System.Text.Json.JsonSerializer.Serialize(
+            store.Inspector(false)(TweakCatalog.Active(search),[value],undo));
+        check(Diff(new Snapshot(true,1,"AAA="),false).Contains("Unavailable"),"foreign type isolated");
+        Apply(search);
+        check(Diff(io.Read(policy),true).Contains("\"next\":\"missingValue\""),"undo previews absent value");
+        Undo(search);
         reject(()=>Plan(ai.Id),"AI cannot apply");
         reject(()=>store.Prepare(["taskbar.endTask"],false,false,new(19045,0)),"build matrix");
         var profile=TweakCatalog.Export([mouse,sticky]);
         Request Parse(string method,object data)=>Rpc.Parse(Rpc.Page,System.Text.Json.JsonSerializer.Serialize(
             new {jsonrpc="2.0",id=1,method="tweaks."+method,@params=data}));
+        reject(()=>Parse("execute",new {planId=Guid.NewGuid()}),"explicit confirmation required");
+        check(Parse("refresh",new {}).Method=="tweaks.refresh","shell refresh contract");
         check(Parse("prepare",new {action="apply",ids=new[]{mouse}}).Method=="tweaks.prepare"&&
             Parse("import",new {profile}).Method=="tweaks.import"&&
-            Parse("execute",new {planId=Guid.NewGuid()}).Method=="tweaks.execute","RPC contracts");
+            Parse("execute",new {planId=Guid.NewGuid(),confirmed=true}).Method=="tweaks.execute","RPC contracts");
         reject(()=>Parse("prepare",new {action="apply",ids=new[]{mouse,mouse}}),"duplicate RPC ids");
         reject(()=>Parse("prepare",new {action="apply",ids=new[]{@"Software\Other"}}),"arbitrary RPC path");
         check(TweakCatalog.Import(profile).SequenceEqual([mouse,sticky]),"profile round trip");

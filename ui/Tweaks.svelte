@@ -1,0 +1,217 @@
+<script lang="ts">
+ import {onMount,tick} from 'svelte'
+ import {call,demo} from './rpc'
+ import {t} from './locale.svelte'
+ import {labelsFor,tweakIds} from './labels'
+ type Change={path:string,kind:string,now:string,next:string,before:string}
+ type Preview={id:string,conflict?:boolean,diff:Change[]|null}
+ type Row=Preview & {category:string,scope:string,refresh:string,user:string,machine:string,on:boolean,saved:boolean,
+  blocked:boolean,reason:string,conflict:boolean,drift:boolean,buildChanged:boolean,stage:string}
+ let {privacy,busy=$bindable(),query=$bindable()}:{privacy:boolean,busy:string,query:string}=$props()
+ const labels=$derived(labelsFor(t))
+ const groups=['Explorer','Taskbar','Input','Start & privacy','Windows AI diagnostics']
+ const filters=['Zero UAC','With history','Drift','After Windows update','Unavailable']
+ const presets=['Clean & Safe','Fewer recommendations','Developer','Gaming input','Undo my changes']
+ const sets=[[0,2],[3,10,11,12,13],[0,1,4,6],[8,9]]
+ let rows=$state<Row[]>([]),picked=$state<string[]>([]),undo=$state(false),group=$state(''),filter=$state('')
+ let notice=$state(''),profile=$state(''),feedback=$state(''),refresh=$state(false)
+ let dialog:HTMLDialogElement
+ let plan=$state<{planId:string,rows:Preview[]}>()
+ const ai=(x:Row)=>x.scope!=='Hkcu'
+ const category=(x:Row)=>ai(x)?groups[4]:x.category==='Privacy'?groups[3]:x.category
+ const review=(x:Row)=>x.conflict||!!x.reason||x.saved&&!x.on&&!x.drift
+ const available=(x:Row)=>!x.blocked&&!x.on
+ const statusKey=(x:Row)=>x.conflict?'Conflict':x.reason?'Unavailable':x.on?'Applied':x.drift?'Drift':'Default'
+ const effects=["Check the real file suffix","Includes AppData","Open drives with Win+E","Stop saving recent queries","Force quit from the context menu","Move Start and pinned icons","Skip grouped previews","Keep other windows open","Reset both acceleration thresholds","Disable five Shift presses only","Depends on Windows edition","No links based on browsing history","Limit partner content","Diagnostic collection stays unchanged"]
+ const effect=(x:Row)=>t(effects[tweakIds.indexOf(x.id)]||'Policy only')
+ const description=(x:Row)=>[effect(x),category(x),x.refresh,x.reason].filter((v,i,a)=>v&&a.indexOf(v)===i).map(k=>t(k)).join(' · ')
+ const saved=$derived(rows.filter(x=>x.saved))
+ const desired=$derived(saved.filter(x=>x.stage))
+ const visible=$derived(rows.filter(x=>(!group||group===category(x))&&
+  (!filter||[!ai(x),x.saved,x.drift,x.buildChanged,!!x.reason&&!ai(x)][filters.indexOf(filter)])&&
+  [x.id,labels[x.id],description(x),privacy?'':x.diff?.map(d=>d.path.split('\\').pop()).join(' ')].join(' ').toLowerCase().includes(query.trim().toLowerCase())))
+ const hidden=$derived(picked.filter(id=>!visible.some(x=>x.id===id)).length)
+ const repair=$derived(rows.filter(x=>x.drift&&available(x)&&picked.includes(x.id)).map(x=>x.id))
+ const value=(s:string)=>!s||s==='invalid'||s==='unavailable'?t('Unavailable'):s==='denied'?t('Access denied'):s.startsWith('missing')||s==='Unavailable'?t(s):s
+ function clear(){picked=[];undo=false;feedback=''}
+ function select(ids:string[]){
+  clear()
+  picked=rows.filter(x=>ids.includes(x.id)&&available(x)).map(x=>x.id)
+  if(ids.length>picked.length)feedback=t('Skipped')+' · '+ids.filter(id=>!picked.includes(id)).map(id=>labels[id]).join(', ')
+ }
+ function preset(index:number){
+  if(index===4){clear();picked=saved.map(x=>x.id);undo=!!picked.length}
+  else select(sets[index].map(i=>tweakIds[i]))
+ }
+ async function run(fn:()=>Promise<void>){
+  if(busy)return
+  busy='hub';notice=''
+  try{await fn()}catch{notice=t('Operation unavailable or failed')}
+  finally{busy=''}
+ }
+ async function load(method='list'){
+  rows=await call<Row[]>('tweaks.'+method)
+  picked=picked.filter(id=>rows.some(x=>x.id===id&&(undo?x.saved:available(x))))
+  if(!picked.length)undo=false
+ }
+ onMount(()=>{void tick().then(()=>run(()=>load()))})
+ async function transfer(output:boolean){
+  feedback=''
+  try{
+   if(output)profile=(await call<{profile:string}>('tweaks.export',{ids:picked})).profile
+   else select((await call<{ids:string[]}>('tweaks.import',{profile})).ids)
+  }catch{
+   feedback=t('Invalid profile')
+   if(!output&&profile.length<=32768)try{
+    const ids=JSON.parse(profile)?.ids
+    if(Array.isArray(ids)&&ids.some(id=>!tweakIds.slice(0,14).includes(id)))feedback=t('Unknown ID')
+   }catch{}
+  }
+ }
+ let reversing=$state(false)
+ function prepare(ids:string[],back=false){
+  return run(async()=>{
+   reversing=back
+   plan=await call('tweaks.prepare',{action:back?'undo':'apply',ids})
+   await tick()
+   dialog.showModal()
+   dialog.scrollTop=0
+  })
+ }
+ function confirm(){
+  dialog.close()
+  return run(async()=>{
+   try{
+    const {done,results}=await call<{done:number,results:{id:string,status:string}[]}>('tweaks.execute',{planId:plan!.planId,confirmed:true})
+    notice=t('Completed')+' · '+done+' / '+results.length
+    for(const {id,status} of results){
+     if(['ok','retained'].includes(status)&&rows.some(x=>x.id===id&&x.refresh==='ExplorerRefresh'))refresh=true
+     if(!['ok','unchanged'].includes(status))notice+=' · '+labels[id]+' — '+t(status==='retained'?'Key retained':status==='conflict'?'Conflict':'Failed')
+    }
+    clear()
+   }finally{plan=undefined;await load('recheck')}
+  })
+ }
+</script>
+
+{#snippet diff(row:Preview,back=false)}
+ {#if privacy||!row.diff}{t('Privacy Mode')}
+ {:else}
+  {#each row.diff as d}
+   <code>{d.path} · {d.kind}</code>
+   <b>{t('Now')} · {value(d.now)} → {t('Next value')} · {value(d.next)}</b>
+   {#if !back}<div>{t('Undo restores')} · {value(d.before)}</div>{/if}
+  {/each}
+ {/if}
+{/snippet}
+
+<article class="overview">
+ <div class="line">
+  <strong>{t('Profile')}</strong>
+  <span class="positive">{t('Matching')} · {desired.filter(x=>x.on&&!review(x)).length}</span>
+  <span>{t('Drift')} · {desired.filter(x=>x.drift).length}</span>
+  <span>{t('Needs review')} · {desired.filter(review).length}</span>
+  {#if desired.some(x=>x.buildChanged)}<b>{t('After Windows update')} · {desired.filter(x=>x.buildChanged).length}</b>{/if}
+ </div>
+ <div class="line">
+  <button class="active" disabled={!repair.length||undo} onclick={()=>prepare(repair)}>{t('Restore selected')} · {repair.length}</button>
+  <button onclick={()=>run(()=>load('recheck'))}>{t('Recheck')}</button>
+  {#if demo}<span>{t('Simulation')}</span><button onclick={()=>run(()=>load('simulate'))}>{t('Simulate Windows update')}</button>{/if}
+ </div>
+ <div class="line">
+  <input class="field" type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>
+  <select aria-label={t('Category')} bind:value={group}><option value="">{t('All')}</option>{#each groups as g}<option value={g}>{t(g)}</option>{/each}</select>
+  <select aria-label={t('Filter')} bind:value={filter}><option value="">{t('Filter')}</option>{#each filters as f}<option value={f}>{t(f)}</option>{/each}</select>
+  <select aria-label={t('Profile')} onchange={e=>{preset(e.currentTarget.selectedIndex-1);e.currentTarget.selectedIndex=0}}>
+   <option disabled selected>{t('Profile')}</option>{#each presets as p}<option>{t(p)}</option>{/each}
+  </select>
+ </div>
+ <details>
+  <summary>{t('Profile')} · JSON</summary>
+  <textarea aria-label="JSON" rows="3" maxlength="32769" bind:value={profile}></textarea>
+  <div class="line">
+   <button onclick={()=>run(()=>transfer(false))}>{t('Import preset')}</button>
+   <button disabled={!picked.length||undo} onclick={()=>run(()=>transfer(true))}>{t('Export preset')}</button>
+  </div>
+ </details>
+ {#if feedback}<p role="status">{feedback}</p>{/if}
+</article>
+{#each groups as g}
+ {@const items=visible.filter(x=>category(x)===g)}
+ {#if items.length}
+ <article>
+  <strong>{t(g)} · {items.length}</strong>
+  {#if ai(items[0])}<p>{t('Policy only')}</p>{/if}
+  {#each items as x (x.id)}
+   <div class="entry" data-id={x.id}>
+    {#if ai(x)}
+     <b>{labels[x.id]}</b>
+     {#if privacy||!x.diff}{t('Privacy Mode')}{:else}
+      <code>{x.diff[0].path} · {value(x.user)}</code>
+      <code>{x.diff[0].path.replace('HKCU','HKLM')} · {value(x.machine)}</code>
+     {/if}
+    {:else}
+     <div class="line">
+      <label><input type="checkbox" disabled={undo?!x.saved:!available(x)} value={x.id} checked={picked.includes(x.id)} onchange={e=>{picked=e.currentTarget.checked?[...picked,x.id]:picked.filter(id=>id!==x.id);if(!picked.length)undo=false}}/>{labels[x.id]}</label>
+      <span class:positive={x.on} class:warning={x.conflict||x.drift}>{t(statusKey(x))}</span>
+      {#if x.saved}<button onclick={()=>prepare([x.id],true)}>{t('Undo')}</button>{/if}
+     </div>
+     <div>{effect(x)}</div>
+     {#if x.reason}{t(x.reason)}{/if}
+     {#if x.buildChanged}<b>{t('After Windows update')}</b>{/if}
+     <details>
+      <summary>{t('Review')} · {t(x.refresh)}</summary>
+      {#if x.reason==='Access denied'}{t(x.reason)}{:else}{@render diff(x)}{/if}
+     </details>
+    {/if}
+   </div>
+  {/each}
+ </article>
+{/if}
+{/each}
+{#if !visible.length&&!busy}<p>{t('No results')}</p>{/if}
+<article class="bar line">
+ {#if notice}<span role="status">{notice}</span>{/if}
+ {#if refresh}<button onclick={()=>run(async()=>{if(!await call('tweaks.refresh'))throw Error();refresh=false})}>{t('ExplorerRefresh')}</button>{/if}
+ {#if hidden}<b>{t('Hidden by filter')} · {hidden}</b>{/if}
+ {#if picked.length}<button onclick={clear}>{t('Clear')}</button>{/if}
+ <button class="active" disabled={!picked.length} onclick={()=>prepare(picked,undo)}>{t(undo?'Undo':'Apply')} · {picked.length}</button>
+</article>
+<dialog bind:this={dialog} aria-label={t('Review')}>
+ {#if plan}
+  <strong>{t('Review')} · {plan.rows.length}</strong>
+  {#each plan.rows as row}
+   {@const x=rows.find(x=>x.id===row.id)!}
+   <section class="entry">
+    <strong>{labels[row.id]}</strong>
+    {#if row.conflict}<b>{t('Conflict')} · {t('Skipped')}</b>
+     {#each row.diff??[] as d}<code>{d.path} · {d.kind} · {value(d.now)}</code>{/each}
+    {:else}{@render diff(row,reversing)}{/if}
+    <p>{t(x.refresh)}</p>
+   </section>
+  {/each}
+  <button onclick={()=>dialog.close()}>{t('Cancel')}</button>
+  <button class="active" onclick={confirm}>{t(reversing?'Undo':'Apply')} · {plan.rows.length}</button>
+ {/if}
+</dialog>
+
+<style>
+ .line{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+ .line+.line{margin-top:12px}
+ select{margin:0;flex:1 1 135px}
+ .field,textarea{width:100%;min-width:0}
+ textarea{background:var(--bg);color:var(--ink);border:1px solid var(--line);margin-top:10px}
+ article,dialog{overflow-wrap:anywhere}
+ article{margin-bottom:12px}
+ .entry{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}
+ label{flex:1 1 200px;min-width:0;padding:4px 0;font-weight:600}
+ input[type=checkbox]{flex:none}
+ span,summary{font-size:13px;color:var(--muted)}
+ .positive{color:var(--mint)}
+ .warning{font-weight:bold;color:var(--ink)}
+ details{padding:7px 0 0}
+ code{display:block;color:var(--muted);margin:8px 0;white-space:normal}
+ .bar{position:sticky;bottom:8px;z-index:2;padding:10px 15px;box-shadow:0 6px 24px #0003;max-height:40vh;overflow:auto}
+ .bar .active{margin-left:auto}
+ dialog .entry{display:block;min-height:0}
+</style>

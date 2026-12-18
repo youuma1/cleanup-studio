@@ -1,5 +1,6 @@
 <script lang="ts">
- import {Download,ExternalLink,PinOff,FileOutput,Info,RefreshCw,Check,Undo2,Trash2} from '@lucide/svelte'
+ import {Download,ExternalLink,PinOff,FileOutput,Info,RefreshCw,Trash2} from '@lucide/svelte'
+ import Tweaks from './Tweaks.svelte'
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
@@ -38,7 +39,8 @@
   tab=key;query='';filter='all';picked=[];rows=[];data=undefined
  }
  async function load(key:string){
-  reset(key);loading=true
+  reset(key);if(key==='tweaks')return
+  loading=true
   const result=await call<Row[]|Listing>('hub.list',{tab:key,unknown})
   if(Array.isArray(result))rows=result
   else {data=result;rows=result.rows}
@@ -71,7 +73,7 @@
   if(action==='uninstall'){reset('left');rows=result.rows;note=t('Post-uninstall scan');return}
   if(action==='move')await badge()
   if(action!=='export')await load(action==='update'?'history':tab)
-  note=(tab==='tweaks'&&result.done<ids.length?t('Failed'):tab==='tweaks'&&result.results?.some((r:any)=>r.status==='retained')?t('Key retained'):result.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result.done==null?'':' · '+result.done+' / '+ids.length)
+  note=(result.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result.done==null?'':' · '+result.done+' / '+ids.length)
  })}
  let pending=''
  export function jump(key:string,value:string){
@@ -82,7 +84,7 @@
  onMount(()=>{void open(mode).then(()=>{if(pending){void open(pending);pending=''}})})
 </script>
 <div class="heading"><h1>{mode==='apps'?t('Apps'):labels[mode]}</h1>
- <button disabled={!!busy} onclick={()=>open(tab)}><RefreshCw/>{t('Refresh')}</button></div>
+ {#if tab!=='tweaks'}<button disabled={!!busy} onclick={()=>open(tab)}><RefreshCw/>{t('Refresh')}</button>{/if}</div>
  {#if busy}<article class="meter">{current?current.step+' / '+current.total+' · '+mask(current.name):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{/if}
 <dialog bind:this={confirmation} aria-label={t('Update')}>
  <form method="dialog">
@@ -100,6 +102,7 @@
  {#if tabs.length}<div class="bar">{#each tabs as key}
   <button class:active={key===tab||key==='winget'&&wing} onclick={()=>open(key)}>{labels[key]}</button>
  {/each}</div>{/if}
+ {#if tab==='tweaks'}<Tweaks {privacy} bind:busy bind:query/>{:else}
  {#if wing}<div class="bar">
   {#each ['winget','pins','history'] as key}<button class:active={tab===key} onclick={()=>open(key)}>{labels[key]}</button>{/each}
   {#if tab==='winget'}
@@ -130,16 +133,6 @@
     {/each}
    </article>
   {/if}
- {:else if tab==='tweaks'}
-  <p>{t('Review HKCU changes. Some settings take effect after signing in again.')}</p>
-  <div class="bar">
-   {#each [false,true] as priv}
-    <button onclick={()=>picked=rows.filter(x=>!x.on&&!x.conflict&&!x.blocked&&x.label!=='hidden'&&x.label!=='input.noStickyKeysPrompt'&&(!priv||x.privacy)).map(x=>x.id)}>{priv?t('Privacy'):t('Clean Windows')}</button>
-   {/each}
-   <button disabled={!picked.length} class="active" onclick={()=>act('apply')}><Check/>{t('Apply')} · {picked.length}</button>
-   <button disabled={!rows.some(x=>x.saved)} onclick={()=>act('undo',rows.filter(x=>x.saved).reverse().map(x=>x.id))}><Undo2/>{t('Undo all')}</button>
-  </div>
-   {#if picked.length}<article>{t('Preview')}{#each rows.filter(x=>picked.includes(x.id)) as x}<p>{privacy?(labels[x.label??'']??'••••'):x.info}</p>{/each}</article>{/if}
  {:else}
   <div class="bar">
    <input type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>{#if tab!=='history'}<b>{visible.length}</b>{/if}
@@ -155,14 +148,14 @@
  {/if}
  {#if note}<article role="status">{note}</article>{/if}
  {#if details}<article><button onclick={()=>details=''}>{t('Close')}</button><pre>{details}</pre></article>{/if}
- {#if visible.length}<article class:tweakGrid={tab==='tweaks'}>
+ {#if visible.length}<article>
  {#each visible as x (x.id)}
   <div class="entry">
-   {#if tab==='left'||tab==='winget'&&!x.on||tab==='appx'&&x.risk==='safe'||tab==='tweaks'&&!x.on&&!x.conflict&&!x.blocked}
-    <input type="checkbox" class:switch={tab==='tweaks'} aria-label={t('Select')} value={x.id} bind:group={picked}/>
+   {#if tab==='left'||tab==='winget'&&!x.on||tab==='appx'&&x.risk==='safe'}
+    <input type="checkbox" aria-label={t('Select')} value={x.id} bind:group={picked}/>
    {/if}
-    <div class="text"><b>{tab==='tweaks'?labels[x.label??x.name]:tab==='storage'?x.name:mask(x.name)}</b>
-     {#if x.info}<p>{tab==='tweaks'&&!privacy?x.info:mask(x.info)}</p>{/if}
+    <div class="text"><b>{tab==='storage'?x.name:mask(x.name)}</b>
+     {#if x.info}<p>{mask(x.info)}</p>{/if}
     {#if x.reason}<p>{t(x.reason)}</p>{:else if x.refresh}<p>{t(x.refresh)}</p>{/if}
     {#if x.date}<p>{x.date}</p>{/if}
     {#if x.files!=null}<p>{t('Items')} · {x.files} {x.days!=null?' · '+x.days+t(' days'):''}</p>{/if}
@@ -184,13 +177,11 @@
      </label>
     </div>
    {:else if tab==='appx'}{labels[x.risk!]}
-   {:else if tab==='tweaks'}
-    {x.conflict?t('Changed externally'):x.on?labels.on:''}
-    <button disabled={!x.saved||x.conflict} onclick={()=>act('undo',[x.id])}><Undo2/>{t('Undo')}</button>
 {/if}
   </div>
  {/each}
  </article>{:else if !busy&&!note&&tab!=='storage'}<p>{t('No results')}</p>{/if}
+{/if}
 </fieldset>
 <style>
  .reserve .entry{flex-wrap:wrap;overflow-wrap:anywhere}
@@ -211,8 +202,6 @@
  input:not([type=checkbox]){background:var(--hover);color:inherit;border:1px solid var(--line);border-radius:8px;padding:10px}
  input{accent-color:var(--mint)}
  article{margin:12px 0}
- .tweakGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0;background:none;border:none;box-shadow:none}
- .tweakGrid .entry{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:16px;flex-wrap:wrap}
  .startup-ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
  .badge{font-size:11px;font-weight:600;padding:3px 8px;border-radius:7px;background:var(--hover);color:var(--muted);white-space:nowrap}
  .badge.critical{background:var(--tint);color:var(--blue)}
@@ -222,5 +211,4 @@
  .toggle:hover{background:var(--hover)}
  .toggle span{font-size:13px;color:var(--muted);min-width:74px;text-align:left}
  .toggle span.on{color:var(--mint);font-weight:600}
- @media(max-width:1080px){.tweakGrid{grid-template-columns:minmax(0,1fr)}}
 </style>

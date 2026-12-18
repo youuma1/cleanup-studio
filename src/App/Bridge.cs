@@ -137,7 +137,7 @@ internal sealed partial class Shell {
                     break;
                 case "hub.list" when probe&&p.GetProperty("tab").GetString()=="storage":
                     result=await Task.Run(()=>ListHub("storage",default));break;
-                case "tweaks.list" or "tweaks.recheck" or "tweaks.prepare" or "tweaks.execute" or "tweaks.import" or "tweaks.export" when !probe:
+                case "tweaks.refresh" or "tweaks.list" or "tweaks.recheck" or "tweaks.prepare" or "tweaks.execute" or "tweaks.import" or "tweaks.export" when !probe:
                 case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;

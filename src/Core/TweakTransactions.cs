@@ -18,6 +18,7 @@ internal sealed partial class TweakHistoryStore {
         public string Checksum {get;set;}
     }
     internal sealed class Item(string id,Snapshot[] before,Guid? operationId=null,DateTime? legacyUtc=null){
+        internal bool Conflict {get;init;}
         internal readonly string Id=id;
         internal readonly Snapshot[] Before=before;
         internal readonly Guid? OperationId=operationId;
@@ -68,6 +69,9 @@ internal sealed partial class TweakHistoryStore {
     void Eligible(Definition d,WindowsBuild os){
         if(!d.Compatible(os.Build)||d.Targets.Any(Managed))throw new InvalidOperationException();
     }
+    static bool Recoverable(Operation op,Snapshot[] now)=>op.Stage=="applied"&&
+        now.Select((v,i)=>Original(v,op.Entries[i])||v==op.Entries[i].DesiredState).All(x=>x)&&
+        !now.SequenceEqual(op.Entries.Select(e=>e.DesiredState));
     internal Plan Prepare(string[] ids,bool undo,bool privacy,WindowsBuild os){
         if(ids.Length is 0 or >64||ids.Distinct().Count()!=ids.Length)throw new FormatException();
         var legacy=Dates();
@@ -75,19 +79,23 @@ internal sealed partial class TweakHistoryStore {
         var items=ids.Select(id=>{
             if(undo){
                 if(log.TryGetValue(id,out var op)){
-                    try{return new Item(id,Capture(TweakCatalog.Active(id)),op.OperationId);}
+                    try{
+                        var current=Capture(TweakCatalog.Active(id));
+                        return new Item(id,current,op.OperationId){Conflict=Conflicts(op,current)};
+                    }
                     catch{return new Item(id,null,op.OperationId);}
                 }
                 var t=Catalog.Single(x=>x.Id==id);
-                try{return new Item(id,[RegistryIO.Read(LegacyTarget(t))],null,legacy[id]);}
+                try{return new Item(id,[RegistryIO.Read(LegacyTarget(t))],null,legacy[id]){Conflict=Status(t).Conflict};}
                 catch{return new Item(id,null);}
             }
             var d=TweakCatalog.Active(id);
-            if(log.ContainsKey(id)||legacy.ContainsKey(LegacyId(id)))throw new InvalidOperationException();
+            if(legacy.ContainsKey(LegacyId(id)))throw new InvalidOperationException();
             Eligible(d,os);
             var before=Capture(d);
             for(int i=0;i<before.Length;i++)Snapshot.Target(d.Targets[i],before[i]);
-            return new Item(id,before);
+            if(log.TryGetValue(id,out var prior)&&!Recoverable(prior,before))throw new InvalidOperationException();
+            return new Item(id,before,prior?.OperationId);
         }).ToArray();
         return new(Guid.NewGuid(),Environment.TickCount64+60000,os,privacy,undo,items);
     }
@@ -98,6 +106,7 @@ internal sealed partial class TweakHistoryStore {
         if(plan.Undo)return plan.Items.Select(item=>{
             if(token.IsCancellationRequested)return new Result(item.Id,"cancelled");
             try{
+                if(item.Conflict)return new Result(item.Id,"conflict");
                 if(item.Before==null)return new Result(item.Id,"unavailable");
                 if(item.OperationId==null){
                     var t=Catalog.Single(x=>x.Id==item.Id);
@@ -115,10 +124,14 @@ internal sealed partial class TweakHistoryStore {
         var batch=Guid.NewGuid();
         var result=plan.Items.ToDictionary(x=>x.Id,x=>new Result(x.Id,"skipped"));
         var pending=new List<string>();
+        // Reapply against fresh values, keeping the original undo snapshot in the journal.
+        var retries=new Dictionary<string,Operation>();
         var legacy=Dates();
         foreach(var item in plan.Items){
             var d=TweakCatalog.Active(item.Id);
-            if(legacy.ContainsKey(LegacyId(item.Id))||log.ContainsKey(item.Id))throw new InvalidOperationException();
+            var prior=log.GetValueOrDefault(item.Id);
+            if(legacy.ContainsKey(LegacyId(item.Id))||prior?.OperationId!=item.OperationId||
+                prior!=null&&!Recoverable(prior,item.Before))throw new InvalidOperationException();
             var entries=d.Targets.Select((t,i)=>new Entry(item.Before[i],Snapshot.Target(t,item.Before[i]))).ToArray();
             if(entries.All(e=>e.Before==e.DesiredState)){
                 token.ThrowIfCancellationRequested();
@@ -127,7 +140,9 @@ internal sealed partial class TweakHistoryStore {
                 result[item.Id]=new(item.Id,"unchanged");
                 continue;
             }
-            log.Add(item.Id,new(Guid.NewGuid(),batch,d.Revision,os,DateTime.UtcNow,entries));
+            var attempt=new Operation(Guid.NewGuid(),batch,d.Revision,os,DateTime.UtcNow,entries);
+            if(prior==null)log.Add(item.Id,attempt);
+            else retries.Add(item.Id,attempt);
             pending.Add(item.Id);
         }
         if(pending.Count==0)return result.Values.ToArray();
@@ -145,21 +160,24 @@ internal sealed partial class TweakHistoryStore {
                 current=id;
                 var d=TweakCatalog.Active(id);
                 var op=log[id];
+                var attempt=retries.GetValueOrDefault(id)??op;
                 for(int i=0;i<d.Targets.Length;i++){
                     var t=d.Targets[i];
-                    var e=op.Entries[i];
+                    var e=attempt.Entries[i];
                     beforeWrite?.Invoke(id,i);
                     token.ThrowIfCancellationRequested();
                     Eligible(d,os);
                     var expected=e.Before with {KeyExists=e.Before.KeyExists||created.Contains(t.SubKey)};
                     if(RegistryIO.Read(t)!=expected)throw new InvalidOperationException();
                     if(e.Before==e.DesiredState)continue;
-                    op.Stage="writing";
+                    op.Stage=attempt==op?"writing":"reapplying";
+                    attempt.Stage="writing";
                     Commit(log);
                     if(!expected.KeyExists){
                         RegistryIO.Ensure(t.SubKey,path=>{
                             created.Add(path);
-                            op.CreatedSubkeys.Add(path);
+                            if(!op.CreatedSubkeys.Contains(path))op.CreatedSubkeys.Add(path);
+                            if(attempt!=op)attempt.CreatedSubkeys.Add(path);
                             Commit(log);
                         });
                         if(!created.Contains(t.SubKey))throw new InvalidOperationException();
@@ -179,8 +197,9 @@ internal sealed partial class TweakHistoryStore {
             foreach(var id in pending){
                 try{
                     var op=log[id];
-                    bool touched=op.Entries.Any(e=>e.After!=null);
-                    var restored=Restore(log,id,null,true);
+                    var retry=retries.GetValueOrDefault(id);
+                    bool touched=(retry??op).Entries.Any(e=>e.After!=null);
+                    var restored=Restore(log,id,null,true,retry);
                     result[id]=restored.Status!="ok"?restored:new(id,id==current?
                         error is OperationCanceledException?"cancelled":error is InvalidOperationException?"conflict":"failed":
                         touched?"compensated":"skipped");
@@ -190,8 +209,8 @@ internal sealed partial class TweakHistoryStore {
         return result.Values.ToArray();
     }
     static bool Original(Snapshot now,Entry e)=>now==e.Before||!e.Before.KeyExists&&now.NativeType==null;
-    internal Result Restore(Dictionary<string,Operation> log,string id,Snapshot[] prepared,bool compensation){
-        var op=log[id];
+    internal Result Restore(Dictionary<string,Operation> log,string id,Snapshot[] prepared,bool compensation,Operation retry=null){
+        var op=retry??log[id];
         var d=TweakCatalog.Active(id);
         var values=Capture(d);
         if(!compensation){
@@ -221,6 +240,11 @@ internal sealed partial class TweakHistoryStore {
             if(sibling.Value!=null){
                 if(!sibling.Value.CreatedSubkeys.Contains(path))sibling.Value.CreatedSubkeys.Add(path);
             }else if(!RegistryIO.RemoveEmpty(path))retained=true;
+        }
+        if(retry!=null){
+            log[id].Stage="applied";
+            Commit(log);
+            return new(id,retained?"retained":"ok");
         }
         log.Remove(id);
         try{Commit(log);}catch{log[id]=op;throw;}
