@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Unified all remaining user-facing exports (Audit Log, PNG Share Card and WinGet package list) onto atomic exclusive-handle `FileGuard.WriteNewExport` / `WriteNewText` without overwriting existing files, and enforced `DereferenceLinks=false` across all file dialogs.
+- Enforced Privacy Mode on Unlocker "show folder" action, terminated child `powershell.exe` processes on cancellation in `StoreApps`, and eliminated the 30-second stall and unbounded wait in `StorageWorker`. Toggling Windows accent in Settings now applies immediately.
+- Removed ~970 lines of unused legacy WinForms diagnostics from `DiagnosticsService.cs` and staged daily space snapshots via `FileGuard.CreateExclusiveNewFile`, shrinking `Core.dll` by 76 KiB (returning `#Strings` below 64 KiB and `#~` to 2-byte indices) and reducing `Lite-x64.zip` to ~0.97 MiB (`1,015,121` bytes) and `Lite-arm64.zip` to ~0.94 MiB (`988,676` bytes).
+- Fixed a browser demo crash and false "Saved" status when triggering Settings preset/exclusion actions, added `busy` guards, error/retry UI and live Privacy Mode refresh to the Security & Transparency tab, and listed `inputs.cdx.json` on the landing page. The non-interactive regression suite now passes 585 checks.
+
 ## [1.5.0] - 2026-12-18
 
 - Tweaks 2.0 previews 14 per-user HKCU changes without UAC and offers three read-only Windows AI diagnostics. Export and import JSON profiles, then review each change before applying it.
