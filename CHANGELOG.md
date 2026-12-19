@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-20
+
+- **AI Radar shared-blob dependency graph:** Added `AiBlobGraph` tracking physical file identities (`vol:hi:lo`), shared Ollama blobs, cross-ecosystem hard links, external NTFS link counts, and exact `EstimateReclaimable(selectedIds)` (returns `0 B` while any unselected or external link remains, counts shared blobs once when the whole group is selected). UI clearly separates logical size, estimated reclaimable bytes, and reminds that quarantine frees volume space only after permanent deletion. Preserved fail-closed `VerifyPlan` / `QuarantineSelected` and grouped Undo.
+- **Scriptable read-only `--snapshot` CLI:** Added `--snapshot scan | diff | ai-report` with `--format json|markdown`, `--redact` / `--privacy`, `--top`, and `--output` via `FileGuard.WriteNewText` (UTF-8 without BOM, no overwrite or reparse points). JSON output uses `"mode"` (avoiding `PrivacyPolicy.FilterJson` masking of `"command"`), emits strictly valid JSON on `stdout` (errors on `stderr`), exits `2` on ambiguous snapshot names, and keeps `exit code 5` unchanged for elevated execution. Markdown headings use ASCII `-` for compatibility with non-UTF-8 Windows consoles.
+- **Multi-Drive Overview & Snapshot Diff:** Enriched `disk.drives` with normalized drive roots (`C:\`), `LastSnapshotUtc`, and `SnapshotCount` (safe for drives without snapshots or unavailable volumes), and added a `Clear` button to `Snapshot Diff`.
+- **Disk X-Ray & Dev Storage Inspector:** Added sorting in `Largest Files` (numeric size, name, type, and date with empty/invalid dates always sorted last) plus `Back (Backspace)` tooltip. Added env-aware strictly read-only dev caches (`CARGO_HOME`, `NUGET_PACKAGES`, `GRADLE_USER_HOME`, `GOPATH`, `BUN_INSTALL`, `HF_HOME`, `NuGet v3-cache`, `Maven`, `Yarn`, `go-build`); `HuggingFace Hub` is marked `ai-radar-ref` and excluded from `TotalCacheBytes` to avoid double-counting with AI Radar.
+- **Localization, Demo & Size Budget:** Synchronized all 9 locales (`690` identical keys, UTF-8 without BOM), updated the synthetic browser demo (preserving canonical URL, SEO metadata, and CSP SHA-256), and kept `Lite-x64.zip` at ~0.99 MiB (`1,036,647` bytes; CI budget `1,150,000` bytes) and `Lite-arm64.zip` at ~0.96 MiB (`1,009,558` bytes). The non-interactive regression suite now passes 620 checks.
+
 ## [1.5.1] - 2026-12-18
 
 - Unified all remaining user-facing exports (Audit Log, PNG Share Card and WinGet package list) onto atomic exclusive-handle `FileGuard.WriteNewExport` / `WriteNewText` without overwriting existing files, and enforced `DereferenceLinks=false` across all file dialogs.

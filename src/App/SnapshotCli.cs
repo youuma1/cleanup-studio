@@ -227,7 +227,7 @@ internal static class SnapshotCli {
 
     static string FormatScanMarkdown(DiskScanResult scan,int top,bool redact){
         var sb=new StringBuilder();
-        sb.AppendLine("# Cleanup Studio — Disk Scan");
+        sb.AppendLine("# Cleanup Studio - Disk Scan");
         sb.AppendLine();
         sb.AppendLine($"- Root: `{MaskRoot(scan.RootPath,redact)}`");
         sb.AppendLine($"- Total: **{FormatSize(scan.Root?.TotalBytes??0)}** ({(scan.Root?.FileCount??0).ToString(CultureInfo.InvariantCulture)} files)");
@@ -281,7 +281,7 @@ internal static class SnapshotCli {
 
     static string FormatDiffMarkdown(string root,SnapshotHeader a,SnapshotHeader b,SnapshotDiff diff,int top,bool redact){
         var sb=new StringBuilder();
-        sb.AppendLine("# Cleanup Studio — Snapshot Diff");
+        sb.AppendLine("# Cleanup Studio - Snapshot Diff");
         sb.AppendLine();
         sb.AppendLine($"- Root: `{MaskRoot(root,redact)}`");
         sb.AppendLine($"- From: `{EscapeMd(MaskSnapName(a,redact))}` ({a.Date:u}, {FormatSize(a.Bytes)})");
@@ -349,7 +349,7 @@ internal static class SnapshotCli {
 
     static string FormatAiMarkdown(AiRadarResult ai,bool redact){
         var sb=new StringBuilder();
-        sb.AppendLine("# Cleanup Studio — AI Radar Report");
+        sb.AppendLine("# Cleanup Studio - AI Radar Report");
         sb.AppendLine();
         sb.AppendLine($"- Models: **{ai.TotalModels}**");
         sb.AppendLine($"- Logical size: **{FormatSize(ai.LogicalBytes)}**");

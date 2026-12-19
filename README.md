@@ -2,7 +2,7 @@
 
 # Cleanup Studio — Windows Disk & AI Model Analyzer
 
-Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.5.1 (Tweaks 2.0)**.
+Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.6.0**.
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -18,7 +18,7 @@ Start X-Ray in one click. Find large files modified in the last day, week or mon
 
 **[Download for Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 · ~0.97 MiB](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 · ~0.99 MiB](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable.
 
@@ -41,13 +41,13 @@ See the [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for current signing s
 
 [Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png)
 
-## New in 1.5.1
+## New in 1.6.0
 
 [Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/) with synthetic data. Changes last until the page reloads.
 
-- Unified atomic non-overwriting exports (`FileGuard.WriteNewExport`) across reports, presets, audit logs, PNG share cards and WinGet exports, with `DereferenceLinks=false` on all file dialogs.
-- Streaming `PrivacyPolicy.FilterJson` (2.28× faster, −78.7% allocations), lower-allocation `DiskAnalyzer` / `FastScanner` passes, and smaller Lite bundles (~0.97 MiB x64, ~0.94 MiB ARM64) after removing ~970 lines of legacy WinForms code.
-- Hardened `StoreApps`, `StorageWorker`, `StartupApproval`, `DropInspector` cloud checks, `PhotoPreview` JPEG parsing, clipboard retries, and fixed browser demo Settings/Trust states. Release checksums include the CycloneDX inventory `inputs.cdx.json`.
+- **AI Radar shared-blob dependency graph (`AiBlobGraph`)** tracking physical file identities (`vol:hi:lo`), shared blobs, cross-ecosystem hard links, external link counts, and exact `EstimateReclaimable(selectedIds)` with fail-closed `VerifyPlan` / `QuarantineSelected` preserved.
+- **Scriptable read-only CLI:** `--snapshot scan | diff | ai-report` (`--format json|markdown`, `--redact`/`--privacy`, `"mode"` JSON field, UTF-8 no BOM `--output`, `exit code 5` preserved, ASCII `-` Markdown headings).
+- **Multi-Drive Overview, X-Ray & Dev Inspector:** last snapshot dates and counts per drive, `Clear` in `Snapshot Diff`, numeric/date-null-last sorting in `Largest Files`, env-aware read-only dev caches (`HF_HOME` excluded from `TotalCacheBytes` as `ai-radar-ref`), 9 synced locales (`690` keys), and Lite builds at ~0.99 MiB x64 (`1,036,647` bytes) / ~0.96 MiB ARM64 (`1,009,558` bytes).
 
 See the [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for signing status and the planned SignPath Foundation application criteria.
 

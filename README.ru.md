@@ -2,7 +2,7 @@
 
 # Cleanup Studio — анализатор диска и AI-моделей для Windows
 
-Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.5.1 (Tweaks 2.0)**.
+Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.6.0**.
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -18,7 +18,7 @@ Tweaks 2.0 показывает текущие и будущие значени�
 
 **[Скачать для Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 · ~0,97 МиБ](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 · ~0,99 МиБ](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи Authenticode, возможен запрос SmartScreen.
 
@@ -41,11 +41,11 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 
 [Светлая тема](docs/screenshots/light-theme.png) · [Карточка результата без имён и путей](docs/screenshots/share-card.png)
 
-## Новое в 1.5.1
+## Новое в 1.6.0
 
-- Все пользовательские экспорты (отчёты, пресеты, журнал аудита, PNG-карточки, список пакетов WinGet) переведены на атомарную запись без перезаписи через `FileGuard.WriteNewExport`, а все файловые диалоги используют `DereferenceLinks=false`.
-- Потоковый `PrivacyPolicy.FilterJson` (в 2,28× быстрее, −78,7% аллокаций), оптимизированный обход `DiskAnalyzer` / `FastScanner` и более лёгкие сборки Lite (~0,97 МиБ x64, ~0,94 МиБ ARM64) после удаления ~970 строк наследуемого WinForms-кода.
-- Усилены `StoreApps`, `StorageWorker`, `StartupApproval`, проверки cloud-файлов в `DropInspector`, парсер JPEG в `PhotoPreview`, ретраи буфера обмена, а также исправлены состояния `Settings`/`Trust` в браузерном демо. В контрольные суммы релиза включён список зависимостей CycloneDX `inputs.cdx.json`.
+- **Граф общих AI-блобов (`AiBlobGraph`) и `EstimateReclaimable`:** учёт физической идентичности файлов (`vol:hi:lo`), кросс-экосистемных hardlink-ов и внешних ссылок; точная оценка реально освобождаемых байт при переносе группы в карантин с сохранением fail-closed `VerifyPlan` / `QuarantineSelected`.
+- **Скриптуемый read-only CLI:** `--snapshot scan | diff | ai-report` (`--format json|markdown`, `--redact`/`--privacy`, JSON-поле `"mode"`, экспорт `--output` в UTF-8 без BOM, сохранение `exit code 5`, ASCII `-` в Markdown-заголовках).
+- **Multi-Drive Overview, X-Ray и Dev Inspector:** дата последнего снимка и счётчик на карточках дисков, кнопка `Clear` в `Snapshot Diff`, сортировка `Largest Files` (числовая по размеру, пустые даты в конце), env-aware read-only dev-кэши (`HF_HOME` исключён из `TotalCacheBytes` как `ai-radar-ref`), 9 синхронизированных локалей (`690` ключей) и Lite-сборки ~0,99 МиБ x64 (`1 036 647` байт) / ~0,96 МиБ ARM64 (`1 009 558` байт).
 
 [Интерактивная демоверсия](https://youuma1.github.io/cleanup-studio/demo/) работает на вымышленных данных. Изменения сбрасываются при перезагрузке страницы. [Политика безопасности](SECURITY.md) · [Политика подписи кода](docs/CODE_SIGNING_POLICY.md).
 

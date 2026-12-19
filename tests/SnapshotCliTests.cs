@@ -73,7 +73,7 @@ internal static class SnapshotCliTests {
                 "Snapshot CLI diff JSON reports exact delta and redacts paths/username");
         }
         var diffMd=Capture(()=>SnapshotCli.Run(["--snapshot","diff","--root",root,"--a",h1.Id.ToString(),"--b",h2.Id.ToString(),"--format","markdown","--redact"],snapshotRoot:local));
-        check(diffMd.code==0&&diffMd.stdout.Contains("# Cleanup Studio — Snapshot Diff")&&
+        check(diffMd.code==0&&diffMd.stdout.Contains("# Cleanup Studio - Snapshot Diff")&&
             !diffMd.stdout.Contains(userName,StringComparison.OrdinalIgnoreCase)&&
             !diffMd.stdout.Contains(root,StringComparison.OrdinalIgnoreCase),
             "Snapshot CLI diff Markdown by GUID redacts paths/username");
@@ -108,7 +108,7 @@ internal static class SnapshotCliTests {
                 "Snapshot CLI ai-report JSON includes shared blob graph and redacts paths/username");
         }
         var aiMd=Capture(()=>SnapshotCli.Run(["--snapshot","ai-report","--format","markdown","--redact"],snapshotRoot:local,aiOptionsOverride:aiOpts));
-        check(aiMd.code==0&&aiMd.stdout.Contains("# Cleanup Studio — AI Radar Report")&&
+        check(aiMd.code==0&&aiMd.stdout.Contains("# Cleanup Studio - AI Radar Report")&&
             !aiMd.stdout.Contains(userName,StringComparison.OrdinalIgnoreCase)&&
             !aiMd.stdout.Contains(aiProf,StringComparison.OrdinalIgnoreCase),
             "Snapshot CLI ai-report Markdown redacts paths/username");
