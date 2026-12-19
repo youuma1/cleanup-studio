@@ -682,5 +682,11 @@
   "Depends on Windows edition": "Abhängig von der Windows-Edition",
   "No links based on browsing history": "Keine Links aus dem Browserverlauf",
   "Limit partner content": "Partnerinhalte einschränken",
-  "Diagnostic collection stays unchanged": "Diagnosedatenerfassung bleibt unverändert"
+  "Diagnostic collection stays unchanged": "Diagnosedatenerfassung bleibt unverändert",
+  "refs": "Ref.",
+  "Independent copy": "Eigenständige Kopie",
+  "Last snapshot": "Letzter Snapshot",
+  "No snapshot yet": "Noch kein Snapshot",
+  "Sort": "Sortieren",
+  "Read-only reference tracked in AI Radar (not double-counted here).": "Schreibgeschützt · im AI Radar erfasst (hier nicht doppelt gezählt)."
 }

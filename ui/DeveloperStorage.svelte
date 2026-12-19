@@ -55,6 +55,7 @@
   if(code==='vhdx-growth')return t('Virtual disks expand dynamically and do not shrink automatically after deleting files inside Linux or Docker.')
   if(code==='shader-recompile')return t('Games and graphics apps may recompile shaders on next launch, causing brief stutter.')
   if(code==='engine-ddc')return t('Rebuildable engine cache. Game saves, projects, and mods are excluded.')
+  if(code==='ai-radar-ref')return t('Read-only reference tracked in AI Radar (not double-counted here).')
   return t('Rebuildable build cache. Projects and source files are not touched.')
  }
 

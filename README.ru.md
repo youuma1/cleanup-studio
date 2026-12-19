@@ -1,6 +1,8 @@
 [English](README.md) · **[Открыть интерактивное демо](https://youuma1.github.io/cleanup-studio/demo/)** · [Сайт](https://youuma1.github.io/cleanup-studio/) · MIT · 9 языков · Без телеметрии
 
-# Cleanup Studio 1.5.1 — Tweaks 2.0
+# Cleanup Studio — анализатор диска и AI-моделей для Windows
+
+Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.5.1 (Tweaks 2.0)**.
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -18,9 +20,22 @@ Tweaks 2.0 показывает текущие и будущие значени�
 
 [Lite x64 · ~0,97 МиБ](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
-Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи, возможен запрос SmartScreen. В будущем планируем подключить бесплатную подпись через SignPath Foundation, когда проект станет более известным.
+Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи Authenticode, возможен запрос SmartScreen.
 
-Перед запуском проверьте происхождение сборки через [GitHub Artifact Attestations](SECURITY.md#verify-release-provenance) и сверьте SHA-256 архива с `SHA256SUMS.txt`.
+Или установите через [Scoop](https://scoop.sh) из личного бакета:
+
+```powershell
+scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket
+scoop install cleanup-studio
+```
+
+Перед запуском проверьте происхождение сборки через [GitHub Artifact Attestations](SECURITY.md#verify-release-provenance) и сверьте SHA-256 архива с `SHA256SUMS.txt`:
+
+```powershell
+gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
+```
+
+Подробнее о текущем статусе подписи (релизы не подписаны; предыдущая заявка в SignPath Foundation не была одобрена), ролях и условиях — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
 
 ![Главная панель Disk X-Ray на демонстрационных данных](docs/screenshots/dashboard.png)
 
@@ -32,7 +47,7 @@ Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalon
 - Потоковый `PrivacyPolicy.FilterJson` (в 2,28× быстрее, −78,7% аллокаций), оптимизированный обход `DiskAnalyzer` / `FastScanner` и более лёгкие сборки Lite (~0,97 МиБ x64, ~0,94 МиБ ARM64) после удаления ~970 строк наследуемого WinForms-кода.
 - Усилены `StoreApps`, `StorageWorker`, `StartupApproval`, проверки cloud-файлов в `DropInspector`, парсер JPEG в `PhotoPreview`, ретраи буфера обмена, а также исправлены состояния `Settings`/`Trust` в браузерном демо. В контрольные суммы релиза включён список зависимостей CycloneDX `inputs.cdx.json`.
 
-[Интерактивная демоверсия](https://youuma1.github.io/cleanup-studio/demo/) работает на вымышленных данных. Изменения сбрасываются при перезагрузке страницы. [Политика безопасности](SECURITY.md).
+[Интерактивная демоверсия](https://youuma1.github.io/cleanup-studio/demo/) работает на вымышленных данных. Изменения сбрасываются при перезагрузке страницы. [Политика безопасности](SECURITY.md) · [Политика подписи кода](docs/CODE_SIGNING_POLICY.md).
 
 ## Игры и системные инструменты
 

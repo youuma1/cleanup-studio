@@ -682,5 +682,11 @@
   "Depends on Windows edition": "取决于 Windows 版本",
   "No links based on browsing history": "不按浏览历史推荐链接",
   "Limit partner content": "限制合作伙伴内容",
-  "Diagnostic collection stays unchanged": "不改变诊断数据收集"
+  "Diagnostic collection stays unchanged": "不改变诊断数据收集",
+  "refs": "引用",
+  "Independent copy": "独立副本",
+  "Last snapshot": "最新快照",
+  "No snapshot yet": "暂无快照",
+  "Sort": "排序",
+  "Read-only reference tracked in AI Radar (not double-counted here).": "只读参考 · 已在 AI Radar 统计（此处不重复计入）。"
 }

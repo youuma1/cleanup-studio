@@ -66,6 +66,11 @@ internal static class SprintThreeTests {
         check(Drive(DriveType.Fixed)==new DriveSummary("Q","Label","NTFS",200,192,8,96),"Drive capacity");
         check(Drive(DriveType.Removable,true,true).Name=="","Private removable drive");
         check(Drive(DriveType.Network)==null && Drive(DriveType.Fixed,false)==null,"Unavailable drives filtered");
+        check(DriveSummary.NormalizeDriveRoot("c")==@"C:\" &&
+            DriveSummary.NormalizeDriveRoot("d:")==@"D:\" &&
+            DriveSummary.NormalizeDriveRoot(@"e:\")==@"E:\","Drive root normalized");
+        var snapOverview=DriveSummary.ReadyWithSnapshots(true,Path.Combine(sandbox,"no-snaps-profile")).ToArray();
+        check(snapOverview.All(d=>d.LastSnapshotUtc==null&&d.SnapshotCount==0),"Drives without snapshots report null date and 0 count");
         var root=Directory.CreateDirectory(Path.Combine(sandbox,"review14")).FullName;
         DiskScanResult Scan()=>DiskAnalyzer.Analyze(root,default,null,null,Path.Combine(sandbox,"auto14"),0,
             DiskAnalyzer.DefaultTopFilesLimit,1000,3);
@@ -314,6 +319,33 @@ internal static class SprintThreeTests {
         var gradleItem=result.Items.Single(i=>i.Platform=="Gradle");
         var outcome=DeveloperStorageInspector.QuarantineSelected([gradleItem,shaderItem],rules,vault,default);
         check(outcome.QuarantinedCount==2&&outcome.FreedBytes==3072&&!Directory.Exists(gradleCache)&&!Directory.Exists(shaderCache),"DevInspector safe cache quarantine");
+
+        // Env-aware & read-only developer caches (HuggingFace excluded from TotalCacheBytes)
+        string devEnv=Directory.CreateDirectory(Path.Combine(sandbox,"dev-env-caches")).FullName;
+        string devLocal=Directory.CreateDirectory(Path.Combine(devEnv,"local")).FullName;
+        string hfEnv=Directory.CreateDirectory(Path.Combine(devEnv,"custom-hf")).FullName;
+        string hfHubDir=Directory.CreateDirectory(Path.Combine(hfEnv,"hub")).FullName;
+        string goEnv=Directory.CreateDirectory(Path.Combine(devEnv,"custom-go")).FullName;
+        string goModDir=Directory.CreateDirectory(Path.Combine(goEnv,"pkg","mod")).FullName;
+        string bunEnv=Directory.CreateDirectory(Path.Combine(devEnv,"custom-bun")).FullName;
+        string bunCacheDir=Directory.CreateDirectory(Path.Combine(bunEnv,"install","cache")).FullName;
+        string nugetV3=Directory.CreateDirectory(Path.Combine(devLocal,"NuGet","v3-cache")).FullName;
+        string mavenDir=Directory.CreateDirectory(Path.Combine(devEnv,".m2","repository")).FullName;
+        File.WriteAllBytes(Path.Combine(hfHubDir,"model.bin"),new byte[500]);
+        File.WriteAllBytes(Path.Combine(goModDir,"mod.zip"),new byte[200]);
+        File.WriteAllBytes(Path.Combine(bunCacheDir,"pkg.tgz"),new byte[300]);
+        File.WriteAllBytes(Path.Combine(nugetV3,"index.json"),new byte[100]);
+        File.WriteAllBytes(Path.Combine(mavenDir,"lib.jar"),new byte[400]);
+        var envRes=DeveloperStorageInspector.Inspect(new DeveloperStorageOptions{
+            UserProfile=devEnv,LocalAppData=devLocal,HfHomeEnv=hfEnv,GoPathEnv=goEnv,BunInstallEnv=bunEnv,IncludeRegistryWsl=false
+        },default).GetAwaiter().GetResult();
+        var hfItem=envRes.Items.SingleOrDefault(i=>i.Platform=="Hugging Face");
+        check(hfItem!=null&&hfItem.ReadOnly&&!hfItem.CanQuarantine&&hfItem.ReasonCode=="ai-radar-ref",
+            "DevInspector HuggingFace Hub is read-only reference");
+        check(envRes.TotalCacheBytes==200+300+100+400,
+            "DevInspector excludes HuggingFace Hub from TotalCacheBytes to avoid double-counting");
+        check(envRes.Items.Where(i=>i.Platform is "Go" or "Bun" or "Maven" or "NuGet").All(i=>i.ReadOnly&&!i.CanQuarantine),
+            "DevInspector added env-aware caches are strictly read-only");
         foreach(var entry in vault.ListEntries())vault.RestoreEntry(entry.Id,default);
         check(File.Exists(Path.Combine(gradleCache,"dep.jar"))&&File.Exists(Path.Combine(shaderCache,"shader.bin")),"DevInspector cache restore");
     }

@@ -682,5 +682,11 @@
   "Depends on Windows edition": "Depende de la edición de Windows",
   "No links based on browsing history": "Sin enlaces basados en el historial",
   "Limit partner content": "Limita contenido de socios",
-  "Diagnostic collection stays unchanged": "No cambia la recopilación de diagnósticos"
+  "Diagnostic collection stays unchanged": "No cambia la recopilación de diagnósticos",
+  "refs": "ref.",
+  "Independent copy": "Copia independiente",
+  "Last snapshot": "Última instantánea",
+  "No snapshot yet": "Sin instantánea aún",
+  "Sort": "Ordenar",
+  "Read-only reference tracked in AI Radar (not double-counted here).": "Solo lectura · seguido en AI Radar (no se cuenta dos veces aquí)."
 }

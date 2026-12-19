@@ -682,5 +682,11 @@
   "Depends on Windows edition": "Windows エディションに依存",
   "No links based on browsing history": "閲覧履歴に基づくリンクを非表示",
   "Limit partner content": "パートナーのコンテンツを制限",
-  "Diagnostic collection stays unchanged": "診断データの収集は変更なし"
+  "Diagnostic collection stays unchanged": "診断データの収集は変更なし",
+  "refs": "参照",
+  "Independent copy": "独立コピー",
+  "Last snapshot": "最新スナップショット",
+  "No snapshot yet": "スナップショットなし",
+  "Sort": "並べ替え",
+  "Read-only reference tracked in AI Radar (not double-counted here).": "読み取り専用・AI Radarで集計（二重計上なし）"
 }

@@ -93,7 +93,7 @@ internal sealed partial class Shell {
                     finally{toolBusy=false;toolCancel=null;}
                     break;
                 case "disk.drives" when !probe:
-                    result=await Task.Run(()=>DriveSummary.Ready(prefs.Privacy).ToArray());break;
+                    result=await Task.Run(()=>DriveSummary.ReadyWithSnapshots(prefs.Privacy,snapshotLocal).ToArray());break;
                 case "disk.forecast" when !probe:
                     result=await Task.Run(HandleForecast);break;
                 case "trust.status" when !probe:

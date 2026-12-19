@@ -56,7 +56,8 @@ const trees=[systemTree,folder('D:\\',[
 export const drives=trees.map(({name,bytes:Used},i)=>{
  const Total=[768,1024,512][i]*GB
  return {Letter:name[0],Name:['System','Games & Models','Portable SSD'][i],Format:i===2?'exFAT':'NTFS',
-   Total,Used,Free:Total-Used,Percent:Math.round(1000*Used/Total)/10}
+   Total,Used,Free:Total-Used,Percent:Math.round(1000*Used/Total)/10,
+   LastSnapshotUtc:i===0?ago(.2):i===1?ago(7):null,SnapshotCount:i===0?2:i===1?1:0}
 })
 function classify(n:Node){
  if(n.code==='video')return 'video'
@@ -156,8 +157,9 @@ export const system={
 export const models=['Atlas-Q6.gguf','Atlas-copy.gguf','Nebula.gguf','Nebula-copy.gguf','Orbit:latest','Orbit:stable'].map((name,i)=>{
  const bytes=[28,28,14,14,20,20][i]*GB
  const platform=['LM Studio','Hugging Face','Hugging Face','LM Studio','Ollama','Ollama'][i]
- return {cloudOnly:false,logicalBytes:bytes,id:'model'+i,name,platform,bytes,uniqueBytes:i===5?0:bytes,sharedBlobs:i>=4?1:0,
-   blocked:i>=4,linked:false,kind:'model',format:i>=4?'Ollama':'GGUF',path:'C:\\Models\\'+(i>=4?'Ollama':name),
+ return {cloudOnly:false,logicalBytes:bytes,id:'model'+i,name,platform,bytes,uniqueBytes:i>=4?0:bytes,
+   exclusiveBytes:i>=4?0:bytes,otherModelRefs:i>=4?1:0,relation:i>=4?'shared-blob':'independent-copy',
+   sharedBlobs:i>=4?1:0,blocked:i>=4,linked:false,kind:'model',format:i>=4?'Ollama':'GGUF',path:'C:\\Models\\'+(i>=4?'Ollama':name),
    lastUsed:ago(i*11+1),isDirectory:false,busy:false}
 })
 
@@ -167,16 +169,22 @@ for(const [i,part] of ['checkpoints','loras','vae','controlnet','TorchHub'].entr
  const bytes=[8,0.6,0.4,2,3][i]*GB
  const base=i===4?'C:\\.cache\\torch\\hub\\':'C:\\ComfyUI\\models\\'+part+'\\'
  models.push({...models[0],id:'extra'+i,name,platform,path:base+name,bytes,uniqueBytes:bytes,
+   exclusiveBytes:i===4?0:bytes,otherModelRefs:0,relation:i===4?'hardlink':'unique',
    linked:i===4,blocked:i===4,format:i===4?'BIN':'SafeTensors'})
 }
 models.push({...models[0],id:'cloud',name:'Aurora.gguf',path:'C:\\Cloud\\Aurora.gguf',
- platform:'Local',cloudOnly:true,blocked:true,logicalBytes:20*GB,bytes:0,uniqueBytes:0})
+ platform:'Local',cloudOnly:true,blocked:true,logicalBytes:20*GB,bytes:0,uniqueBytes:0,
+ exclusiveBytes:0,otherModelRefs:0,relation:'unique'})
 
 export const devCaches=['uv','pip','Cargo','NuGet','npm','pnpm'].map((name,i)=>({
  id:'cache-'+i,category:'developer',name,platform:name,bytes:[7,3,4,8,2,6][i]*GB,
  path:'C:\\Sandbox\\'+['uv\\cache','pip\\cache','.cargo\\registry\\cache','.nuget\\packages','npm-cache','pnpm\\store'][i],
  files:1824+i*529,readOnly:false,canQuarantine:true,reasonCode:'cache',commands:[],samples:[]
 }))
+devCaches.push({
+ id:'cache-hf',category:'developer',name:'HuggingFace Hub (see AI Radar)',platform:'Hugging Face',bytes:42*GB,
+ path:'C:\\Sandbox\\.cache\\huggingface\\hub',files:98,readOnly:true,canQuarantine:false,reasonCode:'ai-radar-ref',commands:[],samples:[]
+})
 export const virtual=['WSL2','Docker Desktop'].map((platform,i)=>({
  id:'virtual-'+i,category:'vhdx',platform,name:'ext4.vhdx',label:i?'Docker Desktop':'Ubuntu Studio',
  path:i?'C:\\Docker\\wsl\\data\\ext4.vhdx':'C:\\Packages\\UbuntuStudio\\LocalState\\ext4.vhdx',

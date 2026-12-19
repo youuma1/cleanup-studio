@@ -682,5 +682,11 @@
   "Depends on Windows edition": "Závisí na edici Windows",
   "No links based on browsing history": "Bez odkazů podle historie prohlížení",
   "Limit partner content": "Omezí obsah partnerů",
-  "Diagnostic collection stays unchanged": "Sběr diagnostických dat se nemění"
+  "Diagnostic collection stays unchanged": "Sběr diagnostických dat se nemění",
+  "refs": "odk.",
+  "Independent copy": "Nezávislá kopie",
+  "Last snapshot": "Poslední snímek",
+  "No snapshot yet": "Zatím bez snímku",
+  "Sort": "Řazení",
+  "Read-only reference tracked in AI Radar (not double-counted here).": "Pouze pro čtení · sledováno v AI Radar (zde se nezapočítává dvakrát)."
 }

@@ -33,13 +33,31 @@
  let windowIndex=$state(0)
  let message=$state(''),disk=$state<Disk>(),trail=$state<Row[]>([]),tab=$state(0),offset=$state(0)
  let page=$state<Page<Row>>({total:0,rows:[]}),selected=$state(''),category=$state<Row>()
- type Drive={Letter:string,Name:string,Format:string,Used:number,Total:number,Free:number,Percent:number}
+ type Drive={Letter:string,Name:string,Format:string,Used:number,Total:number,Free:number,Percent:number,LastSnapshotUtc?:string|null,SnapshotCount?:number}
  type Shot={id:string,name:string,date:string,path:string,bytes:number}
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
  let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),diff=$state<Diff>()
  let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state('')
+ let sortBy=$state<'size'|'name'|'kind'|'date'>('size'),sortDir=$state<'asc'|'desc'>('desc')
  let fileKinds=$derived({video:t('Video'),model:t('AI models'),archive:t('Archives'),image:t('Disk images'),other:t('Other')})
- let rows=$derived(tab===2?page.rows.filter(r=>(!kind||r.kind===kind)&&title(r).toLowerCase().includes(query.trim().toLowerCase())):page.rows)
+ let rows=$derived.by(()=>{
+   if(tab!==2)return page.rows
+   const q=query.trim().toLowerCase()
+   const filtered=page.rows.filter(r=>(!kind||r.kind===kind)&&title(r).toLowerCase().includes(q))
+   const dir=sortDir==='asc'?1:-1
+   return [...filtered].sort((x,y)=>{
+     if(sortBy==='size')return ((Number(x.bytes)||0)-(Number(y.bytes)||0))*dir
+     if(sortBy==='name')return title(x).localeCompare(title(y))*dir
+     if(sortBy==='kind')return (x.kind??'').localeCompare(y.kind??'')*dir
+     const tx=x.date?Date.parse(x.date):NaN
+     const ty=y.date?Date.parse(y.date):NaN
+     const vx=!Number.isFinite(tx),vy=!Number.isFinite(ty)
+     if(vx&&vy)return 0
+     if(vx)return 1
+     if(vy)return -1
+     return (tx-ty)*dir
+   })
+ })
  const signed=(n:number)=>(n>0?'+':n<0?'−':'')+size(Math.abs(n))
  $effect(()=>{
    const mask=privacy, generation=refreshKey
@@ -147,6 +165,7 @@
    <progress class:warn={d.Percent>85} class:critical={d.Percent>95} max="100" value={d.Percent}></progress>
    <span>{size(d.Used)} / {size(d.Total)} · {d.Percent.toFixed(1)}%</span>
    <span>{t('Free space')} · {size(d.Free)}</span>
+   <small>{d.LastSnapshotUtc?t('Last snapshot')+': '+new Date(d.LastSnapshotUtc).toLocaleDateString(document.documentElement.lang)+' ('+(d.SnapshotCount??1)+')':t('No snapshot yet')}</small>
   </button>
  {/each}
  </div>
@@ -209,6 +228,7 @@
     <label>① <select bind:value={a} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
     <label>→ ② <select bind:value={b} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
     <button disabled={!!busy||!a||!b||a===b} onclick={()=>run(async()=>{diff=await call<Diff>('disk.diff',{a,b})})}>{t('Compare')}</button>
+    {#if diff}<button disabled={!!busy} onclick={()=>{diff=undefined}}>{t('Clear')}</button>{/if}
    </div>
   {/if}
   {#if diff}
@@ -248,7 +268,7 @@
  <article>
  {#if tab===0}
   <div class="bar">
-   <button disabled={trail.length<2} onclick={()=>show(0,0,trail.slice(0,-1))}><ChevronLeft/>{t('Back')}</button>
+   <button disabled={trail.length<2} title={t('Back')+' (Backspace)'} onclick={()=>show(0,0,trail.slice(0,-1))}><ChevronLeft/>{t('Back')}</button>
    {#each trail as n,i}<button onclick={()=>show(0,0,trail.slice(0,i+1))}>/ {title(n)}</button>{/each}
    <b>{size(current.bytes)}</b>
   </div>
@@ -262,6 +282,13 @@
    {#each Object.entries(fileKinds) as [key,text]}
     <button class:active={key===kind} onclick={()=>kind=key}>{text}</button>
    {/each}
+   <select bind:value={sortBy} aria-label={t('Sort')}>
+    <option value="size">{t('Size')}</option>
+    <option value="name">{t('Name')}</option>
+    <option value="kind">{t('Type')}</option>
+    <option value="date">{t('Date')}</option>
+   </select>
+   <button onclick={()=>sortDir=sortDir==='desc'?'asc':'desc'} title={t('Sort')}>{sortDir==='desc'?'↓':'↑'}</button>
    <b>{rows.length} / {page.total}</b>
   </div>
  {:else if tab===5}

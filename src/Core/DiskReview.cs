@@ -8,10 +8,34 @@ using System.Text;
 
 namespace CleanupStudio;
 
+internal sealed record DriveOverviewRow(string Letter,string Name,string Format,long Total,long Used,long Free,double Percent,DateTime? LastSnapshotUtc,int SnapshotCount);
+
 internal record DriveSummary(string Letter,string Name,string Format,long Total,long Used,long Free,double Percent) {
+    internal static string NormalizeDriveRoot(string letterOrPath){
+        if(string.IsNullOrWhiteSpace(letterOrPath))return "";
+        string trimmed=letterOrPath.Trim();
+        char letter=char.ToUpperInvariant(trimmed[0]);
+        if(letter is <'A' or >'Z')return trimmed;
+        return letter+@":\";
+    }
     internal static DriveSummary Describe(DriveType type,bool ready,string root,string name,string format,long total,long free,bool privacy){
         if(!ready || type is not (DriveType.Fixed or DriveType.Removable) || total<=0 || free<0 || free>total)return null;
-        return new(root[..1],privacy?"":name,format,total,total-free,free,100d*(total-free)/total);
+        return new(root[..1].ToUpperInvariant(),privacy?"":name,format,total,total-free,free,100d*(total-free)/total);
+    }
+    internal static IEnumerable<DriveOverviewRow> ReadyWithSnapshots(bool privacy,string snapshotProfile){
+        foreach(var d in Ready(privacy)){
+            DateTime? last=null;
+            int count=0;
+            try{
+                if(!string.IsNullOrWhiteSpace(snapshotProfile)){
+                    string root=NormalizeDriveRoot(d.Letter);
+                    var snaps=new NamedSnapshots(snapshotProfile,root).List();
+                    count=snaps.Length;
+                    if(count>0)last=snaps[0].Date;
+                }
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException){}
+            yield return new(d.Letter,d.Name,d.Format,d.Total,d.Used,d.Free,d.Percent,last,count);
+        }
     }
     internal static IEnumerable<DriveSummary> Ready(bool privacy){
         DriveInfo[] drives;

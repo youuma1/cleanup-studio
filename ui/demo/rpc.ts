@@ -46,8 +46,10 @@ function radar(){
  const active=models.filter(available)
  const pairs=active.filter(r=>!r.blocked&&active.some(x=>x!==r&&!x.blocked&&x.bytes===r.bytes))
  const rows=active.map(r=>({...r,duplicateGroup:pairs.includes(r)?(r.bytes>=28*GB?'a1f4c2':'b8e3d1'):null,crossEcosystem:pairs.includes(r)}))
- return {rows,scanId:'ai',activeProcesses:[],totalModels:rows.length,logicalBytes:sum(rows),
-   totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0),sharedBytes:20*GB,duplicateBytes:sum(pairs)/2,
+ const sharedIds=['model4','model5'].filter(id=>rows.some(r=>r.id===id))
+ const blobGraph=sharedIds.length?[{k:'b0',b:20*GB,ext:0,m:sharedIds}]:[]
+ return {rows,blobGraph,scanId:'ai',activeProcesses:[],totalModels:rows.length,logicalBytes:sum(rows),
+   totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0)+20*GB,sharedBytes:20*GB,duplicateBytes:sum(pairs)/2,
    duplicateGroupCount:pairs.length/2,crossEcosystemDuplicateGroups:pairs.length/2,skipped:0,errors:0,errorDetails:[],
    locations:['Ollama','LM Studio','Hugging Face','ComfyUI','TorchHub'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:'C:\\Models\\'+platform}))}
 }
@@ -158,8 +160,8 @@ async function dispatch(method:string,p:Params){
  case 'sweeper.execute':return move(downloads,plan,'Downloads')
  case 'dev.scan':return {errors:0,skipped:0,page:page(projects.filter(available)),scanId:'dev',containers:{disks:[]}}
  case 'dev.execute':return move(projects,plan,'Build')
- case 'dev.inspect.execute':return move(devCaches,plan,'Build')
- case 'dev.inspect':return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(devCaches.filter(available)),skipped:0,errors:0,rows:[...virtual,...devCaches.filter(available)]}
+ case 'dev.inspect.execute':return move(devCaches.filter(x=>!x.readOnly),plan,'Build')
+ case 'dev.inspect':return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(devCaches.filter(x=>available(x)&&x.reasonCode!=='ai-radar-ref')),skipped:0,errors:0,rows:[...virtual,...devCaches.filter(available)]}
  case 'duplicates.pick':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
  case 'unlock.pick':return {id:'sample',name:'Replay.mp4',rows:[]}
  case 'trust.status':return {runtime:null,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:[]}
