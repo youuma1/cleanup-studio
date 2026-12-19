@@ -15,6 +15,12 @@ internal sealed class DeveloperStorageOptions {
     internal string LocalAppData {get;set;}
     internal string AppData {get;set;}
     internal string ProgramFiles {get;set;}
+    internal string HfHomeEnv {get;set;}
+    internal string GoPathEnv {get;set;}
+    internal string BunInstallEnv {get;set;}
+    internal string CargoHomeEnv {get;set;}
+    internal string NuGetPackagesEnv {get;set;}
+    internal string GradleUserHomeEnv {get;set;}
     internal string[] ExtraVhdxPaths {get;set;}=[];
     internal bool IncludeRegistryWsl {get;set;}=true;
     internal bool RunDockerDf {get;set;}
@@ -91,7 +97,13 @@ internal static class DeveloperStorageInspector {
             UserProfile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             LocalAppData=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             AppData=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            ProgramFiles=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
+            ProgramFiles=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            HfHomeEnv=Environment.GetEnvironmentVariable("HF_HOME"),
+            GoPathEnv=Environment.GetEnvironmentVariable("GOPATH"),
+            BunInstallEnv=Environment.GetEnvironmentVariable("BUN_INSTALL"),
+            CargoHomeEnv=Environment.GetEnvironmentVariable("CARGO_HOME"),
+            NuGetPackagesEnv=Environment.GetEnvironmentVariable("NUGET_PACKAGES"),
+            GradleUserHomeEnv=Environment.GetEnvironmentVariable("GRADLE_USER_HOME")
         };
         return Inspect(options,token);
     }
@@ -203,7 +215,7 @@ internal static class DeveloperStorageInspector {
         }
 
         // 2. Rebuildable Developer, Engine, and Shader Caches (never saves/projects/mods, never .vhdx)
-        void ScanCache(string path,string category,string platform,string name,string reasonCode){
+        void ScanCache(string path,string category,string platform,string name,string reasonCode,bool forceReadOnly=false,bool excludeFromTotal=false){
             token.ThrowIfCancellationRequested();
             if(string.IsNullOrWhiteSpace(path)||!Directory.Exists(path))return;
             string full;
@@ -215,7 +227,7 @@ internal static class DeveloperStorageInspector {
             var totals=new ScanTotals();
             long bytes=0;
             int files=0;
-            bool hasProtected=false;
+            bool hasProtected=forceReadOnly;
             var samples=new List<string>(8);
             foreach(var entry in FastScanner.Walk(full,totals,token,false,false,DateTime.MinValue,true)){
                 if(entry.Directory){
@@ -223,7 +235,7 @@ internal static class DeveloperStorageInspector {
                     continue;
                 }
                 if(IsVhdxPath(entry.Path)){hasProtected=true;continue;}
-                if(!FileGuard.TryGetFileIdentity(entry.Path,out _,out _,out _,out var links)||links!=1)
+                if(!forceReadOnly&&(!FileGuard.TryGetFileIdentity(entry.Path,out _,out _,out _,out var links)||links!=1))
                     hasProtected=true;
                 files++;
                 bytes+=entry.Length;
@@ -253,17 +265,37 @@ internal static class DeveloperStorageInspector {
                 SampleFiles=samples.ToArray(),
                 Expected=rootEntry
             });
-            result.TotalCacheBytes+=bytes;
+            if(!excludeFromTotal)result.TotalCacheBytes+=bytes;
         }
 
+        if(!string.IsNullOrWhiteSpace(options.CargoHomeEnv))
+            ScanCache(Path.Combine(options.CargoHomeEnv,"registry","cache"),"developer","Cargo","Cargo Registry Cache","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.NuGetPackagesEnv))
+            ScanCache(options.NuGetPackagesEnv,"developer","NuGet","NuGet Packages","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.GradleUserHomeEnv))
+            ScanCache(Path.Combine(options.GradleUserHomeEnv,"caches"),"developer","Gradle","Gradle Caches","build-cache");
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
             ScanCache(Path.Combine(options.UserProfile,".cargo","registry","cache"),"developer","Cargo","Cargo Registry Cache","build-cache");
             ScanCache(Path.Combine(options.UserProfile,".nuget","packages"),"developer","NuGet","NuGet Packages","build-cache");
             ScanCache(Path.Combine(options.UserProfile,".gradle","caches"),"developer","Gradle","Gradle Caches","build-cache");
             ScanCache(Path.Combine(options.UserProfile,".android","cache"),"developer","Android SDK","Android SDK Cache","build-cache");
             ScanCache(Path.Combine(options.UserProfile,".android","build-cache"),"developer","Android SDK","Android Build Cache","build-cache");
+            ScanCache(Path.Combine(options.UserProfile,".m2","repository"),"developer","Maven","Maven Repository Cache","build-cache",forceReadOnly:true);
         }
+        // Env-aware & additional strictly read-only developer caches (rebuildable)
+        if(!string.IsNullOrWhiteSpace(options.GoPathEnv))
+            ScanCache(Path.Combine(options.GoPathEnv,"pkg","mod"),"developer","Go","Go Module Cache","build-cache",forceReadOnly:true);
+        else if(!string.IsNullOrWhiteSpace(options.UserProfile))
+            ScanCache(Path.Combine(options.UserProfile,"go","pkg","mod"),"developer","Go","Go Module Cache","build-cache",forceReadOnly:true);
+        if(!string.IsNullOrWhiteSpace(options.BunInstallEnv))
+            ScanCache(Path.Combine(options.BunInstallEnv,"install","cache"),"developer","Bun","Bun Install Cache","build-cache",forceReadOnly:true);
+        else if(!string.IsNullOrWhiteSpace(options.UserProfile))
+            ScanCache(Path.Combine(options.UserProfile,".bun","install","cache"),"developer","Bun","Bun Install Cache","build-cache",forceReadOnly:true);
+
         if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
+            ScanCache(Path.Combine(options.LocalAppData,"NuGet","v3-cache"),"developer","NuGet","NuGet v3 Cache","build-cache",forceReadOnly:true);
+            ScanCache(Path.Combine(options.LocalAppData,"Yarn","Cache"),"developer","Yarn","Yarn Cache","build-cache",forceReadOnly:true);
+            ScanCache(Path.Combine(options.LocalAppData,"go-build"),"developer","Go","Go Build Cache","build-cache",forceReadOnly:true);
             ScanCache(Path.Combine(options.LocalAppData,"uv","cache"),"developer","uv","uv Cache","build-cache");
             ScanCache(Path.Combine(options.LocalAppData,"pip","cache"),"developer","pip","pip Cache","build-cache");
             ScanCache(Path.Combine(options.LocalAppData,"npm-cache"),"developer","npm","npm Cache","build-cache");
@@ -277,6 +309,12 @@ internal static class DeveloperStorageInspector {
             ScanCache(Path.Combine(options.LocalAppData,"AMD","GLCache"),"shader","AMD","AMD GLCache","shader-recompile");
             ScanCache(Path.Combine(options.LocalAppData,"AMD","VkCache"),"shader","AMD","AMD VkCache","shader-recompile");
         }
+        // HuggingFace Hub: read-only reference only, excluded from TotalCacheBytes to avoid double-counting with AI Radar
+        string hfHub=!string.IsNullOrWhiteSpace(options.HfHomeEnv)
+            ?Path.Combine(options.HfHomeEnv,"hub")
+            :(!string.IsNullOrWhiteSpace(options.UserProfile)?Path.Combine(options.UserProfile,".cache","huggingface","hub"):null);
+        if(!string.IsNullOrWhiteSpace(hfHub))
+            ScanCache(hfHub,"developer","Hugging Face","HuggingFace Hub (see AI Radar)","ai-radar-ref",forceReadOnly:true,excludeFromTotal:true);
 
         result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         return result;

@@ -686,5 +686,7 @@
   "refs": "参照",
   "Independent copy": "独立コピー",
   "Last snapshot": "最新スナップショット",
-  "No snapshot yet": "スナップショットなし"
+  "No snapshot yet": "スナップショットなし",
+  "Sort": "並べ替え",
+  "Read-only reference tracked in AI Radar (not double-counted here).": "読み取り専用・AI Radarで集計（二重計上なし）"
 }

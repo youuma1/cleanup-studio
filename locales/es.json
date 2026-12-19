@@ -686,5 +686,7 @@
   "refs": "ref.",
   "Independent copy": "Copia independiente",
   "Last snapshot": "Última instantánea",
-  "No snapshot yet": "Sin instantánea aún"
+  "No snapshot yet": "Sin instantánea aún",
+  "Sort": "Ordenar",
+  "Read-only reference tracked in AI Radar (not double-counted here).": "Solo lectura · seguido en AI Radar (no se cuenta dos veces aquí)."
 }

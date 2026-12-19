@@ -686,5 +686,7 @@
   "refs": "odk.",
   "Independent copy": "Nezávislá kopie",
   "Last snapshot": "Poslední snímek",
-  "No snapshot yet": "Zatím bez snímku"
+  "No snapshot yet": "Zatím bez snímku",
+  "Sort": "Řazení",
+  "Read-only reference tracked in AI Radar (not double-counted here).": "Pouze pro čtení · sledováno v AI Radar (zde se nezapočítává dvakrát)."
 }

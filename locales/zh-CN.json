@@ -686,5 +686,7 @@
   "refs": "引用",
   "Independent copy": "独立副本",
   "Last snapshot": "最新快照",
-  "No snapshot yet": "暂无快照"
+  "No snapshot yet": "暂无快照",
+  "Sort": "排序",
+  "Read-only reference tracked in AI Radar (not double-counted here).": "只读参考 · 已在 AI Radar 统计（此处不重复计入）。"
 }
