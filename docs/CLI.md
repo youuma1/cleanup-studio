@@ -68,3 +68,19 @@ Moves eligible safe caches to reversible Quarantine (respecting `Exclusions` and
 ## Space Watch
 
 Run `cleanup-studio --snapshot` to record available bytes and capacity for the Windows volume. It runs as the current user without WebView2, scanning or cleanup. Repeated calls on the same local day keep the first sample and return 0. The private local history retains 30 days per volume. Settings can optionally schedule this command at 09:00 daily while signed in. Removing the task keeps the history.
+
+## Scriptable Read-Only Subcommands (`--snapshot scan|diff|ai-report`)
+
+All subcommands run without administrator rights, make zero network requests, and never modify scanned files. With `--format json` and no `--output`, `stdout` emits strictly valid JSON (errors and warnings go to `stderr` only). `--output` writes UTF-8 without BOM via `FileGuard.WriteNewText` (refuses overwriting existing files, symlinks, and junctions).
+
+```powershell
+& "Cleanup Studio.exe" --snapshot scan --root C:\ --format json --redact
+& "Cleanup Studio.exe" --snapshot scan --root C:\ --format markdown --top 15 --output .\disk-scan.md
+& "Cleanup Studio.exe" --snapshot diff --a "Before" --b "After" --format json --redact
+& "Cleanup Studio.exe" --snapshot ai-report --format json --redact
+& "Cleanup Studio.exe" --snapshot ai-report --format markdown --output .\ai-report.md
+```
+
+- `--redact` (alias `--privacy`) masks the Windows username, model/folder names, and local paths in both `json` and `markdown` outputs.
+- Ambiguous snapshot names for `--a` / `--b` exit with code `2` and print an error to `stderr` (pass a snapshot GUID instead).
+- Elevated execution keeps returning exit code `5`.
