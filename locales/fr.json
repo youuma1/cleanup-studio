@@ -684,5 +684,7 @@
   "Limit partner content": "Limite les contenus partenaires",
   "Diagnostic collection stays unchanged": "Collecte des diagnostics inchangée",
   "refs": "réf.",
-  "Independent copy": "Copie indépendante"
+  "Independent copy": "Copie indépendante",
+  "Last snapshot": "Dernier instantané",
+  "No snapshot yet": "Aucun instantané"
 }

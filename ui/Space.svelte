@@ -33,7 +33,7 @@
  let windowIndex=$state(0)
  let message=$state(''),disk=$state<Disk>(),trail=$state<Row[]>([]),tab=$state(0),offset=$state(0)
  let page=$state<Page<Row>>({total:0,rows:[]}),selected=$state(''),category=$state<Row>()
- type Drive={Letter:string,Name:string,Format:string,Used:number,Total:number,Free:number,Percent:number}
+ type Drive={Letter:string,Name:string,Format:string,Used:number,Total:number,Free:number,Percent:number,LastSnapshotUtc?:string|null,SnapshotCount?:number}
  type Shot={id:string,name:string,date:string,path:string,bytes:number}
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
  let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),diff=$state<Diff>()
@@ -147,6 +147,7 @@
    <progress class:warn={d.Percent>85} class:critical={d.Percent>95} max="100" value={d.Percent}></progress>
    <span>{size(d.Used)} / {size(d.Total)} · {d.Percent.toFixed(1)}%</span>
    <span>{t('Free space')} · {size(d.Free)}</span>
+   <small>{d.LastSnapshotUtc?t('Last snapshot')+': '+new Date(d.LastSnapshotUtc).toLocaleDateString(document.documentElement.lang)+' ('+(d.SnapshotCount??1)+')':t('No snapshot yet')}</small>
   </button>
  {/each}
  </div>
@@ -209,6 +210,7 @@
     <label>① <select bind:value={a} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
     <label>→ ② <select bind:value={b} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
     <button disabled={!!busy||!a||!b||a===b} onclick={()=>run(async()=>{diff=await call<Diff>('disk.diff',{a,b})})}>{t('Compare')}</button>
+    {#if diff}<button disabled={!!busy} onclick={()=>{diff=undefined}}>{t('Clear')}</button>{/if}
    </div>
   {/if}
   {#if diff}

@@ -66,6 +66,11 @@ internal static class SprintThreeTests {
         check(Drive(DriveType.Fixed)==new DriveSummary("Q","Label","NTFS",200,192,8,96),"Drive capacity");
         check(Drive(DriveType.Removable,true,true).Name=="","Private removable drive");
         check(Drive(DriveType.Network)==null && Drive(DriveType.Fixed,false)==null,"Unavailable drives filtered");
+        check(DriveSummary.NormalizeDriveRoot("c")==@"C:\" &&
+            DriveSummary.NormalizeDriveRoot("d:")==@"D:\" &&
+            DriveSummary.NormalizeDriveRoot(@"e:\")==@"E:\","Drive root normalized");
+        var snapOverview=DriveSummary.ReadyWithSnapshots(true,Path.Combine(sandbox,"no-snaps-profile")).ToArray();
+        check(snapOverview.All(d=>d.LastSnapshotUtc==null&&d.SnapshotCount==0),"Drives without snapshots report null date and 0 count");
         var root=Directory.CreateDirectory(Path.Combine(sandbox,"review14")).FullName;
         DiskScanResult Scan()=>DiskAnalyzer.Analyze(root,default,null,null,Path.Combine(sandbox,"auto14"),0,
             DiskAnalyzer.DefaultTopFilesLimit,1000,3);

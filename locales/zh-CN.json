@@ -684,5 +684,7 @@
   "Limit partner content": "限制合作伙伴内容",
   "Diagnostic collection stays unchanged": "不改变诊断数据收集",
   "refs": "引用",
-  "Independent copy": "独立副本"
+  "Independent copy": "独立副本",
+  "Last snapshot": "最新快照",
+  "No snapshot yet": "暂无快照"
 }

@@ -684,5 +684,7 @@
   "Limit partner content": "Partnerinhalte einschränken",
   "Diagnostic collection stays unchanged": "Diagnosedatenerfassung bleibt unverändert",
   "refs": "Ref.",
-  "Independent copy": "Eigenständige Kopie"
+  "Independent copy": "Eigenständige Kopie",
+  "Last snapshot": "Letzter Snapshot",
+  "No snapshot yet": "Noch kein Snapshot"
 }

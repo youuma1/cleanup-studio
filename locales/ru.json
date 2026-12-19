@@ -684,5 +684,7 @@
   "Limit partner content": "Ограничивает контент партнёров",
   "Diagnostic collection stays unchanged": "Сбор диагностических данных не меняется",
   "refs": "ссылок",
-  "Independent copy": "Независимая копия"
+  "Independent copy": "Независимая копия",
+  "Last snapshot": "Последний снимок",
+  "No snapshot yet": "Снимков пока нет"
 }

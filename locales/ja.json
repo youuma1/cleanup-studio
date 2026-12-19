@@ -684,5 +684,7 @@
   "Limit partner content": "パートナーのコンテンツを制限",
   "Diagnostic collection stays unchanged": "診断データの収集は変更なし",
   "refs": "参照",
-  "Independent copy": "独立コピー"
+  "Independent copy": "独立コピー",
+  "Last snapshot": "最新スナップショット",
+  "No snapshot yet": "スナップショットなし"
 }

@@ -684,5 +684,7 @@
   "Limit partner content": "Omezí obsah partnerů",
   "Diagnostic collection stays unchanged": "Sběr diagnostických dat se nemění",
   "refs": "odk.",
-  "Independent copy": "Nezávislá kopie"
+  "Independent copy": "Nezávislá kopie",
+  "Last snapshot": "Poslední snímek",
+  "No snapshot yet": "Zatím bez snímku"
 }
