@@ -50,7 +50,7 @@ The release workflow includes `inputs.cdx.json` in the checksums and provenance 
 
 ## Code Signing Policy
 
-**The v1.5.1 binaries are not Authenticode-signed.** No certificate has been issued. We plan to pursue free code signing through the [SignPath Foundation](https://signpath.org/) once the project gains more public visibility.
+**The v1.5.1 binaries are not Authenticode-signed.** No certificate has been issued. A previous application to the [SignPath Foundation](https://signpath.org/) was not approved. See the full [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for team roles, build/signing controls, and terms.
 
 [Verify build provenance with GitHub Artifact Attestations](#verify-release-provenance) for the archive and `SHA256SUMS.txt`, then compare the archive’s SHA-256 with the corresponding entry in that file.
 

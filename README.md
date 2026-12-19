@@ -1,6 +1,8 @@
 [Русский](README.ru.md) · **[Try Interactive Demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · MIT · 9 languages · Zero telemetry
 
-# Cleanup Studio 1.5.1 — Tweaks 2.0
+# Cleanup Studio — Windows Disk & AI Model Analyzer
+
+Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.5.1 (Tweaks 2.0)**.
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -20,7 +22,20 @@ Start X-Ray in one click. Find large files modified in the last day, week or mon
 
 Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable.
 
-Before running, verify build provenance with [GitHub Artifact Attestations](SECURITY.md#verify-release-provenance) and compare the archive’s SHA-256 with `SHA256SUMS.txt`.
+Or install via [Scoop](https://scoop.sh) from the personal bucket:
+
+```powershell
+scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket
+scoop install cleanup-studio
+```
+
+Before running, verify build provenance with [GitHub Artifact Attestations](SECURITY.md#verify-release-provenance) and compare the archive’s SHA-256 with `SHA256SUMS.txt`:
+
+```powershell
+gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
+```
+
+See the [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for current signing status (currently unsigned), release controls, and SignPath Foundation terms.
 
 ![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
 
@@ -34,7 +49,7 @@ Before running, verify build provenance with [GitHub Artifact Attestations](SECU
 - Streaming `PrivacyPolicy.FilterJson` (2.28× faster, −78.7% allocations), lower-allocation `DiskAnalyzer` / `FastScanner` passes, and smaller Lite bundles (~0.97 MiB x64, ~0.94 MiB ARM64) after removing ~970 lines of legacy WinForms code.
 - Hardened `StoreApps`, `StorageWorker`, `StartupApproval`, `DropInspector` cloud checks, `PhotoPreview` JPEG parsing, clipboard retries, and fixed browser demo Settings/Trust states. Release checksums include the CycloneDX inventory `inputs.cdx.json`.
 
-See the [Code Signing Policy](SECURITY.md#code-signing-policy) for the planned SignPath integration.
+See the [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for signing status and the planned SignPath Foundation application criteria.
 
 ## Games and system tools
 
