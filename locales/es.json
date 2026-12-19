@@ -682,5 +682,7 @@
   "Depends on Windows edition": "Depende de la edición de Windows",
   "No links based on browsing history": "Sin enlaces basados en el historial",
   "Limit partner content": "Limita contenido de socios",
-  "Diagnostic collection stays unchanged": "No cambia la recopilación de diagnósticos"
+  "Diagnostic collection stays unchanged": "No cambia la recopilación de diagnósticos",
+  "refs": "ref.",
+  "Independent copy": "Copia independiente"
 }

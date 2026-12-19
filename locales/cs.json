@@ -682,5 +682,7 @@
   "Depends on Windows edition": "Závisí na edici Windows",
   "No links based on browsing history": "Bez odkazů podle historie prohlížení",
   "Limit partner content": "Omezí obsah partnerů",
-  "Diagnostic collection stays unchanged": "Sběr diagnostických dat se nemění"
+  "Diagnostic collection stays unchanged": "Sběr diagnostických dat se nemění",
+  "refs": "odk.",
+  "Independent copy": "Nezávislá kopie"
 }

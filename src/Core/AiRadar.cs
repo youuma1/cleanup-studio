@@ -43,6 +43,9 @@ internal sealed class AiRadarItem {
     internal string[] OllamaBlobs {get;set;}=[];
     internal string[] ProtectedComfyOutputs {get;set;}=[];
     internal int SharedBlobCount {get;set;}
+    internal int OtherModelRefs {get;set;}
+    internal long ExclusiveBytes {get;set;}
+    internal string RelationKind {get;set;}="unique";
     internal bool IsDirectory {get;set;}
     internal bool Linked,Unverified;
     internal string Fingerprint;
@@ -70,6 +73,7 @@ internal sealed class AiRadarResult {
     internal int CrossEcosystemDuplicateGroups {get;set;}
     internal long Skipped {get;set;}
     internal long Errors {get;set;}
+    internal AiBlobGraph BlobGraph {get;set;}=AiBlobGraph.Empty;
 }
 
 internal sealed record AiQuarantineOutcome(long FreedBytes,int QuarantinedCount,int PreservedSharedBlobs,int Skipped);
@@ -304,8 +308,18 @@ internal static class AiRadar {
         result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         result.TotalModels=result.Items.Count(x=>x.Kind=="model");
         result.LogicalBytes=result.Items.Sum(x=>x.LogicalBytes);
-        result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token,out result.SharedBytes);
+        result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token,out result.SharedBytes,out var physicalEntries);
         DetectDuplicates(result,token);
+        result.BlobGraph=AiBlobGraph.Build(result.Items,physicalEntries);
+        foreach(var item in result.Items){
+            var summary=result.BlobGraph.ForModel(item.Id);
+            if(summary==null)continue;
+            item.ExclusiveBytes=summary.ExclusiveBytes;
+            item.OtherModelRefs=summary.OtherModelRefs;
+            item.RelationKind=summary.RelationKind;
+            if(item.Kind=="model"&&summary.SharedBlobCount>item.SharedBlobCount)
+                item.SharedBlobCount=summary.SharedBlobCount;
+        }
         return result;
     }
 
@@ -862,8 +876,13 @@ internal static class AiRadar {
         };
     }
 
-    static long ComputeUniqueTotalBytes(List<AiRadarItem> items,CancellationToken token,out long sharedBytes){
+    static long ComputeUniqueTotalBytes(
+        List<AiRadarItem> items,
+        CancellationToken token,
+        out long sharedBytes,
+        out Dictionary<string,(long bytes,int links,HashSet<Guid> refs)> physicalEntries){
         var physical=new Dictionary<string,long>(StringComparer.Ordinal);
+        physicalEntries=new Dictionary<string,(long bytes,int links,HashSet<Guid> refs)>(StringComparer.Ordinal);
         var shared=new HashSet<string>();
         foreach(var item in items) {
             token.ThrowIfCancellationRequested();
@@ -880,6 +899,14 @@ internal static class AiRadar {
                 keys.Add(key+":"+file.Length);
                 if(links>1){item.Linked=true;shared.Add(key);}
                 if(!physical.TryAdd(key,file.Length))shared.Add(key);
+                if(!physicalEntries.TryGetValue(key,out var entry)){
+                    entry=(file.Length,Math.Max(1,(int)Math.Min(int.MaxValue,links)),new HashSet<Guid>());
+                    physicalEntries[key]=entry;
+                }else if(links>entry.links){
+                    entry=(entry.bytes,Math.Max(entry.links,(int)Math.Min(int.MaxValue,links)),entry.refs);
+                    physicalEntries[key]=entry;
+                }
+                entry.refs.Add(item.Id);
                 if(ProtectedPaths.IsVirtualDiskPath(file.Path))item.Unverified=true;
             }
             item.Fingerprint=HashText(string.Join("\n",keys.Order(StringComparer.Ordinal)));
@@ -895,7 +922,7 @@ internal static class AiRadar {
             token.ThrowIfCancellationRequested();
             var before=item.Fingerprint;
             if(!item.Reviewable||before==null)throw new InvalidOperationException();
-            ComputeUniqueTotalBytes([item],token,out _);
+            ComputeUniqueTotalBytes([item],token,out _,out _);
             if(!item.Reviewable||item.Fingerprint!=before){
                 item.Unverified=true;
                 throw new InvalidOperationException();

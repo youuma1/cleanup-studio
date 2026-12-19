@@ -682,5 +682,7 @@
   "Depends on Windows edition": "取决于 Windows 版本",
   "No links based on browsing history": "不按浏览历史推荐链接",
   "Limit partner content": "限制合作伙伴内容",
-  "Diagnostic collection stays unchanged": "不改变诊断数据收集"
+  "Diagnostic collection stays unchanged": "不改变诊断数据收集",
+  "refs": "引用",
+  "Independent copy": "独立副本"
 }

@@ -16,6 +16,7 @@ internal sealed partial class Shell {
     Guid aiScanId,aiPlanId;
     long aiScanExpiry,aiPlanExpiry;
     Dictionary<Guid,AiRadarItem> aiItems=new();
+    AiBlobGraph aiBlobGraph=AiBlobGraph.Empty;
     AiRadarItem[] aiSelected=[];
 
     // Smart Downloads Sweeper state (opaque scanId + single-use planId)
@@ -31,6 +32,7 @@ internal sealed partial class Shell {
     AiRadarResult lastAi;
     object FormatAiScan(AiRadarResult scan){
         lastAi=new(){TotalBytes=scan.TotalBytes,DuplicateBytes=scan.DuplicateBytes,Errors=scan.Errors,Skipped=scan.Skipped};
+        aiBlobGraph=scan.BlobGraph??AiBlobGraph.Empty;
         aiItems.Clear();
         foreach(var item in scan.Items)aiItems[item.Id]=item;
         aiScanId=Guid.NewGuid();
@@ -68,7 +70,11 @@ internal sealed partial class Shell {
                 name=prefs.Privacy?"••••":x.Name,
                 path=prefs.Privacy?"••••":x.Path,
                 bytes=x.SizeBytes,
-                uniqueBytes=x.UniqueBytes,cloudOnly=x.CloudOnly,logicalBytes=x.LogicalBytes,
+                uniqueBytes=x.UniqueBytes,
+                exclusiveBytes=x.ExclusiveBytes,
+                otherModelRefs=x.OtherModelRefs,
+                relation=x.RelationKind,
+                cloudOnly=x.CloudOnly,logicalBytes=x.LogicalBytes,
                 lastUsed=x.LastUsedUtc,
                 duplicateGroup=x.DuplicateGroup==null?null:groups[x.DuplicateGroup],
                 crossEcosystem=x.CrossEcosystemDuplicate,
@@ -76,6 +82,12 @@ internal sealed partial class Shell {
                 isDirectory=x.IsDirectory,
                 busy=x.Busy,
                 partial=x.Partial
+            }).ToArray(),
+            blobGraph=aiBlobGraph.SharedOrLinkedNodes().Select((b,idx)=>new {
+                k="b"+idx,
+                b=b.Bytes,
+                ext=b.ExternalLinkCount,
+                m=b.ModelIds
             }).ToArray()
         };
     }
@@ -133,7 +145,8 @@ internal sealed partial class Shell {
                 aiSelected=chosen;
                 aiPlanId=Guid.NewGuid();
                 aiPlanExpiry=Math.Min(aiScanExpiry,Environment.TickCount64+60_000);
-                return new {planId=aiPlanId,count=chosen.Length,bytes=chosen.Sum(x=>x.UniqueBytes)};
+                long estReclaim=aiBlobGraph.EstimateReclaimable(chosen.Select(x=>x.Id));
+                return new {planId=aiPlanId,count=chosen.Length,bytes=estReclaim};
             }
             case "ai.execute":{
                 if(aiPlanId==Guid.Empty||p.GetProperty("planId").GetGuid()!=aiPlanId||Environment.TickCount64>=aiPlanExpiry)
@@ -141,7 +154,7 @@ internal sealed partial class Shell {
                 var chosen=aiSelected;
                 aiPlanId=Guid.Empty;
                 aiSelected=[];
-                long estBytes=chosen.Sum(x=>x.UniqueBytes);
+                long estBytes=aiBlobGraph.EstimateReclaimable(chosen.Select(x=>x.Id));
                 string title=L.T("Move selected AI models/caches to reversible Quarantine? ({0} · {1}) Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes));
                 var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
                 if(!Ask(title+"\n\n"+preview)){

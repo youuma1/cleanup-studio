@@ -682,5 +682,7 @@
   "Depends on Windows edition": "Зависит от редакции Windows",
   "No links based on browsing history": "Без ссылок по истории посещений",
   "Limit partner content": "Ограничивает контент партнёров",
-  "Diagnostic collection stays unchanged": "Сбор диагностических данных не меняется"
+  "Diagnostic collection stays unchanged": "Сбор диагностических данных не меняется",
+  "refs": "ссылок",
+  "Independent copy": "Независимая копия"
 }

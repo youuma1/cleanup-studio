@@ -4,10 +4,11 @@
  import {call} from './rpc'
  import Share from './Share.svelte'
 
- type Row={cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,isDirectory:boolean,busy:boolean,partial?:boolean}
+ type BlobNode={k:string,b:number,ext:number,m:string[]}
+ type Row={cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,isDirectory:boolean,busy:boolean,partial?:boolean}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
- type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[]}
+ type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
  type Outcome={declined?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number}
 
  let {previewOnly=false,ru,privacy,size,badge,busy=$bindable(),disabled}:{previewOnly?:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
@@ -36,7 +37,18 @@
    return rows.filter(r=>r.kind===filter)
  })
  let selectedRows=$derived((scan?.rows??[]).filter(r=>selected.includes(r.id)))
- let selectedBytes=$derived(selectedRows.reduce((s,r)=>s+r.uniqueBytes,0))
+ let selectedBytes=$derived.by(()=>{
+   const ids=new Set(selected)
+   if(!ids.size)return 0
+   const graph=scan?.blobGraph
+   if(!graph)return selectedRows.reduce((s,r)=>s+(r.exclusiveBytes??r.uniqueBytes),0)
+   let total=selectedRows.reduce((s,r)=>s+(r.exclusiveBytes??0),0)
+   for(const node of graph){
+     if(node.ext>0||!node.m.length)continue
+     if(node.m.every(id=>ids.has(id)))total+=node.b
+   }
+   return total
+ })
  let cacheCount=$derived((scan?.rows??[]).filter(r=>r.kind==='cache').length)
 
  function keepCopy(row:Row){
@@ -217,7 +229,8 @@
       <span class="tag muted">{r.format}</span>
       {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
       {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
-      {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}</span>{/if}
+      {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}{#if (r.otherModelRefs??0)>0} · {t('refs')}: {r.otherModelRefs}{/if}</span>{/if}
+      {#if r.relation==='independent-copy'}<span class="tag dup">{t('Independent copy')}</span>{/if}
       {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
       {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if r.linked}<small>{t('Hard link · read only')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
       <strong>{r.label??r.name}</strong>
@@ -245,6 +258,7 @@
    <button class="primary" disabled={!selected.length||!!busy} onclick={quarantine}>
     <ShieldCheck/>{t('Move to Quarantine')}
    </button>
+   <small>{t('Quarantined · space is freed after permanent deletion')}</small>
   </div>
  {/if}
 {/if}
