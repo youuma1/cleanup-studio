@@ -164,6 +164,19 @@ internal static class AiDependencyTests {
             check(m1.OtherModelRefs==0&&m2.OtherModelRefs==0,"Independent copies share 0 physical blobs");
             check(dupRes.BlobGraph.EstimateReclaimable([m1.Id])==dupPayload.Length,"Independent copy alone reclaims its full size");
             check(dupRes.BlobGraph.EstimateReclaimable([m1.Id,m2.Id])==dupPayload.Length*2,"Both independent copies reclaim 2x size");
+
+            // Case 5: File modified between scan and QuarantineSelected/VerifyPlan is rejected fail-closed
+            File.WriteAllBytes(d1,dupPayload.Concat("!"u8.ToArray()).ToArray());
+            bool stalePlanRefused=false;
+            try{AiRadar.VerifyPlan([m1],dupRes.Items,CancellationToken.None);}
+            catch(InvalidOperationException){stalePlanRefused=true;}
+            bool staleQuarantineRefused=false;
+            var staleRules=new Exclusions(local,profile);
+            var staleVault=new QuarantineStore(Path.Combine(local,"StaleVault"));
+            try{AiRadar.QuarantineSelected([m1],staleRules,staleVault,CancellationToken.None,()=>[]);}
+            catch(IOException){staleQuarantineRefused=true;}
+            catch(InvalidOperationException){staleQuarantineRefused=true;}
+            check(stalePlanRefused&&staleQuarantineRefused&&File.Exists(d1),"Modified model between scan and plan/quarantine is rejected fail-closed");
         }
     }
 }

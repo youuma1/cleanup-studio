@@ -82,5 +82,6 @@ All subcommands run without administrator rights, make zero network requests, an
 ```
 
 - `--redact` (alias `--privacy`) masks the Windows username, model/folder names, and local paths in both `json` and `markdown` outputs.
+- JSON output identifies the subcommand via the `"mode"` field (`"snapshot.scan"`, `"snapshot.diff"`, `"snapshot.ai-report"`). `"command"` is intentionally avoided because `PrivacyPolicy.FilterJson` redacts `"command"` values.
 - Ambiguous snapshot names for `--a` / `--b` exit with code `2` and print an error to `stderr` (pass a snapshot GUID instead).
 - Elevated execution keeps returning exit code `5`.
