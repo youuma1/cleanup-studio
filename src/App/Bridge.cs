@@ -43,7 +43,7 @@ internal sealed partial class Shell {
     }
     readonly OperationCoordinator operations=new();
     internal static bool NeedsOperationSlot(string method)=> method is not (
-        "init" or "ready" or "cancel" or "preferences" or "disk.drives" or "disk.forecast" or "disk.changes" or
+        "init" or "ready" or "folders.preview" or "cancel" or "preferences" or "disk.drives" or "disk.forecast" or "disk.changes" or
         "disk.getNode" or "disk.getCategories" or "disk.getLargest" or "disk.getStale" or "disk.getGrowth");
     void Notify(string method,object data,int operationId=0){
         if(operationId==0||operations.Active(operationId))
@@ -98,7 +98,7 @@ internal sealed partial class Shell {
                     result=await Task.Run(HandleForecast);break;
                 case "trust.status" when !probe:
                     result=await HandleTrustAndUpdates(req,default);break;
-                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "dev.inspect" or "dev.inspect.prepare" or "dev.inspect.execute" or "trust.export" or "updates.check" or "updates.open" when !probe:
+                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "dev.inspect" or "dev.inspect.prepare" or "dev.inspect.execute" or "trust.export" or "updates.check" or "updates.open" or "updates.auto" or "updates.install" or "updates.copy" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{
@@ -124,6 +124,9 @@ internal sealed partial class Shell {
                        !items.All(o=>o is CoreWebView2File f && Path.IsPathFullyQualified(f.Path)))throw new FormatException();
                     if(probe)dropMatched=items.Count==1 && ((CoreWebView2File)items[0]).Path==dropFixture;
                     result=drops.Inspect(items.Cast<CoreWebView2File>().Select(x=>x.Path).ToArray(),prefs.Privacy);break;
+                case "folders.preview" when !probe:
+                    result=await Task.Run(()=>new[]{"downloads","documents","pictures"}
+                        .ToDictionary(key=>key,key=>FolderPreview(KnownFolder(key))));break;
                 case "settings" when probe:
                     result=new {watch="Unavailable",rules=Array.Empty<object>(),ttl=30,threshold=10,schedule="Off",time="09:00",profile="Basic"};break;
                 case "disk.analyze" when probe:{
@@ -165,7 +168,7 @@ internal sealed partial class Shell {
                     if(closing)return;
                     if(NeedsOperationSlot(req.Method)&&!operations.Active(req.Id))throw new OperationCanceledException();
                     if(workflow.Busy)throw new InvalidOperationException();
-                    result=await space.Dispatch(req,()=>p.TryGetProperty("dropId",out var dropped)?drops.Resolve(dropped.GetGuid()):PickRoot(),Confirm,devConfirm:Ask,Ru:Ru,meter:meter,privacy:prefs.Privacy);break;
+                    result=await space.Dispatch(req,()=>p.TryGetProperty("dropId",out var dropped)?drops.Resolve(dropped.GetGuid()):PickRoot(req.Method=="dev.scan"&&p.TryGetProperty("folder",out var key)?KnownFolder(key.GetString()):null),Confirm,devConfirm:Ask,Ru:Ru,meter:meter,privacy:prefs.Privacy);break;
                 case "cleanup.scan":
                 case "cleanup.prepare" when !probe:
                 case "cleanup.execute" when !probe:

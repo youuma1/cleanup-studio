@@ -41,8 +41,8 @@ internal sealed partial class Shell {
                 info=x.Id+" · "+x.FromVersion+" → "+x.ToVersion,date=x.Utc,on=x.Success,key=x.Id}).ToArray();
             case "winget":{
                 var scan=await WinGet.Check(token,includeUnknown);
-                return new {worker=AddRow("export"),rows=scan.Packages.Select(x=>new {id=AddRow(x),name=x.Name,
-                    info=x.Id+" · "+x.Installed+" → "+x.Available,key=x.Id,on=x.Pinned}).ToArray()};
+                return new {worker=AddRow("export"),rows=scan.Packages.Select(x=>new {id=AddRow(x),name=x.Id,
+                    info=x.Installed+" → "+x.Available,key=x.Id,on=x.Pinned}).ToArray()};
             }
             default:throw new FormatException();
         }

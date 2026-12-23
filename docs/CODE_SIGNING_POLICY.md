@@ -57,7 +57,7 @@ If a future application to the SignPath Foundation is approved, signed Windows b
   - Docker Desktop and WSL2 `.vhdx` inspection is strictly read-only.
 - **Zero Telemetry & Local UI Isolation:** No analytics, telemetry, crash reporting, or hidden background network requests run at startup or during normal use. The embedded WebView2 UI serves only origin `https://app.cleanupstudio.localhost/` with strict CSP (`connect-src 'none'`).
 - **Actual Network Requests (Exhaustive List):**
-  1. **Manual Update Check (opt-in):** Triggered solely when the user clicks the update check button. `ReleaseChecker.cs` sends a single `GET` request (no auto-redirects) to `https://api.github.com/repos/youuma1/cleanup-studio/releases/latest` and validates returned links against `https://github.com/youuma1/cleanup-studio/`. It never downloads or executes installers automatically.
+  1. **Updates.** By default only a manual check queries the latest GitHub release. Users can opt into a startup check at most once per 24 hours. Installation requires a separate click. The app uses HTTPS GET for release metadata, the matching ZIP and SHA256SUMS.txt, with bounded redirects to approved GitHub hosts for assets. The same-release SHA-256 comparison detects corruption and in-transit substitution of the archive when the checksum remains intact. A compromised GitHub account or release can replace both files. The updater does not verify attestations, Authenticode or a signature against a pinned key. Independent provenance verification above remains recommended.
   2. **User-Initiated External Links:** Documentation, repository, or release pages opened in the default browser only when explicitly clicked by the user.
 
 ## Reporting Security and Authenticity Issues

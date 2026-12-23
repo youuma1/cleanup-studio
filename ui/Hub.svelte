@@ -92,7 +92,7 @@
 </script>
 <div class="heading"><h1>{mode==='apps'?t('Apps'):labels[mode]}</h1>
  {#if tab!=='tweaks'}<button disabled={!!busy} onclick={()=>open(tab)}><RefreshCw/>{t('Refresh')}</button>{/if}</div>
- {#if busy}<article class="meter" aria-live="polite">{current?current.step+' / '+current.total+' · '+mask(current.name):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{/if}
+ {#if busy}<article class="meter" aria-live="polite">{current?current.step+' / '+current.total+' · '+mask(current.name):loading?(labels[tab]??t('Apps'))+' · '+t('Scanning…'):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{#if loading}<div class="skeleton"></div>{/if}{/if}
 <dialog use:confirmationKeys bind:this={confirmation} aria-label={t('Update')}>
  <form method="dialog">
   <strong>{t('Update')} ({picked.length})?</strong>
@@ -110,7 +110,7 @@
   <button class:active={key===tab||key==='winget'&&wing} onclick={()=>open(key)}>{labels[key]}</button>
  {/each}</div>{/if}
  {#if tab==='tweaks'}<Tweaks {privacy} bind:busy bind:query/>{:else}
- {#if wing}<div class="bar">
+ {#if wing}<div class="bar packages">
   {#each ['winget','pins','history'] as key}<button class:active={tab===key} onclick={()=>open(key)}>{labels[key]}</button>{/each}
   {#if tab==='winget'}
    <label><input class="switch" type="checkbox" title="--include-unknown" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
@@ -119,18 +119,6 @@
   {:else if tab==='history'}<button onclick={retry}>{t('Retry failed')}</button>{/if}
  </div>{/if}
  {#if tab==='storage'}
-  {#if data?.readiness}
-   <article class="reserve" data-readiness>
-    <h2>{t('Gaming readiness')}</h2>
-    <p>{t('Configuration note')}</p>
-    {#each data.readiness as x}
-     <div class="entry"><b>{t(x.label)}</b><span>{x.count??t(x.status)}</span>
-      <button aria-label={t(x.label)+' · '+t('Settings')} onclick={()=>run(async()=>{await call('readiness.open',{key:x.key})})}><ExternalLink/>{t('Settings')}</button>
-     </div>
-    {/each}
-    <p>{t('Security note')}</p>
-   </article>
-  {/if}
   {#if data?.storage}
    <article class="reserve" data-storage>
     {#each data.storage as x}
@@ -140,13 +128,25 @@
     {/each}
    </article>
   {/if}
+  {#if data?.readiness}
+   <details class="reserve" data-readiness>
+    <summary>{t('Gaming readiness')}</summary>
+    <p>{t('Configuration note')}</p>
+    {#each data.readiness as x}
+     <div class="entry"><b>{t(x.label)}</b><span>{x.count??t(x.status)}</span>
+      <button aria-label={t(x.label)+' · '+t('Settings')} onclick={()=>run(async()=>{await call('readiness.open',{key:x.key})})}><ExternalLink/></button>
+     </div>
+    {/each}
+    <p>{t('Security note')}</p>
+   </details>
+  {/if}
  {:else}
-  <div class="bar">
-   <input type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>{#if tab!=='history'}<b>{visible.length}</b>{/if}
-   {#if tab==='apps'}<select bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
+  <div class="bar searchbar">
+   <input class="field" aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
+   {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
    {:else if tab==='startup'}{#each ['all','on','off','broken'] as k}<button class:active={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}
    {:else if tab==='left'||tab==='appx'}
-    <button disabled={!picked.length} class="active" onclick={()=>act(tab==='left'?'move':'remove')}><Trash2/>{tab==='left'?t('Quarantine'):t('Remove')} · {picked.length}</button>
+    <button disabled={!picked.length} class="active" onclick={()=>act(tab==='left'?'move':'remove')}><Trash2/>{tab==='left'?t('Move to Quarantine'):t('Remove')} · {picked.length}</button>
    {/if}
   </div>
   {#if tab==='appx'}
@@ -191,6 +191,16 @@
 {/if}
 </fieldset>
 <style>
+ .searchbar{position:sticky;top:0;background:var(--bg);z-index:2}
+ .searchbar .field{flex:1 1 200px;min-width:120px;width:auto}
+ .packages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+ .packages button{justify-content:center;background:var(--panel);border:1px solid var(--line);font-size:13px}
+ .packages button.active{background:var(--tint)}
+ .packages label{font-size:13px}
+ details.reserve{margin:18px 0;padding:16px;background:var(--panel);border-radius:14px}
+ details.reserve summary{cursor:pointer;font-weight:600}
+ @media(max-width:700px){.packages{grid-template-columns:1fr 1fr}}
+
  .reserve .entry{flex-wrap:wrap;overflow-wrap:anywhere}
  .reserve .text,.reserve b{flex-basis:45%}
  dialog{background:var(--panel);color:inherit;border:1px solid #8886;border-radius:16px;max-height:75vh;overflow:auto;overflow-wrap:anywhere}
@@ -202,7 +212,7 @@
  .confirm-actions button[value=yes]{background:var(--mint);color:var(--bg)}
  fieldset{border:none;margin:0;padding:0;min-width:0}
  .entry,.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;font-size:14px}
- .bar{gap:6px}
+ .bar{gap:6px}.bar.packages{display:grid}
  .bar button,.entry button{max-width:100%;overflow-wrap:anywhere;text-wrap:pretty}
  .entry+.entry{border-top:1px solid var(--line)}
  .text,.entry>b{flex:1;min-width:0;overflow-wrap:anywhere}

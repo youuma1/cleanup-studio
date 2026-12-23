@@ -132,11 +132,13 @@ internal static class Rpc {
             case "readiness.open":Require(count==1&&Readiness.Uri(p.GetProperty("key").GetString())!=null);break;
             case "duplicates.preview":case "games.move":case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "games.remove":Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
+            case "unlock.pick":case "dev.scan":
+                Require(count==0||(count==1&&p.GetProperty("folder").GetString() is "downloads" or "documents" or "pictures"));break;
             case "disk.changes":
                 Require(count==0||(count==1&&p.GetProperty("mode").GetString() is "last" or "7d" or "30d"));break;
             case "watch.enable":case "watch.remove":case "preset.import":case "preset.export":case "settings":case "games":case "rules.drop":case "games.add":
             case "ai.scan":case "ai.folders.add":case "disk.drives":case "disk.snapshots":case "disk.current":case "disk.forecast":case "dev.inspect":
-            case "trust.status":case "updates.check":case "updates.open":
+            case "trust.status":case "updates.check":case "updates.open":case "updates.install":case "updates.copy":case "updates.auto":
                 Require(count==0);break;
             case "settings.save":
                 Require((count==7||count==8&&p.TryGetProperty("hidePhotos",out var hide)&&hide.ValueKind is JsonValueKind.True or JsonValueKind.False)&&p.GetProperty("ttl").GetInt32() is >=0 and <=365&&p.GetProperty("threshold").GetInt32() is >=1 and <=90&&

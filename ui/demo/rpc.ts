@@ -151,6 +151,7 @@ async function dispatch(method:string,p:Params){
    const names=p.tab==='storage'?[]:['Orbit Launcher','Studio Editor','Vector Tools']
    return {...system,worker:'',rows:names.map((name,i)=>({id:String(i),name,info:'Desktop',bytes:GB*(i+1),files:120,days:12,on:i===0}))}
  }
+ case 'folders.preview':return {downloads:{files:29,folders:3,bytes:2*GB},documents:{files:9,folders:4,bytes:GB},pictures:{files:107,folders:2,bytes:3*GB}}
  case 'settings':return settings
  case 'settings.save':Object.assign(settings,p);return prefs
  case 'preset.import':simulated();return prefs

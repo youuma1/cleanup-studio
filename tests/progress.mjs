@@ -3,17 +3,17 @@ import {readFileSync} from 'node:fs'
 import {diskProgress,quantity} from '../ui/progress.ts'
 const ru=JSON.parse(readFileSync(new URL('../locales/ru.json',import.meta.url)))
 for(const [n,word] of [[1,'игра'],[2,'игры'],[5,'игр'],[11,'игр'],[21,'игра'],[19274,'объекта']]){
- assert.equal(quantity(n,n===19274?'file':'game','ru',key=>ru[key]),n+' '+word)
+ assert.equal(quantity(n,n===19274?'file':'game','ru',key=>ru[key]),n.toLocaleString('ru')+' '+word)
 }
 import {formatSize,quarantineSize} from '../ui/format.ts'
 for(const [n,word] of [[11,'объектов'],[12,'объектов'],[13,'объектов'],[14,'объектов'],[51811,'объектов'],[21,'объект'],[22,'объекта']]){
- assert.equal(quantity(n,'file','ru',key=>ru[key]),n+' '+word)
+ assert.equal(quantity(n,'file','ru',key=>ru[key]),n.toLocaleString('ru')+' '+word)
 }
-assert.deepEqual([0,1000,474990000,1250000000,1e12].map(n=>formatSize(n,'ru',key=>ru[key])),['0 Б','1 КБ','474,99 МБ','1,25 ГБ','1 ТБ'])
+assert.deepEqual([0,1000,474990000,1250000000,1e12].map(n=>formatSize(n,'ru',key=>ru[key])),['0 Б','1,00 КБ','474,99 МБ','1,25 ГБ','1,00 ТБ'])
 assert.equal(formatSize(1250000000,'en',key=>key),'1.25 GB')
 assert.equal(quarantineSize(0,3,'ru',key=>ru[key]),'< 1 КБ')
 assert.equal(quarantineSize(6,3,'ru',key=>ru[key]),'< 1 КБ')
-assert.equal(quarantineSize(1000,1,'ru',key=>ru[key]),'1 КБ')
+assert.equal(quarantineSize(1000,1,'ru',key=>ru[key]),'1,00 КБ')
 assert.equal(quarantineSize(0,0,'ru',key=>ru[key]),'0 Б')
 const top=[{name:'a'},{name:'b'},{name:'c'}]
 let meter={files:10,top}

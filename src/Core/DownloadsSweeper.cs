@@ -21,6 +21,7 @@ internal sealed class SweeperItem {
 internal sealed class SweeperScanResult {
     internal string Folder {get;set;}
     internal List<SweeperItem> Items {get;set;}=new();
+    internal long InspectedBytes;
     internal long TotalBytes {get;set;}
     internal long Skipped {get;set;}
     internal long Errors {get;set;}
@@ -69,6 +70,7 @@ internal static class DownloadsSweeper {
         foreach(var entry in FastScanner.Walk(downloadsFolder,totals,token,false,false,DateTime.MinValue,false)){
             token.ThrowIfCancellationRequested();
             if(entry.Directory)continue;
+            result.InspectedBytes+=entry.Length;
             string ext=Path.GetExtension(entry.Name);
             if(string.IsNullOrEmpty(ext)||!AllowedExtensions.TryGetValue(ext,out var category))continue;
             if(entry.Length<safeMinBytes)continue;

@@ -153,7 +153,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 case "disk.getGrowth":return Page(disk.GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
                 case "disk.changes":{
                     string mode=p.TryGetProperty("mode",out var mv)?mv.GetString():"last";
-                    var report=await Task.Run(()=>StorageChanges.LoadSaved(snapshotRoot??local,mode,disk?.RootPath),token);
+                    var report=await Task.Run(()=>StorageChanges.LoadSaved(snapshotRoot??local,mode,disk?.RootPath??Path.GetPathRoot(Environment.SystemDirectory),skipTemporary:disk==null),token);
                     object MapEntry(StorageChangeEntry e){
                         DiskNode node=disk?.FindNode(e.Path);
                         var trail=Trail(node);
@@ -218,9 +218,10 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
 internal sealed partial class Shell {
     readonly SpaceWorkflow space;
     internal Func<string> PickRootOverride;
-    string PickRoot(){
+    string PickRoot(string initial=null){
         if(PickRootOverride!=null)return PickRootOverride();
         using var dialog=new FolderBrowserDialog {ShowNewFolderButton=false};
+        if(initial!=null&&FileGuard.SafeDirectory(initial))dialog.InitialDirectory=initial;
         if(dialog.ShowDialog(this)!=DialogResult.OK||!FileGuard.SafeDirectory(dialog.SelectedPath))throw new OperationCanceledException();
         return dialog.SelectedPath;
     }

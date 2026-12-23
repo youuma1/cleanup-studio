@@ -12,6 +12,73 @@ internal static class Live {
     [DllImport("user32")] static extern bool SetWindowPos(nint h,nint order,int x,int y,int w,int height,int flags);
     [DllImport("user32")] static extern bool GetWindowRect(nint h,out Rectangle bounds);
     [DllImport("user32")] static extern bool PrintWindow(nint hwnd,nint dc,uint flags);
+    internal static void Review(){
+        string output=Path.GetFullPath("artifacts/ui-review");
+        Directory.CreateDirectory(output);
+        string data=Path.Combine(output,"profile");
+        FileGuard.CreateSettingsDirectory(data);
+        FileGuard.ValidateSettingsDirectory(data);
+        AppSettings.ConfigurePortable(data);
+        AppSettings.Save(Workflow.Local,new AppSettings.SettingsData{Privacy=true,Language="ru",ThemeMode="System"});
+        Exception failure=null;
+        bool complete=false;
+        var thread=new Thread(()=>{
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+            var shell=new Shell(false,data);
+            shell.LiveTest=async web=>{
+                try{
+                    async Task Wait(string condition){
+                        for(int i=0;i<300;i++){
+                            if(await web.ExecuteScriptAsync("!!("+condition+")")=="true")return;
+                            await Task.Delay(100);
+                        }
+                        throw new Exception("Timeout "+condition);
+                    }
+                    async Task Snap(string name){
+                        await Task.Delay(320);
+                        var state=await web.ExecuteScriptAsync("[innerWidth,innerHeight,document.documentElement.scrollWidth,document.documentElement.dataset.theme,document.querySelector('h1')?.innerText]");
+                        Console.WriteLine(name+" "+state);
+                        using var outputFile=File.Create(Path.Combine(output,name+".png"));
+                        await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,outputFile);
+                        await Wait("document.documentElement.scrollWidth<=innerWidth");
+                    }
+                    await Wait("document.querySelector('.amount')");
+                    await Snap("home");
+                    foreach(var (panel,index,selector) in new[]{("disk",2,".drives"),("ai",3,".summary-grid"),("games",10,"[data-summary]"),("dev",5,".intro"),("games-return",10,"[data-summary]"),("dup",4,".drop"),("unlock",6,".drop"),("apps",7,".searchbar"),("tweaks",9,"fieldset"),("cleanup",1,".action")}){
+                        await Wait("!document.querySelector('header .trigger').disabled");
+                        await web.ExecuteScriptAsync($"document.querySelectorAll('nav button')[{index}].click()");
+                        await Wait($"document.querySelector('{selector}')");
+                        await Snap(panel);
+                        if(panel=="games")await web.ExecuteScriptAsync("(()=>{const q=document.querySelector('.game-search input');q.value='probe';q.dispatchEvent(new Event('input',{bubbles:true}))})()");
+                        if(panel=="games-return")await Wait("document.querySelector('.game-search input')?.value==='probe'");
+                    }
+                    foreach(var (panel,index,selector) in new[]{("downloads",1,".sweep-filters"),("reserves",2,"[data-storage]")}){
+                        await Wait("!document.querySelector('header .trigger').disabled");
+                        await web.ExecuteScriptAsync($"document.querySelectorAll('.heading button')[{index}].click()");
+                        await Wait($"document.querySelector('{selector}')&&!document.querySelector('header .trigger').disabled");
+                        await Snap(panel);
+                    }
+                    await web.ExecuteScriptAsync("document.querySelector('header > button:last-child').click()");
+                    await Wait("document.querySelector('.rules')");
+                    await Snap("settings");
+                    await web.ExecuteScriptAsync("(()=>{const s=document.querySelector('.theme-select');s.value='Light';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+                    await Wait("document.documentElement.dataset.theme==='Light'");
+                    await Snap("settings-light");
+                    await web.ExecuteScriptAsync("document.querySelector('header .trigger').click()");
+                    await Wait("document.querySelector('dialog[open]')");
+                    await Snap("commands");
+                    complete=true;
+                }catch(Exception e){failure=e;}
+            };
+            shell.Start();
+            Application.Run();
+        }){IsBackground=true};
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if(!thread.Join(150000)||!complete)throw new Exception("UI review failed",failure);
+    }
+
     internal static void Run(string sandbox){
         Exception failure=null;
         bool complete=false;
@@ -42,14 +109,7 @@ internal static class Live {
         }
         Console.WriteLine("Taskbar active "+active);
         var lang=await web.ExecuteScriptAsync("document.documentElement.lang");
-        await web.ExecuteScriptAsync("""
-            (()=>{
-                const sel=document.querySelector('.tools select.lang-select');
-                if(!sel||sel.options.length!==10)throw new Error('lang select missing');
-                sel.value=document.documentElement.lang==='ru'?'en':'ru';
-                sel.dispatchEvent(new Event('change',{bubbles:true}));
-            })()
-            """);
+        await web.ExecuteScriptAsync("window.testLanguage(document.documentElement.lang==='ru'?'en':'ru')");
         await Task.Delay(250);
         var current=await web.ExecuteScriptAsync("document.documentElement.lang");
         if(current==lang)throw new Exception("language switch");
@@ -61,7 +121,7 @@ internal static class Live {
                     var actual=await web.ExecuteScriptAsync("document.documentElement.dataset.theme");
                     if(actual.Trim('"')==name)break;
                     if(n==7)throw new Exception("Theme "+actual);
-                    await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[1].click()");
+                    await web.ExecuteScriptAsync("window.testTheme()");
                     await Task.Delay(100);
                 }
                 await Task.Delay(180);
@@ -98,7 +158,7 @@ internal static class Live {
             await Task.Delay(150);
             var state=await web.ExecuteScriptAsync("[innerWidth,devicePixelRatio,document.documentElement.scrollWidth,document.querySelector('header').classList.contains('compact')]");
             Console.WriteLine($"DPI {state}");
-            if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth && document.querySelector('header').classList.contains('compact')===(innerWidth<1100)")!="true"||double.Parse(await web.ExecuteScriptAsync("devicePixelRatio"),System.Globalization.CultureInfo.InvariantCulture)!=scale)throw new Exception("DPI");
+            if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth && document.querySelector('header').classList.contains('compact')===(innerWidth<970)")!="true"||double.Parse(await web.ExecuteScriptAsync("devicePixelRatio"),System.Globalization.CultureInfo.InvariantCulture)!=scale)throw new Exception("DPI");
         }
         foreach(var locale in new[]{"en","ru","de","es","fr","zh-CN","ja","pt-BR","cs"}){
             await web.ExecuteScriptAsync($"window.testLanguage('{locale}')");
@@ -107,7 +167,7 @@ internal static class Live {
                 foreach(var (width,height) in new[]{(1280,720),(1920,1080),(2560,1440),(910,512),(3440,1440),(3840,2160),(768,432)}){
                     await web.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride",System.Text.Json.JsonSerializer.Serialize(new{width,height,deviceScaleFactor=scale,mobile=false}));
                     for(int i=0;i<5;i++){
-                        await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[1].click()");
+                        await web.ExecuteScriptAsync("window.testTheme()");
                         await Task.Delay(60);
                         if(await web.ExecuteScriptAsync($"document.documentElement.lang==='{locale}' && innerWidth==={width} && document.documentElement.scrollWidth<=innerWidth")!="true")
                             throw new Exception($"Dashboard layout {locale} {width} {scale} {i}");
@@ -122,10 +182,6 @@ internal static class Live {
                 foreach(var (panel,selector) in new[]{("games","[data-summary]"),("storage","[data-storage] .entry")}){
                     await web.ExecuteScriptAsync($"window.testSpace('{panel}')");
                     await Task.Delay(150);
-                    if(panel=="games"){
-                        if(await web.ExecuteScriptAsync("!!document.querySelector('[data-summary]')")!="false")throw new Exception("Automatic game scan");
-                        await web.ExecuteScriptAsync("document.querySelector('[data-library]').click()");
-                    }
                     for(int tick=0;tick<150&&await web.ExecuteScriptAsync($"!!document.querySelector('{selector}')")!="true";tick++)await Task.Delay(100);
                     if(await web.ExecuteScriptAsync($"!!document.querySelector('{selector}') && innerWidth===768 && devicePixelRatio===2.5 && document.documentElement.scrollWidth<=innerWidth && (document.querySelector('[data-summary]')!==null || document.querySelectorAll('[data-readiness] button').length===6)")!="true")
                         throw new Exception("Missing panel or overflow "+panel+" "+locale+await web.ExecuteScriptAsync("[innerWidth,document.documentElement.scrollWidth,document.querySelectorAll('[data-readiness] button').length,document.body.innerText.slice(-250)]"));
@@ -160,7 +216,7 @@ internal static class Live {
         await Task.Delay(150);
         var focus=await web.ExecuteScriptAsync("""
             (()=>{
-                const origin=document.querySelector('.tools button');
+                const origin=document.querySelector('header .trigger');
                 origin.focus();
                 origin.dispatchEvent(new KeyboardEvent('keydown',{key:'?',code:'Comma',shiftKey:true,bubbles:true}));
                 const help=document.querySelector('dialog[open][aria-labelledby="shortcut-heading"]');
@@ -204,20 +260,15 @@ internal static class Live {
                         try{
                             SetWindowPos(shell.Handle,0,40,40,1440,900,0x14);
                             await Task.Delay(400);
-                            // Ensure EN + Dark + Privacy Mode ON
-                            await web.ExecuteScriptAsync("window.testLanguage?window.testLanguage('en'):(()=>{const s=document.querySelector('.tools select.lang-select');if(s){s.value='en';s.dispatchEvent(new Event('change',{bubbles:true}));}})()");
-                            await Task.Delay(250);
-                            for(int i=0;i<8;i++){
-                                var theme=(await web.ExecuteScriptAsync("document.documentElement.dataset.theme")).Trim('"');
-                                if(theme=="Dark")break;
-                                await web.ExecuteScriptAsync("document.querySelectorAll('.tools button')[1].click()");
-                                await Task.Delay(150);
+                            await web.ExecuteScriptAsync("document.querySelector('[data-settings]').click()");
+                            for(int i=0;i<80&&await web.ExecuteScriptAsync("!!document.querySelector('.lang-select')")!="true";i++)await Task.Delay(50);
+                            foreach(var (selector,value) in new[]{(".lang-select","en"),(".theme-select","Dark")}){
+                                await web.ExecuteScriptAsync($"(()=>{{const s=document.querySelector('{selector}');s.value='{value}';s.dispatchEvent(new Event('change',{{bubbles:true}}))}})()");
+                                await Task.Delay(250);
                             }
-                            var privPressed=await web.ExecuteScriptAsync("document.querySelector('.tools button').getAttribute('aria-pressed')");
-                            if(privPressed.Trim('"')!="true"){
-                                await web.ExecuteScriptAsync("document.querySelector('.tools button').click()");
-                                await Task.Delay(200);
-                            }
+                            await web.ExecuteScriptAsync("const p=document.querySelector('[data-privacy]');if(!p.checked)p.click()");
+                            await Task.Delay(300);
+                            await web.ExecuteScriptAsync("document.querySelector('nav button').click()");
                             // 1. Dashboard (wait for live CPU/RAM metrics + Forecast card)
                             await Task.Delay(2400);
                             async Task Snap(string name){

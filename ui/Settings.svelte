@@ -49,21 +49,25 @@
 {#if message}<p role="status">{message}</p>{/if}
 {#if s}
 <article>
- <label>{t('Language')}<select value={prefs.choice} onchange={e=>save({lang:e.currentTarget.value})}><option value="auto">{t('Same as Windows')}</option>{#each Object.entries(prefs.languages) as [id,name]}<option value={id}>{name}</option>{/each}</select></label>
- <label>{t('Theme')}<select value={prefs.theme} onchange={e=>save({theme:e.currentTarget.value})}>{#each themes as theme}<option value={theme}>{t(theme)}</option>{/each}</select></label>
- <label><input type="checkbox" role="switch" class="switch" checked={prefs.privacy} disabled={!!busy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/>{t('Privacy Mode')}</label>
+ <strong>{t('Saved immediately')}</strong>
+ <label>{t('Language')}<select class="lang-select" value={prefs.choice} onchange={e=>save({lang:e.currentTarget.value})}><option value="auto">{t('Same as Windows')}</option>{#each Object.entries(prefs.languages) as [id,name]}<option value={id}>{name}</option>{/each}</select></label>
+ <label>{t('Theme')}<select class="theme-select" value={prefs.theme} onchange={e=>save({theme:e.currentTarget.value})}>{#each themes as theme}<option value={theme}>{t(theme)}</option>{/each}</select></label>
+ <label><input type="checkbox" role="switch" class="switch" data-privacy checked={prefs.privacy} disabled={!!busy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/>{t('Privacy Mode')}</label>
+</article>
+<article>
+ <strong>{t('Save with Apply')}</strong>
  <label><input type="checkbox" role="switch" class="switch" bind:checked={s.hidePhotos}/>{t('Disable photo previews')}</label>
  <label><input type="checkbox" role="switch" class="switch" bind:checked={s.accent}/>{t('Windows accent')}</label>
  <label><input type="checkbox" role="switch" class="switch" bind:checked={s.tray}/>{t('Minimize to tray')}</label>
  <label>{t('Low disk warning (%)')}<input class="field" type="number" min="1" max="90" bind:value={s.threshold}/></label>
  <label>{t('Quarantine (days)')}<input class="field" type="number" min="0" max="365" bind:value={s.ttl}/></label>
  <label>{t('Automatic cleanup')}<select bind:value={s.schedule}><option value="Off">{t('Off')}</option><option value="Daily">{t('Daily')}</option><option value="Weekly">{t('Mondays')}</option></select></label>
- <label><select bind:value={s.profile}>{#each [['Basic','Basic'],['GamerMedia','Gaming and media'],['Developer','Developer'],['All','All safe']] as [value,label]}<option value={value}>{t(label)}</option>{/each}</select><input class="field" type="time" bind:value={s.time}/></label>
+ <label><select disabled={s.schedule==="Off"} bind:value={s.profile}>{#each [['Basic','Basic'],['GamerMedia','Gaming and media'],['Developer','Developer'],['All','All safe']] as [value,label]}<option value={value}>{t(label)}</option>{/each}</select><input class="field" type="time" disabled={s.schedule==="Off"} bind:value={s.time}/></label>
  <button class="primary" disabled={!!busy} onclick={()=>edit('settings.save')}><Check/>{t('Apply')}</button>
 </article>
 <article>
  <strong>{t('Space Watch')} · {s.watch==='Enabled'?t('Enabled'):s.watch==='Disabled'?t('Disabled'):s.watch==='Off'?t('Off'):t('Unavailable')}</strong>
- <p>{t('Last sample (30 days)')} · {s.last?new Intl.DateTimeFormat(prefs.lang,{dateStyle:'short',timeStyle:'short'}).format(new Date(s.last)):t('Unknown')}</p>
+ <p>{s.last?t('Last sample (30 days)')+' · '+new Intl.DateTimeFormat(prefs.lang,{dateStyle:'short',timeStyle:'short'}).format(new Date(s.last)):t('No snapshot yet')}</p>
  <label><input type="checkbox" class="switch" role="switch" checked={s.watch==='Enabled'} disabled={!!busy||s.watch==='Unavailable'||s.watch==='Disabled'} onclick={e=>{e.preventDefault();void edit(s?.watch==='Off'?'watch.enable':'watch.remove')}}/>{t('Daily')} · 09:00</label>
  {#if s.watch==='Enabled'||s.watch==='Disabled'}<button disabled={!!busy} onclick={()=>edit('watch.remove')}>{t('Remove')}</button>{/if}
 </article>
@@ -81,7 +85,7 @@
   <button disabled={!!busy} onclick={()=>report(true,redact||prefs.privacy)}>JSON ↗</button>
  </div>
 </article>
-<article><strong><FolderLock/>{t('Exclusions')}</strong>
+<article class="rules"><strong><FolderLock/>{t('Exclusions')}</strong>
 {#if s.recovery}<p>{t('Recovery required')}</p>
  <div class="bar"><button disabled={!!busy} onclick={()=>edit('rules.recover',{token:s?.recoveryToken})}>{t('Repair storage')}</button><button disabled={!!busy} onclick={()=>edit('rules.reset',{token:s?.recoveryToken})}>{t('Reset rules')}</button></div>
 {:else}
@@ -93,6 +97,13 @@
 {/if}
 {/if}
 <style>
+ article select{max-width:100%}article>label{align-content:center}
+ article>strong,.rules>p,.rules>label{grid-column:1/-1}
+ .rules>label{padding:5px 0;flex-wrap:wrap}
+ .rules label input.field{flex:1 1 220px;width:auto}
+ .rules>div{align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+ .rules button{max-width:100%;text-align:left;overflow-wrap:anywhere}
+
  .presets{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
  .presets button{height:42px;border:1px solid var(--line);justify-content:center}
  .report-buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
@@ -102,6 +113,6 @@
  article{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:18px;margin-bottom:16px}
  div:not(.heading):not(.tabs):not(.presets):not(.report-buttons){grid-column:1/-1;display:flex;justify-content:space-between;overflow-wrap:anywhere}
  input.field{width:120px;margin-left:auto}input.field:not([type]){flex:1}
- label{min-width:0;min-height:42px}
+ label{min-width:0;min-height:42px;border:0;padding:6px 0;flex-wrap:wrap}
  @media(max-width:940px){article{grid-template-columns:minmax(0,1fr)}}
 </style>

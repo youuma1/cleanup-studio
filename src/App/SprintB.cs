@@ -66,7 +66,7 @@ internal sealed partial class Shell {
                 kind=x.Kind,
                 format=x.Format,
                 label=prefs.Privacy?(x.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(index):x.DisplayLabel(false),
-                blocked=!x.Reviewable||excluded.Contains(x.DuplicateGroup),linked=x.Linked,
+                inventoryOnly=x.InventoryOnly,blocked=!x.Reviewable||excluded.Contains(x.DuplicateGroup),linked=x.Linked,
                 name=prefs.Privacy?"••••":x.Name,
                 path=prefs.Privacy?"••••":x.Path,
                 bytes=x.SizeBytes,
@@ -221,7 +221,7 @@ internal sealed partial class Shell {
                 return new {
                     scanId=sweeperScanId,
                     folder=prefs.Privacy?"••••":scan.Folder,
-                    totalBytes=scan.TotalBytes,
+                    inspectedBytes=scan.InspectedBytes,totalBytes=scan.TotalBytes,
                     skipped=scan.Skipped,
                     errors=scan.Errors,
                     rows=scan.Items.Select(x=>new {
@@ -422,7 +422,7 @@ internal sealed partial class Shell {
                         mode=AppSettings.IsPortable?"Portable":"Standard"
                     },
                     version=Program.BuildVersion,
-                    repoSlug=ReleaseChecker.RepoSlug,
+                    repoSlug=ReleaseChecker.RepoSlug,auto=prefs.CheckUpdatesOnStartup,update=updateInfo,
                     audit=entries.Take(100).Select(x=>new {
                         id=x.Id,utc=x.Utc,kind=x.Kind,count=x.Count,bytes=x.Bytes,status=x.Status,reversible=x.Reversible,detail=x.Detail
                     }).ToArray()
@@ -443,20 +443,23 @@ internal sealed partial class Shell {
                 await Task.Run(()=>auditLog.SaveExport(destination,privacy,json),token);
                 return true;
             }
-            case "updates.check":{
-                // Strictly opt-in on manual user click; zero background startup calls.
-                var res=await ReleaseChecker.CheckLatestAsync(token);
-                lastReleaseUrl=ReleaseChecker.IsSafeReleaseUrl(res.ReleaseUrl)?res.ReleaseUrl:null;
-                auditLog.Append("update-check",1,0,"ok",false,$"v{res.LatestVersion}");
-                return new {
-                    currentVersion=res.CurrentVersion,
-                    latestVersion=res.LatestVersion,
-                    updateAvailable=res.UpdateAvailable,
-                    changelog=res.Changelog,
-                    releaseUrl=res.ReleaseUrl,
-                    publishedAt=res.PublishedAt
-                };
+            case "updates.check":return await CheckRelease(token);
+            case "updates.auto":{
+                var next=AppSettings.Normalize(prefs);
+                next.CheckUpdatesOnStartup=!prefs.CheckUpdatesOnStartup;
+                AppSettings.Save(root,next);
+                prefs=next;
+                return next.CheckUpdatesOnStartup;
             }
+            case "updates.copy":{
+                string command=UpdatePackage.Manager(Environment.ProcessPath);
+                if(command=="")throw new InvalidOperationException();
+                Clipboard.SetText(command);
+                return true;
+            }
+            case "updates.install":
+                await InstallUpdate(req.Id,token);
+                return true;
             case "updates.open":{
                 if(string.IsNullOrEmpty(lastReleaseUrl)||!ReleaseChecker.IsSafeReleaseUrl(lastReleaseUrl))
                     throw new InvalidOperationException();

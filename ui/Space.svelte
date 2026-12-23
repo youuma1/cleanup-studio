@@ -1,4 +1,5 @@
 <script lang="ts">
+ import FolderPreview from './FolderPreview.svelte'
  import Share from "./Share.svelte"
  import Treemap from './Treemap.svelte'
  import StorageSpectrum from './StorageSpectrum.svelte'
@@ -96,10 +97,10 @@
    tab=offset=0;selected='';category=undefined;disk=snapshot;trail=branch.trail??path;page=branch.page;map=branch.map;refreshKey++
  })}
  export function back(){if(trail.length>1)show(0,0,trail.slice(0,-1))}
- export function scan(system=false,dropId?:string,drive?:string){run(async()=>{
+ export function scan(system=false,dropId?:string,drive?:string,folder?:string){run(async()=>{
    if(dev){
      projects=undefined;ids=[];result=undefined
-     projects=await call<Projects>('dev.scan')
+     projects=await call<Projects>('dev.scan',folder?{folder}:{})
    }else{
      disk=await call<Disk>('disk.analyze',dropId?{dropId}:drive?{drive}:{system})
      trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
@@ -163,7 +164,7 @@
   <button disabled={disabled||!!busy} onclick={()=>scan(false,undefined,d.Letter)}>
    <b>{d.Letter}: {privacy?'••••':d.Name} · {d.Format} · {t('X-Ray')} →</b>
    <progress class:warn={d.Percent>85} class:critical={d.Percent>95} max="100" value={d.Percent}></progress>
-   <span>{size(d.Used)} / {size(d.Total)} · {d.Percent.toFixed(1)}%</span>
+   <span>{t("Used")} · {size(d.Used)} / {size(d.Total)} · {d.Percent.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})}%</span>
    <span>{t('Free space')} · {size(d.Free)}</span>
    <small>{d.LastSnapshotUtc?t('Last snapshot')+': '+new Date(d.LastSnapshotUtc).toLocaleDateString(document.documentElement.lang)+' ('+(d.SnapshotCount??1)+')':t('No snapshot yet')}</small>
   </button>
@@ -183,10 +184,12 @@
 {/if}
 {#if !stats&&!busy}
  <article class="intro">
-  <h2><FolderOpen/>{dev?t('Build less clutter'):tabs[4]}</h2>
+  <h2><FolderOpen/>{dev?t('Build less clutter'):t('Analyze folder')}</h2>
   <p>{dev?t('Find project outputs by manifest. Review generated files before removal.'):t('Map a folder now. Scan it again later to compare with this snapshot.')}</p>
+  {#if dev}<div class="examples">{#each ['node_modules','target','bin','obj','.venv'] as hint}<code>{hint}</code>{/each}</div>{/if}
   <div class="bar">{#each (dev?['Node.js','Rust','.NET','Python','JVM','CMake']:tabs.slice(0,4)) as name}<strong>{name}</strong>{/each}</div>
  </article>
+ {#if dev&&!disabled}<FolderPreview {size} {busy} choose={key=>scan(false,undefined,undefined,key)}/>{/if}
 {/if}
 {#if stats&&dev}<p>{t('Skipped')} {stats.skipped} · {t('Errors')} {stats.errors}</p>{/if}
 {#if disk&&current}
@@ -328,7 +331,7 @@
     <button onclick={()=>{selected=r.id;action('shell.copyPath')}}>{t('Copy path')}</button>
     <button onclick={()=>{selected=r.id;action('shell.openApprovedLocation')}}>{t('Explorer')}</button>
     <button onclick={()=>{selected=r.id;action('disk.exclude')}}>{t('Exclude')}</button>
-    <button disabled={r.locked} onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;await badge()})}>{t('Quarantine')}</button>
+    <button disabled={r.locked} onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;await badge()})}>{t('Move to Quarantine')}</button>
    {/if}
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>
@@ -359,7 +362,7 @@
   {:else}<p>{t('No matching projects on this page')}</p>{/each}
   <div class="bar"><b>{ids.length} · {size(sum)}</b>
    <button disabled={!ids.length||!!busy} onclick={()=>execute(true)}>{t('Dry run')}</button>
-   <button class="primary" disabled={!ids.length||!!busy} onclick={()=>execute(false)}>{t('Quarantine')}</button>
+   <button class="primary" disabled={!ids.length||!!busy} onclick={()=>execute(false)}>{t('Move to Quarantine')}</button>
   </div>
  </article>
  <article><strong>WSL2 · {size(projects.containers.disks.reduce((s,n)=>s+n,0))} / Docker · {t('Read only')}</strong>
@@ -373,7 +376,7 @@
  .export{border:1px solid #8886;border-radius:12px;padding:.7rem}
  .breakdown{text-align:left;margin:1rem 0;padding:.8rem;border:1px solid #8886;border-radius:12px;line-height:1.55;overflow-wrap:anywhere}
  .drives{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px;margin:8px 0}
- .drives button{display:grid;text-align:left;justify-content:stretch;gap:4px;overflow-wrap:anywhere}
+ .drives button{background:var(--panel);border:1px solid var(--line);padding:18px;display:grid;text-align:left;justify-content:stretch;gap:4px;overflow-wrap:anywhere}
  progress{width:100%;height:8px;accent-color:#26b486}
  progress.warn{accent-color:#e09821}
  progress.critical{accent-color:#ef4959}

@@ -35,6 +35,8 @@ internal static class Program {
     [STAThread]
     static int Main(string[] args) {
         if(Preflight(args,SystemStorageAnalyzer.CheckElevation) is int exit)return exit;
+        if(args.FirstOrDefault()=="--apply-update")return UpdateSwap.Run(args);
+        if(args.FirstOrDefault()=="--cleanup-update")return UpdateSwap.CleanupHelper(args);
         AppSettings.TryActivatePortable(AppContext.BaseDirectory,args.Contains("--portable"),Workflow.Local,out _);
         args=args.Where(a=>a!="--portable").ToArray();
         Timing=args is ["--timing"] or ["--visible-timing"];
@@ -123,7 +125,7 @@ internal sealed partial class Shell:NativeWindow {
         InvalidateRect(Handle,0,true);
     }
     internal async void Start() {
-        if(!probe)ShowWindow(Handle,5);
+        // Keep DWM and the WebView hidden until Svelte has applied the selected theme.
         shown=Program.Age;
         await Task.Yield();
         try {
@@ -209,6 +211,7 @@ internal sealed partial class Shell:NativeWindow {
     async void Reveal(){
         if(ready || closing)return;
         ready=true;
+        if(!probe){controller.IsVisible=!minimized;ShowWindow(Handle,5);}
         if(Program.Timing){
             double readyAt=Program.Age;
             bool visible=false;
@@ -228,7 +231,7 @@ internal sealed partial class Shell:NativeWindow {
         ShowWindow(Handle,5);
         timer.Start();
         _=Sample();
-        if(!probe){ConfigureTray();diskTimer.Tick+=(_,_)=>CheckDisk();diskTimer.Start();CheckDisk();if(LiveTest!=null){try{await LiveTest(web);}finally{DestroyHandle();}}return;}
+        if(!probe){if(LiveTest==null)_=StartupUpdate();ConfigureTray();diskTimer.Tick+=(_,_)=>CheckDisk();diskTimer.Start();CheckDisk();if(LiveTest!=null){try{await LiveTest(web);}finally{DestroyHandle();}}return;}
         if(LiveTest!=null){try{await LiveTest(web);}finally{DestroyHandle();}return;}
         double ms=(DateTime.UtcNow-Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalMilliseconds;
         int hr=DwmGetWindowAttribute(Handle,38,out int mica,4);

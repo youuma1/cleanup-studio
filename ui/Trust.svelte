@@ -1,15 +1,16 @@
 <script lang="ts">
  import {ShieldCheck,ShieldAlert,Lock,RefreshCw,ExternalLink,FileOutput,Activity} from '@lucide/svelte'
- import {call} from './rpc'
+ import {call,events} from './rpc'
 
  type AuditRow={id:string,utc:string,kind:string,count:number,bytes:number,status:string,reversible:boolean,detail:string}
  type TrustStatus={
    runtime:{fileGuardAcl:boolean,resourceFilterInstalled:boolean,nonAdmin:boolean,mode:string}|null,
+   auto:boolean,update?:UpdateInfo,
    version:string,
    repoSlug:string,
    audit:AuditRow[]
  }
- type UpdateInfo={currentVersion:string,latestVersion:string,updateAvailable:boolean,changelog:string,releaseUrl:string,publishedAt:string}
+ type UpdateInfo={bytes:number,install:boolean,command:string,currentVersion:string,latestVersion:string,updateAvailable:boolean,changelog:string,releaseUrl:string,publishedAt:string}
 
  let {privacy,size,busy=$bindable()}:{privacy:boolean,size:(n:number)=>string,busy:string}=$props()
  import {t} from './locale.svelte'
@@ -25,8 +26,33 @@
 
  async function load(){
    loadError=false
-   try{status=await call<TrustStatus>('trust.status')}catch{loadError=true}
+   try{status=await call<TrustStatus>('trust.status');update=status.update??update}catch{loadError=true}
  }
+
+ let received=$state(0)
+ let installing=$state(false)
+ let auto=$derived(status?.auto??false)
+ async function toggle(){
+   if(!status||busy)return
+   busy='updates'
+   try{status.auto=await call<boolean>('updates.auto')}
+   catch{updateError=t('Update failed. Open the release page.')}
+   finally{busy=''}
+ }
+ async function install(){
+   if(busy||!update?.install)return
+   busy='updates';installing=true;received=0;updateError=''
+   const progress=(e:Event)=>received=(e as CustomEvent<number>).detail
+   events.addEventListener('updates.progress',progress)
+   try{await call('updates.install')}
+   catch(code){if(code!==-32800)updateError=t('Update failed. Open the release page.')}
+   finally{events.removeEventListener('updates.progress',progress);installing=false;busy=''}
+ }
+ $effect(()=>{
+   const result=(e:Event)=>update=(e as CustomEvent<UpdateInfo>).detail
+   events.addEventListener('updates.result',result)
+   return ()=>events.removeEventListener('updates.result',result)
+ })
 
  async function checkUpdates(){
    if(busy||checking)return
@@ -87,7 +113,7 @@
 
  <article class="card">
   <strong><Lock/>{t('Architectural invariant')}</strong>
-  <p>{t('No built-in telemetry or automatic background network requests.')}</p>
+  <p>{t('No telemetry. Startup checks are off by default.')}</p>
  </article>
 
  <article class="card">
@@ -95,7 +121,7 @@
    <strong><RefreshCw/>{t('Opt-in GitHub Release Check')}</strong>
    <small>v{status.version} · {status.repoSlug}</small>
   </div>
-  <p>{t('Zero network requests at startup. Checking GitHub Releases runs strictly on manual click, never downloads or executes installers automatically, and validates release links strictly against https://github.com/.')}</p>
+  <label><input type="checkbox" checked={auto} disabled={!!busy} onchange={toggle}/> {t('Check for updates at startup')} · {t('24 hours')}</label>
   <div class="bar">
    <button class="primary" disabled={checking||!!busy} onclick={checkUpdates}><RefreshCw/>{checking?t('Checking…'):t('Check for updates')}</button>
    {#if update?.releaseUrl}
@@ -108,6 +134,23 @@
     <b>{update.updateAvailable
       ?t("Update available: v{0} \u2192 v{1}",update.currentVersion,update.latestVersion)
       :t("You are up to date (v{0})",update.currentVersion)}</b>
+    {#if update.updateAvailable}
+     {#if update.bytes}<p>{size(update.bytes)}</p>{/if}
+     {#if update.command}
+      <code>{update.command}</code>
+      <button disabled={!!busy} onclick={()=>call('updates.copy')}>{t('Copy command')}</button>
+     {:else if installing}
+      <div class="bar">
+       <progress max={update.bytes} value={received<0?update.bytes:received}></progress>
+       <span role="status">{received<0?t('Verifying SHA-256…'):size(received)}</span>
+       <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
+      </div>
+     {:else if update.install}
+      <button class="primary" disabled={!!busy} onclick={install}>{t('Install and restart')}</button>
+     {:else}
+      <p>{t('Use the release page for manual installation.')}</p>
+     {/if}
+    {/if}
     {#if update.changelog}<pre>{update.changelog}</pre>{/if}
    </div>
   {/if}

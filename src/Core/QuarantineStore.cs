@@ -67,7 +67,7 @@ namespace CleanupStudio {
         }
 
         internal QuarantineStore(string rootDirectory) {
-            if(String.IsNullOrWhiteSpace(rootDirectory))throw new ArgumentException("Пустой путь карантина.");
+            if(String.IsNullOrWhiteSpace(rootDirectory))throw new ArgumentException("Пустой путь корзины приложения.");
             RootDirectory=Path.GetFullPath(rootDirectory);
             ItemsDirectory=Path.Combine(RootDirectory,"items");
             ManifestPath=Path.Combine(RootDirectory,"manifest.json");
@@ -75,7 +75,7 @@ namespace CleanupStudio {
 
         void EnsureStoreLocked() {
             string parent=Path.GetDirectoryName(RootDirectory);
-            if(String.IsNullOrEmpty(parent))throw new IOException("Некорректный каталог карантина: "+RootDirectory);
+            if(String.IsNullOrEmpty(parent))throw new IOException("Некорректный каталог корзины приложения: "+RootDirectory);
             if(!Directory.Exists(parent))FileGuard.CreateSettingsDirectory(parent);
             using(FileGuard.HoldDirectory(parent,reportPathErrors:true)) {
                 FileGuard.CreateSettingsDirectory(RootDirectory);
@@ -107,16 +107,16 @@ namespace CleanupStudio {
             }
             try {
                 FileGuard.ValidateSettingsFile(existing);
-                if(existing.Stream.Length>ManifestLimit)throw new IOException("Манифест карантина превышает допустимый размер.");
+                if(existing.Stream.Length>ManifestLimit)throw new IOException("Манифест корзины приложения превышает допустимый размер.");
                 using(var reader=new StreamReader(existing.Stream,Utf8,false,4096,true)) {
                     string text=reader.ReadToEnd().TrimStart('\uFEFF');
                     if(String.IsNullOrWhiteSpace(text))throw new InvalidDataException();
                     var manifest=Json.Deserialize<QuarantineManifest>(text);
                     if(manifest==null || manifest.Version!=1 || manifest.Entries==null)
-                        throw new IOException("Некорректный формат манифеста карантина.");
+                        throw new IOException("Некорректный формат манифеста корзины приложения.");
                     var result=new List<QuarantineEntry>();
                     foreach(var e in manifest.Entries) {
-                        if(e==null || !IsSafeEntryId(e.Id))throw new IOException("Некорректный идентификатор записи в манифесте карантина.");
+                        if(e==null || !IsSafeEntryId(e.Id))throw new IOException("Некорректный идентификатор записи в манифесте корзины приложения.");
                         result.Add(e);
                     }
                     return result;
@@ -131,7 +131,7 @@ namespace CleanupStudio {
         void SaveManifestLocked(List<QuarantineEntry> entries,FileGuard.VerifiedRead existing) {
             var manifest=new QuarantineManifest {Version=1,Entries=entries.ToArray()};
             string json=Json.Serialize(manifest);
-            if(Utf8.GetByteCount(json)>ManifestLimit)throw new IOException("Манифест карантина превышает допустимый размер.");
+            if(Utf8.GetByteCount(json)>ManifestLimit)throw new IOException("Манифест корзины приложения превышает допустимый размер.");
             using(FileGuard.HoldDirectory(RootDirectory,reportPathErrors:true)) {
                 string temp=Path.Combine(RootDirectory,"manifest."+Guid.NewGuid().ToString("N")+".tmp");
                 try {
@@ -524,7 +524,7 @@ namespace CleanupStudio {
         }
 
         internal QuarantineEntry RestoreEntry(string id,CancellationToken cancel) {
-            if(!IsSafeEntryId(id))throw new ArgumentException("Некорректный идентификатор записи карантина.");
+            if(!IsSafeEntryId(id))throw new ArgumentException("Некорректный идентификатор записи корзины приложения.");
             cancel.ThrowIfCancellationRequested();
             using(FileGuard.LockSettings(RootDirectory)) {
                 EnsureStoreLocked();
@@ -538,7 +538,7 @@ namespace CleanupStudio {
                 }
                 try {
                     int index=entries.FindIndex(e=>String.Equals(e.Id,id,StringComparison.OrdinalIgnoreCase));
-                    if(index<0)throw new IOException("Запись карантина не найдена: "+id);
+                    if(index<0)throw new IOException("Запись корзины приложения не найдена: "+id);
                     var selected=entries[index];
                     var group=entries.Where(e=>e==selected||(!string.IsNullOrEmpty(selected.GroupId)&&e.GroupId==selected.GroupId))
                         .OrderBy(e=>e.IsManifest).ToArray();
@@ -590,7 +590,7 @@ namespace CleanupStudio {
         }
 
         internal QuarantineEntry RestoreEntryTo(string id,string targetParentDir,CancellationToken cancel) {
-            if(!IsSafeEntryId(id))throw new ArgumentException("Некорректный идентификатор записи карантина.");
+            if(!IsSafeEntryId(id))throw new ArgumentException("Некорректный идентификатор записи корзины приложения.");
             if(String.IsNullOrWhiteSpace(targetParentDir) || !FileGuard.IsAbsoluteDrivePath(targetParentDir))
                 throw new ArgumentException("Укажите корректную локальную папку назначения.");
             cancel.ThrowIfCancellationRequested();
@@ -605,7 +605,7 @@ namespace CleanupStudio {
                 var entries=ReadManifestLocked(out existing);
                 using(existing) {
                     int index=entries.FindIndex(e=>String.Equals(e.Id,id,StringComparison.OrdinalIgnoreCase));
-                    if(index<0)throw new IOException("Запись карантина не найдена: "+id);
+                    if(index<0)throw new IOException("Запись корзины приложения не найдена: "+id);
                     var entry=entries[index];
                     if(!string.IsNullOrEmpty(entry.GroupId))throw new IOException("groupRequiresOriginalLocation");
                     string payloadPath=Path.Combine(ItemsDirectory,entry.Id);
@@ -640,7 +640,7 @@ namespace CleanupStudio {
         }
 
         internal void PurgeEntry(string id,CancellationToken cancel,QuarantineEntry[] expected=null,int days=0) {
-            if(!IsSafeEntryId(id))throw new ArgumentException("Некорректный идентификатор записи карантина.");
+            if(!IsSafeEntryId(id))throw new ArgumentException("Некорректный идентификатор записи корзины приложения.");
             cancel.ThrowIfCancellationRequested();
             using(FileGuard.LockSettings(RootDirectory)) {
                 EnsureStoreLocked();
@@ -648,7 +648,7 @@ namespace CleanupStudio {
                 var entries=ReadManifestLocked(out existing);
                 using(existing) {
                     int index=entries.FindIndex(e=>String.Equals(e.Id,id,StringComparison.OrdinalIgnoreCase));
-                    if(index<0)throw new IOException("Запись карантина не найдена: "+id);
+                    if(index<0)throw new IOException("Запись корзины приложения не найдена: "+id);
                     var entry=entries[index];
                     var group=entries.Where(x=>x==entry||(!string.IsNullOrEmpty(entry.GroupId)&&entry.GroupId==x.GroupId)).ToArray();
                     if(expected!=null && (expected.Length!=group.Length || group.Any(m=>!expected.Any(e=>
@@ -711,12 +711,12 @@ namespace CleanupStudio {
             var files=new List<ScanEntry>();
             foreach(var item in FastScanner.Walk(payloadTrimmed,totals,cancel,false,false,DateTime.MinValue,true)) {
                 if(totals.FirstError!=null)throw totals.FirstError;
-                if(totals.Skipped!=0)throw new IOException("Обнаружен недопустимый объект внутри карантина.");
+                if(totals.Skipped!=0)throw new IOException("Обнаружен недопустимый объект внутри корзины приложения.");
                 if(item.Directory)subDirs.Add(item.Path);
                 else files.Add(item);
             }
             if(totals.FirstError!=null)throw totals.FirstError;
-            if(totals.Errors!=0 || totals.Skipped!=0)throw new IOException("Не удалось прочитать содержимое каталога в карантине.");
+            if(totals.Errors!=0 || totals.Skipped!=0)throw new IOException("Не удалось прочитать содержимое каталога в корзине приложения.");
 
             var moved=new List<Tuple<string,string>>();
             var createdDirs=new List<string>();
@@ -784,12 +784,12 @@ namespace CleanupStudio {
             var files=new List<string>();
             foreach(var item in FastScanner.Walk(trimmed,totals,cancel,false,false,DateTime.MinValue,true)) {
                 if(totals.FirstError!=null)throw totals.FirstError;
-                if(totals.Skipped!=0)throw new IOException("Обнаружен недопустимый объект внутри карантина: "+trimmed);
+                if(totals.Skipped!=0)throw new IOException("Обнаружен недопустимый объект внутри корзины приложения: "+trimmed);
                 if(item.Directory)subDirs.Add(item.Path);
                 else files.Add(item.Path);
             }
             if(totals.FirstError!=null)throw totals.FirstError;
-            if(totals.Errors!=0 || totals.Skipped!=0)throw new IOException("Не удалось очистить каталог в карантине: "+trimmed);
+            if(totals.Errors!=0 || totals.Skipped!=0)throw new IOException("Не удалось очистить каталог в корзине приложения: "+trimmed);
             foreach(string file in files) {
                 cancel.ThrowIfCancellationRequested();
                 FileGuard.RemoveFileSafe(file);

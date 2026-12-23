@@ -1,4 +1,5 @@
 """Headless Edge, synthetic offline data only."""
+import os
 import json
 import re
 from pathlib import Path
@@ -46,7 +47,8 @@ with sync_playwright() as pw:
         t = json.loads(path.read_text(encoding='utf8'))
         page = browser.new_page(viewport=dict(width=920, height=680))
         page.set_default_timeout(3000)
-        page.goto((root/'docs/demo/index.html').as_uri())
+        page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+        page.locator('[data-settings]').click()
         page.locator('.lang-select').select_option(path.stem)
 
         def button(key):
@@ -70,7 +72,7 @@ with sync_playwright() as pw:
         for key in ['Dashboard','Cleanup','Disk Space','AI Radar','Duplicates','Dev Space','Unlocker']:
             visit(key)
         visit('Tweaks')
-        expect(page.locator('.language')).to_have_attribute('data-code', path.stem[:2].upper())
+        expect(page.locator('html')).to_have_attribute('lang',path.stem)
         page.locator('.overview summary').press('Enter')
         layout(page, path.stem+' presets')
         page.locator('[data-id="extensions"] input').press('Space')

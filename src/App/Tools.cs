@@ -15,6 +15,33 @@ internal sealed partial class Shell {
     bool Ask(string text)=>MessageBox.Show(this,text,Program.Brand,MessageBoxButtons.YesNo,
         MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
     static readonly string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+    static string KnownFolder(string id)=>id switch {
+        "downloads"=>DiagnosticsService.DownloadsFolder(),
+        "documents"=>Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments,Environment.SpecialFolderOption.DoNotVerify),
+        "pictures"=>Environment.GetFolderPath(Environment.SpecialFolder.MyPictures,Environment.SpecialFolderOption.DoNotVerify),
+        _=>throw new FormatException()
+    };
+
+    // Bounded directory metadata only. Never open file contents or send filenames to the renderer.
+    internal static object FolderPreview(string path){
+        int files=0,folders=0,seen=0;
+        long bytes=0;
+        bool partial=false;
+        try{
+            using var lease=FileGuard.HoldDirectory(path);
+            foreach(var entry in new DirectoryInfo(path).EnumerateFileSystemInfos()){
+                if(++seen>1024){partial=true;break;}
+                if((entry.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0||
+                    FileGuard.IsCloud((uint)entry.Attributes)){partial=true;continue;}
+                if(entry is FileInfo f){files++;bytes+=f.Length;}
+                else folders++;
+            }
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException){
+            return null;
+        }
+        return new {files,folders,bytes,partial};
+    }
+
     async Task<object> Tools(Request request,CoreWebView2WebMessageReceivedEventArgs e,CancellationToken token){
         var p=request.Data;
         var method=request.Method;
@@ -56,6 +83,11 @@ internal sealed partial class Shell {
         if(method.StartsWith("unlock.")){
             string PickFile(){
                 using var dialog=new OpenFileDialog{DereferenceLinks=false};
+                if(p.TryGetProperty("folder",out var key)){
+                    string folder=KnownFolder(key.GetString());
+                    if(!FileGuard.SafeDirectory(folder))throw new IOException();
+                    dialog.InitialDirectory=folder;
+                }
                 return dialog.ShowDialog(this)==DialogResult.OK?dialog.FileName:null;
             }
             var path=method switch {"unlock.drop"=>Dropped(),"unlock.refresh"=>target,_=>PickFile()};
@@ -70,8 +102,7 @@ internal sealed partial class Shell {
             }).ToArray()};
         }
         if(method!="tools.execute"){
-            var path=method switch {"downloads"=>Path.Combine(home,"Downloads"),"documents"=>Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "pictures"=>Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"duplicates.drop"=>Dropped(),_=>PickRoot()};
+            var path=method switch {"downloads" or "documents" or "pictures"=>KnownFolder(method),"duplicates.drop"=>Dropped(),_=>PickRoot()};
             matches.Clear();
             if(string.IsNullOrEmpty(path))throw new OperationCanceledException();
             if(!FileGuard.SafeDirectory(path)||DevSpace.Protected(path))throw new IOException();

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {Copy,FolderOpen} from '@lucide/svelte'
  import {call} from './rpc'
  import {t} from './locale.svelte'
  let {id}:{id:string}=$props()
@@ -9,10 +10,10 @@
  }
 </script>
 <div class="quick">
- <button onclick={()=>act('shell.copyPath')}>{t('Copy path')}</button>
- <button onclick={()=>act('shell.openApprovedLocation')}>{t('Show in Explorer')}</button>
+ <button onclick={()=>act('shell.copyPath')}><Copy/>{t('Copy path')}</button>
+ <button onclick={()=>act('shell.openApprovedLocation')}><FolderOpen/>{t('Show in Explorer')}</button>
  <span role="status">{status?t(status):''}</span>
 </div>
 <style>
- .quick{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1}
+ .quick button{background:var(--hover);color:var(--ink);border:1px solid var(--line);padding:6px 10px;font-size:13px}.quick{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1}
 </style>

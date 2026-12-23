@@ -1,5 +1,6 @@
 <script lang="ts">
  import {Copy as CopyIcon,FolderOpen,RefreshCw,LockOpen,ShieldCheck} from '@lucide/svelte'
+ import FolderPreview from './FolderPreview.svelte'
  import {onMount} from 'svelte'
  import {call,perform} from './rpc'
  let feedback=$state('')
@@ -45,10 +46,10 @@
   finally{busy=''}
  }
  onMount(()=>{if(mode==='vault')void run(refresh)})
- export function pick(method:string,files?:File[]){void run(async()=>{
+ export function pick(method:string,files?:File[],folder?:string){void run(async()=>{
   ids=[]
   if(dup){photo=undefined;groups=undefined;groups=await call<Group[]>(method,{},files)}
-  else{file=undefined;file=await call<Target>(method,{},files)}
+  else{file=undefined;file=await call<Target>(method,folder?{folder}:{},files)}
  })}
  function drop(e:DragEvent){
   if(mode==='vault')return
@@ -73,7 +74,7 @@
  function selectCopies(){ids=groups?.filter(g=>!g.rows.some(r=>r.blocked)).flatMap(g=>g.rows.filter(r=>!r.keep&&!r.blocked).map(r=>r.id))??[]}
 </script>
 <svelte:window ondrop={drop}/>
-<h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates'):mode==='vault'?t('Quarantine'):t('Unlocker')}</h1>
+<div class="heading"><h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates'):mode==='vault'?t('Quarantine'):t('Unlocker')}</h1></div>
 {#if error}<p role="alert">{error}</p>{/if}
 <p role="status">{feedback}</p>
 <fieldset disabled={!!busy}>
@@ -106,14 +107,15 @@
  <label><input type="checkbox"  value={e.id} bind:group={ids}/><span>{mask(e.name)}<small>{typeName(e.kind)} · {age(e.date)} · {new Date(e.date).toLocaleString(document.documentElement.lang)} {e.expired?t('· TTL expired'):''}</small></span>{size(e.bytes)}</label>
  {:else}<p>{t('No entries')}</p>{/each}
 {:else}
- <article class="drop">{dup?t('Drop a folder here · 1 MiB and up'):t('Drop a file to check for locks')}
+ <article class="drop">
+ {#if dup}<CopyIcon/>{:else}<LockOpen/>{/if}<strong>{dup?t('Drop a folder here · 1 MiB and up'):t('Drop a file to check for locks')}</strong>
+ <p>{dup?t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.'):t('Inspect locks before requesting an app to close.')}</p>
  <button class="primary" onclick={()=>pick(dup?'duplicates.pick':'unlock.pick')}><FolderOpen/>{dup?t('Choose folder'):t('Choose file')}</button></article>
+ {#if !groups&&!file}<FolderPreview {size} {busy} choose={key=>dup?pick(key):pick('unlock.pick',undefined,key)}/>{/if}
  {#if dup}
- <div class="actions">{#each [['downloads',t('Downloads')],['documents',t('Documents')],['pictures',t('Pictures')]] as a}
- <button onclick={()=>pick(a[0])}>{a[1]}</button>{/each}</div>
  {#if groups?.length}
  <div class="actions"><button onclick={selectCopies}>{t('Keep one per group')}</button>
- <button class="primary" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Quarantine')} · {ids.length}</button></div>
+ <button class="primary" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>
  {#each groups as g}
  <article><b>{size(g.rows[0].bytes)} · {g.hash.slice(0,16)}</b>
  {#each g.rows as r}
@@ -144,7 +146,10 @@
  .actions,.line,label,.drop{display:flex;align-items:center;gap:10px;padding:12px 0}
  .actions{flex-wrap:wrap}
  .line,label{border-bottom:1px solid var(--line)}
- .drop{border:1px dashed var(--line);justify-content:center;padding:36px 12px}
+ .drop{flex-direction:column;background:linear-gradient(140deg,var(--tint),var(--panel) 62%);border:1px dashed var(--mint);justify-content:center;padding:clamp(24px,8vh,82px) 24px;text-align:center}
+ .drop :global(svg){color:var(--mint);width:38px;height:38px}
+ .drop button{margin:6px auto}.drop button :global(svg){width:18px;height:18px;color:inherit}
+ .drop p{max-width:54ch;margin:4px 0 10px}
  span{flex:1;overflow-wrap:anywhere}
  small{display:block;margin-top:5px}
  input[type=search]{padding:10px;border:1px solid var(--line);border-radius:8px;color:inherit;background:transparent}
