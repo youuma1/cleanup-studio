@@ -38,8 +38,8 @@
 <div class="heading">
  <h1>{t('Settings')}</h1>
  <div class="tabs">
-  <button class:active={tab==='general'} onclick={()=>tab='general'}><Settings2/>{t('General')}</button>
-  <button class:active={tab==='trust'} onclick={()=>tab='trust'}><ShieldCheck/>{t('Security & Transparency')}</button>
+  <button class={{ active: tab==='general' }} onclick={()=>tab='general'}><Settings2/>{t('General')}</button>
+  <button class={{ active: tab==='trust' }} onclick={()=>tab='trust'}><ShieldCheck/>{t('Security & Transparency')}</button>
  </div>
  {#if s?.portable}<small>{t('Portable')}</small>{/if}
 </div>

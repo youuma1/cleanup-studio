@@ -146,7 +146,7 @@
  {#if feedback}<p role="status">{feedback}</p>{/if}
 </article>
 {#each groups as g}
- {@const items=visible.filter(x=>category(x)===g)}
+ {const items=$derived(visible.filter(x=>category(x)===g))}
  {#if items.length}
  <article>
   <strong>{t(g)} · {items.length}</strong>
@@ -162,7 +162,7 @@
     {:else}
      <div class="line">
       <label><input type="checkbox" disabled={undo?!x.saved:!available(x)} value={x.id} checked={picked.includes(x.id)} onchange={e=>{picked=e.currentTarget.checked?[...picked,x.id]:picked.filter(id=>id!==x.id);if(!picked.length)undo=false}}/>{labels[x.id]}</label>
-      <span class:positive={x.on} class:warning={x.conflict||x.drift}>{t(statusKey(x))}</span>
+      <span class={{ positive: x.on, warning: x.conflict||x.drift }}>{t(statusKey(x))}</span>
       {#if x.saved}<button onclick={()=>prepare([x.id],true)}>{t('Undo')}</button>{/if}
      </div>
      <div>{effect(x)}</div>
@@ -186,11 +186,11 @@
  {#if picked.length}<button onclick={clear}>{t('Clear')}</button>{/if}
  <button class="active" disabled={!picked.length} onclick={()=>prepare(picked,undo)}>{t(undo?'Undo':'Apply')} · {picked.length}</button>
 </article>
-<dialog use:confirmationKeys bind:this={dialog} aria-label={t('Review')}>
+<dialog {@attach confirmationKeys} bind:this={dialog} aria-label={t('Review')}>
  {#if plan}
   <strong>{t('Review')} · {plan.rows.length}</strong>
   {#each plan.rows as row}
-   {@const x=rows.find(x=>x.id===row.id)!}
+   {const x=$derived(rows.find(x=>x.id===row.id)!)}
    <section class="entry">
     <strong>{labels[row.id]}</strong>
     {#if row.conflict}<b>{t('Conflict')} · {t('Skipped')}</b>

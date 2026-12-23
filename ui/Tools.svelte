@@ -188,19 +188,19 @@
   {#if checks.size}
    <div class="check-results" role="status">
     {#each Object.entries(statusText) as [key,title]}
-     {@const matched=visible.filter(e=>checks.get(e.id)===key)}
+     {const matched=$derived(visible.filter(e=>checks.get(e.id)===key))}
      {#if matched.length}
-      {@const same=selection.length===matched.length&&matched.every(e=>chosen.has(e.id))}
-      <button type="button" data-check-filter={key} aria-pressed={same} class:active={same} class:verified={key==='verified'} onclick={()=>ids=matched.map(e=>e.id)}>{title} · {matched.length}</button>
+      {const same=$derived(selection.length===matched.length&&matched.every(e=>chosen.has(e.id)))}
+      <button type="button" data-check-filter={key} aria-pressed={same} class={{ active: same, verified: key==='verified' }} onclick={()=>ids=matched.map(e=>e.id)}>{title} · {matched.length}</button>
      {/if}
     {/each}
    </div>
   {/if}
  </div>
  {#each review?.rows??visible as e (e.id)}
- {@const state=checks.get(e.id)}
+ {const state=$derived(checks.get(e.id))}
  <label>{#if !review}<input type="checkbox" checked={chosen.has(e.id)} onchange={event=>chooseId(e.id,event.currentTarget.checked)}/>{/if}<span>{mask(e.name)}<small>{typeName(e.kind)} · {age(e.date)} · {dateTime.format(new Date(e.date))} {e.expired?t('· TTL expired'):''}</small>
- {#if state}<small class:verified={state==='verified'} data-integrity={state}>{statusText[state]}</small>{/if}</span>{size(e.bytes)}</label>
+ {#if state}<small class={{ verified: state==='verified' }} data-integrity={state}>{statusText[state]}</small>{/if}</span>{size(e.bytes)}</label>
  {:else}<p>{t('No entries')}</p>{/each}
 {:else}
  <article class="drop">
@@ -213,14 +213,14 @@
  <div class="actions"><button onclick={selectCopies}>{t('Keep one per group')}</button>
  <button class="primary" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>
  {#each groups as g}
- {@const blocked=g.rows.some(x=>x.blocked)}
+ {const blocked=$derived(g.rows.some(x=>x.blocked))}
  <article><b>{size(g.rows[0].bytes)} · {g.hash.slice(0,16)}</b>
  {#each g.rows as r}
  <div class="line"><input type="checkbox" aria-label={t('Select copy')} disabled={r.keep||blocked} checked={chosen.has(r.id)} onchange={event=>chooseId(r.id,event.currentTarget.checked)}/>
- <button class:active={r.keep} disabled={blocked} onclick={()=>{g.rows.forEach(x=>x.keep=x.id===r.id);ids=ids.filter(id=>id!==r.id)}}>{r.keep?t('Original'):t('Copy')}</button>
+ <button class={{ active: r.keep }} disabled={blocked} onclick={()=>{g.rows.forEach(x=>x.keep=x.id===r.id);ids=ids.filter(id=>id!==r.id)}}>{r.keep?t('Original'):t('Copy')}</button>
  <span>{mask(r.name)}
  {#if !privacy&&photo?.id===r.id}
-  {#if photo.thumb}<canvas width={photo.thumb.width} height={photo.thumb.height} use:paint={photo.thumb} style="display:block;max-width:100%;height:auto"></canvas>
+  {#if photo.thumb}<canvas width={photo.thumb.width} height={photo.thumb.height} {@attach (canvas) => paint(canvas, photo!.thumb as Thumb)} style="display:block;max-width:100%;height:auto"></canvas>
   {:else}<small>{t('Preview unavailable')}</small>{/if}
  {/if}</span>
  {#if privacy}<small>{t('Privacy Mode')}</small>

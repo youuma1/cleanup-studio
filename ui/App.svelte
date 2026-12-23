@@ -281,31 +281,31 @@
 
 <svelte:window bind:innerWidth={viewport} onkeydown={hotkey} ondragover={e=>e.preventDefault()} ondrop={drop}/>
 {#if prefs}
-<header class:compact>
+<header class={{ compact }}>
  <strong><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M2 9 15 2 28 9 15 16Z M2 16 15 23 28 16 M2 23 15 30 28 23"/></svg><span>{prefs.brand}</span><button class="collapse" aria-expanded={!compact} title={t('Sidebar')} aria-label={t('Sidebar')} onclick={()=>manual=!compact}><PanelLeft/></button></strong>
  <button class="trigger" title={t('Commands')} aria-label={t('Commands')} disabled={!!busy} onclick={()=>palette()}><Search/><span>{t('Commands')}</span> <kbd>Ctrl K</kbd></button>
  <nav>
-  <button title={t('Dashboard')} aria-label={t('Dashboard')} disabled={!!busy} class:active={!space&&home} aria-current={!space&&home?'page':undefined} onclick={()=>{space='';home=true}}><LayoutDashboard/><span>{t('Dashboard')}</span></button>
-  <button title={t('Cleanup')} aria-label={t('Cleanup')} disabled={!!busy} class:active={(!space&&!home)||space==='storage'||space==='sweeper'} aria-current={(!space&&!home)||space==='storage'||space==='sweeper'?'page':undefined} onclick={()=>{space='';home=false}}><Brush/><span>{t('Cleanup')}</span></button>
-  <button title={t('Disk Space')} aria-label={t('Disk Space')} disabled={!!busy} class:active={space==='disk'} aria-current={space==='disk'?'page':undefined} onclick={()=>space='disk'}><HardDrive/><span>{t('Disk Space')}</span></button>
-  <button title={t('AI Radar')} aria-label={t('AI Radar')} disabled={!!busy||prefs.probe} class:active={space==='ai'} aria-current={space==='ai'?'page':undefined} onclick={()=>space='ai'}><BrainCircuit/><span>{t('AI Radar')}</span></button>
-  <button title={t('Duplicates')} aria-label={t('Duplicates')} disabled={!!busy||prefs.probe} class:active={space==='dup'} aria-current={space==='dup'?'page':undefined} onclick={()=>space='dup'}><Copy/><span>{t('Duplicates')}</span></button>
-  <button title={t('Dev Space')} aria-label={t('Dev Space')} disabled={!!busy} class:active={space==='dev'} aria-current={space==='dev'?'page':undefined} onclick={()=>{focus='';space='dev'}}><CodeXml/><span>{t('Dev Space')}</span></button>
-  <button title={t('Unlocker')} aria-label={t('Unlocker')} disabled={!!busy||prefs.probe} class:active={space==='unlock'} aria-current={space==='unlock'?'page':undefined} onclick={()=>space='unlock'}><LockOpen/><span>{t('Unlocker')}</span></button>
-  <button title={t('Apps')} aria-label={t('Apps')} disabled={!!busy||prefs.probe} class:active={space==='apps'} aria-current={space==='apps'?'page':undefined} onclick={()=>space='apps'}><PanelsTopLeft/><span>{t('Apps')}</span></button>
-  <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class:active={space==='startup'} aria-current={space==='startup'?'page':undefined} onclick={()=>space='startup'}><Rocket/><span>{t('Startup')}</span></button>
-  <button title={t('Tweaks')} aria-label={t('Tweaks')} disabled={!!busy||prefs.probe} class:active={space==='tweaks'} aria-current={space==='tweaks'?'page':undefined} onclick={()=>space='tweaks'}><SlidersHorizontal/><span>{t('Tweaks')}</span></button>
-  <button title={t('Games')} aria-label={t('Games')} disabled={!!busy||prefs.probe} class:active={space==='games'} aria-current={space==='games'?'page':undefined} onclick={()=>space='games'}><Gamepad2/><span>{t('Games')}</span></button>
-  <button title={t('Undo Center')} aria-label={t('Undo Center')} disabled={!!busy||prefs.probe} class:active={space==='undo'} aria-current={space==='undo'?'page':undefined} onclick={()=>space='undo'}><History/><span>{t('Undo Center')}</span></button>
+  <button title={t('Dashboard')} aria-label={t('Dashboard')} disabled={!!busy} class={{ active: !space&&home }} aria-current={!space&&home?'page':undefined} onclick={()=>{space='';home=true}}><LayoutDashboard/><span>{t('Dashboard')}</span></button>
+  <button title={t('Cleanup')} aria-label={t('Cleanup')} disabled={!!busy} class={{ active: (!space&&!home)||space==='storage'||space==='sweeper' }} aria-current={(!space&&!home)||space==='storage'||space==='sweeper'?'page':undefined} onclick={()=>{space='';home=false}}><Brush/><span>{t('Cleanup')}</span></button>
+  <button title={t('Disk Space')} aria-label={t('Disk Space')} disabled={!!busy} class={{ active: space==='disk' }} aria-current={space==='disk'?'page':undefined} onclick={()=>space='disk'}><HardDrive/><span>{t('Disk Space')}</span></button>
+  <button title={t('AI Radar')} aria-label={t('AI Radar')} disabled={!!busy||prefs.probe} class={{ active: space==='ai' }} aria-current={space==='ai'?'page':undefined} onclick={()=>space='ai'}><BrainCircuit/><span>{t('AI Radar')}</span></button>
+  <button title={t('Duplicates')} aria-label={t('Duplicates')} disabled={!!busy||prefs.probe} class={{ active: space==='dup' }} aria-current={space==='dup'?'page':undefined} onclick={()=>space='dup'}><Copy/><span>{t('Duplicates')}</span></button>
+  <button title={t('Dev Space')} aria-label={t('Dev Space')} disabled={!!busy} class={{ active: space==='dev' }} aria-current={space==='dev'?'page':undefined} onclick={()=>{focus='';space='dev'}}><CodeXml/><span>{t('Dev Space')}</span></button>
+  <button title={t('Unlocker')} aria-label={t('Unlocker')} disabled={!!busy||prefs.probe} class={{ active: space==='unlock' }} aria-current={space==='unlock'?'page':undefined} onclick={()=>space='unlock'}><LockOpen/><span>{t('Unlocker')}</span></button>
+  <button title={t('Apps')} aria-label={t('Apps')} disabled={!!busy||prefs.probe} class={{ active: space==='apps' }} aria-current={space==='apps'?'page':undefined} onclick={()=>space='apps'}><PanelsTopLeft/><span>{t('Apps')}</span></button>
+  <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class={{ active: space==='startup' }} aria-current={space==='startup'?'page':undefined} onclick={()=>space='startup'}><Rocket/><span>{t('Startup')}</span></button>
+  <button title={t('Tweaks')} aria-label={t('Tweaks')} disabled={!!busy||prefs.probe} class={{ active: space==='tweaks' }} aria-current={space==='tweaks'?'page':undefined} onclick={()=>space='tweaks'}><SlidersHorizontal/><span>{t('Tweaks')}</span></button>
+  <button title={t('Games')} aria-label={t('Games')} disabled={!!busy||prefs.probe} class={{ active: space==='games' }} aria-current={space==='games'?'page':undefined} onclick={()=>space='games'}><Gamepad2/><span>{t('Games')}</span></button>
+  <button title={t('Undo Center')} aria-label={t('Undo Center')} disabled={!!busy||prefs.probe} class={{ active: space==='undo' }} aria-current={space==='undo'?'page':undefined} onclick={()=>space='undo'}><History/><span>{t('Undo Center')}</span></button>
  </nav>
- <button title={t('Quarantine')} aria-label={t('Quarantine')} class="vault" disabled={!!busy||prefs.probe} class:active={space==='vault'} aria-current={space==='vault'?'page':undefined} onclick={()=>space='vault'}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count}</b></button>
- <button data-settings title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class:active={space==='settings'} aria-current={space==='settings'?'page':undefined} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
+ <button title={t('Quarantine')} aria-label={t('Quarantine')} class={['vault', { active: space==='vault' }]} disabled={!!busy||prefs.probe} aria-current={space==='vault'?'page':undefined} onclick={()=>space='vault'}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count}</b></button>
+ <button data-settings title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class={{ active: space==='settings' }} aria-current={space==='settings'?'page':undefined} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
 </header>
 <ShortcutsDialog bind:this={help}/>
 <dialog bind:this={dialog} aria-label={t('Commands')}>
  <small class="keys">↑ ↓ · ↵ · {t("Close")} ⎋</small>
  <input bind:this={search} class="field" placeholder={finding?t('Find on page'):t('Search commands…')} bind:value={query} oninput={()=>cursor=0}/>
- {#if !finding}<div>{#each commands as c,i}{@const Icon=symbols[c.id.split("/")[0]]??ArrowRight}<button class:active={cursor===i} onclick={()=>choose(c.id)}><Icon/>{c.name}{#if cursor===i}<kbd>↵</kbd>{/if}</button>{:else}<small>{t('No matches')}</small>{/each}</div>{/if}
+ {#if !finding}<div>{#each commands as c,i}{const Icon=$derived(symbols[c.id.split("/")[0]]??ArrowRight)}<button class={{ active: cursor===i }} onclick={()=>choose(c.id)}><Icon/>{c.name}{#if cursor===i}<kbd>↵</kbd>{/if}</button>{:else}<small>{t('No matches')}</small>{/each}</div>{/if}
 </dialog>
 {#if notice}<article class="toast" role="status">{notice}</article>{/if}
 <section>
@@ -343,9 +343,9 @@
  </article>
  {/if}
  {#if (!space&&!home)||space==='storage'||space==='sweeper'}
-  <div class="heading"><button disabled={!!busy} class:active={!space} onclick={()=>space=''}>{t('Categories')}</button>
-  <button disabled={!!busy||prefs.probe} class:active={space==='sweeper'} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
-  <button disabled={!!busy||prefs.probe} class:active={space==='storage'} onclick={()=>space='storage'}>{t('System reserves')}</button></div>
+  <div class="heading"><button disabled={!!busy} class={{ active: !space }} onclick={()=>space=''}>{t('Categories')}</button>
+  <button disabled={!!busy||prefs.probe} class={{ active: space==='sweeper' }} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
+  <button disabled={!!busy||prefs.probe} class={{ active: space==='storage' }} onclick={()=>space='storage'}>{t('System reserves')}</button></div>
  {/if}
  {#if error}<p role="alert">{error}</p>{/if}
  {#if previews.length}
@@ -420,7 +420,7 @@
  <details class="diagnostics" open><summary>{t('System Information')}</summary>
  <div class="overview">
  {#each history as data,i}
-  <article class="metric" class:ram={i===1}>
+  <article class={['metric', { ram: i===1 }]}>
    <div class="row">{#if i}<MemoryStick/>{t('Memory')}{:else}<Cpu/>{t('Processor')}{/if}
     <small>{i && metrics?size(metrics.ram)+' / '+size(metrics.total):'60 '+t('s')}</small></div>
    <b>{metrics&&data.length?data.at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:1})+'%':'—'}</b>
@@ -436,7 +436,7 @@
  {#if revealed}<StorageChangesCard {vaultBytes} vaultCount={count} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
  {/if}
  {#if !home||busy}
- <article class="action" class:pinned={!!plan&&!home}>
+ <article class={['action', { pinned: !!plan&&!home }]}>
   <div class="symbol"><ScanLine/></div>
   <div aria-live="polite"><b>{busy?busy==='scan'?t('Scanning…'):t('Cleaning…'):t('Smart Scan')}</b>
   <div>{busy?label(stage):plan?.preview?t('Preview only'):plan?t('Selected')+' · '+items(selected.reduce((n,r)=>n+r.count,0))+' · '+size(sum):t('Find temporary files and caches. Review before deleting.')}</div></div>
@@ -458,7 +458,7 @@
  <select bind:value={group} aria-label={t('Group')}>
  {#each [t('All groups'),t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development')] as g,i}<option value={i-1}>{g}</option>{/each}</select>
  {#if plan&&!plan.preview}
-  {@const eligible=rows.filter(r=>r.enabled&&(direct?r.direct:r.id!=='bin'))}
+  {const eligible=$derived(rows.filter(r=>r.enabled&&(direct?r.direct:r.id!=='bin')))}
   <button disabled={!!busy||!eligible.length} onclick={()=>{const on=selected.length<eligible.length;for(const r of eligible)r.selected=on}}>{selected.length&&selected.length>=eligible.length?t('Clear'):t('Select all')}</button>
  {/if}</div>
  {/if}
@@ -467,7 +467,7 @@
   <p>{direct?t('Permanent deletion after confirmation. Selection expires in 5 minutes.'):t('Quarantined · space is freed after permanent deletion')}</p>{/if}
   <article class="list">
    {#each [t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development'),t('Recycle Bin')] as caption,index}
-    {@const entries=rows.filter(r=>r.group===index||(index===5&&r.group<0))}
+    {const entries=$derived(rows.filter(r=>r.group===index||(index===5&&r.group<0)))}
     {#if entries.length}<h3 class="category">{caption}<span>{size(entries.reduce((n,r)=>n+r.bytes,0))}</span></h3>{/if}
    {#each entries as row}
     <label><input type="checkbox" disabled={!row.enabled||!!busy||(direct?!row.direct:row.id==='bin')} bind:checked={row.selected}/>{label(row.id)}

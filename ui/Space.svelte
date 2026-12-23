@@ -144,8 +144,8 @@
  <h1>{#if dev}<CodeXml/>{t('Dev Space')}{:else}<ChartNoAxesCombined/>{t('Disk Space')}{/if}</h1>
  {#if dev}
   <div class="bar">
-   <button class:active={devTab==='projects'} disabled={!!busy} onclick={()=>devTab='projects'}>{t('Project artifacts')}</button>
-   <button class:active={devTab==='inspector'} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
+   <button class={{ active: devTab==='projects' }} disabled={!!busy} onclick={()=>devTab='projects'}>{t('Project artifacts')}</button>
+   <button class={{ active: devTab==='inspector' }} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
   </div>
  {/if}
  {#if !busy&&!dev}<button class="primary" {disabled} onclick={()=>scan(true)}><ChartNoAxesCombined/>{t('X-Ray')}</button>{/if}
@@ -163,7 +163,7 @@
  {#each drives as d}
   <button disabled={disabled||!!busy} onclick={()=>scan(false,undefined,d.Letter)}>
    <b>{d.Letter}: {privacy?'••••':d.Name} · {d.Format} · {t('X-Ray')} →</b>
-   <progress class:warn={d.Percent>85} class:critical={d.Percent>95} max="100" value={d.Percent}></progress>
+   <progress class={{ warn: d.Percent>85, critical: d.Percent>95 }} max="100" value={d.Percent}></progress>
    <span>{t("Used")} · {size(d.Used)} / {size(d.Total)} · {d.Percent.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})}%</span>
    <span>{t('Free space')} · {size(d.Free)}</span>
    <small>{d.LastSnapshotUtc?t('Last snapshot')+': '+new Date(d.LastSnapshotUtc).toLocaleDateString(document.documentElement.lang)+' ('+(d.SnapshotCount??1)+')':t('No snapshot yet')}</small>
@@ -266,10 +266,10 @@
   <div class="bar mapModes" role="group" aria-label={tabs[0]}>
    <strong>{tabs[0]} 2.0</strong>
    {#each [{i:0,label:'Size'},{i:4,label:'Growth'},{i:5,label:'Recent'},{i:1,label:'Categories'}] as {i,label}}
-    <button class:active={tab===i} aria-pressed={tab===i} title={tabs[i]} onclick={()=>show(i)}>{t(label)}</button>
+    <button class={{ active: tab===i }} aria-pressed={tab===i} title={tabs[i]} onclick={()=>show(i)}>{t(label)}</button>
    {/each}
   </div>
-  {#each [2,3] as i}<button class:active={tab===i} aria-pressed={tab===i} onclick={()=>show(i)}>{tabs[i]}</button>{/each}
+  {#each [2,3] as i}<button class={{ active: tab===i }} aria-pressed={tab===i} onclick={()=>show(i)}>{tabs[i]}</button>{/each}
  </div>
  <article>
  {#if tab===0}
@@ -284,9 +284,9 @@
  {:else if tab===2&&disk.largest}
   <div class="bar">
    <input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
-   <button class:active={!kind} aria-pressed={!kind} onclick={()=>kind=''}>{t('All')}</button>
+   <button class={{ active: !kind }} aria-pressed={!kind} onclick={()=>kind=''}>{t('All')}</button>
    {#each Object.entries(fileKinds) as [key,text]}
-    <button class:active={key===kind} aria-pressed={key===kind} onclick={()=>kind=key}>{text}</button>
+    <button class={{ active: key===kind }} aria-pressed={key===kind} onclick={()=>kind=key}>{text}</button>
    {/each}
    <select bind:value={sortBy} aria-label={t('Sort')}>
     <option value="size">{t('Size')}</option>
@@ -299,7 +299,7 @@
   </div>
  {:else if tab===5}
   <div class="bar">{#each [t('24 hours'),t('7 days'),t('30 days')] as label,i}
-   <button aria-pressed={windowIndex===i} class:active={windowIndex===i} onclick={()=>{windowIndex=i;show(5)}}>{label}</button>
+   <button aria-pressed={windowIndex===i} class={{ active: windowIndex===i }} onclick={()=>{windowIndex=i;show(5)}}>{label}</button>
   {/each}</div>
  {:else if tab===3}<p>{t('At least 100 MiB and 180 days old')}</p>
  {:else if tab===4}
@@ -320,7 +320,7 @@
  </div>{/if}
  <div class="list">
  {#each rows as r}
-  <div class="entry" class:chosen={selected===r.id}>
+  <div class={['entry', { chosen: selected===r.id }]}>
    <button class="item" id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
     {#if r.category||tab===4}
@@ -349,7 +349,7 @@
 {:else if projects}
  <article>
   <div class="bar"><b>{t('Recoverable on this page')} · {size(visible.reduce((s,a)=>s+a.eligible,0))}</b>
-   {#each [0,30,90] as d}<button disabled={!!busy} class:active={days===d} onclick={()=>{days=d;ids=[];result=undefined}}>{d?'> '+d+t(' days'):t('All')}</button>{/each}
+   {#each [0,30,90] as d}<button disabled={!!busy} class={{ active: days===d }} onclick={()=>{days=d;ids=[];result=undefined}}>{d?'> '+d+t(' days'):t('All')}</button>{/each}
    <button onclick={()=>ids=ids.length?[]:visible.filter(a=>a.eligible&&!a.partial&&!a.kind.includes('venv')).map(a=>a.id)}>{ids.length?t('Clear'):t('Select page')}</button>
   </div>
   <p>{t('Eligible artifact folders include all contents. Sizes show recoverable / total.')}</p>

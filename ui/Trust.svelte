@@ -91,15 +91,15 @@
  <article class="card">
   <strong><Activity/>{t('Checked at runtime')}</strong>
   <div class="grid">
-   <div class="pill" class:bad={!status.runtime.fileGuardAcl}>
+   <div class={['pill', { bad: !status.runtime.fileGuardAcl }]}>
     {#if status.runtime.fileGuardAcl}<ShieldCheck/>{:else}<ShieldAlert/>{/if}
     <div><b>FileGuard ACL</b><small>{status.runtime.fileGuardAcl?t('Active'):t('Warning')}</small></div>
    </div>
-   <div class="pill" class:bad={!status.runtime.resourceFilterInstalled}>
+   <div class={['pill', { bad: !status.runtime.resourceFilterInstalled }]}>
     {#if status.runtime.resourceFilterInstalled}<Lock/>{:else}<ShieldAlert/>{/if}
     <div><b>{t('WebView2 request filter')}</b><small>{status.runtime.resourceFilterInstalled?t('Active'):t('Warning')}</small></div>
    </div>
-   <div class="pill" class:bad={!status.runtime.nonAdmin}>
+   <div class={['pill', { bad: !status.runtime.nonAdmin }]}>
     {#if status.runtime.nonAdmin}<ShieldCheck/>{:else}<ShieldAlert/>{/if}
     <div><b>{t('Process privileges')}</b><small>{status.runtime.nonAdmin?t('Standard user'):t('Elevated')}</small></div>
    </div>

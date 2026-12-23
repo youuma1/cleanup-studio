@@ -27,11 +27,9 @@ export function confirmationKeys(dialog: HTMLDialogElement) {
  document.addEventListener('focusin', trackFocus)
  dialog.addEventListener('keydown', cycle)
  dialog.addEventListener('close', onClose)
- return {
-  destroy: () => {
-   document.removeEventListener('focusin', trackFocus)
-   dialog.removeEventListener('keydown', cycle)
-   dialog.removeEventListener('close', onClose)
-  }
+ return () => {
+  document.removeEventListener('focusin', trackFocus)
+  dialog.removeEventListener('keydown', cycle)
+  dialog.removeEventListener('close', onClose)
  }
 }

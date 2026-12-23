@@ -65,7 +65,7 @@
 </script>
 
 {#if report}
-<article class="changes" class:compact={report.status==='missing'||report.status==='none'||report.status==='single'}>
+<article class={['changes', { compact: report.status==='missing'||report.status==='none'||report.status==='single' }]}>
  <div class="head">
   <div>
    <h2><TrendingUp/>{t('Where did my space go?')}</h2>
@@ -77,7 +77,7 @@
   <div class="controls">
    {#each [['last',t('Since last run')],['7d',t('7 days')],['30d',t('30 days')]] as [key,label]}
     <button
-     class:active={mode===key}
+     class={{ active: mode===key }}
      disabled={loading||(!report.availableModes.includes(key)&&key!==mode)}
      onclick={()=>load(key as 'last'|'7d'|'30d')}>{label}</button>
    {/each}
@@ -99,7 +99,7 @@
   <div class="metrics">
    <div>
     <small>{t('Logical folder change')}</small>
-    <b class:grow={report.logicalDeltaBytes>0}>{signed(report.logicalDeltaBytes)}</b>
+    <b class={{ grow: report.logicalDeltaBytes>0 }}>{signed(report.logicalDeltaBytes)}</b>
    </div>
    {#if report.volumeFreeDeltaBytes!==null}
     <div>
