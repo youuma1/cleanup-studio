@@ -37,6 +37,8 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 
 See the [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for current signing status (currently unsigned), release controls, and SignPath Foundation terms.
 
+**In development.** The Russian UI labels Quarantine as «Корзина» and the Windows Recycle Bin as «Корзина Windows». The published v1.6.0 still says «Карантин». Startup update checks are off by default. Installation requires a separate click.
+
 ![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
 
 [Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png)

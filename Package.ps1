@@ -89,6 +89,11 @@ try {
         }
         if(!$LiteOnly){Write-ReleaseZip Source $source -IncludeInventory}
     )
+    if(!$SourceOnly -and !$LiteOnly){
+        node .github/sbom.mjs "$ReleaseDirectory/inputs.cdx.json"
+        if($LASTEXITCODE){throw 'Dependency inventory failed'}
+        $archiveNames+='inputs.cdx.json'
+    }
     $lines=foreach($name in $archiveNames){
         $full=Join-Path $ReleaseDirectory "$name"
         (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name

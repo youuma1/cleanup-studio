@@ -1,7 +1,19 @@
-param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64')
+param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64',
+      [string]$ReleaseDirectory=(Join-Path $PSScriptRoot 'release'))
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
+    if($Runtime -ne 'all'){
+        $other=if($Runtime -eq 'win-x64'){'arm64'}else{'x64'}
+        if(Get-ChildItem -LiteralPath $ReleaseDirectory -Filter "*-$other.zip" -ErrorAction SilentlyContinue){
+            throw 'Output contains another architecture. Use -Runtime all or a separate -ReleaseDirectory.'
+        }
+    }
+    $publishArgs=@()
+    if($env:GITHUB_ACTIONS -ne 'true'){
+        $version=([xml](Get-Content -Raw -LiteralPath Directory.Build.props)).Project.PropertyGroup.Version
+        $publishArgs+="-p:InformationalVersion=$version-local"
+    }
     if(!(Test-Path ui/node_modules)){
         npm.cmd --prefix ui ci --no-audit --no-fund
         if($LASTEXITCODE){throw 'npm ci failed'}
@@ -17,12 +29,12 @@ try {
         $arch=$rid.Substring(4)
         foreach($kind in 'Standalone','Lite'){
             $full=($kind -eq 'Standalone').ToString().ToLowerInvariant()
-            dotnet publish src/App -c Release -r $rid --self-contained $full -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=$full -p:DebugType=None -o "artifacts/$kind-$arch"
+            dotnet publish src/App @publishArgs -c Release -r $rid --self-contained $full -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=$full -p:DebugType=None -o "artifacts/$kind-$arch"
             if($LASTEXITCODE){throw "Publish failed for $kind ($rid)"}
-            New-Item -ItemType Directory -Force -Path "release/$kind-$arch" | Out-Null
-            Copy-Item -LiteralPath "artifacts/$kind-$arch/App.exe" -Destination "release/$kind-$arch/Cleanup Studio.exe" -Force
-            Get-Item -LiteralPath "release/$kind-$arch/Cleanup Studio.exe" | Select-Object FullName,Length
+            New-Item -ItemType Directory -Force -Path "$ReleaseDirectory/$kind-$arch" | Out-Null
+            Copy-Item -LiteralPath "artifacts/$kind-$arch/App.exe" -Destination "$ReleaseDirectory/$kind-$arch/Cleanup Studio.exe" -Force
+            Get-Item -LiteralPath "$ReleaseDirectory/$kind-$arch/Cleanup Studio.exe" | Select-Object FullName,Length
         }
     }
-    & (Join-Path $PSScriptRoot 'Package.ps1') -Runtime $Runtime
+    & (Join-Path $PSScriptRoot 'Package.ps1') -Runtime $Runtime -ReleaseDirectory $ReleaseDirectory
 } finally {Pop-Location}
