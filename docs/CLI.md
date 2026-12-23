@@ -26,6 +26,19 @@ Options:
 - `--output <path.json>` — writes to a brand-new file validated via `FileGuard` (refuses symlinks, junctions, and overwriting existing files)
 - `--silent` — suppresses stdout output
 
+### Quarantine Integrity Audit (`--quarantine-check`)
+Verifies all present Quarantine groups locally without modifying or removing any files, checking SHA-256 digests, legacy directory counts/sizes, and original destination availability.
+
+```powershell
+& "Cleanup Studio.exe" --quarantine-check
+& "Cleanup Studio.exe" --quarantine-check --privacy --output C:\Reports\quarantine.json
+```
+
+Options:
+- `--privacy` — masks original paths and quarantine IDs (`"••••"`, `"item-N"`)
+- `--output <path.json>` — writes to a brand-new JSON file via `FileGuard`
+- `--silent` — suppresses stdout output
+
 ### Diagnostic Report Export (`--report`)
 Reuses `ReportExporter` (schema v2) to export system storage history, reserves, startup/WinGet/Quarantine metadata, and Storage Forecast summary.
 
@@ -63,6 +76,7 @@ Moves eligible safe caches to reversible Quarantine (respecting `Exclusions` and
 - `1` — Runtime/IO error or partial cleanup failure
 - `2` — Invalid CLI arguments
 - `3` — Exclusions file is unavailable or requires recovery (fail-closed)
+- `4` — Quarantine integrity check found one or more unverified groups (`--quarantine-check`)
 - `5` — Refused to start elevated (non-admin WebView2 invariant)
 
 ## Space Watch

@@ -2,7 +2,7 @@
 
 # Cleanup Studio — анализатор диска и AI-моделей для Windows
 
-Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.7.0**.
+Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.8.0**.
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -18,7 +18,7 @@ Tweaks 2.0 показывает текущие и будущие значени�
 
 **[Скачать для Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 · ~1,01 МиБ](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 · ~922 КБ](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи Authenticode, возможен запрос SmartScreen.
 
@@ -36,6 +36,13 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 ```
 
 Подробнее о текущем статусе подписи (релизы не подписаны; предыдущая заявка в SignPath Foundation не была одобрена), ролях и условиях — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
+
+## Новое в 1.8.0
+
+- **AI Radar 3.1 (экосистема локального ИИ 2026 и многофайловые модели):** поддержка LM Studio 0.4+ (`.lmstudio-home-pointer`, `LMSTUDIO_HOME`, `settings.json`, защита по процессу `llmster`), `llama.cpp` (GGUF без расширения по сигнатуре), `HF_HUB_CACHE`, ModelScope, Microsoft Foundry Local, Lemonade, Unsloth, Docker Model Runner (read-only OCI), Jan, Atomic Chat, AnythingLLM, Open WebUI Desktop, GPT4All, Msty, LocalAI, Stability Matrix, InvokeAI, SwarmUI и Whisper/TTS; атомарный групповой перенос и откат шардов GGUF + `mmproj`, Safetensors + `.index.json`, ONNX + `.onnx.data`, `.litertlm`/`.task`; поиск прерванных `ollama-partial`, `*.gguf.part`/`*.safetensors.download` и кэша Hugging Face Xet с 15-минутной защитой свежести и повторной проверкой перед переносом.
+- **Developer Storage Inspector 2.0 и GPU-шейдеры:** добавлены кэши `Playwright`, `vcpkg`, `Deno`, `Zig`, `Flutter / Dart Pub`, `Electron`, `Cypress`, `Puppeteer`, `Intel ShaderCache`, поддержка `.slnx` / `.svelte-kit` / `.astro` в `DevSpace`, а также расширены правила кэшей шейдеров NVIDIA (`PerDriverVersion\DXCache`, `OptixCache`) и AMD (`DxcCache`, `VkCache`).
+- **Zero-dependency `Core`, `System32` hardening и `Lite-x64.zip` ~922 КБ:** убраны зависимости `System.Management` и `ServiceController` (выровненные нативные вызовы `NtQuerySystemInformation` и `advapi32` SCM), P/Invoke закреплён на `DllImportSearchPath.System32`, встроенные JS/CSS сжаты Brotli (архив `Lite-x64.zip` ~922 КБ, SBOM — 74 компонента), в `FastScanner`/`DiskAnalyzer`/`Disk Space` добавлен учёт физического размера на диске (`PhysicalBytes`) для разрежённых и сжатых файлов NTFS без лишних syscalls.
+- **«Корзина», «Центр отката», дубликаты, «Программы», `WinGet` и доступность:** проверка выбранных объектов по SHA-256 на месте, валидация всей группы при откате, дайджесты содержимого каталогов, CLI `--quarantine-check`, SSD/HDD-адаптивный 3-точечный `DuplicateFinder`, оптимизация `ProcessOwner`, блокировка скриптовых деинсталляторов (`cmd`/`powershell`/`wscript`/`cscript`/`mshta`) с переходом в «Параметры → Приложения», отображение поля издателя (`CompanyName` из метаданных версии локального `.exe`) в «Автозагрузке», мультиязычный парсинг `WinGet` (включая `0x8A150063` `PIN_DOES_NOT_EXIST` и полноширинное CJK `：`), очистка устаревших артефактов обновления в `UpdateSwap` + fallback при лимитах GitHub API, возврат фокуса в модалках (`confirmation.ts` / `ShortcutsDialog`) и +133 новых теста (`793 passed`).
 
 ## Новое в 1.7.0
 
@@ -80,16 +87,16 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 | Раздел | Что доступно |
 | --- | --- |
 | **Карта диска, «Куда исчезло место?» и прогноз** | HiDPI Canvas Treemap, сравнение снимков за прошлый запуск / 7 / 30 дней без двойного подсчёта вложенных папок с переходом в ветку Treemap и честный линейный прогноз заполнения диска (нужно ≥ 3 ежедневных снимка). |
-| **AI Radar 2.0** | Единый радар локальных моделей: **Ollama** (fail-closed защита общих слоёв + групповой Undo), **HuggingFace Hub** (модели и `.incomplete`, без `datasets--*`), **LM Studio**, **ComfyUI** (`models` + `extra_model_paths.yaml`, `output` защищён, `temp` отдельно), **Jan**, **KoboldCpp** и кэши **vLLM / PyTorch / Triton / CUDA / ИИ-IDE**. Кросс-экосистемный поиск дубликатов (размер → SHA-256, без ложных срабатываний на hard links) с кнопкой «Оставить эту копию». |
+| **AI Radar 3.1** | Единый радар локальных моделей 2026: **Ollama** (fail-closed защита общих слоёв + групповой Undo + `*-partial`), **HuggingFace Hub** (модели, `.incomplete` и кэш Xet с защитой свежести, без `datasets--*`), **LM Studio 0.4+**, **llama.cpp**, **Foundry Local**, **ModelScope**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only OCI), **ComfyUI** (`models` + `extra_model_paths.yaml`, `output` защищён, `temp` отдельно), **Stability Matrix / InvokeAI / SwarmUI**, **Jan**, **KoboldCpp** и кэши **vLLM / PyTorch / Triton / CUDA / ИИ-IDE**. Атомарная группировка шардов GGUF + `mmproj`, Safetensors + `index.json` и ONNX + `.onnx.data`. |
 | **Инспектор Docker / WSL2 и шейдеров** | Диагностика по запросу в `Dev Space`: виртуальные диски Docker Desktop и WSL2 `.vhdx` открываются **строго только для чтения** с командами обслуживания (`docker system prune`, `wsl --shutdown`). Безопасный предпросмотр и Карантин для кэшей Gradle, Android SDK, Unity, Unreal DDC и DirectX/NVIDIA/AMD Shader Cache (исключая сохранения, проекты и моды). |
 | **Очистка, Умные загрузки и Проекты** | Профильное сканирование кэшей (`Basic`, `GamerMedia`, `Developer`, `All`), «Умные загрузки» для забытых тяжёлых установщиков/образов/архивов и очистка артефактов сборки по манифестам. |
-| **Дубликаты, остатки и Центр отката** | Выбор сохраняемой копии, отказоустойчивый журнал Карантина (`Prepared → Moved → Committed`) и единая лента отката карантина, автозагрузки и твиков реестра. |
+| **Дубликаты, остатки и Центр отката** | Выбор сохраняемой копии, отказоустойчивый журнал «Корзины» (`Prepared → Moved → Committed`) и единая лента отката действий с «Корзиной», автозагрузки и твиков реестра. |
 | **Игры и Инструменты Windows** | Инвентаризация Steam/Epic в режиме чтения, автозагрузка с Fluent-тумблерами, WinGet (обновления, pins, история), безопасные пакеты AppX, 14 обратимых HKCU-твиков и справка по шорткатам (`?`). |
 | **Безопасность, отчёты и 9 языков** | При запуске центра проверяются ACL FileGuard, права процесса и регистрация фильтра запросов WebView2. Отсутствие встроенной телеметрии и автоматических фоновых запросов указано отдельно как архитектурный инвариант. Доступны отчёты HTML/JSON schema v2 со встроенным SVG и `Privacy Mode`, 9 встроенных языков (`docs/TRANSLATING.md`) и ручная проверка релизов GitHub. |
 
 ### Отчёты и приватность экспорта
 
-В настройках приложения скрытие данных в отчёте включено по умолчанию. Если его отключить, в отчёт могут попасть названия приложений и исходные пути файлов из карантина. Общий приватный режим принудительно скрывает эти данные. Даты, размеры и количество записей остаются видимыми. Для экспорта выберите новое имя файла на локальном несъёмном диске. В браузерном демо файлы не сохраняются.
+В настройках приложения скрытие данных в отчёте включено по умолчанию. Если его отключить, в отчёт могут попасть названия приложений и исходные пути файлов из «Корзины». Общий приватный режим принудительно скрывает эти данные. Даты, размеры и количество записей остаются видимыми. Для экспорта выберите новое имя файла на локальном несъёмном диске. В браузерном демо файлы не сохраняются.
 
 ## Командная строка
 
@@ -98,6 +105,7 @@ Read-only сканирование и экспорт отчётов schema v2 б
 ```powershell
 & '.\Cleanup Studio.exe' --version | Out-Host
 & '.\Cleanup Studio.exe' --scan-json --profile Basic --privacy | Out-Host
+& '.\Cleanup Studio.exe' --quarantine-check --privacy | Out-Host
 & '.\Cleanup Studio.exe' --report --format html --privacy --output .\report.html
 & '.\Cleanup Studio.exe' --dry-run --json --profile Basic | Out-Host
 ```
@@ -114,7 +122,7 @@ Read-only сканирование и экспорт отчётов schema v2 б
 
 ## Сборка из исходников
 
-См. [CONTRIBUTING.md](CONTRIBUTING.md). Команда `.\Build.ps1 -Runtime all` выполняет `svelte-check`, сборку Vite, `CoreAndBridge.Tests`, публикует `Standalone` и `Lite` под `x64` и `ARM64`, собирает `Source.zip` и обновляет `release/SHA256SUMS.txt`. Исходный код распространяется по [лицензии MIT](LICENSE); сторонние компоненты указаны в [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+См. [CONTRIBUTING.md](CONTRIBUTING.md). Команда `.\Build.ps1 -Runtime all` выполняет `svelte-check`, сборку Vite, `CoreAndBridge.Tests`, публикует `Standalone` и `Lite` под `x64` и `ARM64`, собирает `Source.zip` и обновляет `artifacts/local/all/SHA256SUMS.txt`. Исходный код распространяется по [лицензии MIT](LICENSE); сторонние компоненты указаны в [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Структура репозитория
 

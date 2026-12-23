@@ -49,6 +49,7 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
     }
 
     internal static UpdatePackage Select(ReleaseCheckResult release,string variant){
+        if(release.VersionOnly)throw new InvalidDataException();
         using var doc=JsonDocument.Parse(release.Metadata);
         var root=doc.RootElement;
         string tag=root.GetProperty("tag_name").GetString();
@@ -94,15 +95,17 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
     }
 
     static async Task Copy(Stream input,Stream output,long expected,Action<long> progress,CancellationToken token){
-        byte[] buffer=new byte[65536];
-        long total=0;
-        int n;
-        while((n=await input.ReadAsync(buffer,token))!=0){
-            if((total+=n)>expected)throw new InvalidDataException();
-            await output.WriteAsync(buffer.AsMemory(0,n),token);
-            progress?.Invoke(total);
-        }
-        if(total!=expected)throw new InvalidDataException();
+        byte[] buffer=System.Buffers.ArrayPool<byte>.Shared.Rent(262144);
+        try{
+            long total=0;
+            int n;
+            while((n=await input.ReadAsync(buffer.AsMemory(0,262144),token))!=0){
+                if((total+=n)>expected)throw new InvalidDataException();
+                await output.WriteAsync(buffer.AsMemory(0,n),token);
+                progress?.Invoke(total);
+            }
+            if(total!=expected)throw new InvalidDataException();
+        }finally{System.Buffers.ArrayPool<byte>.Shared.Return(buffer,clearArray:true);}
     }
 
     internal static async Task Verify(Stream file,string sums,string name,CancellationToken token){

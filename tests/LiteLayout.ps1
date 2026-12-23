@@ -70,7 +70,7 @@ $reader.Dispose()
 if($Architecture){
     $loaders=@($files | Where-Object Name -Like '*WebView2Loader.dll')
     if($loaders.Count -ne 1 -or $loaders[0].Name -cne 'WebView2Loader.dll'){throw 'Expected one root loader'}
-    foreach($name in 'App.dll','Core.dll','Microsoft.Web.WebView2.Core.dll','ui/index.html','ui/index.css','ui/main.js'){
+    foreach($name in 'App.dll','Core.dll','Microsoft.Web.WebView2.Core.dll','ui/index.html','ui/index.css.pack','ui/main.js.pack'){
         if($files.Name -cnotcontains $name){throw "Missing $name"}
     }
     if(@($files | Where-Object Name -Like 'locale.*.br').Count -ne 10){throw 'Expected nine dictionaries and metadata'}

@@ -64,7 +64,8 @@ internal static class LocalizationTests {
                 "AI models",
                 "Disk images",
                 "Insufficient measurements for forecast",
-                "Models and caches"
+                "Models and caches",
+                "Config"
             })Require(strings[key]!=english[key],lang+" untranslated "+key);
             L.Use(lang);
             Require(strings.All(p=>L.T(p.Key)==p.Value),lang+" embedded");

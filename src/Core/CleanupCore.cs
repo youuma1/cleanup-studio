@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
@@ -155,13 +156,36 @@ namespace CleanupStudio {
             }
             return false;
         }
+        [StructLayout(LayoutKind.Sequential,Size=28)]
+        struct SERVICE_STATUS {
+            internal uint ServiceType, CurrentState, ControlsAccepted, Win32ExitCode, ServiceSpecificExitCode, CheckPoint, WaitHint;
+        }
+        [DllImport("advapi32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
+        static extern IntPtr OpenSCManagerW(string machine,string database,uint access);
+        [DllImport("advapi32.dll",CharSet=CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
+        static extern IntPtr OpenServiceW(IntPtr manager,string name,uint access);
+        [DllImport("advapi32.dll",ExactSpelling=true,SetLastError=true)]
+        static extern bool QueryServiceStatus(IntPtr service,out SERVICE_STATUS status);
+        [DllImport("advapi32.dll",ExactSpelling=true,SetLastError=true)]
+        static extern bool CloseServiceHandle(IntPtr handle);
+
+        internal static int ServiceStatusStructSize=>Marshal.SizeOf<SERVICE_STATUS>();
+
         internal static bool UpdateServiceActive(string name) {
+            if(String.IsNullOrEmpty(name))return true;
             try {
-                using(var service=new System.ServiceProcess.ServiceController(name))
-                    return service.Status!=System.ServiceProcess.ServiceControllerStatus.Stopped;
-            } catch(InvalidOperationException error) {
-                var native=error.InnerException as Win32Exception;
-                return native==null || native.NativeErrorCode!=1060;
+                IntPtr scm=OpenSCManagerW(null,null,0x0001u); // SC_MANAGER_CONNECT
+                if(scm==IntPtr.Zero)return true;
+                try {
+                    IntPtr svc=OpenServiceW(scm,name,0x0004u); // SERVICE_QUERY_STATUS
+                    if(svc==IntPtr.Zero)return Marshal.GetLastWin32Error()!=1060; // ERROR_SERVICE_DOES_NOT_EXIST
+                    try {
+                        if(!QueryServiceStatus(svc,out var status))return true;
+                        return status.CurrentState!=1u; // SERVICE_STOPPED
+                    } finally {CloseServiceHandle(svc);}
+                } finally {CloseServiceHandle(scm);}
+            } catch(Exception e) when(e is DllNotFoundException or EntryPointNotFoundException) {
+                return true;
             }
         }
         internal CleanupPlan[] Scan(Func<string,bool> protectedPath,CancellationToken cancel,bool ignoreProcesses=false,

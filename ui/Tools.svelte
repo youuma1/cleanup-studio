@@ -1,8 +1,8 @@
 <script lang="ts">
  import {Copy as CopyIcon,FolderOpen,RefreshCw,LockOpen,ShieldCheck} from '@lucide/svelte'
  import FolderPreview from './FolderPreview.svelte'
- import {onMount} from 'svelte'
- import {call,perform} from './rpc'
+ import {onMount,tick} from 'svelte'
+ import {call,events,perform} from './rpc'
  let feedback=$state('')
  type Entry={count:number,files:number,old14:boolean,old30:boolean,grouped:boolean,id:string,name:string,kind:string,bytes:number,date:string,expired:boolean}
  type Copy={id:string,name:string,bytes:number,keep:boolean,blocked:boolean}
@@ -11,19 +11,79 @@
  let {mode,privacy,ru,size,busy=$bindable(),count=$bindable(),vaultBytes=$bindable()}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,count:number,vaultBytes:number|undefined}=$props()
  import {t} from './locale.svelte'
  const mask=(s:string)=>privacy?'••••••':s
- let entries=$state<Entry[]>([]),query=$state(''),kind=$state(''),ids=$state<string[]>([])
- let threshold=$state(0)
- let selectedOld=$derived(entries.filter(e=>threshold===14?e.old14:threshold===30&&e.old30))
- let oldest=$derived(entries.map(e=>e.date).sort()[0])
+ let entries=$state.raw<Entry[]>([]),query=$state(''),kind=$state(''),ids=$state<string[]>([])
+ let order=$state('date')
+ let review=$state.raw<{action:string,rows:Entry[],days:number}>()
+ let oldest=$derived(entries.reduce((first,e)=>!first||e.date<first?e.date:first,''))
  const total=(rows:Entry[],key:'count'|'files'|'bytes')=>rows.reduce((n,e)=>n+e[key],0)
- const age=(date:string)=>new Intl.RelativeTimeFormat(document.documentElement.lang,{numeric:'auto'}).format(-Math.floor((Date.now()-Date.parse(date))/86400000),'day')
+ const relative=$derived(new Intl.RelativeTimeFormat(document.documentElement.lang,{numeric:'auto'}))
+ const dateTime=$derived(new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'short',timeStyle:'short'}))
+ const age=(date:string)=>relative.format(-Math.floor((Date.now()-Date.parse(date))/86400000),'day')
  const days=(n:number)=>new Intl.NumberFormat(document.documentElement.lang,{style:'unit',unit:'day',unitDisplay:'long'}).format(n)
  let groups=$state<Group[]>(),file=$state<Target>(),error=$state('')
- let visible=$derived(entries.filter(e=>(!kind||kind===e.kind)&&(privacy||e.name.toLowerCase().includes(query.toLowerCase()))))
- let checked=$derived(visible.filter(e=>ids.includes(e.id)).map(e=>e.id))
+ let visible=$derived.by(()=>{
+  const term=privacy?'':query.toLowerCase()
+  return entries.filter(e=>(!kind||kind===e.kind)&&(!term||e.name.toLowerCase().includes(term)))
+   .sort((a,b)=>order==='bytes'?b.bytes-a.bytes:b.date.localeCompare(a.date))
+ })
+ let chosen=$derived(new Set(ids))
+ let selection=$derived(visible.filter(e=>chosen.has(e.id)))
+ const eligible=(e:Entry,n:number)=>n===14?e.old14:e.old30
+ function chooseId(id:string,checked:boolean){
+  ids=checked?[...ids,id]:ids.filter(value=>value!==id)
+ }
+ function resetSelection(){ids=[];review=undefined}
+ let cancelButton=$state<HTMLButtonElement>()
+ let reviewTrigger:HTMLElement|null=null
+ async function cancelReview(){
+  review=undefined
+  await tick()
+  reviewTrigger?.focus()
+ }
+ async function previewPurge(trigger:HTMLElement,n=0){
+  const rows=n?visible.filter(e=>eligible(e,n)):selection
+  if(!rows.length)return
+  reviewTrigger=trigger
+  review={action:n?'purge'+n:'purge',rows,days:n}
+  await tick()
+  cancelButton?.focus()
+ }
+ function confirmPurge(){
+  if(!review)return
+  const {action,rows}=review
+  review=undefined
+  act(action,rows.map(e=>e.id))
+ }
+ $effect(()=>{if(mode==='vault'){void privacy;query='';resetSelection()}})
  let dup=$derived(mode==='dup')
- function typeName(k:string){return k==='Duplicate'?t('Duplicate'):k==='Leftover'?t('Leftover'):t('Disk')}
- async function refresh(){threshold=0;entries=await call<Entry[]>('vault');count=total(entries,'count');vaultBytes=total(entries,'bytes');ids=[]}
+ function typeName(k:string){
+  return k==='Duplicate'?t('Duplicate'):k==='Leftover'?t('Leftover'):k==='AiModel'?t('AI models'):k==='Downloads'?t('Downloads'):t('Disk')
+ }
+ type Integrity='verified'|'summary'|'occupied'|'unverified'
+ let checks=$state.raw(new Map<string,Integrity>())
+ let inspected=$state(0)
+ const statusText=$derived({
+  verified:t('SHA-256 verified'),summary:t('Count and size only'),
+  occupied:t('Original location occupied'),unverified:t('Could not verify')
+ })
+ async function inspect(){
+  if(busy||!selection.length)return
+  busy='verifyVault';error='';feedback='';inspected=0
+  checks=new Map()
+  const progress=(event:Event)=>inspected=(event as CustomEvent<number>).detail
+  events.addEventListener('vault.progress',progress)
+  try{
+   const result=await call<{id:string,status:Integrity}[]>('vault.inspect',{ids:selection.map(e=>e.id)})
+   checks=new Map(result.map(row=>[row.id,row.status]))
+  }catch(code){error=code===-32800?t('Cancelled'):t('Operation incomplete. Check permissions and rescan.')}
+  finally{events.removeEventListener('vault.progress',progress);busy=''}
+ }
+ async function refresh(){
+  resetSelection();checks=new Map()
+  entries=await call<Entry[]>('vault')
+  if(!entries.some(e=>e.kind===kind))kind=''
+  count=total(entries,'count');vaultBytes=total(entries,'bytes')
+ }
  type Thumb={width:number,height:number,pixels:string}
  let photo=$state<{id:string,thumb:Thumb|null}>()
  $effect(()=>{if(privacy)photo=undefined})
@@ -41,7 +101,7 @@
  }
  async function run(fn:()=>Promise<void>){
   if(busy)return
-  busy=mode;error=''
+  busy=mode;error='';feedback=''
   try{await fn()}catch(e){error=e===-32002?t('Restore conflict'):e===-32800?t('Cancelled'):t('Operation incomplete. Check permissions and rescan.')}
   finally{busy=''}
  }
@@ -58,10 +118,11 @@
  }
  function act(action:string,list:string[]){void run(async()=>{
   try{
-   const originals=action==='copies'?groups?.filter(g=>g.rows.some(r=>list.includes(r.id))).map(g=>g.rows.find(r=>r.keep)!.id):undefined
+   const targets=new Set(list)
+   const originals=action==='copies'?groups?.filter(g=>g.rows.some(r=>targets.has(r.id))).map(g=>g.rows.find(r=>r.keep)!.id):undefined
    const result=await perform(action,list,originals)
    feedback=action.startsWith('purge')?(result?.delta==null?t('Space change unknown'):t('Freed on quarantine volume (measured)')+' · '+size(Math.max(0,result.delta))):['copies','file'].includes(action)?t('Quarantined · space not freed'):''
-   if(action==='copies')groups=groups?.map(g=>({...g,rows:g.rows.filter(r=>!list.includes(r.id))})).filter(g=>g.rows.length>1)
+   if(action==='copies')groups=groups?.map(g=>({...g,rows:g.rows.filter(r=>!targets.has(r.id))})).filter(g=>g.rows.length>1)
    if(action==='file')file=undefined
    if(action==='close')file=await call<Target>('unlock.refresh')
   }catch(e){if(action==='copies'&&e!==-32800)groups=undefined;throw e}finally{
@@ -73,38 +134,73 @@
  })}
  function selectCopies(){ids=groups?.filter(g=>!g.rows.some(r=>r.blocked)).flatMap(g=>g.rows.filter(r=>!r.keep&&!r.blocked).map(r=>r.id))??[]}
 </script>
-<svelte:window ondrop={drop}/>
+<svelte:window ondrop={drop} onkeydown={e=>{if(review&&e.key==='Escape'){e.preventDefault();void cancelReview()}}}/>
 <div class="heading"><h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates'):mode==='vault'?t('Quarantine'):t('Unlocker')}</h1></div>
 {#if error}<p role="alert">{error}</p>{/if}
-<p role="status">{feedback}</p>
+{#if feedback}<p role="status">{feedback}</p>{/if}
+{#if busy==='verifyVault'}
+ <div class="actions">
+  <strong role="status">{t('Checking…')} {inspected} / {selection.length}</strong>
+  <progress aria-label={t('Check selected')} value={inspected} max={selection.length}></progress>
+  <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
+ </div>
+{/if}
 <fieldset disabled={!!busy}>
 {#if mode==='vault'}
- <p>{t('Items')} {total(entries,'count')} · {size(total(entries,'bytes'))}
- {#if oldest} · {t('Oldest')} {new Date(oldest).toLocaleDateString(document.documentElement.lang)}{/if}</p>
- <div class="actions">
-  {#each [14,30] as n}
-   <button data-days={n} disabled={!entries.some(e=>n===14?e.old14:e.old30)} onclick={()=>threshold=n}>{t('Purge older than')} {days(n)}</button>
-  {/each}
+ <div class="summary">
+  <div>{t('Items')}<strong>{total(entries,'count').toLocaleString(document.documentElement.lang)}</strong></div>
+  <div>{t('Size')}<strong>{size(total(entries,'bytes'))}</strong></div>
+  <div>{t('Oldest')}<strong>{oldest?new Date(oldest).toLocaleDateString(document.documentElement.lang):'—'}</strong></div>
  </div>
- {#if threshold}
-  <div class="actions" data-preview>
-   <strong>{t('Delete permanently?')} · {t('Purge older than')} {days(threshold)} · {t('Files')} {total(selectedOld,'files')} · {t('Total bytes')} {total(selectedOld,'bytes').toLocaleString(document.documentElement.lang)} ({size(total(selectedOld,'bytes'))})</strong>
-   <button onclick={()=>threshold=0}>{t('Cancel')}</button>
-   <button data-confirm onclick={()=>act('purge'+threshold,selectedOld.map(e=>e.id))}>{t('Delete permanently')}</button>
+ {#if review}
+  <div class="review" data-preview>
+   <strong>{t('Delete permanently?')} · {review.days?t('Purge older than')+' '+days(review.days):t('Selected')}</strong>
+   <p role="status">{t('Items')} {total(review.rows,'count')} · {t('Files')} {total(review.rows,'files')} · {t('Total bytes')} {total(review.rows,'bytes').toLocaleString(document.documentElement.lang)} ({size(total(review.rows,'bytes'))})</p>
+   <div class="actions">
+    <button bind:this={cancelButton} onclick={cancelReview}>{t('Cancel')}</button>
+    <button class="danger" data-confirm onclick={confirmPurge}>{t('Delete permanently')}</button>
+   </div>
   </div>
  {/if}
- <div class="actions">
- {#if !privacy}<input type="search" placeholder={t('Search path')} bind:value={query}/>{/if}
- <select bind:value={kind}><option value="">{t('All types')}</option>
- {#each [...new Set(entries.map(e=>e.kind))] as k}<option value={k}>{typeName(k)}</option>{/each}</select>
- <button onclick={()=>ids=checked.length===visible.length?[]:visible.map(e=>e.id)}>{t('Select all')}</button>
+ <div hidden={!!review}>
+  <div class="actions filters">
+   {#if !privacy}<input type="search" aria-label={t('Search path')} placeholder={t('Search path')} bind:value={query} oninput={resetSelection}/>{/if}
+   <select aria-label={t('All types')} bind:value={kind} onchange={resetSelection}><option value="">{t('All types')}</option>
+    {#each [...new Set(entries.map(e=>e.kind))] as k}<option value={k}>{typeName(k)}</option>{/each}
+   </select>
+   <select aria-label={t('Sort by')} bind:value={order}><option value="date">{t('Date')} ↓</option><option value="bytes">{t('Largest first')}</option></select>
+   <button onclick={()=>run(refresh)}><RefreshCw/>{t('Refresh')}</button>
+  </div>
+  <div class="actions">
+   <button disabled={!visible.length} onclick={()=>ids=selection.length===visible.length?[]:visible.map(e=>e.id)}>{visible.length&&selection.length===visible.length?t('Clear'):t('Select all')} · {visible.length}</button>
+   {#each [14,30] as n}
+    <button data-days={n} disabled={!visible.some(e=>eligible(e,n))} onclick={event=>previewPurge(event.currentTarget,n)}>{t('Purge older than')} {days(n)}</button>
+   {/each}
+  </div>
+  <div class="actions">
+   <strong aria-live="polite">{t('Selected')} {total(selection,'count')} · {size(total(selection,'bytes'))}</strong>
+   <button class="verify" disabled={!selection.length} onclick={inspect}><ShieldCheck/>{t('Check selected')}</button>
+   {#each [['restore',t('Restore')],['folder',t('Restore to…')]] as a}
+    <button disabled={!selection.length||(a[0]==='folder'&&selection.some(e=>e.grouped))} onclick={()=>act(a[0],selection.map(e=>e.id))}>{a[1]}</button>
+   {/each}
+   <button disabled={!selection.length} onclick={event=>previewPurge(event.currentTarget)}>{t('Delete permanently')}</button>
+  </div>
+  {#if checks.size}
+   <div class="check-results" role="status">
+    {#each Object.entries(statusText) as [key,title]}
+     {@const matched=visible.filter(e=>checks.get(e.id)===key)}
+     {#if matched.length}
+      {@const same=selection.length===matched.length&&matched.every(e=>chosen.has(e.id))}
+      <button type="button" data-check-filter={key} aria-pressed={same} class:active={same} class:verified={key==='verified'} onclick={()=>ids=matched.map(e=>e.id)}>{title} · {matched.length}</button>
+     {/if}
+    {/each}
+   </div>
+  {/if}
  </div>
- <div class="actions">
- {#each [['restore',t('Restore')],['folder',t('Restore to…')],['purge',t('Delete permanently')]] as a}
- <button disabled={!checked.length||(a[0]==='folder'&&entries.some(e=>checked.includes(e.id)&&e.grouped))} onclick={()=>act(a[0],checked)}>{a[1]}</button>{/each} {checked.length}
- </div>
- {#each visible as e}
- <label><input type="checkbox"  value={e.id} bind:group={ids}/><span>{mask(e.name)}<small>{typeName(e.kind)} · {age(e.date)} · {new Date(e.date).toLocaleString(document.documentElement.lang)} {e.expired?t('· TTL expired'):''}</small></span>{size(e.bytes)}</label>
+ {#each review?.rows??visible as e (e.id)}
+ {@const state=checks.get(e.id)}
+ <label>{#if !review}<input type="checkbox" checked={chosen.has(e.id)} onchange={event=>chooseId(e.id,event.currentTarget.checked)}/>{/if}<span>{mask(e.name)}<small>{typeName(e.kind)} · {age(e.date)} · {dateTime.format(new Date(e.date))} {e.expired?t('· TTL expired'):''}</small>
+ {#if state}<small class:verified={state==='verified'} data-integrity={state}>{statusText[state]}</small>{/if}</span>{size(e.bytes)}</label>
  {:else}<p>{t('No entries')}</p>{/each}
 {:else}
  <article class="drop">
@@ -117,10 +213,11 @@
  <div class="actions"><button onclick={selectCopies}>{t('Keep one per group')}</button>
  <button class="primary" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>
  {#each groups as g}
+ {@const blocked=g.rows.some(x=>x.blocked)}
  <article><b>{size(g.rows[0].bytes)} · {g.hash.slice(0,16)}</b>
  {#each g.rows as r}
- <div class="line"><input type="checkbox" aria-label={t('Select copy')} disabled={r.keep||g.rows.some(x=>x.blocked)} value={r.id} bind:group={ids}/>
- <button class:active={r.keep} disabled={g.rows.some(x=>x.blocked)} onclick={()=>{g.rows.forEach(x=>x.keep=x.id===r.id);ids=ids.filter(id=>id!==r.id)}}>{r.keep?t('Original'):t('Copy')}</button>
+ <div class="line"><input type="checkbox" aria-label={t('Select copy')} disabled={r.keep||blocked} checked={chosen.has(r.id)} onchange={event=>chooseId(r.id,event.currentTarget.checked)}/>
+ <button class:active={r.keep} disabled={blocked} onclick={()=>{g.rows.forEach(x=>x.keep=x.id===r.id);ids=ids.filter(id=>id!==r.id)}}>{r.keep?t('Original'):t('Copy')}</button>
  <span>{mask(r.name)}
  {#if !privacy&&photo?.id===r.id}
   {#if photo.thumb}<canvas width={photo.thumb.width} height={photo.thumb.height} use:paint={photo.thumb} style="display:block;max-width:100%;height:auto"></canvas>
@@ -145,6 +242,21 @@
  fieldset{margin:0;padding:0;border:0;min-width:0}
  .actions,.line,label,.drop{display:flex;align-items:center;gap:10px;padding:12px 0}
  .actions{flex-wrap:wrap}
+ .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:8px}
+ .summary div,.review{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+ .summary div{color:var(--muted);font-size:13px}
+ .summary strong{display:block;color:var(--ink);font-size:20px;margin-top:5px;font-variant-numeric:tabular-nums}
+ .summary div:nth-child(2) strong{color:var(--mint)}
+ .filters input{flex:1;min-width:120px}
+ .filters select{margin:0}
+ .review{margin-top:16px;border-inline-start:4px solid #e58268}
+ .review .actions{padding-bottom:0}
+ .check-results{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;background:var(--panel);border-radius:12px;font-size:13px}
+ .check-results button{padding:6px 10px;font-size:13px;font-weight:600;border-radius:9px}
+ .verified,.actions button.verify{color:var(--mint)}
+ [data-integrity]{font-weight:600}
+ .review button.danger{color:var(--ink);border-color:#e58268;background:color-mix(in srgb,#e58268 12%,var(--panel))}
+ .review button.danger:hover{background:color-mix(in srgb,#e58268 28%,var(--panel))}
  .line,label{border-bottom:1px solid var(--line)}
  .drop{flex-direction:column;background:linear-gradient(140deg,var(--tint),var(--panel) 62%);border:1px dashed var(--mint);justify-content:center;padding:clamp(24px,8vh,82px) 24px;text-align:center}
  .drop :global(svg){color:var(--mint);width:38px;height:38px}

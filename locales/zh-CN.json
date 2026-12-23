@@ -707,5 +707,17 @@
   "Last snapshot": "最新快照",
   "No snapshot yet": "暂无快照",
   "Sort": "排序",
-  "Read-only reference tracked in AI Radar (not double-counted here).": "只读参考 · 已在 AI Radar 统计（此处不重复计入）。"
+  "Read-only reference tracked in AI Radar (not double-counted here).": "只读参考 · 已在 AI Radar 统计（此处不重复计入）。",
+  "Last checked": "上次检查",
+  "Release notes": "发行说明",
+  "Could not verify the latest version. Try again or open GitHub.": "无法检查最新版本。请重试或打开 GitHub。",
+  "Version checked via the public release page. Automatic installation is unavailable.": "已通过公开发布页检查版本。无法自动安装。",
+  "Check selected": "检查所选项",
+  "SHA-256 verified": "SHA-256 一致",
+  "Count and size only": "仅核对数量和大小",
+  "Original location occupied": "原位置已被占用",
+  "Could not verify": "无法验证",
+  "Config": "配置",
+  "Sparse / compressed": "稀疏 / 压缩文件",
+  "Blocked shell wrapper uninstall": "已被安全策略阻止（脚本包装器）。请通过 Windows 设置卸载。"
 }

@@ -12,13 +12,25 @@ internal static class Live {
     [DllImport("user32")] static extern bool SetWindowPos(nint h,nint order,int x,int y,int w,int height,int flags);
     [DllImport("user32")] static extern bool GetWindowRect(nint h,out Rectangle bounds);
     [DllImport("user32")] static extern bool PrintWindow(nint hwnd,nint dc,uint flags);
-    internal static void Review(){
-        string output=Path.GetFullPath("artifacts/ui-review");
+    internal static void Review(bool vaultOnly=false){
+        string output=Path.GetFullPath(vaultOnly?"artifacts/vault-review":"artifacts/ui-review");
         Directory.CreateDirectory(output);
-        string data=Path.Combine(output,"profile");
+        string data=Path.Combine(output,vaultOnly?Guid.NewGuid().ToString("N"):"profile");
         FileGuard.CreateSettingsDirectory(data);
         FileGuard.ValidateSettingsDirectory(data);
         AppSettings.ConfigurePortable(data);
+        if(vaultOnly){
+            if(QuarantineStore.DefaultRoot!=Path.Combine(data,"Quarantine")||AppSettings.AppDataDirectory(Workflow.Local)!=data)
+                throw new Exception("Vault isolation failed");
+            var store=QuarantineStore.Default();
+            foreach(string name in new[]{"verified.bin","occupied.bin","changed.bin"}){
+                string source=Path.Combine(data,name);
+                File.WriteAllText(source,"synthetic");
+                var record=store.QuarantineFile(source,QuarantineKind.Downloads,default);
+                if(name=="occupied.bin")File.WriteAllText(source,"do not overwrite");
+                if(name=="changed.bin")File.WriteAllText(Path.Combine(store.ItemsDirectory,record.Id),"different");
+            }
+        }
         AppSettings.Save(Workflow.Local,new AppSettings.SettingsData{Privacy=true,Language="ru",ThemeMode="System"});
         Exception failure=null;
         bool complete=false;
@@ -33,7 +45,8 @@ internal static class Live {
                             if(await web.ExecuteScriptAsync("!!("+condition+")")=="true")return;
                             await Task.Delay(100);
                         }
-                        throw new Exception("Timeout "+condition);
+                        string info=await web.ExecuteScriptAsync("JSON.stringify({h1:document.querySelector('h1')?.innerText,alert:document.querySelector('[role=alert]')?.innerText,cb:document.querySelectorAll('fieldset label input[type=checkbox]').length,vault:document.querySelector('.vault')?.innerText})");
+                        throw new Exception("Timeout "+condition+" "+info);
                     }
                     async Task Snap(string name){
                         await Task.Delay(320);
@@ -42,6 +55,23 @@ internal static class Live {
                         using var outputFile=File.Create(Path.Combine(output,name+".png"));
                         await web.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png,outputFile);
                         await Wait("document.documentElement.scrollWidth<=innerWidth");
+                    }
+                    if(vaultOnly){
+                        await Wait("document.querySelector('.vault:not(:disabled) b')?.textContent==='3'");
+                        await web.ExecuteScriptAsync("document.querySelector('.vault').click()");
+                        await Wait("document.querySelectorAll('fieldset label input[type=checkbox]').length===3");
+                        await web.ExecuteScriptAsync("document.querySelectorAll('fieldset label input[type=checkbox]').forEach(x=>x.click())");
+                        await Wait("document.querySelector('.verify:not(:disabled)')");
+                        await web.ExecuteScriptAsync("document.querySelector('.verify').click()");
+                        await Wait("document.querySelectorAll('[data-integrity]').length===3");
+                        string states=await web.ExecuteScriptAsync("Array.from(document.querySelectorAll('[data-integrity]'),x=>x.dataset.integrity).sort().join(',')");
+                        if(states!="\"occupied,unverified,verified\"")throw new Exception(states);
+                        if(await web.ExecuteScriptAsync("document.body.innerText.includes('.bin')")!="false")throw new Exception("Path disclosure");
+                        await Snap("vault");
+                        if(QuarantineStore.Default().ListEntries(true).Length!=3)throw new Exception("Preview modified vault");
+                        Console.WriteLine("PASS native WebView2 vault "+states);
+                        complete=true;
+                        return;
                     }
                     await Wait("document.querySelector('.amount')");
                     await Snap("home");
@@ -197,7 +227,7 @@ internal static class Live {
                     throw new Exception("Disk Space overflow "+locale);
                 await web.ExecuteScriptAsync("(()=>{const b=document.querySelector('section .heading button.primary');b.disabled=false;b.click()})()");
                 for(int tick=0;tick<100&&await web.ExecuteScriptAsync("!!document.querySelector('.mapModes')")!="true";tick++)await Task.Delay(50);
-                if(await web.ExecuteScriptAsync("document.querySelectorAll('.mapModes button').length===4&&[...document.querySelectorAll('.mapModes button')].every(b=>b.offsetHeight>0&&b.offsetWidth>0)&&document.documentElement.scrollWidth<=innerWidth")!="true")
+                if(await web.ExecuteScriptAsync("document.querySelector('.breakdown')!==null&&document.querySelectorAll('.mapModes button').length===4&&[...document.querySelectorAll('.mapModes button')].every(b=>b.offsetHeight>0&&b.offsetWidth>0)&&document.documentElement.scrollWidth<=innerWidth")!="true")
                     throw new Exception("Map modes "+locale);
                 Console.WriteLine("Presets and treemap PASS "+locale);
                 await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[5].click()");

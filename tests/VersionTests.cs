@@ -9,6 +9,13 @@ internal static class VersionTests {
         string root=Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,@"..\..\..\.."));
         string version=ReleaseChecker.CurrentVersion;
         string Read(string relative)=>File.ReadAllText(Path.Combine(root,relative));
+        foreach(string name in new[]{"index.html","index.css","main.js"}){
+            using var stream=Shell.WebAsset("ui/"+name+(name=="index.html"?"":".pack"));
+            using var actual=new MemoryStream();
+            stream.CopyTo(actual);
+            check(actual.ToArray().AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(root,"ui","bundle",name))),
+                "Embedded UI matches Vite output "+name);
+        }
         var project=XDocument.Parse(Read("src/App/App.csproj"));
         check(project.Root.Element("PropertyGroup")?.Element("ApplicationManifest")?.Value=="app.manifest","app uses explicit manifest");
         XNamespace asm="urn:schemas-microsoft-com:asm.v3";

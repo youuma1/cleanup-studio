@@ -10,7 +10,7 @@
    repoSlug:string,
    audit:AuditRow[]
  }
- type UpdateInfo={bytes:number,install:boolean,command:string,currentVersion:string,latestVersion:string,updateAvailable:boolean,changelog:string,releaseUrl:string,publishedAt:string}
+ type UpdateInfo={checkedAt:string,versionOnly:boolean,bytes:number,install:boolean,command:string,currentVersion:string,latestVersion:string,updateAvailable:boolean,changelog:string,releaseUrl:string,publishedAt:string}
 
  let {privacy,size,busy=$bindable()}:{privacy:boolean,size:(n:number)=>string,busy:string}=$props()
  import {t} from './locale.svelte'
@@ -26,7 +26,7 @@
 
  async function load(){
    loadError=false
-   try{status=await call<TrustStatus>('trust.status');update=status.update??update}catch{loadError=true}
+   try{status=await call<TrustStatus>('trust.status');update=status.update}catch{loadError=true}
  }
 
  let received=$state(0)
@@ -49,7 +49,7 @@
    finally{events.removeEventListener('updates.progress',progress);installing=false;busy=''}
  }
  $effect(()=>{
-   const result=(e:Event)=>update=(e as CustomEvent<UpdateInfo>).detail
+   const result=(e:Event)=>{update=(e as CustomEvent<UpdateInfo>).detail;updateError=''}
    events.addEventListener('updates.result',result)
    return ()=>events.removeEventListener('updates.result',result)
  })
@@ -60,7 +60,7 @@
    try{
      update=await call<UpdateInfo>('updates.check')
    }catch{
-     updateError=t('Could not reach GitHub Releases API (timeout or offline).')
+     updateError=t('Could not verify the latest version. Try again or open GitHub.')
    }finally{checking=false;busy=''}
    await load()
  }
@@ -124,16 +124,18 @@
   <label><input type="checkbox" checked={auto} disabled={!!busy} onchange={toggle}/> {t('Check for updates at startup')} · {t('24 hours')}</label>
   <div class="bar">
    <button class="primary" disabled={checking||!!busy} onclick={checkUpdates}><RefreshCw/>{checking?t('Checking…'):t('Check for updates')}</button>
-   {#if update?.releaseUrl}
+   {#if update?.releaseUrl||updateError}
     <button disabled={!!busy} onclick={openRelease}><ExternalLink/>{t('Open GitHub Release')}</button>
    {/if}
   </div>
   {#if updateError}<p role="alert">{updateError}</p>{/if}
   {#if update}
-   <div class="release-box">
+   <div class="release-box" role="status">
+    <small>{t('Last checked')} · <time datetime={update.checkedAt}>{new Date(update.checkedAt).toLocaleString(document.documentElement.lang)}</time></small>
     <b>{update.updateAvailable
       ?t("Update available: v{0} \u2192 v{1}",update.currentVersion,update.latestVersion)
       :t("You are up to date (v{0})",update.currentVersion)}</b>
+    {#if update.versionOnly}<p>{t('Version checked via the public release page. Automatic installation is unavailable.')}</p>{/if}
     {#if update.updateAvailable}
      {#if update.bytes}<p>{size(update.bytes)}</p>{/if}
      {#if update.command}
@@ -141,8 +143,8 @@
       <button disabled={!!busy} onclick={()=>call('updates.copy')}>{t('Copy command')}</button>
      {:else if installing}
       <div class="bar">
-       <progress max={update.bytes} value={received<0?update.bytes:received}></progress>
-       <span role="status">{received<0?t('Verifying SHA-256…'):size(received)}</span>
+       <progress aria-label={t('Install and restart')} max={update.bytes} value={received<0?undefined:received}></progress>
+       <span role="status">{received<0?t('Verifying SHA-256…'):size(received)+' / '+size(update.bytes)+' · '+Math.floor(received*100/update.bytes)+'%'}</span>
        <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
       </div>
      {:else if update.install}
@@ -151,7 +153,7 @@
       <p>{t('Use the release page for manual installation.')}</p>
      {/if}
     {/if}
-    {#if update.changelog}<pre>{update.changelog}</pre>{/if}
+    {#if update.changelog}<details><summary>{t('Release notes')}</summary><pre>{update.changelog}</pre></details>{/if}
    </div>
   {/if}
  </article>
@@ -206,6 +208,8 @@
  .pill small{display:block;margin:0;font-size:12px}
  ul{margin:10px 0 0;padding-left:20px;color:var(--muted);line-height:1.6}
  .release-box{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+ .release-box small{display:block;margin:0 0 6px}
+ .release-box summary{cursor:pointer;color:var(--mint);margin-top:10px}
  .release-box pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;color:var(--muted);font-size:13px;margin:8px 0 0}
  .audit-list{max-height:260px;overflow:auto;margin-top:10px}
  .audit-row{display:grid;grid-template-columns:155px 90px 75px 95px 95px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}

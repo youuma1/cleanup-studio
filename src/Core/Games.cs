@@ -110,9 +110,12 @@ internal sealed class GameLibrary(CancellationToken token=default){
         try{read();}catch(Exception e) when(e is not OperationCanceledException){skipped++;}
     }
     static string Text(string file){
-        var info=new FileInfo(file);
-        if(!Local(info.DirectoryName)||info.Length is 0 or >4194304||info.Attributes.HasFlag(FileAttributes.ReparsePoint))throw new InvalidDataException();
-        return File.ReadAllText(file);
+        string dir=Path.GetDirectoryName(file);
+        if(!Local(dir))throw new InvalidDataException();
+        using var verified=FileGuard.OpenRegularRead(file,allowReplace:true,allowHardLinks:true);
+        if(verified.Stream.Length is 0 or >4194304)throw new InvalidDataException();
+        using var reader=new StreamReader(verified.Stream,System.Text.Encoding.UTF8,detectEncodingFromByteOrderMarks:true);
+        return reader.ReadToEnd();
     }
     long Size(string path){
         if(!Directory.Exists(path))return 0;

@@ -86,33 +86,38 @@ namespace CleanupStudio {
             bool started=false;
             try{
                 token.ThrowIfCancellationRequested();
-                for(var parent=Directory.GetParent(path);parent!=null;parent=parent.Parent)
-                    if(File.GetAttributes(parent.FullName).HasFlag(FileAttributes.ReparsePoint))return new(label,hint,"Unavailable");
-                var attr=File.GetAttributes(path);
-                if((attr&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0||directory!=attr.HasFlag(FileAttributes.Directory))
-                    return new(label,hint,"Unavailable");
-                if(!directory)return new(label,hint,"Measured",new FileInfo(path).Length);
-                var pending=new Stack<DirectoryInfo>();
-                pending.Push(new(path));
-                int budget=200000;
-                bool partial=false;
-                while(pending.TryPop(out var dir)){
-                    using var held=FileGuard.HoldDirectory(dir.FullName);
-                    foreach(var entry in dir.EnumerateFileSystemInfos()){
-                        token.ThrowIfCancellationRequested();
-                        if(--budget==0)return new(label,hint,"Incomplete",bytes);
-                        started=true;
-                        if((entry.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0){partial=true;continue;}
-                        if(entry is DirectoryInfo sub)pending.Push(sub);
-                        else bytes+=((FileInfo)entry).Length;
-                    }
+                string normalized=FileGuard.IsAbsoluteDrivePath(path)?FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)):path;
+                string nativePath=FileGuard.IsAbsoluteDrivePath(normalized)?FileGuard.NativePath(normalized):normalized;
+                for(var parent=Directory.GetParent(normalized);parent!=null;parent=parent.Parent){
+                    string parentNative=FileGuard.IsAbsoluteDrivePath(parent.FullName)?FileGuard.NativePath(parent.FullName):parent.FullName;
+                    var pAttr=File.GetAttributes(parentNative);
+                    if(pAttr.HasFlag(FileAttributes.ReparsePoint)||FileGuard.IsCloud((uint)pAttr))return new(label,hint,"Unavailable");
                 }
+                var attr=File.GetAttributes(nativePath);
+                if(attr.HasFlag(FileAttributes.ReparsePoint)||FileGuard.IsCloud((uint)attr)||directory!=attr.HasFlag(FileAttributes.Directory))
+                    return new(label,hint,"Unavailable");
+                if(!directory)return new(label,hint,"Measured",new FileInfo(nativePath).Length);
+                var totals=new ScanTotals();
+                int budget=200000;
+                foreach(var entry in FastScanner.Walk(normalized,totals,token,false,false,DateTime.MinValue,false,includeCloud:false)){
+                    token.ThrowIfCancellationRequested();
+                    if(--budget==0)return new(label,hint,"Incomplete",bytes);
+                    started=true;
+                    if(!entry.Directory)bytes+=entry.Length;
+                }
+                if(totals.RootUnavailable){
+                    if(totals.AccessDenied>0)return new(label,hint,"Access denied");
+                    if(totals.FirstError is FileNotFoundException or DirectoryNotFoundException or Win32Exception {NativeErrorCode:2 or 3})
+                        return new(label,hint,"Not found");
+                    return new(label,hint,"Unavailable");
+                }
+                bool partial=totals.Skipped>0||totals.Errors>0;
                 return new(label,hint,partial?"Incomplete":"Measured",bytes);
             }catch(OperationCanceledException){throw;}
             catch(Exception e){
                 if(started)return new(label,hint,"Incomplete",bytes);
                 return new(label,hint,e switch {
-                    FileNotFoundException or DirectoryNotFoundException=>"Not found",
+                    FileNotFoundException or DirectoryNotFoundException or Win32Exception {NativeErrorCode:2 or 3}=>"Not found",
                     UnauthorizedAccessException or System.Security.SecurityException or Win32Exception {NativeErrorCode:5}=>"Access denied",
                     _=>"Unavailable"
                 });
@@ -198,7 +203,8 @@ namespace CleanupStudio {
             if(String.IsNullOrWhiteSpace(path))return false;
             try {
                 WIN32_FIND_DATA data;
-                IntPtr handle=FindFirstFileW(FileGuard.StripExtendedPrefix(path),out data);
+                string probe=FileGuard.IsAbsoluteDrivePath(path)?FileGuard.NativePath(path):FileGuard.StripExtendedPrefix(path);
+                IntPtr handle=FindFirstFileW(probe,out data);
                 if(handle==InvalidHandle)return false;
                 try {
                     if((data.dwFileAttributes & 0x10)!=0)return false; // directory

@@ -86,7 +86,7 @@ function scan(tree:Node,removed:Set<string>){
    const trail=trails.get(id)??[root],node=trail.at(-1)!,map=node.children??[]
    return {node,map,page:page(map),trail}
  }
- const snapshot={breakdown:{accessDenied:7,reparseSkipped:12,cloudOnly:root.name.startsWith('C')?1:0,cloudLogical:root.name.startsWith('C')?20*GB:0,cloudPhysical:0},cloud:root.name.startsWith('C')?[{path:'C:\\Cloud\\Aurora.gguf',logical:20*GB,bytes:0}]:[],errors:7,skipped:12,branch:branch(),categories,previous:ago(3),largest:files.slice(0,100),
+ const snapshot={breakdown:{accessDenied:7,reparseSkipped:12,cloudOnly:root.name.startsWith('C')?1:0,cloudLogical:root.name.startsWith('C')?20*GB:0,cloudPhysical:0,sparseCompressed:0,sparseLogical:0,sparsePhysical:0},cloud:root.name.startsWith('C')?[{path:'C:\\Cloud\\Aurora.gguf',logical:20*GB,bytes:0}]:[],errors:7,skipped:12,branch:branch(),categories,previous:ago(3),largest:files.slice(0,100),
    recent:[1,7,30].map(days=>page(files.filter(x=>x.date>=ago(days))))}
  return {root,folders:root.children!,files,categories,branch,snapshot}
 }

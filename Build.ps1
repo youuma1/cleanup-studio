@@ -1,6 +1,9 @@
 param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64',
-      [string]$ReleaseDirectory=(Join-Path $PSScriptRoot 'release'))
+      [string]$ReleaseDirectory)
 $ErrorActionPreference='Stop'
+if(!$ReleaseDirectory){
+    $ReleaseDirectory=Join-Path $PSScriptRoot "artifacts/local/$Runtime"
+}
 Push-Location $PSScriptRoot
 try {
     if($Runtime -ne 'all'){
@@ -37,4 +40,9 @@ try {
         }
     }
     & (Join-Path $PSScriptRoot 'Package.ps1') -Runtime $Runtime -ReleaseDirectory $ReleaseDirectory
+    if($Runtime -eq 'all'){
+        $outputPath=(Resolve-Path -LiteralPath $ReleaseDirectory).Path
+        dotnet run --project tests -c Release --no-build -- --update-packages "$outputPath"
+        if($LASTEXITCODE){throw 'Updater archive verification failed'}
+    }
 } finally {Pop-Location}

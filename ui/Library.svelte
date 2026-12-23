@@ -64,15 +64,15 @@
  {/each}
  </details>
 {/if}
-<div class="heading game-search"><input type="search" class="field" placeholder={t('Find a game or launcher')} bind:value={query}/>
-<select bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest played first')}</option></select></div>
+<div class="heading game-search"><input type="search" class="field" aria-label={t('Find a game or launcher')} placeholder={t('Find a game or launcher')} bind:value={query}/>
+<select aria-label={t('Sort by')} bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest played first')}</option></select></div>
 {#each visible as g}
  <article class="game">
  <div><strong>{privacy?'••••':g.name}</strong>{g.source} · {t('Last played')} · {g.played?new Date(g.played).toLocaleDateString(document.documentElement.lang):t('Unknown')}
  {#if !privacy}<p>{g.path}</p>{/if}</div>
  <div><strong>{g.partial?'≥ ':''}{size(weight(g))}</strong>{t('Game')} {size(g.bytes)}
  {#if g.source==='Steam'} · Workshop {size(g.workshop)} · {t('Shaders')} {size(g.shaders)}{/if}
- {#if !privacy}<button onclick={()=>call('games.open',{id:g.id}).catch(()=>error=true)}>{t('Open in Explorer')} ↗</button>{/if}</div>
+ {#if !privacy}<button disabled={!!busy} onclick={()=>call('games.open',{id:g.id}).catch(()=>error=true)}>{t('Open in Explorer')} ↗</button>{/if}</div>
  </article>
 {:else}<p>{t('No games found')}</p>{/each}
 {/if}

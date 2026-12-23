@@ -8,7 +8,8 @@ internal sealed partial class Shell {
     int checkGeneration;
 
     internal static bool Due(AppSettings.SettingsData settings,DateTime now)=>
-        settings.CheckUpdatesOnStartup&&settings.LastUpdateCheckUtc<=now.AddDays(-1).Ticks;
+        settings.CheckUpdatesOnStartup&&(settings.LastUpdateCheckUtc<=now.AddDays(-1).Ticks||
+            settings.LastUpdateCheckUtc>now.Ticks);
 
     async Task StartupUpdate(){
         if(!Due(prefs,DateTime.UtcNow))return;
@@ -22,13 +23,15 @@ internal sealed partial class Shell {
         int generation=++checkGeneration;
         package=null;updateInfo=null;lastReleaseUrl=null;
         if(prefs.CheckUpdatesOnStartup){
-            prefs.LastUpdateCheckUtc=DateTime.UtcNow.Ticks;
-            AppSettings.Save(root,prefs);
+            var next=AppSettings.Normalize(prefs);
+            next.LastUpdateCheckUtc=DateTime.UtcNow.Ticks;
+            AppSettings.Save(root,next);
+            prefs=next;
         }
         var result=await ReleaseChecker.CheckLatestAsync(token);
         string target=Environment.ProcessPath,command=UpdatePackage.Manager(target);
         UpdatePackage selected=null;
-        if(result.UpdateAvailable&&command==""){
+        if(result.UpdateAvailable&&!result.VersionOnly&&command==""){
             try{
                 selected=await Task.Run(()=>{
                     using var file=FileGuard.OpenRegularRead(target,true);
@@ -44,6 +47,7 @@ internal sealed partial class Shell {
         return updateInfo=new {
             currentVersion=result.CurrentVersion,latestVersion=result.LatestVersion,
             updateAvailable=result.UpdateAvailable,changelog=result.Changelog,
+            checkedAt=DateTime.UtcNow,versionOnly=result.VersionOnly,
             releaseUrl=result.ReleaseUrl,publishedAt=result.PublishedAt,
             command,bytes=selected?.Zip.Size??0,install=selected!=null&&UpdateSwap.Writable(target)
         };

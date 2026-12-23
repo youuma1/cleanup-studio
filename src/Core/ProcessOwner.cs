@@ -104,21 +104,24 @@ namespace CleanupStudio {
                 if(status==0 && count==0)return []; if(status!=0||infos==null)throw new System.IO.IOException();
                 var result=new List<Owner>();
                 var seen=new HashSet<int>();
+                var currentUser=FileGuard.CurrentUser();
+                string windowsPrefix=Environment.GetFolderPath(Environment.SpecialFolder.Windows)+"\\";
                 for(int i=0;i<count && i<infos.Length && result.Count<maxCount;i++) {
                     int pid=infos[i].Process.dwProcessId;
                     if(pid<=0 || !seen.Add(pid))continue;
-                    string name=ResolveProcessDisplayName(pid,infos[i].strAppName,infos[i].strServiceShortName);
                     var t=infos[i].Process.ProcessStartTime;
                     long start=((long)t.dwHighDateTime<<32)|(uint)t.dwLowDateTime;
+                    string name=FallbackProcessDisplayName(infos[i].strAppName,infos[i].strServiceShortName);
                     string exe=null;
                     bool allowed=false;
                     try{
                         using var process=Process.GetProcessById(pid);
-                        using var identity=WindowsIdentity.GetCurrent();
-                        exe=process.MainModule.FileName;
-                        allowed=infos[i].ApplicationType is 1 or 2 && String.IsNullOrEmpty(infos[i].strServiceShortName)
-                            && !exe.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows)+"\\",StringComparison.OrdinalIgnoreCase)
-                            && process.StartTime.ToFileTime()==start && Matches(process,identity.User)
+                        if(!String.IsNullOrWhiteSpace(process.ProcessName))name=process.ProcessName+".exe";
+                        exe=process.MainModule?.FileName;
+                        allowed=!String.IsNullOrEmpty(exe)
+                            && infos[i].ApplicationType is 1 or 2 && String.IsNullOrEmpty(infos[i].strServiceShortName)
+                            && !exe.StartsWith(windowsPrefix,StringComparison.OrdinalIgnoreCase)
+                            && process.StartTime.ToFileTime()==start && Matches(process,currentUser)
                             && CanClose(process);
                     }catch(Exception){allowed=false;}
                     result.Add(new(pid,start,name,exe,allowed));
@@ -131,14 +134,7 @@ namespace CleanupStudio {
             }
         }
 
-        static string ResolveProcessDisplayName(int pid,string appName,string serviceName) {
-            try {
-                using(var process=Process.GetProcessById(pid)) {
-                    if(!String.IsNullOrWhiteSpace(process.ProcessName))return process.ProcessName+".exe";
-                }
-            } catch(ArgumentException) {}
-            catch(InvalidOperationException) {}
-            catch(Win32Exception) {}
+        static string FallbackProcessDisplayName(string appName,string serviceName) {
             if(!String.IsNullOrWhiteSpace(appName))return appName.Trim();
             if(!String.IsNullOrWhiteSpace(serviceName))return serviceName.Trim();
             return "process";

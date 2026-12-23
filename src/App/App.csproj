@@ -11,10 +11,21 @@
   <ItemGroup>
     <InternalsVisibleTo Include="CoreAndBridge.Tests" />
     <ProjectReference Include="../Core/Core.csproj" />
-    <EmbeddedResource Include="../../ui/bundle/index.html;../../ui/bundle/index.css;../../ui/bundle/main.js" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../ui/bundle/index.html" LogicalName="ui/index.html" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
+  <Target Name="PackWebAssets" Inputs="../../ui/pack.mjs;../../ui/bundle/index.css;../../ui/bundle/main.js"
+          Outputs="$(IntermediateOutputPath)ui/index.css.pack;$(IntermediateOutputPath)ui/main.js.pack">
+    <Exec Command="node ../../ui/pack.mjs &quot;$(IntermediateOutputPath)ui&quot;" />
+  </Target>
+  <Target Name="EmbedWebAssets" BeforeTargets="PrepareForBuild" DependsOnTargets="PackWebAssets">
+    <ItemGroup>
+      <_WebAsset Include="$(IntermediateOutputPath)ui/index.css.pack;$(IntermediateOutputPath)ui/main.js.pack" />
+      <FileWrites Include="@(_WebAsset)" />
+      <EmbeddedResource Include="@(_WebAsset)" LogicalName="ui/%(_WebAsset.Filename).pack" WithCulture="false" />
+    </ItemGroup>
+  </Target>
 </Project>
 

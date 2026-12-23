@@ -31,7 +31,7 @@ internal static class Rpc {
         Require(id>0 && method is {Length:>0 and <=40});
         int maxBytes=method switch {
             "share.png"=>SharePngLimit,
-            "tools.prepare" or "hub.prepare" or "ai.prepare" or "sweeper.prepare"=>BatchLimit,
+            "vault.inspect" or "tools.prepare" or "hub.prepare" or "ai.prepare" or "sweeper.prepare"=>BatchLimit,
             _=>DefaultLimit
         };
         Require(bytes<=maxBytes);
@@ -82,6 +82,9 @@ internal static class Rpc {
                 Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "unpin" or "show" or "update" or "export" or "move" or "toggle" or "remove");
                 var items=p.GetProperty("ids");
                 Require(items.GetArrayLength() is >0 and <=10000&&items.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
+            case "vault.inspect":
+                var selected=p.GetProperty("ids");
+                Require(count==1&&selected.GetArrayLength() is >0 and <=10000&&selected.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "tools.prepare":
                 if(p.GetProperty("action").GetString()=="copies"){
                     var originals=p.GetProperty("keepers");

@@ -188,7 +188,7 @@ namespace CleanupStudio {
             using(FileGuard.LockSettings(folder))return action(true);
         }
         static string Digest(byte[] bytes) {
-            using(var hash=SHA256.Create())return Convert.ToBase64String(hash.ComputeHash(bytes)).Replace('/','_').Replace('+','-');
+            return Convert.ToBase64String(SHA256.HashData(bytes)).Replace('/','_').Replace('+','-');
         }
         internal void Validate(string input) {CompilePattern(input);}
         ExclusionRule InferRule(string value) {

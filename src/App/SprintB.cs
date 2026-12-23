@@ -79,6 +79,7 @@ internal sealed partial class Shell {
                 duplicateGroup=x.DuplicateGroup==null?null:groups[x.DuplicateGroup],
                 crossEcosystem=x.CrossEcosystemDuplicate,
                 sharedBlobs=x.SharedBlobCount,
+                files=x.IsDirectory?0:1+(x.Blocks?.Length??0),
                 isDirectory=x.IsDirectory,
                 busy=x.Busy,
                 partial=x.Partial
@@ -461,9 +462,9 @@ internal sealed partial class Shell {
                 await InstallUpdate(req.Id,token);
                 return true;
             case "updates.open":{
-                if(string.IsNullOrEmpty(lastReleaseUrl)||!ReleaseChecker.IsSafeReleaseUrl(lastReleaseUrl))
+                if(lastReleaseUrl!=null&&!ReleaseChecker.IsSafeReleaseUrl(lastReleaseUrl))
                     throw new InvalidOperationException();
-                Process.Start(new ProcessStartInfo(lastReleaseUrl){UseShellExecute=true})?.Dispose();
+                Process.Start(new ProcessStartInfo(lastReleaseUrl??ReleaseChecker.LatestPage){UseShellExecute=true})?.Dispose();
                 return true;
             }
             default:throw new FormatException();

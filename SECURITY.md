@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report issues affecting the latest 1.7.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
+Report issues affecting the latest 1.8.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
 
 Include the version, archive hash, Windows and WebView2 versions, privilege level, expected boundary, observed impact and minimal steps using disposable fixtures. Maintainers should reproduce privately, add a regression test, coordinate a fix with the reporter and publish an advisory with affected and fixed versions. No response deadline is guaranteed.
 
@@ -11,14 +11,14 @@ Include the version, archive hash, Windows and WebView2 versions, privilege leve
 Assume a hostile renderer, forged messages, untrusted manifests, unusual filenames and concurrent changes to the filesystem or registry. The installed binaries, Windows, the runtime and the account running the app must be trusted. Avoid shared writable installation directories. Launch without administrator rights. A compromised account, malicious administrator or replaced executable is outside these guarantees.
 
 * The WebView2 host accepts the exact document https://app.cleanupstudio.localhost/ and serves an embedded resource map. It blocks other navigation and frames. CSP disables connections (`connect-src 'none'`). Native dispatch checks the sender and request shape independently. JSON depth is bounded at five. The ordinary limit is 64 KiB in UTF-8. Validated batch preparation methods (`tools.prepare`, `hub.prepare`, `ai.prepare`, `sweeper.prepare`) may reach 1 MiB with validated ID arrays, and `share.png` accepts validated 1200×630 PNG payloads up to 2 MiB (checked for `\x89PNG` signature and re-encoded via GDI+ before STA clipboard copy or `FileGuard`-verified save). The envelope must be parsed to identify the method. These are dispatch limits, not limits on browser memory allocation.
-* Update checks contact GitHub on demand. Users can enable a startup check at most once per 24 hours. Portable updates require a separate installation action. The app verifies the ZIP against SHA256SUMS.txt from the same release. Anyone who controls both assets can replace both. The app does not verify GitHub attestations or Authenticode. For independent verification follow the steps below.
+* Update checks contact GitHub on demand. Users can enable a startup check at most once per 24 hours. Portable updates require a separate installation action. On an API quota response or HTTP 502–504, one HEAD request to the repository’s public `releases/latest` URL reads the redirect target without following it. Only an exact stable release URL for this repository is accepted. This check provides version information only and cannot authorize an installation. The app verifies the ZIP against SHA256SUMS.txt from the same release. Anyone who controls both assets can replace both. The app does not verify GitHub attestations or Authenticode. For independent verification follow the steps below.
 * Selection IDs refer to native state. Preview a plan and check it before confirmation. Expired and replayed plans are rejected. Unattended CLI cleanup is a separate entry point. Grant scheduled tasks only the access needed for the chosen profile.
 * UAC gates system storage operations. The worker independently checks elevation, argument count, a GUID nonce and a closed list of operations. It launches fixed system commands and only writes numeric results to a local pipe. A nonce alone does not authenticate a caller. Review the program path in the UAC prompt.
 * AppX actions check the package identity again and restrict eligible packages. They use a fixed script with data passed separately. Registry tweaks record previous values and types. Undo stops on a conflicting manual edit. Missing history, denied access or concurrent changes can prevent recovery.
 
 ### Elevation and recovery limits
 
-The executable requests `asInvoker` with `uiAccess=false`. Exact standalone `--version` and `--help` requests exit before the privilege check. An administrator token or failed token lookup blocks UI startup with exit code 5. The storage and startup approval workers have separate entry points and never create the renderer.
+The executable requests `asInvoker` with `uiAccess=false`. Both `Core` and `App` assemblies pin Win32/NT P/Invoke DLL resolution to `DllImportSearchPath.System32` to block side-by-side DLL planting in portable folders such as `Downloads`. Exact standalone `--version` and `--help` requests exit before the privilege check. An administrator token or failed token lookup blocks UI startup with exit code 5. The storage and startup approval workers have separate entry points and never create the renderer.
 
 Exact Snapshot Undo for Tweaks 2.0 records value presence, native type and raw bytes for supported HKCU targets. It distinguishes absent values from zero and empty strings. Undo checks the recorded state and preserves conflicting edits. Compensation can be incomplete after access loss, interruption or a concurrent edit. Only recorded empty keys created by the operation are candidates for removal. Checksums detect corruption and provide no authentication against an attacker running as the same user.
 
@@ -29,6 +29,14 @@ Handle checks and registry re-reads narrow user-mode races. They cannot make a s
 FileGuard and the individual scanners restrict cleanup to supported locations and candidates. Reparse points can lead outside a selected tree. Protected system paths, exclusions and unsafe candidates must not become cleanup targets. An active browser can leave its caches unscanned. Developer artifacts require project evidence and extra checks for version-controlled content. A leftover suggestion is not proof of ownership. Check shared data before confirming.
 
 Duplicate cleanup checks a retained copy. Quarantine can preserve candidates for restoration but is not a backup. Resolve destination collisions manually. AI Radar and Smart Downloads Sweeper move selected items strictly into reversible Quarantine through single-use `planId` confirmation and `FileGuard`, skipping junctions/symlinks, active AI server processes (`ollama`, `llama-server`), HuggingFace datasets (`datasets--*`), source code, configs, personal documents, and photos. Before quarantining Ollama manifests, AI Radar re-scans remaining manifests live and preserves any shared blob still referenced by another model (failing closed if another manifest is unreadable). Cache cleanup, system maintenance and package removal may be irreversible. The game analyzer only inventories data and offers no removal of saves, mods or game files.
+
+### Quarantine integrity and recovery
+
+**Check selected** reads a manifest snapshot and validates payloads locally. It reports a known destination collision, a verified checksum, a legacy directory summary or a failed check. Passing this check does not reserve the destination. The app checks again when acting. A failure may indicate a locked file, changed content, a missing member or an unsupported stream.
+
+For new folders the manifest stores a single SHA-256 digest covering sorted relative directory names, relative file names and SHA-256 file digests. Older folder entries have only byte and file counts. They cannot detect an equal-size substitution. Individual files without a recorded hash cannot be permanently removed through the verified purge path. The manifest and journal are local data. Their checksums cannot authenticate a malicious rewrite of both the manifest and the stored files.
+
+A group can still be partially processed on cancellation, interruption or concurrent changes. Refresh the list before retrying. If a folder no longer matches its recorded digest, preserve the remaining payload and manifest for manual recovery. Never assume a purge freed its estimated size.
 
 Path-based checks cannot eliminate all races with concurrent writers. Stop applications using the affected data. Back up important files before changes. A partial scan is not an all-clear.
 
@@ -50,7 +58,7 @@ The release workflow includes `inputs.cdx.json` in the checksums and provenance 
 
 ## Code Signing Policy
 
-**The v1.7.0 binaries are not Authenticode-signed.** No certificate has been issued. A previous application to the [SignPath Foundation](https://signpath.org/) was not approved. See the full [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for team roles, build/signing controls, and terms.
+**The v1.8.0 binaries are not Authenticode-signed.** No certificate has been issued. A previous application to the [SignPath Foundation](https://signpath.org/) was not approved. See the full [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for team roles, build/signing controls, and terms.
 
 [Verify build provenance with GitHub Artifact Attestations](#verify-release-provenance) for the archive and `SHA256SUMS.txt`, then compare the archive’s SHA-256 with the corresponding entry in that file.
 

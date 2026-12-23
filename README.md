@@ -2,7 +2,7 @@
 
 # Cleanup Studio — Windows Disk & AI Model Analyzer
 
-Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.7.0**.
+Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.8.0**.
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -18,7 +18,7 @@ Start X-Ray in one click. Find large files modified in the last day, week or mon
 
 **[Download for Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 · ~1.01 MiB](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 · ~922 KB](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable.
 
@@ -36,6 +36,13 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 ```
 
 See the [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for current signing status (currently unsigned), release controls, and SignPath Foundation terms.
+
+## New in 1.8.0
+
+- **AI Radar 3.1 (2026 local AI coverage & multi-file bundles):** Added discovery for LM Studio 0.4+ (`.lmstudio-home-pointer`, `LMSTUDIO_HOME`, `settings.json`, `llmster` process guard), `llama.cpp` (extensionless GGUF magic header), `HF_HUB_CACHE`, ModelScope, Microsoft Foundry Local, Lemonade, Unsloth, Docker Model Runner (read-only OCI store), Jan, Atomic Chat, AnythingLLM, Open WebUI Desktop, GPT4All, Msty, LocalAI, Stability Matrix, InvokeAI, SwarmUI, and Whisper/TTS; atomic grouped Quarantine/Undo for sharded GGUF + exclusive `mmproj`, sharded Safetensors + `.index.json`, ONNX + `.onnx.data`, and `.litertlm`/`.task`; interrupted Ollama `*-partial`, `*.gguf.part`/`*.safetensors.download`, and Hugging Face Xet cache with a 15-minute freshness guard and live re-check before quarantine.
+- **Developer Storage Inspector 2.0 & GPU shaders:** Added 2026 caches (`Playwright`, `vcpkg`, `Deno`, `Zig`, `Flutter / Dart Pub`, `Electron`, `Cypress`, `Puppeteer`, `Intel ShaderCache`), `.slnx` / `.svelte-kit` / `.astro` detection in `DevSpace`, and expanded NVIDIA (`PerDriverVersion\DXCache`, `OptixCache`) and AMD (`DxcCache`, `VkCache`) shader cache rules.
+- **Zero-dependency `Core`, `System32` hardening & ~922 KB Lite build:** Replaced `System.Management` and `ServiceController` with aligned native Win32/NT queries (`NtQuerySystemInformation`, `advapi32` SCM), pinned P/Invoke resolution to `DllImportSearchPath.System32`, compressed embedded desktop JS/CSS with Brotli (bringing `Lite-x64.zip` down to ~922 KB and SBOM to 74 locked components), and added zero-syscall `PhysicalBytes` / sparse & compressed reporting in Disk X-Ray.
+- **Quarantine, Undo, Duplicate Finder, Unlocker, Apps, WinGet & a11y:** Added in-place **Check selected** SHA-256 verification, full-group Undo validation, directory tree digests, `--quarantine-check` CLI, SSD/HDD-adaptive 3-point `DuplicateFinder`, `ProcessOwner` optimization, `InstalledAppsManager` shell-wrapper protection with a Settings → Apps fallback, `StartupManager` local publisher display (`FileVersionInfo.CompanyName`), multilingual `WinGet` parsing (`0x8A150063` `PIN_DOES_NOT_EXIST` and fullwidth CJK `：` support), `UpdateSwap` orphan artifact pruning and GitHub API fallback, modal focus trap/restoration in `confirmation.ts` / `ShortcutsDialog`, and +133 regression checks (`793 passed`).
 
 ## New in 1.7.0
 
@@ -82,7 +89,7 @@ Compare game installs across drives and inspect orphaned Workshop content. Unmat
 | Area | How to use it |
 | --- | --- |
 | **Disk Map, Storage Changes & Forecast** | HiDPI Canvas Treemap, **"Where did my space go?"** multi-window diffing (since last run / 7d / 30d with zero nested double-counting and click-to-Treemap), and linear Storage Forecast (requires ≥ 3 daily snapshots). |
-| **AI Radar 2.0** | Unified read-only radar for **Ollama** (fail-closed shared-blob protection + grouped Undo), **HuggingFace Hub** (models & `.incomplete`, never `datasets--*`), **LM Studio**, **ComfyUI** (`models` + `extra_model_paths.yaml`, `output` strictly excluded, `temp` separate), **Jan**, **KoboldCpp**, and **vLLM / PyTorch / Triton / CUDA / AI IDE** caches. Cross-ecosystem duplicate detection (size → SHA-256, excluding NTFS hard links & shared blobs) with explicit **Keep this copy** choice. |
+| **AI Radar 3.1** | Unified read-only radar for **Ollama** (fail-closed shared-blob protection + grouped Undo + `*-partial` cleanup), **HuggingFace Hub** (models, `.incomplete` & Xet cache with freshness guard, never `datasets--*`), **LM Studio 0.4+**, **llama.cpp**, **Foundry Local**, **ModelScope**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only OCI), **ComfyUI** (`models` + `extra_model_paths.yaml`, `output` strictly excluded, `temp` separate), **Stability Matrix / InvokeAI / SwarmUI**, **Jan**, **KoboldCpp**, and **vLLM / PyTorch / Triton / CUDA / AI IDE** caches. Bundles sharded GGUF + `mmproj`, Safetensors + `index.json`, and ONNX + `.onnx.data` atomically. |
 | **Docker / WSL2 & Shader Storage Inspector** | On-demand inspector in `Dev Space`: Docker Desktop & WSL2 `.vhdx` virtual disks are **strictly read-only** with copyable maintenance commands (`docker system prune`, `wsl --shutdown`). Safe preview & Quarantine for Gradle, Android SDK, Unity, Unreal DDC, and DirectX/NVIDIA/AMD shader caches (excluding saves, projects & mods). |
 | **Cleanup, Smart Downloads & Dev Space** | Profile-scoped cache scans (`Basic`, `GamerMedia`, `Developer`, `All`), Smart Downloads Sweeper for forgotten heavy installers/images/archives, and manifest-verified Dev Space build artifact cleanup. |
 | **Duplicates, Leftovers & Undo Center** | Choose keepers, crash-safe journaled Quarantine (`Prepared → Moved → Committed`), and roll back quarantine batches, startup toggles, or HKCU tweaks from one unified timeline. |
@@ -100,6 +107,7 @@ Run read-only scans and schema v2 report exports without launching WebView2 (see
 ```powershell
 & '.\Cleanup Studio.exe' --version | Out-Host
 & '.\Cleanup Studio.exe' --scan-json --profile Basic --privacy | Out-Host
+& '.\Cleanup Studio.exe' --quarantine-check --privacy | Out-Host
 & '.\Cleanup Studio.exe' --report --format html --privacy --output .\report.html
 & '.\Cleanup Studio.exe' --dry-run --json --profile Basic | Out-Host
 ```
@@ -116,7 +124,7 @@ Profiles: `Basic`, `Developer`, `GamerMedia`, `All`. Use `--clean-caches` only a
 
 ## Build from source
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-check`, Vite build, `CoreAndBridge.Tests`, publishes `Standalone` and `Lite` for `x64` & `ARM64`, packages `Source.zip`, and writes `release/SHA256SUMS.txt`. Original code is [MIT licensed](LICENSE); [third-party notices](THIRD-PARTY-NOTICES.md) apply separately.
+See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-check`, Vite build, `CoreAndBridge.Tests`, publishes `Standalone` and `Lite` for `x64` & `ARM64`, packages `Source.zip`, and writes `artifacts/local/all/SHA256SUMS.txt`. Original code is [MIT licensed](LICENSE); [third-party notices](THIRD-PARTY-NOTICES.md) apply separately.
 
 ## Repository layout
 

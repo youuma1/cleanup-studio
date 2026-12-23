@@ -37,7 +37,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Lite publish failed' }
           New-Item -ItemType Directory -Force -Path release/Lite-x64 | Out-Null
           Copy-Item -LiteralPath artifacts/Lite-x64/App.exe -Destination 'release/Lite-x64/Cleanup Studio.exe'
-          .\Package.ps1 -LiteOnly
+          .\Package.ps1 -LiteOnly -ReleaseDirectory release
           .\tests\Lite.ps1
       - name: Verify native loader, embedded resources and dependency inventory
         shell: pwsh

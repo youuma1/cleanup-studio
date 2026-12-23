@@ -7,45 +7,15 @@
         "resolved": "1.0.4370.26",
         "contentHash": "fCmdjhw8Gg+cbvEkyF+ygObcByFk35WVxTUmLkjSwjhDuLg4V9P7EVPn3rj3g9M2I3WHes/efHS2tIpGX/NCEA=="
       },
-      "System.CodeDom": {
-        "type": "Transitive",
-        "resolved": "10.0.0",
-        "contentHash": "QWERdKi/tQAx+MbrPxTGcpchqMANnVXNiv2r2tILBBB38E74buD+fABSUhozZ1G9kjbadFB0m+HPFMkhJPeFvA=="
-      },
-      "System.Diagnostics.EventLog": {
-        "type": "Transitive",
-        "resolved": "10.0.0",
-        "contentHash": "uaFRda9NjtbJRkdx311eXlAA3n2em7223c1A8d1VWyl+4FL9vkG7y2lpPfBU9HYdj/9KgdRNdn1vFK8ZYCYT/A=="
-      },
-      "System.Management": {
-        "type": "Transitive",
-        "resolved": "10.0.0",
-        "contentHash": "LE3rDZoPzulou78Tsq+3ALhUs4vatQ03v2QWbYVIenVPneUH/+LTUmHyyl098OxIFLQI6sNkZs8YHbUnT/sm3A==",
-        "dependencies": {
-          "System.CodeDom": "10.0.0"
-        }
-      },
-      "System.ServiceProcess.ServiceController": {
-        "type": "Transitive",
-        "resolved": "10.0.0",
-        "contentHash": "PaFmFQXX/qL1vl0CfdJUMPMYT8TOEHlcdEiOZtd4LV2rcaS/WDQM4bpECcbRM4BrD+DWkWd/jtb6iPOqAX9TWA==",
-        "dependencies": {
-          "System.Diagnostics.EventLog": "10.0.0"
-        }
-      },
       "app": {
         "type": "Project",
         "dependencies": {
-          "Core": "[1.0.0, )",
+          "Core": "[1.7.0, )",
           "Microsoft.Web.WebView2": "[1.0.4370.26, )"
         }
       },
       "core": {
-        "type": "Project",
-        "dependencies": {
-          "System.Management": "[10.0.0, )",
-          "System.ServiceProcess.ServiceController": "[10.0.0, )"
-        }
+        "type": "Project"
       }
     }
   }

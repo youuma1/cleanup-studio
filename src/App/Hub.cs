@@ -23,12 +23,17 @@ internal sealed partial class Shell {
         hubItems.Clear();
         switch(tab){
             case "undo":return Timeline();
-            case "apps":return InstalledAppsManager.LoadAll(token).Select(x=>new {id=AddRow(x),name=x.DisplayName,
-                info=x.Publisher+" · "+x.DisplayVersion+" · "+x.Scope,date=x.InstallDateFormatted,sort=x.InstallDate,
-                bytes=x.EstimatedSizeBytes,blocked=string.IsNullOrWhiteSpace(x.UninstallString)}).ToArray();
+            case "apps":return InstalledAppsManager.LoadAll(token).Select(x=>{
+                bool canLaunch=InstalledAppsManager.CanLaunchUninstall(x,out var blockReason);
+                return new {id=AddRow(x),name=x.DisplayName,
+                    info=x.Publisher+" · "+x.DisplayVersion+" · "+x.Scope,date=x.InstallDateFormatted,sort=x.InstallDate,
+                    bytes=x.EstimatedSizeBytes,blocked=!canLaunch,
+                    reason=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
+            }).ToArray();
             case "left":return Leftovers(token);
             case "startup":return new StartupManager().LoadAll().Select(x=>new {id=AddRow(x),name=x.Name,
-                info=x.Source.ToString()+" · "+x.Command,on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray();
+                info=string.IsNullOrWhiteSpace(x.Publisher)?x.Source.ToString()+" · "+x.Command:x.Source.ToString()+" · "+x.Publisher+" · "+x.Command,
+                on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray();
             case "appx":return (await StoreApp.Query(token)).Select(x=>new {id=AddRow(x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray();
             case "storage":
                 return new {rows=Array.Empty<object>(),storage=SystemStorageAnalyzer.Explain(token),readiness=Readiness.Check()};

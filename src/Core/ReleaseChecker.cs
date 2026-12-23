@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -15,12 +16,13 @@ internal sealed record ReleaseCheckResult(
     string Changelog,
     string ReleaseUrl,
     string PublishedAt,
-    string Metadata
+    string Metadata,
+    bool VersionOnly=false
 );
 
 internal static class ReleaseChecker {
     internal const string RepoSlug="youuma1/cleanup-studio";
-    internal const string CurrentVersion="1.7.0";
+    internal const string CurrentVersion="1.8.0";
     internal const int TimeoutSeconds=10;
     const int MaxResponseBytes=256*1024;
     const int MaxChangelogChars=4000;
@@ -44,28 +46,32 @@ internal static class ReleaseChecker {
         return new Uri($"https://api.github.com/repos/{slug}/releases/latest",UriKind.Absolute);
     }
 
-    internal static bool IsSafeReleaseUrl(string url,string slug=RepoSlug){
-        if(string.IsNullOrWhiteSpace(url)||!IsValidSlug(slug))return false;
-        if(!url.StartsWith("https://github.com/",StringComparison.OrdinalIgnoreCase))return false;
-        if(!Uri.TryCreate(url,UriKind.Absolute,out var uri))return false;
-        if(!string.Equals(uri.Scheme,"https",StringComparison.OrdinalIgnoreCase))return false;
-        if(!string.Equals(uri.Host,"github.com",StringComparison.OrdinalIgnoreCase))return false;
-        if(!uri.IsDefaultPort||!string.IsNullOrEmpty(uri.UserInfo))return false;
-        if(!uri.AbsolutePath.StartsWith($"/{slug}/",StringComparison.OrdinalIgnoreCase))return false;
-        if(uri.AbsolutePath.Contains("..",StringComparison.Ordinal))return false;
-        return true;
+    internal const string LatestPage="https://github.com/"+RepoSlug+"/releases/latest";
+
+    // Match the complete canonical URL, including the repository and a stable three-part tag.
+    static Version StableVersion(string tag){
+        if(tag==null||tag.Length>34||!tag.StartsWith('v')||
+           !Version.TryParse(tag.AsSpan(1),out var version)||version.Build<0||version.Revision>=0||
+           tag!="v"+version.ToString(3))return null;
+        return version;
     }
 
-    internal static bool TryParseSemVer(string tag,out Version version){
-        version=null;
-        if(string.IsNullOrWhiteSpace(tag))return false;
-        string clean=tag.Trim();
-        if(clean.StartsWith("v",StringComparison.OrdinalIgnoreCase))clean=clean.Substring(1);
-        int dash=clean.IndexOfAny(['-','+']);
-        if(dash>0)clean=clean.Substring(0,dash);
-        var parts=clean.Split('.');
-        if(parts.Length==2)clean+=".0";
-        return Version.TryParse(clean,out version);
+    internal static bool IsSafeReleaseUrl(string url,string slug=RepoSlug){
+        if(!IsValidSlug(slug)||url==null)return false;
+        string prefix=$"https://github.com/{slug}/releases/tag/";
+        return url.StartsWith(prefix,StringComparison.Ordinal)&&StableVersion(url[prefix.Length..])!=null;
+    }
+
+    static async Task<ReleaseCheckResult> CheckPublicTag(HttpClient client,string slug,string current,CancellationToken token){
+        // Read one redirect header only. Never follow it or infer installable assets from it.
+        using var request=new HttpRequestMessage(HttpMethod.Head,$"https://github.com/{slug}/releases/latest");
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("CleanupStudio",current));
+        using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
+        string url=response.Headers.Location?.OriginalString;
+        if((int)response.StatusCode is not (302 or 307)||!IsSafeReleaseUrl(url,slug))
+            throw new FormatException("Invalid GitHub release redirect.");
+        var version=StableVersion(url[(url.LastIndexOf('/')+1)..]);
+        return new(current,version.ToString(),version>Version.Parse(current),"",url,"","",true);
     }
 
     internal static ReleaseCheckResult ParseRelease(string json,string currentVersion=CurrentVersion,string slug=RepoSlug){
@@ -80,7 +86,10 @@ internal static class ReleaseChecker {
 
         string tag=tagProp.GetString()?.Trim()??"";
         string url=urlProp.GetString()?.Trim()??"";
-        if(string.IsNullOrEmpty(tag)||!IsSafeReleaseUrl(url,slug))
+        Version latest=StableVersion(tag);
+        if(latest==null||!IsValidSlug(slug)||url!=$"https://github.com/{slug}/releases/tag/{tag}"||
+           (root.TryGetProperty("draft",out var draft)&&draft.ValueKind!=JsonValueKind.False)||
+           (root.TryGetProperty("prerelease",out var pre)&&pre.ValueKind!=JsonValueKind.False))
             throw new FormatException("Release URL failed GitHub validation.");
 
         string body=root.TryGetProperty("body",out var bodyProp)&&bodyProp.ValueKind==JsonValueKind.String
@@ -92,13 +101,7 @@ internal static class ReleaseChecker {
             ?(pubProp.GetString()??"")
             :"";
 
-        bool updateAvailable=false;
-        if(TryParseSemVer(currentVersion,out var curVer)&&TryParseSemVer(tag,out var latestVer)){
-            updateAvailable=latestVer>curVer;
-        }
-
-        string normalizedLatest=tag.StartsWith("v",StringComparison.OrdinalIgnoreCase)?tag.Substring(1):tag;
-        return new(currentVersion,normalizedLatest,updateAvailable,body,url,published,json);
+        return new(currentVersion,latest.ToString(),latest>Version.Parse(currentVersion),body,url,published,json);
     }
 
     internal static async Task<ReleaseCheckResult> CheckLatestAsync(
@@ -111,7 +114,7 @@ internal static class ReleaseChecker {
         token=timeout.Token;
         var apiUri=BuildApiUri(slug);
         bool disposeHandler=handler==null;
-        var effectiveHandler=handler??new HttpClientHandler{AllowAutoRedirect=false};
+        var effectiveHandler=handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false};
         try{
             using var client=new HttpClient(effectiveHandler,disposeHandler:false){
                 Timeout=TimeSpan.FromSeconds(TimeoutSeconds)
@@ -122,6 +125,11 @@ internal static class ReleaseChecker {
             req.Headers.Add("X-GitHub-Api-Version","2022-11-28");
 
             using var resp=await client.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
+            bool limited=resp.StatusCode==System.Net.HttpStatusCode.Forbidden&&
+                (resp.Headers.RetryAfter!=null||(resp.Headers.TryGetValues("X-RateLimit-Remaining",out var remaining)&&
+                    remaining.Contains("0")));
+            if(limited||(int)resp.StatusCode is 429 or 502 or 503 or 504)
+                return await CheckPublicTag(client,slug,currentVersion,token).ConfigureAwait(false);
             if(!resp.IsSuccessStatusCode)throw new IOException($"GitHub API HTTP {(int)resp.StatusCode}");
             if(resp.Content.Headers.ContentLength is >MaxResponseBytes)throw new FormatException("Response too large.");
 

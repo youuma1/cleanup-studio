@@ -348,6 +348,63 @@ internal static class SprintThreeTests {
             "DevInspector added env-aware caches are strictly read-only");
         foreach(var entry in vault.ListEntries())vault.RestoreEntry(entry.Id,default);
         check(File.Exists(Path.Combine(gradleCache,"dep.jar"))&&File.Exists(Path.Combine(shaderCache,"shader.bin")),"DevInspector cache restore");
+
+        // 2026 developer caches: Playwright, vcpkg, Deno, Zig, Dart Pub, Electron, Cypress, Puppeteer, Intel ShaderCache
+        string dev2026=Directory.CreateDirectory(Path.Combine(sandbox,"dev-2026")).FullName;
+        string dev2026Local=Directory.CreateDirectory(Path.Combine(dev2026,"local")).FullName;
+        string pwDir=Directory.CreateDirectory(Path.Combine(dev2026,"pw-browsers")).FullName;
+        string vcpkgDir=Directory.CreateDirectory(Path.Combine(dev2026,"vcpkg-bin")).FullName;
+        string denoDir=Directory.CreateDirectory(Path.Combine(dev2026,"deno-dir")).FullName;
+        string zigDir=Directory.CreateDirectory(Path.Combine(dev2026,"zig-cache")).FullName;
+        string pubDir=Directory.CreateDirectory(Path.Combine(dev2026,"pub-cache")).FullName;
+        File.WriteAllBytes(Path.Combine(pwDir,"chrome.bin"),new byte[500]);
+        File.WriteAllBytes(Path.Combine(vcpkgDir,"pkg.zip"),new byte[400]);
+        File.WriteAllBytes(Path.Combine(denoDir,"gen.js"),new byte[300]);
+        File.WriteAllBytes(Path.Combine(zigDir,"o.obj"),new byte[250]);
+        File.WriteAllBytes(Path.Combine(pubDir,"pub.tar"),new byte[200]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(dev2026Local,"electron","Cache")).FullName,"e.zip"),new byte[150]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(dev2026Local,"Cypress","Cache")).FullName,"c.zip"),new byte[150]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(dev2026,".cache","puppeteer")).FullName,"p.zip"),new byte[150]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(dev2026Local,"Intel","ShaderCache")).FullName,"i.bin"),new byte[150]);
+        var res2026=DeveloperStorageInspector.Inspect(new DeveloperStorageOptions{
+            UserProfile=dev2026,LocalAppData=dev2026Local,
+            PlaywrightBrowsersEnv=pwDir,VcpkgBinaryCacheEnv=vcpkgDir,DenoDirEnv=denoDir,ZigCacheEnv=zigDir,PubCacheEnv=pubDir,
+            IncludeRegistryWsl=false
+        },default).GetAwaiter().GetResult();
+        foreach(string plat in new[]{"Playwright","vcpkg","Deno","Zig","Flutter / Dart","Electron","Cypress","Puppeteer","Intel"}){
+            check(res2026.Items.Any(i=>i.Platform==plat),"DevInspector 2.0 discovers "+plat);
+        }
+        check(res2026.Items.Single(i=>i.Platform=="Flutter / Dart").ReadOnly,"Dart Pub Cache stays read-only");
+
+        // Short-circuit !hasProtected must still count every file and byte in a hardlinked cache
+        string hlDev=Directory.CreateDirectory(Path.Combine(sandbox,"dev-hl-counts")).FullName;
+        string hlLocal=Directory.CreateDirectory(Path.Combine(hlDev,"local")).FullName;
+        string hlCache=Directory.CreateDirectory(Path.Combine(hlLocal,"uv","cache")).FullName;
+        string hlSource=Path.Combine(hlDev,"external.whl");
+        File.WriteAllBytes(hlSource,new byte[111]);
+        string hlFirst=Path.Combine(hlCache,"00-linked.whl");
+        if(HardLinkTestHelper.TryCreate(hlFirst,hlSource)){
+            File.WriteAllBytes(Path.Combine(hlCache,"01-regular.whl"),new byte[222]);
+            File.WriteAllBytes(Path.Combine(hlCache,"02-regular.whl"),new byte[333]);
+            var hlRes=DeveloperStorageInspector.Inspect(new DeveloperStorageOptions{
+                UserProfile=hlDev,LocalAppData=hlLocal,IncludeRegistryWsl=false
+            },default).GetAwaiter().GetResult();
+            var hlItem=hlRes.Items.SingleOrDefault(i=>i.Platform=="uv");
+            check(hlItem is {ReadOnly:true,CanQuarantine:false,FileCount:3,SizeBytes:666}&&hlRes.TotalCacheBytes==666,
+                "DevInspector !hasProtected short-circuit preserves exact FileCount and SizeBytes across hardlinked caches");
+        }
+
+        // DevSpace modern manifests (.slnx) and .svelte-kit
+        string slnxRoot=Directory.CreateDirectory(Path.Combine(sandbox,"dev-slnx")).FullName;
+        File.WriteAllText(Path.Combine(slnxRoot,"App.slnx"),"<Solution />");
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(slnxRoot,"obj")).FullName,"a.pdb"),new byte[64]);
+        File.WriteAllText(Path.Combine(slnxRoot,"package.json"),"{}");
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(slnxRoot,".svelte-kit")).FullName,"a.tsbuildinfo"),new byte[64]);
+        var ds=new DevSpace();
+        ds.Scan(slnxRoot,rules,default);
+        check(ds.Items.Any(a=>a.Kind==".NET"&&Path.GetFileName(a.Path)=="obj")&&
+              ds.Items.Any(a=>a.Kind=="Node.js"&&Path.GetFileName(a.Path)==".svelte-kit"),
+            "DevSpace discovers .NET .slnx solutions and .svelte-kit build folders");
     }
 
     static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){

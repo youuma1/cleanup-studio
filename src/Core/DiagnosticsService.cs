@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Management;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -21,6 +20,7 @@ namespace CleanupStudio {
             "power"=>"ms-settings:powersleep",
             "security"=>"windowsdefender://coreisolation",
             "startup"=>"ms-settings:startupapps",
+            "apps"=>"ms-settings:appsfeatures",
             _=>null
         };
         static string Flag(bool value)=>value?"Enabled":"Disabled";
@@ -42,24 +42,84 @@ namespace CleanupStudio {
                 };
             }finally{LocalFree(ptr);}
         }
+        [StructLayout(LayoutKind.Sequential,Size=8)]
+        struct SYSTEM_CODEINTEGRITY_INFORMATION {
+            internal uint Length;
+            internal uint CodeIntegrityOptions;
+        }
+        // Natural 8-byte alignment (matches winternl.h on x64 and ARM64).
+        [StructLayout(LayoutKind.Sequential,Size=16)]
+        struct SYSTEM_ISOLATED_USER_MODE_INFORMATION {
+            internal byte Flags0;
+            internal byte Flags1;
+            internal ushort Spare0;
+            internal uint Spare1;
+            internal ulong Spare2;
+        }
+        [DllImport("ntdll.dll",ExactSpelling=true)]
+        static extern int NtQuerySystemInformation(int infoClass,ref SYSTEM_CODEINTEGRITY_INFORMATION info,uint length,out uint returnLength);
+        [DllImport("ntdll.dll",ExactSpelling=true)]
+        static extern int NtQuerySystemInformation(int infoClass,ref SYSTEM_ISOLATED_USER_MODE_INFORMATION info,uint length,out uint returnLength);
+        [DllImport("ntdll.dll",ExactSpelling=true)]
+        static extern int NtQuerySystemInformation(int infoClass,ulong[] buffer,uint length,out uint returnLength);
+
+        internal static int CodeIntegrityStructSize=>Marshal.SizeOf<SYSTEM_CODEINTEGRITY_INFORMATION>();
+        internal static int IsolatedUserModeStructSize=>Marshal.SizeOf<SYSTEM_ISOLATED_USER_MODE_INFORMATION>();
+
+        static bool TryQueryIsolatedUserMode(out byte flags) {
+            flags=0;
+            var info=new SYSTEM_ISOLATED_USER_MODE_INFORMATION();
+            uint expected=(uint)Marshal.SizeOf<SYSTEM_ISOLATED_USER_MODE_INFORMATION>();
+            int status=NtQuerySystemInformation(0xA5,ref info,expected,out uint retLen);
+            if(status==0 && retLen>=2) {
+                flags=info.Flags0;
+                return true;
+            }
+            // Tolerate future Windows builds that expand the struct while keeping 8-byte alignment.
+            if(status==unchecked((int)0xC0000004) && retLen is >=16 and <=256) {
+                ulong[] grown=new ulong[(retLen+7)/8];
+                uint bytes=(uint)(grown.Length*sizeof(ulong));
+                if(NtQuerySystemInformation(0xA5,grown,bytes,out uint grownLen)==0 && grownLen>=2) {
+                    flags=(byte)(grown[0]&0xFF);
+                    return true;
+                }
+            }
+            return false;
+        }
+
         internal static (string vbs,string integrity) Security(object state,object running)=>(
             state switch {0u=>"Disabled",1u=>"Configured but inactive",2u=>"Enabled",_=>"Unknown"},
             running switch {uint[] ids=>Flag(ids.Contains(2u)),ushort[] ids=>Flag(ids.Contains((ushort)2)),_=>"Unknown"});
+
+        internal static (string vbs,string integrity) SecurityFromKernel(bool iumOk,byte iumFlags,bool ciOk,uint ciOptions,object vbsConfig){
+            bool hvciFromCi=ciOk&&(ciOptions&0x0400u)!=0; // CODEINTEGRITY_OPTION_HVCI_KMCI_ENABLED
+            string vbs;
+            if(iumOk&&(iumFlags&0x01)!=0)vbs="Enabled"; // SecureKernelRunning
+            else if(iumOk){
+                vbs=vbsConfig is 1 or 1u?"Configured but inactive":"Disabled";
+            }else{
+                vbs="Unknown";
+            }
+            string integrity=iumOk?Flag((iumFlags&0x02)!=0||hvciFromCi):ciOk?Flag(hvciFromCi):"Unknown";
+            return (vbs,integrity);
+        }
+
         internal static Item[] Check(){
             static string Probe(Func<string> read){try{return read();}catch{return "Unknown";}}
             var mode=Probe(()=>Setting(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\GameBar","AutoGameModeEnabled",null),false));
             var gpu=Probe(()=>Setting(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GraphicsDrivers","HwSchMode",null),true));
             string vbs="Unknown",integrity="Unknown";
             try{
-                using var search=new ManagementObjectSearcher(@"root\Microsoft\Windows\DeviceGuard",
-                    "SELECT VirtualizationBasedSecurityStatus, SecurityServicesRunning FROM Win32_DeviceGuard");
-                search.Options.Timeout=TimeSpan.FromSeconds(4);
-                using var results=search.Get();
-                foreach(ManagementObject row in results)using(row){
-                    (vbs,integrity)=Security(row["VirtualizationBasedSecurityStatus"],row["SecurityServicesRunning"]);
-                    break;
+                bool iumOk=TryQueryIsolatedUserMode(out byte iumFlags);
+                uint ciSize=(uint)Marshal.SizeOf<SYSTEM_CODEINTEGRITY_INFORMATION>();
+                var ci=new SYSTEM_CODEINTEGRITY_INFORMATION{Length=ciSize};
+                bool ciOk=NtQuerySystemInformation(0x67,ref ci,ciSize,out uint ciLen)==0 && ciLen>=ciSize && ci.Length>=ciSize;
+                object vbsConfig=null;
+                if(iumOk&&(iumFlags&0x01)==0){
+                    try{vbsConfig=Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\DeviceGuard","EnableVirtualizationBasedSecurity",null);}catch{}
                 }
-            }catch(Exception e) when(e is ManagementException or COMException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException){}
+                (vbs,integrity)=SecurityFromKernel(iumOk,iumFlags,ciOk,ci.CodeIntegrityOptions,vbsConfig);
+            }catch(Exception e) when(e is COMException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException or DllNotFoundException or EntryPointNotFoundException){}
             int? count=null;
             try{count=new StartupManager().LoadAll().Count(x=>x.Enabled);}catch{}
             return [new("mode","Game Mode",mode),new("gpu","HAGS",gpu),new("power","Power plan",Probe(Power)),
