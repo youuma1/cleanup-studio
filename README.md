@@ -24,7 +24,7 @@ Start **Disk X-Ray** in one click, inspect sparse/compressed physical disk usage
 | Build / Channel | Arch | Size (`v1.8.0`) | Requirements & notes |
 | --- | --- | ---: | --- |
 | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Recommended)* | x64 | ~44.7 MiB | Self-contained (.NET 10 bundled). Requires WebView2 Runtime. |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~42.9 MiB | Self-contained for Snapdragon / Windows ARM64 PCs. |
+| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~42.9 MiB | Self-contained for Windows ARM64 (CI-built & layout-verified; not yet tested on physical ARM64 hardware). |
 | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~922 KB** (`921,617` B) | Requires installed .NET 10 Desktop Runtime (x64) + WebView2. |
 | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~896 KB** (`895,641` B) | Requires installed .NET 10 Desktop Runtime (ARM64) + WebView2. |
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |

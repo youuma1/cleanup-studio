@@ -24,7 +24,7 @@
 | Сборка / канал | Архитектура | Размер (`v1.8.0`) | Требования и особенности |
 | --- | --- | ---: | --- |
 | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~44,7 МиБ | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~42,9 МиБ | Автономная сборка для ПК на Snapdragon / Windows ARM64. |
+| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~42,9 МиБ | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
 | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~922 КБ** (`921 617` Б) | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
 | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~896 КБ** (`895 641` Б) | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
