@@ -5,7 +5,8 @@ import {readFileSync, writeFileSync} from 'node:fs'
 const read = path => JSON.parse(readFileSync(path, 'utf8'))
 const components = new Map()
 function add(ecosystem, name, version, digest) {
-  const purl = 'pkg:' + ecosystem + '/' + name.replace('@', '%40') + '@' + version
+  const encodedName = name.split('/').map(encodeURIComponent).join('/')
+  const purl = 'pkg:' + ecosystem + '/' + encodedName + '@' + encodeURIComponent(version)
   const content = Buffer.from(digest, 'base64').toString('hex')
   if (!name || !version || content.length !== 128) throw Error('Invalid lock entry ' + purl)
   const existing = components.get(purl)
