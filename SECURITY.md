@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report issues affecting the latest 1.6.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
+Report issues affecting the latest 1.7.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
 
 Include the version, archive hash, Windows and WebView2 versions, privilege level, expected boundary, observed impact and minimal steps using disposable fixtures. Maintainers should reproduce privately, add a regression test, coordinate a fix with the reporter and publish an advisory with affected and fixed versions. No response deadline is guaranteed.
 
@@ -11,7 +11,7 @@ Include the version, archive hash, Windows and WebView2 versions, privilege leve
 Assume a hostile renderer, forged messages, untrusted manifests, unusual filenames and concurrent changes to the filesystem or registry. The installed binaries, Windows, the runtime and the account running the app must be trusted. Avoid shared writable installation directories. Launch without administrator rights. A compromised account, malicious administrator or replaced executable is outside these guarantees.
 
 * The WebView2 host accepts the exact document https://app.cleanupstudio.localhost/ and serves an embedded resource map. It blocks other navigation and frames. CSP disables connections (`connect-src 'none'`). Native dispatch checks the sender and request shape independently. JSON depth is bounded at five. The ordinary limit is 64 KiB in UTF-8. Validated batch preparation methods (`tools.prepare`, `hub.prepare`, `ai.prepare`, `sweeper.prepare`) may reach 1 MiB with validated ID arrays, and `share.png` accepts validated 1200×630 PNG payloads up to 2 MiB (checked for `\x89PNG` signature and re-encoded via GDI+ before STA clipboard copy or `FileGuard`-verified save). The envelope must be parsed to identify the method. These are dispatch limits, not limits on browser memory allocation.
-* Zero background network calls run at startup. The opt-in GitHub Release check (`updates.check`) runs strictly on manual user click on the C# side (`HttpClient`, 10 s timeout, single `RepoSlug` constant targeting `https://api.github.com/repos/<slug>/releases/latest`), never downloads or executes installers automatically, and validates returned `html_url` links strictly against `https://github.com/<slug>/`.
+* Update checks contact GitHub on demand. Users can enable a startup check at most once per 24 hours. Portable updates require a separate installation action. The app verifies the ZIP against SHA256SUMS.txt from the same release. Anyone who controls both assets can replace both. The app does not verify GitHub attestations or Authenticode. For independent verification follow the steps below.
 * Selection IDs refer to native state. Preview a plan and check it before confirmation. Expired and replayed plans are rejected. Unattended CLI cleanup is a separate entry point. Grant scheduled tasks only the access needed for the chosen profile.
 * UAC gates system storage operations. The worker independently checks elevation, argument count, a GUID nonce and a closed list of operations. It launches fixed system commands and only writes numeric results to a local pipe. A nonce alone does not authenticate a caller. Review the program path in the UAC prompt.
 * AppX actions check the package identity again and restrict eligible packages. They use a fixed script with data passed separately. Registry tweaks record previous values and types. Undo stops on a conflicting manual edit. Missing history, denied access or concurrent changes can prevent recovery.
@@ -50,13 +50,13 @@ The release workflow includes `inputs.cdx.json` in the checksums and provenance 
 
 ## Code Signing Policy
 
-**The v1.6.0 binaries are not Authenticode-signed.** No certificate has been issued. A previous application to the [SignPath Foundation](https://signpath.org/) was not approved. See the full [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for team roles, build/signing controls, and terms.
+**The v1.7.0 binaries are not Authenticode-signed.** No certificate has been issued. A previous application to the [SignPath Foundation](https://signpath.org/) was not approved. See the full [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for team roles, build/signing controls, and terms.
 
 [Verify build provenance with GitHub Artifact Attestations](#verify-release-provenance) for the archive and `SHA256SUMS.txt`, then compare the archive’s SHA-256 with the corresponding entry in that file.
 
 ### Privacy
 
-Disk scans, model inspection, snapshot comparisons and quarantine work entirely offline. They make no network requests and collect no telemetry. Scan data stays on the device. The optional update check described above contacts GitHub only at the user's request.
+Disk scans, model inspection, snapshot comparisons and quarantine work entirely offline. They make no network requests and collect no telemetry. Scan data stays on the device. The update feature contacts GitHub as described above.
 
 ### Responsibilities
 

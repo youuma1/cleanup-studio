@@ -359,7 +359,7 @@ namespace CleanupStudio {
                     string liveRefusal=null;
                     bool moved=liveRules==null?move(null):liveRules.Execute(entry.Path,move,out liveRefusal);
                     if(moved)result.Moved.Add(entry.Path);
-                    else result.Reasons.Add("«"+entry.Path+"»: "+(liveRefusal??"Не удалось перенести папку в карантин"));
+                    else result.Reasons.Add("«"+entry.Path+"»: "+(liveRefusal??"Не удалось перенести папку в корзину приложения"));
                 } catch(OperationCanceledException) {
                     if(!token.IsCancellationRequested)throw;
                     result.Cancelled=true;

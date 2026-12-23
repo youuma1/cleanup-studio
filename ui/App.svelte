@@ -20,9 +20,10 @@
  }
  import ForecastCard from './ForecastCard.svelte'
  let viewport=$state(window.innerWidth),manual=$state<boolean>(),settingsTab=$state<'general'|'trust'>('general')
- let compact=$derived(manual??viewport<1100)
+ let compact=$derived(manual??viewport<970)
  import {History,PanelLeft,Search,LayoutDashboard,Brush,Copy,CodeXml,LockOpen,PanelsTopLeft,Rocket,SlidersHorizontal,Gamepad2,Settings2,EyeOff,Eye,Sun,Moon,Cpu,MemoryStick,ScanLine,HardDrive,CheckCircle2,ShieldCheck,ArrowRight,RefreshCw,BrainCircuit,X} from '@lucide/svelte'
- import Library from './Library.svelte'
+ import Library,{type LibraryData} from './Library.svelte'
+ let library=$state<LibraryData>(),gameQuery=$state(''),gameSort=$state('size')
  import Settings from './Settings.svelte'
  import {labelsFor} from './labels'
  const themes=['System','Light','Dark','Midnight','Graphite','AMOLED']
@@ -48,8 +49,9 @@
   }
   return score
  }
+ const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,cleanup:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
  const commands=$derived.by(()=>{
-  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),cleanup:t('Cleanup profiles'),sweeper:t('Smart Downloads Sweeper'),disk:t('Disk Space'),ai:t('AI Radar')+' · '+t('AI & ML Models'),dup:t('Duplicates'),dev:t('Developer'),unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
+  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
   names['language/auto']=t('Language')+' · '+t('Same as Windows')
   for(const [code,name] of Object.entries(prefs?.languages??{}))names['language/'+code]=t('Language')+' · '+name
   for(const key of themes)names['theme/'+key]=t('Theme')+' · '+key
@@ -129,6 +131,7 @@
  import Hub from './Hub.svelte'
  import Space from './Space.svelte'
  let space=$state('')
+ $effect(()=>{void space;void home;window.scrollTo(0,0)})
  import {events,call} from './rpc'
  type Prefs={profile:number,dark:boolean,backdrop:boolean,brand:string,privacy:boolean,user:string|null,theme:string,lang:string,choice:string,languages:Record<string,string>,dict:Record<string,string>,probe:boolean,accent:string|null,tweaks:string[],version:string}
  type Disk={system:boolean,name:string,label?:string,free:number,total:number}
@@ -148,7 +151,7 @@
  async function startDisk(system:boolean,dropId?:string){
   startingDisk=true;space='disk';await tick();explorer?.scan(system,dropId);startingDisk=false
  }
- let rows=$derived(plan?.rows.filter(r=>(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group))??[])
+ let rows=$derived(plan?.rows.filter(r=>(r.bytes>0||r.count>0||r.status==='partial'||r.status==='busy')&&(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group))??[])
  let selected=$derived(rows.filter(r=>r.selected))
  let sum=$derived(selected.reduce((n,r)=>n+r.bytes,0))
  import {t,install} from './locale.svelte'
@@ -169,17 +172,21 @@
  function apply(p:Prefs){
    install(p.dict)
    if(prefs && p.privacy!==prefs.privacy){
-     plan=undefined; result=undefined; meter={files:0,bytes:0}
+     library=undefined;gameQuery="";gameSort="size";plan=undefined; result=undefined; meter={files:0,bytes:0}
      query=''; notice=''; revision++
    }
    prefs=p
-   if(p.probe)Object.assign(window,{testSpace:(key:string)=>space=key,testLanguage:(lang:string)=>save({lang}),testCard:()=>renderCard({mode:'disk',bytes:2e9,count:120,seconds:1.2,parts:[2e9,0,0,0,0,0,0,0]})})
+   if(p.probe)Object.assign(window,{testSpace:(key:string)=>space=key,testTheme:()=>save({theme:themes[(themes.indexOf(prefs?.theme??"System")+1)%themes.length]}),testLanguage:(lang:string)=>save({lang}),testCard:()=>renderCard({mode:'disk',bytes:2e9,count:120,seconds:1.2,parts:[2e9,0,0,0,0,0,0,0]})})
    profile=p.profile
    document.documentElement.lang=p.lang
    document.documentElement.dataset.theme=p.theme==='System'?(p.dark?'Dark':'Light'):p.theme
    const root=document.documentElement
    root.style.removeProperty('--mint')
-   if(p.accent)root.style.setProperty('--mint','color-mix(in srgb,'+p.accent+' 38%, '+(p.dark?'white':'black')+')')
+   if(p.accent){
+     const rgb=p.accent.match(/[0-9a-f]{2}/gi)?.map(n=>parseInt(n,16))??[]
+     if(rgb.length===3&&Math.max(...rgb)-Math.min(...rgb)>35)
+       root.style.setProperty('--mint','color-mix(in srgb,'+p.accent+' 44%, '+(p.dark?'#8effe4':'#005447')+')')
+   }
    document.documentElement.dataset.mica=String(p.backdrop&&['Dark','Light','System'].includes(p.theme))
  }
  let writes=Promise.resolve()
@@ -203,6 +210,10 @@
  function progress(e:Event){stage=(e as CustomEvent).detail}
  $effect(()=>{if(!busy)meter={files:0,bytes:0}})
  onMount(()=>{
+   events.addEventListener('updates.result',e=>{
+     const u=(e as CustomEvent).detail
+     if(u?.updateAvailable)toast(t('Update available: v{0} → v{1}',u.currentVersion,u.latestVersion))
+   })
    events.addEventListener('changedSinceScan',()=>toast(t('Item changed. Scan again.')))
    events.addEventListener('metrics',sample)
    events.addEventListener('stage',progress)
@@ -283,44 +294,34 @@
   <button title={t('Undo Center')} aria-label={t('Undo Center')} disabled={!!busy||prefs.probe} class:active={space==='undo'} onclick={()=>space='undo'}><History/><span>{t('Undo Center')}</span></button>
  </nav>
  <button title={t('Quarantine')} aria-label={t('Quarantine')} class="vault" disabled={!!busy||prefs.probe} class:active={space==='vault'} onclick={()=>space='vault'}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count}</b></button>
- <button title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class:active={space==='settings'} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
- <div class="tools">
-  <button title={t('Privacy Mode')} aria-label={t('Privacy Mode')} aria-pressed={prefs.privacy} class:active={prefs.privacy} disabled={saving||!!busy} onclick={()=>save({privacy:!prefs?.privacy})}>
-   {#if prefs.privacy}<EyeOff/>{:else}<Eye/>{/if}<span>{t('Privacy Mode')}</span></button>
-  <div class="language" data-code={prefs.choice==='auto'?'Auto':prefs.lang.slice(0,2).toUpperCase()}>
-  <select class="lang-select" aria-label={t('Language')} title={t('Language')} disabled={saving} value={prefs.choice} onchange={e=>save({lang:e.currentTarget.value})}>
-   <option value="auto">{t('Same as Windows')}</option>
-   {#each Object.entries(prefs.languages) as [id,name]}<option value={id}>{name}</option>{/each}
-  </select>
-  </div>
-  <button disabled={saving} aria-label={t('Change theme')} onclick={()=>save({theme:themes[(themes.indexOf(prefs?.theme??'System')+1)%themes.length]})}>{#if prefs.theme==='Dark'}<Sun/>{:else}<Moon/>{/if}{prefs.theme==='System'?t('Auto'):''}</button>
- </div>
+ <button data-settings title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class:active={space==='settings'} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
 </header>
 <ShortcutsDialog bind:this={help}/>
 <dialog bind:this={dialog} aria-label={t('Commands')}>
+ <small class="keys">↑ ↓ · ↵ · {t("Close")} ⎋</small>
  <input bind:this={search} class="field" placeholder={finding?t('Find on page'):t('Search commands…')} bind:value={query} oninput={()=>cursor=0}/>
- {#if !finding}<div>{#each commands as c,i}<button class:active={cursor===i} onclick={()=>choose(c.id)}>{c.name}</button>{:else}<small>{t('No matches')}</small>{/each}</div>{/if}
+ {#if !finding}<div>{#each commands as c,i}{@const Icon=symbols[c.id.split("/")[0]]??ArrowRight}<button class:active={cursor===i} onclick={()=>choose(c.id)}><Icon/>{c.name}{#if cursor===i}<kbd>↵</kbd>{/if}</button>{:else}<small>{t('No matches')}</small>{/each}</div>{/if}
 </dialog>
 {#if notice}<article class="toast" role="status">{notice}</article>{/if}
 <section>
 {#key revision}
- {#if space&&busy&&busy!=='hub'}
+ {#if space&&busy&&busy!=='hub'&&busy!=='games'}
  <article class="meter">
   <strong class="scan-path" aria-live="polite">
    {#if meter.action==='transfer'}
     {#if meter.totalBytes&&meter.totalBytes>0}
      {#if meter.bytes>0}
-      {t('Moving to quarantine')} · {meter.files}/{meter.totalFiles??1} ({size(meter.bytes)} / {size(meter.totalBytes)}){meter.item&&!prefs.privacy?' · '+meter.item:''}
+      {t('Moving to quarantine')} · {meter.files.toLocaleString(prefs.lang)}/{meter.totalFiles??1} ({size(meter.bytes)} / {size(meter.totalBytes)}){meter.item&&!prefs.privacy?' · '+meter.item:''}
      {:else}
       {t('Moving ')}{items(meter.totalFiles??1)} ({size(meter.totalBytes)}){meter.item&&!prefs.privacy?' · '+meter.item:''}…
      {/if}
     {:else if meter.totalFiles}
-     {t('Processing ')}{meter.files}/{meter.totalFiles}{meter.item&&!prefs.privacy?' · '+meter.item:''}…
+     {t('Processing ')}{meter.files.toLocaleString(prefs.lang)}/{meter.totalFiles}{meter.item&&!prefs.privacy?' · '+meter.item:''}…
     {:else}
      {t('Moving to quarantine…')}
     {/if}
    {:else if meter.directories||meter.files>0||meter.bytes>0}
-    {t('Scanning')} · {t('Files')} {meter.files}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories:''} · {size(meter.bytes)}{meter.item&&!prefs.privacy?' · '+meter.item:''}
+    {busy==='sweeper'?t('Scanned'):t('Scanning')} · {t('Files')} {meter.files.toLocaleString(prefs.lang)}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories.toLocaleString(prefs.lang):''} · {size(meter.bytes)}{meter.item&&!prefs.privacy?' · '+meter.item:''}
    {:else}
     {t('Preparing…')}
    {/if}
@@ -366,7 +367,7 @@
  {:else if space==='sweeper'}
   <Sweeper {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='games'}
- <Library {badge} lang={prefs.lang} {t} {size} privacy={prefs.privacy} bind:busy/>
+ <Library bind:data={library} bind:query={gameQuery} bind:sort={gameSort} {badge} lang={prefs.lang} {t} {size} privacy={prefs.privacy} bind:busy/>
  {:else if space==='settings'}
  <Settings bind:this={settings} {prefs} {save} {apply} {t} {themes} {report} {size} initialTab={settingsTab} bind:busy/>
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
@@ -376,7 +377,7 @@
  {:else if space}
   {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions}/>{/key}
  {:else}
- <div class="heading"><h1>{home?t('Where did your disk space go?'):t('Cleanup')}</h1>
+ <div class="heading"><h1>{home?t('Dashboard'):t('Cleanup')}</h1>
  <small><i></i>{prefs.privacy?t('Private session'):prefs.user}</small></div>
 
  {#if result&&!home}
@@ -394,10 +395,12 @@
  {/if}
  {#if home}
  <article class="xray">
-  <div class="volume"><HardDrive/>{disk?.label??t('Disk')} · {t('Free space')}</div>
+  <div class="volume"><HardDrive/>{t('Disk')} {disk?.label??''}</div>
   {#if disk}
    <div class="amount"><strong>{size(disk.free)}</strong> {t('free of')} {size(disk.total)}</div>
+   <div class="dial" style:--usage={100*(1-disk.free/disk.total)+'%'}><div><b>{(100*(1-disk.free/disk.total)).toLocaleString(prefs.lang,{maximumFractionDigits:1})}%</b>{t('Used')}</div></div>
    <StorageSpectrum {size} volume={disk}/>
+  {:else}<div class="skeleton"></div>
   {/if}
   <div class="bar">
    <button class="primary" disabled={!!busy||prefs.probe} onclick={()=>startDisk(true)}><ScanLine/>{t('X-Ray')} {disk?.label??''}</button>
@@ -409,13 +412,13 @@
   <button disabled={!!busy} onclick={()=>space='ai'}><BrainCircuit/>{t('AI Radar')}</button>
   <button disabled={!!busy} onclick={()=>space='dup'}><Copy/>{t('Duplicates')}</button>
  </div>
- <details class="diagnostics"><summary>{t('System Information')}</summary>
+ <details class="diagnostics" open><summary>{t('System Information')}</summary>
  <div class="overview">
  {#each history as data,i}
   <article class="metric" class:ram={i===1}>
    <div class="row">{#if i}<MemoryStick/>{t('Memory')}{:else}<Cpu/>{t('Processor')}{/if}
     <small>{i && metrics?size(metrics.ram)+' / '+size(metrics.total):'60 '+t('s')}</small></div>
-   <b>{metrics&&data.length?data.at(-1)?.toFixed(1)+'%':'—'}</b>
+   <b>{metrics&&data.length?data.at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:1})+'%':'—'}</b>
    <svg class="graph" viewBox="0 0 300 68" preserveAspectRatio="none">
    <defs><linearGradient id={'fill'+i} x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".4"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
    {#if data.length}<path d={line(data)+' L300 68 H'+(300-5*(data.length-1))+' Z'} fill={'url(#fill'+i+')'}/>
@@ -428,19 +431,19 @@
  {#if revealed}<StorageChangesCard {vaultBytes} vaultCount={count} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
  {/if}
  {#if !home||busy}
- <article class="action">
+ <article class="action" class:pinned={!!plan&&!home}>
   <div class="symbol"><ScanLine/></div>
   <div aria-live="polite"><b>{busy?busy==='scan'?t('Scanning…'):t('Cleaning…'):t('Smart Scan')}</b>
-  <div>{busy?label(stage):plan?.preview?t('Preview only'):plan?t('Selected')+' · '+size(sum):t('Find temporary files and caches. Review before deleting.')}</div></div>
+  <div>{busy?label(stage):plan?.preview?t('Preview only'):plan?t('Selected')+' · '+items(selected.reduce((n,r)=>n+r.count,0))+' · '+size(sum):t('Find temporary files and caches. Review before deleting.')}</div></div>
   {#if busy}<button onclick={()=>call('cancel')}>{t('Cancel')}</button>
   {:else}
    {#if plan}<button aria-label={t('Rescan')} onclick={()=>run()}><RefreshCw/></button>{/if}
    {#if plan&&!home&&!plan.preview}
-    <span>{t('Detected')} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</span>
+    <span title={rows.reduce((n,r)=>n+r.bytes,0).toLocaleString(prefs.lang)+' '+t('B')}>{t('Detected')} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</span>
     <label><input type="checkbox" bind:checked={direct} onchange={()=>rows.forEach(r=>r.selected=false)}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
    {/if}
    {#if !plan?.preview || home}<button class="primary" disabled={!!plan&&!home&&(!selected.length||prefs.probe)} onclick={()=>plan&&home?home=false:run(!!plan)}>
-   {plan?home?t('Review'):direct?t('Delete'):t('Quarantine'):t('Start scan')}<ArrowRight/></button>{/if}
+   {plan?home?t('Review'):direct?t('Delete'):t('Move to Quarantine'):t('Start scan')}<ArrowRight/></button>{/if}
   {/if}
  </article>
  {/if}
@@ -452,18 +455,23 @@
  {/if}
  {#if !home && plan}
   {#if plan.preview}<p role='alert'>{t('Preview only. Exclusions unavailable. Estimates include excluded files. Deletion disabled.')}</p>{:else}
-  <p>{t('Permanent deletion after confirmation. Selection expires in 5 minutes.')}</p>{/if}
+  <p>{direct?t('Permanent deletion after confirmation. Selection expires in 5 minutes.'):t('Quarantined · space is freed after permanent deletion')}</p>{/if}
   <article class="list">
-   {#each rows as row}
+   {#each [t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development'),t('Recycle Bin')] as caption,index}
+    {@const entries=rows.filter(r=>r.group===index||(index===5&&r.group<0))}
+    {#if entries.length}<h3 class="category">{caption}<span>{size(entries.reduce((n,r)=>n+r.bytes,0))}</span></h3>{/if}
+   {#each entries as row}
     <label><input type="checkbox" disabled={!row.enabled||!!busy||(direct?!row.direct:row.id==='bin')} bind:checked={row.selected}/>{label(row.id)}
     <small>{row.status==='busy'?t('In use'):row.status==='partial'?t('Incomplete'):items(row.count)}</small>
-    <b>{size(row.bytes)}</b></label>
+    <b title={row.bytes.toLocaleString(prefs.lang)+" "+t("B")}>{size(row.bytes)}</b></label>
     {#if row.files.length&&!prefs.privacy}<details><summary>{t('Preview')} · {row.files.length}</summary>{#each row.files as path}<p>{path}</p>{/each}</details>{/if}
    {/each}
+   {/each}
+   {#if !rows.length}<p>{t("No results")}</p>{/if}
   </article>
  {/if}
  {/if}
- <footer><ShieldCheck/>{t('Local processing')}<small>v{prefs.version} {prefs.probe?'· PROBE':''}</small></footer>
+ <footer><ShieldCheck/>{t('Local processing')}{#if prefs.probe}<small>{'PROBE'}</small>{/if}</footer>
 {/key}
 </section>
 {/if}

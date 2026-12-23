@@ -209,7 +209,7 @@ internal static class StorageChanges {
         string mode="last",
         string preferredRoot=null,
         string snapshotDirOverride=null,
-        QuarantineStore quarantineOverride=null){
+        QuarantineStore quarantineOverride=null,bool skipTemporary=false){
         mode=mode is "7d" or "30d"?mode:"last";
         long quarantineBytes=0,quarantineCount=0;
         try{
@@ -229,6 +229,7 @@ internal static class StorageChanges {
         void AddSnap(DiskAnalyzer.DiskSnapshot snap){
             if(snap==null||string.IsNullOrWhiteSpace(snap.RootPath)||snap.Folders==null)return;
             string key=DiskAnalyzer.NormalizeDirKey(snap.RootPath);
+            if(skipTemporary&&ProtectedPaths.IsUnderRoot(key,Path.GetTempPath()))return;
             if(!seriesByRoot.TryGetValue(key,out var list))seriesByRoot[key]=list=[];
             list.Add(snap);
         }

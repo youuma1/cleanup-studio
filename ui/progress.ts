@@ -5,5 +5,5 @@ export function diskProgress<T extends {files:number,top?:unknown[]}>(previous:T
 export function quantity(n:number,key:string,lang:string,t:(key:string)=>string){
  const lastTwo=Math.abs(n)%100
  const form=lang==='ru'&&lastTwo>=11&&lastTwo<=14?'many':new Intl.PluralRules(lang).select(n)
- return n+' '+t(key+'.count.'+form)
+ return n.toLocaleString(lang)+' '+t(key+'.count.'+form)
 }

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
+- The Russian UI calls reversible Quarantine «Корзина» and the Windows Recycle Bin «Корзина Windows». Existing storage and recovery paths stay the same.
+- Added folder previews, AI storage details and progress feedback.
+- Added optional startup update checks and user-initiated portable updates. See [verification limits](docs/CODE_SIGNING_POLICY.md).
+- Full builds refresh the CycloneDX inventory and include it in SHA256SUMS.txt.
+
 ## [1.6.0] - 2026-12-20
 
 - **AI Radar shared-blob dependency graph:** Added `AiBlobGraph` tracking physical file identities (`vol:hi:lo`), shared Ollama blobs, cross-ecosystem hard links, external NTFS link counts, and exact `EstimateReclaimable(selectedIds)` (returns `0 B` while any unselected or external link remains, counts shared blobs once when the whole group is selected). UI clearly separates logical size, estimated reclaimable bytes, and reminds that quarantine frees volume space only after permanent deletion. Preserved fail-closed `VerifyPlan` / `QuarantineSelected` and grouped Undo.

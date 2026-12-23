@@ -213,7 +213,7 @@
  .field,textarea{width:100%;min-width:0}
  textarea{background:var(--bg);color:var(--ink);border:1px solid var(--line);margin-top:10px}
  article,dialog{overflow-wrap:anywhere}
- article{margin-bottom:12px}
+ article{margin-bottom:16px}article:last-child{margin-bottom:32px}.entry button{border:1px solid var(--line);background:var(--hover);color:var(--ink)}
  .entry{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}
  label{flex:1 1 200px;min-width:0;padding:4px 0;font-weight:600}
  input[type=checkbox]{flex:none}
@@ -222,7 +222,7 @@
  .warning{font-weight:bold;color:var(--ink)}
  details{padding:7px 0 0}
  code{display:block;color:var(--muted);margin:8px 0;white-space:normal}
- .bar{position:sticky;bottom:8px;z-index:2;padding:10px 15px;box-shadow:0 6px 24px #0003;max-height:40vh;overflow:auto}
+ .bar{position:sticky;bottom:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;z-index:2;padding:10px 15px;box-shadow:0 6px 24px #0003;max-height:40vh;overflow:auto}
  .bar .active{margin-left:auto}
  dialog .entry{display:block;min-height:0}
 </style>

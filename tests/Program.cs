@@ -7,6 +7,28 @@ using System.Text.Json;
 using CleanupStudio;
 
 int passed=0;
+if(args is ["--ui-review"]){
+    Live.Review();
+    return;
+}
+if(args is ["--ai-inventory"]){
+    var radar=AiRadar.ScanDefault([],default);
+    foreach(var item in radar.Items.Where(x=>x.Kind!="cache"))
+        Console.WriteLine($"{item.Platform} {item.Kind} {item.Name} {item.SizeBytes} readOnly={!item.Reviewable}");
+    Console.WriteLine($"models={radar.TotalModels} locations={radar.Locations.Count} errors={radar.Errors}");
+    return;
+}
+if(args is ["--update-packages"]){
+    foreach(string kind in new[]{"Lite","Standalone"})
+    foreach(string arch in new[]{"x64","arm64"}){
+        string name=kind+"-"+arch+".zip";
+        using var archive=File.OpenRead(Path.Combine("release",name));
+        using var payload=new MemoryStream();
+        await UpdatePackage.Extract(archive,payload,default);
+        Check(UpdatePackage.Variant(payload)==name,"Updater actual "+name);
+    }
+    return;
+}
 if(args is ["--benchmark-report"]){
     ReportSchemaTests.Benchmark();
     return;
@@ -623,6 +645,7 @@ Check(!Shell.StartupRows([startupFixture],historyFixture).Any(),"Reject substitu
 using(var emptyBar=new TaskbarProgress(0)){emptyBar.Report("1/2");Check(!emptyBar.Active,"No taskbar without HWND");}
 Reject(()=>Shell.Card("AAAA"),"Reject invalid card");
 SprintBTests.Run(sandbox,Check,Reject);
+UpdaterTests.Run(sandbox,Check,Reject);
     AutomationTests.Run(sandbox,Check,Reject);
     SprintThreeTests.Run(sandbox,Check,Reject);
     RegressionTests.Run(sandbox,Check,Reject);

@@ -5,7 +5,7 @@
  import Share from './Share.svelte'
 
  type BlobNode={k:string,b:number,ext:number,m:string[]}
- type Row={cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,isDirectory:boolean,busy:boolean,partial?:boolean}
+ type Row={inventoryOnly?:boolean,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,isDirectory:boolean,busy:boolean,partial?:boolean}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
  type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
@@ -156,7 +156,6 @@
 {/if}
 
 {#if scan}
- <Share mode="ai" bytes={scan.logicalBytes} count={scan.totalModels}/>
  <AiLocations rows={scan.locations} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
 
  <div class="summary-grid">
@@ -172,11 +171,12 @@
  </div>
 
  <div class="bar">
-  <button disabled={!!busy} onclick={()=>{filter='dup';selectAll(true)}}>1 · {t('Safe Reclaim Plan')}</button>
-  <b>2 · {t('Review candidates')}: {size(selectedBytes)}</b>
-  <span>{t('Shared or linked data')}: {size(scan.sharedBytes)}</span>
-  <small>{t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.')}</small>
-  <small>{t('Shared links may save no space.')} {t('Apps may download models again.')}</small>
+  {#if scan.duplicateBytes>0}<button disabled={!!busy} onclick={()=>{filter='dup';selectAll(true)}}> {t('Safe Reclaim Plan')}</button>{/if}
+  {#if selected.length}<b>{t('Selected')} · {size(selectedBytes)}</b>{/if}
+  {#if scan.sharedBytes}<span>{t('Shared or linked data')}: {size(scan.sharedBytes)}</span>{/if}
+  {#if scan.duplicateBytes>0}<small>{t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.')}</small>
+  <small>{t('Shared links may save no space.')} {t('Apps may download models again.')}</small>{/if}
+  <Share mode="ai" bytes={scan.logicalBytes} count={scan.totalModels}/>
   {#if scan.duplicateBytes>0}<em><Copy/>{t('Duplicates')}: {size(scan.duplicateBytes)}</em>{/if}
   <div class="stats-right">
    <small>{t('Skipped')}: {scan.skipped}</small>
@@ -211,15 +211,15 @@
  {/if}
 
  <div class="bar">
-  {#each [['all',t('All')],['model',t('Models')],['incomplete',t('Incomplete')],['cache',t('ML Caches')],['dup',t('Duplicates')]] as [key,label]}
+  {#each [['all',t('All')],['model',t('Models')],['incomplete',t('Incomplete downloads')],['cache',t('ML Caches')],['dup',t('Duplicates')]] as [key,label]}
    <button class:active={filter===key} onclick={()=>filter=key as any}>{label}</button>
   {/each}
  </div>
 
  <article class="list">
-  {#each visible.length?[false,true]:[] as cache}
-   {@const group=visible.filter(r=>(r.kind==='cache')===cache)}
-   <h3>{cache?t('Tool and GPU caches'):t('Local AI models')} · {group.length}</h3>
+  {#each visible.length?['model','component','cache']:[] as kind}
+   {@const group=visible.filter(r=>r.kind===kind||(kind==='model'&&r.kind==='incomplete'))}
+   {#if group.length}<h3>{kind==='cache'?t('Tool and GPU caches'):kind==='component'?t('Model components'):t('Local AI models')} · {group.length}</h3>{/if}
    {#each group as r (r.id)}
    <label class:busyrow={r.busy}>
     <input type="checkbox" disabled={!!busy||r.blocked||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
@@ -232,7 +232,7 @@
       {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}{#if (r.otherModelRefs??0)>0} · {t('refs')}: {r.otherModelRefs}{/if}</span>{/if}
       {#if r.relation==='independent-copy'}<span class="tag dup">{t('Independent copy')}</span>{/if}
       {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
-      {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if r.linked}<small>{t('Hard link · read only')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
+      {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if r.linked}<small>{t('Hard link · read only')}</small>{:else if r.inventoryOnly}<small>{t('Read only')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
       <strong>{r.label??r.name}</strong>
      </div>
      <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
@@ -279,9 +279,9 @@
  .err-box li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
  .err-box code{font-size:12px;color:var(--ink);overflow-wrap:anywhere}
  .meta{flex:1;min-width:0}
- .meta strong{font-size:15px;overflow-wrap:anywhere}
+ .title strong{flex-basis:100%}.meta strong{font-size:15px;overflow-wrap:anywhere}
  .meta small{display:block;overflow-wrap:anywhere;margin:3px 0 0}
- .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--tint);color:var(--mint);font-weight:600}
+ .tag{flex:none;max-width:100%;overflow-wrap:anywhere;font-size:12px;line-height:1.45;padding:3px 8px;border-radius:6px;background:var(--tint);color:var(--mint);font-weight:600}
  .tag.muted{background:var(--hover);color:var(--muted)}
  .tag.dup{background:var(--hover);color:var(--blue)}
  .tag.warn-tag{background:var(--hover);color:var(--ink)}

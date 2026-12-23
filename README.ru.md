@@ -2,7 +2,7 @@
 
 # Cleanup Studio — анализатор диска и AI-моделей для Windows
 
-Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.6.0**.
+Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.7.0**.
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -18,7 +18,7 @@ Tweaks 2.0 показывает текущие и будущие значени�
 
 **[Скачать для Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 · ~0,99 МиБ](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 · ~1,01 МиБ](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. Всем сборкам нужен WebView2 Runtime. В Standalone уже есть .NET, для Lite нужен .NET 10 Desktop Runtime. У приложения нет цифровой подписи Authenticode, возможен запрос SmartScreen.
 
@@ -36,6 +36,10 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 ```
 
 Подробнее о текущем статусе подписи (релизы не подписаны; предыдущая заявка в SignPath Foundation не была одобрена), ролях и условиях — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
+
+## Новое в 1.7.0
+
+Раздел «Карантин» теперь называется «Корзина». Системная корзина обозначена как «Корзина Windows». Хранилище и восстановление файлов работают по прежним путям. Добавлены предпросмотр папок и обновление из настроек. Проверка при запуске отключена по умолчанию и выполняется не чаще раза в сутки. Установка требует отдельного подтверждения. Приложение сверяет SHA-256 архива со списком из того же релиза. [Ограничения проверки](SECURITY.md).
 
 ![Главная панель Disk X-Ray на демонстрационных данных](docs/screenshots/dashboard.png)
 

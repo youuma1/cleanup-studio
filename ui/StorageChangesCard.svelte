@@ -69,8 +69,8 @@
  <div class="head">
   <div>
    <h2><TrendingUp/>{t('Where did my space go?')}</h2>
-   {#if report.rootPath}
-    <small>{privacy?'••••':report.rootPath}{#if report.baselineUtc&&report.latestUtc}{' · '}{new Date(report.baselineUtc).toLocaleDateString(document.documentElement.lang)} → {new Date(report.latestUtc).toLocaleDateString(document.documentElement.lang)}{/if}</small>
+   {#if report.rootPath&&!privacy}<details><summary>{t("Folder")}</summary>
+    <small>{privacy?'••••':report.rootPath}{#if report.baselineUtc&&report.latestUtc}{' · '}{new Date(report.baselineUtc).toLocaleDateString(document.documentElement.lang)} → {new Date(report.latestUtc).toLocaleDateString(document.documentElement.lang)}{/if}</small></details>
    {/if}
   </div>
   {#if report.status!=='missing'&&report.status!=='none'&&report.status!=='single'}

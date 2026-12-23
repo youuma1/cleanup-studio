@@ -1,6 +1,7 @@
 """Run against the built, offline demo with Python Playwright and installed Edge."""
 import base64
 import hashlib
+import os
 import json
 from pathlib import Path
 import re
@@ -8,7 +9,7 @@ import re
 from playwright.sync_api import expect, sync_playwright
 
 root = Path(__file__).resolve().parents[1]
-demo = root / 'docs/demo/index.html'
+demo = root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')
 html = demo.read_text(encoding='utf8')
 code = html.split('<script type="module">')[1].split('</script>')[0]
 digest = base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()
@@ -22,6 +23,7 @@ def audit(page):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.set_default_timeout(4000)
     page.goto(demo.as_uri())
+    page.locator('[data-settings]').click()
     page.locator('.lang-select').select_option('ru')
 
     def button(key):
@@ -65,7 +67,7 @@ def audit(page):
     search = page.locator('.overview input')
     search.fill('расширения файлов')
     expect(cards).to_have_count(1)
-    search.fill('окончанию имени')
+    search.fill('отличать документы')
     expect(cards).to_have_count(1)
     ext = row('extensions')
     ext.locator('summary').click()
@@ -141,7 +143,9 @@ def audit(page):
     expect(bar).to_contain_text('1 / 2')
     expect(ext).to_contain_text(ru['Default'])
     expect(mouse).to_contain_text(ru['Conflict'])
-    button('Privacy Mode').click()
+    page.locator('[data-settings]').click()
+    page.locator('[data-privacy]').check()
+    button('Tweaks').first.click()
     page.locator('.overview input[type=password]').wait_for()
     search.fill('HideFileExt')
     expect(cards).to_have_count(0)

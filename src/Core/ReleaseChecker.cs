@@ -14,12 +14,13 @@ internal sealed record ReleaseCheckResult(
     bool UpdateAvailable,
     string Changelog,
     string ReleaseUrl,
-    string PublishedAt
+    string PublishedAt,
+    string Metadata
 );
 
 internal static class ReleaseChecker {
     internal const string RepoSlug="youuma1/cleanup-studio";
-    internal const string CurrentVersion="1.6.0";
+    internal const string CurrentVersion="1.7.0";
     internal const int TimeoutSeconds=10;
     const int MaxResponseBytes=256*1024;
     const int MaxChangelogChars=4000;
@@ -97,7 +98,7 @@ internal static class ReleaseChecker {
         }
 
         string normalizedLatest=tag.StartsWith("v",StringComparison.OrdinalIgnoreCase)?tag.Substring(1):tag;
-        return new(currentVersion,normalizedLatest,updateAvailable,body,url,published);
+        return new(currentVersion,normalizedLatest,updateAvailable,body,url,published,json);
     }
 
     internal static async Task<ReleaseCheckResult> CheckLatestAsync(
@@ -105,6 +106,9 @@ internal static class ReleaseChecker {
         string currentVersion=CurrentVersion,
         string slug=RepoSlug,
         HttpMessageHandler handler=null){
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
+        token=timeout.Token;
         var apiUri=BuildApiUri(slug);
         bool disposeHandler=handler==null;
         var effectiveHandler=handler??new HttpClientHandler{AllowAutoRedirect=false};

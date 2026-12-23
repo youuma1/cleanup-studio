@@ -42,6 +42,8 @@ namespace CleanupStudio {
             public int? Height {get;set;}
             public bool Maximized {get;set;}
             public string CleanupProfile {get;set;}
+            public bool CheckUpdatesOnStartup {get;set;}
+            public long LastUpdateCheckUtc {get;set;}
             public bool MinimizeToTray {get;set;}
             public int QuarantineTtlDays {get;set;}
             public int LowDiskThresholdPercent {get;set;}
@@ -175,6 +177,7 @@ namespace CleanupStudio {
                 UseSystemAccent=data.UseSystemAccent,
                 Maximized=data.Maximized,
                 CleanupProfile=FormatCleanupProfile(ParseCleanupProfile(data.CleanupProfile)),
+                CheckUpdatesOnStartup=data.CheckUpdatesOnStartup,LastUpdateCheckUtc=data.LastUpdateCheckUtc,
                 MinimizeToTray=data.MinimizeToTray,
                 QuarantineTtlDays=data.QuarantineTtlDays==0?0:Math.Max(1,Math.Min(365,data.QuarantineTtlDays<0?30:data.QuarantineTtlDays)),
                 LowDiskThresholdPercent=Math.Max(1,Math.Min(90,data.LowDiskThresholdPercent<=0?15:data.LowDiskThresholdPercent)),

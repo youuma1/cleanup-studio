@@ -4,7 +4,7 @@
  import {call} from './rpc'
 
  type Row={id:string,name:string,ext:string,category:'installer'|'image'|'archive',bytes:number,ageDays:number,date:string}
- type Scan={scanId:string,folder:string,totalBytes:number,skipped:number,errors:number,rows:Row[]}
+ type Scan={scanId:string,folder:string,inspectedBytes?:number,totalBytes:number,skipped:number,errors:number,rows:Row[]}
  type Outcome={declined?:boolean,bytes:number,quarantined:number,skipped:number,seconds:number}
 
  let {ru,privacy,size,badge,busy=$bindable(),disabled}:{ru:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
@@ -18,12 +18,40 @@
  let message=$state('')
  let outcome=$state<Outcome>()
 
- let visible=$derived((scan?.rows??[]).filter(r=>category==='all'||r.category===category))
- let selectedBytes=$derived(visible.filter(r=>selected.includes(r.id)).reduce((s,r)=>s+r.bytes,0))
+ let query=$state(''),sort=$state('size'),grouped=$state(false)
+ const normalized=(r:Row)=>r.name.toLowerCase().replace(/\s*\(\d+\)(?=\.[^.]+$)/,'')
+ const family=(r:Row)=>normalized(r).replace(/[\s._-]*v?\d+(?:[._-]\d+)+(?=[\s._-]|$)/gi,'')
+ const tags=$derived.by(()=>{
+   const hints=new Map<string,string>()
+   if(privacy)return hints
+   const groups=new Map<string,Row[]>()
+   for(const row of scan?.rows??[]){
+     const key=family(row)
+     if(!groups.has(key))groups.set(key,[])
+     groups.get(key)!.push(row)
+   }
+   for(const group of groups.values()){
+     if(group.length<2)continue
+     const counts=new Map<string,number>()
+     const key=(r:Row)=>normalized(r)+'/'+r.bytes
+     for(const row of group)counts.set(key(row),(counts.get(key(row))??0)+1)
+     const newest=group.reduce((a,b)=>normalized(a).localeCompare(normalized(b),undefined,{numeric:true})>0?a:b)
+     for(const row of group){
+       if(counts.get(key(row))!>1)hints.set(row.id,t('Possible copy'))
+       else if(normalized(row)!==normalized(newest))hints.set(row.id,t('Possibly older'))
+     }
+   }
+   return hints
+ })
+ let visible=$derived((scan?.rows??[]).filter(r=>(category==='all'||r.category===category)&&r.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a,b)=>(grouped?family(a).localeCompare(family(b)):0)||(sort==='age'?b.ageDays-a.ageDays:sort==='name'?a.name.localeCompare(b.name):b.bytes-a.bytes)))
+ let shown=$derived(visible.reduce((n,r)=>n+r.bytes,0))
+ let chosen=$derived(new Set(selected))
+ let selectedBytes=$derived(visible.filter(r=>chosen.has(r.id)).reduce((s,r)=>s+r.bytes,0))
 
  async function runScan(){
    if(busy||disabled)return
-   busy='sweeper';message=''
+   busy='sweeper';message='';selected=[];scan=undefined
    try{
      scan=await call<Scan>('sweeper.scan',{minDays,minMb})
      selected=[]
@@ -71,33 +99,37 @@
  </article>
 {/if}
 
-<div class="filters">
- <select bind:value={minDays} onchange={runScan} aria-label={t('Older than')}>
+<div class="filters sweep-filters">
+ <input class="field" type="search" disabled={privacy||!!busy} placeholder={t('Search')} bind:value={query} oninput={()=>selected=[]}/>
+ <select aria-label={t('Sort by')} bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest')}</option><option value="name">{t('Name')}</option></select>
+ <label><input type="checkbox" class="switch" disabled={privacy} bind:checked={grouped}/>{t('Group similar names')}</label>
+ <select disabled={!!busy} bind:value={minDays} onchange={runScan} aria-label={t('Older than')}>
   <option value={30}>{t('Older than 30 days')}</option>
   <option value={60}>{t('Older than 60 days')}</option>
   <option value={90}>{t('Older than 90 days')}</option>
  </select>
- <select bind:value={minMb} onchange={runScan} aria-label={t('Minimum size')}>
+ <select disabled={!!busy} bind:value={minMb} onchange={runScan} aria-label={t('Minimum size')}>
   <option value={50}>{t('≥ 50 MiB')}</option>
   <option value={200}>{t('≥ 200 MiB')}</option>
   <option value={500}>{t('≥ 500 MiB')}</option>
  </select>
- <select bind:value={category} aria-label={t('Type')}>
+ <select disabled={!!busy} onchange={()=>selected=[]} bind:value={category} aria-label={t('Type')}>
   <option value="all">{t('All types')}</option>
   <option value="installer">{t('Installers')}</option>
   <option value="image">{t('Disc images')}</option>
   <option value="archive">{t('Archives')}</option>
  </select>
- {#if scan}<small>{privacy?'••••':scan.folder} · {size(scan.totalBytes)}</small>{/if}
+ {#if scan}<small>{t('Scanned')} · {size(scan.inspectedBytes??scan.totalBytes)} → {t('After filters')} · {visible.length.toLocaleString()} · {size(shown)}</small>{/if}
 </div>
 
 {#if scan}
  <article class="list">
-  {#each visible as r (r.id)}
-   <label>
+  {#each visible as r,i (r.id)}
+   {#if grouped&&(i===0||family(visible[i-1])!==family(r))}<h3>{family(r)}</h3>{/if}
+   <label class:similar={tags.has(r.id)}>
     <input type="checkbox" disabled={!!busy} bind:group={selected} value={r.id}/>
     <div class="meta">
-     <strong>{r.name}</strong>
+     <strong>{r.name}</strong>{#if tags.has(r.id)}<em>{tags.get(r.id)}</em>{/if}
      <small>{r.ext} · {r.ageDays} {t('days old')} · {new Date(r.date).toLocaleDateString(document.documentElement.lang)}</small>
     </div>
     <b>{size(r.bytes)}</b>
@@ -108,7 +140,7 @@
  </article>
  {#if visible.length}
   <div class="bar">
-   <b>{selected.length} · {size(selectedBytes)}</b>
+   <b>{t("Selected")} · {selected.length.toLocaleString()} · {size(selectedBytes)}</b>
    <button disabled={!!busy} onclick={()=>selected=selected.length?[]:visible.map(r=>r.id)}>
     {selected.length?t('Clear'):t('Select all')}
    </button>
@@ -120,6 +152,16 @@
 {/if}
 
 <style>
+ .sweep-filters,.bar{position:sticky;z-index:3;top:0;background:var(--panel);padding:12px;border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 20px #0001}
+ .sweep-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ .sweep-filters .field{flex:1 1 175px}
+ .sweep-filters select,.sweep-filters small{margin:0}
+ .sweep-filters label{padding:4px}
+ .sweep-filters small{flex:1 0 100%;font-size:13px}
+ .bar{top:auto;bottom:8px}
+ .similar em{color:var(--blue);font-style:normal;font-size:13px}
+ .list h3{font-size:13px;color:var(--mint);overflow-wrap:anywhere}
+
  .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
  .meta{flex:1;min-width:0}
  .meta strong{display:block;font-size:15px;overflow-wrap:anywhere}

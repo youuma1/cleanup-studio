@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectName)'=='App'">
+    <StartupObject>CleanupStudio.SwapSmoke</StartupObject>
+    <DefineConstants>$(DefineConstants);SWAP_SMOKE</DefineConstants>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)'=='App'">
+    <Compile Include="$(MSBuildThisFileDirectory)SwapSmoke.cs" />
+  </ItemGroup>
+</Project>

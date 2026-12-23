@@ -215,6 +215,18 @@ internal static class SprintBTests {
             ActiveProcessProvider=()=>[]
         };
 
+        string project=Directory.CreateDirectory(Path.Combine(root,"inventory",".gemini","antigravity","scratch","sample","models")).FullName;
+        File.WriteAllBytes(Path.Combine(project,"example.basalt"),new byte[3400]);
+        File.WriteAllBytes(Path.Combine(project,"example.gguf"),new byte[2200]);
+        File.WriteAllBytes(Path.Combine(project,"mmproj-F16.gguf"),new byte[1200]);
+        var inventory=AiRadar.Scan(new AiRadarOptions{UserProfile=Path.Combine(root,"inventory"),MinModelBytes=1000,
+            IncludeDefaultCaches=false,ActiveProcessProvider=()=>[]},CancellationToken.None);
+        check(inventory.TotalModels==2&&inventory.Items.Count==3&&inventory.Items.All(x=>!x.Reviewable)&&
+            inventory.Items.Any(x=>x.Format=="basalt")&&inventory.Items.Any(x=>x.Kind=="component"),
+            "Antigravity models are read only and projectors are separate");
+        var preview=JsonSerializer.Serialize(Shell.FolderPreview(project));
+        check(preview.Contains("\"files\":3")&&preview.Contains("\"bytes\":6800")&&!preview.Contains("example"),
+            "Folder preview returns aggregate metadata only");
         var aiScan=AiRadar.Scan(aiOpts,CancellationToken.None);
         var ollamaA=aiScan.Items.SingleOrDefault(x=>x.Platform=="Ollama"&&x.Name=="llama3:latest");
         var ollamaB=aiScan.Items.SingleOrDefault(x=>x.Platform=="Ollama"&&x.Name=="llama3:q4");

@@ -66,7 +66,7 @@ internal static class ProtectedPaths {
 
     internal static void EnsureFileAllowed(string path,string[] roots=null) {
         if(IsVirtualDiskPath(path))
-            throw new IOException("Защищённый виртуальный диск нельзя переносить в карантин: "+path);
+            throw new IOException("Защищённый виртуальный диск нельзя переносить в корзину приложения: "+path);
         if(IsInProtectedVirtualDiskRoot(path,roots))
             throw new IOException("Файл внутри каталога WSL/Docker защищён от переноса: "+path);
     }

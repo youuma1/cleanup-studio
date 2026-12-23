@@ -334,7 +334,7 @@ namespace CleanupStudio {
                 if((data.Attributes&mask)!=0)
                     throw new IOException("Файл защищён, является точкой перенаправления или недоступен: "+path);
                 if(data.Links!=1)
-                    throw new IOException("Файл имеет жёсткие ссылки и не может быть перенесён в карантин: "+path);
+                    throw new IOException("Файл имеет жёсткие ссылки и не может быть перенесён в корзину приложения: "+path);
                 if(!SamePath(path,handle,reportPathErrors:true))
                     throw new IOException("Фактический путь файла изменился: "+path);
                 long length=((long)data.SizeHigh<<32)|data.SizeLow;
