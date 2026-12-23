@@ -23,8 +23,8 @@ internal static class VersionTests {
             .Element(asm+"security")?.Element(asm+"requestedPrivileges")?.Element(asm+"requestedExecutionLevel");
         check((string)level?.Attribute("level")=="asInvoker"&&(string)level?.Attribute("uiAccess")=="false","app runs as invoker without UI access");
         check(Regex.IsMatch(Read("Directory.Build.props"),$"<Version>{Regex.Escape(version)}</Version>"),"release version matches Directory.Build.props");
-        check(Read("ui/package.json").Contains($"\"version\":\"{version}\"")&&
-              Read("ui/package-lock.json").Contains($"\"version\":\"{version}\""),"release version matches UI package manifests");
+        check((string)System.Text.Json.Nodes.JsonNode.Parse(Read("ui/package.json"))["version"]==version&&
+              (string)System.Text.Json.Nodes.JsonNode.Parse(Read("ui/package-lock.json"))["version"]==version,"release version matches UI package manifests");
         check(Read("ui/demo/rpc.ts").Contains($"version:'{version}'"),"demo displays release version");
         // Package managers target published archives until CI supplies the new hashes.
         var scoop=System.Text.Json.Nodes.JsonNode.Parse(Read("packaging/scoop/cleanup-studio.json"));
