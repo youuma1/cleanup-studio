@@ -12,8 +12,8 @@
 <p>{t('Top level only')}</p>
 <div class="folders">
  {#each roots as root}
-  {@const row=preview?.[root.id]}
-  <button class:skeleton={!preview} disabled={!!busy} onclick={()=>choose(root.id)}>
+  {const row=$derived(preview?.[root.id])}
+  <button class={{ skeleton: !preview }} disabled={!!busy} onclick={()=>choose(root.id)}>
    <strong><root.icon/>{root.name}</strong>
    {#if row}
     <b>{row.partial?'≥ ':''}{size(row.bytes)}</b>

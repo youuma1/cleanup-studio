@@ -26,7 +26,7 @@
    <div class="strip">
     {#each groups as c}
      <button style:background={palette[c.code]} style:width={100*c.bytes/total+'%'}
-      class:dim={!!active&&active!==c.code} aria-label={c.label+' · '+size(c.bytes)}
+      class={{ dim: !!active&&active!==c.code }} aria-label={c.label+' · '+size(c.bytes)}
       title={c.label+' · '+size(c.bytes)} onclick={()=>choose?.(c.id)}
       onmouseenter={()=>active=c.code} onmouseleave={()=>active=''}
       onfocus={()=>active=c.code} onblur={()=>active=''}></button>
@@ -34,7 +34,7 @@
    </div>
    <div class="legend">
     {#each groups as c}
-     <button class:active={active===c.code} onclick={()=>choose?.(c.id)}
+     <button class={{ active: active===c.code }} onclick={()=>choose?.(c.id)}
       onmouseenter={()=>active=c.code} onmouseleave={()=>active=''}
       onfocus={()=>active=c.code} onblur={()=>active=''}>
       <i style:background={palette[c.code]}></i>{c.label} · {size(c.bytes)}

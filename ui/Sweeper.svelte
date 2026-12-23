@@ -126,7 +126,7 @@
  <article class="list">
   {#each visible as r,i (r.id)}
    {#if grouped&&(i===0||family(visible[i-1])!==family(r))}<h3>{family(r)}</h3>{/if}
-   <label class:similar={tags.has(r.id)}>
+   <label class={{ similar: tags.has(r.id) }}>
     <input type="checkbox" disabled={!!busy} bind:group={selected} value={r.id}/>
     <div class="meta">
      <strong>{r.name}</strong>{#if tags.has(r.id)}<em>{tags.get(r.id)}</em>{/if}

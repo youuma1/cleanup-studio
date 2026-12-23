@@ -93,7 +93,7 @@
 <div class="heading"><h1>{mode==='apps'?t('Apps'):labels[mode]}</h1>
  {#if tab!=='tweaks'}<button disabled={!!busy} onclick={()=>open(tab)}><RefreshCw/>{t('Refresh')}</button>{/if}</div>
  {#if busy}<article class="meter" aria-live="polite">{current?current.step+' / '+current.total+' · '+mask(current.name):loading?(labels[tab]??t('Apps'))+' · '+t('Scanning…'):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{#if loading}<div class="skeleton"></div>{/if}{/if}
-<dialog use:confirmationKeys bind:this={confirmation} aria-label={t('Update')}>
+<dialog {@attach confirmationKeys} bind:this={confirmation} aria-label={t('Update')}>
  <form method="dialog">
   <strong>{t('Update')} ({picked.length})?</strong>
   {#each rows.filter(x=>picked.includes(x.id)) as x}<p>{mask(x.name)}</p>{/each}
@@ -107,11 +107,11 @@
   {/each}</article>
  {/if}
  {#if tabs.length}<div class="bar">{#each tabs as key}
-  <button class:active={key===tab||key==='winget'&&wing} aria-pressed={key===tab||key==='winget'&&wing} onclick={()=>open(key)}>{labels[key]}</button>
+  <button class={{ active: key===tab||key==='winget'&&wing }} aria-pressed={key===tab||key==='winget'&&wing} onclick={()=>open(key)}>{labels[key]}</button>
  {/each}</div>{/if}
  {#if tab==='tweaks'}<Tweaks {privacy} bind:busy bind:query/>{:else}
  {#if wing}<div class="bar packages">
-  {#each ['winget','pins','history'] as key}<button class:active={tab===key} aria-pressed={tab===key} onclick={()=>open(key)}>{labels[key]}</button>{/each}
+  {#each ['winget','pins','history'] as key}<button class={{ active: tab===key }} aria-pressed={tab===key} onclick={()=>open(key)}>{labels[key]}</button>{/each}
   {#if tab==='winget'}
    <label><input class="switch" type="checkbox" role="switch" aria-checked={unknown} title="--include-unknown" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
    <button disabled={!data} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
@@ -144,7 +144,7 @@
   <div class="bar searchbar">
    <input class="field" aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
    {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
-   {:else if tab==='startup'}{#each ['all','on','off','broken'] as k}<button class:active={filter===k} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}
+   {:else if tab==='startup'}{#each ['all','on','off','broken'] as k}<button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}
    {:else if tab==='left'||tab==='appx'}
     <button disabled={!picked.length} class="active" onclick={()=>act(tab==='left'?'move':'remove')}><Trash2/>{tab==='left'?t('Move to Quarantine'):t('Remove')} · {picked.length}</button>
    {/if}
@@ -185,7 +185,7 @@
      {#if x.critical}<span class="badge critical">{t('Critical')}</span>{:else if x.admin}<span class="badge uac">HKLM · UAC</span>{/if}
      <label class="toggle" title={x.critical?t('Protected system startup entry'):x.on?t('Disable startup item'):t('Enable startup item')}>
       <input type="checkbox" role="switch" class="switch" checked={!!x.on} aria-checked={!!x.on} disabled={x.critical||!!busy} aria-label={mask(x.name)} onchange={e=>{e.currentTarget.checked=!!x.on;void act('toggle',[x.id])}}/>
-      <span class:on={x.on}>{x.on?labels.on:labels.off}</span>
+      <span class={{ on: x.on }}>{x.on?labels.on:labels.off}</span>
      </label>
     </div>
    {:else if tab==='appx'}{labels[x.risk!]}

@@ -19,7 +19,7 @@
 </script>
 
 {#if data}
- <article class="forecast" class:compact={data.sampleCount<3} class:warn={data.status==='declining'}>
+ <article class={['forecast', { compact: data.sampleCount<3, warn: data.status==='declining' }]}>
   {#if data.sampleCount<2}
    <Clock/><span>{t('Storage Forecast')} · {t('Daily snapshots: {0}/3',data.sampleCount)}</span>
   {:else if data.status==='full'}

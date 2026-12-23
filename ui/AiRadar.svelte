@@ -220,7 +220,7 @@
 
  <div class="bar">
   {#each [['all',t('All')],['model',t('Models')],['incomplete',t('Incomplete downloads')],['cache',t('ML Caches')],['dup',t('Duplicates')]] as [key,label]}
-   <button class:active={filter===key} aria-pressed={filter===key} onclick={()=>filter=key as any}>{label}</button>
+   <button class={{ active: filter===key }} aria-pressed={filter===key} onclick={()=>filter=key as any}>{label}</button>
   {/each}
   {#if platforms.length>1}
    <select bind:value={platformFilter} aria-label={t('Type')}>
@@ -235,10 +235,10 @@
 
  <article class="list">
   {#each visible.length?['model','component','cache']:[] as kind}
-   {@const group=visible.filter(r=>r.kind===kind||(kind==='model'&&r.kind==='incomplete'))}
+   {const group=$derived(visible.filter(r=>r.kind===kind||(kind==='model'&&r.kind==='incomplete')))}
    {#if group.length}<h3>{kind==='cache'?t('Tool and GPU caches'):kind==='component'?t('Model components'):t('Local AI models')} · {group.length}</h3>{/if}
    {#each group as r (r.id)}
-   <label class:busyrow={r.busy}>
+   <label class={{ busyrow: r.busy }}>
     <input type="checkbox" disabled={!!busy||r.blocked||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
     <div class="meta">
      <div class="title">

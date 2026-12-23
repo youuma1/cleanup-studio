@@ -5,7 +5,7 @@
  let dialog:HTMLDialogElement
  export function show(){dialog.showModal()}
 </script>
-<dialog use:confirmationKeys bind:this={dialog} aria-labelledby="shortcut-heading">
+<dialog {@attach confirmationKeys} bind:this={dialog} aria-labelledby="shortcut-heading">
  <h2 id="shortcut-heading">{t('Shortcuts')}</h2>
  {#each shortcuts as [,keys,label]}
   <p>{t(label)} <kbd>{keys}</kbd></p>
