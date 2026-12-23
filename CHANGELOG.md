@@ -2,10 +2,12 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
 - The Russian UI calls reversible Quarantine «Корзина» and the Windows Recycle Bin «Корзина Windows». Existing storage and recovery paths stay the same.
 - Added folder previews, AI storage details and progress feedback.
 - Added optional startup update checks and user-initiated portable updates. See [verification limits](docs/CODE_SIGNING_POLICY.md).
-- Full builds refresh the CycloneDX inventory and include it in SHA256SUMS.txt. The bundled Scoop and WinGet manifests now reference published v1.6.0 archives.
+- Full builds refresh the CycloneDX inventory and include it in SHA256SUMS.txt.
 
 ## [1.6.0] - 2026-12-20
 

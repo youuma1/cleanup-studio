@@ -2,7 +2,7 @@
 
 # Cleanup Studio — Windows Disk & AI Model Analyzer
 
-Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.6.0**.
+Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.7.0**.
 
 [![CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -18,7 +18,7 @@ Start X-Ray in one click. Find large files modified in the last day, week or mon
 
 **[Download for Windows x64 — Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)**
 
-[Lite x64 · ~0.99 MiB](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
+[Lite x64 · ~1.01 MiB](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip) · [ARM64](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip) · [SHA-256](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt)
 
 Windows 10/11. All builds require WebView2 Runtime. Standalone includes .NET. Lite requires .NET 10 Desktop Runtime. SmartScreen may flag the unsigned executable.
 
@@ -37,7 +37,9 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 
 See the [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for current signing status (currently unsigned), release controls, and SignPath Foundation terms.
 
-**In development.** The Russian UI labels Quarantine as «Корзина» and the Windows Recycle Bin as «Корзина Windows». The published v1.6.0 still says «Карантин». Startup update checks are off by default. Installation requires a separate click.
+## New in 1.7.0
+
+The Russian UI now distinguishes reversible app storage («Корзина») from «Корзина Windows». Preview folders before cleanup and check for updates in Settings. Startup checks are optional and run at most once per day. Portable updates require a separate click and verify the ZIP against the same release’s SHA-256. See [verification limits](SECURITY.md).
 
 ![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
 

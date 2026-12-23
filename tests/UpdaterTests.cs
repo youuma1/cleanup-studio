@@ -32,6 +32,12 @@ internal static class UpdaterTests {
 
     internal static void Run(string root,Action<bool,string> check,Action<Action,string> reject){
         const string zip="Lite-x64.zip",exe=UpdatePackage.Executable;
+        string current=ReleaseChecker.CurrentVersion;
+        string metadata=System.Text.Json.JsonSerializer.Serialize(new {
+            tag_name="v"+current,html_url="https://github.com/"+ReleaseChecker.RepoSlug+"/releases/tag/v"+current
+        });
+        check(!ReleaseChecker.ParseRelease(metadata).UpdateAvailable,"Installed release never offers itself");
+        check(ReleaseChecker.ParseRelease(metadata,"1.6.0").UpdateAvailable,"Update offered to v1.6.0");
         var settings=AppSettings.Defaults();
         DateTime now=DateTime.UtcNow;
         check(!Shell.Due(settings,now),"Updater disabled by default");
