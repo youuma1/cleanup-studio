@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 namespace CleanupStudio;
 internal sealed partial class Shell {
     internal record Previous(bool Enabled,DateTime Utc);
-    internal record UndoRow(string Kind,string Key,string Name,DateTime Utc,StartupItem Startup=null,bool Conflict=false,Guid? OperationId=null);
+    internal record UndoRow(string Kind,string Key,string Name,DateTime Utc,StartupItem Startup=null,bool Conflict=false,Guid? OperationId=null,QuarantineEntry[] Members=null);
     readonly HistoryFile<Previous> startupLog=new(AppSettings.AppDataDirectory(Workflow.Local),"startup-history.json");
     internal static string Identity(StartupItem x)=>Convert.ToHexString(SHA256.HashData(
         JsonSerializer.SerializeToUtf8Bytes(new {x.Source,x.ApprovedValueName,x.Command,x.RequiresAdmin})));
@@ -29,9 +29,10 @@ internal sealed partial class Shell {
             try{conflict=tweakStore.Status(t).Conflict;}catch{conflict=true;}
             rows.Add(new("tweak",t.Id,t.Id,utc,null,conflict));
         }
-        foreach(var x in vaultStore.ListEntries().DistinctBy(x=>string.IsNullOrEmpty(x.GroupId)?x.Id:x.GroupId)){
+        foreach(var group in vaultStore.ListEntries().GroupBy(QuarantineStore.GroupKey)){
+            var x=group.First();
             if(DateTime.TryParse(x.QuarantinedAtUtc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc))
-                rows.Add(new("vault",x.Id,x.OriginalPath,utc));
+                rows.Add(new("vault",x.Id,x.OriginalPath,utc,Members:group.ToArray()));
         }
         return rows.OrderByDescending(x=>x.Utc).ToList();
     }
@@ -81,15 +82,19 @@ internal sealed partial class Shell {
             catch(KeyNotFoundException){return "missing";}
         }
         if(row.Kind=="vault"){
-            var entry=vaultStore.ListEntries().FirstOrDefault(x=>
+            var entries=vaultStore.ListEntries();
+            var entry=entries.FirstOrDefault(x=>
                 x.Id==row.Key &&
                 DateTime.TryParse(x.QuarantinedAtUtc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc) &&
                 utc==row.Utc && x.OriginalPath==row.Name);
             if(entry==null)return "missing";
-            string payload=Path.Combine(vaultStore.ItemsDirectory,entry.Id);
-            if(!FileGuard.PathExists(payload))return "missing";
-            if(FileGuard.PathExists(FileGuard.NormalizePath(entry.OriginalPath)))return "conflict";
-            vaultStore.RestoreEntry(row.Key,token);
+            var group=entries.Where(x=>QuarantineStore.GroupKey(x)==QuarantineStore.GroupKey(entry)).ToArray();
+            if(row.Members!=null&&!QuarantineStore.MatchesSelection(group,row.Members))return "conflict";
+            foreach(var member in group){
+                if(!FileGuard.PathExists(Path.Combine(vaultStore.ItemsDirectory,member.Id)))return "missing";
+                if(FileGuard.PathExists(FileGuard.NormalizePath(member.OriginalPath)))return "conflict";
+            }
+            vaultStore.RestoreEntry(row.Key,token,group);
             return "ok";
         }
         throw new InvalidOperationException();

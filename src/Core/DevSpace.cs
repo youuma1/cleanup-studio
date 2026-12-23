@@ -23,7 +23,7 @@ internal sealed class DevSpace {
     static bool Manifest(string name,string kind)=>kind switch {
         "Node.js"=>Is(name,"package.json"),
         "Rust"=>Is(name,"Cargo.toml"),
-        ".NET"=>Is(Path.GetExtension(name),".csproj",".fsproj",".sln"),
+        ".NET"=>Is(Path.GetExtension(name),".csproj",".fsproj",".sln",".slnx"),
         "Python" or "Python venv"=>Is(name,"pyproject.toml","requirements.txt","setup.py"),
         "JVM"=>Is(name,"build.gradle","build.gradle.kts","pom.xml"),
         "CMake"=>Is(name,"CMakeLists.txt"),
@@ -35,7 +35,7 @@ internal sealed class DevSpace {
         ("JVM","gradle build"),("CMake","cmake --build build")
     ];
     static bool Folder(string name,string kind)=>kind switch {
-        "Node.js"=>Is(name,"node_modules",".next",".nuxt",".turbo",".vite",".parcel-cache"),
+        "Node.js"=>Is(name,"node_modules",".next",".nuxt",".svelte-kit",".astro",".turbo",".vite",".parcel-cache"),
         "Rust"=>Is(name,"target"),
         ".NET"=>Is(name,"bin","obj"),
         "Python"=>Is(name,"__pycache__",".pytest_cache",".mypy_cache",".ruff_cache"),

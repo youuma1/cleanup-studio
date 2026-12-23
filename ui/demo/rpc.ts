@@ -8,8 +8,14 @@ const dictionaries=import.meta.glob<Record<string,string>>('../../locales/*.json
 const locale=(key:string)=>dictionaries['../../locales/'+key+'.json']
 const languages=locale('metadata')
 let prefs={profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
- theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'1.7.0'}
+ theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'1.8.0'}
 const disk={name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
+let autoUpdates=false
+let lastUpdate:ReturnType<typeof demoCheck>|undefined
+function demoCheck(){
+ return {checkedAt:new Date().toISOString(),versionOnly:true,currentVersion:prefs.version,latestVersion:prefs.version,
+  updateAvailable:false,releaseUrl:'',changelog:'',command:'',bytes:0,install:false,publishedAt:''}
+}
 let generation=0
 function emit(type:string,detail:unknown){events.dispatchEvent(new CustomEvent(type,{detail}))}
 async function analyze(){
@@ -29,7 +35,7 @@ type Item={id:string,name:string,bytes:number}
 const vault=new Map<string,Item & {count:number,files:number,old14:boolean,old30:boolean,date:string,kind:string,expired:boolean,grouped:boolean}>()
 for(const days of [0,19,45]){
  const id='sample-'+days
- vault.set(id,{id,name:'Archive-'+days+'.zip',kind:'Disk',date:ago(days),bytes:(days+1)*1048576,
+ vault.set(id,{id,name:'Archive-'+days+'.zip',kind:days===19?'Duplicate':'Disk',date:ago(days),bytes:(days+1)*1048576,
   count:1,files:1,old14:days>14,old30:days>30,expired:days>30,grouped:false})
 }
 const removed=new Set<string>()
@@ -144,6 +150,7 @@ async function dispatch(method:string,p:Params){
  case 'ai.prepare':case 'cleanup.prepare':case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
    plan=p.ids??[];return {planId:method}
  case 'ai.execute':return {...move(models.filter(x=>!x.blocked),plan,'Duplicate'),preservedSharedBlobs:1}
+ case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
  case 'vault':return Array.from(vault.values())
  case 'games':case 'games.add':return library
  case 'hub.list':{
@@ -165,7 +172,9 @@ async function dispatch(method:string,p:Params){
  case 'dev.inspect':return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(devCaches.filter(x=>available(x)&&x.reasonCode!=='ai-radar-ref')),skipped:0,errors:0,rows:[...virtual,...devCaches.filter(available)]}
  case 'duplicates.pick':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
  case 'unlock.pick':return {id:'sample',name:'Replay.mp4',rows:[]}
- case 'trust.status':return {runtime:null,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:[]}
+ case 'updates.auto':return autoUpdates=!autoUpdates
+ case 'updates.check':return lastUpdate=demoCheck()
+ case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:[]}
  default:return simulated()
  }
 }

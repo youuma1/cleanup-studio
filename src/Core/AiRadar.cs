@@ -1,10 +1,12 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace CleanupStudio;
@@ -16,10 +18,18 @@ internal sealed class AiRadarOptions {
     internal string PortableComfyModels {get;set;}
     internal string OllamaModelsEnv {get;set;}
     internal string HfHomeEnv {get;set;}
+    internal string HfHubCacheEnv {get;set;}
+    internal string LlamaCacheEnv {get;set;}
+    internal string LmStudioHomeEnv {get;set;}
+    internal string ModelScopeCacheEnv {get;set;}
+    internal string FoundryCacheEnv {get;set;}
+    internal string LemonadeCacheEnv {get;set;}
+    internal string LocalAiModelsEnv {get;set;}
     internal string VllmCacheRootEnv {get;set;}
     internal string[] CustomFolders {get;set;}=[];
     internal long MinModelBytes {get;set;}=10L*1024*1024;
     internal bool IncludeDefaultCaches {get;set;}=true;
+    internal int PartialDownloadMinAgeMinutes {get;set;}=AiRadar.DefaultPartialDownloadMinAgeMinutes;
     internal Func<string[]> ActiveProcessProvider {get;set;}
 }
 
@@ -38,8 +48,9 @@ internal sealed class AiRadarItem {
     internal string PrimaryWeightPath {get;set;}
     internal string OllamaRoot {get;set;}
     internal ScanEntry Expected;
-    public bool CloudOnly=>Expected?.CloudOnly==true;
-    public long LogicalBytes=>CloudOnly?Expected.LogicalBytes:SizeBytes;
+    internal long? LogicalBytesOverride;
+    public bool CloudOnly=>Expected?.CloudOnly==true||(Blocks!=null&&Blocks.Any(b=>b.CloudOnly));
+    public long LogicalBytes=>LogicalBytesOverride??(Expected?.CloudOnly==true?Expected.LogicalBytes:SizeBytes);
     internal ScanEntry[] Blocks=[];
     internal string[] OllamaBlobs {get;set;}=[];
     internal string[] ProtectedComfyOutputs {get;set;}=[];
@@ -80,10 +91,21 @@ internal sealed class AiRadarResult {
 internal sealed record AiQuarantineOutcome(long FreedBytes,int QuarantinedCount,int PreservedSharedBlobs,int Skipped);
 
 internal static class AiRadar {
-    enum RootCoverage { Full, Ollama, HuggingFaceHub, ComfyRoot }
-    static readonly HashSet<string> ModelExtensions=new(StringComparer.OrdinalIgnoreCase){".basalt",".gguf",".safetensors",".ckpt",".onnx",".bin"};
-    static readonly HashSet<string> LmStudioExtensions=new(StringComparer.OrdinalIgnoreCase){".gguf",".safetensors",".onnx",".bin"};
-    static readonly string[] EngineProcessMarkers=["ollama","llama-server","llama-cli","lm studio","lmstudio","comfyui","koboldcpp","jan","vllm"];
+    internal const int DefaultPartialDownloadMinAgeMinutes=15;
+    enum RootCoverage { Full, Ollama, HuggingFaceHub, ComfyRoot, DockerModels }
+    static readonly HashSet<string> ModelExtensions=new(StringComparer.OrdinalIgnoreCase){".basalt",".gguf",".safetensors",".litertlm",".task",".ckpt",".pt",".pth",".onnx",".bin"};
+    static readonly HashSet<string> LmStudioExtensions=new(StringComparer.OrdinalIgnoreCase){".gguf",".safetensors",".litertlm",".task",".onnx",".bin"};
+    static readonly Regex ShardRegex=new(@"^(?<base>.+)-(?<idx>\d{5})-of-(?<total>\d{5})(?<ext>\.gguf|\.safetensors)$",
+        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant|RegexOptions.Compiled);
+    static readonly string[] EngineProcessMarkers=[
+        "ollama","llama-server","llama-cli","llama-run","llama-bench",
+        "lm studio","lmstudio","llmster","lms",
+        "comfyui","koboldcpp","jan","vllm",
+        "foundry","inference.service.agent","lemonade","unsloth",
+        "anythingllm","atomic chat","atomic-chat","open-webui","open webui",
+        "gpt4all","msty","local-ai","localai",
+        "stabilitymatrix","invokeai","swarmui","model-runner"
+    ];
 
     internal static string[] DetectActiveProcesses(){
         var active=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -92,7 +114,10 @@ internal static class AiRadar {
                 try{
                     string name=proc.ProcessName??"";
                     foreach(var marker in EngineProcessMarkers){
-                        if(name.Contains(marker,StringComparison.OrdinalIgnoreCase))active.Add(name.ToLowerInvariant());
+                        if(marker=="lms"?name.Equals("lms",StringComparison.OrdinalIgnoreCase):
+                           marker=="jan"?name.Equals("jan",StringComparison.OrdinalIgnoreCase)||name.Contains("jan-server",StringComparison.OrdinalIgnoreCase):
+                           name.Contains(marker,StringComparison.OrdinalIgnoreCase))
+                            active.Add(name.ToLowerInvariant());
                     }
                 }catch{}finally{proc.Dispose();}
             }
@@ -102,19 +127,34 @@ internal static class AiRadar {
 
     static bool IsPlatformBusy(string platform,string[] activeProcesses){
         if(activeProcesses==null||activeProcesses.Length==0)return false;
-        if(platform=="Ollama")return activeProcesses.Any(p=>p.Contains("ollama",StringComparison.OrdinalIgnoreCase));
-        if(platform=="ComfyUI")return activeProcesses.Any(p=>p.Contains("comfyui",StringComparison.OrdinalIgnoreCase));
-        if(platform=="KoboldCpp")return activeProcesses.Any(p=>p.Contains("koboldcpp",StringComparison.OrdinalIgnoreCase));
-        if(platform=="Jan")return activeProcesses.Any(p=>p.Equals("jan",StringComparison.OrdinalIgnoreCase)||p.Contains("jan-server",StringComparison.OrdinalIgnoreCase));
-        if(platform=="vLLM")return activeProcesses.Any(p=>p.Contains("vllm",StringComparison.OrdinalIgnoreCase));
-        if(platform is "GGUF / Models" or "LM Studio")return activeProcesses.Any(p=>
-            p.Contains("llama-server",StringComparison.OrdinalIgnoreCase)||
-            p.Contains("llama-cli",StringComparison.OrdinalIgnoreCase)||
-            p.Contains("lm studio",StringComparison.OrdinalIgnoreCase)||
-            p.Contains("lmstudio",StringComparison.OrdinalIgnoreCase)||
-            p.Contains("comfyui",StringComparison.OrdinalIgnoreCase)||
-            p.Contains("koboldcpp",StringComparison.OrdinalIgnoreCase));
-        return false;
+        bool Has(params string[] keys)=>activeProcesses.Any(p=>keys.Any(k=>
+            k=="lms"?p.Equals("lms",StringComparison.OrdinalIgnoreCase):
+            k=="jan"?p.Equals("jan",StringComparison.OrdinalIgnoreCase)||p.Contains("jan-server",StringComparison.OrdinalIgnoreCase):
+            p.Contains(k,StringComparison.OrdinalIgnoreCase)));
+        return platform switch {
+            "Ollama"=>Has("ollama"),
+            "LM Studio"=>Has("lm studio","lmstudio","llmster","lms","llama-server","llama-cli"),
+            "llama.cpp"=>Has("llama-server","llama-cli","llama-run","llama-bench"),
+            "Foundry Local"=>Has("foundry","inference.service.agent"),
+            "Lemonade"=>Has("lemonade","llama-server"),
+            "Unsloth"=>Has("unsloth"),
+            "Docker Model Runner"=>Has("model-runner","docker"),
+            "ComfyUI"=>Has("comfyui"),
+            "Stability Matrix"=>Has("stabilitymatrix","comfyui"),
+            "InvokeAI"=>Has("invokeai"),
+            "SwarmUI"=>Has("swarmui","comfyui"),
+            "KoboldCpp"=>Has("koboldcpp"),
+            "Jan"=>Has("jan"),
+            "Atomic Chat"=>Has("atomic chat","atomic-chat","llama-server"),
+            "AnythingLLM"=>Has("anythingllm"),
+            "Open WebUI"=>Has("open-webui","open webui"),
+            "GPT4All"=>Has("gpt4all"),
+            "Msty"=>Has("msty","ollama"),
+            "LocalAI"=>Has("local-ai","localai"),
+            "vLLM"=>Has("vllm"),
+            "GGUF / Models"=>Has("llama-server","llama-cli","llama-run","lm studio","lmstudio","llmster","comfyui","koboldcpp","jan","atomic chat","anythingllm","gpt4all","msty","local-ai"),
+            _=>false
+        };
     }
 
     internal static AiRadarResult ScanDefault(string[] customFolders,CancellationToken token){
@@ -125,10 +165,94 @@ internal static class AiRadar {
             PortableComfyModels=Path.Combine(Path.GetPathRoot(Environment.SystemDirectory),"AI","ComfyUI_windows_portable","ComfyUI","models"),
             OllamaModelsEnv=Environment.GetEnvironmentVariable("OLLAMA_MODELS"),
             HfHomeEnv=Environment.GetEnvironmentVariable("HF_HOME"),
+            HfHubCacheEnv=Environment.GetEnvironmentVariable("HF_HUB_CACHE")??Environment.GetEnvironmentVariable("HUGGINGFACE_HUB_CACHE"),
+            LlamaCacheEnv=Environment.GetEnvironmentVariable("LLAMA_CACHE"),
+            LmStudioHomeEnv=Environment.GetEnvironmentVariable("LMSTUDIO_HOME"),
+            ModelScopeCacheEnv=Environment.GetEnvironmentVariable("MODELSCOPE_CACHE"),
+            FoundryCacheEnv=Environment.GetEnvironmentVariable("FOUNDRY_CACHE_DIR")??Environment.GetEnvironmentVariable("FOUNDRY_LOCAL_CACHE"),
+            LemonadeCacheEnv=Environment.GetEnvironmentVariable("LEMONADE_CACHE_DIR"),
+            LocalAiModelsEnv=Environment.GetEnvironmentVariable("LOCALAI_MODELS_PATH"),
             VllmCacheRootEnv=Environment.GetEnvironmentVariable("VLLM_CACHE_ROOT"),
             CustomFolders=customFolders??[]
         };
         return Scan(options,token);
+    }
+
+    static string ReadLmStudioPointer(string pointerPath){
+        try{
+            if(string.IsNullOrWhiteSpace(pointerPath)||!File.Exists(pointerPath))return null;
+            using var file=FileGuard.OpenRegularRead(pointerPath);
+            if(file.Stream.Length<=0||file.Stream.Length>4096)return null;
+            using var reader=new StreamReader(file.Stream,System.Text.Encoding.UTF8);
+            while(reader.ReadLine() is string line){
+                string trimmed=line.Trim().Trim('"','\'');
+                if(string.IsNullOrEmpty(trimmed))continue;
+                return FileGuard.IsAbsoluteDrivePath(trimmed)?trimmed:null;
+            }
+        }catch{}
+        return null;
+    }
+
+    static string[] ReadJsonPaths(string jsonPath,params string[] keys){
+        var found=new List<string>();
+        try{
+            if(string.IsNullOrWhiteSpace(jsonPath)||!File.Exists(jsonPath))return [];
+            using var file=FileGuard.OpenRegularRead(jsonPath);
+            if(file.Stream.Length<=0||file.Stream.Length>512*1024)return [];
+            using var doc=JsonDocument.Parse(file.Stream,new JsonDocumentOptions{MaxDepth=8});
+            void Visit(JsonElement obj,int depth){
+                if(obj.ValueKind!=JsonValueKind.Object||depth>2)return;
+                foreach(var prop in obj.EnumerateObject()){
+                    if(prop.Value.ValueKind==JsonValueKind.String){
+                        foreach(var key in keys){
+                            if(prop.Name.Equals(key,StringComparison.OrdinalIgnoreCase)){
+                                string val=prop.Value.GetString()?.Trim();
+                                if(!string.IsNullOrEmpty(val)&&FileGuard.IsAbsoluteDrivePath(val))found.Add(val);
+                            }
+                        }
+                    }else if(prop.Value.ValueKind==JsonValueKind.Object){
+                        Visit(prop.Value,depth+1);
+                    }
+                }
+            }
+            Visit(doc.RootElement,0);
+        }catch{}
+        return found.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    static string ReadInvokeAiModelsDir(string yamlPath){
+        try{
+            if(string.IsNullOrWhiteSpace(yamlPath)||!File.Exists(yamlPath))return null;
+            using var file=FileGuard.OpenRegularRead(yamlPath);
+            if(file.Stream.Length<=0||file.Stream.Length>256*1024)return null;
+            using var reader=new StreamReader(file.Stream,System.Text.Encoding.UTF8);
+            string baseDir=Path.GetDirectoryName(yamlPath);
+            while(reader.ReadLine() is string raw){
+                string line=raw.Trim();
+                if(line.Length==0||line.StartsWith('#'))continue;
+                if(!line.StartsWith("models_dir:",StringComparison.OrdinalIgnoreCase))continue;
+                string value=line.Substring(11).Trim();
+                int comment=value.IndexOf(" #",StringComparison.Ordinal);
+                if(comment>=0)value=value.Substring(0,comment).Trim();
+                value=value.Trim('"','\'');
+                if(string.IsNullOrEmpty(value))return null;
+                string resolved=Path.IsPathRooted(value)?value:Path.GetFullPath(Path.Combine(baseDir,value));
+                return FileGuard.IsAbsoluteDrivePath(resolved)?resolved:null;
+            }
+        }catch{}
+        return null;
+    }
+
+    static string TryDetectWeightMagic(string path){
+        try{
+            using var file=FileGuard.OpenRegularRead(path,false,true);
+            if(file.Stream.Length<8)return null;
+            Span<byte> head=stackalloc byte[8];
+            int n=file.Stream.Read(head);
+            if(n>=4&&head[0]=='G'&&head[1]=='G'&&head[2]=='U'&&head[3]=='F')return "gguf";
+            if(n>=8&&head[0]=='L'&&head[1]=='I'&&head[2]=='T'&&head[3]=='E'&&head[4]=='R'&&head[5]=='T'&&head[6]=='L'&&head[7]=='M')return "litertlm";
+        }catch{}
+        return null;
     }
 
     internal static AiRadarResult Scan(AiRadarOptions options,CancellationToken token){
@@ -138,6 +262,7 @@ internal static class AiRadar {
         var seenPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         var ollamaRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var dockerRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var hfRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var lmRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var comfyRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -145,10 +270,11 @@ internal static class AiRadar {
         var janRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var koboldRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var modelRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var namedWeightRoots=new List<(string path,string platform,HashSet<string> extensions)>();
         var coverages=new List<(string path,RootCoverage kind)>();
         bool CoverageIncludes(RootCoverage kind,string root,string full) {
             if(kind==RootCoverage.Full)return true;
-            if(kind==RootCoverage.Ollama)
+            if(kind is RootCoverage.Ollama or RootCoverage.DockerModels)
                 return IsUnderDirectory(full,Path.Combine(root,"manifests"))||IsUnderDirectory(full,Path.Combine(root,"blobs"));
             if(kind==RootCoverage.HuggingFaceHub) {
                 string rel=full.Substring(root.Length).TrimStart('\\');
@@ -166,7 +292,7 @@ internal static class AiRadar {
         }
         bool TryAddRoot(HashSet<string> set,string candidate,string source="Default",int index=-1,string cache=null,RootCoverage coverage=RootCoverage.Full){
             token.ThrowIfCancellationRequested();
-            string platform=cache??(set==ollamaRoots?"Ollama":set==hfRoots?"Hugging Face":set==lmRoots?"LM Studio":
+            string platform=cache??(set==ollamaRoots?"Ollama":set==dockerRoots?"Docker Model Runner":set==hfRoots?"Hugging Face":set==lmRoots?"LM Studio":
                 set==comfyRoots||set==comfyModelRoots?"ComfyUI":set==janRoots?"Jan":set==koboldRoots?"KoboldCpp":"GGUF");
             string full=candidate,status="Unavailable";
             try{
@@ -199,32 +325,138 @@ internal static class AiRadar {
             coverages.Add((full,coverage));
             return true;
         }
+        void AddWeightRoot(string path,string platform,HashSet<string> extensions,string source="Default"){
+            if(string.IsNullOrWhiteSpace(path))return;
+            if(TryAddRoot(null,path,source,cache:platform)){
+                string norm=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)));
+                namedWeightRoots.Add((norm,platform,extensions));
+            }
+        }
 
         // 1. Ollama
         if(!string.IsNullOrWhiteSpace(options.OllamaModelsEnv))TryAddRoot(ollamaRoots,options.OllamaModelsEnv,"Environment",coverage:RootCoverage.Ollama);
         if(!string.IsNullOrWhiteSpace(options.UserProfile))TryAddRoot(ollamaRoots,Path.Combine(options.UserProfile,".ollama","models"),coverage:RootCoverage.Ollama);
         foreach(var root in ollamaRoots)ScanOllama(root,result,seenPaths,token);
 
-        // 2. HuggingFace Hub (models--* and .incomplete only; never datasets--* or configs)
+        // 1b. Docker Model Runner (OCI blobs/manifests, read-only inventory to keep Docker Desktop store intact)
+        if(!string.IsNullOrWhiteSpace(options.UserProfile))
+            TryAddRoot(dockerRoots,Path.Combine(options.UserProfile,".docker","models"),coverage:RootCoverage.DockerModels);
+        foreach(var root in dockerRoots)ScanDockerModelRunner(root,result,seenPaths,token);
+
+        // 2. HuggingFace Hub & ModelScope (models--* and .incomplete only for HF; never datasets--* or configs)
+        if(!string.IsNullOrWhiteSpace(options.HfHubCacheEnv))TryAddRoot(hfRoots,options.HfHubCacheEnv,"Environment",coverage:RootCoverage.HuggingFaceHub);
         if(!string.IsNullOrWhiteSpace(options.HfHomeEnv))TryAddRoot(hfRoots,Path.Combine(options.HfHomeEnv,"hub"),"Environment",coverage:RootCoverage.HuggingFaceHub);
         if(!string.IsNullOrWhiteSpace(options.UserProfile))TryAddRoot(hfRoots,Path.Combine(options.UserProfile,".cache","huggingface","hub"),coverage:RootCoverage.HuggingFaceHub);
         foreach(var root in hfRoots)ScanHuggingFace(root,result,seenPaths,token);
 
-        // 3. LM Studio
+        if(!string.IsNullOrWhiteSpace(options.ModelScopeCacheEnv)){
+            string msHub=Path.Combine(options.ModelScopeCacheEnv,"hub");
+            AddWeightRoot(Directory.Exists(msHub)?msHub:options.ModelScopeCacheEnv,"ModelScope",ModelExtensions,"Environment");
+        }
+        if(!string.IsNullOrWhiteSpace(options.UserProfile))
+            AddWeightRoot(Path.Combine(options.UserProfile,".cache","modelscope","hub"),"ModelScope",ModelExtensions);
+
+        // 3. LM Studio (0.3/0.4, llmster, Bionic, .lmstudio-home-pointer, settings.json downloadsFolder)
+        var lmHomes=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if(!string.IsNullOrWhiteSpace(options.LmStudioHomeEnv)&&FileGuard.IsAbsoluteDrivePath(options.LmStudioHomeEnv))
+            lmHomes.Add(options.LmStudioHomeEnv);
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
+            string pointer=ReadLmStudioPointer(Path.Combine(options.UserProfile,".lmstudio-home-pointer"));
+            if(!string.IsNullOrWhiteSpace(pointer)){
+                lmHomes.Add(pointer);
+                TryAddRoot(lmRoots,Path.Combine(pointer,"models"),"Config");
+            }
+            lmHomes.Add(Path.Combine(options.UserProfile,".lmstudio"));
             TryAddRoot(lmRoots,Path.Combine(options.UserProfile,".cache","lm-studio","models"));
             TryAddRoot(lmRoots,Path.Combine(options.UserProfile,".lmstudio","models"));
+        }
+        if(!string.IsNullOrWhiteSpace(options.AppData))lmHomes.Add(Path.Combine(options.AppData,"LM Studio"));
+        foreach(var home in lmHomes){
+            foreach(var configured in ReadJsonPaths(Path.Combine(home,"settings.json"),"downloadsFolder","modelsDirectory","modelDirectory"))
+                TryAddRoot(lmRoots,configured,"Config");
         }
         if(!string.IsNullOrWhiteSpace(options.LocalAppData))TryAddRoot(lmRoots,Path.Combine(options.LocalAppData,"LM-Studio","models"));
         foreach(var root in lmRoots)ScanWeightDirectory(root,"LM Studio",LmStudioExtensions,options.MinModelBytes,result,seenPaths,token);
 
-        // 4. ComfyUI (models + extra_model_paths.yaml + temp separate; output is strictly user data and excluded)
+        // 3b. Modern 2026 Windows LLM / Edge / ONNX runtimes
+        if(!string.IsNullOrWhiteSpace(options.LlamaCacheEnv))
+            AddWeightRoot(options.LlamaCacheEnv,"llama.cpp",LmStudioExtensions,"Environment");
+        if(!string.IsNullOrWhiteSpace(options.LocalAppData))
+            AddWeightRoot(Path.Combine(options.LocalAppData,"llama.cpp"),"llama.cpp",LmStudioExtensions);
+
+        if(!string.IsNullOrWhiteSpace(options.FoundryCacheEnv))
+            AddWeightRoot(options.FoundryCacheEnv,"Foundry Local",LmStudioExtensions,"Environment");
+        if(!string.IsNullOrWhiteSpace(options.UserProfile)){
+            foreach(var cfg in ReadJsonPaths(Path.Combine(options.UserProfile,".foundry","foundry.config.json"),"cacheDirectoryPath","cacheDir","modelsDir"))
+                AddWeightRoot(cfg,"Foundry Local",LmStudioExtensions,"Config");
+            AddWeightRoot(Path.Combine(options.UserProfile,".foundry","cache","models"),"Foundry Local",LmStudioExtensions);
+        }
+
+        if(!string.IsNullOrWhiteSpace(options.LemonadeCacheEnv))
+            AddWeightRoot(options.LemonadeCacheEnv,"Lemonade",LmStudioExtensions,"Environment");
+        if(!string.IsNullOrWhiteSpace(options.UserProfile)){
+            foreach(var cfg in ReadJsonPaths(Path.Combine(options.UserProfile,".config","lemonade","config.json"),"extra_models_dir","cache_dir"))
+                AddWeightRoot(cfg,"Lemonade",LmStudioExtensions,"Config");
+            AddWeightRoot(Path.Combine(options.UserProfile,".cache","lemonade"),"Lemonade",LmStudioExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,".unsloth","models"),"Unsloth",LmStudioExtensions);
+        }
+
+        // Atomic Chat, AnythingLLM, Open WebUI Desktop, GPT4All, Msty, LocalAI
+        if(!string.IsNullOrWhiteSpace(options.AppData)){
+            foreach(var cfg in ReadJsonPaths(Path.Combine(options.AppData,"Atomic Chat","settings.json"),"dataFolder","data_folder"))
+                AddWeightRoot(Path.Combine(cfg,"models"),"Atomic Chat",LmStudioExtensions,"Config");
+            AddWeightRoot(Path.Combine(options.AppData,"Atomic Chat","data","llamacpp-upstream","models"),"Atomic Chat",LmStudioExtensions);
+            AddWeightRoot(Path.Combine(options.AppData,"Atomic Chat","data","llamacpp","models"),"Atomic Chat",LmStudioExtensions);
+            AddWeightRoot(Path.Combine(options.AppData,"Atomic Chat","models"),"Atomic Chat",LmStudioExtensions);
+            AddWeightRoot(Path.Combine(options.AppData,"anythingllm-desktop","storage","models"),"AnythingLLM",LmStudioExtensions);
+            AddWeightRoot(Path.Combine(options.AppData,"Open WebUI","models"),"Open WebUI",LmStudioExtensions);
+            AddWeightRoot(Path.Combine(options.AppData,"Msty","models"),"Msty",LmStudioExtensions);
+        }
+        if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
+            AddWeightRoot(Path.Combine(options.LocalAppData,"Open WebUI","models"),"Open WebUI",LmStudioExtensions);
+            AddWeightRoot(Path.Combine(options.LocalAppData,"nomic.ai","GPT4All"),"GPT4All",LmStudioExtensions);
+            AddWeightRoot(Path.Combine(options.LocalAppData,"Msty","models"),"Msty",LmStudioExtensions);
+            AddWeightRoot(Path.Combine(options.LocalAppData,"LocalAI","models"),"LocalAI",LmStudioExtensions);
+        }
+        if(!string.IsNullOrWhiteSpace(options.LocalAiModelsEnv))
+            AddWeightRoot(options.LocalAiModelsEnv,"LocalAI",LmStudioExtensions,"Environment");
+        if(!string.IsNullOrWhiteSpace(options.UserProfile)){
+            AddWeightRoot(Path.Combine(options.UserProfile,".open-webui","models"),"Open WebUI",LmStudioExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,"localai","models"),"LocalAI",LmStudioExtensions);
+        }
+
+        // 4. ComfyUI & Diffusion / Audio suites (Stability Matrix, InvokeAI, SwarmUI, A1111/Forge/SD.Next, Whisper/TTS)
         if(!string.IsNullOrWhiteSpace(options.UserProfile))
             TryAddRoot(comfyRoots,Path.Combine(options.UserProfile,"Documents","ComfyUI"),coverage:RootCoverage.ComfyRoot);
         if(!string.IsNullOrWhiteSpace(options.UserProfile))
             TryAddRoot(comfyRoots,Path.Combine(options.UserProfile,"ComfyUI"),coverage:RootCoverage.ComfyRoot);
         if(!string.IsNullOrWhiteSpace(options.LocalAppData))
             TryAddRoot(comfyRoots,Path.Combine(options.LocalAppData,"Programs","@comfyorgcomfyui-electron","resources","ComfyUI"),coverage:RootCoverage.ComfyRoot);
+
+        if(!string.IsNullOrWhiteSpace(options.AppData)){
+            foreach(var lib in ReadJsonPaths(Path.Combine(options.AppData,"StabilityMatrix","settings.json"),"LibraryDir")){
+                string smModels=Path.Combine(lib,"Models");
+                AddWeightRoot(Directory.Exists(smModels)?smModels:Path.Combine(lib,"Data","Models"),"Stability Matrix",ModelExtensions,"Config");
+            }
+            AddWeightRoot(Path.Combine(options.AppData,"StabilityMatrix","Models"),"Stability Matrix",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.AppData,"StabilityMatrix","Data","Models"),"Stability Matrix",ModelExtensions);
+        }
+        if(!string.IsNullOrWhiteSpace(options.UserProfile)){
+            string invokeModels=ReadInvokeAiModelsDir(Path.Combine(options.UserProfile,"invokeai","invokeai.yaml"));
+            if(!string.IsNullOrWhiteSpace(invokeModels))AddWeightRoot(invokeModels,"InvokeAI",ModelExtensions,"Config");
+            AddWeightRoot(Path.Combine(options.UserProfile,"invokeai","models"),"InvokeAI",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,"SwarmUI","Models"),"SwarmUI",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,"SwarmUI","dlbackend","ComfyUI","models"),"SwarmUI",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,"stable-diffusion-webui-forge","models"),"GGUF / Models",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,"stable-diffusion-webui-reForge","models"),"GGUF / Models",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,"sd-next","models"),"GGUF / Models",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,".cache","whisper"),"Whisper / Audio",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,".cache","tts"),"Whisper / Audio",ModelExtensions);
+        }
+        if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
+            AddWeightRoot(Path.Combine(options.LocalAppData,"whisper"),"Whisper / Audio",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.LocalAppData,"tts"),"Whisper / Audio",ModelExtensions);
+        }
 
         // Discover only dedicated model directories, never entire projects or the agent's data.
         void Inventory(string path,string platform){
@@ -248,8 +480,16 @@ internal static class AiRadar {
             }
         }
 
-        // 5. Jan
-        if(!string.IsNullOrWhiteSpace(options.UserProfile))TryAddRoot(janRoots,Path.Combine(options.UserProfile,"jan","models"));
+        // 5. Jan (including settings.json data_folder)
+        if(!string.IsNullOrWhiteSpace(options.AppData)){
+            foreach(var dataDir in ReadJsonPaths(Path.Combine(options.AppData,"Jan","data","settings.json"),"data_folder"))
+                TryAddRoot(janRoots,Path.Combine(dataDir,"models"),"Config");
+        }
+        if(!string.IsNullOrWhiteSpace(options.UserProfile)){
+            foreach(var dataDir in ReadJsonPaths(Path.Combine(options.UserProfile,"jan","settings.json"),"data_folder"))
+                TryAddRoot(janRoots,Path.Combine(dataDir,"models"),"Config");
+            TryAddRoot(janRoots,Path.Combine(options.UserProfile,"jan","models"));
+        }
         if(!string.IsNullOrWhiteSpace(options.AppData))TryAddRoot(janRoots,Path.Combine(options.AppData,"Jan","data","models"));
         if(!string.IsNullOrWhiteSpace(options.LocalAppData))TryAddRoot(janRoots,Path.Combine(options.LocalAppData,"Jan","data","models"));
         foreach(var root in janRoots)ScanWeightDirectory(root,"Jan",LmStudioExtensions,options.MinModelBytes,result,seenPaths,token);
@@ -262,9 +502,17 @@ internal static class AiRadar {
         }
         foreach(var (folder,index) in (options.CustomFolders??[]).Select((path,index)=>(path,index)).OrderBy(x=>x.path?.Length)){
             if(!string.IsNullOrWhiteSpace(folder)&&FileGuard.SafeDirectory(folder)&&
+                Directory.Exists(Path.Combine(folder,"manifests"))&&Directory.Exists(Path.Combine(folder,"blobs","sha256"))){
+                if(TryAddRoot(dockerRoots,folder,"Custom",index,coverage:RootCoverage.DockerModels))
+                    ScanDockerModelRunner(folder,result,seenPaths,token);
+            }else if(!string.IsNullOrWhiteSpace(folder)&&FileGuard.SafeDirectory(folder)&&
                 Directory.Exists(Path.Combine(folder,"manifests"))&&Directory.Exists(Path.Combine(folder,"blobs"))){
                 if(TryAddRoot(ollamaRoots,folder,"Custom",index,coverage:RootCoverage.Ollama))
                     ScanOllama(folder,result,seenPaths,token);
+            }else if(!string.IsNullOrWhiteSpace(folder)&&FileGuard.SafeDirectory(folder)&&
+                Directory.EnumerateDirectories(folder,"models--*").Any()){
+                if(TryAddRoot(hfRoots,folder,"Custom",index,coverage:RootCoverage.HuggingFaceHub))
+                    ScanHuggingFace(folder,result,seenPaths,token);
             }else if(!string.IsNullOrWhiteSpace(folder)&&IsComfyRoot(folder)){
                 TryAddRoot(comfyRoots,folder,"Custom",index,coverage:RootCoverage.ComfyRoot);
             }else if(!string.IsNullOrWhiteSpace(folder)&&folder.Contains("kobold",StringComparison.OrdinalIgnoreCase)){
@@ -278,6 +526,8 @@ internal static class AiRadar {
             .Select(root=>Path.Combine(root,"output"))
             .Select(path=>{try{return Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)));}catch{return null;}})
             .Where(path=>!string.IsNullOrEmpty(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach(var (path,platform,extensions) in namedWeightRoots)
+            ScanWeightDirectory(path,platform,extensions,options.MinModelBytes,result,seenPaths,token,skipComfyOutput:true,protectedComfyOutputs:protectedComfyOutputs);
         foreach(var comfyRoot in comfyRoots){
             string modelsDir=Path.Combine(comfyRoot,"models");
             if(Directory.Exists(modelsDir)&&FileGuard.SafeDirectory(modelsDir))
@@ -287,7 +537,7 @@ internal static class AiRadar {
 
             // Parse extra_model_paths.yaml as plain text only (never execute as code)
             foreach(var extraDir in ParseComfyExtraModelPaths(Path.Combine(comfyRoot,"extra_model_paths.yaml"),protectedComfyOutputs)){
-                if(TryAddRoot(comfyModelRoots,extraDir,"ComfyUI config"))
+                if(TryAddRoot(comfyModelRoots,extraDir,"Config"))
                     ScanWeightDirectory(extraDir,"ComfyUI",ModelExtensions,options.MinModelBytes,result,seenPaths,token,skipComfyOutput:true,protectedComfyOutputs:protectedComfyOutputs);
             }
 
@@ -302,12 +552,15 @@ internal static class AiRadar {
         void Cache(string path,string platform,string label,AiRadarResult output,HashSet<string> seen,CancellationToken ct){
             if(TryAddRoot(null,path,cache:platform))ScanCacheDir(path,platform,label,output,seen,ct,protectedComfyOutputs:protectedComfyOutputs);
         }
-        // 7. ML & vLLM Caches (PyTorch, Triton, vLLM, NVIDIA/CUDA ComputeCache, AI IDE caches)
+        // 7. ML & vLLM Caches (HuggingFace Xet, PyTorch, Triton, vLLM, NVIDIA/CUDA ComputeCache, AI IDE caches)
+        if(!string.IsNullOrWhiteSpace(options.HfHomeEnv))
+            Cache(Path.Combine(options.HfHomeEnv,"xet"),"HuggingFace","HuggingFace Xet Cache",result,seenPaths,token);
         if(!string.IsNullOrWhiteSpace(options.VllmCacheRootEnv))
             if(TryAddRoot(null,options.VllmCacheRootEnv,"Environment",cache:"vLLM"))
                 ScanCacheDir(options.VllmCacheRootEnv,"vLLM","vLLM Cache",result,seenPaths,token,protectedComfyOutputs:protectedComfyOutputs);
         if(options.IncludeDefaultCaches){
             if(!string.IsNullOrWhiteSpace(options.UserProfile)){
+                Cache(Path.Combine(options.UserProfile,".cache","huggingface","xet"),"HuggingFace","HuggingFace Xet Cache",result,seenPaths,token);
                 Cache(Path.Combine(options.UserProfile,".cache","torch"),"PyTorch","PyTorch / TorchHub Cache",result,seenPaths,token);
                 Cache(Path.Combine(options.UserProfile,".triton","cache"),"Triton","Triton Kernel Cache",result,seenPaths,token);
                 Cache(Path.Combine(options.UserProfile,".cache","vllm"),"vLLM","vLLM Cache",result,seenPaths,token);
@@ -327,10 +580,21 @@ internal static class AiRadar {
             }
         }
 
-        // 8. Mark busy items and detect cross-ecosystem duplicate models by full model identity
+        // 8. Mark busy items (active runtime processes, fresh partial downloads, active HF Xet cache)
+        // and detect cross-ecosystem duplicate models by full model identity
+        var minPartialAge=options.PartialDownloadMinAgeMinutes>0
+            ?TimeSpan.FromMinutes(options.PartialDownloadMinAgeMinutes)
+            :TimeSpan.Zero;
+        var nowUtc=DateTime.UtcNow;
+        bool hasFreshHfIncomplete=minPartialAge>TimeSpan.Zero && result.Items.Any(x=>
+            x.Format=="hf-incomplete" && x.LastUsedUtc!=DateTime.MinValue && (nowUtc-x.LastUsedUtc)<minPartialAge);
         foreach(var item in result.Items) {
             item.ProtectedComfyOutputs=protectedComfyOutputs;
-            item.Busy=IsPlatformBusy(item.Platform,result.ActiveProcesses)||item.Partial;
+            bool freshPartial=minPartialAge>TimeSpan.Zero && item.Kind=="incomplete" &&
+                item.LastUsedUtc!=DateTime.MinValue && (nowUtc-item.LastUsedUtc)<minPartialAge;
+            bool activeHfXet=item.Platform=="HuggingFace" && item.Kind=="cache" &&
+                (hasFreshHfIncomplete || (minPartialAge>TimeSpan.Zero && item.LastUsedUtc!=DateTime.MinValue && (nowUtc-item.LastUsedUtc)<minPartialAge));
+            item.Busy=IsPlatformBusy(item.Platform,result.ActiveProcesses)||item.Partial||freshPartial||activeHfXet;
         }
 
         result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
@@ -514,6 +778,29 @@ internal static class AiRadar {
                 IsDirectory=false,Partial=partial
             });
         }
+
+        // Detect interrupted/partial Ollama downloads in blobs/ (e.g. sha256-<hex>-partial) not referenced by any manifest.
+        var blobTotals=new ScanTotals();
+        foreach(var blob in FastScanner.Walk(blobsDir,blobTotals,token,false,false,DateTime.MinValue,false)){
+            token.ThrowIfCancellationRequested();
+            if(blob.Directory||blob.Length<=0)continue;
+            if(!blob.Name.StartsWith("sha256-",StringComparison.OrdinalIgnoreCase)||
+               !blob.Name.Contains("-partial",StringComparison.OrdinalIgnoreCase))continue;
+            if(refCounts.ContainsKey(blob.Path)||!seenPaths.Add(blob.Path))continue;
+            result.Items.Add(new AiRadarItem{
+                Platform="Ollama",
+                Kind="incomplete",
+                Format="ollama-partial",
+                Name="Ollama · "+blob.Name,
+                Expected=blob,Path=blob.Path,
+                OllamaRoot=root,
+                SizeBytes=blob.Length,
+                UniqueBytes=blob.Length,
+                LastUsedUtc=blob.Written,
+                IsDirectory=false
+            });
+        }
+        RecordTotals(result,"Ollama",blobTotals);
     }
 
     static void ScanHuggingFace(string hubRoot,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token){
@@ -725,33 +1012,301 @@ internal static class AiRadar {
         return paths.ToArray();
     }
 
+    static void ScanDockerModelRunner(string root,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token){
+        string manifestsDir=Path.Combine(root,"manifests");
+        string blobsDir=Path.Combine(root,"blobs","sha256");
+        if(!FileGuard.SafeDirectory(root))return;
+        var parsed=new List<(ScanEntry entry,List<string> blobs)>();
+        var refCount=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+        if(Directory.Exists(manifestsDir)&&FileGuard.SafeDirectory(manifestsDir)&&Directory.Exists(blobsDir)&&FileGuard.SafeDirectory(blobsDir)){
+            var totals=new ScanTotals();
+            foreach(var entry in FastScanner.Walk(manifestsDir,totals,token,false,false,DateTime.MinValue,false)){
+                if(entry.Directory||!seenPaths.Add(entry.Path))continue;
+                if(!TryParseOciManifest(entry.Path,blobsDir,out var blobs))continue;
+                parsed.Add((entry,blobs));
+                foreach(var blob in blobs)refCount[blob]=refCount.TryGetValue(blob,out int n)?n+1:1;
+            }
+            RecordTotals(result,"Docker Model Runner",totals);
+        }
+        var trackedBlobs=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var (entry,blobs) in parsed){
+            var blocks=new List<ScanEntry>();
+            long totalBytes=entry.Length,uniqueBytes=entry.Length;
+            int shared=0;
+            bool incomplete=false;
+            string primary=null;
+            long largest=-1;
+            DateTime latest=entry.Written;
+            foreach(var blobPath in blobs){
+                trackedBlobs.Add(blobPath);
+                if(!File.Exists(blobPath)){incomplete=true;continue;}
+                try{
+                    var captured=FileGuard.Capture(blobPath,allowHardLinks:true);
+                    blocks.Add(captured);
+                    totalBytes+=captured.Length;
+                    if(captured.Written>latest)latest=captured.Written;
+                    if(captured.Length>largest){largest=captured.Length;primary=blobPath;}
+                    if(refCount[blobPath]>1)shared++;
+                    else uniqueBytes+=captured.Length;
+                }catch{incomplete=true;}
+            }
+            result.Items.Add(new AiRadarItem{
+                Platform="Docker Model Runner",
+                Kind="model",
+                Format="oci",
+                Name=FormatOllamaName(manifestsDir,entry.Path),
+                Expected=entry,Path=entry.Path,
+                Blocks=blocks.ToArray(),
+                InventoryOnly=true,
+                SizeBytes=totalBytes,
+                UniqueBytes=uniqueBytes,
+                LastUsedUtc=latest,
+                PrimaryWeightPath=primary,
+                SharedBlobCount=shared,
+                IsDirectory=false,
+                Partial=incomplete
+            });
+        }
+        if(parsed.Count==0&&Directory.Exists(blobsDir)&&FileGuard.SafeDirectory(blobsDir)){
+            var blobTotals=new ScanTotals();
+            foreach(var blob in FastScanner.Walk(blobsDir,blobTotals,token,false,false,DateTime.MinValue,false)){
+                if(blob.Directory||blob.Length<10L*1024*1024||!seenPaths.Add(blob.Path))continue;
+                string magic=TryDetectWeightMagic(blob.Path);
+                if(magic==null)continue;
+                result.Items.Add(new AiRadarItem{
+                    Platform="Docker Model Runner",
+                    Kind="model",
+                    Format=magic,
+                    Name=blob.Name.Length>16?blob.Name.Substring(0,16)+"…":blob.Name,
+                    Expected=blob,Path=blob.Path,
+                    InventoryOnly=true,
+                    SizeBytes=blob.Length,
+                    UniqueBytes=blob.Length,
+                    LastUsedUtc=blob.Written,
+                    PrimaryWeightPath=blob.Path,
+                    IsDirectory=false
+                });
+            }
+            RecordTotals(result,"Docker Model Runner",blobTotals);
+        }
+    }
+
+    static bool TryParseOciManifest(string manifestPath,string blobsSha256Dir,out List<string> blobs){
+        blobs=new List<string>();
+        try{
+            using var file=FileGuard.OpenRegularRead(manifestPath);
+            if(file.Stream.Length<=0||file.Stream.Length>512*1024)return false;
+            using var doc=JsonDocument.Parse(file.Stream,new JsonDocumentOptions{MaxDepth=8});
+            var root=doc.RootElement;
+            if(root.ValueKind!=JsonValueKind.Object)return false;
+            var unique=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool Add(JsonElement obj){
+                if(obj.ValueKind!=JsonValueKind.Object||!obj.TryGetProperty("digest",out var digest)||
+                   digest.ValueKind!=JsonValueKind.String||!IsValidSha256Digest(digest.GetString(),out var blobName))return false;
+                string hex=blobName.Substring(7); // strip "sha256-"
+                string plain=Path.Combine(blobsSha256Dir,hex);
+                unique.Add(File.Exists(plain)?plain:Path.Combine(blobsSha256Dir,blobName));
+                return true;
+            }
+            if(root.TryGetProperty("config",out var cfg)&&!Add(cfg))return false;
+            if(!root.TryGetProperty("layers",out var layers)||layers.ValueKind!=JsonValueKind.Array)return false;
+            foreach(var layer in layers.EnumerateArray())if(!Add(layer))return false;
+            if(unique.Count==0)return false;
+            blobs.AddRange(unique);
+            return true;
+        }catch{return false;}
+    }
+
+    static bool IsProjectorFile(string fileName)=>
+        fileName.StartsWith("mmproj-",StringComparison.OrdinalIgnoreCase)||
+        fileName.StartsWith("mtp-",StringComparison.OrdinalIgnoreCase)||
+        (fileName.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase)&&
+         fileName.Contains("mmproj",StringComparison.OrdinalIgnoreCase));
+
+    static bool IsOnnxDataFile(string fileName)=>
+        fileName.EndsWith(".onnx.data",StringComparison.OrdinalIgnoreCase)||
+        fileName.EndsWith(".onnx_data",StringComparison.OrdinalIgnoreCase);
+
+    static bool IsPartialWeightDownload(string fileName){
+        string[] partialSuffixes=[".part",".download",".tmp",".incomplete"];
+        foreach(string suffix in partialSuffixes){
+            if(!fileName.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))continue;
+            string inner=fileName.Substring(0,fileName.Length-suffix.Length);
+            if(IsOnnxDataFile(inner))return true;
+            string innerExt=Path.GetExtension(inner);
+            if(ModelExtensions.Contains(innerExt))return true;
+        }
+        return false;
+    }
+
     static void ScanWeightDirectory(string root,string platform,HashSet<string> allowedExtensions,long minBytes,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token,bool skipComfyOutput=false,string[] protectedComfyOutputs=null,bool inventoryOnly=false){
         if(!FileGuard.SafeDirectory(root)){result.Skipped++;return;}
         var totals=new ScanTotals();
+        var byDir=new Dictionary<string,List<ScanEntry>>(StringComparer.OrdinalIgnoreCase);
         foreach(var item in FastScanner.Walk(root,totals,token,false,false,DateTime.MinValue,false,includeCloud:true)){
             token.ThrowIfCancellationRequested();
             if(item.Directory)continue;
             if((skipComfyOutput||protectedComfyOutputs!=null)&&IsProtectedComfyOutput(item.Path,protectedComfyOutputs))continue;
-            string ext=Path.GetExtension(item.Name);
-            if(!allowedExtensions.Contains(ext))continue;
-            if(ext.Equals(".bin",StringComparison.OrdinalIgnoreCase)&&item.LogicalBytes<=100L*1024*1024)continue;
-            if(item.LogicalBytes<minBytes)continue;
-            if(!seenPaths.Add(item.Path))continue;
-            bool companion=item.Name.StartsWith("mmproj-",StringComparison.OrdinalIgnoreCase)||
-                item.Name.StartsWith("mtp-",StringComparison.OrdinalIgnoreCase);
-            result.Items.Add(new AiRadarItem{
-                Platform=platform,
-                Kind=companion?"component":"model",
-                InventoryOnly=inventoryOnly||companion||ext.Equals(".basalt",StringComparison.OrdinalIgnoreCase),
-                Format=ext.TrimStart('.').ToLowerInvariant(),
-                Name=item.Name,
-                Expected=item,Path=item.Path,Unverified=item.CloudOnly,
-                SizeBytes=item.Length,
-                UniqueBytes=item.Length,
-                LastUsedUtc=item.Written,
-                PrimaryWeightPath=item.Path,
-                IsDirectory=false
-            });
+            string dir=Path.GetDirectoryName(item.Path)??root;
+            if(!byDir.TryGetValue(dir,out var list))byDir[dir]=list=new List<ScanEntry>();
+            list.Add(item);
+        }
+        foreach(var (_,files) in byDir){
+            token.ThrowIfCancellationRequested();
+            var consumed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var shardGroups=new Dictionary<(string Base,string Ext),(int Total,List<(int Idx,ScanEntry Entry)> Shards)>();
+            var projectors=new List<ScanEntry>();
+            var onnxFiles=new List<ScanEntry>();
+            var partialDownloads=new List<ScanEntry>();
+            var standalone=new List<(ScanEntry Entry,string Format)>();
+
+            foreach(var item in files){
+                if(IsPartialWeightDownload(item.Name)){
+                    if(item.LogicalBytes>=minBytes)partialDownloads.Add(item);
+                    continue;
+                }
+                string ext=Path.GetExtension(item.Name);
+                if(IsProjectorFile(item.Name)&&allowedExtensions.Contains(".gguf")){
+                    projectors.Add(item);
+                    continue;
+                }
+                var m=ShardRegex.Match(item.Name);
+                if(m.Success&&allowedExtensions.Contains(m.Groups["ext"].Value)){
+                    string baseName=m.Groups["base"].Value;
+                    string shardExt=m.Groups["ext"].Value.ToLowerInvariant();
+                    int idx=int.Parse(m.Groups["idx"].Value,System.Globalization.CultureInfo.InvariantCulture);
+                    int total=int.Parse(m.Groups["total"].Value,System.Globalization.CultureInfo.InvariantCulture);
+                    var key=(baseName.ToLowerInvariant(),shardExt);
+                    if(!shardGroups.TryGetValue(key,out var grp))shardGroups[key]=grp=(total,new List<(int,ScanEntry)>());
+                    grp.Shards.Add((idx,item));
+                    continue;
+                }
+                if(ext.Equals(".onnx",StringComparison.OrdinalIgnoreCase)&&allowedExtensions.Contains(".onnx")){
+                    onnxFiles.Add(item);
+                    continue;
+                }
+                if(IsOnnxDataFile(item.Name)||item.Name.EndsWith(".index.json",StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string format=null;
+                if(allowedExtensions.Contains(ext)){
+                    if(ext.Equals(".bin",StringComparison.OrdinalIgnoreCase)){
+                        if(item.LogicalBytes>100L*1024*1024)format="bin";
+                        else if(item.LogicalBytes>=minBytes&&!item.CloudOnly)format=TryDetectWeightMagic(item.Path);
+                    }else if(item.LogicalBytes>=minBytes){
+                        format=ext.TrimStart('.').ToLowerInvariant();
+                    }
+                }else if(string.IsNullOrEmpty(ext)&&item.LogicalBytes>=minBytes&&!item.CloudOnly){
+                    format=TryDetectWeightMagic(item.Path);
+                }
+                if(format!=null)standalone.Add((item,format));
+            }
+
+            // Count primary GGUF models in this directory to decide exclusive vs shared mmproj ownership.
+            int ggufModels=shardGroups.Keys.Count(k=>k.Ext==".gguf")+standalone.Count(s=>s.Format=="gguf");
+            bool attachProjectors=!inventoryOnly&&ggufModels==1&&projectors.Count>0;
+
+            void AddBundle(ScanEntry primary,List<ScanEntry> companions,string format,string displayName,bool isComponent=false,bool forceReadOnly=false){
+                var all=new List<ScanEntry>(1+companions.Count){primary};
+                all.AddRange(companions);
+                foreach(var f in all)if(seenPaths.Contains(f.Path))return;
+                foreach(var f in all){seenPaths.Add(f.Path);consumed.Add(f.Path);}
+                long diskBytes=0,logicalBytes=0;
+                DateTime latest=primary.Written;
+                bool anyCloud=false;
+                foreach(var f in all){
+                    diskBytes+=f.Length;
+                    logicalBytes+=f.LogicalBytes;
+                    if(f.Written>latest)latest=f.Written;
+                    if(f.CloudOnly)anyCloud=true;
+                }
+                if(logicalBytes<minBytes)return;
+                result.Items.Add(new AiRadarItem{
+                    Platform=platform,
+                    Kind=isComponent?"component":"model",
+                    InventoryOnly=inventoryOnly||forceReadOnly||format=="basalt",
+                    Format=format,
+                    Name=displayName,
+                    Expected=primary,Path=primary.Path,
+                    Blocks=companions.ToArray(),
+                    LogicalBytesOverride=anyCloud?logicalBytes:null,
+                    Unverified=anyCloud,
+                    SizeBytes=diskBytes,
+                    UniqueBytes=diskBytes,
+                    LastUsedUtc=latest,
+                    PrimaryWeightPath=primary.Path,
+                    IsDirectory=false
+                });
+            }
+
+            // 1. Sharded GGUF & Safetensors bundles (plus .index.json and exclusive mmproj)
+            foreach(var ((_,shardExt),(total,shards)) in shardGroups){
+                shards.Sort((a,b)=>a.Idx.CompareTo(b.Idx));
+                var ordered=shards.Select(s=>s.Entry).ToList();
+                var primary=ordered[0];
+                var companions=ordered.Skip(1).ToList();
+                string rawBase=ShardRegex.Match(primary.Name).Groups["base"].Value;
+                if(shardExt==".safetensors"){
+                    var indexFile=files.FirstOrDefault(f=>
+                        f.Name.Equals(rawBase+".safetensors.index.json",StringComparison.OrdinalIgnoreCase)||
+                        (shardGroups.Keys.Count(k=>k.Ext==".safetensors")==1&&f.Name.Equals("model.safetensors.index.json",StringComparison.OrdinalIgnoreCase)));
+                    if(indexFile!=null&&!consumed.Contains(indexFile.Path))companions.Add(indexFile);
+                }
+                bool withMmproj=attachProjectors&&shardExt==".gguf";
+                if(withMmproj)companions.AddRange(projectors);
+                string shardTag=ordered.Count==total?$"{ordered.Count} shards":$"{ordered.Count}/{total} shards";
+                string label=$"{rawBase}{shardExt} ({shardTag}{(withMmproj?" + mmproj":"")})";
+                AddBundle(primary,companions,shardExt.TrimStart('.'),label);
+            }
+
+            // 2. ONNX models + external weight data (.onnx.data / .onnx_data / <stem>.data)
+            foreach(var onnx in onnxFiles){
+                string stem=Path.GetFileNameWithoutExtension(onnx.Name);
+                var dataFiles=files.Where(f=>!consumed.Contains(f.Path)&&(
+                    f.Name.Equals(onnx.Name+".data",StringComparison.OrdinalIgnoreCase)||
+                    f.Name.Equals(stem+".onnx_data",StringComparison.OrdinalIgnoreCase)||
+                    f.Name.Equals(stem+".data",StringComparison.OrdinalIgnoreCase)||
+                    (onnxFiles.Count==1&&IsOnnxDataFile(f.Name)))).ToList();
+                long combinedLogical=onnx.LogicalBytes+dataFiles.Sum(d=>d.LogicalBytes);
+                if(combinedLogical<minBytes)continue;
+                string label=dataFiles.Count>0?$"{onnx.Name} (+ data)":onnx.Name;
+                AddBundle(onnx,dataFiles,"onnx",label);
+            }
+
+            // 3. Standalone weights (+ exclusive mmproj for single GGUF in directory)
+            foreach(var (entry,format) in standalone){
+                var companions=new List<ScanEntry>();
+                bool withMmproj=attachProjectors&&format=="gguf";
+                if(withMmproj)companions.AddRange(projectors);
+                string label=withMmproj?$"{entry.Name} (+ mmproj)":entry.Name;
+                AddBundle(entry,companions,format,label);
+            }
+
+            // 4. Remaining projectors (shared across 2+ GGUFs -> read-only component; orphaned -> deletable component)
+            if(!attachProjectors){
+                foreach(var proj in projectors){
+                    if(consumed.Contains(proj.Path))continue;
+                    bool sharedWithModels=inventoryOnly||ggufModels>0;
+                    AddBundle(proj,[],"gguf",proj.Name,isComponent:true,forceReadOnly:sharedWithModels);
+                }
+            }
+
+            // 5. Interrupted weight downloads (*.gguf.part, *.safetensors.download, etc.)
+            foreach(var part in partialDownloads){
+                if(consumed.Contains(part.Path)||!seenPaths.Add(part.Path))continue;
+                result.Items.Add(new AiRadarItem{
+                    Platform=platform,
+                    Kind="incomplete",
+                    Format="partial-download",
+                    Name=part.Name,
+                    Expected=part,Path=part.Path,
+                    InventoryOnly=inventoryOnly,
+                    Unverified=part.CloudOnly,
+                    SizeBytes=part.Length,
+                    UniqueBytes=part.Length,
+                    LastUsedUtc=part.Written,
+                    IsDirectory=false
+                });
+            }
         }
         RecordTotals(result,platform,totals);
     }
@@ -802,34 +1357,37 @@ internal static class AiRadar {
         using var verified=FileGuard.OpenRegularRead(path,false,true);
         var stream=verified.Stream;
         using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer=new byte[SampleWindow];
-        long last=Math.Max(0,stream.Length-SampleWindow);
-        foreach(long offset in new[]{0L,last/2,last}){
-            token.ThrowIfCancellationRequested();
-            stream.Position=offset;
-            int count=(int)Math.Min(SampleWindow,stream.Length-offset);
-            stream.ReadExactly(buffer,0,count);
-            hash.AppendData(buffer,0,count);
-        }
-        return Convert.ToHexString(hash.GetHashAndReset());
+        var buffer=ArrayPool<byte>.Shared.Rent(SampleWindow);
+        try{
+            long last=Math.Max(0,stream.Length-SampleWindow);
+            foreach(long offset in new[]{0L,last/2,last}){
+                token.ThrowIfCancellationRequested();
+                stream.Position=offset;
+                int count=(int)Math.Min(SampleWindow,stream.Length-offset);
+                stream.ReadExactly(buffer,0,count);
+                hash.AppendData(buffer,0,count);
+            }
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }finally{ArrayPool<byte>.Shared.Return(buffer,clearArray:true);}
     }
 
     static string ComputeFileSha256(string path,CancellationToken token){
-        using var verified=FileGuard.OpenRegularRead(path,false,true);
-        using var sha=SHA256.Create();
-        var buffer=new byte[65536];
-        int read;
-        while((read=verified.Stream.Read(buffer,0,buffer.Length))>0){
-            token.ThrowIfCancellationRequested();
-            sha.TransformBlock(buffer,0,read,buffer,0);
-        }
-        sha.TransformFinalBlock(buffer,0,0);
-        return Convert.ToHexString(sha.Hash).ToLowerInvariant();
+        const int BufferSize=262144;
+        using var verified=FileGuard.OpenRegularRead(path,false,true,sequentialScan:true);
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer=ArrayPool<byte>.Shared.Rent(BufferSize);
+        try{
+            int read;
+            while((read=verified.Stream.Read(buffer,0,BufferSize))>0){
+                token.ThrowIfCancellationRequested();
+                hash.AppendData(buffer,0,read);
+            }
+            return Convert.ToHexStringLower(hash.GetHashAndReset());
+        }finally{ArrayPool<byte>.Shared.Return(buffer,clearArray:true);}
     }
 
     static string HashText(string value){
-        using var sha=SHA256.Create();
-        return Convert.ToHexString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+        return Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
     }
 
     static string PhysicalFileKey(string path){
@@ -840,12 +1398,12 @@ internal static class AiRadar {
 
     static List<ModelFile> ModelFiles(AiRadarItem item,CancellationToken token){
         var files=new List<ModelFile>();
-        if(item.Platform=="Ollama"&&item.Kind=="model") {
-            if(item.Partial)return null;
+        if(!item.IsDirectory&&item.Blocks is {Length:>0}) {
+            if(item.Partial&&item.Platform is "Ollama" or "Docker Model Runner")return null;
             try {
                 if(string.IsNullOrWhiteSpace(item.Path)||!File.Exists(item.Path))return null;
                 files.Add(new ModelFile{Path=item.Path,Length=new FileInfo(item.Path).Length});
-                foreach(var block in item.Blocks??[]) {
+                foreach(var block in item.Blocks) {
                     if(block==null||string.IsNullOrWhiteSpace(block.Path)||!File.Exists(block.Path))return null;
                     files.Add(new ModelFile{Path=block.Path,Length=block.Length});
                 }
@@ -1007,10 +1565,12 @@ internal static class AiRadar {
         QuarantineStore store,
         CancellationToken token,
         Func<string[]> activeProcessProvider=null,
-        Action<int,int,long,long,string> onProgress=null){
+        Action<int,int,long,long,string> onProgress=null,
+        TimeSpan? partialMinAge=null){
         if(selected==null||selected.Length==0)return new(0,0,0,0);
         if(rules.State!=ExclusionStorageState.Ready)throw new IOException("Exclusions unavailable.");
         var active=(activeProcessProvider??DetectActiveProcesses)();
+        var effectivePartialMinAge=partialMinAge??TimeSpan.FromMinutes(DefaultPartialDownloadMinAgeMinutes);
         foreach(var item in selected){
             if(item.Partial||item.Busy)
                 throw new IOException("Partial or busy AI item cannot be quarantined.");
@@ -1051,7 +1611,7 @@ internal static class AiRadar {
             return keep;
         }
 
-        var ollama=selected.Where(x=>x.Platform=="Ollama").ToArray();
+        var ollama=selected.Where(x=>x.Platform=="Ollama"&&x.Kind=="model").ToArray();
         var final=ollama.Where(x=>!rules.Matches(Normal(x.Path))).ToArray();
         skipped+=ollama.Length-final.Length;
         doneItems+=ollama.Length-final.Length;
@@ -1080,14 +1640,26 @@ internal static class AiRadar {
             }
             Report("Ollama",freed,force:true);
         }
-        foreach(var item in selected.Where(x=>x.Platform!="Ollama")){
+        foreach(var item in selected.Where(x=>!(x.Platform=="Ollama"&&x.Kind=="model"))){
             token.ThrowIfCancellationRequested();
             Report(item.Name,freed,force:true);
             string targetPath=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path)).TrimEnd('\\');
+            if(item.Platform=="Ollama"&&item.Kind=="incomplete"&&!string.IsNullOrWhiteSpace(item.OllamaRoot)&&
+               References(item.OllamaRoot).Contains(targetPath)){
+                preservedShared++;doneItems++;Report(item.Name,freed,force:true);continue;
+            }
             if(IsProtectedComfyOutput(targetPath,item.ProtectedComfyOutputs))throw new InvalidOperationException("ComfyUI output is protected user data.");
             if(rules.Matches(targetPath)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
             if(item.IsDirectory){
                 if(!FileGuard.SafeDirectory(targetPath)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
+                if(effectivePartialMinAge>TimeSpan.Zero && item.Platform=="HuggingFace" && item.Kind=="cache"){
+                    var liveTotals=new ScanTotals();
+                    var liveNow=DateTime.UtcNow;
+                    foreach(var liveEntry in FastScanner.Walk(targetPath,liveTotals,token,false,false,DateTime.MinValue,false)){
+                        if(!liveEntry.Directory && liveEntry.Written!=DateTime.MinValue && (liveNow-liveEntry.Written)<effectivePartialMinAge)
+                            throw new IOException("Active HuggingFace Xet cache cannot be quarantined yet.");
+                    }
+                }
                 string parent=Path.GetDirectoryName(targetPath);
                 if(string.IsNullOrEmpty(parent)||!FileGuard.SafeDirectory(parent)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
                 var parentTotals=new ScanTotals();
@@ -1100,8 +1672,33 @@ internal static class AiRadar {
                 },token,QuarantineKind.AiModel);
                 freed+=rec.SizeBytes;
                 quarantined++;
+            }else if(item.Blocks is {Length:>0}){
+                var members=new List<ScanEntry>(1+item.Blocks.Length){item.Expected};
+                members.AddRange(item.Blocks);
+                bool valid=true;
+                foreach(var member in members){
+                    string mp=Normal(member.Path);
+                    if(IsProtectedComfyOutput(mp,item.ProtectedComfyOutputs))throw new InvalidOperationException("ComfyUI output is protected user data.");
+                    if(rules.Matches(mp)||!File.Exists(mp)){valid=false;break;}
+                }
+                if(!valid){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
+                string bundleGroup=Guid.NewGuid().ToString("N");
+                foreach(var member in members){
+                    token.ThrowIfCancellationRequested();
+                    long baseBytes=freed;
+                    var rec=store.QuarantineFile(member,null,QuarantineKind.AiModel,token,
+                        onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied),groupId:bundleGroup);
+                    freed+=rec.SizeBytes;
+                    quarantined++;
+                }
             }else{
-                if(!File.Exists(targetPath)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
+                string nativeTarget=FileGuard.NativePath(targetPath);
+                if(!File.Exists(nativeTarget)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
+                if(effectivePartialMinAge>TimeSpan.Zero && item.Kind=="incomplete"){
+                    var liveWritten=File.GetLastWriteTimeUtc(nativeTarget);
+                    if(liveWritten!=DateTime.MinValue && (DateTime.UtcNow-liveWritten)<effectivePartialMinAge)
+                        throw new IOException("Fresh partial download cannot be quarantined yet.");
+                }
                 long baseBytes=freed;
                 var rec=store.QuarantineFile(item.Expected,null,QuarantineKind.AiModel,token,onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied));
                 freed+=rec.SizeBytes;

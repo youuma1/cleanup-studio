@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 
 namespace CleanupStudio;
 
@@ -41,6 +40,7 @@ internal sealed partial class QuarantineStore {
     bool RecoverQuarantineJournalLocked(List<QuarantineEntry> entries) {
         var known=entries.Select(e=>e.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var complete=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var trees=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var prepared=new List<QuarantineEntry>();
         using(var file=FileGuard.OpenRegularRead(JournalPath,true)) {
             FileGuard.ValidateSettingsFile(file);
@@ -54,6 +54,10 @@ internal sealed partial class QuarantineStore {
                     prepared.Add(entry);
                 } else if(line.StartsWith("Moved ",StringComparison.Ordinal)&&line.Length>6) {
                     complete.Add(line.Substring(6).Trim());
+                } else if(line.StartsWith("TreeHash ",StringComparison.Ordinal)){
+                    var parts=line.Split(' ');
+                    if(parts.Length==3&&IsSafeEntryId(parts[1])&&parts[2].Length==64&&parts[2].All(char.IsAsciiHexDigit))
+                        trees[parts[1]]=parts[2];
                 } else if(line.StartsWith("Completed ",StringComparison.Ordinal)&&line.Length>10) {
                     complete.Add(line.Substring(10).Trim());
                 }
@@ -68,6 +72,7 @@ internal sealed partial class QuarantineStore {
             // compatibility with v1.0 journals. Directories are moved file-by-file and are
             // only accepted after an explicit completion record.
             if(entry.IsDirectory&&!complete.Contains(entry.Id))continue;
+            if(entry.IsDirectory&&trees.TryGetValue(entry.Id,out var hash))entry.Sha256=hash;
             entries.Add(entry);
             changed=true;
         }
@@ -76,6 +81,7 @@ internal sealed partial class QuarantineStore {
 
     bool RecoverRestoreJournalLocked(List<QuarantineEntry> entries) {
         var restored=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var alternate=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var prepared=new List<QuarantineEntry>();
         using(var file=FileGuard.OpenRegularRead(RestoreJournalPath,true)) {
             FileGuard.ValidateSettingsFile(file);
@@ -87,6 +93,10 @@ internal sealed partial class QuarantineStore {
                     catch when(reader.EndOfStream){break;}
                     if(entry==null||!IsSafeEntryId(entry.Id))continue;
                     prepared.Add(entry);
+                } else if(line.StartsWith("Destination ",StringComparison.Ordinal)){
+                    var parts=line.Split(' ',3);
+                    if(parts.Length==3&&IsSafeEntryId(parts[1])&&FileGuard.IsAbsoluteDrivePath(parts[2]))
+                        alternate[parts[1]]=parts[2];
                 } else if(line.StartsWith("Restored ",StringComparison.Ordinal)&&line.Length>9) {
                     restored.Add(line.Substring(9).Trim());
                 }
@@ -96,10 +106,10 @@ internal sealed partial class QuarantineStore {
         foreach(var logged in prepared) {
             if(restored.Contains(logged.Id))continue;
             var entry=entries.FirstOrDefault(e=>e.Id.Equals(logged.Id,StringComparison.OrdinalIgnoreCase));
-            if(entry==null)continue;
+            if(entry==null||!SameEntry(entry,logged))continue;
             string payload=Path.Combine(ItemsDirectory,entry.Id);
             if(FileGuard.PathExists(payload))continue;
-            string target=entry.OriginalPath;
+            string target=alternate.TryGetValue(entry.Id,out var other)?other:entry.OriginalPath;
             if(string.IsNullOrWhiteSpace(target)||!FileGuard.PathExists(target))continue;
             if(!IsRestoredContent(entry,target))continue;
             entries.Remove(entry);
@@ -109,17 +119,15 @@ internal sealed partial class QuarantineStore {
     }
 
     bool IsRestoredContent(QuarantineEntry entry,string target) {
-        if(entry.IsDirectory)return true; // RestoreDirectoryTree removes the payload root only after restoring the tree.
         if(string.IsNullOrWhiteSpace(entry.Sha256))return false;
         try {
-            using var verified=FileGuard.OpenRegularRead(target,false,true);
-            if(verified.Stream.Length!=entry.SizeBytes)return false;
-            using var sha=SHA256.Create();
-            var buffer=new byte[65536];
-            int read;
-            while((read=verified.Stream.Read(buffer,0,buffer.Length))>0)sha.TransformBlock(buffer,0,read,buffer,0);
-            sha.TransformFinalBlock(buffer,0,0);
-            return Convert.ToHexString(sha.Hash).Equals(entry.Sha256,StringComparison.OrdinalIgnoreCase);
+            if(entry.IsDirectory)ReadTree(target,entry,default);
+            else{
+                using var verified=FileGuard.OpenRegularRead(target);
+                if(NamedStreams.Inspect(verified.Stream.SafeFileHandle)!=StreamState.DefaultOnly)return false;
+                VerifyFile(verified.Stream,entry,default);
+            }
+            return true;
         } catch {return false;}
     }
 
@@ -168,6 +176,7 @@ internal sealed partial class QuarantineStore {
         }
 
         internal void Completed(QuarantineEntry entry){
+            Append("TreeHash "+entry.Id+" "+entry.Sha256);
             Append("Completed "+entry.Id);
             entries.Add(entry);
             pending.Remove(entry.Id);

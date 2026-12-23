@@ -707,5 +707,17 @@
   "Last snapshot": "Последний снимок",
   "No snapshot yet": "Снимков пока нет",
   "Sort": "Сортировка",
-  "Read-only reference tracked in AI Radar (not double-counted here).": "Только чтение · учитывается в AI Radar (без двойного подсчёта)."
+  "Read-only reference tracked in AI Radar (not double-counted here).": "Только чтение · учитывается в AI Radar (без двойного подсчёта).",
+  "Last checked": "Последняя проверка",
+  "Release notes": "Что нового",
+  "Could not verify the latest version. Try again or open GitHub.": "Не удалось проверить версию. Повторите попытку или откройте GitHub.",
+  "Version checked via the public release page. Automatic installation is unavailable.": "Версия сверена по странице релиза. Установка из приложения недоступна.",
+  "Check selected": "Проверить выбранное",
+  "SHA-256 verified": "SHA-256 совпадает",
+  "Count and size only": "Сверены только количество и размер",
+  "Original location occupied": "Исходный путь занят",
+  "Could not verify": "Не удалось проверить",
+  "Config": "Конфиг",
+  "Sparse / compressed": "Разрежённые / сжатые",
+  "Blocked shell wrapper uninstall": "Заблокировано политикой безопасности (скрипт-обёртка). Удалите через «Параметры Windows»."
 }

@@ -63,6 +63,36 @@ namespace CleanupStudio {
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
         static extern bool CreateDirectory(string path,IntPtr security);
         [StructLayout(LayoutKind.Sequential)]
+        struct StoragePropertyQuery {
+            public uint PropertyId, QueryType;
+            public byte AdditionalParameters;
+        }
+        [StructLayout(LayoutKind.Sequential, Size=12)]
+        struct DeviceSeekPenaltyDescriptor {
+            public uint Version, Size;
+            [MarshalAs(UnmanagedType.U1)]
+            public bool IncursSeekPenalty;
+        }
+        [DllImport("kernel32.dll", ExactSpelling=true, SetLastError=true)]
+        static extern bool DeviceIoControl(SafeFileHandle device,uint code,ref StoragePropertyQuery input,uint inputSize,
+            out DeviceSeekPenaltyDescriptor output,uint outputSize,out uint returned,IntPtr overlapped);
+
+        internal static bool? QueryVolumeSeekPenalty(string path) {
+            if(String.IsNullOrWhiteSpace(path))return null;
+            try {
+                string clean=StripExtendedPrefix(Path.GetFullPath(path));
+                if(clean.Length<2 || clean[1]!=':' || !char.IsAsciiLetter(clean[0]))return null;
+                string volume=@"\\.\"+char.ToUpperInvariant(clean[0])+":";
+                using var handle=NativeCreateFile(volume,0u,7u,IntPtr.Zero,3u,0u,IntPtr.Zero);
+                if(handle.IsInvalid)return null;
+                var query=new StoragePropertyQuery {PropertyId=7u,QueryType=0u}; // StorageDeviceSeekPenaltyProperty
+                if(!DeviceIoControl(handle,0x002D1400u,ref query,(uint)Marshal.SizeOf<StoragePropertyQuery>(),
+                    out var desc,(uint)Marshal.SizeOf<DeviceSeekPenaltyDescriptor>(),out uint returned,IntPtr.Zero))
+                    return null;
+                return returned>=12 && desc.Size>=12 ? desc.IncursSeekPenalty : null;
+            } catch {return null;}
+        }
+        [StructLayout(LayoutKind.Sequential)]
         struct BasicInformation {
             public long CreationTime, LastAccessTime, LastWriteTime, ChangeTime;
             public uint FileAttributes;
@@ -137,9 +167,7 @@ namespace CleanupStudio {
             readonly Mutex mutex;
             internal static string NameFor(string directory) {
                 string key=Path.GetFullPath(directory).TrimEnd('\\').ToUpperInvariant();
-                byte[] digest;
-                using(var hash=SHA256.Create())digest=hash.ComputeHash(Encoding.UTF8.GetBytes(key));
-                return @"Global\CleanupStudio.Settings."+CurrentUser().Value+"."+BitConverter.ToString(digest).Replace("-","");
+                return @"Global\CleanupStudio.Settings."+CurrentUser().Value+"."+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
             }
             internal SettingsMutex(string directory) {
                 mutex=NamedMutex.Create(NameFor(directory));
@@ -467,21 +495,22 @@ namespace CleanupStudio {
             internal VerifiedRead(FileStream stream,DirectoryLease lease) {Stream=stream;parents=lease;}
             public void Dispose() {try {Stream.Dispose();}finally{parents.Dispose();}}
         }
-        internal static VerifiedRead OpenRegularRead(string path,bool allowReplace=false,bool allowHardLinks=false) {
+        internal static VerifiedRead OpenRegularRead(string path,bool allowReplace=false,bool allowHardLinks=false,bool sequentialScan=false) {
             if(!IsAbsoluteDrivePath(path))throw new IOException("Ожидался обычный путь к файлу.");
             path=NormalizePath(path);
             var parents=HoldDirectory(Path.GetDirectoryName(path));
             SafeFileHandle handle=null;
             try {
+                uint flags=OpenReparsePoint|(sequentialScan?0x08000000u:0u);
                 handle=CreateFile(NativePath(path),0x80000080u,allowReplace?5u:1u,
-                    IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero);
+                    IntPtr.Zero,3,flags,IntPtr.Zero);
                 if(handle.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error(),"Не открыт файл: "+path);
                 FileInfo data;
                 if(!GetFileInformationByHandle(handle,out data))
                     throw new Win32Exception(Marshal.GetLastWin32Error(),"Не прочитан файл: "+path);
                 if((data.Attributes&0x441410)!=0 || (data.Links!=1 && !allowHardLinks) || !SamePath(path,handle))
                     throw new IOException("Файл перенаправлен или недоступен: "+path);
-                return new VerifiedRead(new FileStream(handle,FileAccess.Read,4096),parents);
+                return new VerifiedRead(new FileStream(handle,FileAccess.Read,sequentialScan?65536:4096),parents);
             } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
         }
         internal static void PublishRegularFile(string source,string destination,VerifiedRead existing) {
@@ -512,11 +541,12 @@ namespace CleanupStudio {
                 Written=DateTime.FromFileTimeUtc(Time(data.Written)),Created=DateTime.FromFileTimeUtc(Time(data.Created))};
         }
 
-        internal static VerifiedRead OpenVerifiedRead(ScanEntry entry,bool captureIdentity) {
+        internal static VerifiedRead OpenVerifiedRead(ScanEntry entry,bool captureIdentity,bool sequentialScan=false) {
             var parents=HoldDirectory(Path.GetDirectoryName(entry.Path));
             SafeFileHandle handle=null;
             try {
-                handle=CreateFile(NativePath(entry.Path),0x80000080u,1,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero);
+                uint flags=OpenReparsePoint|(sequentialScan?0x08000000u:0u);
+                handle=CreateFile(NativePath(entry.Path),0x80000080u,1,IntPtr.Zero,3,flags,IntPtr.Zero);
                 if(handle.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error(),"Не открыт файл: "+entry.Path);
                 FileInfo data;
                 if(!GetFileInformationByHandle(handle,out data))
@@ -595,8 +625,9 @@ namespace CleanupStudio {
             string expected=null,CancellationToken cancel=default(CancellationToken),ScanEntry identity=null) {
             path=NormalizePath(path);
             uint access=DeleteAndReadAttributes|(expected==null?0u:0x80000000u);
+            uint openFlags=OpenReparsePoint|(expected!=null?0x08000000u:0u);
             using (HoldDirectory(Path.GetDirectoryName(path)))
-            using (var file = CreateFile(NativePath(path),access,0u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero)) {
+            using (var file = CreateFile(NativePath(path),access,0u,IntPtr.Zero,3,openFlags,IntPtr.Zero)) {
                 if (file.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
                 FileInfo data;
                 if (!GetFileInformationByHandle(file,out data)) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -608,16 +639,17 @@ namespace CleanupStudio {
                 if (expected!=null) {
                     if(NamedStreams.Inspect(file)!=StreamState.DefaultOnly)return false;
                     using(var stream=new FileStream(file,FileAccess.Read,65536))
-                    using(var sha=SHA256.Create()) {
-                        var buffer=new byte[65536];
-                        int count;
-                        while((count=stream.Read(buffer,0,buffer.Length))>0) {
+                    using(var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256)) {
+                        var buffer=System.Buffers.ArrayPool<byte>.Shared.Rent(262144);
+                        try {
+                            int count;
+                            while((count=stream.Read(buffer,0,262144))>0) {
+                                cancel.ThrowIfCancellationRequested();
+                                sha.AppendData(buffer,0,count);
+                            }
                             cancel.ThrowIfCancellationRequested();
-                            sha.TransformBlock(buffer,0,count,buffer,0);
-                        }
-                        sha.TransformFinalBlock(buffer,0,0);
-                        cancel.ThrowIfCancellationRequested();
-                        if(Convert.ToBase64String(sha.Hash)!=expected || NamedStreams.Inspect(file)!=StreamState.DefaultOnly)return false;
+                            if(Convert.ToBase64String(sha.GetHashAndReset())!=expected || NamedStreams.Inspect(file)!=StreamState.DefaultOnly)return false;
+                        } finally {System.Buffers.ArrayPool<byte>.Shared.Return(buffer,clearArray:true);}
                         if(!remove)return true;
                         int flag=1;
                         if(!SetFileInformationByHandle(file,4,ref flag,4))throw new Win32Exception(Marshal.GetLastWin32Error());

@@ -707,5 +707,17 @@
   "Last snapshot": "Letzter Snapshot",
   "No snapshot yet": "Noch kein Snapshot",
   "Sort": "Sortieren",
-  "Read-only reference tracked in AI Radar (not double-counted here).": "Schreibgeschützt · im AI Radar erfasst (hier nicht doppelt gezählt)."
+  "Read-only reference tracked in AI Radar (not double-counted here).": "Schreibgeschützt · im AI Radar erfasst (hier nicht doppelt gezählt).",
+  "Last checked": "Zuletzt geprüft",
+  "Release notes": "Versionshinweise",
+  "Could not verify the latest version. Try again or open GitHub.": "Versionsprüfung fehlgeschlagen. Erneut versuchen oder GitHub öffnen.",
+  "Version checked via the public release page. Automatic installation is unavailable.": "Version über die öffentliche Release-Seite geprüft. Automatische Installation nicht verfügbar.",
+  "Check selected": "Auswahl prüfen",
+  "SHA-256 verified": "SHA-256 bestätigt",
+  "Count and size only": "Nur Anzahl und Größe geprüft",
+  "Original location occupied": "Ursprünglicher Pfad belegt",
+  "Could not verify": "Prüfung fehlgeschlagen",
+  "Config": "Konfiguration",
+  "Sparse / compressed": "Sparse / komprimiert",
+  "Blocked shell wrapper uninstall": "Durch Sicherheitsrichtlinie blockiert (Shell-Skript-Wrapper). Über Windows-Einstellungen deinstallieren."
 }

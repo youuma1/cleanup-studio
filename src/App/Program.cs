@@ -10,6 +10,8 @@ using System.Drawing;
 using System.Diagnostics;
 using System.Threading;
 using System.Runtime.InteropServices;
+
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 namespace CleanupStudio;
 
 internal static class Program {

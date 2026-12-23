@@ -226,7 +226,12 @@
    call<Prefs>('init').then(async p=>{
      apply(p)
      await tick()
-     void call('ready').then(()=>{revealed=true;badge()})
+     void call('ready').then(async()=>{
+       revealed=true
+       if(busy||space==='vault')return
+       busy='vault'
+       try{await badge()}finally{if(busy==='vault')busy=''}
+     })
    })
    return ()=>{events.removeEventListener('metrics',sample);events.removeEventListener('stage',progress)}
  })
@@ -280,21 +285,21 @@
  <strong><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M2 9 15 2 28 9 15 16Z M2 16 15 23 28 16 M2 23 15 30 28 23"/></svg><span>{prefs.brand}</span><button class="collapse" aria-expanded={!compact} title={t('Sidebar')} aria-label={t('Sidebar')} onclick={()=>manual=!compact}><PanelLeft/></button></strong>
  <button class="trigger" title={t('Commands')} aria-label={t('Commands')} disabled={!!busy} onclick={()=>palette()}><Search/><span>{t('Commands')}</span> <kbd>Ctrl K</kbd></button>
  <nav>
-  <button title={t('Dashboard')} aria-label={t('Dashboard')} disabled={!!busy} class:active={!space&&home} onclick={()=>{space='';home=true}}><LayoutDashboard/><span>{t('Dashboard')}</span></button>
-  <button title={t('Cleanup')} aria-label={t('Cleanup')} disabled={!!busy} class:active={(!space&&!home)||space==='storage'||space==='sweeper'} onclick={()=>{space='';home=false}}><Brush/><span>{t('Cleanup')}</span></button>
-  <button title={t('Disk Space')} aria-label={t('Disk Space')} disabled={!!busy} class:active={space==='disk'} onclick={()=>space='disk'}><HardDrive/><span>{t('Disk Space')}</span></button>
-  <button title={t('AI Radar')} aria-label={t('AI Radar')} disabled={!!busy||prefs.probe} class:active={space==='ai'} onclick={()=>space='ai'}><BrainCircuit/><span>{t('AI Radar')}</span></button>
-  <button title={t('Duplicates')} aria-label={t('Duplicates')} disabled={!!busy||prefs.probe} class:active={space==='dup'} onclick={()=>space='dup'}><Copy/><span>{t('Duplicates')}</span></button>
-  <button title={t('Dev Space')} aria-label={t('Dev Space')} disabled={!!busy} class:active={space==='dev'} onclick={()=>{focus='';space='dev'}}><CodeXml/><span>{t('Dev Space')}</span></button>
-  <button title={t('Unlocker')} aria-label={t('Unlocker')} disabled={!!busy||prefs.probe} class:active={space==='unlock'} onclick={()=>space='unlock'}><LockOpen/><span>{t('Unlocker')}</span></button>
-  <button title={t('Apps')} aria-label={t('Apps')} disabled={!!busy||prefs.probe} class:active={space==='apps'} onclick={()=>space='apps'}><PanelsTopLeft/><span>{t('Apps')}</span></button>
-  <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class:active={space==='startup'} onclick={()=>space='startup'}><Rocket/><span>{t('Startup')}</span></button>
-  <button title={t('Tweaks')} aria-label={t('Tweaks')} disabled={!!busy||prefs.probe} class:active={space==='tweaks'} onclick={()=>space='tweaks'}><SlidersHorizontal/><span>{t('Tweaks')}</span></button>
-  <button title={t('Games')} aria-label={t('Games')} disabled={!!busy||prefs.probe} class:active={space==='games'} onclick={()=>space='games'}><Gamepad2/><span>{t('Games')}</span></button>
-  <button title={t('Undo Center')} aria-label={t('Undo Center')} disabled={!!busy||prefs.probe} class:active={space==='undo'} onclick={()=>space='undo'}><History/><span>{t('Undo Center')}</span></button>
+  <button title={t('Dashboard')} aria-label={t('Dashboard')} disabled={!!busy} class:active={!space&&home} aria-current={!space&&home?'page':undefined} onclick={()=>{space='';home=true}}><LayoutDashboard/><span>{t('Dashboard')}</span></button>
+  <button title={t('Cleanup')} aria-label={t('Cleanup')} disabled={!!busy} class:active={(!space&&!home)||space==='storage'||space==='sweeper'} aria-current={(!space&&!home)||space==='storage'||space==='sweeper'?'page':undefined} onclick={()=>{space='';home=false}}><Brush/><span>{t('Cleanup')}</span></button>
+  <button title={t('Disk Space')} aria-label={t('Disk Space')} disabled={!!busy} class:active={space==='disk'} aria-current={space==='disk'?'page':undefined} onclick={()=>space='disk'}><HardDrive/><span>{t('Disk Space')}</span></button>
+  <button title={t('AI Radar')} aria-label={t('AI Radar')} disabled={!!busy||prefs.probe} class:active={space==='ai'} aria-current={space==='ai'?'page':undefined} onclick={()=>space='ai'}><BrainCircuit/><span>{t('AI Radar')}</span></button>
+  <button title={t('Duplicates')} aria-label={t('Duplicates')} disabled={!!busy||prefs.probe} class:active={space==='dup'} aria-current={space==='dup'?'page':undefined} onclick={()=>space='dup'}><Copy/><span>{t('Duplicates')}</span></button>
+  <button title={t('Dev Space')} aria-label={t('Dev Space')} disabled={!!busy} class:active={space==='dev'} aria-current={space==='dev'?'page':undefined} onclick={()=>{focus='';space='dev'}}><CodeXml/><span>{t('Dev Space')}</span></button>
+  <button title={t('Unlocker')} aria-label={t('Unlocker')} disabled={!!busy||prefs.probe} class:active={space==='unlock'} aria-current={space==='unlock'?'page':undefined} onclick={()=>space='unlock'}><LockOpen/><span>{t('Unlocker')}</span></button>
+  <button title={t('Apps')} aria-label={t('Apps')} disabled={!!busy||prefs.probe} class:active={space==='apps'} aria-current={space==='apps'?'page':undefined} onclick={()=>space='apps'}><PanelsTopLeft/><span>{t('Apps')}</span></button>
+  <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class:active={space==='startup'} aria-current={space==='startup'?'page':undefined} onclick={()=>space='startup'}><Rocket/><span>{t('Startup')}</span></button>
+  <button title={t('Tweaks')} aria-label={t('Tweaks')} disabled={!!busy||prefs.probe} class:active={space==='tweaks'} aria-current={space==='tweaks'?'page':undefined} onclick={()=>space='tweaks'}><SlidersHorizontal/><span>{t('Tweaks')}</span></button>
+  <button title={t('Games')} aria-label={t('Games')} disabled={!!busy||prefs.probe} class:active={space==='games'} aria-current={space==='games'?'page':undefined} onclick={()=>space='games'}><Gamepad2/><span>{t('Games')}</span></button>
+  <button title={t('Undo Center')} aria-label={t('Undo Center')} disabled={!!busy||prefs.probe} class:active={space==='undo'} aria-current={space==='undo'?'page':undefined} onclick={()=>space='undo'}><History/><span>{t('Undo Center')}</span></button>
  </nav>
- <button title={t('Quarantine')} aria-label={t('Quarantine')} class="vault" disabled={!!busy||prefs.probe} class:active={space==='vault'} onclick={()=>space='vault'}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count}</b></button>
- <button data-settings title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class:active={space==='settings'} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
+ <button title={t('Quarantine')} aria-label={t('Quarantine')} class="vault" disabled={!!busy||prefs.probe} class:active={space==='vault'} aria-current={space==='vault'?'page':undefined} onclick={()=>space='vault'}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count}</b></button>
+ <button data-settings title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class:active={space==='settings'} aria-current={space==='settings'?'page':undefined} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
 </header>
 <ShortcutsDialog bind:this={help}/>
 <dialog bind:this={dialog} aria-label={t('Commands')}>
@@ -305,7 +310,7 @@
 {#if notice}<article class="toast" role="status">{notice}</article>{/if}
 <section>
 {#key revision}
- {#if space&&busy&&busy!=='hub'&&busy!=='games'}
+ {#if space&&busy&&busy!=='hub'&&busy!=='games'&&busy!=='verifyVault'}
  <article class="meter">
   <strong class="scan-path" aria-live="polite">
    {#if meter.action==='transfer'}
@@ -409,8 +414,8 @@
  </article>
  <div class="shortcuts">
   <button disabled={!!busy||prefs.probe} onclick={()=>plan?home=false:run()}><Brush/>{plan?t('Review'):t('Smart Scan')}</button>
-  <button disabled={!!busy} onclick={()=>space='ai'}><BrainCircuit/>{t('AI Radar')}</button>
-  <button disabled={!!busy} onclick={()=>space='dup'}><Copy/>{t('Duplicates')}</button>
+  <button disabled={!!busy||prefs.probe} onclick={()=>space='ai'}><BrainCircuit/>{t('AI Radar')}</button>
+  <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><Copy/>{t('Duplicates')}</button>
  </div>
  <details class="diagnostics" open><summary>{t('System Information')}</summary>
  <div class="overview">
@@ -451,7 +456,11 @@
  <div class="filters"><select value={profile} onchange={e=>{const next=Number(e.currentTarget.value);if(plan&&plan.profile!==undefined&&plan.profile!==next&&plan.profile!==3)plan=undefined;save({profile:next})}} aria-label={t('Profile')}>
  {#each [t('Basic'),t('Gaming and media'),t('Developer'),t('All safe')] as p,i}<option value={i}>{p}</option>{/each}</select>
  <select bind:value={group} aria-label={t('Group')}>
- {#each [t('All groups'),t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development')] as g,i}<option value={i-1}>{g}</option>{/each}</select></div>
+ {#each [t('All groups'),t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development')] as g,i}<option value={i-1}>{g}</option>{/each}</select>
+ {#if plan&&!plan.preview}
+  {@const eligible=rows.filter(r=>r.enabled&&(direct?r.direct:r.id!=='bin'))}
+  <button disabled={!!busy||!eligible.length} onclick={()=>{const on=selected.length<eligible.length;for(const r of eligible)r.selected=on}}>{selected.length&&selected.length>=eligible.length?t('Clear'):t('Select all')}</button>
+ {/if}</div>
  {/if}
  {#if !home && plan}
   {#if plan.preview}<p role='alert'>{t('Preview only. Exclusions unavailable. Estimates include excluded files. Deletion disabled.')}</p>{:else}

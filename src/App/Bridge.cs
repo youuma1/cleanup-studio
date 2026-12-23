@@ -1,8 +1,26 @@
+using System.Collections.Generic;
+
 namespace CleanupStudio;
 internal sealed partial class Shell {
     readonly DropInspector drops=new();
     internal const string Policy="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     bool resourceFilterInstalled;
+    internal static Stream WebAsset(string name){
+        var input=typeof(Shell).Assembly.GetManifestResourceStream(name)??throw new InvalidDataException();
+        if(!name.EndsWith(".pack",StringComparison.Ordinal))return input;
+        using(input){
+            Span<byte> header=stackalloc byte[4];
+            input.ReadExactly(header);
+            int length=System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(header);
+            if(length is <=0 or >2*1024*1024)throw new InvalidDataException();
+            byte[] data=GC.AllocateUninitializedArray<byte>(length);
+            using var reader=new System.IO.Compression.BrotliStream(input,System.IO.Compression.CompressionMode.Decompress);
+            reader.ReadExactly(data);
+            if(reader.ReadByte()!=-1)throw new InvalidDataException();
+            return new MemoryStream(data,writable:false);
+        }
+    }
+
     void Configure(CoreWebView2Environment env){
         var s=web.Settings;
         s.AreHostObjectsAllowed=s.AreDevToolsEnabled=s.AreDefaultContextMenusEnabled=false;
@@ -14,9 +32,11 @@ internal sealed partial class Shell {
         web.NewWindowRequested+=(_,e)=>e.Handled=true;
         web.DownloadStarting+=(_,e)=>e.Cancel=true;
         web.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
-        var assembly=typeof(Shell).Assembly;
-        var files=assembly.GetManifestResourceNames().Where(n=>n.StartsWith("ui/"))
-            .ToDictionary(n=>n=="ui/index.html"?Rpc.Page:Rpc.Origin+n[3..].Replace('\\','/'));
+        var files=new Dictionary<string,string>(StringComparer.Ordinal){
+            [Rpc.Page]="ui/index.html",
+            [Rpc.Origin+"index.css"]="ui/index.css.pack",
+            [Rpc.Origin+"main.js"]="ui/main.js.pack"
+        };
         web.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
         web.WebResourceRequested+=(_,e)=>{
             var uri=e.Request.Uri;
@@ -28,7 +48,7 @@ internal sealed partial class Shell {
                 ".html"=>"text/html",".js"=>"text/javascript",".css"=>"text/css",_=>null
             };
             if(type!=null && e.Request.Method=="GET" && files.TryGetValue(uri,out string name))
-                e.Response=env.CreateWebResourceResponse(assembly.GetManifestResourceStream(name),200,"OK",
+                e.Response=env.CreateWebResourceResponse(WebAsset(name),200,"OK",
                     $"Content-Type: {type}; charset=utf-8\r\nContent-Security-Policy: {Policy}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store");
             else e.Response=env.CreateWebResourceResponse(null,403,"Forbidden","");
         };
@@ -132,7 +152,7 @@ internal sealed partial class Shell {
                 case "disk.analyze" when probe:{
                     var page=new {total=0,rows=Array.Empty<object>()};
                     var node=new {id="root",name="Test",bytes=123,files=1,self=123};
-                    result=new {branch=new {node,map=new[]{node},page},categories=new[]{new {id="other",code="other",bytes=123}},recent=new[]{page,page,page},errors=0,skipped=0};break;
+                    result=new {breakdown=new ScanTotals().Breakdown,branch=new {node,map=new[]{node},page},categories=new[]{new {id="other",code="other",bytes=123}},recent=new[]{page,page,page},errors=0,skipped=0};break;
                 }
                 case "games" when probe:
                     result=new {games=Array.Empty<object>(),gpu=0,skipped=0,folders=Array.Empty<string>(),
@@ -141,7 +161,7 @@ internal sealed partial class Shell {
                 case "hub.list" when probe&&p.GetProperty("tab").GetString()=="storage":
                     result=await Task.Run(()=>ListHub("storage",default));break;
                 case "tweaks.refresh" or "tweaks.list" or "tweaks.recheck" or "tweaks.prepare" or "tweaks.execute" or "tweaks.import" or "tweaks.export" when !probe:
-                case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
+                case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "vault.inspect" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=req.Method.StartsWith("tweaks.")?await TweakRpc(req,cancel.Token):req.Method.StartsWith("hub.")?await Hub(req,cancel.Token):await Tools(req,e,cancel.Token);}

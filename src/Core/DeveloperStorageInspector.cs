@@ -21,6 +21,11 @@ internal sealed class DeveloperStorageOptions {
     internal string CargoHomeEnv {get;set;}
     internal string NuGetPackagesEnv {get;set;}
     internal string GradleUserHomeEnv {get;set;}
+    internal string PlaywrightBrowsersEnv {get;set;}
+    internal string VcpkgBinaryCacheEnv {get;set;}
+    internal string DenoDirEnv {get;set;}
+    internal string ZigCacheEnv {get;set;}
+    internal string PubCacheEnv {get;set;}
     internal string[] ExtraVhdxPaths {get;set;}=[];
     internal bool IncludeRegistryWsl {get;set;}=true;
     internal bool RunDockerDf {get;set;}
@@ -73,7 +78,7 @@ internal static class DeveloperStorageInspector {
     // Only probe the sharing mode. Never read sectors, mount or modify the disk.
     static string ProbeAvailability(string path){
         try{
-            using var probe=File.OpenHandle(path,FileMode.Open,FileAccess.Read,FileShare.None);
+            using var probe=File.OpenHandle(FileGuard.NativePath(path),FileMode.Open,FileAccess.Read,FileShare.None);
             return "available";
         }catch(IOException e) when((e.HResult&0xffff) is 32 or 33){return "busy";}
         catch(Exception e) when(e is IOException or UnauthorizedAccessException){return "unknown";}
@@ -103,7 +108,12 @@ internal static class DeveloperStorageInspector {
             BunInstallEnv=Environment.GetEnvironmentVariable("BUN_INSTALL"),
             CargoHomeEnv=Environment.GetEnvironmentVariable("CARGO_HOME"),
             NuGetPackagesEnv=Environment.GetEnvironmentVariable("NUGET_PACKAGES"),
-            GradleUserHomeEnv=Environment.GetEnvironmentVariable("GRADLE_USER_HOME")
+            GradleUserHomeEnv=Environment.GetEnvironmentVariable("GRADLE_USER_HOME"),
+            PlaywrightBrowsersEnv=Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH"),
+            VcpkgBinaryCacheEnv=Environment.GetEnvironmentVariable("VCPKG_DEFAULT_BINARY_CACHE"),
+            DenoDirEnv=Environment.GetEnvironmentVariable("DENO_DIR"),
+            ZigCacheEnv=Environment.GetEnvironmentVariable("ZIG_GLOBAL_CACHE_DIR"),
+            PubCacheEnv=Environment.GetEnvironmentVariable("PUB_CACHE")
         };
         return Inspect(options,token);
     }
@@ -122,9 +132,10 @@ internal static class DeveloperStorageInspector {
             if(!IsVhdxPath(full))return;
             string parent=Path.GetDirectoryName(full);
             if(string.IsNullOrEmpty(parent)||!FileGuard.SafeDirectory(parent)){result.Skipped++;return;}
-            if(!File.Exists(full))return;
+            string nativeFull=FileGuard.NativePath(full);
+            if(!File.Exists(nativeFull))return;
             try{
-                var info=new FileInfo(full);
+                var info=new FileInfo(nativeFull);
                 if(FileGuard.IsCloud((uint)info.Attributes)||info.Attributes.HasFlag(FileAttributes.ReparsePoint)||info.Attributes.HasFlag(FileAttributes.Directory)){
                     result.Skipped++;
                     return;
@@ -235,7 +246,7 @@ internal static class DeveloperStorageInspector {
                     continue;
                 }
                 if(IsVhdxPath(entry.Path)){hasProtected=true;continue;}
-                if(!forceReadOnly&&(!FileGuard.TryGetFileIdentity(entry.Path,out _,out _,out _,out var links)||links!=1))
+                if(!hasProtected&&(!FileGuard.TryGetFileIdentity(entry.Path,out _,out _,out _,out var links)||links!=1))
                     hasProtected=true;
                 files++;
                 bytes+=entry.Length;
@@ -292,6 +303,20 @@ internal static class DeveloperStorageInspector {
         else if(!string.IsNullOrWhiteSpace(options.UserProfile))
             ScanCache(Path.Combine(options.UserProfile,".bun","install","cache"),"developer","Bun","Bun Install Cache","build-cache",forceReadOnly:true);
 
+        if(!string.IsNullOrWhiteSpace(options.PlaywrightBrowsersEnv))
+            ScanCache(options.PlaywrightBrowsersEnv,"developer","Playwright","Playwright Browsers","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.VcpkgBinaryCacheEnv))
+            ScanCache(options.VcpkgBinaryCacheEnv,"developer","vcpkg","vcpkg Binary Cache","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.DenoDirEnv))
+            ScanCache(options.DenoDirEnv,"developer","Deno","Deno Cache","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.ZigCacheEnv))
+            ScanCache(options.ZigCacheEnv,"developer","Zig","Zig Global Cache","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.PubCacheEnv))
+            ScanCache(options.PubCacheEnv,"developer","Flutter / Dart","Dart Pub Cache","build-cache",forceReadOnly:true);
+        if(!string.IsNullOrWhiteSpace(options.UserProfile)){
+            ScanCache(Path.Combine(options.UserProfile,".cache","puppeteer"),"developer","Puppeteer","Puppeteer Browsers","build-cache");
+        }
+
         if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
             ScanCache(Path.Combine(options.LocalAppData,"NuGet","v3-cache"),"developer","NuGet","NuGet v3 Cache","build-cache",forceReadOnly:true);
             ScanCache(Path.Combine(options.LocalAppData,"Yarn","Cache"),"developer","Yarn","Yarn Cache","build-cache",forceReadOnly:true);
@@ -300,6 +325,13 @@ internal static class DeveloperStorageInspector {
             ScanCache(Path.Combine(options.LocalAppData,"pip","cache"),"developer","pip","pip Cache","build-cache");
             ScanCache(Path.Combine(options.LocalAppData,"npm-cache"),"developer","npm","npm Cache","build-cache");
             ScanCache(Path.Combine(options.LocalAppData,"pnpm","store"),"developer","pnpm","pnpm Store","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"ms-playwright"),"developer","Playwright","Playwright Browsers","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"vcpkg","archives"),"developer","vcpkg","vcpkg Binary Cache","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"deno"),"developer","Deno","Deno Cache","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"zig"),"developer","Zig","Zig Global Cache","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"Pub","Cache"),"developer","Flutter / Dart","Dart Pub Cache","build-cache",forceReadOnly:true);
+            ScanCache(Path.Combine(options.LocalAppData,"electron","Cache"),"developer","Electron","Electron Cache","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"Cypress","Cache"),"developer","Cypress","Cypress Cache","build-cache");
             ScanCache(Path.Combine(options.LocalAppData,"Unity","cache"),"engine","Unity","Unity Package & GI Cache","engine-ddc");
             ScanCache(Path.Combine(options.LocalAppData,"UnrealEngine","Common","DerivedDataCache"),"engine","Unreal Engine","Unreal DerivedDataCache (DDC)","engine-ddc");
             ScanCache(Path.Combine(options.LocalAppData,"D3DSCache"),"shader","DirectX","DirectX Shader Cache","shader-recompile");
@@ -308,6 +340,7 @@ internal static class DeveloperStorageInspector {
             ScanCache(Path.Combine(options.LocalAppData,"AMD","DxCache"),"shader","AMD","AMD DxCache","shader-recompile");
             ScanCache(Path.Combine(options.LocalAppData,"AMD","GLCache"),"shader","AMD","AMD GLCache","shader-recompile");
             ScanCache(Path.Combine(options.LocalAppData,"AMD","VkCache"),"shader","AMD","AMD VkCache","shader-recompile");
+            ScanCache(Path.Combine(options.LocalAppData,"Intel","ShaderCache"),"shader","Intel","Intel Shader Cache","shader-recompile");
         }
         // HuggingFace Hub: read-only reference only, excluded from TotalCacheBytes to avoid double-counting with AI Radar
         string hfHub=!string.IsNullOrWhiteSpace(options.HfHomeEnv)

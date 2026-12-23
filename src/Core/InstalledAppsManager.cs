@@ -61,6 +61,10 @@ namespace CleanupStudio {
         static readonly Regex KbKeyPattern=new Regex(@"^KB\d{5,}$",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         static readonly Regex ExecutableSplitPattern=new Regex(@"^(.+?\.(?:exe|msi|msc))(?:\s+(.*))?$",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         static readonly char[] ForbiddenFileChars=new[]{'|','&','>','<',';','\r','\n','\0','*','?'};
+        static readonly HashSet<string> BlockedShellInterpreters=new(StringComparer.OrdinalIgnoreCase){
+            "cmd","cmd.exe","powershell","powershell.exe","pwsh","pwsh.exe",
+            "wscript","wscript.exe","cscript","cscript.exe","mshta","mshta.exe"
+        };
 
         internal static InstalledAppEntry[] LoadAll(CancellationToken token) {
             var map=new Dictionary<string,InstalledAppEntry>(StringComparer.OrdinalIgnoreCase);
@@ -236,9 +240,8 @@ namespace CleanupStudio {
 
             string baseName=Path.GetFileName(fileName);
             if(String.IsNullOrWhiteSpace(baseName))return null;
-            // Disallow shell wrappers (cmd.exe) for safety
-            if(String.Equals(baseName,"cmd.exe",StringComparison.OrdinalIgnoreCase) ||
-                String.Equals(baseName,"cmd",StringComparison.OrdinalIgnoreCase))
+            // Disallow shell/script wrappers for safety
+            if(BlockedShellInterpreters.Contains(baseName))
                 return null;
 
             if(String.Equals(baseName,"msiexec",StringComparison.OrdinalIgnoreCase) ||
@@ -253,6 +256,54 @@ namespace CleanupStudio {
                 FileName=fileName,
                 Arguments=arguments
             };
+        }
+
+        internal static bool IsBlockedShellUninstall(string raw) {
+            if(String.IsNullOrWhiteSpace(raw))return false;
+            string text=raw.Trim();
+            string fileName;
+            if(text[0]=='"') {
+                int closeQuote=text.IndexOf('"',1);
+                if(closeQuote<=1)return false;
+                fileName=text.Substring(1,closeQuote-1).Trim();
+            } else {
+                var exeMatch=ExecutableSplitPattern.Match(text);
+                if(exeMatch.Success)fileName=exeMatch.Groups[1].Value.Trim();
+                else {
+                    int space=text.IndexOf(' ');
+                    fileName=space>0?text.Substring(0,space).Trim():text;
+                }
+            }
+            if(fileName.IndexOf('%')>=0)fileName=Environment.ExpandEnvironmentVariables(fileName).Trim();
+            string baseName=Path.GetFileName(fileName);
+            return !String.IsNullOrEmpty(baseName) && BlockedShellInterpreters.Contains(baseName);
+        }
+
+        internal static bool CanLaunchUninstall(InstalledAppEntry app,out string blockReason) {
+            blockReason=null;
+            if(app==null || String.IsNullOrWhiteSpace(app.UninstallString)) {
+                blockReason="empty";
+                return false;
+            }
+            if(IsBlockedShellUninstall(app.UninstallString)) {
+                blockReason="shell-wrapper";
+                return false;
+            }
+            var parsed=ParseUninstallCommand(app.UninstallString);
+            if(parsed==null) {
+                blockReason="invalid";
+                return false;
+            }
+            string exe=parsed.FileName;
+            if(String.Equals(exe,"msiexec.exe",StringComparison.OrdinalIgnoreCase) ||
+               String.Equals(exe,"rundll32.exe",StringComparison.OrdinalIgnoreCase) ||
+               String.Equals(exe,"rundll32",StringComparison.OrdinalIgnoreCase))
+                return true;
+            if(!FileGuard.IsAbsoluteDrivePath(exe) || !exe.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)) {
+                blockReason="invalid";
+                return false;
+            }
+            return true;
         }
 
         internal static Task<UninstallLaunchResult> LaunchUninstall(InstalledAppEntry app,CancellationToken ct) {
@@ -278,10 +329,18 @@ namespace CleanupStudio {
                             Error="Файл деинсталлятора не найден: "+executable
                         };
                     }
+                    try {
+                        var attrs=File.GetAttributes(FileGuard.NativePath(FileGuard.NormalizePath(executable)));
+                        if(attrs.HasFlag(FileAttributes.Directory) || attrs.HasFlag(FileAttributes.ReparsePoint) || FileGuard.IsCloud((uint)attrs)) {
+                            return new UninstallLaunchResult {Error="Unsupported executable"};
+                        }
+                    } catch(Exception) {
+                        return new UninstallLaunchResult {Error="Unsupported executable"};
+                    }
                 }
 
                 if(!FileGuard.IsAbsoluteDrivePath(executable)||!executable.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||
-                    Path.GetFileNameWithoutExtension(executable).ToLowerInvariant() is "cmd" or "powershell" or "pwsh" or "wscript" or "cscript" or "mshta")
+                    BlockedShellInterpreters.Contains(Path.GetFileName(executable)))
                     return new UninstallLaunchResult {Error="Unsupported executable"};
                 try {
                     ct.ThrowIfCancellationRequested();

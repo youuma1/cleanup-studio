@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -14,9 +15,11 @@ namespace CleanupStudio {
     public sealed class ScanTotals {
         public long Files, Bytes, Visited, Skipped, Errors;
         public long Directories, AccessDenied, ReparseSkipped, CloudOnly, CloudLogical, CloudPhysical;
+        public long SparseCompressedCount, SparseCompressedLogical, SparseCompressedPhysical;
         internal object Breakdown=>new {
             accessDenied=AccessDenied,reparseSkipped=ReparseSkipped,cloudOnly=CloudOnly,
-            cloudLogical=CloudLogical,cloudPhysical=CloudPhysical
+            cloudLogical=CloudLogical,cloudPhysical=CloudPhysical,
+            sparseCompressed=SparseCompressedCount,sparseLogical=SparseCompressedLogical,sparsePhysical=SparseCompressedPhysical
         };
         public bool RootUnavailable;
         public readonly List<string> Details=new List<string>();
@@ -31,7 +34,10 @@ namespace CleanupStudio {
     }
     public sealed class ScanEntry {
         public long LogicalBytes;
+        public long AllocatedBytes;
         public bool CloudOnly=>FileGuard.IsCloud(Attributes);
+        public bool IsSparseOrCompressed=>(Attributes&0xA00u)!=0;
+        public long PhysicalBytes=>CloudOnly?Length:(IsSparseOrCompressed&&AllocatedBytes<Length?AllocatedBytes:Length);
         public string Path, Name;
         public string Root;
         public long Length;
@@ -167,9 +173,11 @@ namespace CleanupStudio {
                             stats.Error(path,new IOException("Некорректная запись каталога."));
                             yield break;
                         }
-                        string name=Marshal.PtrToStringUni(IntPtr.Add(buffer,offset+nameOffset),bytes/2);
-                        if(name!="." && name!="..") {
+                        bool isDot=(bytes==2 && Marshal.ReadInt16(buffer,offset+nameOffset)=='.') ||
+                            (bytes==4 && Marshal.ReadInt32(buffer,offset+nameOffset)==('.' | ('.'<<16)));
+                        if(!isDot) {
                             if(probe){yield return null;yield break;}
+                            string name=Marshal.PtrToStringUni(IntPtr.Add(buffer,offset+nameOffset),bytes/2);
                             Interlocked.Increment(ref stats.Visited);
                             uint attributes=(uint)Marshal.ReadInt32(buffer,offset+56);
                             bool cloud=includeCloud && (attributes&16)==0 && FileGuard.IsCloud(attributes)
@@ -183,15 +191,20 @@ namespace CleanupStudio {
                                 bool isDirectory=(attributes&16)!=0;
                                 long logical=isDirectory?0:Marshal.ReadInt64(buffer,offset+40);
                                 // FILE_ID_BOTH_DIR_INFO.AllocationSize is already in the directory buffer.
-                                long local=cloud?Math.Max(0,Marshal.ReadInt64(buffer,offset+48)):logical;
+                                long allocated=isDirectory?0:Math.Max(0,Marshal.ReadInt64(buffer,offset+48));
+                                long local=cloud?allocated:logical;
                                 if(cloud){
                                     Interlocked.Increment(ref stats.CloudOnly);
                                     Interlocked.Add(ref stats.CloudLogical,logical);
                                     Interlocked.Add(ref stats.CloudPhysical,local);
+                                } else if(!isDirectory && (attributes&0xA00u)!=0 && allocated<logical){
+                                    Interlocked.Increment(ref stats.SparseCompressedCount);
+                                    Interlocked.Add(ref stats.SparseCompressedLogical,logical);
+                                    Interlocked.Add(ref stats.SparseCompressedPhysical,allocated);
                                 }
                                 if(!isDirectory)Meter.Value?.Invoke(local);
                                 yield return new ScanEntry {Path=prefix+name,Name=name,Directory=isDirectory,
-                                    Length=local,LogicalBytes=logical,
+                                    Length=local,LogicalBytes=logical,AllocatedBytes=allocated,
                                     Created=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+8)),
                                     Written=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+24)),
                                     Volume=directory.Volume,IndexHigh=(uint)(id>>32),IndexLow=(uint)id,HasIdentity=id!=0,Attributes=attributes};
@@ -244,12 +257,21 @@ namespace CleanupStudio {
     }
     internal static class DuplicateFinder {
         const int Slice=65536;
+        internal static int HashParallelism(string rootPath,bool? seekPenaltyOverride=null) {
+            // Only parallelize multi-file hashing on confirmed non-seeking media (SSD/NVMe).
+            // HDDs, USB drives, and unknown volumes stay strictly sequential to avoid seek thrashing.
+            bool? seekPenalty=seekPenaltyOverride ?? FileGuard.QueryVolumeSeekPenalty(rootPath);
+            return seekPenalty==false ? Math.Min(4,Math.Max(1,Environment.ProcessorCount)) : 1;
+        }
         public static DuplicateScan Find(string path,CancellationToken token,IProgress<string> progress) {
+            return Find(path,token,progress,null);
+        }
+        internal static DuplicateScan Find(string path,CancellationToken token,IProgress<string> progress,Action<long,long> onHashProgress) {
             token.ThrowIfCancellationRequested();
             var scan=new DuplicateScan();
             var firstBySize=new Dictionary<long,ScanEntry>();
             var repeated=new Dictionary<long,List<ScanEntry>>();
-            var reporter=new DuplicateProgress(progress);
+            var reporter=new DuplicateProgress(progress,onHashProgress);
             reporter.Begin(L.T("Scanning"), DuplicateProgress.FileCount(0));
             foreach(var item in FastScanner.Walk(path,scan.Totals,token,false,false,DateTime.MinValue)) {
                 if(item.Length>1048576) {
@@ -275,12 +297,14 @@ namespace CleanupStudio {
                 if(distinct.Count>1)repeatedSizes.Add(distinct);
             }
             if(repeatedSizes.Count==0)return scan;
+            int parallelism=HashParallelism(path);
             reporter.Begin(L.T("Duplicates"), Engine.Size(0));
-            var candidates=repeatedSizes.SelectMany(group=>group);
-            foreach(var quick in HashGroup(candidates,true,token,scan,reporter).Values) {
+            var candidates=repeatedSizes.SelectMany(group=>group).ToList();
+            reporter.SetCandidateCount(candidates.Count);
+            foreach(var quick in HashGroup(candidates,true,parallelism,token,scan,reporter).Values) {
                 token.ThrowIfCancellationRequested();
                 if(quick.Count<2)continue;
-                foreach(var full in HashGroup(quick.Select(x=>x.Item1),false,token,scan,reporter).Values) {
+                foreach(var full in HashGroup(quick.Select(x=>x.Item1),false,parallelism,token,scan,reporter).Values) {
                     token.ThrowIfCancellationRequested();
                     var distinctFull=DeduplicateHardlinks(full.Select(x=>x.Item1),true);
                     if(distinctFull.Count<2)continue;
@@ -293,10 +317,10 @@ namespace CleanupStudio {
         }
         static List<ScanEntry> DeduplicateHardlinks(IEnumerable<ScanEntry> items,bool requireMultipleLinks) {
             var result=new List<ScanEntry>();
-            var seen=new HashSet<Tuple<uint,uint,uint>>();
+            var seen=new HashSet<(uint,uint,uint)>();
             foreach(var item in items) {
                 if(item.HasIdentity && (!requireMultipleLinks || item.Links>1)) {
-                    if(!seen.Add(Tuple.Create(item.Volume,item.IndexHigh,item.IndexLow)))continue;
+                    if(!seen.Add((item.Volume,item.IndexHigh,item.IndexLow)))continue;
                 }
                 result.Add(item);
             }
@@ -304,37 +328,44 @@ namespace CleanupStudio {
         }
         sealed class DuplicateProgress {
             readonly IProgress<string> output;
+            readonly Action<long,long> onHash;
             readonly Stopwatch clock=Stopwatch.StartNew();
-            long processed, last=-101;
+            long processed, last=-101, candidateCount;
             string stage;
-            internal DuplicateProgress(IProgress<string> output) {this.output=output;}
+            internal DuplicateProgress(IProgress<string> output,Action<long,long> onHash=null) {this.output=output;this.onHash=onHash;}
             internal long Bytes {get{return Interlocked.Read(ref processed);}}
+            internal void SetCandidateCount(long count) {Interlocked.Exchange(ref candidateCount,count);}
             internal void Begin(string name,string initial) {
                 stage=name;
-                if(CanReport())output.Report(stage+": "+initial);
+                if(CanReport())output?.Report(stage+": "+initial);
             }
             bool CanReport() {
-                if(output==null)return false;
+                if(output==null && onHash==null)return false;
                 long now=clock.ElapsedMilliseconds, previous=Interlocked.Read(ref last);
                 return now-previous>=100 && Interlocked.CompareExchange(ref last,now,previous)==previous;
             }
             internal static string FileCount(long count) {return count.ToString("N0")+" "+L.T("Files");}
             internal void Files(long count,bool force=false) {
-                if(CanReport())output.Report(stage+": "+FileCount(count));
+                if(output!=null && CanReport())output.Report(stage+": "+FileCount(count));
             }
             internal void Advance(int count) {
-                Interlocked.Add(ref processed,count);
-                if(CanReport())output.Report(stage+": "+Engine.Size(Bytes));
+                long total=Interlocked.Add(ref processed,count);
+                if(CanReport()) {
+                    output?.Report(stage+": "+Engine.Size(total));
+                    onHash?.Invoke(Interlocked.Read(ref candidateCount),total);
+                }
             }
         }
-        static Dictionary<string,List<Tuple<ScanEntry,string>>> HashGroup(IEnumerable<ScanEntry> files,bool partial,
+        const int FullBufferSize=262144;
+        static Dictionary<string,List<(ScanEntry Item1,string Item2)>> HashGroup(IEnumerable<ScanEntry> files,bool partial,int parallelism,
             CancellationToken token,DuplicateScan scan,DuplicateProgress progress) {
-            var matches=new List<Tuple<ScanEntry,string>>();
-            foreach(var file in files){
+            var list=files as IList<ScanEntry> ?? files.ToList();
+            var matches=new List<(ScanEntry Item1,string Item2)>(list.Count);
+            void ProcessOne(ScanEntry file) {
                 token.ThrowIfCancellationRequested();
                 try {
                     string hash=Hash(file,partial,token,progress.Advance);
-                    matches.Add(Tuple.Create(file,hash));
+                    lock(matches)matches.Add((file,hash));
                     if(partial)Interlocked.Increment(ref scan.PartialHashes);
                     else Interlocked.Increment(ref scan.FullHashes);
                 } catch(Exception error) {
@@ -342,12 +373,20 @@ namespace CleanupStudio {
                     lock(scan.Totals)scan.Totals.Error(file.Path,error);
                 }
             }
-            var groups=new Dictionary<string,List<Tuple<ScanEntry,string>>>(StringComparer.Ordinal);
+            if(parallelism>1 && list.Count>=2) {
+                Parallel.ForEach(list,new ParallelOptions {
+                    CancellationToken=token,
+                    MaxDegreeOfParallelism=parallelism
+                },ProcessOne);
+            } else {
+                foreach(var file in list)ProcessOne(file);
+            }
+            matches.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Item1.Path,b.Item1.Path));
+            var groups=new Dictionary<string,List<(ScanEntry Item1,string Item2)>>(StringComparer.Ordinal);
             foreach(var match in matches) {
                 token.ThrowIfCancellationRequested();
                 string key=match.Item1.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)+":"+match.Item2;
-                List<Tuple<ScanEntry,string>> group;
-                if(!groups.TryGetValue(key,out group))groups.Add(key,group=new List<Tuple<ScanEntry,string>>());
+                if(!groups.TryGetValue(key,out var group))groups.Add(key,group=new List<(ScanEntry,string)>());
                 group.Add(match);
             }
             token.ThrowIfCancellationRequested();
@@ -355,35 +394,45 @@ namespace CleanupStudio {
         }
         internal static string Hash(ScanEntry entry,bool partial,CancellationToken token,Action<int> onBytes=null) {
             token.ThrowIfCancellationRequested();
-            using(var read=FileGuard.OpenVerifiedRead(entry,true))
+            using(var read=FileGuard.OpenVerifiedRead(entry,true,sequentialScan:!partial))
                 return HashStream(read.Stream,partial,token,onBytes);
         }
         internal static string HashStream(Stream file,bool partial,CancellationToken token,Action<int> onBytes=null) {
             token.ThrowIfCancellationRequested();
-            using(var sha=SHA256.Create()) {
-                var buffer=new byte[partial?Slice*2:Slice];
-                if(partial) {
+            using var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            if(partial && file.CanSeek && file.Length>=Slice*3L) {
+                var buffer=ArrayPool<byte>.Shared.Rent(Slice);
+                try {
+                    long middle=(file.Length-Slice)/2;
+                    long end=file.Length-Slice;
                     ReadExactly(file,buffer,0,Slice,token);
-                    file.Seek(-Slice,SeekOrigin.End);
-                    ReadExactly(file,buffer,Slice,Slice,token);
-                    if(onBytes!=null)onBytes(buffer.Length);
+                    sha.AppendData(buffer,0,Slice);
+                    onBytes?.Invoke(Slice);
+                    file.Seek(middle,SeekOrigin.Begin);
+                    ReadExactly(file,buffer,0,Slice,token);
+                    sha.AppendData(buffer,0,Slice);
+                    onBytes?.Invoke(Slice);
+                    file.Seek(end,SeekOrigin.Begin);
+                    ReadExactly(file,buffer,0,Slice,token);
+                    sha.AppendData(buffer,0,Slice);
+                    onBytes?.Invoke(Slice);
                     token.ThrowIfCancellationRequested();
-                    var hash=sha.ComputeHash(buffer);
-                    token.ThrowIfCancellationRequested();
-                    return Convert.ToBase64String(hash);
-                }
+                    return Convert.ToBase64String(sha.GetHashAndReset());
+                } finally {ArrayPool<byte>.Shared.Return(buffer,clearArray:true);}
+            }
+            var fullBuffer=ArrayPool<byte>.Shared.Rent(FullBufferSize);
+            try {
                 while(true) {
                     token.ThrowIfCancellationRequested();
-                    int read=file.Read(buffer,0,buffer.Length);
+                    int read=file.Read(fullBuffer,0,FullBufferSize);
                     token.ThrowIfCancellationRequested();
                     if(read==0)break;
-                    sha.TransformBlock(buffer,0,read,buffer,0);
-                    if(onBytes!=null)onBytes(read);
+                    sha.AppendData(fullBuffer,0,read);
+                    onBytes?.Invoke(read);
                 }
-                sha.TransformFinalBlock(buffer,0,0);
                 token.ThrowIfCancellationRequested();
-                return Convert.ToBase64String(sha.Hash);
-            }
+                return Convert.ToBase64String(sha.GetHashAndReset());
+            } finally {ArrayPool<byte>.Shared.Return(fullBuffer,clearArray:true);}
         }
         static void ReadExactly(Stream stream,byte[] buffer,int offset,int size,CancellationToken token) {
             while(size>0) {

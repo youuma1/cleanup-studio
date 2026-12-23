@@ -3,9 +3,12 @@ using System.Diagnostics;
 using System.IO;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 
 namespace CleanupStudio {

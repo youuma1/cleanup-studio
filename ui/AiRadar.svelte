@@ -5,7 +5,7 @@
  import Share from './Share.svelte'
 
  type BlobNode={k:string,b:number,ext:number,m:string[]}
- type Row={inventoryOnly?:boolean,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,isDirectory:boolean,busy:boolean,partial?:boolean}
+ type Row={inventoryOnly?:boolean,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
  type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
@@ -18,10 +18,13 @@
  let scan=$state<Scan>()
  let selected=$state<string[]>([])
  let filter=$state<'all'|'model'|'incomplete'|'cache'|'dup'>('all')
+ let platformFilter=$state('')
+ let query=$state('')
  let message=$state('')
  let outcome=$state<Outcome>()
  let showErrors=$state(false)
  let keepers=$state<Record<string,string>>({})
+ $effect(()=>{if(privacy)query=''})
 
  function reasonLabel(code:string){
    if(code==='access-denied')return t('Access denied')
@@ -30,8 +33,12 @@
    return t('Read error')
  }
 
+ let platforms=$derived([...new Set((scan?.rows??[]).map(r=>r.platform))])
  let visible=$derived.by(()=>{
-   const rows=scan?.rows??[]
+   const term=privacy?'':query.trim().toLowerCase()
+   let rows=scan?.rows??[]
+   if(platformFilter)rows=rows.filter(r=>r.platform===platformFilter)
+   if(term)rows=rows.filter(r=>(r.label??r.name).toLowerCase().includes(term)||r.platform.toLowerCase().includes(term)||r.format.toLowerCase().includes(term))
    if(filter==='all')return rows
    if(filter==='dup')return rows.filter(r=>!!r.duplicateGroup)
    return rows.filter(r=>r.kind===filter)
@@ -87,6 +94,7 @@
    try{
      scan=await call<Scan>(method,params)
      selected=[]
+     if(platformFilter&&!(scan?.rows??[]).some(r=>r.platform===platformFilter))platformFilter=''
    }catch(e){
      message=e===-32800?t('Cancelled'):t('Scan unavailable. Check folder access.')
    }finally{busy=''}
@@ -212,8 +220,17 @@
 
  <div class="bar">
   {#each [['all',t('All')],['model',t('Models')],['incomplete',t('Incomplete downloads')],['cache',t('ML Caches')],['dup',t('Duplicates')]] as [key,label]}
-   <button class:active={filter===key} onclick={()=>filter=key as any}>{label}</button>
+   <button class:active={filter===key} aria-pressed={filter===key} onclick={()=>filter=key as any}>{label}</button>
   {/each}
+  {#if platforms.length>1}
+   <select bind:value={platformFilter} aria-label={t('Type')}>
+    <option value="">{t('All')}</option>
+    {#each platforms as p}<option value={p}>{p}</option>{/each}
+   </select>
+  {/if}
+  {#if !privacy&&(scan.rows.length>0)}
+   <input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
+  {/if}
  </div>
 
  <article class="list">
@@ -227,6 +244,7 @@
      <div class="title">
       <span class="tag">{r.platform}</span>
       <span class="tag muted">{r.format}</span>
+      {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
       {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
       {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
       {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}{#if (r.otherModelRefs??0)>0} · {t('refs')}: {r.otherModelRefs}{/if}</span>{/if}
@@ -272,6 +290,8 @@
  .keep-btn{padding:4px 9px;font-size:12px;border:1px solid var(--line);color:var(--ink);white-space:nowrap}
  .actions,.stats-right{margin-left:auto}
  .bar{margin:10px 0}
+ .bar select{margin:0}
+ .bar input[type=search]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;color:inherit;background:transparent;min-width:140px}
  .warn{display:flex;align-items:center;gap:12px;border-color:var(--blue);background:var(--tint);margin:10px 0}
  .err-btn{padding:4px 9px;font-size:13px;border:1px solid var(--line);color:var(--ink)}
  .err-box{margin:8px 0 12px;padding:14px 18px}

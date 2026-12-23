@@ -228,12 +228,14 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются временные кэши шейдеров NVIDIA (DXCache, GLCache, NV_Cache). Настройки драйвера и сохранения игр не затрагиваются.",
+                Note="Удаляются временные кэши шейдеров NVIDIA (DXCache, GLCache, NV_Cache, OptixCache, PerDriverVersion\\DXCache). Настройки драйвера и сохранения игр не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NVIDIA\DXCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NVIDIA\GLCache"),
-                    CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NVIDIA Corporation\NV_Cache")
+                    CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NVIDIA\OptixCache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NVIDIA Corporation\NV_Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@"AppData\LocalLow\NVIDIA\PerDriverVersion\DXCache")
                 },
                 Extensions=EmptyStrings,
                 Mode="",
@@ -245,11 +247,13 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются временные кэши шейдеров AMD (DxCache, GLCache). Профили Radeon и сохранения игр не затрагиваются.",
+                Note="Удаляются временные кэши шейдеров AMD (DxCache, GLCache, DxcCache, VkCache). Профили Radeon и сохранения игр не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"AMD\DxCache"),
-                    CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"AMD\GLCache")
+                    CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"AMD\GLCache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"AMD\DxcCache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"AMD\VkCache")
                 },
                 Extensions=EmptyStrings,
                 Mode="",

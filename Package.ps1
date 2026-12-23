@@ -1,6 +1,12 @@
 param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64',[switch]$SourceOnly,[switch]$LiteOnly,
-      [string]$ReleaseDirectory=(Join-Path $PSScriptRoot 'release'))
+      [string]$ReleaseDirectory)
 $ErrorActionPreference='Stop'
+$inputDirectory=$ReleaseDirectory
+if(!$ReleaseDirectory){
+    $inputDirectory=Join-Path $PSScriptRoot "artifacts/local/$Runtime"
+    $outputName=if($SourceOnly){'source'}elseif($LiteOnly){"lite-$Runtime"}else{$Runtime}
+    $ReleaseDirectory=Join-Path $PSScriptRoot "artifacts/local/$outputName"
+}
 if($SourceOnly -and $LiteOnly){throw 'Choose either SourceOnly or LiteOnly'}
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -79,7 +85,7 @@ try {
             foreach($arch in $arches){
                 foreach($kind in 'Standalone','Lite'){
                     if($LiteOnly -and $kind -ne 'Lite'){continue}
-                    $files=@{'Cleanup Studio.exe'=(Resolve-Path -LiteralPath "$ReleaseDirectory/$kind-$arch/Cleanup Studio.exe").Path}
+                    $files=@{'Cleanup Studio.exe'=(Resolve-Path -LiteralPath "$inputDirectory/$kind-$arch/Cleanup Studio.exe").Path}
                     foreach($key in $source.Keys){
                         if($key -in 'LICENSE','THIRD-PARTY-NOTICES.md' -or $key -like 'packaging/licenses/*'){$files[$key]=$source[$key]}
                     }

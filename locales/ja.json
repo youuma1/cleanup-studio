@@ -707,5 +707,17 @@
   "Last snapshot": "最新スナップショット",
   "No snapshot yet": "スナップショットなし",
   "Sort": "並べ替え",
-  "Read-only reference tracked in AI Radar (not double-counted here).": "読み取り専用・AI Radarで集計（二重計上なし）"
+  "Read-only reference tracked in AI Radar (not double-counted here).": "読み取り専用・AI Radarで集計（二重計上なし）",
+  "Last checked": "最終確認",
+  "Release notes": "リリースノート",
+  "Could not verify the latest version. Try again or open GitHub.": "最新バージョンを確認できません。再試行するか GitHub を開いてください。",
+  "Version checked via the public release page. Automatic installation is unavailable.": "公開リリースページで確認しました。自動インストールは利用できません。",
+  "Check selected": "選択項目を確認",
+  "SHA-256 verified": "SHA-256 一致",
+  "Count and size only": "件数とサイズのみ確認",
+  "Original location occupied": "元の場所は使用中",
+  "Could not verify": "確認できませんでした",
+  "Config": "設定",
+  "Sparse / compressed": "スパース / 圧縮ファイル",
+  "Blocked shell wrapper uninstall": "セキュリティポリシーによりブロックされました（シェルスクリプト経由）。Windows の設定からアンインストールしてください。"
 }

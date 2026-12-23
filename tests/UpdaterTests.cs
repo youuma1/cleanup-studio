@@ -9,9 +9,9 @@ using System.Threading.Tasks;
 using CleanupStudio;
 
 internal static class UpdaterTests {
-    sealed class Handler(Func<HttpRequestMessage,HttpResponseMessage> respond):HttpMessageHandler {
+    sealed class Handler(Func<HttpRequestMessage,HttpResponseMessage> respond,bool allowHead=false):HttpMessageHandler {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken cancel){
-            if(req.Method!=HttpMethod.Get)throw new Exception("Expected GET");
+            if(req.Method!=HttpMethod.Get&&!(allowHead&&req.Method==HttpMethod.Head))throw new Exception("Expected GET");
             return Task.FromResult(respond(req));
         }
     }
@@ -38,12 +38,48 @@ internal static class UpdaterTests {
         });
         check(!ReleaseChecker.ParseRelease(metadata).UpdateAvailable,"Installed release never offers itself");
         check(ReleaseChecker.ParseRelease(metadata,"1.6.0").UpdateAvailable,"Update offered to v1.6.0");
+        string tag=ReleaseChecker.LatestPage.Replace("/latest","/tag/v2.0.0");
+        int calls=0;
+        ReleaseCheckResult Fallback(int status,string location,bool quota=true){
+            calls=0;
+            using var handler=new Handler(request=>{
+                calls++;
+                if(calls==1&&request.Method==HttpMethod.Get&&request.RequestUri==ReleaseChecker.BuildApiUri()){
+                    var response=new HttpResponseMessage((HttpStatusCode)status);
+                    if(quota)response.Headers.Add("X-RateLimit-Remaining","0");
+                    return response;
+                }
+                if(calls!=2||request.Method!=HttpMethod.Head||request.RequestUri.AbsoluteUri!=ReleaseChecker.LatestPage||
+                   request.Headers.Contains("Authorization")||request.Headers.Contains("X-GitHub-Api-Version"))
+                    throw new Exception("Unexpected fallback request");
+                var redirect=new HttpResponseMessage(HttpStatusCode.Found);
+                if(location!=null)redirect.Headers.Location=new Uri(location,UriKind.RelativeOrAbsolute);
+                return redirect;
+            },allowHead:true);
+            return ReleaseChecker.CheckLatestAsync(default,"1.7.0",handler:handler).GetAwaiter().GetResult();
+        }
+        foreach(int status in new[]{403,429,502,503,504}){
+            var found=Fallback(status,tag,status==403);
+            check(calls==2&&found.VersionOnly&&found.UpdateAvailable&&found.LatestVersion=="2.0.0"&&
+                found.ReleaseUrl==tag&&found.Metadata=="","Public tag only after HTTP "+status);
+            reject(()=>UpdatePackage.Select(found,zip),"Cannot install from redirect "+status);
+        }
+        check(!Fallback(429,tag.Replace("2.0.0","1.7.0")).UpdateAvailable,"Fallback same version");
+        reject(()=>Fallback(403,tag,false),"Ordinary access denial is not a quota signal");
+        check(calls==1,"No retry after access denial");
+        foreach(var bad in new[]{null,"/relative",tag+"?url=other",tag+"-rc",tag+"#other",tag+"/..",
+            tag.Replace("github.com","example.org"),tag.Replace("youuma1","other"),tag.Replace("https:","http:")})
+            reject(()=>Fallback(429,bad),"Reject untrusted release redirect "+bad);
+        reject(()=>ReleaseChecker.ParseRelease(metadata.Replace("/tag/v"+current,"/tag/v2.0.0")),"Tag and link must match");
+        reject(()=>ReleaseChecker.ParseRelease(metadata.Insert(1,"\"draft\":true,")),"Reject draft release");
+        reject(()=>ReleaseChecker.ParseRelease(metadata.Insert(1,"\"prerelease\":true,")),"Reject prerelease");
         var settings=AppSettings.Defaults();
         DateTime now=DateTime.UtcNow;
         check(!Shell.Due(settings,now),"Updater disabled by default");
         settings.CheckUpdatesOnStartup=true;
         settings.LastUpdateCheckUtc=now.Ticks;
         check(!Shell.Due(settings,now.AddHours(23))&&Shell.Due(AppSettings.Normalize(settings),now.AddDays(1)),"Updater 24 hours");
+        check(Shell.Due(settings,now.AddDays(-2)),"Clock rollback cannot suppress checks indefinitely");
         using var content=new MemoryStream("abc"u8.ToArray());
         string hash=UpdateSwap.Digest(content).ToLowerInvariant();
         void Verify(string lines)=>UpdatePackage.Verify(content,lines,zip,default).GetAwaiter().GetResult();
@@ -131,5 +167,28 @@ internal static class UpdaterTests {
             else Swap();
             check(File.ReadAllBytes(target)[^1]==(mode==3?42:0),"Updater installed bytes "+mode);
         }
+        // Stale update artifact pruning: cleans old .update-<guid> / CleanupUpdate-<guid>, preserves fresh and unrelated dirs
+        string pruneRoot=Directory.CreateDirectory(Path.Combine(root,"prune-target")).FullName;
+        string pruneTemp=Directory.CreateDirectory(Path.Combine(root,"prune-temp")).FullName;
+        string oldStage=Path.Combine(pruneRoot,".update-"+Guid.NewGuid().ToString("N"));
+        string freshStage=Path.Combine(pruneRoot,".update-"+Guid.NewGuid().ToString("N"));
+        string unrelatedStage=Path.Combine(pruneRoot,".update-custom-keep");
+        string oldHelper=Path.Combine(pruneTemp,"CleanupUpdate-"+Guid.NewGuid().ToString("N"));
+        FileGuard.CreateSettingsDirectory(oldStage);
+        FileGuard.CreateSettingsDirectory(freshStage);
+        Directory.CreateDirectory(unrelatedStage);
+        FileGuard.CreateSettingsDirectory(oldHelper);
+        File.WriteAllBytes(Path.Combine(oldStage,exe),new byte[32]);
+        File.WriteAllBytes(Path.Combine(oldStage,"previous.exe"),new byte[32]);
+        File.WriteAllBytes(Path.Combine(freshStage,exe),new byte[32]);
+        File.WriteAllBytes(Path.Combine(oldHelper,exe),new byte[32]);
+        var aged=DateTime.UtcNow.AddDays(-2);
+        Directory.SetLastWriteTimeUtc(oldStage,aged);
+        Directory.SetLastWriteTimeUtc(oldHelper,aged);
+        Directory.SetLastWriteTimeUtc(unrelatedStage,aged);
+        int pruned=UpdateSwap.PruneStaleArtifacts(pruneRoot,pruneTemp,TimeSpan.FromHours(24));
+        check(pruned==2&&!Directory.Exists(oldStage)&&!Directory.Exists(oldHelper)&&
+            Directory.Exists(freshStage)&&Directory.Exists(unrelatedStage),
+            "UpdateSwap.PruneStaleArtifacts removes only aged update folders and preserves fresh/unrelated directories");
     }
 }

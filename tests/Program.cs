@@ -7,8 +7,8 @@ using System.Text.Json;
 using CleanupStudio;
 
 int passed=0;
-if(args is ["--ui-review"]){
-    Live.Review();
+if(args is ["--ui-review"] or ["--vault-review"]){
+    Live.Review(args[0]=="--vault-review");
     return;
 }
 if(args is ["--ai-inventory"]){
@@ -18,15 +18,22 @@ if(args is ["--ai-inventory"]){
     Console.WriteLine($"models={radar.TotalModels} locations={radar.Locations.Count} errors={radar.Errors}");
     return;
 }
-if(args is ["--update-packages"]){
+if(args is ["--update-packages"] or ["--update-packages",_]){
+    string packages=args.Length==2?args[1]:"release";
+    string sums=File.ReadAllText(Path.Combine(packages,"SHA256SUMS.txt"));
     foreach(string kind in new[]{"Lite","Standalone"})
     foreach(string arch in new[]{"x64","arm64"}){
         string name=kind+"-"+arch+".zip";
-        using var archive=File.OpenRead(Path.Combine("release",name));
+        using var archive=File.OpenRead(Path.Combine(packages,name));
+        await UpdatePackage.Verify(archive,sums,name,default);
         using var payload=new MemoryStream();
         await UpdatePackage.Extract(archive,payload,default);
         Check(UpdatePackage.Variant(payload)==name,"Updater actual "+name);
     }
+    return;
+}
+if(args is ["--benchmark-vault"]){
+    SprintFiveTests.BenchmarkVault();
     return;
 }
 if(args is ["--benchmark-report"]){
@@ -387,7 +394,42 @@ if(args is [string legacy]){
 var isolated=Directory.CreateDirectory(Path.Combine(sandbox,"hub")).FullName;
 Check(InstalledAppsManager.LoadAll(default).All(x=>x.Scope is "HKCU" or "HKLM 64" or "HKLM 32"),"language neutral registry scopes");
 Check(InstalledAppsManager.ParseUninstallCommand("cmd.exe /c erase")==null &&
+    InstalledAppsManager.ParseUninstallCommand("powershell.exe -Command Remove-Item")==null &&
+    InstalledAppsManager.ParseUninstallCommand("pwsh.exe -File bad.ps1")==null &&
+    InstalledAppsManager.ParseUninstallCommand("wscript.exe bad.vbs")==null &&
+    InstalledAppsManager.ParseUninstallCommand("mshta.exe http://example")==null &&
     InstalledAppsManager.ParseUninstallCommand("\"C:\\Test App\\remove.exe\" /uninstall").FileName==@"C:\Test App\remove.exe","uninstall parsing");
+var nvidiaRule=CleanupCatalog.Rules.Single(r=>r.Id=="gpu-nvidia-shaders");
+var amdRule=CleanupCatalog.Rules.Single(r=>r.Id=="gpu-amd-shaders");
+Check(nvidiaRule.Targets.Any(t=>t.RelativePath.Contains("PerDriverVersion",StringComparison.OrdinalIgnoreCase))&&
+    nvidiaRule.Targets.Any(t=>t.RelativePath.Contains("OptixCache",StringComparison.OrdinalIgnoreCase))&&
+    amdRule.Targets.Any(t=>t.RelativePath.Contains("DxcCache",StringComparison.OrdinalIgnoreCase))&&
+    amdRule.Targets.Any(t=>t.RelativePath.Contains("VkCache",StringComparison.OrdinalIgnoreCase)),
+    "NVIDIA/AMD shader cache rules cover 2026 PerDriverVersion/OptixCache/DxcCache/VkCache");
+var sparseProbe=new ScanEntry{Length=10_000_000,AllocatedBytes=65_536,Attributes=0x200u};
+var normalProbe=new ScanEntry{Length=10_000_000,AllocatedBytes=10_002_432,Attributes=0x20u};
+Check(sparseProbe.IsSparseOrCompressed&&sparseProbe.PhysicalBytes==65_536&&!normalProbe.IsSparseOrCompressed&&normalProbe.PhysicalBytes==10_000_000,
+    "ScanEntry exposes PhysicalBytes for sparse/compressed files without altering Length");
+Check(!InstalledAppsManager.CanLaunchUninstall(new InstalledAppEntry{UninstallString="powershell.exe -File x.ps1"},out var shellReason)&&shellReason=="shell-wrapper"&&
+    !InstalledAppsManager.CanLaunchUninstall(new InstalledAppEntry{UninstallString=""},out var emptyReason)&&emptyReason=="empty"&&
+    InstalledAppsManager.CanLaunchUninstall(new InstalledAppEntry{UninstallString="\"C:\\App\\uninstall.exe\" /S"},out _)&&
+    Readiness.Uri("apps")=="ms-settings:appsfeatures"&&Readiness.Uri("ms-settings:appsfeatures")==null,
+    "InstalledAppsManager flags shell-wrapper uninstallers and Readiness allows Settings -> Apps key");
+string sysCmd=Path.Combine(Environment.SystemDirectory,"cmd.exe");
+Check(StartupManager.ReadPublisher(sysCmd).Contains("Microsoft",StringComparison.OrdinalIgnoreCase),
+    "StartupManager reads local executable publisher without network calls");
+var deUpgrade=WinGet.Parse("Name Id Version Available Source\n------------------------------------------------------------\nTool Demo.Tool 1.0 2.0 winget\n1 Aktualisierungen verfügbar.",0);
+var jaShow=WinGet.ParseShowOutput("Demo.Tool","発行元： Demo Corp\nバージョン: 2.0\nライセンス： MIT\n説明: Sample",0);
+var noPins=WinGet.ParsePinList("",unchecked((int)0x8A150063)); // APPINSTALLER_CLI_ERROR_PIN_DOES_NOT_EXIST (-1978335133)
+var yamlDupPin=WinGet.ParsePinList("",unchecked((int)0x8A150022)); // APPINSTALLER_CLI_ERROR_YAML_DUPLICATE_MAPPING_KEY (-1978335198)
+Check(deUpgrade.Packages.Count==1&&!deUpgrade.Status.Contains("Часть списка")&&jaShow.Publisher=="Demo Corp"&&jaShow.License=="MIT"&&
+    noPins.Supported&&noPins.Pins.Count==0&&noPins.Status.Contains("Закреплённых пакетов нет")&&
+    yamlDupPin.Status.Contains("0x8A150022"),
+    "WinGet parser handles multilingual summaries, fullwidth CJK show metadata, PIN_DOES_NOT_EXIST (0x8A150063) and rejects 0x8A150022");
+var totalsProbe=new ScanTotals{SparseCompressedCount=2,SparseCompressedLogical=1000,SparseCompressedPhysical=200};
+string bdJson=JsonSerializer.Serialize(totalsProbe.Breakdown);
+Check(bdJson.Contains("\"sparseCompressed\":2")&&bdJson.Contains("\"sparsePhysical\":200"),
+    "ScanTotals.Breakdown reports sparse/compressed logical vs physical metrics");
 var safetyRoot=Directory.CreateDirectory(Path.Combine(sandbox,"age-test")).FullName;
 var oldName=Guid.NewGuid().ToString("N");
 foreach(var (name,age) in new[]{(oldName,120),("RecentThirteen",13),("RecentTwentySix",26),("OldWithFreshFile",120),

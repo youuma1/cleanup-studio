@@ -180,6 +180,7 @@ internal static class SprintBTests {
         string hfModelBlobs=Directory.CreateDirectory(Path.Combine(hfHub,"models--org--demo","blobs")).FullName;
         string hfIncomplete=Path.Combine(hfModelBlobs,"part123.incomplete");
         File.WriteAllBytes(hfIncomplete,new byte[2048]);
+        File.SetLastWriteTimeUtc(hfIncomplete,DateTime.UtcNow.AddHours(-1));
         File.WriteAllBytes(Path.Combine(hfModelBlobs,"weights.safetensors"),new byte[3000]);
         string hfDatasetDir=Directory.CreateDirectory(Path.Combine(hfHub,"datasets--org--private")).FullName;
         File.WriteAllBytes(Path.Combine(hfDatasetDir,"train.parquet"),new byte[5000]);

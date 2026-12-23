@@ -191,7 +191,8 @@ namespace CleanupStudio {
         }
         static readonly Regex Token = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z",RegexOptions.CultureInvariant);
         static readonly Regex Escape = new Regex(@"\x1B\[[0-?]*[ -/]*[@-~]");
-        const int NoUpdate = -1978335189;
+        const int NoUpdate = unchecked((int)0x8A15002B); // -1978335189 APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE
+        const int PinDoesNotExist = unchecked((int)0x8A150063); // -1978335133 APPINSTALLER_CLI_ERROR_PIN_DOES_NOT_EXIST
         public static PackageScan Parse(string content,int code,bool truncated=false) {
             var scan = new PackageScan();
             if (code == NoUpdate) { scan.Status="WinGet не нашёл применимых обновлений."; return scan; }
@@ -251,7 +252,12 @@ namespace CleanupStudio {
             return Regex.IsMatch(line.Trim(),@"^(?:[|/\\-]|[█▒░▓].*|working[\s.…]*|выполняется[\s.…]*|загрузка[\s.…]*)$",RegexOptions.IgnoreCase);
         }
         static bool IsSummary(string line) {
-            return Regex.IsMatch(line.Trim(),@"^(?:\d+\s+upgrades? available\.?|Доступны обновления:\s*\d+\.?|Несколько.*--include-unknown.*|.*versions?.*--include-unknown.*)$",RegexOptions.IgnoreCase);
+            return Regex.IsMatch(line.Trim(),
+                @"^(?:\d+\s+(?:upgrades? available|Aktualisierungen? verf\u00fcgbar|mises? \u00e0 niveau disponibles?|actualizaciones? disponibles?|atualiza\u00e7(?:\u00e3o|\u00f5es) dispon\u00edve(?:l|is)|aktualizac[\u00edei]\s+k\s+dispozici)\.?|" +
+                @"(?:Доступны обновления|Aktualisierungen verf\u00fcgbar|Mises \u00e0 niveau disponibles|Actualizaciones disponibles):\s*\d+\.?|" +
+                @"\d+\s*(?:個のアップグレード|个升级可用).*|" +
+                @"Несколько.*--include-unknown.*|.*--include-unknown.*)$",
+                RegexOptions.IgnoreCase);
         }
         static bool ValidRow(string[] fields) {
             return (fields.Length==5 || fields.Length==6) && fields[0].Length>0 &&
@@ -264,8 +270,8 @@ namespace CleanupStudio {
             return Enumerable.Range(1,6).Where(i=>i!=5 || m.Groups[5].Success).Select(i=>m.Groups[i].Value).ToArray();
         }
         static string ScopeName(string value) {
-            if (Regex.IsMatch(value,@"^(user|пользователь)$",RegexOptions.IgnoreCase)) return "User";
-            if (Regex.IsMatch(value,@"^(machine|system|система|системная)$",RegexOptions.IgnoreCase)) return "System";
+            if (Regex.IsMatch(value,@"^(user|пользователь|benutzer|utilisateur|usuario|u\u017eivatel|usu\u00e1rio|ユーザー|用户)$",RegexOptions.IgnoreCase)) return "User";
+            if (Regex.IsMatch(value,@"^(machine|system|система|системная|computer|ordinateur|m\u00e1quina|maquina|po\u010d\u00edta\u010d|コンピューター|计算机)$",RegexOptions.IgnoreCase)) return "System";
             return "Неизвестно";
         }
         static int DisplayPosition(string text,int end) {
@@ -380,6 +386,10 @@ namespace CleanupStudio {
 
         internal static PinListResult ParsePinList(string content,int code,string error=null) {
             var result=new PinListResult();
+            if(code==PinDoesNotExist) {
+                result.Status="Закреплённых пакетов нет.";
+                return result;
+            }
             if(code!=0) {
                 if(IsPinUnsupportedOutput(content,error)) {
                     result.Supported=false;
@@ -457,7 +467,7 @@ namespace CleanupStudio {
             return Task.Run(()=>{
                 var output=Execute("pin remove --id "+id+" --exact --disable-interactivity",token,true);
                 if(output.TimedOut)return "Превышено время ожидания WinGet при снятии закрепления.";
-                if(output.ExitCode==0)return null;
+                if(output.ExitCode==0 || output.ExitCode==PinDoesNotExist)return null;
                 if(IsPinUnsupportedOutput(output.Output,output.Error))
                     return "Установленная версия WinGet не поддерживает закрепление (pin). Обновите App Installer.";
                 return "Не удалось снять закрепление (код 0x"+output.ExitCode.ToString("X8")+")."+Diagnostic(output.Error);
@@ -475,17 +485,17 @@ namespace CleanupStudio {
             details.Success=true;
             var lines=clean.Split(new[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries);
             foreach(string raw in lines) {
-                int colon=raw.IndexOf(':');
+                int colon=raw.IndexOfAny(new[]{':','\uFF1A'});
                 if(colon<=0)continue;
                 string key=raw.Substring(0,colon).Trim().ToLowerInvariant();
                 string val=raw.Substring(colon+1).Trim();
                 if(String.IsNullOrEmpty(val))continue;
-                if((key=="publisher" || key=="издатель") && String.IsNullOrEmpty(details.Publisher))details.Publisher=val;
-                else if((key=="version" || key=="версия") && String.IsNullOrEmpty(details.Version))details.Version=val;
-                else if((key=="homepage" || key=="домашняя страница" || key=="publisher url" || key=="url издателя") && String.IsNullOrEmpty(details.Homepage))details.Homepage=val;
-                else if((key=="license" || key=="лицензия") && String.IsNullOrEmpty(details.License))details.License=val;
+                if((key=="publisher" || key=="издатель" || key=="herausgeber" || key=="éditeur" || key=="editor" || key=="vydavatel" || key=="発行元" || key=="发布者") && String.IsNullOrEmpty(details.Publisher))details.Publisher=val;
+                else if((key=="version" || key=="версия" || key=="versión" || key=="versão" || key=="verze" || key=="バージョン" || key=="版本") && String.IsNullOrEmpty(details.Version))details.Version=val;
+                else if((key=="homepage" || key=="домашняя страница" || key=="publisher url" || key=="url издателя" || key=="startseite" || key=="page d'accueil" || key=="página principal" || key=="domovská stránka" || key=="ホームページ" || key=="主页") && String.IsNullOrEmpty(details.Homepage))details.Homepage=val;
+                else if((key=="license" || key=="лицензия" || key=="lizenz" || key=="licence" || key=="licencia" || key=="licença" || key=="ライセンス" || key=="许可证") && String.IsNullOrEmpty(details.License))details.License=val;
                 else if((key=="release notes url" || key=="url заметок о выпуске" || key=="url примечаний к выпуску") && String.IsNullOrEmpty(details.ReleaseNotesUrl))details.ReleaseNotesUrl=val;
-                else if((key=="description" || key=="описание") && String.IsNullOrEmpty(details.Description))details.Description=val;
+                else if((key=="description" || key=="описание" || key=="beschreibung" || key=="descripción" || key=="descrição" || key=="popis" || key=="説明" || key=="说明") && String.IsNullOrEmpty(details.Description))details.Description=val;
             }
             return details;
         }
@@ -676,14 +686,14 @@ namespace CleanupStudio {
                             cancel.ThrowIfCancellationRequested();
                             if(watch.Elapsed>=timeout)return new WinGetOutput{TimedOut=true};
                         }
-                        if(!drain.Wait(500))output.Incomplete();
+                        if(!drain.Wait(2000))output.Incomplete();
                         bool truncated, errorTruncated;
                         string text=output.Snapshot(out truncated);
                         string detail=errors.Snapshot(out errorTruncated);
                         return new WinGetOutput{ExitCode=process.ExitCode,Output=text,Error=detail,Truncated=truncated || errorTruncated};
                     } finally {
                         if(!process.HasExited) {
-                            try {process.Kill();process.WaitForExit(3000);}
+                            try {process.Kill(true);process.WaitForExit(3000);}
                             catch(InvalidOperationException error) {
                                 if(!process.HasExited)throw;
                                 Trace.TraceInformation(error.Message);

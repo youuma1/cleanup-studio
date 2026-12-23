@@ -50,6 +50,21 @@ internal sealed partial class Shell {
                 !Path.IsPathFullyQualified(f.Path))throw new IOException();
             return f.Path;
         }
+        if(method=="vault.inspect"){
+            var ids=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().ToArray();
+            var selected=ids.Select(id=>vault[id]).ToArray();
+            IProgress<int> progress=new Progress<int>(done=>Notify("vault.progress",done,request.Id));
+            var results=await Task.Run(()=>{
+                long last=Environment.TickCount64;
+                return QuarantineStore.Default().InspectSelection(selected,token,done=>{
+                    long now=Environment.TickCount64, prev=System.Threading.Interlocked.Read(ref last);
+                    if(done!=ids.Length&&(now-prev<100||System.Threading.Interlocked.CompareExchange(ref last,now,prev)!=prev))return;
+                    progress.Report(done);
+                });
+            },token);
+            token.ThrowIfCancellationRequested();
+            return ids.Select((id,i)=>new {id,status=results[i]}).ToArray();
+        }
         if(method=="tools.prepare"){
             pending=default;
             var ids=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().ToArray();
@@ -71,13 +86,13 @@ internal sealed partial class Shell {
             var entries=await Task.Run(()=>QuarantineStore.Default().ListEntries(presentOnly:true),token);
             var now=DateTime.UtcNow;
             vault.Clear();
-            return entries.GroupBy(x=>string.IsNullOrEmpty(x.GroupId)?x.Id:x.GroupId).Select(group=>{
+            return entries.GroupBy(QuarantineStore.GroupKey).Select(group=>{
                 var x=group.First();
                 var members=group.ToArray();
                 var summary=QuarantineStore.Summarize(members);
-                bool Old(int days)=>QuarantineStore.GetExpiredEntries(members,days,now).Length==members.Length;
+                bool Old(int days)=>summary.OlderThan(days,now);
                 var id=Guid.NewGuid();vault.Add(id,members);
-                return new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),bytes=summary.TotalBytes,count=summary.Count,files=group.Sum(e=>(long)e.FileCount),date=summary.OldestUtc,expired=Old(prefs.QuarantineTtlDays),old14=Old(14),old30=Old(30)};
+                return new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),bytes=summary.TotalBytes,count=summary.Count,files=summary.Files,date=summary.OldestUtc,expired=Old(prefs.QuarantineTtlDays),old14=Old(14),old30=Old(30)};
             }).ToArray();
         }
         if(method.StartsWith("unlock.")){
@@ -106,7 +121,8 @@ internal sealed partial class Shell {
             matches.Clear();
             if(string.IsNullOrEmpty(path))throw new OperationCanceledException();
             if(!FileGuard.SafeDirectory(path)||DevSpace.Protected(path))throw new IOException();
-            var scan=await Task.Run(()=>DuplicateFinder.Find(path,token,null));
+            IProgress<(long Files,long Bytes)> hashMeter=new Progress<(long Files,long Bytes)>(m=>Notify("meter",new {files=m.Files,bytes=m.Bytes},request.Id));
+            var scan=await Task.Run(()=>DuplicateFinder.Find(path,token,null,(f,b)=>hashMeter.Report((f,b))),token);
             return scan.Groups.Select(g=>{
                 var keeper=DuplicateSelectionPolicy.ChooseKeeper(g,[]);
                 return new {hash=g.Hash,rows=g.Files.Select(f=>{
@@ -176,8 +192,8 @@ internal sealed partial class Shell {
                 foreach(var id in idsToUse){
                     token.ThrowIfCancellationRequested();
                     switch(verb){
-                        case "restore":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntry(vault[id][0].Id,token);break;
-                        case "folder":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntryTo(vault[id][0].Id,folder,token);break;
+                        case "restore":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntry(vault[id][0].Id,token,vault[id]);break;
+                        case "folder":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntryTo(vault[id][0].Id,folder,token,vault[id]);break;
                         case "purge":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.PurgeEntry(vault[id][0].Id,token,vault[id],days);break;
                         case "disk":case "file":
                             string path=verb=="disk"?space.Location(id).path:id==targetId?target:throw new IOException();

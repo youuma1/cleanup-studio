@@ -707,5 +707,17 @@
   "Last snapshot": "Poslední snímek",
   "No snapshot yet": "Zatím bez snímku",
   "Sort": "Řazení",
-  "Read-only reference tracked in AI Radar (not double-counted here).": "Pouze pro čtení · sledováno v AI Radar (zde se nezapočítává dvakrát)."
+  "Read-only reference tracked in AI Radar (not double-counted here).": "Pouze pro čtení · sledováno v AI Radar (zde se nezapočítává dvakrát).",
+  "Last checked": "Poslední kontrola",
+  "Release notes": "Poznámky k vydání",
+  "Could not verify the latest version. Try again or open GitHub.": "Verzi se nepodařilo ověřit. Zkuste to znovu nebo otevřete GitHub.",
+  "Version checked via the public release page. Automatic installation is unavailable.": "Verze ověřena na veřejné stránce vydání. Automatická instalace není dostupná.",
+  "Check selected": "Ověřit výběr",
+  "SHA-256 verified": "SHA-256 ověřeno",
+  "Count and size only": "Pouze počet a velikost",
+  "Original location occupied": "Původní umístění je obsazené",
+  "Could not verify": "Ověření se nezdařilo",
+  "Config": "Konfigurace",
+  "Sparse / compressed": "Řídké / komprimované",
+  "Blocked shell wrapper uninstall": "Blokováno bezpečnostní politikou (skriptový obal). Odinstalujte přes Nastavení Windows."
 }

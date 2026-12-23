@@ -67,7 +67,7 @@ jobs:
           $env:TMP = $env:TEMP
           $env:CLEANUP_TEST_ROOT = Join-Path $env:GITHUB_WORKSPACE '_testroot'
           New-Item -ItemType Directory -Force -Path $env:TEMP,$env:CLEANUP_TEST_ROOT | Out-Null
-          .\Build.ps1 -Runtime all
+          .\Build.ps1 -Runtime all -ReleaseDirectory release
           .\tests\Lite.ps1
       - name: Verify both architectures in Lite and Standalone archives
         shell: pwsh

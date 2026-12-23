@@ -8,7 +8,7 @@
  import DeveloperStorage from './DeveloperStorage.svelte'
  import {call,perform} from './rpc'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
- type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
+ type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
  type Artifact=Row & {kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
  type Page<T>={total:number,rows:T[]}
  let map=$state<Row[]>([])
@@ -19,7 +19,7 @@
    await call('disk.report',{markdown,private:privacy||redact})
    message=t('Copied')
  })}
- type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
+ type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
  let {focus="",startingDisk=false,badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void}=$props()
@@ -202,6 +202,9 @@
   <strong>{t('Why disk properties differ')}</strong>
   <div>{t('Access denied')} {disk.breakdown.accessDenied} · {t('Skipped reparse points')} {disk.breakdown.reparseSkipped}</div>
   <div>{t('Cloud-only')} {disk.breakdown.cloudOnly} · {t('Logical size')} {size(disk.breakdown.cloudLogical)} · {t('On disk')} {size(disk.breakdown.cloudPhysical)}</div>
+  {#if (disk.breakdown.sparseCompressed??0)>0}
+   <div>{t('Sparse / compressed')} {disk.breakdown.sparseCompressed} · {t('Logical size')} {size(disk.breakdown.sparseLogical??0)} · {t('On disk')} {size(disk.breakdown.sparsePhysical??0)}</div>
+  {/if}
   <small>{t('Volume usage explained')}</small>
  </div>
  {#if disk.cloud?.length}
@@ -266,7 +269,7 @@
     <button class:active={tab===i} aria-pressed={tab===i} title={tabs[i]} onclick={()=>show(i)}>{t(label)}</button>
    {/each}
   </div>
-  {#each [2,3] as i}<button class:active={tab===i} onclick={()=>show(i)}>{tabs[i]}</button>{/each}
+  {#each [2,3] as i}<button class:active={tab===i} aria-pressed={tab===i} onclick={()=>show(i)}>{tabs[i]}</button>{/each}
  </div>
  <article>
  {#if tab===0}
@@ -275,15 +278,15 @@
    {#each trail as n,i}<button onclick={()=>show(0,0,trail.slice(0,i+1))}>/ {title(n)}</button>{/each}
    <b>{size(current.bytes)}</b>
   </div>
-  <p>{t('Direct files')} · {size(current.self??0)} — </p>
+  <p>{t('Direct files')} · {size(current.self??0)}</p>
  {:else if category}
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
  {:else if tab===2&&disk.largest}
   <div class="bar">
-   <input type="search" placeholder={t('Search')} bind:value={query}/>
-   <button class:active={!kind} onclick={()=>kind=''}>{t('All')}</button>
+   <input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
+   <button class:active={!kind} aria-pressed={!kind} onclick={()=>kind=''}>{t('All')}</button>
    {#each Object.entries(fileKinds) as [key,text]}
-    <button class:active={key===kind} onclick={()=>kind=key}>{text}</button>
+    <button class:active={key===kind} aria-pressed={key===kind} onclick={()=>kind=key}>{text}</button>
    {/each}
    <select bind:value={sortBy} aria-label={t('Sort')}>
     <option value="size">{t('Size')}</option>
@@ -291,7 +294,7 @@
     <option value="kind">{t('Type')}</option>
     <option value="date">{t('Date')}</option>
    </select>
-   <button onclick={()=>sortDir=sortDir==='desc'?'asc':'desc'} title={t('Sort')}>{sortDir==='desc'?'↓':'↑'}</button>
+   <button onclick={()=>sortDir=sortDir==='desc'?'asc':'desc'} title={t('Sort')} aria-label={t('Sort')}>{sortDir==='desc'?'↓':'↑'}</button>
    <b>{rows.length} / {page.total}</b>
   </div>
  {:else if tab===5}
@@ -325,7 +328,7 @@
     {/if}
     {#if r.date}<time>{new Date(r.date).toLocaleDateString(document.documentElement.lang)}</time>{/if}
     {#if r.fresh}<em>{t('New')}</em>{:else if r.delta}<em>{r.delta>0?'+':''}{size(r.delta)}</em>{/if}
-    <b>{size(r.bytes)}</b>
+    <b>{size(r.bytes)}{#if r.physical!=null&&r.physical<r.bytes} ({t('On disk')} {size(r.physical)}){/if}</b>
    </button>
    {#if tab>=2&&tab!==4&&!privacy&&!r.locked}
     <button onclick={()=>{selected=r.id;action('shell.copyPath')}}>{t('Copy path')}</button>

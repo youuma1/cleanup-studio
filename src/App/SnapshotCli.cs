@@ -314,6 +314,7 @@ internal static class SnapshotCli {
             uniqueBytes=x.UniqueBytes,
             exclusiveBytes=x.ExclusiveBytes,
             sharedBlobs=x.SharedBlobCount,
+            files=x.IsDirectory?0:1+(x.Blocks?.Length??0),
             otherModelRefs=x.OtherModelRefs,
             linked=x.Linked,
             reviewable=x.Reviewable,

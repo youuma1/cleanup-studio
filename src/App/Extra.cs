@@ -83,12 +83,12 @@ internal sealed partial class Shell {
                 return Settings();
             }
             case "readiness.open":
-                Process.Start(new ProcessStartInfo(Readiness.Uri(S("key"))??throw new InvalidDataException()){UseShellExecute=true});
+                Process.Start(new ProcessStartInfo(Readiness.Uri(S("key"))??throw new InvalidDataException()){UseShellExecute=true})?.Dispose();
                 return true;
             case "games.open":
                 var game=library.Resolve(p.GetProperty("id").GetGuid());
                 if(prefs.Privacy||!GameLibrary.Local(game))throw new IOException();
-                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){ArgumentList={game}});return true;
+                Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){ArgumentList={game}})?.Dispose();return true;
             case "games.move":
                 if(prefs.Privacy)throw new IOException();
                 var download=library.Download(p.GetProperty("id").GetGuid());
@@ -106,7 +106,7 @@ internal sealed partial class Shell {
                 }
                 library=new(token);
                 return await Task.Run(()=>library.Scan(folders.ToArray()),token);
-            case "utility":Process.Start(Path.Combine(Environment.SystemDirectory,S("name")+".exe"));return true;
+            case "utility":Process.Start(Path.Combine(Environment.SystemDirectory,S("name")+".exe"))?.Dispose();return true;
             case "share":CopyTextToClipboard(S("text"));return true;
             case "report":
                 bool json=p.GetProperty("json").GetBoolean(),privacy=prefs.Privacy||p.GetProperty("privacy").GetBoolean();

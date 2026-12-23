@@ -11,8 +11,8 @@ internal static class UpdateSwap {
     internal static string Stage(string target,Guid id)=>Path.Combine(Path.GetDirectoryName(target),".update-"+id.ToString("N"));
 
     static bool Transient(Exception e)=>e switch {
-        Win32Exception w=>w.NativeErrorCode is 5 or 32 or 33 or 1224,
-        IOException io=>(io.HResult&65535) is 32 or 33 or 1224,
+        Win32Exception w=>w.NativeErrorCode is 5 or 32 or 33 or 145 or 1224,
+        IOException io=>(io.HResult&65535) is 32 or 33 or 145 or 1224,
         UnauthorizedAccessException=>true,
         _=>false
     };
@@ -54,6 +54,7 @@ internal static class UpdateSwap {
         string dir=Temp(id),helper=Path.Combine(dir,Exe);
         using var parent=FileGuard.HoldDirectory(Path.GetDirectoryName(dir));
         FileGuard.CreateSettingsDirectory(dir);
+        Process child=null;
         try{
             FileGuard.ValidateSettingsDirectory(dir);
             using var current=FileGuard.OpenRegularRead(Environment.ProcessPath,true);
@@ -63,15 +64,20 @@ internal static class UpdateSwap {
             start.RedirectStandardOutput=start.RedirectStandardInput=true;
             foreach(string arg in new[]{"--apply-update",Environment.ProcessId.ToString(),id.ToString("N"),hash,AppSettings.IsPortable?"1":"0"})
                 start.ArgumentList.Add(arg);
-            using var child=Retry(()=>Process.Start(start));
+            child=Retry(()=>Process.Start(start));
             using var input=child.StandardInput;
             if(child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult()!="ready")
                 throw new IOException();
             cancel.ThrowIfCancellationRequested();
             input.WriteLine("commit");
         }catch{
-            Clean(dir,Exe);
+            if(child!=null){
+                try{if(!child.HasExited){child.Kill(true);child.WaitForExit(2000);}}catch{}
+            }
+            try{Clean(dir,Exe);}catch{}
             throw;
+        }finally{
+            child?.Dispose();
         }
     }
 
@@ -134,8 +140,42 @@ internal static class UpdateSwap {
             using(var file=FileGuard.OpenRegularRead(Path.Combine(dir,Exe),true))
                 if(Digest(file.Stream)!=args[2])return 2;
             Clean(dir,Exe);
+            try{
+                string targetDir=Path.GetDirectoryName(Environment.ProcessPath);
+                PruneStaleArtifacts(targetDir,Path.GetTempPath(),TimeSpan.FromHours(24));
+            }catch{}
             return 0;
         }catch{return 1;}
+    }
+
+    internal static int PruneStaleArtifacts(string targetDir,string tempDir,TimeSpan minAge){
+        int removed=0;
+        DateTime cutoff=DateTime.UtcNow-minAge;
+        void Sweep(string root,string prefix,string[] allowedFiles){
+            if(string.IsNullOrWhiteSpace(root)||!FileGuard.SafeDirectory(root))return;
+            try{
+                foreach(var dir in Directory.EnumerateDirectories(root,prefix+"*")){
+                    string name=Path.GetFileName(dir);
+                    if(name==null||name.Length!=prefix.Length+32||!Guid.TryParseExact(name.AsSpan(prefix.Length),"N",out _))continue;
+                    try{
+                        var info=new DirectoryInfo(dir);
+                        if(info.Attributes.HasFlag(FileAttributes.ReparsePoint)||info.LastWriteTimeUtc>cutoff)continue;
+                        FileGuard.ValidateSettingsDirectory(dir);
+                        using(var lease=FileGuard.HoldDirectory(dir)){
+                            foreach(string f in allowedFiles){
+                                string candidate=Path.Combine(dir,f);
+                                if(FileGuard.PathExists(candidate))FileGuard.RemoveFileSafe(candidate);
+                            }
+                        }
+                        FileGuard.RemoveEmptyDirectorySafe(dir);
+                        removed++;
+                    }catch{}
+                }
+            }catch{}
+        }
+        Sweep(targetDir,".update-",[Exe,"previous.exe"]);
+        Sweep(tempDir,"CleanupUpdate-",[Exe]);
+        return removed;
     }
 
     internal static string Digest(Stream input){

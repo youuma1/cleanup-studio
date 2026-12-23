@@ -177,7 +177,229 @@ internal static class AiDependencyTests {
             catch(IOException){staleQuarantineRefused=true;}
             catch(InvalidOperationException){staleQuarantineRefused=true;}
             check(stalePlanRefused&&staleQuarantineRefused&&File.Exists(d1),"Modified model between scan and plan/quarantine is rejected fail-closed");
+
+            // Case 6: AI Radar 3.0 — 2026 runtimes, configs/pointers, shards + mmproj + ONNX.data + LiteRT-LM + Docker OCI
+            TestAiRadar2026Ecosystem(sandbox,check);
         }
+    }
+
+    static void TestAiRadar2026Ecosystem(string sandbox,Action<bool,string> check){
+        string prof=Directory.CreateDirectory(Path.Combine(sandbox,"ai2026-prof")).FullName;
+        string local=Directory.CreateDirectory(Path.Combine(sandbox,"ai2026-local")).FullName;
+        string appData=Directory.CreateDirectory(Path.Combine(sandbox,"ai2026-roaming")).FullName;
+
+        // 1. LM Studio 0.4 .lmstudio-home-pointer -> relocated home -> settings.json downloadsFolder -> Gemma 4 12B (3 shards + mmproj) + .litertlm
+        string lmHome=Directory.CreateDirectory(Path.Combine(sandbox,"lm-relocated")).FullName;
+        string lmCustomModels=Directory.CreateDirectory(Path.Combine(sandbox,"lm-custom-models")).FullName;
+        File.WriteAllText(Path.Combine(prof,".lmstudio-home-pointer"),lmHome+"\n");
+        File.WriteAllText(Path.Combine(lmHome,"settings.json"),JsonSerializer.Serialize(new{downloadsFolder=lmCustomModels}));
+        string gemmaDir=Directory.CreateDirectory(Path.Combine(lmCustomModels,"google","gemma-4-12b")).FullName;
+        string sh1=Path.Combine(gemmaDir,"gemma-4-12b-Q4_K_M-00001-of-00003.gguf");
+        string sh2=Path.Combine(gemmaDir,"gemma-4-12b-Q4_K_M-00002-of-00003.gguf");
+        string sh3=Path.Combine(gemmaDir,"gemma-4-12b-Q4_K_M-00003-of-00003.gguf");
+        string mmproj=Path.Combine(gemmaDir,"mmproj-gemma-4-12b-BF16.gguf");
+        File.WriteAllBytes(sh1,new byte[2000]); File.WriteAllBytes(sh2,new byte[2100]); File.WriteAllBytes(sh3,new byte[2200]);
+        File.WriteAllBytes(mmproj,new byte[800]); // smaller than MinModelBytes=1000, still bundled!
+        string litertDir=Directory.CreateDirectory(Path.Combine(lmCustomModels,"google","gemma-4-e4b")).FullName;
+        string litertPath=Path.Combine(litertDir,"gemma-4-e4b.litertlm");
+        File.WriteAllBytes(litertPath,"LITERTLM"u8.ToArray().Concat(new byte[1500]).ToArray());
+
+        // 2. Shared mmproj (2 GGUFs -> protected component) vs orphaned mmproj (0 GGUFs -> deletable component)
+        string sharedMmDir=Directory.CreateDirectory(Path.Combine(lmCustomModels,"shared-mm")).FullName;
+        File.WriteAllBytes(Path.Combine(sharedMmDir,"model-q4.gguf"),new byte[1500]);
+        File.WriteAllBytes(Path.Combine(sharedMmDir,"model-q8.gguf"),new byte[1600]);
+        string sharedProj=Path.Combine(sharedMmDir,"mmproj-shared.gguf");
+        File.WriteAllBytes(sharedProj,new byte[1400]);
+        string orphanMmDir=Directory.CreateDirectory(Path.Combine(lmCustomModels,"orphan-mm")).FullName;
+        string orphanProj=Path.Combine(orphanMmDir,"mmproj-orphan.gguf");
+        File.WriteAllBytes(orphanProj,new byte[1400]);
+
+        // 3. Microsoft Foundry Local (tiny model.onnx + large model.onnx.data)
+        string foundryDir=Directory.CreateDirectory(Path.Combine(prof,".foundry","cache","models","phi-4-mini")).FullName;
+        string onnxGraph=Path.Combine(foundryDir,"model.onnx");
+        string onnxData=Path.Combine(foundryDir,"model.onnx.data");
+        File.WriteAllBytes(onnxGraph,new byte[200]);
+        File.WriteAllBytes(onnxData,new byte[5000]);
+
+        // 4. Sharded Safetensors + index.json in ModelScope
+        string msDir=Directory.CreateDirectory(Path.Combine(prof,".cache","modelscope","hub","qwen3")).FullName;
+        string st1=Path.Combine(msDir,"model-00001-of-00002.safetensors");
+        string st2=Path.Combine(msDir,"model-00002-of-00002.safetensors");
+        string stIdx=Path.Combine(msDir,"model.safetensors.index.json");
+        File.WriteAllBytes(st1,new byte[1800]); File.WriteAllBytes(st2,new byte[1900]);
+        File.WriteAllText(stIdx,"{\"weight_map\":{}}");
+
+        // 5. llama.cpp cache (extensionless GGUF with GGUF magic header)
+        string llamaDir=Directory.CreateDirectory(Path.Combine(local,"llama.cpp")).FullName;
+        string magicGguf=Path.Combine(llamaDir,"cached-gguf-blob");
+        File.WriteAllBytes(magicGguf,"GGUF"u8.ToArray().Concat(new byte[1800]).ToArray());
+
+        // 6. Lemonade config.json extra_models_dir, Unsloth, Atomic Chat, AnythingLLM, Open WebUI, GPT4All, Msty, LocalAI, Stability Matrix, InvokeAI, SwarmUI, Whisper
+        string lemonExtra=Directory.CreateDirectory(Path.Combine(sandbox,"lemon-models")).FullName;
+        Directory.CreateDirectory(Path.Combine(prof,".config","lemonade"));
+        File.WriteAllText(Path.Combine(prof,".config","lemonade","config.json"),JsonSerializer.Serialize(new{extra_models_dir=lemonExtra}));
+        File.WriteAllBytes(Path.Combine(lemonExtra,"lemon.gguf"),new byte[1500]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(prof,".unsloth","models")).FullName,"unsloth.gguf"),new byte[1500]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(appData,"Atomic Chat","data","llamacpp-upstream","models")).FullName,"atomic.gguf"),new byte[1500]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(appData,"anythingllm-desktop","storage","models")).FullName,"anything.gguf"),new byte[1500]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(local,"nomic.ai","GPT4All")).FullName,"gpt4all.gguf"),new byte[1500]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(appData,"Open WebUI","models")).FullName,"openwebui.gguf"),new byte[1500]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(appData,"Msty","models")).FullName,"msty.gguf"),new byte[1500]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(local,"LocalAI","models")).FullName,"localai.gguf"),new byte[1500]);
+
+        string smLib=Directory.CreateDirectory(Path.Combine(sandbox,"sm-lib")).FullName;
+        string smModels=Directory.CreateDirectory(Path.Combine(smLib,"Models")).FullName;
+        Directory.CreateDirectory(Path.Combine(appData,"StabilityMatrix"));
+        File.WriteAllText(Path.Combine(appData,"StabilityMatrix","settings.json"),JsonSerializer.Serialize(new{LibraryDir=smLib}));
+        File.WriteAllBytes(Path.Combine(smModels,"flux.safetensors"),new byte[1500]);
+
+        string invokeCustom=Directory.CreateDirectory(Path.Combine(sandbox,"invoke-models")).FullName;
+        Directory.CreateDirectory(Path.Combine(prof,"invokeai"));
+        File.WriteAllText(Path.Combine(prof,"invokeai","invokeai.yaml"),$"models_dir: \"{invokeCustom}\"\n");
+        File.WriteAllBytes(Path.Combine(invokeCustom,"sdxl.safetensors"),new byte[1500]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(prof,"SwarmUI","Models")).FullName,"swarm.safetensors"),new byte[1500]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(prof,".cache","whisper")).FullName,"large-v3.pt"),new byte[1500]);
+
+        // 7. Docker Model Runner OCI store (.docker/models/manifests + blobs/sha256)
+        string dmrBlobs=Directory.CreateDirectory(Path.Combine(prof,".docker","models","blobs","sha256")).FullName;
+        string dmrManifests=Directory.CreateDirectory(Path.Combine(prof,".docker","models","manifests","ai","gemma4")).FullName;
+        byte[] dmrLayer="GGUF"u8.ToArray().Concat(new byte[2400]).ToArray();
+        string dmrHex=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(dmrLayer));
+        File.WriteAllBytes(Path.Combine(dmrBlobs,dmrHex),dmrLayer);
+        File.WriteAllText(Path.Combine(dmrManifests,"latest"),JsonSerializer.Serialize(new{layers=new[]{new{digest="sha256:"+dmrHex}}}));
+
+        var opts=new AiRadarOptions{
+            UserProfile=prof,LocalAppData=local,AppData=appData,
+            MinModelBytes=1000,IncludeDefaultCaches=false,ActiveProcessProvider=()=>[]
+        };
+        var scan=AiRadar.Scan(opts,CancellationToken.None);
+
+        check(scan.Locations.Any(l=>l.Platform=="LM Studio"&&l.Source=="Config"&&l.Status=="Active")&&
+              scan.Locations.Any(l=>l.Platform=="Stability Matrix"&&l.Source=="Config"&&l.Status=="Active")&&
+              scan.Locations.Any(l=>l.Platform=="InvokeAI"&&l.Source=="Config"&&l.Status=="Active"),
+            "Config-discovered AI locations use localized Config source key");
+        var gemma=scan.Items.SingleOrDefault(x=>x.Platform=="LM Studio"&&x.Name.Contains("gemma-4-12b-Q4_K_M.gguf",StringComparison.OrdinalIgnoreCase));
+        check(gemma!=null&&gemma.Blocks.Length==3&&gemma.SizeBytes==7100&&gemma.Name.Contains("3 shards")&&gemma.Name.Contains("mmproj")&&gemma.Reviewable,
+            "LM Studio pointer+settings discovers sharded Gemma 4 12B + exclusive mmproj as one reviewable bundle");
+        check(scan.Items.Any(x=>x.Platform=="LM Studio"&&x.Format=="litertlm"&&x.Path.Equals(litertPath,StringComparison.OrdinalIgnoreCase)),
+            "LiteRT-LM (.litertlm) Gemma 4 format discovered");
+        var sharedComp=scan.Items.SingleOrDefault(x=>x.Path.Equals(sharedProj,StringComparison.OrdinalIgnoreCase));
+        var orphanComp=scan.Items.SingleOrDefault(x=>x.Path.Equals(orphanProj,StringComparison.OrdinalIgnoreCase));
+        check(sharedComp is {Kind:"component",InventoryOnly:true,Reviewable:false}&&orphanComp is {Kind:"component",InventoryOnly:false,Reviewable:true},
+            "Shared mmproj stays protected while orphaned mmproj is reviewable");
+
+        var foundry=scan.Items.SingleOrDefault(x=>x.Platform=="Foundry Local"&&x.Format=="onnx");
+        check(foundry!=null&&foundry.Blocks.Length==1&&foundry.SizeBytes==5200&&foundry.Reviewable,
+            "Foundry Local bundles tiny .onnx graph with external .onnx.data weights");
+
+        var msModel=scan.Items.SingleOrDefault(x=>x.Platform=="ModelScope"&&x.Format=="safetensors");
+        check(msModel!=null&&msModel.Blocks.Length==2&&msModel.Name.Contains("2 shards")&&msModel.Reviewable,
+            "ModelScope bundles sharded safetensors + index.json");
+
+        check(scan.Items.Any(x=>x.Platform=="llama.cpp"&&x.Format=="gguf"&&x.Path.Equals(magicGguf,StringComparison.OrdinalIgnoreCase)),
+            "llama.cpp detects extensionless GGUF by magic header");
+
+        foreach(string plat in new[]{"Lemonade","Unsloth","Atomic Chat","AnythingLLM","GPT4All","Open WebUI","Msty","LocalAI","Stability Matrix","InvokeAI","SwarmUI","Whisper / Audio"}){
+            check(scan.Items.Any(x=>x.Platform==plat),"AI Radar 3.0 discovers "+plat);
+        }
+        var dmr=scan.Items.SingleOrDefault(x=>x.Platform=="Docker Model Runner");
+        check(dmr!=null&&dmr.InventoryOnly&&!dmr.Reviewable&&dmr.SizeBytes>2400,
+            "Docker Model Runner OCI model discovered as read-only inventory");
+
+        // Busy process guards for llmster and foundry
+        var busyScan=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=prof,LocalAppData=local,AppData=appData,
+            MinModelBytes=1000,IncludeDefaultCaches=false,ActiveProcessProvider=()=>["llmster","foundry"]
+        },CancellationToken.None);
+        check(busyScan.Items.Where(x=>x.Platform is "LM Studio" or "Foundry Local").All(x=>x.Busy),
+            "llmster and foundry processes block LM Studio and Foundry Local quarantine");
+
+        // Atomic grouped quarantine + restore of sharded Gemma 4 12B (+ mmproj) and Foundry ONNX (+ .onnx.data)
+        var rules=new Exclusions(local,prof);
+        var vault=new QuarantineStore(Path.Combine(local,"Ai2026Vault"));
+        AiRadar.VerifyPlan([gemma,foundry],scan.Items,CancellationToken.None);
+        var outcome=AiRadar.QuarantineSelected([gemma,foundry],rules,vault,CancellationToken.None,()=>[]);
+        check(outcome.QuarantinedCount==6&&!File.Exists(sh1)&&!File.Exists(sh2)&&!File.Exists(sh3)&&!File.Exists(mmproj)&&
+              !File.Exists(onnxGraph)&&!File.Exists(onnxData),
+            "Grouped quarantine atomically moves all 3 GGUF shards + mmproj and ONNX + .onnx.data");
+        var groups=vault.ListEntries(true).GroupBy(QuarantineStore.GroupKey).ToArray();
+        check(groups.Length==2&&groups.Any(g=>g.Count()==4)&&groups.Any(g=>g.Count()==2),
+            "Quarantine stores each multi-file model as one atomic group");
+        var gemmaEntry=groups.Single(g=>g.Count()==4).First();
+        vault.RestoreEntry(gemmaEntry.Id,CancellationToken.None);
+        check(File.Exists(sh1)&&File.Exists(sh2)&&File.Exists(sh3)&&File.Exists(mmproj),
+            "Single RestoreEntry restores all 3 GGUF shards + mmproj together");
+
+        // 8. AI Radar 3.1: Freshness guard for Ollama *-partial, *.gguf.part, hf-incomplete, and HuggingFace Xet cache
+        string olRoot=Directory.CreateDirectory(Path.Combine(prof,".ollama","models")).FullName;
+        string olManDir=Directory.CreateDirectory(Path.Combine(olRoot,"manifests","registry.ollama.ai","library","demo")).FullName;
+        string olBlobDir=Directory.CreateDirectory(Path.Combine(olRoot,"blobs")).FullName;
+        string validHex=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("ok"u8.ToArray()));
+        string validBlob=Path.Combine(olBlobDir,"sha256-"+validHex);
+        File.WriteAllBytes(validBlob,new byte[1200]);
+        File.WriteAllText(Path.Combine(olManDir,"latest"),JsonSerializer.Serialize(new{layers=new[]{new{digest="sha256:"+validHex}}}));
+        string partialBlob=Path.Combine(olBlobDir,"sha256-"+validHex+"-partial");
+        File.WriteAllBytes(partialBlob,new byte[2500]);
+        string ggufPart=Path.Combine(lmCustomModels,"interrupted.gguf.part");
+        File.WriteAllBytes(ggufPart,new byte[1600]);
+        string xetDir=Directory.CreateDirectory(Path.Combine(prof,".cache","huggingface","xet","chunks")).FullName;
+        string xetFile=Path.Combine(xetDir,"chunk.xet");
+        File.WriteAllBytes(xetFile,new byte[3200]);
+
+        // 8a. Fresh (just written) partials and Xet cache must be marked Busy (not reviewable) and rejected by quarantine
+        var freshScan=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=prof,LocalAppData=local,AppData=appData,
+            MinModelBytes=1000,IncludeDefaultCaches=true,ActiveProcessProvider=()=>[]
+        },CancellationToken.None);
+        var freshOl=freshScan.Items.SingleOrDefault(x=>x.Platform=="Ollama"&&x.Format=="ollama-partial");
+        var freshPart=freshScan.Items.SingleOrDefault(x=>x.Format=="partial-download"&&x.Path.Equals(ggufPart,StringComparison.OrdinalIgnoreCase));
+        var freshXet=freshScan.Items.SingleOrDefault(x=>x.Platform=="HuggingFace"&&x.Name=="HuggingFace Xet Cache");
+        void Reject(Action act,string label){bool threw=false;try{act();}catch{threw=true;}check(threw,label);}
+        check(freshOl is {Busy:true,Reviewable:false}&&freshPart is {Busy:true,Reviewable:false}&&freshXet is {Busy:true,Reviewable:false},
+            "Fresh partial downloads and active HuggingFace Xet cache are marked Busy and protected from cleanup");
+        Reject(()=>AiRadar.QuarantineSelected([freshPart],rules,vault,CancellationToken.None,()=>[]),
+            "QuarantineSelected blocks fresh partial download");
+        Reject(()=>AiRadar.QuarantineSelected([freshXet],rules,vault,CancellationToken.None,()=>[]),
+            "QuarantineSelected blocks fresh HuggingFace Xet cache");
+
+        // 8b. Aged Xet cache alongside a fresh hf-incomplete stays Busy (active HF download guard)
+        var oldTime=DateTime.UtcNow.AddHours(-1);
+        File.SetLastWriteTimeUtc(partialBlob,oldTime);
+        File.SetLastWriteTimeUtc(ggufPart,oldTime);
+        File.SetLastWriteTimeUtc(xetFile,oldTime);
+        string hfBlobs=Directory.CreateDirectory(Path.Combine(prof,".cache","huggingface","hub","models--demo--live","blobs")).FullName;
+        string liveHfInc=Path.Combine(hfBlobs,"active.incomplete");
+        File.WriteAllBytes(liveHfInc,new byte[1400]);
+        var xetWithActiveHf=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=prof,LocalAppData=local,AppData=appData,
+            MinModelBytes=1000,IncludeDefaultCaches=true,ActiveProcessProvider=()=>[]
+        },CancellationToken.None);
+        var xetProtected=xetWithActiveHf.Items.SingleOrDefault(x=>x.Platform=="HuggingFace"&&x.Name=="HuggingFace Xet Cache");
+        check(xetProtected is {Busy:true,Reviewable:false},
+            "Aged HuggingFace Xet cache stays Busy while a fresh hf-incomplete download exists");
+        File.SetLastWriteTimeUtc(liveHfInc,oldTime);
+
+        // 8c. Once aged past 15 minutes, partials and Xet cache become reviewable
+        var scan31=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=prof,LocalAppData=local,AppData=appData,
+            MinModelBytes=1000,IncludeDefaultCaches=true,ActiveProcessProvider=()=>[]
+        },CancellationToken.None);
+        var olPartial=scan31.Items.SingleOrDefault(x=>x.Platform=="Ollama"&&x.Format=="ollama-partial");
+        var lmPart=scan31.Items.SingleOrDefault(x=>x.Format=="partial-download"&&x.Path.Equals(ggufPart,StringComparison.OrdinalIgnoreCase));
+        var hfXet=scan31.Items.SingleOrDefault(x=>x.Platform=="HuggingFace"&&x.Name=="HuggingFace Xet Cache");
+        check(olPartial is {Kind:"incomplete",Reviewable:true}&&lmPart is {Kind:"incomplete",Reviewable:true}&&
+              hfXet is {Kind:"cache",Reviewable:true,SizeBytes:3200},
+            "AI Radar 3.1 discovers aged Ollama partial blobs, interrupted *.gguf.part downloads, and HuggingFace Xet cache");
+
+        // 8d. Live freshness re-check: if a partial file is touched between Scan and QuarantineSelected, reject it
+        File.SetLastWriteTimeUtc(ggufPart,DateTime.UtcNow);
+        Reject(()=>AiRadar.QuarantineSelected([lmPart],rules,vault,CancellationToken.None,()=>[]),
+            "QuarantineSelected live re-check blocks resumed partial download");
+        File.SetLastWriteTimeUtc(ggufPart,oldTime);
+
+        var q31=AiRadar.QuarantineSelected([olPartial,lmPart],rules,vault,CancellationToken.None,()=>[]);
+        check(q31.QuarantinedCount==2&&!File.Exists(partialBlob)&&!File.Exists(ggufPart)&&File.Exists(validBlob),
+            "AI Radar 3.1 quarantines aged Ollama partial blob and .gguf.part while keeping live Ollama blobs intact");
     }
 }
 

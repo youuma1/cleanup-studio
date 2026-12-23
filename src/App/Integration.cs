@@ -17,14 +17,14 @@ internal static class Cli {
         }
         if(!silent)Console.WriteLine(content);
     }
-    internal static int Run(string[] args,string snapshotRoot=null){
+    internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
-        bool scanJson=args.Contains("--scan-json"),reportMode=args.Contains("--report");
+        bool scanJson=args.Contains("--scan-json"),reportMode=args.Contains("--report"),vaultCheck=args.Contains("--quarantine-check");
         string profile="Basic";
         string format=null,outputPath=null;
         bool forcePrivacy=false;
@@ -39,12 +39,64 @@ internal static class Cli {
             if(args.Length>=2&&args[0]=="--snapshot"){
                 return SnapshotCli.Run(args,snapshotRoot,privacy);
             }
-            void Print(object value,string outFile=null){
+            void Print(object value,string outFile=null,bool redact=false){
                 string json=JsonSerializer.Serialize(value);
+                if(redact)json=PrivacyPolicy.FilterJson(json);
                 WriteOutput(json,outFile,".json",silent);
             }
-            if(args is ["--diagnostics-json"]){Print(new Telemetry().Sample());return 0;}
-            if(scanJson&&reportMode)return 2;
+            if(args is ["--diagnostics-json"]){Print(new Telemetry().Sample(),redact:privacy);return 0;}
+            int modes=(scanJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(dry||args.Contains("--clean-caches")?1:0);
+            if(modes>1)return 2;
+            if(vaultCheck){
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--quarantine-check" or "--silent")continue;
+                    if(args[i]=="--privacy"){forcePrivacy=true;continue;}
+                    if(args[i]=="--output"){if(++i>=args.Length)return 2;outputPath=args[i];continue;}
+                    return 2;
+                }
+                privacy|=forcePrivacy;
+                var store=quarantineOverride??QuarantineStore.Default();
+                var raw=store.ListEntries(presentOnly:true);
+                var groups=raw.GroupBy(QuarantineStore.GroupKey).Select(g=>g.ToArray()).ToArray();
+                var statuses=groups.Length==0?Array.Empty<string>():store.InspectSelection(groups,CancellationToken.None);
+                int verified=0,summary=0,occupied=0,unverified=0;
+                long totalFiles=0,totalBytes=0;
+                var items=new object[groups.Length];
+                for(int i=0;i<groups.Length;i++){
+                    var sum=QuarantineStore.Summarize(groups[i]);
+                    totalFiles+=sum.Files;
+                    totalBytes+=sum.TotalBytes;
+                    string st=statuses[i];
+                    if(st=="verified")verified++;
+                    else if(st=="summary")summary++;
+                    else if(st=="occupied")occupied++;
+                    else unverified++;
+                    var first=groups[i][0];
+                    items[i]=new {
+                        id=privacy?$"item-{i+1}":first.Id,
+                        name=privacy?"••••":first.OriginalPath,
+                        kind=first.Kind,
+                        grouped=!string.IsNullOrEmpty(first.GroupId),
+                        count=sum.Count,
+                        files=sum.Files,
+                        bytes=sum.TotalBytes,
+                        oldestUtc=sum.OldestUtc,
+                        status=st
+                    };
+                }
+                Print(new {
+                    schemaVersion=1,
+                    mode="quarantine-check",
+                    privacy,
+                    groups=groups.Length,
+                    items=raw.Length,
+                    files=totalFiles,
+                    totalBytes,
+                    counts=new {verified,summary,occupied,unverified},
+                    entries=items
+                },outputPath,redact:privacy);
+                return unverified>0?4:0;
+            }
             if(reportMode){
                 for(int i=0;i<args.Length;i++){
                     if(args[i] is "--report" or "--silent")continue;
@@ -209,8 +261,10 @@ internal sealed partial class Shell {
             var now=DateTime.UtcNow;
             if(tray==null||100d*d.AvailableFreeSpace/d.TotalSize>=prefs.LowDiskThresholdPercent||
                 DateTimeOffset.TryParse(prefs.LastLowDiskNoticeDate,out var last)&&now-last<TimeSpan.FromDays(1))return;
-            prefs.LastLowDiskNoticeDate=now.ToString("O");
-            AppSettings.Save(root,prefs);
+            var next=AppSettings.Normalize(prefs);
+            next.LastLowDiskNoticeDate=now.ToString("O");
+            AppSettings.Save(root,next);
+            prefs=next;
             tray.ShowBalloonTip(5000,Program.Brand,L.T("Low system disk space"),ToolTipIcon.Warning);
         }catch(Exception ex){System.Diagnostics.Trace.TraceWarning(ex.GetType().Name);}
     }
