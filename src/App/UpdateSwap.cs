@@ -164,10 +164,10 @@ internal static class UpdateSwap {
                         using(var lease=FileGuard.HoldDirectory(dir)){
                             foreach(string f in allowedFiles){
                                 string candidate=Path.Combine(dir,f);
-                                if(FileGuard.PathExists(candidate))FileGuard.RemoveFileSafe(candidate);
+                                if(FileGuard.PathExists(candidate))Retry(()=>{FileGuard.RemoveFileSafe(candidate);return true;});
                             }
                         }
-                        FileGuard.RemoveEmptyDirectorySafe(dir);
+                        Retry(()=>{FileGuard.RemoveEmptyDirectorySafe(dir);return true;});
                         removed++;
                     }catch{}
                 }
