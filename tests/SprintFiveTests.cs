@@ -268,6 +268,8 @@ internal static class SprintFiveTests {
         }
         string journal=Path.Combine(cliVault.RootDirectory,"pending.log");
         File.WriteAllText(journal,"Committed\n");
+        var beforeRetry=cliVault.ReadTotals();
+        check(beforeRetry.Count>0&&beforeRetry.Bytes>0&&File.ReadAllText(journal)=="Committed\n","Badge reads totals without replay");
         string pendingPath=Path.Combine(root,"quarantine-pending.json");
         check(Cli.Run(["--quarantine-check","--output",pendingPath,"--silent"],quarantineOverride:cliVault)==4&&
             File.ReadAllText(pendingPath).Contains("\"pendingRecovery\":true")&&File.ReadAllText(journal)=="Committed\n",

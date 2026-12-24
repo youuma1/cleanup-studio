@@ -22,6 +22,7 @@ internal static class HardeningTests {
                 try{vault.ListEntries();}
                 catch(ArgumentException e) when(e.InnerException is System.Text.Json.JsonException){throw new InvalidDataException("JSON",e);}
             },"invalid quarantine manifest");
+            check(StorageChanges.LoadSaved(dir,"last",null,Path.Combine(dir,"absent"),vault).QuarantineCount==null,"Unreadable vault is not empty");
             check(File.ReadAllText(vault.ManifestPath)==bad,"bad manifest unchanged");
         }
         File.WriteAllText(vault.ManifestPath,"""{"Version":1,"Entries":[]}""");

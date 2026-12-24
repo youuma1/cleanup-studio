@@ -19,16 +19,15 @@
   logicalDeltaBytes:number,
   volumeFreeDeltaBytes:number|null,
   quarantineBytes:number,
-  quarantineCount:number,
+  quarantineCount:number|null,
   otherDeltaBytes:number,
   grown:ChangeEntry[],
   newFolders:ChangeEntry[],
   removedFolders:ChangeEntry[]
  }
 
- let {vaultBytes,vaultCount,privacy,size,disabled=false,refreshKey=0,onOpenBranch,onSafeActions}:{
-  vaultBytes?:number,
-  vaultCount?:number,
+ let {onCount,privacy,size,disabled=false,refreshKey=0,onOpenBranch,onSafeActions}:{
+  onCount?:(value:number|null)=>void,
   privacy:boolean,
   size:(n:number)=>string,
   disabled?:boolean,
@@ -41,9 +40,9 @@
  let report=$state<ChangeReport>()
  let loading=$state(false)
  let error=$state('')
- let quarantineCount=$derived(vaultCount??report?.quarantineCount??0)
- let quarantineBytes=$derived(vaultBytes??report?.quarantineBytes??0)
- let quarantineLabel=$derived(quarantineSize(quarantineBytes,quarantineCount,document.documentElement.lang,t))
+ let quarantineCount=$derived(report?.quarantineCount??null)
+ let quarantineBytes=$derived(report?.quarantineBytes??0)
+ let quarantineLabel=$derived(quarantineCount===null?t('Unknown'):quarantineSize(quarantineBytes,quarantineCount,document.documentElement.lang,t))
 
  function signed(n:number){return (n>0?'+':n<0?'−':'')+size(Math.abs(n))}
 
@@ -53,7 +52,7 @@
    error=''
    try{
     const result=await call<ChangeReport>('disk.changes',{mode:nextMode})
-    if(request===generation)report=result
+    if(request===generation){report=result;onCount?.(result.quarantineCount)}
    }catch(code){
     if(request===generation){report=undefined;error=code===-32800?t('Cancelled'):t('Operation unavailable or failed')}
    }finally{if(request===generation)loading=false}
@@ -111,7 +110,7 @@
     </div>
    {/if}
    <div>
-    <small>{t('Quarantine')}{#if quarantineCount>0}{' · '}{quarantineCount}{/if}</small>
+    <small>{t('Quarantine')}{#if quarantineCount!==null&&quarantineCount>0}{' · '}{quarantineCount}{/if}</small>
     <b>{quarantineLabel}</b>
    </div>
   </div>

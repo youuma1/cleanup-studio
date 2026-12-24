@@ -115,16 +115,14 @@
   }else if(action==='back'){e.preventDefault();if(!busy)explorer?.back()}
  }
  import Tools from './Tools.svelte'
- let count=$state(0),profile=$state(0),group=$state(-1)
+ let count=$state<number|null>(null),profile=$state(0),group=$state(-1)
  type Meter={directories?:number,top?:{name:string,bytes:number}[],files:number,bytes:number,totalFiles?:number,totalBytes?:number,item?:string,action?:string}
  let meter=$state<Meter>({files:0,bytes:0})
  function theme(e:Event){if(prefs)apply({...prefs,dark:(e as CustomEvent).detail})}
- let vaultBytes=$state<number>()
- async function badge(){if(!prefs?.probe)try{
-   const {entries:rows}=await call<{entries:{count:number,bytes:number}[]}>('vault')
-   count=rows.reduce((n,r)=>n+r.count,0)
-   vaultBytes=rows.reduce((n,r)=>n+r.bytes,0)
- }catch{vaultBytes=undefined}}
+ async function badge(){
+  if(prefs?.probe)return
+  try{count=await call<number>('vault.count')}catch{count=null}
+ }
  function items(n:number){
   return quantity(n,'file',prefs?.lang??'en',t)
  }
@@ -231,9 +229,6 @@
      await tick()
      void call('ready').then(async()=>{
        revealed=true
-       if(busy||space==='vault')return
-       busy='vault'
-       try{await badge()}finally{if(busy==='vault')busy=''}
      })
    })
    return ()=>{events.removeEventListener('metrics',sample);events.removeEventListener('stage',progress)}
@@ -257,7 +252,7 @@
    }catch(code){
      plan=undefined
      error=code===-32800?t('Cancelled'):t('Operation unavailable. Check exclusions and scan again.')
-   }finally{busy=stage=''}
+   }finally{if(clean)await badge();busy=stage=''}
  }
  async function drop(e:DragEvent){
    e.preventDefault()
@@ -301,7 +296,7 @@
   <button title={t('Games')} aria-label={t('Games')} disabled={!!busy||prefs.probe} class={{ active: space==='games' }} aria-current={space==='games'?'page':undefined} onclick={()=>space='games'}><Gamepad2/><span>{t('Games')}</span></button>
   <button title={t('Undo Center')} aria-label={t('Undo Center')} disabled={!!busy||prefs.probe} class={{ active: space==='undo' }} aria-current={space==='undo'?'page':undefined} onclick={()=>space='undo'}><History/><span>{t('Undo Center')}</span></button>
  </nav>
- <button title={t('Quarantine')} aria-label={t('Quarantine')} class={['vault', { active: space==='vault' }]} disabled={!!busy||prefs.probe} aria-current={space==='vault'?'page':undefined} onclick={()=>space='vault'}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count}</b></button>
+ <button title={t('Quarantine')} aria-label={t('Quarantine')} class={['vault', { active: space==='vault' }]} disabled={!!busy||prefs.probe} aria-current={space==='vault'?'page':undefined} onclick={()=>space='vault'}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count??'—'}</b></button>
  <button data-settings title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class={{ active: space==='settings' }} aria-current={space==='settings'?'page':undefined} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
 </header>
 <ShortcutsDialog bind:this={help}/>
@@ -387,7 +382,7 @@
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
   {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy {badge}/>{/key}
  {:else if ['vault','dup','unlock'].includes(space)}
-  {#key space}<Tools bind:this={tools} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy bind:count bind:vaultBytes/>{/key}
+  {#key space}<Tools bind:this={tools} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy bind:count {badge}/>{/key}
  {:else if space}
   {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions}/>{/key}
  {:else}
@@ -442,7 +437,7 @@
  {/each}
  </div>
  </details>
- {#if revealed}<StorageChangesCard {vaultBytes} vaultCount={count} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
+ {#if revealed}<StorageChangesCard onCount={value=>count=value} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
  {/if}
  {#if !home||busy}
  <article class={['action', { pinned: !!plan&&!home }]}>

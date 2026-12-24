@@ -28,7 +28,7 @@ internal sealed record StorageChangeReport(
     long LogicalDeltaBytes,
     long? VolumeFreeDeltaBytes,
     long QuarantineBytes,
-    long QuarantineCount,
+    long? QuarantineCount,
     long OtherDeltaBytes,
     StorageChangeEntry[] Grown,
     StorageChangeEntry[] NewFolders,
@@ -71,7 +71,7 @@ internal static class StorageChanges {
         string mode,
         string[] availableModes,
         long quarantineBytes,
-        long quarantineCount=0,
+        long? quarantineCount=0,
         long? volumeFreeDeltaBytes=null){
         if(latest==null)
             return new("none",mode,availableModes??[],"",null,null,0,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
@@ -211,11 +211,10 @@ internal static class StorageChanges {
         string snapshotDirOverride=null,
         QuarantineStore quarantineOverride=null,bool skipTemporary=false){
         mode=mode is "7d" or "30d"?mode:"last";
-        long quarantineBytes=0,quarantineCount=0;
+        long quarantineBytes=0;
+        long? quarantineCount=null;
         try{
-            var liveEntries=(quarantineOverride??QuarantineStore.Default()).ListEntries(out _,presentOnly:true);
-            quarantineCount=liveEntries.Length;
-            quarantineBytes=liveEntries.Sum(e=>e.SizeBytes);
+            (quarantineCount,quarantineBytes)=(quarantineOverride??QuarantineStore.Default()).ReadTotals();
         }catch{}
 
         string dir=snapshotDirOverride??Path.Combine(AppSettings.AppDataDirectory(local),"disk-snapshots");

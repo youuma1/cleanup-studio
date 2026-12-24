@@ -194,6 +194,25 @@ namespace CleanupStudio {
             }
         }
 
+        // The dashboard never replays journals, orders entries or exposes individual paths.
+        internal (long Count,long Bytes) ReadTotals(){
+            if(!Directory.Exists(RootDirectory))return default;
+            using var guard=FileGuard.LockSettings(RootDirectory);
+            FileGuard.ValidateSettingsDirectory(RootDirectory);
+            var entries=LoadManifestLocked(out var manifest);
+            using(manifest){
+                if(entries.Count==0||!FileGuard.PathExists(ItemsDirectory))return default;
+                using var lease=FileGuard.HoldDirectory(ItemsDirectory,reportPathErrors:true);
+                long count=0,bytes=0;
+                foreach(var entry in entries){
+                    if(!FileGuard.PathExists(Path.Combine(ItemsDirectory,entry.Id)))continue;
+                    count++;
+                    bytes=checked(bytes+entry.SizeBytes);
+                }
+                return (count,bytes);
+            }
+        }
+
         internal QuarantineSummary GetSummary() {
             return Summarize(ListEntries());
         }

@@ -9,7 +9,7 @@
  type Copy={id:string,name:string,bytes:number,keep:boolean,blocked:boolean}
  type Group={hash:string,rows:Copy[]}
  type Target={id:string,name:string,rows:{id:string,name:string,pid:number,path:string,allowed:boolean}[]}
- let {mode,privacy,ru,size,busy=$bindable(),count=$bindable(),vaultBytes=$bindable()}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,count:number,vaultBytes:number|undefined}=$props()
+ let {mode,privacy,ru,size,busy=$bindable(),count=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,count:number|null,badge:()=>Promise<void>}=$props()
  import {t} from './locale.svelte'
  const mask=(s:string)=>privacy?'••••••':s
  let entries=$state.raw<Entry[]>([]),query=$state(''),kind=$state(''),ids=$state<string[]>([])
@@ -80,13 +80,14 @@
   finally{events.removeEventListener('vault.progress',progress);busy=''}
  }
  async function refresh(){
+  if(mode!=='vault')return badge()
   resetSelection();checks=new Map()
-  entries=[];vaultBytes=undefined;count=0
+  entries=[];count=null
   const result=await call<{entries:Entry[],unresolved:boolean}>('vault')
   entries=result.entries
   unresolved=result.unresolved
   if(!entries.some(e=>e.kind===kind))kind=''
-  count=total(entries,'count');vaultBytes=total(entries,'bytes')
+  count=total(entries,'count')
  }
  type Thumb={width:number,height:number,pixels:string}
  let photo=$state<{id:string,thumb:Thumb|null}>()

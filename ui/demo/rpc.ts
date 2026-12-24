@@ -133,7 +133,7 @@ async function dispatch(method:string,p:Params){
  case 'disk.getLargest':return page(files.filter(x=>!p.id||x.code===p.id))
  case 'disk.getStale':return page(files.filter(x=>x.date<ago(60)))
  case 'disk.getGrowth':return page(folders.filter(x=>x.delta>0))
- case 'disk.changes':return {...changes(p.mode),quarantineCount:vault.size,quarantineBytes:sum(Array.from(vault.values()))}
+ case 'disk.changes':return {...changes(p.mode),quarantineCount:Array.from(vault.values()).reduce((n,x)=>n+x.count,0),quarantineBytes:sum(Array.from(vault.values()))}
  case 'disk.forecast':{
    const volume=drives.find(d=>d.Letter===root.name[0])!
    const disk={name:root.name,total:volume.Total,free:volume.Free}
@@ -150,6 +150,7 @@ async function dispatch(method:string,p:Params){
  case 'ai.prepare':case 'cleanup.prepare':case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
    plan=p.ids??[];return {planId:method}
  case 'ai.execute':return {...move(models.filter(x=>!x.blocked),plan,'Duplicate'),preservedSharedBlobs:1}
+ case 'vault.count':return Array.from(vault.values()).reduce((n,x)=>n+x.count,0)
  case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
  case 'vault':return {entries:Array.from(vault.values()),unresolved:false}
  case 'games':case 'games.add':return library

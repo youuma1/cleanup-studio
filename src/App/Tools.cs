@@ -25,7 +25,7 @@ internal sealed partial class Shell {
     CancellationTokenSource toolCancel;
     readonly Dictionary<Guid,(DuplicateSet group,ScanEntry file)> matches=new();
     readonly Dictionary<Guid,ProcessOwner.Owner> owners=new();
-    readonly Dictionary<Guid,QuarantineEntry[]> vault=new();
+    Dictionary<Guid,QuarantineEntry[]> vault=new();
     readonly Dictionary<Guid,ScanEntry> bound=new();
     string target;
     Guid targetId;
@@ -79,6 +79,7 @@ internal sealed partial class Shell {
                 !Path.IsPathFullyQualified(f.Path))throw new IOException();
             return f.Path;
         }
+        if(method=="vault.count")return await Task.Run(()=>QuarantineStore.Default().ReadTotals().Count,token);
         if(method=="vault.inspect"){
             var ids=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().ToArray();
             var selected=ids.Select(id=>vault[id]).ToArray();
@@ -114,24 +115,29 @@ internal sealed partial class Shell {
         var plan=pending;
         if(method=="tools.execute")pending=default;
         if(method=="vault"){
-            var (entries,unresolved)=await Task.Run(()=>{
+            var ttl=prefs.QuarantineTtlDays;
+            var (snapshot,response)=await Task.Run(()=>{
                 var store=QuarantineStore.Default();
-                QuarantineEntry[] items=[];
-                bool pendingRecovery=true;
-                DuplicateQuarantineService.Locked(()=>items=store.ListEntries(out pendingRecovery,presentOnly:true,recover:true));
-                return (items,pendingRecovery);
+                QuarantineEntry[] entries=[];
+                bool unresolved=true;
+                DuplicateQuarantineService.Locked(()=>entries=store.ListEntries(out unresolved,presentOnly:true,recover:true));
+                var now=DateTime.UtcNow;
+                var index=new Dictionary<Guid,QuarantineEntry[]>();
+                var rows=entries.GroupBy(QuarantineStore.GroupKey).Select(group=>{
+                    token.ThrowIfCancellationRequested();
+                    var members=group.ToArray();
+                    var x=members[0];
+                    var summary=QuarantineStore.Summarize(members);
+                    bool Old(int days)=>summary.OlderThan(days,now);
+                    var id=Guid.NewGuid();
+                    index.Add(id,members);
+                    return new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),bytes=summary.TotalBytes,count=summary.Count,files=summary.Files,date=summary.OldestUtc,expired=Old(ttl),old14=Old(14),old30=Old(30)};
+                }).ToArray();
+                return (index,new {entries=rows,unresolved});
             },token);
-            var now=DateTime.UtcNow;
-            vault.Clear();
-            var rows=entries.GroupBy(QuarantineStore.GroupKey).Select(group=>{
-                var x=group.First();
-                var members=group.ToArray();
-                var summary=QuarantineStore.Summarize(members);
-                bool Old(int days)=>summary.OlderThan(days,now);
-                var id=Guid.NewGuid();vault.Add(id,members);
-                return new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),bytes=summary.TotalBytes,count=summary.Count,files=summary.Files,date=summary.OldestUtc,expired=Old(prefs.QuarantineTtlDays),old14=Old(14),old30=Old(30)};
-            }).ToArray();
-            return new {entries=rows,unresolved};
+            token.ThrowIfCancellationRequested();
+            vault=snapshot;
+            return response;
         }
         if(method.StartsWith("unlock.")){
             string PickFile(){
