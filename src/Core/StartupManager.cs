@@ -194,6 +194,11 @@ namespace CleanupStudio {
             string expanded=ExpandEnvSafe(trimmed);
             if(String.IsNullOrWhiteSpace(expanded))return "";
 
+            // Bare interpreters may be followed by a script or DLL with its own extension.
+            int space=expanded.AsSpan().IndexOfAny(' ','\t');
+            string token=space>0?expanded[..space]:expanded;
+            if(ShellInterpreters.Contains(token)||ShellInterpreters.Contains(token+".exe"))return token;
+
             // Look for a known executable/shortcut extension followed by end of string or whitespace.
             string foundByExt=MatchByKnownExtension(expanded);
             if(!String.IsNullOrEmpty(foundByExt))return foundByExt;
@@ -205,8 +210,6 @@ namespace CleanupStudio {
             }
 
             // Fallback: take first whitespace-delimited token.
-            int space=expanded.IndexOfAny(new[]{' ','\t'});
-            string token=space>0?expanded.Substring(0,space):expanded;
             return token.Trim('"');
         }
 

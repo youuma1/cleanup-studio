@@ -769,6 +769,14 @@ internal static class RegressionTests {
             string appData=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string winDir=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             string sys32=Path.Combine(winDir,"System32");
+            foreach(var (command,expected) in new[]{
+                (@"cmd /c C:\Tools\Demo.exe","cmd"),
+                (@"rundll32 foo.dll,Entry","rundll32"),
+                (@"C:\Program Files\Vendor Demo\demo.exe --x",@"C:\Program Files\Vendor Demo\demo.exe"),
+                (@"%SystemRoot%\System32\cmd.exe /c demo.exe",Path.Combine(sys32,"cmd.exe"))})
+                check(StartupManager.ExtractExecutablePath(command)==expected,"Startup executable "+command);
+            check(!StartupManager.IsCriticalSystemEntry("SecurityHealth","",Path.Combine(winDir,"System32-copy","SecurityHealthSystray.exe"),out _),
+                "System directory lookalike is not critical");
             check(!StartupManager.IsCriticalSystemEntry("DefenderUpdater","",Path.Combine(appData,"DefenderUpdater.exe"),out _),
                 "M8: %AppData%\\DefenderUpdater.exe is NOT critical");
             check(!StartupManager.IsCriticalSystemEntry("RealtekHelper","",Path.Combine(Path.GetTempPath(),"RealtekHelper.exe"),out _),
