@@ -6,11 +6,15 @@ export function parseDictionary(text, name) {
  if(!dict || typeof dict!=='object' || Array.isArray(dict) ||
     Object.values(dict).some(value=>typeof value!=='string'))throw Error('Invalid locale '+name)
  const keys=new Set()
+ const folded=new Set()
  for(const match of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)){
   if(!match[1])continue
   const key=JSON.parse(match[0].slice(0,-match[1].length))
   if(keys.has(key))throw Error('Duplicate key in '+name+' / '+key)
+  const fold=key.toLowerCase()
+  if(folded.has(fold))throw Error('Case-insensitive duplicate key in '+name+' / '+key)
   keys.add(key)
+  folded.add(fold)
  }
  return dict
 }

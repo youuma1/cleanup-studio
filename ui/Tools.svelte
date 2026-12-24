@@ -280,7 +280,7 @@
  <div class="line"><span>{mask(r.name)} · PID {r.pid} · {r.allowed?t('Application'):t('System or protected')}<small>{mask(r.path)}</small></span>
  <button disabled={!r.path} onclick={()=>act('show',[r.id])}>{t('Open location')}</button>
  <button disabled={!r.allowed} onclick={()=>act('close',[r.id])}>{t('Request close')}</button></div>
- {:else}<button onclick={()=>file&&act('file',[file.id])}>{t('Move to quarantine')}</button>{/each}
+ {:else}<button onclick={()=>file&&act('file',[file.id])}>{t('Move to Quarantine')}</button>{/each}
  {/if}
 {/if}
 </fieldset>

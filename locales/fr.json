@@ -374,7 +374,6 @@
   "System or protected": "Système ou protégé",
   "Open location": "Ouvrir le dossier",
   "Request close": "Demander la fermeture",
-  "Move to quarantine": "Mettre en quarantaine",
   "Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)": "Documents personnels, photos, vidéos et Bureau",
   "Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies": "Code, Git, jeux de données, configuration, .env, clés SSH, mots de passe et cookies",
   "Windows system directories (C:\\Windows, Program Files, System Volume Information)": "Dossiers système Windows",

@@ -374,7 +374,6 @@
   "System or protected": "系统或受保护",
   "Open location": "打开位置",
   "Request close": "请求关闭",
-  "Move to quarantine": "移至隔离区",
   "Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)": "个人文档、照片、视频和桌面",
   "Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies": "源码、Git 仓库、数据集、配置、.env、SSH 密钥、浏览器密码和 Cookie",
   "Windows system directories (C:\\Windows, Program Files, System Volume Information)": "Windows 系统目录",

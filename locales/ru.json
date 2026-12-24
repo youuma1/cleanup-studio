@@ -374,7 +374,6 @@
   "System or protected": "Системный или защищённый",
   "Open location": "Открыть расположение",
   "Request close": "Вежливо закрыть",
-  "Move to quarantine": "В корзину",
   "Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)": "Личные документы, фотографии, видео, рабочий стол (Documents, Pictures, Desktop)",
   "Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies": "Исходный код, Git-репозитории, датасеты (datasets--*), конфиги, .env, SSH-ключи, пароли и cookies браузеров",
   "Windows system directories (C:\\Windows, Program Files, System Volume Information)": "Системные каталоги Windows (C:\\Windows, Program Files, System Volume Information)",
