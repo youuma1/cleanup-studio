@@ -78,8 +78,8 @@ header{gap:2%;padding:0 2%}
 body{--side:200px;min-height:100vh;display:flex;flex-direction:column}
 header{position:fixed;inset:0 auto 0 0;width:var(--side);height:100vh;padding:20px 12px;gap:12px;flex-direction:column;align-items:stretch;border-right:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);overflow:auto}
 header strong{display:flex;font-size:13px;white-space:normal;margin-bottom:12px}
-nav{flex-direction:column;align-items:stretch}
-nav button,.vault{padding:10px 14px;text-align:left}
+header nav{flex-direction:column;align-items:stretch}
+header nav button,.vault{padding:10px 14px;text-align:left}
 .vault{margin-top:auto;justify-content:space-between}
 .vault b{background:var(--tint);color:var(--mint);border-radius:8px;padding:2px 6px}
 header small{margin:0;padding:12px 10px 0;border-top:1px solid var(--line)}
@@ -100,8 +100,8 @@ summary{cursor:pointer}
 :root[data-theme=Graphite]{--bg:#18191b;--panel:#232427;--line:#404246;--ink:#fafafa;--muted:#bfc3cc;--mint:#a5d4ff;--blue:#b1bbff;--hover:#313338;--tint:#283e51}
 :root[data-theme=AMOLED]{--bg:#000;--panel:#000;--line:#303434;--ink:white;--muted:#b7c1c3;--mint:#59efd5;--blue:#89bcff;--hover:#171b1c;--tint:#092d27}
 header{padding:14px 12px;gap:7px}
-nav button,.vault{padding:clamp(5px,1vh,10px) 13px}
-nav{gap:2px}
+header nav button,.vault{padding:clamp(5px,1vh,10px) 13px}
+header nav{gap:2px}
 .trigger,.field{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px}
 .trigger{justify-content:space-between;margin:6px 0}
 kbd{font:12px 'Segoe UI';color:var(--muted);background:var(--hover);padding:3px 6px;border-radius:5px}

@@ -4,9 +4,14 @@ import {tweakIds} from '../labels'
 import {GB,ago,page,sum,root,branch,snapshot,categories,files,folders,changes,system,models,library,drives,history,compare,selectDrive,devCaches,virtual} from './data'
 
 export const events=new EventTarget()
-const dictionaries=import.meta.glob<Record<string,string>>('../../locales/*.json',{eager:true,import:'default'})
-const locale=(key:string)=>dictionaries['../../locales/'+key+'.json']
-const languages=locale('metadata')
+type Dictionary=Record<string,string>
+declare const __DEMO_CATALOG__:{en:Dictionary,metadata:Dictionary,translations:Record<string,(string|null)[]>}
+const {en,metadata:languages,translations}=__DEMO_CATALOG__
+function locale(code:string):Dictionary{
+ if(!Object.hasOwn(translations,code))return en
+ const values=translations[code]
+ return Object.fromEntries(Object.entries(en).map(([key,text],i)=>[key,values[i]??text]))
+}
 let prefs={profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
  theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'1.8.0'}
 const disk={name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
@@ -133,7 +138,7 @@ async function dispatch(method:string,p:Params){
  case 'disk.getLargest':return page(files.filter(x=>!p.id||x.code===p.id))
  case 'disk.getStale':return page(files.filter(x=>x.date<ago(60)))
  case 'disk.getGrowth':return page(folders.filter(x=>x.delta>0))
- case 'disk.changes':return {...changes(p.mode),quarantineCount:vault.size,quarantineBytes:sum(Array.from(vault.values()))}
+ case 'disk.changes':return {...changes(p.mode),quarantineCount:Array.from(vault.values()).reduce((n,x)=>n+x.count,0),quarantineBytes:sum(Array.from(vault.values()))}
  case 'disk.forecast':{
    const volume=drives.find(d=>d.Letter===root.name[0])!
    const disk={name:root.name,total:volume.Total,free:volume.Free}
@@ -150,8 +155,9 @@ async function dispatch(method:string,p:Params){
  case 'ai.prepare':case 'cleanup.prepare':case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
    plan=p.ids??[];return {planId:method}
  case 'ai.execute':return {...move(models.filter(x=>!x.blocked),plan,'Duplicate'),preservedSharedBlobs:1}
+ case 'vault.count':return Array.from(vault.values()).reduce((n,x)=>n+x.count,0)
  case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
- case 'vault':return Array.from(vault.values())
+ case 'vault':return {entries:Array.from(vault.values()),unresolved:false}
  case 'games':case 'games.add':return library
  case 'hub.list':{
    if(p.tab==='undo')return []

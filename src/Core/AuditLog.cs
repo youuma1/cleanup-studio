@@ -61,6 +61,25 @@ internal sealed class AuditLogStore {
         Detail=string.IsNullOrEmpty(e.Detail)?"":"••••"
     };
 
+    // Dispose after the worker and its cleanup/settings locks have unwound, including on exceptions.
+    internal sealed class Operation(AuditLogStore log,string kind,System.Threading.CancellationToken token,
+        bool reversible,string detail):IDisposable {
+        int count;
+        long bytes;
+        string status;
+        internal QuarantineStore Track(QuarantineStore store){
+            store.OnMoved=entry=>Record(entry.SizeBytes);
+            return store;
+        }
+        internal void Record(long size){count++;bytes+=size;}
+        internal void Complete(bool partial=false)=>status=partial?"partial":"ok";
+        internal void Finish(int completed,long size,string result){count=completed;bytes=size;status=result;}
+        public void Dispose()=>log.Append(kind,count,bytes,status??(token.IsCancellationRequested?"cancelled":count>0?"partial":"failed"),reversible,detail);
+    }
+
+    internal Operation Begin(string kind,System.Threading.CancellationToken token,bool reversible=true,string detail="")=>
+        new(this,kind,token,reversible,detail);
+
     internal void Append(string kind,int count,long bytes,string status,bool reversible,string detail=""){
         if(string.IsNullOrWhiteSpace(kind))return;
         var entry=new AuditEntry{

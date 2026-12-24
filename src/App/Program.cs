@@ -84,10 +84,10 @@ internal sealed partial class Shell:NativeWindow {
     readonly Telemetry telemetry=new();
     readonly System.Windows.Forms.Timer timer=new(){Interval=1000};
     readonly string root=AppSettings.IsPortable?Workflow.Local:Path.Combine(Workflow.Local,"CleanupStudio.Next");
-    string Storage=>AppSettings.PortableDataRoot??root;
+    string Storage=>probe?root:AppSettings.PortableDataRoot??root;
     AppSettings.SettingsData prefs;
     readonly bool probe;
-    bool minimized,ready,sampling,closing;
+    bool minimized,ready,sampling,closing,initialized;
     CoreWebView2Controller controller;
     CoreWebView2 web;
     bool Ru=>L.Code=="ru";
@@ -95,12 +95,13 @@ internal sealed partial class Shell:NativeWindow {
     readonly string rolledBackUpdateId;
     internal Shell(bool probe,string snapshotRoot=null,string rolledBackUpdateId=null) {
         snapshotLocal=snapshotRoot??Workflow.Local;
+        if(probe&&snapshotRoot!=null)root=snapshotRoot;
         this.rolledBackUpdateId=rolledBackUpdateId;
         space=new(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),()=>Environment.TickCount64,snapshotRoot:snapshotLocal);
         this.probe=probe;
         FileGuard.CreateSettingsDirectory(Storage);
         FileGuard.ValidateSettingsDirectory(Storage);
-        prefs=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local);
+        prefs=AppSettings.Load(probe&&snapshotRoot!=null?root:File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local);
 
         
         var area=Screen.PrimaryScreen.WorkingArea;
@@ -152,9 +153,10 @@ internal sealed partial class Shell:NativeWindow {
             web=controller.CoreWebView2;
             Configure(env);
             if(Program.Timing)web.ContentLoading+=(_,_)=>content=Program.Age;
+            var started=web;
             web.Navigate(Rpc.Page);
             await Task.Delay(15000);
-            if(!ready && !closing)throw new TimeoutException("Dashboard");
+            if(web==started && !ready && !closing)throw new TimeoutException("Dashboard");
         } catch(Exception e){
             if(Program.Timing){Console.WriteLine(e.GetType().Name);DestroyHandle();return;}
             if(closing)return;
@@ -216,6 +218,15 @@ internal sealed partial class Shell:NativeWindow {
     [DllImport("dwmapi")] static extern int DwmFlush();
     [DllImport("user32")] static extern bool IsWindowVisible(nint hwnd);
     internal Func<CoreWebView2,Task> LiveTest;
+    async Task CheckRecoveryCopy(CoreWebView2 owner){
+        // The updater monitors initial launch for six seconds before removing its marker.
+        await Task.Delay(9000);
+        if(closing||owner!=web)return;
+        try{
+            if(await Task.Run(()=>UpdateSwap.HasRecoveryCopy(Path.GetDirectoryName(Environment.ProcessPath)))&&
+               !closing&&owner==web)Notify("updates.recovery",true);
+        }catch(Exception e){Debug.WriteLine(e.GetType().Name);}
+    }
     async void Reveal(){
         if(ready || closing)return;
         ready=true;
@@ -239,6 +250,9 @@ internal sealed partial class Shell:NativeWindow {
         ShowWindow(Handle,5);
         timer.Start();
         _=Sample();
+        if(!probe&&LiveTest==null)_=CheckRecoveryCopy(web);
+        if(initialized)return;
+        initialized=true;
         if(!probe){
             if(LiveTest==null)_=StartupUpdate();
             ConfigureTray();diskTimer.Tick+=(_,_)=>CheckDisk();diskTimer.Start();CheckDisk();

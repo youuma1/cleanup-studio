@@ -35,12 +35,14 @@ internal static class VersionTests {
             check(Regex.IsMatch(text,$@"(?m)^PackageVersion: {Regex.Escape(packagedVersion)}\r?$"),Path.GetFileName(file)+" package version");
         }
         string installer=Read(Path.Combine("packaging","winget","youuma1.CleanupStudio.installer.yaml")).Replace("\r\n","\n");
+        check(Regex.Matches(installer,@"(?m)^- Architecture: ").Count==2&&
+            Regex.Matches(installer,@"(?m)^  InstallerSha256: ").Count==2,"Exactly two WinGet architectures and checksums");
         foreach(string arch in new[]{"x64","arm64"}){
             var package=scoop["architecture"][arch=="x64"?"64bit":arch];
             string url=$"https://github.com/youuma1/cleanup-studio/releases/download/v{packagedVersion}/Standalone-{arch}.zip";
             string hash=(string)package["hash"];
             check((string)package["url"]==url&&Regex.IsMatch(hash,"^[0-9a-fA-F]{64}$"),"Scoop URL and SHA-256 for "+arch);
-            check(installer.Contains($"InstallerUrl: {url}\n  InstallerSha256: {hash.ToUpperInvariant()}"),"WinGet matches Scoop URL and SHA-256 for "+arch);
+            check(installer.Contains($"- Architecture: {arch}\n  InstallerUrl: {url}\n  InstallerSha256: {hash.ToUpperInvariant()}"),"WinGet matches Scoop URL and SHA-256 for "+arch);
         }
         string site=Read(Path.Combine("docs","index.html"));
         check(site.Contains($"\"softwareVersion\": \"{version}\"")&&site.Contains($"v{version}")&&

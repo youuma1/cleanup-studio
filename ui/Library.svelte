@@ -4,18 +4,41 @@
 </script>
 <script lang="ts">
  import {onMount} from "svelte"
- import {FolderPlus,Gamepad2} from '@lucide/svelte'
+ import {ChevronLeft,ChevronRight,FolderPlus,Gamepad2} from '@lucide/svelte'
  import {call} from './rpc'
  import {quantity} from './progress'
  let {badge,lang,privacy,t,size,query=$bindable(""),sort=$bindable("size"),data=$bindable(),busy=$bindable()}:{query?:string,sort?:string,data?:LibraryData,badge:()=>Promise<void>,lang:string,privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
  onMount(()=>{if(!data)void load()})
- let error=$state(false)
+ let error=$state(false),findingsOpen=$state(false)
  const colors=['var(--mint)','var(--blue)','#be88ec','#ec9b67','#db7198','#89b24c','#a0acbc']
  const weight=(x:Game)=>x.bytes+x.workshop+x.shaders
  const games=$derived(data?.games??[])
- const groups=$derived([...new Set(games.map(x=>x.source))].map(name=>({name,n:games.filter(x=>x.source===name).reduce((a,x)=>a+weight(x),0)})).sort((a,b)=>b.n-a.n))
+ const groups=$derived.by(()=>{
+   const bytesByLauncher=new Map<string,number>()
+   for(const game of games)bytesByLauncher.set(game.source,(bytesByLauncher.get(game.source)??0)+weight(game))
+   return [...bytesByLauncher].map(([name,n])=>({name,n})).sort((a,b)=>b.n-a.n)
+ })
  const total=$derived(groups.reduce((a,x)=>a+x.n,0))
- const visible=$derived(games.filter(x=>(x.source+' '+(privacy?'':x.name)).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort==='size'?weight(b)-weight(a):(a.played??'z').localeCompare(b.played??'z')))
+ const dates=$derived(new Intl.DateTimeFormat(lang))
+ function timestamp(game:Game){return game.played?Date.parse(game.played):NaN}
+ function playedOn(game:Game){
+   const time=timestamp(game)
+   return Number.isFinite(time)?dates.format(time):t('Unknown')
+ }
+ const sorted=$derived.by(()=>{
+   if(sort==='size')return [...games].sort((a,b)=>weight(b)-weight(a))
+   return games.map(game=>({game,time:timestamp(game)}))
+     .sort((a,b)=>(Number.isFinite(a.time)?a.time:Number.MAX_SAFE_INTEGER)-(Number.isFinite(b.time)?b.time:Number.MAX_SAFE_INTEGER))
+     .map(({game})=>game)
+ })
+ const visible=$derived.by(()=>{
+   const term=query.trim().toLowerCase()
+   return term?sorted.filter(game=>(game.source+' '+(privacy?'':game.name)).toLowerCase().includes(term)):sorted
+ })
+ const pageSize=100
+ let gameOffset=$state(0),findingOffset=$state(0)
+ $effect(()=>{void visible;gameOffset=0})
+ $effect(()=>{void data;findingOffset=0})
  const scanning=$derived(busy==='games')
  async function load(method='games',params={}){
    if(busy)return
@@ -32,6 +55,15 @@
    return Object.entries(totals)
  })
 </script>
+{#snippet pages(label:string,count:number,offset:number,turn:(offset:number)=>void)}
+ {#if count>pageSize}
+  <nav class="pages" aria-label={label}>
+   <button aria-label={t('Previous page')} disabled={!offset} onclick={()=>turn(offset-pageSize)}><ChevronLeft/></button>
+   <span role="status">{(offset+1).toLocaleString(lang)}–{Math.min(offset+pageSize,count).toLocaleString(lang)} / {count.toLocaleString(lang)}</span>
+   <button aria-label={t('Next page')} disabled={offset+pageSize>=count} onclick={()=>turn(offset+pageSize)}><ChevronRight/></button>
+  </nav>
+ {/if}
+{/snippet}
 <div class="heading"><h1><Gamepad2/>{t('Games')}</h1><button data-library disabled={!!busy} aria-busy={scanning} onclick={()=>load()}>{t('Scan games')}</button><button disabled={!!busy||privacy} class="primary" onclick={()=>load('games.add')}><FolderPlus/>{t('Library folder')}</button></div>
 {#if error}<p role="alert">{t('Could not complete operation')}</p>{/if}
 {#if scanning}
@@ -51,9 +83,11 @@
  {#if !privacy}{#each data.folders as path,index}<div class="row">{path}<button disabled={!!busy} onclick={()=>load('games.remove',{index})}>{t('Forget folder')}</button></div>{/each}{/if}
 </article>
 {#if data.findings.length}
- <details><summary>{t('Folders')} · {data.findings.length}</summary>
+ <details bind:open={findingsOpen}><summary>{t('Folders')} · {data.findings.length}</summary>
+ {#if findingsOpen}
  <p>{t('Check for mods, saves and manual installs.')}</p>
- {#each data.findings as f}
+ {@render pages(t('Folders'),data.findings.length,findingOffset,n=>findingOffset=n)}
+ {#each data.findings.slice(findingOffset,findingOffset+pageSize) as f (f.id)}
  <article class="game">
   <div><strong>{t(f.category)}</strong>{f.source}
    {#if !privacy}<p>{f.path}</p>{/if}</div>
@@ -62,13 +96,15 @@
    {#if f.eligible}<button disabled={!!busy} onclick={()=>load('games.move',{id:f.id})}>{t('Move to Quarantine')}</button>{:else}<small>{t('Read only')}</small>{/if}</div>{/if}
  </article>
  {/each}
+ {/if}
  </details>
 {/if}
 <div class="heading game-search"><input type="search" class="field" aria-label={t('Find a game or launcher')} placeholder={t('Find a game or launcher')} bind:value={query}/>
 <select aria-label={t('Sort by')} bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest played first')}</option></select></div>
-{#each visible as g}
+{@render pages(t('Games'),visible.length,gameOffset,n=>gameOffset=n)}
+{#each visible.slice(gameOffset,gameOffset+pageSize) as g (g.id)}
  <article class="game">
- <div><strong>{privacy?'••••':g.name}</strong>{g.source} · {t('Last played')} · {g.played?new Date(g.played).toLocaleDateString(document.documentElement.lang):t('Unknown')}
+ <div><strong>{privacy?'••••':g.name}</strong>{g.source} · {t('Last played')} · {playedOn(g)}
  {#if !privacy}<p>{g.path}</p>{/if}</div>
  <div><strong>{g.partial?'≥ ':''}{size(weight(g))}</strong>{t('Game')} {size(g.bytes)}
  {#if g.source==='Steam'} · Workshop {size(g.workshop)} · {t('Shaders')} {size(g.shaders)}{/if}
@@ -77,6 +113,7 @@
 {:else}<p>{t('No games found')}</p>{/each}
 {/if}
 <style>
+ .pages{display:flex;align-items:center;gap:12px;margin:12px 0}.pages button{display:inline-grid;place-items:center;min-width:40px}
  .game-search .field{flex:1 1 200px;width:auto}.legend:first-child{align-items:stretch}.game-search select{margin:0}
  details{margin-top:16px}summary{font-weight:600;padding:8px}.legend>div{padding:10px;border-radius:12px;background:var(--hover)}.row{margin-top:12px}
  .bar,.legend,.legend span,.game{display:flex;align-items:center;gap:12px}

@@ -92,8 +92,9 @@
    finally{busy=''}
  }
  export function resume(path:Row[]){run(async()=>{
+   if(!path.length)return
    const snapshot=await call<Disk>('disk.current')
-   const branch=await call<Branch>('disk.getNode',{offset:0,id:path.at(-1)!.id})
+   const branch=await call<Branch>('disk.getNode',{offset:0,id:path[path.length-1].id})
    tab=offset=0;selected='';category=undefined;disk=snapshot;trail=branch.trail??path;page=branch.page;map=branch.map;refreshKey++
  })}
  export function back(){if(trail.length>1)show(0,0,trail.slice(0,-1))}
@@ -103,17 +104,19 @@
      projects=await call<Projects>('dev.scan',folder?{folder}:{})
    }else{
      disk=await call<Disk>('disk.analyze',dropId?{dropId}:drive?{drive}:{system})
+     shots=[];a=b=label='';diff=undefined
      trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
      refreshKey++
    }
    offset=0
  })}
  function show(index:number,start=0,path=trail,cat?:Row){run(async()=>{
+   if(!disk||!path.length)return
    if(index===0){
-     const branch=await call<Branch>('disk.getNode',{offset:start,id:path.at(-1)!.id})
+     const branch=await call<Branch>('disk.getNode',{offset:start,id:path[path.length-1].id})
      map=branch.map;page=branch.page;trail=branch.trail??path
    }else if(index===2&&disk?.largest)page={rows:disk.largest,total:disk.largest.length}
-   else if(index===5)page=disk!.recent[windowIndex]
+   else if(index===5)page=disk.recent[windowIndex]
    else page=await call<Page<Row>>('disk.'+(cat?'getLargest':methods[index]),cat?{id:cat.id,offset:start}:{offset:start})
    offset=start;tab=index;category=cat;selected=''
  })}
@@ -134,8 +137,8 @@
  function execute(dryRun:boolean){run(async()=>{
    result=undefined
    const plan=await call<{planId:string}>('dev.prepare',{scanId:projects!.scanId,ids,dryRun})
-   result=await call<Outcome>('dev.execute',{planId:plan.planId})
-   if(!dryRun&&!result.declined){projects=undefined;ids=[];await badge()}
+   try{result=await call<Outcome>('dev.execute',{planId:plan.planId})}
+   finally{if(!dryRun&&!result?.declined){projects=undefined;ids=[];await badge()}}
  })}
  let count=$derived(projects?.page.total??page.total)
 </script>
@@ -219,7 +222,7 @@
  <details ontoggle={e=>{if(e.currentTarget.open)snapshots()}}>
   <summary>{t('Snapshot Diff')} · ① → ②</summary>
   <div class="bar">
-   <input maxlength="80" placeholder={t('Snapshot')} bind:value={label}/>
+   <input aria-label={t("Snapshot")} maxlength="80" placeholder={t('Snapshot')} bind:value={label}/>
    <button disabled={!!busy||!label.trim()} onclick={()=>snapshots(true)}>{t('Save')}</button>
   </div>
   {#if shots.length}
@@ -372,8 +375,8 @@
   {#if !privacy}<pre>{projects.containers.docker&&projects.containers.docker!=='unavailable'?projects.containers.docker:t('Docker unavailable')}</pre>{/if}
  </article>
 {/if}
-{#if count>50&&!(tab===2&&disk?.largest)}<div class="bar"><button disabled={!offset} onclick={()=>paginate(offset-50)}><ChevronLeft/></button>
- {offset+1}–{Math.min(count,offset+50)} / {count}<button disabled={offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
+{#if count>50&&!(tab===2&&disk?.largest)}<div class="bar"><button aria-label={t("Previous page")} disabled={!!busy||!offset} onclick={()=>paginate(offset-50)}><ChevronLeft/></button>
+ {offset+1}–{Math.min(count,offset+50)} / {count}<button aria-label={t("Next page")} disabled={!!busy||offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
 {/if}
 <style>
  .export{border:1px solid #8886;border-radius:12px;padding:.7rem}

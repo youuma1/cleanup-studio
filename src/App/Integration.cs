@@ -17,10 +17,11 @@ internal static class Cli {
         }
         if(!silent)Console.WriteLine(content);
     }
-    internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null){
+    internal sealed record Inputs(string Home,string Local,string Roaming,Func<object> Diagnostics,Func<bool,bool,string> Report);
+    internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
@@ -29,13 +30,21 @@ internal static class Cli {
         string format=null,outputPath=null;
         bool forcePrivacy=false;
         try{
+            if(args is ["--quarantine-retry"] or ["--quarantine-retry","--silent"]){
+                bool pending=true;
+                var store=quarantineOverride??QuarantineStore.Default();
+                DuplicateQuarantineService.Locked(()=>store.ListEntries(out pending,recover:true));
+                if(!silent)Console.WriteLine(JsonSerializer.Serialize(new{pendingRecovery=pending}));
+                return pending?4:0;
+            }
             if(args is ["--snapshot"]){
                 var drive=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
                 DiagnosticsService.SaveSpaceSnapshot(snapshotRoot??Workflow.Local,drive.Name,drive.AvailableFreeSpace,drive.TotalSize,DateTime.Now);
                 return 0;
             }
-            var root=AppSettings.IsPortable?Workflow.Local:Path.Combine(Workflow.Local,"CleanupStudio.Next");
-            bool privacy=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local).Privacy;
+            var local=inputs?.Local??Workflow.Local;
+            var root=AppSettings.IsPortable?local:Path.Combine(local,"CleanupStudio.Next");
+            bool privacy=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:local).Privacy;
             if(args.Length>=2&&args[0]=="--snapshot"){
                 return SnapshotCli.Run(args,snapshotRoot,privacy);
             }
@@ -44,7 +53,7 @@ internal static class Cli {
                 if(redact)json=PrivacyPolicy.FilterJson(json);
                 WriteOutput(json,outFile,".json",silent);
             }
-            if(args is ["--diagnostics-json"]){Print(new Telemetry().Sample(),redact:privacy);return 0;}
+            if(args is ["--diagnostics-json"]){Print(inputs==null?new Telemetry().Sample():inputs.Diagnostics(),redact:privacy);return 0;}
             int modes=(scanJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(dry||args.Contains("--clean-caches")?1:0);
             if(modes>1)return 2;
             if(vaultCheck){
@@ -56,7 +65,7 @@ internal static class Cli {
                 }
                 privacy|=forcePrivacy;
                 var store=quarantineOverride??QuarantineStore.Default();
-                var raw=store.ListEntries(presentOnly:true);
+                var raw=store.ListEntries(out bool pendingRecovery);
                 var groups=raw.GroupBy(QuarantineStore.GroupKey).Select(g=>g.ToArray()).ToArray();
                 var statuses=groups.Length==0?Array.Empty<string>():store.InspectSelection(groups,CancellationToken.None);
                 int verified=0,summary=0,occupied=0,unverified=0;
@@ -87,6 +96,7 @@ internal static class Cli {
                 Print(new {
                     schemaVersion=1,
                     mode="quarantine-check",
+                    pendingRecovery,
                     privacy,
                     groups=groups.Length,
                     items=raw.Length,
@@ -95,7 +105,7 @@ internal static class Cli {
                     counts=new {verified,summary,occupied,unverified},
                     entries=items
                 },outputPath,redact:privacy);
-                return unverified>0?4:0;
+                return unverified>0||pendingRecovery?4:0;
             }
             if(reportMode){
                 for(int i=0;i<args.Length;i++){
@@ -108,11 +118,16 @@ internal static class Cli {
                 if(format is not ("json" or "html"))return 2;
                 privacy|=forcePrivacy;
                 bool isJson=format=="json";
-                var forecast=StorageForecast.ComputeForSystemDrive(Workflow.Local,privacy);
-                string body=ReportExporter.Export(privacy,isJson,forecast,null);
+                string body=inputs!=null?inputs.Report(privacy,isJson):
+                    ReportExporter.Export(privacy,isJson,StorageForecast.ComputeForSystemDrive(local,privacy),null);
                 WriteOutput(body,outputPath,isJson?".json":".html",silent);
                 return 0;
             }
+            var userHome=inputs?.Home??Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var roaming=inputs?.Roaming??Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            CleanupPlan[] ScanCaches(Exclusions rules)=>new CleanupCore(local,roaming,userProfile:userHome)
+                .Scan(rules.Matches,default,cachesOnly:true,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),
+                    profileFilter:AppSettings.ParseCleanupProfile(profile)).ToArray();
             if(scanJson){
                 for(int i=0;i<args.Length;i++){
                     if(args[i] is "--scan-json" or "--silent")continue;
@@ -122,11 +137,9 @@ internal static class Cli {
                     return 2;
                 }
                 privacy|=forcePrivacy;
-                var home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                var rules=new Exclusions(Workflow.Local,home);
+                var rules=new Exclusions(local,userHome);
                 if(rules.State!=ExclusionStorageState.Ready)return 3;
-                var engine=new CleanupCore(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),userProfile:home);
-                var all=engine.Scan(rules.Matches,default,cachesOnly:true,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:AppSettings.ParseCleanupProfile(profile)).ToArray();
+                var all=ScanCaches(rules);
                 var incomplete=all.Where(p=>p.Errors>0||p.Limited||p.Busy||p.SkippedRoots.Length>0)
                     .Select(p=>new{id=p.Id,name=p.Name,errors=p.Errors,limited=p.Limited,busy=p.Busy,skippedRoots=p.SkippedRoots.Length}).ToArray();
                 var categories=all.Select(p=>new{
@@ -155,16 +168,18 @@ internal static class Cli {
                 if(args[i] is "--dry-run" or "--silent" or "--clean-caches" or "--json")continue;
                 if(args[i]!="--profile"||++i>=args.Length||!Profile(profile=args[i]))return 2;
             }
-            var userHome=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var exclusions=new Exclusions(Workflow.Local,userHome);
+            if(dry&&args.Contains("--clean-caches")||!dry&&inputs!=null)return 2;
+            var exclusions=new Exclusions(local,userHome);
             if(exclusions.State!=ExclusionStorageState.Ready)return 3;
-            var cleanup=new CleanupCore(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),userProfile:userHome);
-            var scanned=cleanup.Scan(exclusions.Matches,default,cachesOnly:true,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:AppSettings.ParseCleanupProfile(profile)).ToArray();
+            var scanned=ScanCaches(exclusions);
             var plans=scanned.Where(Workflow.Eligible).ToArray();
             var partialList=scanned.Where(p=>p.Errors>0||p.Limited||p.Busy||p.SkippedRoots.Length>0).Select(p=>new{p.Name,p.Errors,p.Limited,p.Busy,skippedRoots=p.SkippedRoots.Length}).ToArray();
             int partial=partialList.Length;
             if(dry||plans.Length==0){Print(new {dryRun=dry,profile,partial,partialCategories=partialList,bytes=plans.Sum(p=>p.Bytes),files=plans.Sum(p=>p.Items.Length)});return 0;}
-            var r=cleanup.Clean(plans,default,liveRules:exclusions,quarantine:QuarantineStore.Default());
+            using var audit=new AuditLogStore(Workflow.Local).Begin("cleanup",default,true,"clean-caches");
+            var r=new CleanupCore(local,roaming,userProfile:userHome).Clean(plans,default,liveRules:exclusions,quarantine:audit.Track(QuarantineStore.Default()));
+            audit.Finish(r.Categories.Sum(c=>c.Deleted),r.Categories.Sum(c=>c.Bytes),
+                r.Cancelled?"cancelled":partial>0||r.Outcome!=CleanupOutcome.Completed?"partial":"ok");
             Print(new {dryRun=false,quarantined=true,profile,partial,bytes=r.Categories.Sum(c=>c.Bytes),outcome=r.Outcome.ToString()});
             return r.Outcome==CleanupOutcome.Completed?0:1;
         }catch(Exception e){if(!silent)Console.Error.WriteLine(e.GetType().Name);return 1;}

@@ -1,6 +1,7 @@
 param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64',[switch]$SourceOnly,[switch]$LiteOnly,
       [string]$ReleaseDirectory)
 $ErrorActionPreference='Stop'
+Set-StrictMode -Version 3.0
 $inputDirectory=$ReleaseDirectory
 if(!$ReleaseDirectory){
     $inputDirectory=Join-Path $PSScriptRoot "artifacts/local/$Runtime"
@@ -36,13 +37,37 @@ try {
             return $paths.Split([char[]]@([char]0),[StringSplitOptions]::RemoveEmptyEntries)
         } finally { $process.Dispose() }
     }
+    function Publish-CompletedFile([string]$Staging,[string]$Destination) {
+        # Both files are in the same directory. A failed writer leaves the previous output intact.
+        if([IO.File]::Exists($Destination)){
+            if([IO.File]::GetAttributes($Destination) -band [IO.FileAttributes]::ReparsePoint){throw "Linked output: $Destination"}
+            [IO.File]::Replace($Staging,$Destination,[System.Management.Automation.Language.NullString]::Value)
+        } else {
+            [IO.File]::Move($Staging,$Destination)
+        }
+    }
+    function Write-StagedOutput([string]$Destination,[scriptblock]$WriteContent) {
+        $temporary=$Destination+"."+[Guid]::NewGuid().ToString("N")+".partial"
+        $stream=[IO.File]::Open($temporary,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        try {
+            try {
+                & $WriteContent $stream
+                $stream.Flush($true)
+            } finally { $stream.Dispose() }
+            Publish-CompletedFile $temporary $Destination
+        } catch {
+            # Never sweep a directory or remove a different writer's staging file.
+            try { [IO.File]::Delete($temporary) } catch { Write-Warning $_.Exception.Message }
+            throw
+        }
+    }
     function Write-ReleaseZip($name,$files,[switch]$IncludeInventory) {
         $path=Join-Path $ReleaseDirectory "$name.zip"
         [string[]]$keys=$files.Keys
         [Array]::Sort($keys,[StringComparer]::Ordinal)
-        $stream=[IO.File]::Open($path,[IO.FileMode]::Create)
-        try {
-            $zip=New-Object IO.Compression.ZipArchive($stream,[IO.Compression.ZipArchiveMode]::Create)
+        Write-StagedOutput $path {
+            param($stream)
+            $zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Create,$true)
             try {
                 foreach($file in $keys){
                     $entry=$zip.CreateEntry($file)
@@ -60,7 +85,7 @@ try {
                     try { $writer.Write(($keys -join "`n")+"`n") } finally { $writer.Dispose() }
                 }
             } finally { $zip.Dispose() }
-        } finally { $stream.Dispose() }
+        }
         "$name.zip"
     }
     $source=@{}
@@ -96,13 +121,29 @@ try {
         if(!$LiteOnly){Write-ReleaseZip Source $source -IncludeInventory}
     )
     if(!$SourceOnly -and !$LiteOnly){
-        node .github/sbom.mjs "$ReleaseDirectory/inputs.cdx.json"
-        if($LASTEXITCODE){throw 'Dependency inventory failed'}
+        $sbom=Join-Path $ReleaseDirectory 'inputs.cdx.json'
+        Write-StagedOutput $sbom {
+            param($stream)
+            $proc=[Diagnostics.ProcessStartInfo]::new('node.exe','.github/sbom.mjs -')
+            $proc.UseShellExecute=$false
+            $proc.RedirectStandardOutput=$true
+            $child=[Diagnostics.Process]::Start($proc)
+            try {
+                $child.StandardOutput.BaseStream.CopyTo($stream)
+                $child.WaitForExit()
+                if($child.ExitCode -or !$stream.Length){throw 'Dependency inventory failed'}
+            } finally { $child.Dispose() }
+        }
         $archiveNames+='inputs.cdx.json'
     }
     $lines=foreach($name in $archiveNames){
         $full=Join-Path $ReleaseDirectory "$name"
         (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name
     }
-    [IO.File]::WriteAllLines("$ReleaseDirectory\SHA256SUMS.txt",[string[]]$lines,[Text.UTF8Encoding]::new($false))
+    $sums=Join-Path $ReleaseDirectory 'SHA256SUMS.txt'
+    Write-StagedOutput $sums {
+        param($stream)
+        $writer=[IO.StreamWriter]::new($stream,[Text.UTF8Encoding]::new($false),4096,$true)
+        try { foreach($line in $lines){$writer.WriteLine($line)} } finally { $writer.Dispose() }
+    }
 } finally {Pop-Location}

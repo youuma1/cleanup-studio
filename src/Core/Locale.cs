@@ -11,9 +11,10 @@ internal static class L {
         using var reader=new BrotliStream(stream,CompressionMode.Decompress);
         if(name is not ("metadata" or "en")){
             var values=JsonSerializer.Deserialize<string[]>(reader);
-            var result=new Dictionary<string,string>();
+            if(values.Length!=English.Count)throw new System.IO.InvalidDataException("Locale length");
+            var result=new Dictionary<string,string>(values.Length);
             int i=0;
-            foreach(var key in English.Keys)result[key]=values[i++];
+            foreach(var (key,text) in English)result[key]=values[i++]??text;
             return result;
         }
         return JsonSerializer.Deserialize<Dictionary<string,string>>(reader);
@@ -40,7 +41,6 @@ internal static class L {
         var code=Resolve(choice);
         if(Code==code)return;
         var dict=code=="en"?English:Read(code);
-        foreach(var pair in English)dict.TryAdd(pair.Key,pair.Value);
         Dict=dict;
         Code=code;
     }

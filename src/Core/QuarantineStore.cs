@@ -115,21 +115,19 @@ namespace CleanupStudio {
             try {
                 FileGuard.ValidateSettingsFile(existing);
                 if(existing.Stream.Length>ManifestLimit)throw new IOException("Манифест корзины приложения превышает допустимый размер.");
-                using(var reader=new StreamReader(existing.Stream,Utf8,false,4096,true)) {
-                    string text=reader.ReadToEnd().TrimStart('\uFEFF');
-                    if(String.IsNullOrWhiteSpace(text))throw new InvalidDataException();
-                    var manifest=Json.Deserialize<QuarantineManifest>(text);
+                try {
+                    var manifest=JsonSerializer.Deserialize<QuarantineManifest>(existing.Stream,LegacyJson.Options);
                     if(manifest==null || manifest.Version!=1 || manifest.Entries==null)
                         throw new IOException("Некорректный формат манифеста корзины приложения.");
                     var result=new List<QuarantineEntry>(manifest.Entries.Length);
-                    var ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var ids=new HashSet<string>(manifest.Entries.Length,StringComparer.OrdinalIgnoreCase);
                     foreach(var e in manifest.Entries) {
                         if(e==null || !IsSafeEntryId(e.Id))throw new IOException("Некорректный идентификатор записи в манифесте корзины приложения.");
                         if(!ids.Add(e.Id)||e.SizeBytes<0||e.FileCount<0)throw new IOException("invalidManifestEntry");
                         result.Add(e);
                     }
                     return result;
-                }
+                } catch(JsonException error){throw new InvalidDataException("invalidManifest",error);}
             } catch {
                 existing.Dispose();
                 existing=null;
@@ -171,23 +169,47 @@ namespace CleanupStudio {
             catch {verified.Dispose();throw;}
         }
 
-        internal QuarantineEntry[] ListEntries(bool presentOnly=false) {
+        internal QuarantineEntry[] ListEntries(bool presentOnly=false)=>ListEntries(out _,presentOnly,true);
+
+        // Audit/report callers must not replay journals or rewrite the manifest.
+        internal QuarantineEntry[] ListEntries(out bool pendingRecovery,bool presentOnly=false,bool recover=false) {
+            pendingRecovery=false;
             if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
             using(FileGuard.LockSettings(RootDirectory)) {
                 if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
                 FileGuard.ValidateSettingsDirectory(RootDirectory);
                 FileGuard.VerifiedRead existing;
-                var list=ReadManifestLocked(out existing);
+                var list=recover?ReadManifestLocked(out existing):LoadManifestLocked(out existing);
                 using(existing) {
+                    pendingRecovery=HasUnresolvedJournal;
                     if(presentOnly && list.Count!=0) {
-                        if(!FileGuard.PathExists(ItemsDirectory))return Array.Empty<QuarantineEntry>();
+                        if(!FileGuard.ExistsForRecovery(ItemsDirectory))return Array.Empty<QuarantineEntry>();
                         using var lease=FileGuard.HoldDirectory(ItemsDirectory,reportPathErrors:true);
                         // Keep only entries whose payload still exists; the manifest is never
                         // rewritten here, so partial groups remain recoverable.
-                        list=list.Where(e=>FileGuard.PathExists(Path.Combine(ItemsDirectory,e.Id))).ToList();
+                        list=list.Where(e=>FileGuard.ExistsForRecovery(Path.Combine(ItemsDirectory,e.Id))).ToList();
                     }
                     return list.OrderByDescending(e=>e.QuarantinedAtUtc,StringComparer.Ordinal).ToArray();
                 }
+            }
+        }
+
+        // The dashboard never replays journals, orders entries or exposes individual paths.
+        internal (long Count,long Bytes) ReadTotals(){
+            if(!Directory.Exists(RootDirectory))return default;
+            using var guard=FileGuard.LockSettings(RootDirectory);
+            FileGuard.ValidateSettingsDirectory(RootDirectory);
+            var entries=LoadManifestLocked(out var manifest);
+            using(manifest){
+                if(entries.Count==0||!FileGuard.ExistsForRecovery(ItemsDirectory))return default;
+                using var lease=FileGuard.HoldDirectory(ItemsDirectory,reportPathErrors:true);
+                long count=0,bytes=0;
+                foreach(var entry in entries){
+                    if(!FileGuard.ExistsForRecovery(Path.Combine(ItemsDirectory,entry.Id)))continue;
+                    count++;
+                    bytes=checked(bytes+entry.SizeBytes);
+                }
+                return (count,bytes);
             }
         }
 
@@ -203,7 +225,8 @@ namespace CleanupStudio {
                 if(result.OldestUtc==null||String.CompareOrdinal(entry.QuarantinedAtUtc,result.OldestUtc)<0)
                     result.OldestUtc=entry.QuarantinedAtUtc;
                 // An invalid timestamp excludes the entire group from age-based removal.
-                if(!DateTime.TryParse(entry.QuarantinedAtUtc,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var stamp))
+                if(!DateTime.TryParseExact(entry.QuarantinedAtUtc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var stamp) &&
+                   !DateTime.TryParse(entry.QuarantinedAtUtc,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out stamp))
                     result.NewestUtc=DateTime.MaxValue;
                 else if(stamp.ToUniversalTime()>result.NewestUtc)result.NewestUtc=stamp.ToUniversalTime();
             }
@@ -318,32 +341,40 @@ namespace CleanupStudio {
         sealed class PurgeJournalRecord {
             public string Id {get;set;}
             public Dictionary<string,string> Files {get;set;}
+            public string[] Directories {get;set;}
+            public string LegacyDigest {get;set;}
         }
 
-        Dictionary<string,Dictionary<string,string>> ReadPurgeJournalLocked() {
-            var map=new Dictionary<string,Dictionary<string,string>>(StringComparer.OrdinalIgnoreCase);
-            if(!FileGuard.PathExists(PurgeJournalPath))return map;
+        Dictionary<string,PurgeJournalRecord> ReadPurgeJournalLocked() {
+            var map=new Dictionary<string,PurgeJournalRecord>(StringComparer.OrdinalIgnoreCase);
+            if(!FileGuard.ExistsForRecovery(PurgeJournalPath))return map;
             using var file=FileGuard.OpenRegularRead(PurgeJournalPath,true);
             FileGuard.ValidateSettingsFile(file);
-            using var reader=new StreamReader(file.Stream,Utf8);
-            var text=reader.ReadToEnd();
-            if(string.IsNullOrWhiteSpace(text))return map;
-            var records=JsonSerializer.Deserialize<PurgeJournalRecord[]>(text);
-            if(records==null)return map;
+            if(file.Stream.Length>ManifestLimit)throw new IOException("purgeLimit");
+            var records=JsonSerializer.Deserialize<PurgeJournalRecord[]>(file.Stream,LegacyJson.Options);
+            if(records==null)throw new InvalidDataException("invalidPurge");
             foreach(var rec in records) {
-                if(rec!=null&&IsSafeEntryId(rec.Id)&&rec.Files!=null)
-                    map[rec.Id]=new Dictionary<string,string>(rec.Files,StringComparer.OrdinalIgnoreCase);
+                if(rec==null||!IsSafeEntryId(rec.Id)||rec.Files==null||map.ContainsKey(rec.Id))
+                    throw new InvalidDataException("invalidPurge");
+                var files=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                foreach(var (path,hash) in rec.Files){
+                    if(string.IsNullOrWhiteSpace(path)||Path.IsPathRooted(path)||hash?.Length!=64||
+                       !hash.All(char.IsAsciiHexDigit)||!files.TryAdd(path,hash))throw new InvalidDataException("invalidPurge");
+                    FileGuard.NormalizePath(Path.Combine(ItemsDirectory,rec.Id,path));
+                }
+                map.Add(rec.Id,rec);
             }
             return map;
         }
 
-        void SavePurgeJournalLocked(Dictionary<string,Dictionary<string,string>> map) {
+        void SavePurgeJournalLocked(Dictionary<string,PurgeJournalRecord> map) {
             if(map.Count==0) {
-                if(FileGuard.PathExists(PurgeJournalPath))FileGuard.RemoveFileSafe(PurgeJournalPath);
+                if(FileGuard.ExistsForRecovery(PurgeJournalPath))FileGuard.RemoveFileSafe(PurgeJournalPath);
                 return;
             }
-            var records=map.Select(kv=>new PurgeJournalRecord {Id=kv.Key,Files=kv.Value}).ToArray();
+            var records=map.Values.ToArray();
             string json=JsonSerializer.Serialize(records);
+            if(Utf8.GetByteCount(json)>ManifestLimit)throw new IOException("purgeLimit");
             FileGuard.VerifiedRead existing=null;
             try {
                 try {
@@ -392,7 +423,7 @@ namespace CleanupStudio {
                 prepare?.Invoke(sha256Hex);
                 string targetDir=Path.GetDirectoryName(destination);
                 using(var targetLease=FileGuard.HoldDirectory(targetDir,reportPathErrors:true)) {
-                    if(!forceCrossVolume && source.Volume==targetLease.Volume) {
+                    if(!forceCrossVolume && source.Volume==targetLease.Id.Volume) {
                         verifyReferences?.Invoke();
                         if(FileGuard.RenameOpenHandle(source.Handle,destination,false))return;
                     }
@@ -408,7 +439,7 @@ namespace CleanupStudio {
             bool hasBasicInfo=FileGuard.TryGetBasicInfo(source.Handle,out var basicInfo);
             byte[] zoneData=null;
             if(source.Streams==StreamState.ZoneIdentifierOnly) {
-                NamedStreams.TryReadZoneIdentifier(source.Handle,out zoneData);
+                if(!NamedStreams.TryReadZoneIdentifier(source.Handle,out zoneData))throw new IOException("unexpectedStreams");
                 sourceStream.Seek(0,SeekOrigin.Begin);
             }
             string staging=stagingPath??(destination+".partial");
@@ -536,16 +567,13 @@ namespace CleanupStudio {
 
             using(FileGuard.LockSettings(RootDirectory)) {
                 using var single=batch==null?BeginBatch():null;
-                uint rootVolume,rootHigh,rootLow;
+                FileGuard.FileKey rootId;
                 var rootLease=FileGuard.HoldDirectory(rootPath,reportPathErrors:true);
                 bool destCreated=false;
                 try {
-                    if(rootEntry.HasIdentity && (rootEntry.Volume!=rootLease.Volume ||
-                        rootEntry.IndexHigh!=rootLease.High || rootEntry.IndexLow!=rootLease.Low || rootEntry.Written!=default && rootEntry.Written!=rootLease.Written))
+                    if(rootEntry.HasIdentity && (rootEntry.Id!=rootLease.Id || rootEntry.Written!=default && rootEntry.Written!=rootLease.Written))
                         throw new IOException("changedSinceScan");
-                    rootVolume=rootLease.Volume;
-                    rootHigh=rootLease.High;
-                    rootLow=rootLease.Low;
+                    rootId=rootLease.Id;
 
                     var totals=new ScanTotals();
                     foreach(var item in FastScanner.Walk(rootPath,totals,cancel,false,false,DateTime.MinValue,true)) {
@@ -563,7 +591,7 @@ namespace CleanupStudio {
                     if(totals.Skipped!=0)throw new IOException("Каталог содержит точки перенаправления (junction/symlink) или недоступные объекты: "+rootPath);
 
                     using(var itemsLease=FileGuard.HoldDirectory(ItemsDirectory,reportPathErrors:true)) {
-                        if(rootVolume!=itemsLease.Volume) {
+                        if(rootId.Volume!=itemsLease.Id.Volume) {
                             long plannedBytes=files.Sum(f=>f.Length);
                             EnsureCrossVolumeFreeSpace(ItemsDirectory,plannedBytes);
                         }
@@ -614,7 +642,7 @@ namespace CleanupStudio {
                     }
                     rootLease.Dispose();
                     rootLease=null;
-                    FileGuard.RemoveEmptyDirectorySafe(rootPath,rootVolume,rootHigh,rootLow);
+                    FileGuard.RemoveEmptyDirectorySafe(rootPath,rootId);
                 } catch {
                     if(rootLease!=null) {rootLease.Dispose();rootLease=null;}
                     if(destCreated)RollbackDirectoryMove(rootTrimmed,subDirs,moved,destRoot);
@@ -661,6 +689,7 @@ namespace CleanupStudio {
                     restoreLog.Flush(true);
                 }
                 try {
+                    RequireResolvedJournal();
                     int index=entries.FindIndex(e=>String.Equals(e.Id,id,StringComparison.OrdinalIgnoreCase));
                     if(index<0)throw new IOException("Запись корзины приложения не найдена: "+id);
                     var selected=entries[index];
@@ -695,7 +724,7 @@ namespace CleanupStudio {
                         }
                         if(targetExists)
                             throw new IOException("restoreConflict");
-                        Log("Prepared "+Json.Serialize(entry));
+                        void PrepareRestore()=>Log("Prepared "+Json.Serialize(entry));
                         string targetParent=Path.GetDirectoryName(targetPath);
                         EnsureSafeTargetDirectory(targetParent);
                         using(FileGuard.HoldDirectory(targetParent,reportPathErrors:true)) {
@@ -704,10 +733,10 @@ namespace CleanupStudio {
                             if(!entry.IsDirectory) {
                                 string restoredHash;
                                 using(var open=FileGuard.OpenForQuarantine(payloadPath,null,true)) {
-                                    MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,stagingPath:RestoreStagingPath(targetPath));
+                                    MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,prepare:_=>PrepareRestore(),stagingPath:RestoreStagingPath(targetPath));
                                 }
                             } else {
-                                RestoreDirectoryTree(payloadPath,targetPath,entry,cancel);
+                                RestoreDirectoryTree(payloadPath,targetPath,entry,cancel,PrepareRestore);
                             }
                         }
                         entries.Remove(entry);
@@ -739,6 +768,7 @@ namespace CleanupStudio {
                 FileGuard.VerifiedRead existing;
                 var entries=ReadManifestLocked(out existing);
                 using(existing) {
+                    RequireResolvedJournal();
                     int index=entries.FindIndex(e=>String.Equals(e.Id,id,StringComparison.OrdinalIgnoreCase));
                     if(index<0)throw new IOException("Запись корзины приложения не найдена: "+id);
                     var entry=entries[index];
@@ -758,7 +788,8 @@ namespace CleanupStudio {
                         if(IsDifferentVolume(payloadPath,normalizedParent)) {
                             EnsureCrossVolumeFreeSpace(normalizedParent,entry.SizeBytes);
                         }
-                        using(var log=new FileStream(FileGuard.CreateExclusiveNewFile(RestoreJournalPath),FileAccess.Write)){
+                        void PrepareRestore(){
+                            using var log=new FileStream(FileGuard.CreateExclusiveNewFile(RestoreJournalPath),FileAccess.Write);
                             log.Write(Utf8.GetBytes("Destination "+entry.Id+" "+targetPath+"\nPrepared "+Json.Serialize(entry)+"\n"));
                             log.Flush(true);
                         }
@@ -766,10 +797,10 @@ namespace CleanupStudio {
                         if(!entry.IsDirectory) {
                             string restoredHash;
                             using(var open=FileGuard.OpenForQuarantine(payloadPath,null,true)) {
-                                MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,stagingPath:RestoreStagingPath(targetPath));
+                                MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,prepare:_=>PrepareRestore(),stagingPath:RestoreStagingPath(targetPath));
                             }
                         } else {
-                            RestoreDirectoryTree(payloadPath,targetPath,entry,cancel);
+                            RestoreDirectoryTree(payloadPath,targetPath,entry,cancel,PrepareRestore);
                         }
                     }
 
@@ -781,7 +812,7 @@ namespace CleanupStudio {
             }
         }
 
-        internal void PurgeEntry(string id,CancellationToken cancel,QuarantineEntry[] expected=null,int days=0,Action<string> onFilePurged=null,bool allowDamaged=false) {
+        internal void PurgeEntry(string id,CancellationToken cancel,QuarantineEntry[] expected=null,int days=0,Action<string> onFilePurged=null) {
             if(!IsSafeEntryId(id))throw new ArgumentException("Некорректный идентификатор записи корзины приложения.");
             cancel.ThrowIfCancellationRequested();
             using(FileGuard.LockSettings(RootDirectory)) {
@@ -789,6 +820,7 @@ namespace CleanupStudio {
                 FileGuard.VerifiedRead existing;
                 var entries=ReadManifestLocked(out existing);
                 using(existing) {
+                    RequireResolvedJournal();
                     int index=entries.FindIndex(e=>String.Equals(e.Id,id,StringComparison.OrdinalIgnoreCase));
                     if(index<0)throw new IOException("Запись корзины приложения не найдена: "+id);
                     var entry=entries[index];
@@ -796,16 +828,18 @@ namespace CleanupStudio {
                     ValidateSelection(group,expected);
                     if(days>0&&!Summarize(group).OlderThan(days,DateTime.UtcNow))
                         throw new IOException("Quarantine selection is too recent");
-                    if(group.Length>1&&!allowDamaged) {
+                    if(group.Length>1) {
                         var purgeLog=ReadPurgeJournalLocked();
                         foreach(var member in group) {
-                            if(!purgeLog.ContainsKey(member.Id))VerifyStored(member,cancel);
+                            if(purgeLog.TryGetValue(member.Id,out var record)&&member.IsDirectory)
+                                ReadPurgeRemainder(Path.Combine(ItemsDirectory,member.Id),member,record,cancel);
+                            else VerifyStored(member,cancel);
                         }
                     }
                     var removed=new HashSet<string>();
                     try {
                         foreach(var member in group){
-                            PurgePayloadSafe(Path.Combine(ItemsDirectory,member.Id),member,cancel,onFilePurged,allowDamaged);
+                            PurgePayloadSafe(Path.Combine(ItemsDirectory,member.Id),member,cancel,onFilePurged);
                             removed.Add(member.Id);
                         }
                     } finally {
@@ -823,6 +857,7 @@ namespace CleanupStudio {
                 FileGuard.VerifiedRead existing;
                 var entries=ReadManifestLocked(out existing);
                 using(existing) {
+                    RequireResolvedJournal();
                     if(entries.Count==0)return 0;
                     var remaining=new List<QuarantineEntry>();
                     int purged=0;
@@ -831,11 +866,9 @@ namespace CleanupStudio {
                     try {
                         for(;index<entries.Count;index++) {
                             var entry=entries[index];
+                            cancel.ThrowIfCancellationRequested();
                             onBeforeEntry?.Invoke(entry.Id);
-                            if(cancel.IsCancellationRequested) {
-                                remaining.Add(entry);
-                                continue;
-                            }
+                            cancel.ThrowIfCancellationRequested();
                             try {
                                 string payloadPath=Path.Combine(ItemsDirectory,entry.Id);
                                 PurgePayloadSafe(payloadPath,entry,cancel);
@@ -856,13 +889,15 @@ namespace CleanupStudio {
             }
         }
 
-        static void RestoreDirectoryTree(string payloadRoot,string targetRoot,QuarantineEntry entry,CancellationToken cancel) {
+        static void RestoreDirectoryTree(string payloadRoot,string targetRoot,QuarantineEntry entry,CancellationToken cancel,Action prepare) {
             string payloadTrimmed=FileGuard.NormalizePath(payloadRoot).TrimEnd('\\');
             var root=FileGuard.Capture(payloadTrimmed,true);
             var (subDirs,files,digests)=ReadTree(payloadTrimmed,entry,cancel);
 
             var moved=new List<Tuple<string,string>>();
             var createdDirs=new List<string>();
+            cancel.ThrowIfCancellationRequested();
+            prepare();
             FileGuard.CreateDirectoryStrict(targetRoot);
             createdDirs.Add(targetRoot);
             try {
@@ -907,9 +942,9 @@ namespace CleanupStudio {
             }
             try {
                 foreach(var dir in subDirs.OrderByDescending(d=>d.Path.Length)) {
-                    FileGuard.RemoveEmptyDirectorySafe(dir.Path,dir.Volume,dir.IndexHigh,dir.IndexLow);
+                    FileGuard.RemoveEmptyDirectorySafe(dir.Path,dir.Id);
                 }
-                FileGuard.RemoveEmptyDirectorySafe(payloadTrimmed,root.Volume,root.IndexHigh,root.IndexLow);
+                FileGuard.RemoveEmptyDirectorySafe(payloadTrimmed,root.Id);
             } catch(Exception error) when(error is IOException or UnauthorizedAccessException or Win32Exception) {
                 Trace.TraceWarning("Post-restore empty payload cleanup skipped: {0}",error.Message);
             }
@@ -976,10 +1011,10 @@ namespace CleanupStudio {
                 throw new IOException("quarantineContentChanged");
         }
 
-        void PurgePayloadSafe(string path,QuarantineEntry entry,CancellationToken cancel,Action<string> onFilePurged=null,bool allowDamaged=false){
+        void PurgePayloadSafe(string path,QuarantineEntry entry,CancellationToken cancel,Action<string> onFilePurged=null){
             cancel.ThrowIfCancellationRequested();
             var purgeLog=ReadPurgeJournalLocked();
-            if(!FileGuard.PathExists(path)) {
+            if(!FileGuard.ExistsForRecovery(path)) {
                 if(purgeLog.Remove(entry.Id))SavePurgeJournalLocked(purgeLog);
                 return;
             }
@@ -987,7 +1022,7 @@ namespace CleanupStudio {
                 using var open=FileGuard.OpenForQuarantine(path,null,true);
                 using var stream=new FileStream(open.Handle,FileAccess.Read,4096);
                 if(!NamedStreams.IsSafe(NamedStreams.Inspect(open.Handle)))throw new IOException("unexpectedStreams");
-                if(!allowDamaged)VerifyFile(stream,entry,cancel);
+                VerifyFile(stream,entry,cancel);
                 cancel.ThrowIfCancellationRequested();
                 FileGuard.ClearReadOnlyOnHandle(open.Handle,open.Attributes,path);
                 FileGuard.DeleteOpenHandle(open.Handle);
@@ -997,68 +1032,81 @@ namespace CleanupStudio {
             }
             string pathTrimmed=FileGuard.NormalizePath(path).TrimEnd('\\');
             var root=FileGuard.Capture(pathTrimmed,true);
-            bool hasJournal=purgeLog.TryGetValue(entry.Id,out var verifiedFiles);
-            if(!hasJournal&&!allowDamaged) {
-                var (dirs,files,digests)=ReadTree(pathTrimmed,entry,cancel);
-                var fileHashes=new Dictionary<string,string>(files.Count,StringComparer.OrdinalIgnoreCase);
-                for(int i=0;i<files.Count;i++) {
-                    fileHashes[RelativePath(pathTrimmed,files[i].Path)]=ToHex(digests[i]);
-                }
-                purgeLog[entry.Id]=fileHashes;
+            bool resume=purgeLog.TryGetValue(entry.Id,out var record);
+            var (dirs,files,digests)=resume
+                ?ReadPurgeRemainder(pathTrimmed,entry,record,cancel)
+                :ReadTree(pathTrimmed,entry,cancel);
+            if(!resume){
+                var hashes=new Dictionary<string,string>(files.Count,StringComparer.OrdinalIgnoreCase);
+                for(int i=0;i<files.Count;i++)hashes.Add(RelativePath(pathTrimmed,files[i].Path),ToHex(digests[i]));
+                record=new PurgeJournalRecord{
+                    Id=entry.Id,Files=hashes,
+                    Directories=dirs.Select(d=>RelativePath(pathTrimmed,d.Path)).ToArray()
+                };
+                if(entry.Sha256==null)record.LegacyDigest=JournalDigest(pathTrimmed,record,record.Directories);
+                purgeLog[entry.Id]=record;
                 SavePurgeJournalLocked(purgeLog);
-                for(int i=0;i<files.Count;i++){
-                    cancel.ThrowIfCancellationRequested();
-                    var file=files[i];
-                    using var open=FileGuard.OpenForQuarantine(file.Path,file,true);
-                    using var stream=new FileStream(open.Handle,FileAccess.Read,4096);
-                    if(!HashStream(stream,cancel).AsSpan().SequenceEqual(digests[i]))throw new IOException("quarantineContentChanged");
-                    FileGuard.ClearReadOnlyOnHandle(open.Handle,open.Attributes,file.Path);
-                    FileGuard.DeleteOpenHandle(open.Handle);
-                    onFilePurged?.Invoke(file.Path);
-                }
-                foreach(var dir in dirs.OrderByDescending(d=>d.Path.Length)){
-                    cancel.ThrowIfCancellationRequested();
-                    FileGuard.RemoveEmptyDirectorySafe(dir.Path,dir.Volume,dir.IndexHigh,dir.IndexLow);
-                }
-                FileGuard.RemoveEmptyDirectorySafe(pathTrimmed,root.Volume,root.IndexHigh,root.IndexLow);
-                purgeLog.Remove(entry.Id);
-                SavePurgeJournalLocked(purgeLog);
-                return;
             }
+            for(int i=0;i<files.Count;i++){
+                cancel.ThrowIfCancellationRequested();
+                var file=files[i];
+                using var open=FileGuard.OpenForQuarantine(file.Path,file,true);
+                using var stream=new FileStream(open.Handle,FileAccess.Read,4096);
+                if(!HashStream(stream,cancel).AsSpan().SequenceEqual(digests[i]))throw new IOException("quarantineContentChanged");
+                cancel.ThrowIfCancellationRequested();
+                FileGuard.ClearReadOnlyOnHandle(open.Handle,open.Attributes,file.Path);
+                FileGuard.DeleteOpenHandle(open.Handle);
+                onFilePurged?.Invoke(file.Path);
+            }
+            foreach(var dir in dirs.OrderByDescending(d=>d.Path.Length)){
+                cancel.ThrowIfCancellationRequested();
+                FileGuard.RemoveEmptyDirectorySafe(dir.Path,dir.Id);
+            }
+            cancel.ThrowIfCancellationRequested();
+            FileGuard.RemoveEmptyDirectorySafe(pathTrimmed,root.Id);
+            purgeLog.Remove(entry.Id);
+            SavePurgeJournalLocked(purgeLog);
+        }
+
+        static string JournalDigest(string root,PurgeJournalRecord record,IEnumerable<string> directories){
+            using var tree=StartTreeHash(root,directories.Select(d=>Path.Combine(root,d)),[]);
+            foreach(var path in record.Files.Keys.Order(StringComparer.Ordinal))
+                AppendTreeFile(tree,path,Convert.FromHexString(record.Files[path]));
+            return ToHex(tree.GetHashAndReset());
+        }
+
+        // Reconstruct the original tree digest before trusting a partial deletion journal.
+        // Old journals omitted directories. They can resume only if the remaining names still prove the digest.
+        static (List<ScanEntry>,List<ScanEntry>,byte[][]) ReadPurgeRemainder(
+            string root,QuarantineEntry entry,PurgeJournalRecord record,CancellationToken cancel){
             var totals=new ScanTotals();
-            var remDirs=new List<ScanEntry>();
-            var remFiles=new List<ScanEntry>();
-            foreach(var item in FastScanner.Walk(pathTrimmed,totals,cancel,false,false,DateTime.MinValue,true)) {
-                if(!item.HasIdentity||totals.Skipped!=0||totals.Errors!=0)throw new IOException("unsafeQuarantineTree");
-                if(item.Directory)remDirs.Add(item);
-                else remFiles.Add(item);
+            var dirs=new List<ScanEntry>();
+            var files=new List<ScanEntry>();
+            foreach(var item in FastScanner.Walk(root,totals,cancel,false,false,DateTime.MinValue,true)){
+                if(!item.HasIdentity)throw new IOException("unsafeQuarantineTree");
+                (item.Directory?dirs:files).Add(item);
             }
             if(totals.FirstError!=null)throw totals.FirstError;
             if(totals.Errors!=0||totals.Skipped!=0)throw new IOException("unsafeQuarantineTree");
-            foreach(var file in remFiles) {
+            var names=record.Directories??dirs.Select(d=>RelativePath(root,d.Path)).ToArray();
+            if(names.Any(n=>string.IsNullOrWhiteSpace(n)||Path.IsPathRooted(n))||
+               record.Files.Count!=entry.FileCount||
+               !JournalDigest(root,record,names).Equals(entry.Sha256??record.LegacyDigest,StringComparison.OrdinalIgnoreCase))
+                throw new IOException("quarantineTreeChanged");
+            var known=names.ToHashSet(StringComparer.Ordinal);
+            if(known.Count!=names.Length||dirs.Any(d=>!known.Contains(RelativePath(root,d.Path))))
+                throw new IOException("quarantineTreeChanged");
+            var digests=new byte[files.Count][];
+            for(int i=0;i<files.Count;i++){
                 cancel.ThrowIfCancellationRequested();
-                using var open=FileGuard.OpenForQuarantine(file.Path,file,true);
-                if(verifiedFiles!=null) {
-                    string rel=RelativePath(pathTrimmed,file.Path);
-                    if(!verifiedFiles.TryGetValue(rel,out var expectedHex))
-                        throw new IOException("quarantineTreeChanged");
-                    using var stream=new FileStream(open.Handle,FileAccess.Read,4096);
-                    if(!ToHex(HashStream(stream,cancel)).Equals(expectedHex,StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("quarantineTreeChanged");
-                    FileGuard.ClearReadOnlyOnHandle(open.Handle,open.Attributes,file.Path);
-                    FileGuard.DeleteOpenHandle(open.Handle);
-                } else {
-                    FileGuard.ClearReadOnlyOnHandle(open.Handle,open.Attributes,file.Path);
-                    FileGuard.DeleteOpenHandle(open.Handle);
-                }
-                onFilePurged?.Invoke(file.Path);
+                var file=files[i];
+                if(!record.Files.TryGetValue(RelativePath(root,file.Path),out var expected))throw new IOException("quarantineTreeChanged");
+                using var read=FileGuard.OpenVerifiedRead(file,true,sequentialScan:true);
+                if(file.Links!=1||!NamedStreams.IsSafe(file.Streams))throw new IOException("unsafeQuarantineFile");
+                digests[i]=HashStream(read.Stream,cancel);
+                if(!ToHex(digests[i]).Equals(expected,StringComparison.OrdinalIgnoreCase))throw new IOException("quarantineContentChanged");
             }
-            foreach(var dir in remDirs.OrderByDescending(d=>d.Path.Length)) {
-                cancel.ThrowIfCancellationRequested();
-                FileGuard.RemoveEmptyDirectorySafe(dir.Path,dir.Volume,dir.IndexHigh,dir.IndexLow);
-            }
-            FileGuard.RemoveEmptyDirectorySafe(pathTrimmed,root.Volume,root.IndexHigh,root.IndexLow);
-            if(purgeLog.Remove(entry.Id))SavePurgeJournalLocked(purgeLog);
+            return (dirs,files,digests);
         }
 
         // A directory digest covers empty subdirectories and exact case-sensitive relative names.
@@ -1146,11 +1194,11 @@ namespace CleanupStudio {
             return norm.Substring(rootTrimmed.Length+1);
         }
 
-        static void RollbackMovedFile(string sourceInQuarantine,string originalPath) {
+        static void RollbackMovedFile(string sourceInQuarantine,string originalPath,ScanEntry expected=null,string digest=null) {
             if(!FileGuard.PathExists(sourceInQuarantine))return;
             string dummy;
-            using(var open=FileGuard.OpenForQuarantine(sourceInQuarantine,null,true)) {
-                MoveOpenFileToDestination(open,originalPath,null,false,CancellationToken.None,out dummy);
+            using(var open=FileGuard.OpenForQuarantine(sourceInQuarantine,expected,true)) {
+                MoveOpenFileToDestination(open,originalPath,digest,false,CancellationToken.None,out dummy);
             }
         }
 

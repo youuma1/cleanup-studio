@@ -364,6 +364,29 @@ internal static class RegressionTests {
                 "C1: recovered directory restores cleanly afterwards");
         }
 
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"restore-foreign"));
+            string target=Directory.CreateDirectory(Path.Combine(work,"restore-foreign-target")).FullName;
+            string userFile=Path.Combine(target,".draft.partial");
+            File.WriteAllText(userFile,"original");
+            var rec=vault.QuarantineDirectory(FileGuard.Capture(target,true),null,default);
+            string payload=Path.Combine(vault.ItemsDirectory,rec.Id);
+            Directory.CreateDirectory(target);
+            File.Move(Path.Combine(payload,".draft.partial"),userFile);
+            string foreign=Path.Combine(target,"other.partial");
+            File.WriteAllText(foreign,"unrelated");
+            File.WriteAllText(Path.Combine(vault.RootDirectory,"restore.log"),"Prepared "+JsonSerializer.Serialize(rec)+"\n");
+            vault.ListEntries();
+            check(vault.HasUnresolvedJournal&&File.ReadAllText(userFile)=="original"&&File.ReadAllText(foreign)=="unrelated",
+                "Restore rollback leaves foreign files and .partial names untouched");
+            reject(()=>vault.PurgeEntry(rec.Id,default),"Unresolved restore blocks purge");
+            reject(()=>{using var batch=vault.BeginBatch();},"Unresolved restore blocks a new batch");
+            File.Delete(foreign);
+            vault.ListEntries();
+            check(!vault.HasUnresolvedJournal&&File.ReadAllText(Path.Combine(payload,".draft.partial"))=="original",
+                "Verified .partial file survives restore rollback");
+        }
+
         // C1d: Mid-directory-restore crash with lock keeps restore.log until released
         {
             var vault=new QuarantineStore(Path.Combine(work,"c1-restore-lock"));
@@ -413,9 +436,10 @@ internal static class RegressionTests {
             // Original missing -> do NOT accept stub and do NOT delete pending.log or stub
             File.Delete(orig);
             File.WriteAllBytes(payload,Bytes(33,512));
+            File.WriteAllBytes(staging,Bytes(34,512));
             File.WriteAllText(Path.Combine(vault.RootDirectory,"pending.log"),"Prepared "+JsonSerializer.Serialize(entry)+"\n");
             recovered=vault.ListEntries();
-            check(recovered.Length==0&&File.Exists(payload)&&vault.HasUnresolvedJournal,
+            check(recovered.Length==0&&File.Exists(payload)&&File.Exists(staging)&&vault.HasUnresolvedJournal,
                 "H2: corrupt stub is not accepted and pending.log is preserved when original is missing");
         }
 
@@ -450,6 +474,14 @@ internal static class RegressionTests {
             vault.RestoreEntry(xEntry.Id,default);
             check(File.ReadAllText(motwFile+":Zone.Identifier")==zoneText,
                 "H3: Zone.Identifier preserved after restore");
+
+            foreach(int length in new[]{1,4097,NamedStreams.MaxZoneIdentifierBytes}){
+                byte[] zone=Bytes(77,length);
+                File.WriteAllBytes(motwFile+":Zone.Identifier",zone);
+                var edge=vault.QuarantineFile(motwFile,QuarantineKind.Downloads,default,forceCrossVolume:true);
+                vault.RestoreEntry(edge.Id,default);
+                check(File.ReadAllBytes(motwFile+":Zone.Identifier").SequenceEqual(zone),"Zone.Identifier roundtrip "+length);
+            }
 
             // Non-MotW ADS returns unexpectedStreams (not changedSinceScan)
             string adsFile=Path.Combine(work,"custom-ads.bin");
@@ -551,6 +583,7 @@ internal static class RegressionTests {
         {
             var vault=new QuarantineStore(Path.Combine(work,"h1-dir-resume"));
             string d=Directory.CreateDirectory(Path.Combine(work,"h1-dir")).FullName;
+            Directory.CreateDirectory(Path.Combine(d,"empty","nested"));
             File.WriteAllBytes(Path.Combine(d,"f1.bin"),Bytes(60,128));
             File.WriteAllBytes(Path.Combine(d,"f2.bin"),Bytes(61,128));
             var rec=vault.QuarantineDirectory(FileGuard.Capture(d,true),null,default);
@@ -564,12 +597,38 @@ internal static class RegressionTests {
                   File.Exists(Path.Combine(vault.RootDirectory,"purge.log")),
                 "H1: mid-directory purge records purge.log after first file deletion");
             reject(()=>vault.RestoreEntry(rec.Id,default),"H1: Restore still rejects partially purged directory");
-            check(vault.InspectSelection([[rec]],default).Single()=="unverified",
+            check(!vault.HasUnresolvedJournal&&vault.InspectSelection([[rec]],default).Single()=="unverified",
                 "H1: InspectSelection marks partially purged directory as unverified");
+            string survivor=Directory.GetFiles(payloadDir).Single();
+            byte[] remainingBytes=File.ReadAllBytes(survivor);
+            string unexpected=Directory.CreateDirectory(Path.Combine(payloadDir,"extra")).FullName;
+            reject(()=>vault.PurgeEntry(rec.Id,default),"Resume rejects a new empty directory");
+            check(Directory.Exists(unexpected)&&File.Exists(survivor),"Foreign directory and remaining files preserved");
+            Directory.Delete(unexpected);
+            string journal=Path.Combine(vault.RootDirectory,"purge.log");
+            string originalJournal=File.ReadAllText(journal);
+            byte[] replacement=Bytes(77,remainingBytes.Length);
+            File.WriteAllBytes(survivor,replacement);
+            File.WriteAllText(journal,originalJournal.Replace(Hex(remainingBytes),Hex(replacement),StringComparison.OrdinalIgnoreCase));
+            reject(()=>vault.PurgeEntry(rec.Id,default),"Edited purge digest cannot override manifest");
+            check(File.Exists(survivor),"Resume rejects mismatched journal before first delete");
+            File.WriteAllText(journal,originalJournal);
+            File.WriteAllBytes(survivor,remainingBytes);
             string extra=Path.Combine(payloadDir,"tamper.bin");
             File.WriteAllBytes(extra,Bytes(62,32));
             reject(()=>vault.PurgeEntry(rec.Id,default),"H1: resume purge rejects unexpected extra file");
+            check(File.Exists(survivor),"Resume preflight preserves valid sibling on late conflict");
             File.Delete(extra);
+            // Old journals list only file hashes. All original directories must still be provable.
+            using(var doc=JsonDocument.Parse(originalJournal)){
+                var hashes=doc.RootElement[0].GetProperty("Files").Clone();
+                File.WriteAllText(journal,JsonSerializer.Serialize(new[]{new{Id=rec.Id,Files=hashes}}));
+            }
+            string nested=Path.Combine(payloadDir,"empty","nested");
+            Directory.Delete(nested);
+            reject(()=>vault.PurgeEntry(rec.Id,default),"Old journal cannot prove missing directory");
+            check(File.Exists(survivor),"Unverifiable legacy resume retains remaining files");
+            File.WriteAllText(journal,originalJournal);
             vault.PurgeEntry(rec.Id,default);
             check(!Directory.Exists(payloadDir)&&vault.ListEntries().Length==0&&
                   !File.Exists(Path.Combine(vault.RootDirectory,"purge.log")),
@@ -737,6 +796,14 @@ internal static class RegressionTests {
             string appData=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string winDir=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             string sys32=Path.Combine(winDir,"System32");
+            foreach(var (command,expected) in new[]{
+                (@"cmd /c C:\Tools\Demo.exe","cmd"),
+                (@"rundll32 foo.dll,Entry","rundll32"),
+                (@"C:\Program Files\Vendor Demo\demo.exe --x",@"C:\Program Files\Vendor Demo\demo.exe"),
+                (@"%SystemRoot%\System32\cmd.exe /c demo.exe",Path.Combine(sys32,"cmd.exe"))})
+                check(StartupManager.ExtractExecutablePath(command)==expected,"Startup executable "+command);
+            check(!StartupManager.IsCriticalSystemEntry("SecurityHealth","",Path.Combine(winDir,"System32-copy","SecurityHealthSystray.exe"),out _),
+                "System directory lookalike is not critical");
             check(!StartupManager.IsCriticalSystemEntry("DefenderUpdater","",Path.Combine(appData,"DefenderUpdater.exe"),out _),
                 "M8: %AppData%\\DefenderUpdater.exe is NOT critical");
             check(!StartupManager.IsCriticalSystemEntry("RealtekHelper","",Path.Combine(Path.GetTempPath(),"RealtekHelper.exe"),out _),

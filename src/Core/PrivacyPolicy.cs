@@ -42,7 +42,7 @@ internal static class PrivacyPolicy {
         return kind+" "+Ordinal(index);
     }
     internal static string Ordinal(int index)=>"#"+(index+1);
-    internal static string Kind(string value)=>value is "ai" or "undo" or "cleanup" or "sweeper" or "dev" or "update-check" or "leftovers" or "tweak" or "purge"?value:"other";
+    internal static string Kind(string value)=>value is "ai" or "undo" or "cleanup" or "sweeper" or "dev" or "update-check" or "leftovers" or "tweak" or "purge" or "games" or "copies" or "quarantine" or "disk" or "file" or "close"?value:"other";
     internal static string Status(string value)=>value is "ok" or "partial" or "declined" or "missing" or "conflict" or "completed" or "cancelled" or "failed"?value:"other";
 
     static bool IsSensitive(string name)=>name.Length is >0 and <=15 && SensitiveFields.Contains(name);

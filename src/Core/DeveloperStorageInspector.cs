@@ -246,7 +246,7 @@ internal static class DeveloperStorageInspector {
                     continue;
                 }
                 if(IsVhdxPath(entry.Path)){hasProtected=true;continue;}
-                if(!hasProtected&&(!FileGuard.TryGetFileIdentity(entry.Path,out _,out _,out _,out var links)||links!=1))
+                if(!hasProtected&&(!FileGuard.TryGetFileIdentity(entry.Path,out _,out var links)||links!=1))
                     hasProtected=true;
                 files++;
                 bytes+=entry.Length;
@@ -406,7 +406,7 @@ internal static class DeveloperStorageInspector {
             if(item.Expected==null){skipped++;continue;}
             var rec=store.QuarantineDirectory(item.Expected,entry=>{
                 if(IsVhdxPath(entry.Path))throw new InvalidOperationException("vhdxForbidden");
-                if(!entry.Directory&&(!FileGuard.TryGetFileIdentity(entry.Path,out _,out _,out _,out var links)||links!=1))
+                if(!entry.Directory&&(!FileGuard.TryGetFileIdentity(entry.Path,out _,out var links)||links!=1))
                     throw new IOException("protectedContent");
                 ProtectedPaths.EnsureEntryAllowed(entry.Path,entry.Directory);
                 if(entry.Directory&&ProtectedSubfolders.Contains(entry.Name))throw new IOException("protectedContent");

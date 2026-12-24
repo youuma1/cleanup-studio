@@ -6,8 +6,8 @@ Cleanup Studio provides a non-UI, read-only and automation command-line interfac
 
 ### Version & Help
 ```powershell
-& "Cleanup Studio.exe" --version
-& "Cleanup Studio.exe" --help
+& ".\Cleanup Studio.exe" --version
+& ".\Cleanup Studio.exe" --help
 ```
 Both `--version` and `--help` execute immediately before elevation checks and perform zero disk writes.
 
@@ -15,9 +15,9 @@ Both `--version` and `--help` execute immediately before elevation checks and pe
 Scans safe cache categories for the selected profile and prints a schema v2 JSON summary without deleting or moving any files.
 
 ```powershell
-& "Cleanup Studio.exe" --scan-json
-& "Cleanup Studio.exe" --scan-json --profile Developer --privacy
-& "Cleanup Studio.exe" --scan-json --profile All --privacy --output C:\Reports\scan.json
+& ".\Cleanup Studio.exe" --scan-json
+& ".\Cleanup Studio.exe" --scan-json --profile Developer --privacy
+& ".\Cleanup Studio.exe" --scan-json --profile All --privacy --output C:\Reports\scan.json
 ```
 
 Options:
@@ -27,11 +27,11 @@ Options:
 - `--silent` — suppresses stdout output
 
 ### Quarantine Integrity Audit (`--quarantine-check`)
-Verifies all present Quarantine groups locally without modifying or removing any files, checking SHA-256 digests, legacy directory counts/sizes, and original destination availability.
+Checks every group in the committed manifest, including missing payloads. The audit checks SHA-256 digests, legacy directory counts and sizes, and original destination availability. It leaves recovery journals untouched. If JSON contains `"pendingRecovery": true`, open Quarantine and refresh after closing applications that hold these files.
 
 ```powershell
-& "Cleanup Studio.exe" --quarantine-check
-& "Cleanup Studio.exe" --quarantine-check --privacy --output C:\Reports\quarantine.json
+& ".\Cleanup Studio.exe" --quarantine-check
+& ".\Cleanup Studio.exe" --quarantine-check --privacy --output C:\Reports\quarantine.json
 ```
 
 Options:
@@ -39,12 +39,16 @@ Options:
 - `--output <path.json>` — writes to a brand-new JSON file via `FileGuard`
 - `--silent` — suppresses stdout output
 
+### Retry interrupted quarantine operations (`--quarantine-retry`)
+
+After closing applications that hold affected files, run `--quarantine-retry` once or refresh Quarantine. This may move files back and reconcile the manifest. Exit 0 means no pending move or restore journal remains. Exit 4 means a conflict remains. Exit 1 indicates an error such as a busy lock or unreadable journal. Preserve both copies and the journal if a conflict persists. Use `--quarantine-check` separately to verify integrity. The optional `--silent` flag suppresses output.
+
 ### Diagnostic Report Export (`--report`)
 Reuses `ReportExporter` (schema v2) to export system storage history, reserves, startup/WinGet/Quarantine metadata, and Storage Forecast summary.
 
 ```powershell
-& "Cleanup Studio.exe" --report --format json
-& "Cleanup Studio.exe" --report --format html --privacy --output C:\Reports\cleanup-report.html
+& ".\Cleanup Studio.exe" --report --format json
+& ".\Cleanup Studio.exe" --report --format html --privacy --output C:\Reports\cleanup-report.html
 ```
 
 Options:
@@ -57,17 +61,17 @@ Use an existing folder on a local fixed drive. Report, scan JSON and preset expo
 
 ### Live Telemetry Snapshot (`--diagnostics-json`)
 ```powershell
-& "Cleanup Studio.exe" --diagnostics-json
+& ".\Cleanup Studio.exe" --diagnostics-json
 ```
 
 ### Dry Run (`--dry-run`)
 ```powershell
-& "Cleanup Studio.exe" --dry-run --profile Basic --json
+& ".\Cleanup Studio.exe" --dry-run --profile Basic --json
 ```
 
 ## Scheduled Cache Quarantine
 ```powershell
-& "Cleanup Studio.exe" --clean-caches --silent --profile Basic
+& ".\Cleanup Studio.exe" --clean-caches --silent --profile Basic
 ```
 Moves eligible safe caches to reversible Quarantine (respecting `Exclusions` and `FileGuard`).
 
@@ -76,7 +80,7 @@ Moves eligible safe caches to reversible Quarantine (respecting `Exclusions` and
 - `1` — Runtime/IO error or partial cleanup failure
 - `2` — Invalid CLI arguments
 - `3` — Exclusions file is unavailable or requires recovery (fail-closed)
-- `4` — Quarantine integrity check found one or more unverified groups (`--quarantine-check`)
+- `4` — Quarantine integrity check found unverified groups or a pending journal. A retry also returns 4 if recovery remains incomplete.
 - `5` — Refused to start elevated (non-admin WebView2 invariant)
 
 ## Space Watch
@@ -88,11 +92,11 @@ Run `cleanup-studio --snapshot` to record available bytes and capacity for the W
 All subcommands run without administrator rights, make zero network requests, and never modify scanned files. With `--format json` and no `--output`, `stdout` emits strictly valid JSON (errors and warnings go to `stderr` only). `--output` writes UTF-8 without BOM via `FileGuard.WriteNewText` (refuses overwriting existing files, symlinks, and junctions).
 
 ```powershell
-& "Cleanup Studio.exe" --snapshot scan --root C:\ --format json --redact
-& "Cleanup Studio.exe" --snapshot scan --root C:\ --format markdown --top 15 --output .\disk-scan.md
-& "Cleanup Studio.exe" --snapshot diff --a "Before" --b "After" --format json --redact
-& "Cleanup Studio.exe" --snapshot ai-report --format json --redact
-& "Cleanup Studio.exe" --snapshot ai-report --format markdown --output .\ai-report.md
+& ".\Cleanup Studio.exe" --snapshot scan --root C:\ --format json --redact
+& ".\Cleanup Studio.exe" --snapshot scan --root C:\ --format markdown --top 15 --output .\disk-scan.md
+& ".\Cleanup Studio.exe" --snapshot diff --a "Before" --b "After" --format json --redact
+& ".\Cleanup Studio.exe" --snapshot ai-report --format json --redact
+& ".\Cleanup Studio.exe" --snapshot ai-report --format markdown --output .\ai-report.md
 ```
 
 - `--redact` (alias `--privacy`) masks the Windows username, model/folder names, and local paths in both `json` and `markdown` outputs.

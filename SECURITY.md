@@ -24,6 +24,10 @@ Exact Snapshot Undo for Tweaks 2.0 records value presence, native type and raw b
 
 Handle checks and registry re-reads narrow user-mode races. They cannot make a sequence of checks, registry writes or path-based operations atomic. Another process can change state between calls. Quarantine requires an intact manifest and payload for recovery. Permanent deletion and emptying the Recycle Bin have no snapshot undo.
 
+The renderer can restart once after a renderer or browser process exit. The host requests cancellation and waits for active messages before accepting a new session. Check the actual operation result before retrying. Cancellation cannot reverse a completed change or stop an installer already running.
+
+During an update the app marks the staged backup before replacing the executable. Successful startup or rollback clears the marker. If the operation is interrupted, automatic pruning skips the marked folder. Closing the warning hides it for the current session and preserves `previous.exe`. A local backup alone cannot establish publisher identity.
+
 ## What stays on disk
 
 FileGuard and the individual scanners restrict cleanup to supported locations and candidates. Reparse points can lead outside a selected tree. Protected system paths, exclusions and unsafe candidates must not become cleanup targets. An active browser can leave its caches unscanned. Developer artifacts require project evidence and extra checks for version-controlled content. A leftover suggestion is not proof of ownership. Check shared data before confirming.
@@ -32,9 +36,15 @@ Duplicate cleanup checks a retained copy. Quarantine can preserve candidates for
 
 ### Quarantine integrity and recovery
 
+FileGuard compares a volume serial number and the full 128-bit file ID where supported. Only unsupported API or filesystem responses permit a legacy 64-bit index. Access errors fail the check. File identities can be reused after deletion, so the app still checks metadata and content where required.
+
+Run `--quarantine-check` to inspect the committed state without replaying move or restore journals. After closing affected apps, refresh Quarantine or run `--quarantine-retry` to retry recovery. Incomplete recovery blocks further changes. Preserve conflicting copies and malformed journals. No force-delete switch bypasses verification.
+
 **Check selected** reads a manifest snapshot and validates payloads locally. It reports a known destination collision, a verified checksum, a legacy directory summary or a failed check. Passing this check does not reserve the destination. The app checks again when acting. A failure may indicate a locked file, changed content, a missing member or an unsupported stream.
 
 For new folders the manifest stores a single SHA-256 digest covering sorted relative directory names, relative file names and SHA-256 file digests. Older folder entries have only byte and file counts. They cannot detect an equal-size substitution. Individual files without a recorded hash cannot be permanently removed through the verified purge path. The manifest and journal are local data. Their checksums cannot authenticate a malicious rewrite of both the manifest and the stored files.
+
+Before resuming an interrupted folder purge, the app checks the original directory names and file digests against the recorded tree hash. It validates all remaining files before deleting the first one and checks each again through its open handle. A legacy journal without a directory list can resume only when the remaining directory names still reproduce the original hash. For older entries without a tree hash, a new purge records its own baseline after checking the original summary. Keep the payload and journal if the check fails.
 
 A group can still be partially processed on cancellation, interruption or concurrent changes. Refresh the list before retrying. If a folder no longer matches its recorded digest, preserve the remaining payload and manifest for manual recovery. Never assume a purge freed its estimated size.
 

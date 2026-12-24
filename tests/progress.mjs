@@ -1,4 +1,12 @@
 import assert from 'node:assert/strict'
+import {catalog,parseDictionary} from '../locales/catalog.mjs'
+assert.throws(()=>parseDictionary(String.raw`{"x":"a","\u0078":"b"}`,'test'),/Duplicate key/)
+assert.throws(()=>parseDictionary('{"key":null}','test'),/Invalid locale/)
+const {en,translations}=catalog()
+for(const [code,values] of Object.entries(translations)){
+ const decoded=Object.fromEntries(Object.entries(en).map(([key,text],i)=>[key,values[i]??text]))
+ assert.deepEqual(decoded,JSON.parse(readFileSync(new URL('../locales/'+code+'.json',import.meta.url))))
+}
 import {readFileSync} from 'node:fs'
 import {diskProgress,quantity} from '../ui/progress.ts'
 const ru=JSON.parse(readFileSync(new URL('../locales/ru.json',import.meta.url)))
@@ -10,6 +18,9 @@ for(const [n,word] of [[11,'объектов'],[12,'объектов'],[13,'об
  assert.equal(quantity(n,'file','ru',key=>ru[key]),n.toLocaleString('ru')+' '+word)
 }
 assert.deepEqual([0,1000,474990000,1250000000,1e12].map(n=>formatSize(n,'ru',key=>ru[key])),['0 Б','1,00 КБ','474,99 МБ','1,25 ГБ','1,00 ТБ'])
+assert.equal(formatSize(1250000000,'en',key=>key),'1.25 GB')
+assert.equal(formatSize(1250000000,'de',key=>key),'1,25 GB')
+assert.equal(formatSize(15,'de',key=>key),'15 B')
 assert.equal(formatSize(1250000000,'en',key=>key),'1.25 GB')
 assert.equal(quarantineSize(0,3,'ru',key=>ru[key]),'< 1 КБ')
 assert.equal(quarantineSize(6,3,'ru',key=>ru[key]),'< 1 КБ')

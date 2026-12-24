@@ -186,6 +186,7 @@ internal static class UpdaterTests {
         Directory.SetLastWriteTimeUtc(oldStage,aged);
         Directory.SetLastWriteTimeUtc(oldHelper,aged);
         Directory.SetLastWriteTimeUtc(unrelatedStage,aged);
+        check(!UpdateSwap.HasRecoveryCopy(pruneRoot),"Unmarked staging does not trigger a recovery notice");
         int pruned=UpdateSwap.PruneStaleArtifacts(pruneRoot,pruneTemp,TimeSpan.FromHours(24));
         check(pruned==2&&!Directory.Exists(oldStage)&&!Directory.Exists(oldHelper)&&
             Directory.Exists(freshStage)&&Directory.Exists(unrelatedStage),
@@ -197,6 +198,7 @@ internal static class UpdaterTests {
         File.WriteAllBytes(Path.Combine(markedStage,"previous.exe"),new byte[32]);
         FileGuard.WriteNewText(Path.Combine(markedStage,UpdateSwap.RecoveryMarker),".marker","recovery-required");
         Directory.SetLastWriteTimeUtc(markedStage,aged);
+        check(UpdateSwap.HasRecoveryCopy(pruneRoot)&&!UpdateSwap.HasRecoveryCopy(pruneTemp),"Report marked update backup only");
         int prunedMarked=UpdateSwap.PruneStaleArtifacts(pruneRoot,pruneTemp,TimeSpan.FromHours(24));
         check(prunedMarked==0&&Directory.Exists(markedStage)&&File.Exists(Path.Combine(markedStage,"previous.exe")),
             "UpdateSwap.PruneStaleArtifacts preserves aged recovery-marked directory and previous.exe");

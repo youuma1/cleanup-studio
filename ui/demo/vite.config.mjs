@@ -1,4 +1,5 @@
 import {defineConfig} from 'vite'
+import {catalog} from '../../locales/catalog.mjs'
 import {svelte} from '@sveltejs/vite-plugin-svelte'
 import {fileURLToPath} from 'node:url'
 import {createHash} from 'node:crypto'
@@ -8,6 +9,7 @@ const local = name => fileURLToPath(new URL(name, import.meta.url))
 // Emit one offline document. Hash the exact script after minification.
 export default defineConfig({
  root: local('.'),
+ define: {__DEMO_CATALOG__: JSON.stringify(catalog())},
  base: './',
  resolve: {alias: [{find: /^\.\/rpc$/, replacement: local('rpc.ts')}]},
  plugins: [svelte(), {

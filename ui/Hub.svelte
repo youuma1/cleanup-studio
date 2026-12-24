@@ -58,8 +58,14 @@
  }
  let confirmation:HTMLDialogElement
  let results=$state<{name:string,state:string,code?:number}[]>([])
- async function act(action:string,ids=picked){
-  if(busy)return
+ function eligible(x:Row){return tab==='left'||tab==='winget'&&!x.on||tab==='appx'&&x.risk==='safe'}
+ const selection=$derived.by(()=>{
+  const ids=new Set(picked)
+  return ids.size?visible.filter(x=>eligible(x)&&ids.has(x.id)):[]
+ })
+ async function act(action:string,ids=selection.map(x=>x.id)){
+  if(!ids.length)return
+  if(busy||confirmation.open)return
   if(action==='update'){
    confirmation.returnValue=''
    const accepted=await new Promise<boolean>(resolve=>{
@@ -95,8 +101,8 @@
  {#if busy}<article class="meter" aria-live="polite">{current?current.step+' / '+current.total+' · '+mask(current.name):loading?(labels[tab]??t('Apps'))+' · '+t('Scanning…'):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{#if loading}<div class="skeleton"></div>{/if}{/if}
 <dialog {@attach confirmationKeys} bind:this={confirmation} aria-label={t('Update')}>
  <form method="dialog">
-  <strong>{t('Update')} ({picked.length})?</strong>
-  {#each rows.filter(x=>picked.includes(x.id)) as x}<p>{mask(x.name)}</p>{/each}
+  <strong>{t('Update')} ({selection.length})?</strong>
+  {#each selection as x}<p>{mask(x.name)}</p>{/each}
   <div class="confirm-actions"><button value="no">{t('Cancel')}</button><button class="active" value="yes">{t('Update')}</button></div>
  </form>
 </dialog>
@@ -115,7 +121,7 @@
   {#if tab==='winget'}
    <label><input class="switch" type="checkbox" role="switch" aria-checked={unknown} title="--include-unknown" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
    <button disabled={!data} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
-   <button class="active" disabled={!picked.length} onclick={()=>act('update')}><Download/>{t('Update')} · {picked.length}</button>
+   <button class="active" disabled={!selection.length} onclick={()=>act('update')}><Download/>{t('Update')} · {selection.length}</button>
   {:else if tab==='history'}<button onclick={retry}>{t('Retry failed')}</button>{/if}
  </div>{/if}
  {#if tab==='storage'}
@@ -142,23 +148,24 @@
   {/if}
  {:else}
   <div class="bar searchbar">
-   <input class="field" aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
+   <input class="field" aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
    {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
    {:else if tab==='startup'}{#each ['all','on','off','broken'] as k}<button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}
    {:else if tab==='left'||tab==='appx'}
-    <button disabled={!picked.length} class="active" onclick={()=>act(tab==='left'?'move':'remove')}><Trash2/>{tab==='left'?t('Move to Quarantine'):t('Remove')} · {picked.length}</button>
+    <button disabled={!selection.length} class="active" onclick={()=>act(tab==='left'?'move':'remove')}><Trash2/>{tab==='left'?t('Move to Quarantine'):t('Remove')} · {selection.length}</button>
    {/if}
   </div>
   {#if tab==='appx'}
    <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem}/>{t('Show Windows system packages')} ({protectedCount})</label>
    <p>{t('Only safe packages can be removed. Reinstall via Store or WinGet.')}</p>{/if}
  {/if}
+ {#if tab==='startup'}<p>{t('CompanyName comes from file metadata. The signature is unchecked.')}</p>{/if}
  {#if note}<article role="status">{note}</article>{/if}
  {#if details}<article><button onclick={()=>details=''}>{t('Close')}</button><pre>{details}</pre></article>{/if}
  {#if visible.length}<article>
  {#each visible as x (x.id)}
   <div class="entry">
-   {#if tab==='left'||tab==='winget'&&!x.on||tab==='appx'&&x.risk==='safe'}
+   {#if eligible(x)}
     <input type="checkbox" aria-label={t('Select')} value={x.id} bind:group={picked}/>
    {/if}
     <div class="text"><b>{tab==='storage'?x.name:mask(x.name)}</b>

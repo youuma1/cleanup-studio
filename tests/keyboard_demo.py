@@ -72,6 +72,19 @@ with sync_playwright() as pw:
 
         for key in ['Dashboard','Cleanup','Disk Space','AI Radar','Duplicates','Dev Space','Unlocker']:
             visit(key)
+            if key == 'Dashboard':
+                expect(page.get_by_role('heading', name=t['Only in the earlier snapshot'])).to_be_visible()
+                expect(page.get_by_text(t['Snapshots retain a limited set of folders. A missing entry cannot confirm deletion or free space.'])).to_be_visible()
+            if key == 'AI Radar':
+                search = page.get_by_role('searchbox', name=t['Search'])
+                search.fill('__no_matches__')
+                button('Safe Reclaim Plan').press('Enter')
+                expect(search).to_have_value('')
+                expect(page.locator('input[type=checkbox]:checked').first).to_be_visible()
+                search.fill('__no_matches__')
+                search.fill('')
+                expect(button('Move to Quarantine')).to_be_disabled()
+                expect(page.locator('input[type=checkbox]:checked')).to_have_count(0)
         visit('Tweaks')
         expect(page.locator('html')).to_have_attribute('lang',path.stem)
         page.locator('.overview summary').press('Enter')
@@ -81,6 +94,13 @@ with sync_playwright() as pw:
         visit('Apps')
         button('Updates').first.press('Enter')
         page.get_by_role('checkbox', name=t['Select']).first.press('Space')
+        search = page.get_by_role('searchbox', name=t['Search'])
+        search.fill('__no_matches__')
+        expect(page.locator('button.active').filter(has_text=t['Update']+' ·')).to_be_disabled()
+        search.fill('')
+        choice = page.get_by_role('checkbox', name=t['Select']).first
+        expect(choice).not_to_be_checked()
+        choice.press('Space')
         review(page, page.locator('button.active').filter(has_text=t['Update']+' ·'), path.stem+' updates')
         for key in ['Startup', 'Games', 'Undo Center']:
             visit(key)
@@ -169,5 +189,87 @@ with sync_playwright() as pw:
             simulate_export(ext, 'Audit log exported.')
         print('PASS keyboard', path.stem)
         page.close()
+    # Extend only the synthetic vault fixture in this isolated browser context.
+    page = browser.new_page(viewport=dict(width=910, height=512), reduced_motion='reduce')
+    page.add_init_script("""
+      const originalSet = Map.prototype.set
+      Map.prototype.set = function(key, value) {
+        if(key==='sample-45' && value?.kind==='Disk'){
+          Map.prototype.set = originalSet
+          for(let index=3;index<10004;index++){
+            const id='item-'+index
+            originalSet.call(this,id,{...value,id,name:id+'.zip',date:index===3?'invalid':value.date})
+          }
+        }
+        return originalSet.call(this,key,value)
+      }
+    """)
+    page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    expect(page.locator('.vault b')).to_have_text('10004')
+    page.locator('.vault').press('Enter')
+    rows=page.locator('fieldset label')
+    expect(rows).to_have_count(100)
+    expect(page.locator('[data-days="14"]')).to_be_disabled()
+    def vault_button(name):
+        return page.get_by_role('button',name=name,exact=True)
+    page.get_by_role('button',name=re.compile('Select page')).press('Enter')
+    vault_button('Next page').press('Enter')
+    expect(page.locator('fieldset input:checked')).to_have_count(0)
+    rows.first.locator('input').press('Space')
+    vault_button('Delete permanently').press('Enter')
+    expect(page.locator('[data-preview]')).to_contain_text('101')
+    vault_button('Next page').press('Enter')
+    expect(rows).to_have_count(1)
+    page.keyboard.press('Escape')
+    expect(vault_button('Delete permanently')).to_be_focused()
+    expect(page.locator('fieldset input:checked')).to_have_count(1)
+    page.get_by_role('searchbox',name='Search path').fill('item-3.zip')
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text('Unknown')
+    expect(vault_button('Delete permanently')).to_be_disabled()
+    layout(page,'vault paging')
+    print('PASS 10004 groups, bounded rows, cross-page review, invalid date, filter reset')
+    page.close()
+    page = browser.new_page(viewport=dict(width=910, height=512))
+    page.add_init_script("""
+      const originalMap = Array.prototype.map
+      Array.prototype.map = function(callback, context) {
+        const rows = originalMap.call(this, callback, context)
+        if(this[0]==='Orbit Frontier'){
+          for(let index=6;index<205;index++)
+            rows.push({...rows[0],id:'game-'+index,name:'Synthetic game '+index,bytes:1024,played:'invalid'})
+        }
+        if(this[0]==='Unmatched folders' && this[1]==='Orphaned Workshop'){
+          for(let index=3;index<203;index++)
+            rows.push({...rows[0],id:'finding-'+index,path:'Synthetic folder '+index})
+          Array.prototype.map = originalMap
+        }
+        return rows
+      }
+    """)
+    page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    page.get_by_role('button',name='Games',exact=True).first.press('Enter')
+    game_rows=page.locator('.game-search ~ .game')
+    expect(game_rows).to_have_count(100)
+    expect(page.locator('details .game')).to_have_count(0)
+    game_pages=page.get_by_role('navigation',name='Games')
+    assert game_pages.evaluate("el=>getComputedStyle(el).flexDirection")=='row'
+    game_pages.get_by_role('button',name='Next page').press('Enter')
+    expect(game_pages.get_by_role('status')).to_have_text('101–200 / 205')
+    page.get_by_role('searchbox',name='Find a game or launcher').fill('Synthetic game 201')
+    expect(game_rows).to_have_count(1)
+    expect(game_rows.first).to_contain_text('Unknown')
+    page.get_by_role('searchbox',name='Find a game or launcher').fill('')
+    expect(game_pages.get_by_role('status')).to_have_text('1–100 / 205')
+    page.get_by_role('combobox',name='Sort by').select_option('age')
+    expect(game_rows.first).to_contain_text('Echo Drift')
+    page.locator('details summary').filter(has_text='Folders').press('Enter')
+    expect(page.locator('details .game')).to_have_count(100)
+    folder_pages=page.get_by_role('navigation',name='Folders')
+    folder_pages.get_by_role('button',name='Next page').press('Enter')
+    expect(folder_pages.get_by_role('status')).to_have_text('101–200 / 203')
+    expect(game_pages.get_by_role('status')).to_have_text('1–100 / 205')
+    print('PASS game and folder pages, unknown dates, search and sort')
+    page.close()
     browser.close()
 assert not issues, sorted(issues)

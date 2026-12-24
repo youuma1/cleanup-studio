@@ -28,7 +28,7 @@ internal sealed record StorageChangeReport(
     long LogicalDeltaBytes,
     long? VolumeFreeDeltaBytes,
     long QuarantineBytes,
-    long QuarantineCount,
+    long? QuarantineCount,
     long OtherDeltaBytes,
     StorageChangeEntry[] Grown,
     StorageChangeEntry[] NewFolders,
@@ -40,17 +40,46 @@ internal static class StorageChanges {
     const int MaxSnapshotBytes=2*1024*1024;
     const int MaxEntriesPerGroup=25;
 
-    internal static bool IsAncestor(string ancestor,string candidate){
-        if(string.IsNullOrEmpty(ancestor)||string.IsNullOrEmpty(candidate))return false;
-        string prefix=ancestor.TrimEnd('\\')+"\\";
-        return candidate.Length>prefix.Length&&candidate.StartsWith(prefix,StringComparison.OrdinalIgnoreCase);
+    static int FindParent(Dictionary<string,int>.AlternateLookup<ReadOnlySpan<char>> index,string path){
+        ReadOnlySpan<char> prefix=path.AsSpan().TrimEnd('\\');
+        while(true){
+            int separator=prefix.LastIndexOf('\\');
+            if(separator<=0)return -1;
+            // Keep the separator of a drive root in its normalized key.
+            int length=separator==2&&prefix[1]==':'?3:separator;
+            if(index.TryGetValue(prefix[..length],out int parent))return parent;
+            prefix=prefix[..separator];
+        }
+    }
+
+    static IEnumerable<StorageChangeEntry> CollapseGrowth(List<StorageChangeEntry> changes){
+        var ordered=changes.OrderByDescending(e=>PathDepth(e.Path)).ThenByDescending(e=>e.DeltaBytes).ToArray();
+        var index=new Dictionary<string,int>(ordered.Length,StringComparer.OrdinalIgnoreCase);
+        for(int i=0;i<ordered.Length;i++)index.Add(ordered[i].Path,i);
+        var lookup=index.GetAlternateLookup<ReadOnlySpan<char>>();
+        var parents=new int[ordered.Length];
+        var descendantBytes=new long[ordered.Length];
+        var keep=new bool[ordered.Length];
+        for(int i=0;i<ordered.Length;i++){
+            int parent=parents[i]=FindParent(lookup,ordered[i].Path);
+            long delta=ordered[i].DeltaBytes;
+            // A parent replaces its descendants only when they explain less than half its growth.
+            keep[i]=descendantBytes[i]<=(delta-1)/2;
+            if(parent>=0)descendantBytes[parent]+=keep[i]?delta:descendantBytes[i];
+        }
+        var covered=new bool[ordered.Length];
+        for(int i=ordered.Length-1;i>=0;i--){
+            int parent=parents[i];
+            covered[i]=parent>=0&&(keep[parent]||covered[parent]);
+        }
+        return ordered.Where((_,i)=>keep[i]&&!covered[i]);
     }
 
     static int PathDepth(string path){
         if(string.IsNullOrEmpty(path))return 0;
         int depth=0;
         for(int i=0;i<path.Length;i++)if(path[i]=='\\')depth++;
-        return depth;
+        return path.EndsWith('\\')?depth-1:depth;
     }
 
     static string DisplayName(string path){
@@ -71,7 +100,7 @@ internal static class StorageChanges {
         string mode,
         string[] availableModes,
         long quarantineBytes,
-        long quarantineCount=0,
+        long? quarantineCount=0,
         long? volumeFreeDeltaBytes=null){
         if(latest==null)
             return new("none",mode,availableModes??[],"",null,null,0,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
@@ -96,13 +125,14 @@ internal static class StorageChanges {
             currMap[key]=f.Bytes;
         }
 
-        var rawPositive=new List<StorageChangeEntry>();
+        var rawGrowth=new List<StorageChangeEntry>();
+        var rawAdded=new List<StorageChangeEntry>();
         foreach(var (path,currBytes) in currMap){
             if(prevMap.TryGetValue(path,out long prevBytes)){
                 long delta=currBytes-prevBytes;
-                if(delta>0)rawPositive.Add(new(path,DisplayName(path),currBytes,prevBytes,delta,"grown"));
+                if(delta>0)rawGrowth.Add(new(path,DisplayName(path),currBytes,prevBytes,delta,"grown"));
             }else if(currBytes>0){
-                rawPositive.Add(new(path,DisplayName(path),currBytes,0,currBytes,"new"));
+                rawAdded.Add(new(path,DisplayName(path),currBytes,0,currBytes,"new"));
             }
         }
 
@@ -113,34 +143,19 @@ internal static class StorageChanges {
             }
         }
 
-        // Deduplicate nested positive growth: never double-count parent and child.
-        var nonOverlappingPositive=new List<StorageChangeEntry>();
-        foreach(var entry in rawPositive.OrderByDescending(e=>PathDepth(e.Path)).ThenByDescending(e=>e.DeltaBytes)){
-            var descendants=nonOverlappingPositive.Where(x=>IsAncestor(entry.Path,x.Path)).ToList();
-            if(descendants.Count==0){
-                nonOverlappingPositive.Add(entry);
-                continue;
-            }
-            long descSum=descendants.Sum(x=>x.DeltaBytes);
-            if(descSum*2<entry.DeltaBytes){
-                foreach(var d in descendants)nonOverlappingPositive.Remove(d);
-                nonOverlappingPositive.Add(entry);
-            }
-        }
+        // A removed ancestor accounts for all its removed descendants.
+        var removedIndex=rawRemoved.ToDictionary(e=>e.Path,_=>0,StringComparer.OrdinalIgnoreCase);
+        var removedLookup=removedIndex.GetAlternateLookup<ReadOnlySpan<char>>();
+        var nonOverlappingRemoved=rawRemoved.OrderBy(e=>PathDepth(e.Path)).ThenBy(e=>e.DeltaBytes)
+            .Where(e=>FindParent(removedLookup,e.Path)<0);
 
-        // Deduplicate nested removed folders: keep top-most removed ancestor.
-        var nonOverlappingRemoved=new List<StorageChangeEntry>();
-        foreach(var entry in rawRemoved.OrderBy(e=>PathDepth(e.Path)).ThenBy(e=>e.DeltaBytes)){
-            if(!nonOverlappingRemoved.Any(a=>IsAncestor(a.Path,entry.Path)))
-                nonOverlappingRemoved.Add(entry);
-        }
-
-        var grown=nonOverlappingPositive.Where(e=>e.Kind=="grown").OrderByDescending(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
-        var added=nonOverlappingPositive.Where(e=>e.Kind=="new").OrderByDescending(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
+        var grown=CollapseGrowth(rawGrowth).OrderByDescending(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
+        var added=CollapseGrowth(rawAdded).OrderByDescending(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
         var removed=nonOverlappingRemoved.OrderBy(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
 
         long logicalDelta=latest.TotalBytes-baseline.TotalBytes;
-        long explainedNet=grown.Sum(e=>e.DeltaBytes)+added.Sum(e=>e.DeltaBytes)+removed.Sum(e=>e.DeltaBytes);
+        // An omitted folder has an unknown size in that snapshot.
+        long explainedNet=grown.Sum(e=>e.DeltaBytes);
         long otherDelta=logicalDelta-explainedNet;
 
         long? freeDelta=volumeFreeDeltaBytes;
@@ -211,11 +226,10 @@ internal static class StorageChanges {
         string snapshotDirOverride=null,
         QuarantineStore quarantineOverride=null,bool skipTemporary=false){
         mode=mode is "7d" or "30d"?mode:"last";
-        long quarantineBytes=0,quarantineCount=0;
+        long quarantineBytes=0;
+        long? quarantineCount=null;
         try{
-            var liveEntries=(quarantineOverride??QuarantineStore.Default()).ListEntries(presentOnly:true);
-            quarantineCount=liveEntries.Length;
-            quarantineBytes=liveEntries.Sum(e=>e.SizeBytes);
+            (quarantineCount,quarantineBytes)=(quarantineOverride??QuarantineStore.Default()).ReadTotals();
         }catch{}
 
         string dir=snapshotDirOverride??Path.Combine(AppSettings.AppDataDirectory(local),"disk-snapshots");
@@ -227,7 +241,7 @@ internal static class StorageChanges {
         var seriesByRoot=new Dictionary<string,List<DiskAnalyzer.DiskSnapshot>>(StringComparer.OrdinalIgnoreCase);
 
         void AddSnap(DiskAnalyzer.DiskSnapshot snap){
-            if(snap==null||string.IsNullOrWhiteSpace(snap.RootPath)||snap.Folders==null)return;
+            if(!DiskAnalyzer.ValidSnapshot(snap))return;
             string key=DiskAnalyzer.NormalizeDirKey(snap.RootPath);
             if(skipTemporary&&ProtectedPaths.IsUnderRoot(key,Path.GetTempPath()))return;
             if(!seriesByRoot.TryGetValue(key,out var list))seriesByRoot[key]=list=[];
@@ -239,7 +253,7 @@ internal static class StorageChanges {
                 using var read=FileGuard.OpenRegularRead(file);
                 FileGuard.ValidateSettingsFile(read);
                 if(read.Stream.Length<=0||read.Stream.Length>MaxHistoryBytes)continue;
-                var items=JsonSerializer.Deserialize<DiskAnalyzer.DiskSnapshot[]>(read.Stream);
+                var items=JsonSerializer.Deserialize<DiskAnalyzer.DiskSnapshot[]>(read.Stream,LegacyJson.Options);
                 if(items!=null)foreach(var s in items)AddSnap(s);
             }catch{}
         }
@@ -249,7 +263,7 @@ internal static class StorageChanges {
                 using var read=FileGuard.OpenRegularRead(file);
                 FileGuard.ValidateSettingsFile(read);
                 if(read.Stream.Length<=0||read.Stream.Length>MaxSnapshotBytes)continue;
-                var snap=JsonSerializer.Deserialize<DiskAnalyzer.DiskSnapshot>(read.Stream);
+                var snap=JsonSerializer.Deserialize<DiskAnalyzer.DiskSnapshot>(read.Stream,LegacyJson.Options);
                 if(snap==null||string.IsNullOrWhiteSpace(snap.RootPath))continue;
                 string key=DiskAnalyzer.NormalizeDirKey(snap.RootPath);
                 if(!seriesByRoot.ContainsKey(key))AddSnap(snap);

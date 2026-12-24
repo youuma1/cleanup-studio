@@ -29,7 +29,7 @@ internal sealed class DropInspector {
                 using var held=FileGuard.HoldDirectory(path);
                 folders.Add(id,(path,Directory.GetCreationTimeUtc(path)));
             }
-            bool linked=kind=="model"&&(!FileGuard.TryGetFileIdentity(path,out _,out _,out _,out var links)||links!=1);
+            bool linked=kind=="model"&&(!FileGuard.TryGetFileIdentity(path,out _,out var links)||links!=1);
             result.Add(new(id,kind,privacy?null:file.Name,PrivacyPolicy.Alias(path,result.Count,directory),
                 directory?0:file.Length,File.GetLastWriteTimeUtc(path),linked));
         }

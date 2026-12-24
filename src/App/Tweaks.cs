@@ -30,6 +30,11 @@ internal sealed partial class Shell {
         tweakPlan=null;
         if(plan?.Id!=id)throw new InvalidOperationException();
         plan.Verify(WindowsBuild.Current(),prefs.Privacy);
+        string prompt=plan.Undo?L.T("Undo")+" · HKCU?":L.T("Apply HKCU changes?");
+        var changes=plan.Items.Select(x=>x.Id).ToArray();
+        if(!Ask(prompt+" × "+changes.Length+"\n"+string.Join("\n",changes)))throw new OperationCanceledException();
+        token.ThrowIfCancellationRequested();
+        plan.Verify(WindowsBuild.Current(),prefs.Privacy);
         TweakHistoryStore.Result[] rows=null;
         await Task.Run(()=>DuplicateQuarantineService.Locked(()=>
             rows=tweaks.Execute(plan,prefs.Privacy,WindowsBuild.Current(),token)),token);

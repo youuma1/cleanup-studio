@@ -19,16 +19,15 @@
   logicalDeltaBytes:number,
   volumeFreeDeltaBytes:number|null,
   quarantineBytes:number,
-  quarantineCount:number,
+  quarantineCount:number|null,
   otherDeltaBytes:number,
   grown:ChangeEntry[],
   newFolders:ChangeEntry[],
   removedFolders:ChangeEntry[]
  }
 
- let {vaultBytes,vaultCount,privacy,size,disabled=false,refreshKey=0,onOpenBranch,onSafeActions}:{
-  vaultBytes?:number,
-  vaultCount?:number,
+ let {onCount,privacy,size,disabled=false,refreshKey=0,onOpenBranch,onSafeActions}:{
+  onCount?:(value:number|null)=>void,
   privacy:boolean,
   size:(n:number)=>string,
   disabled?:boolean,
@@ -41,26 +40,29 @@
  let report=$state<ChangeReport>()
  let loading=$state(false)
  let error=$state('')
- let quarantineCount=$derived(vaultCount??report?.quarantineCount??0)
- let quarantineBytes=$derived(vaultBytes??report?.quarantineBytes??0)
- let quarantineLabel=$derived(quarantineSize(quarantineBytes,quarantineCount,document.documentElement.lang,t))
+ let quarantineCount=$derived(report?.quarantineCount??null)
+ let quarantineBytes=$derived(report?.quarantineBytes??0)
+ let quarantineLabel=$derived(quarantineCount===null?t('Unknown'):quarantineSize(quarantineBytes,quarantineCount,document.documentElement.lang,t))
 
  function signed(n:number){return (n>0?'+':n<0?'−':'')+size(Math.abs(n))}
 
- async function load(nextMode:'last'|'7d'|'30d'=mode){
-   if(disabled)return
+ let generation=0
+ async function load(nextMode:typeof mode,request:number){
    loading=true
    error=''
    try{
-    mode=nextMode
-    report=await call<ChangeReport>('disk.changes',{mode:nextMode})
-   }catch{error=t('Operation unavailable or failed')}
-  finally{loading=false}
+    const result=await call<ChangeReport>('disk.changes',{mode:nextMode})
+    if(request===generation){report=result;onCount?.(result.quarantineCount)}
+   }catch(code){
+    if(request===generation){report=undefined;error=code===-32800?t('Cancelled'):t('Operation unavailable or failed')}
+   }finally{if(request===generation)loading=false}
  }
 
  $effect(()=>{
   void refreshKey
-  if(!disabled)void load(mode)
+  if(!disabled)void load(mode,++generation)
+  else loading=false
+  return ()=>{generation++}
  })
 </script>
 
@@ -78,8 +80,8 @@
    {#each [['last',t('Since last run')],['7d',t('7 days')],['30d',t('30 days')]] as [key,label]}
     <button
      class={{ active: mode===key }}
-     disabled={loading||(!report.availableModes.includes(key)&&key!==mode)}
-     onclick={()=>load(key as 'last'|'7d'|'30d')}>{label}</button>
+     aria-pressed={mode===key} disabled={disabled||loading||(!report.availableModes.includes(key)&&key!==mode)}
+     onclick={()=>mode=key as typeof mode}>{label}</button>
    {/each}
    <small>{t('Shared links may save no space.')}</small>
   </div>
@@ -92,7 +94,7 @@
   <p>{t('Source folder deleted')}</p>
   <button {disabled} onclick={()=>onSafeActions('new-disk')}>{t('New X-Ray')}</button>
  {:else if report.status==='single'}
-  <p>{t('One saved snapshot found. Scan the same folder again later to see what grew or disappeared.')}</p>
+  <p>{t('One saved snapshot found. Scan the same folder again to compare.')}</p>
  {:else if report.status==='insufficientWindow'}
   <p>{t('Not enough snapshot history for this time window yet.')}</p>
  {:else}
@@ -108,7 +110,7 @@
     </div>
    {/if}
    <div>
-    <small>{t('Quarantine')}{#if quarantineCount>0}{' · '}{quarantineCount}{/if}</small>
+    <small>{t('Quarantine')}{#if quarantineCount!==null&&quarantineCount>0}{' · '}{quarantineCount}{/if}</small>
     <b>{quarantineLabel}</b>
    </div>
   </div>
@@ -120,7 +122,7 @@
    <div class="rows">
     {#each report.grown as item}
      <div class="row-item">
-      <button class="link" {disabled} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
+      <button class="link" disabled={disabled||loading} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
        <span>{privacy?item.alias:item.name}</span>
        <small>{privacy?'••••':item.path}</small>
        <em class="plus">{signed(item.deltaBytes)}</em>
@@ -132,15 +134,18 @@
    </div>
   {/if}
 
+  {#if report.newFolders.length||report.removedFolders.length}
+   <p class="note">{t('Snapshots retain a limited set of folders. A missing entry cannot confirm deletion or free space.')}</p>
+  {/if}
+
   {#if report.newFolders.length}
-   <h3><FolderPlus/>{t('New folders')}</h3>
+   <h3><FolderPlus/>{t('Only in the latest snapshot')}</h3>
    <div class="rows">
     {#each report.newFolders as item}
      <div class="row-item">
-      <button class="link" {disabled} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
+      <button class="link" disabled={disabled||loading} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
        <span>{privacy?item.alias:item.name}</span>
        <small>{privacy?'••••':item.path}</small>
-       <em class="plus">{signed(item.deltaBytes)}</em>
        <b>{size(item.currentBytes)}</b>
        <ChevronRight/>
       </button>
@@ -150,13 +155,12 @@
   {/if}
 
   {#if report.removedFolders.length}
-   <h3><FolderMinus/>{t('Removed folders')}</h3>
+   <h3><FolderMinus/>{t('Only in the earlier snapshot')}</h3>
    <div class="rows">
     {#each report.removedFolders as item}
      <div class="row-item static">
       <span>{privacy?item.alias:item.name}</span>
       <small>{privacy?'••••':item.path}</small>
-      <em>{signed(item.deltaBytes)}</em>
       <b>{size(item.previousBytes)}</b>
      </div>
     {/each}
@@ -173,7 +177,9 @@
 </article>
 {/if}
 {#if !report&&error}
- <article class="changes"><p role="alert">{error}</p></article>
+ <article class="changes"><p role="alert">{error}</p><button {disabled} onclick={()=>load(mode,++generation)}>{t('Refresh')}</button></article>
+{:else if loading&&!report}
+ <article class="changes" role="status">{t('Working…')}</article>
 {/if}
 
 <style>
@@ -194,7 +200,7 @@
  .link:disabled{opacity:1;cursor:default}
  .link span,.static span{font-weight:600;white-space:nowrap}
  .link small,.static small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);margin:0}
- .link em,.static em{font-style:normal;color:var(--muted);white-space:nowrap}
+ .link em{font-style:normal;color:var(--muted);white-space:nowrap}
  .link em.plus{color:var(--mint);font-weight:600}
  .link b,.static b{min-width:86px;text-align:right;white-space:nowrap}
  .other{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--hover);font-size:14px}

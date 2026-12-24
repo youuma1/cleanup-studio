@@ -65,7 +65,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     object FileRow(DiskFileItem f)=>new {kind=LargestFiles.Kind(f.FullPath),
         locked=identities.TryGetValue(f.FullPath,out var entry)&&entry==null||ProtectedPaths.IsVirtualDiskPath(f.FullPath)||
         ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedRoots),id=Register(f),alias=Label(f.FullPath,false),name=f.Name,bytes=f.SizeBytes,
-        physical=f.PhysicalBytes>0&&f.PhysicalBytes<f.SizeBytes?(long?)f.PhysicalBytes:null,date=f.LastWriteUtc};
+        physical=f.PhysicalBytes>=0&&f.PhysicalBytes<f.SizeBytes?(long?)f.PhysicalBytes:null,date=f.LastWriteUtc};
     object Branch(DiskNode n,int offset)=>new {node=Node(n),trail=Trail(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
         path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
@@ -74,10 +74,13 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         DiskNode node=>(node.FullPath,true), DiskFileItem file=>(file.FullPath,false),_=>throw new IOException()
     };
     internal async Task<object> Dispatch(Request request,Func<string> pick,Func<int,long,bool> confirm,bool inspect=true,Func<string,bool> devConfirm=null,bool Ru=false,IProgress<object> meter=null,bool privacy=false) {
-        if(Busy)throw new InvalidOperationException();
-        using var cts=active=new();
+        bool passive=!Shell.NeedsOperationSlot(request.Method);
+        if(!passive&&Busy)throw new InvalidOperationException();
+        if(disk==null&&request.Method.StartsWith("disk.",StringComparison.Ordinal)&&request.Method is not ("disk.analyze" or "disk.changes"))
+            throw new InvalidOperationException();
+        using var cts=passive?null:active=new CancellationTokenSource();
         try {
-            var token=cts.Token;
+            var token=cts?.Token??CancellationToken.None;
             var p=request.Data;
             int offset=p.TryGetProperty("offset",out var o)?o.GetInt32():0;
             Guid Id(string key)=>p.GetProperty(key).GetGuid();
@@ -154,7 +157,9 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 case "disk.getGrowth":return Page(disk.GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
                 case "disk.changes":{
                     string mode=p.TryGetProperty("mode",out var mv)?mv.GetString():"last";
-                    var report=await Task.Run(()=>StorageChanges.LoadSaved(snapshotRoot??local,mode,disk?.RootPath??Path.GetPathRoot(Environment.SystemDirectory),skipTemporary:disk==null),token);
+                    var current=disk;
+                    var report=await Task.Run(()=>StorageChanges.LoadSaved(snapshotRoot??local,mode,current?.RootPath??Path.GetPathRoot(Environment.SystemDirectory),skipTemporary:current==null),token);
+                    if(current!=disk)throw new OperationCanceledException();
                     object MapEntry(StorageChangeEntry e){
                         DiskNode node=disk?.FindNode(e.Path);
                         var trail=Trail(node);
@@ -190,9 +195,9 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 case "dev.prepare":{
                     plan=Guid.Empty;
                     if(scan!=Id("scanId")||clock()>=expiry)throw new InvalidOperationException();
-                    var wanted=p.GetProperty("ids").EnumerateArray().Select(e=>e.GetGuid()).ToArray();
+                    var wanted=p.GetProperty("ids").EnumerateArray().Select(e=>e.GetGuid()).ToHashSet();
                     selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&a.Files.Count>0).ToArray();
-                    if(selected.Length!=wanted.Length)throw new InvalidOperationException();
+                    if(selected.Length!=wanted.Count||wanted.Count!=p.GetProperty("ids").GetArrayLength())throw new InvalidOperationException();
                     direct=p.TryGetProperty("direct",out var mode)&&mode.GetBoolean();if(direct)throw new FormatException();dry=p.GetProperty("dryRun").GetBoolean();
                     planExpiry=Math.Min(expiry,clock()+60000);
                     plan=Guid.NewGuid();
@@ -206,13 +211,20 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     if(clock()>=planExpiry)throw new InvalidOperationException();
                     if(!dry)scan=Guid.Empty;
                     var watch=Stopwatch.StartNew();
-                    var r=await Task.Run(()=>{(long bytes,int skipped) outcome=default;DuplicateQuarantineService.Locked(()=>outcome=DevSpace.Execute(selected,new Exclusions(local,profile),dry,token,direct,new QuarantineStore(Path.Combine(AppSettings.AppDataDirectory(local),"Quarantine"))));return outcome;});
-                    if(!dry)new AuditLogStore(local).Append("dev",selected.Length,r.bytes,r.skipped>0?"partial":"ok",!direct,$"{selected.Length} dev artifacts");
+                    using var audit=dry?null:new AuditLogStore(local).Begin("dev",token,!direct);
+                    var r=await Task.Run(()=>{
+                        var store=new QuarantineStore(Path.Combine(AppSettings.AppDataDirectory(local),"Quarantine"));
+                        audit?.Track(store);
+                        (long bytes,int skipped) outcome=default;
+                        DuplicateQuarantineService.Locked(()=>outcome=DevSpace.Execute(selected,new Exclusions(local,profile),dry,token,direct,store));
+                        return outcome;
+                    },token);
+                    audit?.Complete(r.skipped>0);
                     return new {bytes=r.bytes,skipped=r.skipped,dryRun=dry,seconds=watch.Elapsed.TotalSeconds};
                 }
                 default:throw new FormatException();
             }
-        }finally {active=null;}
+        }finally {if(!passive)active=null;}
     }
 }
 

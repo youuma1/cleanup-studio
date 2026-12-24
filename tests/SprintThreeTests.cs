@@ -229,8 +229,32 @@ internal static class SprintThreeTests {
         check(diff.NewFolders.Length==1&&diff.NewFolders[0].Name=="Fresh"&&diff.NewFolders[0].DeltaBytes==300,"StorageChanges new folder");
         // Removed (-200) and Removed\Nested (-150): only top-most Removed (-200) is counted
         check(diff.RemovedFolders.Length==1&&diff.RemovedFolders[0].Name=="Removed"&&diff.RemovedFolders[0].DeltaBytes==-200,"StorageChanges no nested removed double-count");
-        // Arithmetic identity: 600 + 300 - 200 + other == 900 => other == +200
-        check(diff.OtherDeltaBytes==200,"StorageChanges exact other/unexplained reconciliation");
+        // A winning parent covers branches through unlisted intermediate directories.
+        var nested=new DiskAnalyzer.DiskSnapshot{
+            RootPath=root,
+            TotalBytes=1000,
+            Folders=[
+                new(){Path=Path.Combine(root,"A"),Bytes=500},
+                new(){Path=Path.Combine(root,"a","Middle","First"),Bytes=120},
+                new(){Path=Path.Combine(root,"A","Second"),Bytes=120},
+                new(){Path=Path.Combine(root,"Adjacent"),Bytes=200},
+                new(){Path=Path.Combine(root,"B"),Bytes=60},
+                new(){Path=Path.Combine(root,"B","AtHalf"),Bytes=30}
+            ]
+        };
+        var collapsed=StorageChanges.Compare(new(){RootPath=root},nested,"last",["last"],0);
+        check(collapsed.NewFolders.Select(x=>x.Name).SequenceEqual(["A","Adjacent","AtHalf"]),
+            "StorageChanges collapses sibling growth, keeps equal threshold and respects path boundaries");
+        var capped=new DiskAnalyzer.DiskSnapshot{
+            RootPath=root,
+            TotalBytes=1000,
+            Folders=[new(){Path=Path.Combine(root,"A","Second"),Bytes=100}]
+        };
+        var cutoff=StorageChanges.Compare(capped,nested,"last",["last"],0);
+        check(cutoff.Grown.Single().DeltaBytes==20&&cutoff.NewFolders.Any(x=>x.Name=="A")&&cutoff.OtherDeltaBytes==-20,
+            "StorageChanges preserves measured growth when its parent is missing from the baseline");
+        // Membership changes are observations, so only measured growth explains the total.
+        check(diff.OtherDeltaBytes==300,"StorageChanges exact other/unexplained reconciliation");
 
         // 2. Multi-window history (last, 7d, 30d) read-only LoadSaved
         var hist=new[]{
@@ -392,7 +416,7 @@ internal static class SprintThreeTests {
             var hlItem=hlRes.Items.SingleOrDefault(i=>i.Platform=="uv");
             check(hlItem is {ReadOnly:true,CanQuarantine:false,FileCount:3,SizeBytes:666}&&hlRes.TotalCacheBytes==666,
                 "DevInspector !hasProtected short-circuit preserves exact FileCount and SizeBytes across hardlinked caches");
-        }
+        }else Console.WriteLine("SKIP hardlinked cache unavailable on test volume");
 
         // DevSpace modern manifests (.slnx) and .svelte-kit
         string slnxRoot=Directory.CreateDirectory(Path.Combine(sandbox,"dev-slnx")).FullName;
@@ -482,7 +506,7 @@ internal static class SprintThreeTests {
             "AI Radar 2.0 cross-ecosystem duplicate confirmed");
         check(scan.Items.Where(i=>i.Name=="same-name.gguf").All(i=>i.DuplicateGroup==null),
             "AI Radar 2.0 same filename + same size + different content NOT duplicate");
-        check(scan.Items.Where(i=>i.Name.StartsWith("hardlinked")).All(i=>i.DuplicateGroup==null&&!i.Reviewable),
+        check(scan.Items.Count(i=>i.Name.StartsWith("hardlinked"))==2&&scan.Items.Where(i=>i.Name.StartsWith("hardlinked")).All(i=>i.DuplicateGroup==null&&!i.Reviewable),
             "AI Radar 2.0 hard link NOT counted as independent duplicate");
         // LogicalBytes includes both hardlink entries (5120*2), TotalBytes counts physical file once (LogicalBytes - TotalBytes == 5120)
         check(scan.LogicalBytes-scan.TotalBytes==5120,"AI Radar 2.0 unique data deduplicates hard link bytes");
@@ -498,11 +522,21 @@ internal static class SprintThreeTests {
         reject(()=>AiRadar.QuarantineSelected([outputItem],rules,vault,default,()=>[]),"AI Radar 2.0 blocks ComfyUI output quarantine");
     }
 
+    internal static Cli.Inputs CliInputs(string sandbox){
+        var home=Directory.CreateDirectory(Path.Combine(sandbox,"cli-"+Guid.NewGuid().ToString("N"))).FullName;
+        return new(home,Directory.CreateDirectory(Path.Combine(home,"Local")).FullName,
+            Directory.CreateDirectory(Path.Combine(home,"Roaming")).FullName,
+            ()=>new {cpu=12,ram=1234,total=4096,disks=Array.Empty<object>()},
+            (privacy,json)=>ReportExporter.Render(privacy,json,[new SpaceSample{Date=DateTime.Today,Free=777}],new(),
+                new(){["Startup"]=[new("fixture app","enabled")]}));
+    }
+
     static void TestReadOnlyCli(string sandbox,Action<bool,string> check){
+        var inputs=CliInputs(sandbox);
         var stdout=Console.Out;
         string RunCli(string[] args,out int code){
             using var sw=new StringWriter();
-            try{Console.SetOut(sw);code=Cli.Run(args);}
+            try{Console.SetOut(sw);code=Cli.Run(args,inputs:inputs);}
             finally{Console.SetOut(stdout);}
             return sw.ToString();
         }
@@ -514,7 +548,7 @@ internal static class SprintThreeTests {
             check(scanCode==0&&root.GetProperty("schemaVersion").GetInt32()==2&&
                 root.GetProperty("mode").GetString()=="scan"&&
                 root.GetProperty("privacy").GetBoolean(),"CLI --scan-json schema v2");
-            check(!scanOut.Contains(Environment.UserName,StringComparison.OrdinalIgnoreCase)||Environment.UserName.Length<3,
+            check(!scanOut.Contains(Path.GetFileName(inputs.Home),StringComparison.OrdinalIgnoreCase),
                 "CLI --scan-json privacy filter");
             var categories=root.GetProperty("categories").EnumerateArray().ToArray();
             check(categories.Length>0&&categories.All(c=>c.GetProperty("id").GetString() is {Length:>0}&&
@@ -529,7 +563,7 @@ internal static class SprintThreeTests {
         string repJsonText=File.ReadAllText(outJson);
         using(var doc=JsonDocument.Parse(repJsonText)){
             check(doc.RootElement.GetProperty("schemaVersion").GetInt32()==2&&
-                doc.RootElement.GetProperty("privacy").GetBoolean(),"CLI --report json schema v2 & privacy");
+                doc.RootElement.GetProperty("privacy").GetBoolean()&&doc.RootElement.GetProperty("days")[0].GetProperty("free").GetInt64()==777&&!doc.RootElement.ToString().Contains("fixture app"),"CLI --report json schema v2 & privacy");
         }
         // Refuses overwrite of existing file
         RunCli(["--report","--format","json","--output",outJson,"--silent"],out int overwriteCode);

@@ -138,10 +138,15 @@ export function changes(mode='last'){
    return {name:n.name,path:root.name+n.name,alias:n.alias,kind:'folder',destination:'disk',
     currentBytes:n.bytes,previousBytes:n.bytes-deltaBytes,deltaBytes,nodeId:n.id,trail:[root,n]}
  }).filter(n=>n.deltaBytes).sort((a,b)=>b.deltaBytes-a.deltaBytes)
- const logicalDeltaBytes=grown.reduce((s,x)=>s+x.deltaBytes,0)
+ const newlyObserved=grown.length>1?grown.pop():undefined
+ const newFolders=newlyObserved?[{...newlyObserved,kind:'new',previousBytes:0,deltaBytes:newlyObserved.currentBytes}]:[]
+ const removedFolders=[{kind:'removed',name:'Archive 2024',path:root.name+'Archive 2024',
+  alias:'Folder 42',previousBytes:2*GB,currentBytes:0,deltaBytes:-2*GB,destination:'disk'}]
+ const otherDeltaBytes=(newlyObserved?.deltaBytes??0)-2*GB
+ const logicalDeltaBytes=grown.reduce((s,x)=>s+x.deltaBytes,0)+otherDeltaBytes
  return {status:'ready',mode,availableModes:['last','7d','30d'],rootPath:root.name,latestUtc:ago(0),baselineUtc:ago(days),
  latestTotalBytes:root.bytes,baselineTotalBytes:root.bytes-logicalDeltaBytes,logicalDeltaBytes,
- volumeFreeDeltaBytes:-logicalDeltaBytes,quarantineBytes:0,otherDeltaBytes:0,grown,newFolders:[],removedFolders:[]}
+ volumeFreeDeltaBytes:-logicalDeltaBytes,quarantineBytes:0,otherDeltaBytes,grown,newFolders,removedFolders}
 }
 
 export const system={

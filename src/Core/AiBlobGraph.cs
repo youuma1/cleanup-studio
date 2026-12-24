@@ -8,9 +8,10 @@ internal sealed record AiBlobNode(
     string Key,
     long Bytes,
     int LinkCount,
+    int PathCount,
     Guid[] ModelIds,
     string RelationKind) {
-    internal int ExternalLinkCount=>Math.Max(0,LinkCount-ModelIds.Length);
+    internal int ExternalLinkCount=>Math.Max(0,LinkCount-PathCount);
     internal bool IsShared=>ModelIds.Length>1||LinkCount>1;
 }
 
@@ -70,29 +71,31 @@ internal sealed class AiBlobGraph {
 
     internal static AiBlobGraph Build(
         IEnumerable<AiRadarItem> items,
-        IReadOnlyDictionary<string,(long bytes,int links,HashSet<Guid> refs)> physicalEntries){
-        var blobs=new Dictionary<string,AiBlobNode>(StringComparer.Ordinal);
+        IReadOnlyDictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)> physicalEntries){
+        var blobs=new Dictionary<string,AiBlobNode>(physicalEntries.Count,StringComparer.Ordinal);
         foreach(var (key,entry) in physicalEntries){
             if(entry.refs.Count==0)continue;
-            var modelIds=entry.refs.OrderBy(x=>x).ToArray();
+            var modelIds=entry.refs.ToArray();
+            if(modelIds.Length>1)Array.Sort(modelIds);
             string kind=modelIds.Length>1?"shared-blob":entry.links>1?"hardlink":"unique";
-            blobs[key]=new AiBlobNode(key,entry.bytes,Math.Max(1,entry.links),modelIds,kind);
+            blobs[key]=new AiBlobNode(key,entry.bytes,Math.Max(1,entry.links),entry.paths?.Count??1,modelIds,kind);
         }
 
         var itemKeys=new Dictionary<Guid,List<string>>();
         foreach(var node in blobs.Values){
             foreach(var id in node.ModelIds){
-                if(!itemKeys.TryGetValue(id,out var list)){list=new List<string>();itemKeys[id]=list;}
+                if(!itemKeys.TryGetValue(id,out var list)){list=new List<string>(1);itemKeys[id]=list;}
                 list.Add(node.Key);
             }
         }
 
-        var models=new Dictionary<Guid,AiModelBlobSummary>();
+        var models=new Dictionary<Guid,AiModelBlobSummary>(itemKeys.Count);
         foreach(var item in items){
-            var keys=itemKeys.TryGetValue(item.Id,out var list)?list.OrderBy(x=>x,StringComparer.Ordinal).ToArray():[];
+            var keys=itemKeys.TryGetValue(item.Id,out var list)?list.ToArray():[];
+            if(keys.Length>1)Array.Sort(keys,StringComparer.Ordinal);
             long exclusive=0,shared=0;
             int sharedCount=0,externalLinks=0;
-            var otherModels=new HashSet<Guid>();
+            HashSet<Guid> otherModels=null;
             bool hasSharedBlob=false,hasHardLink=false;
 
             foreach(var k in keys){
@@ -102,6 +105,7 @@ internal sealed class AiBlobGraph {
                     if(node.ModelIds.Length>1){
                         sharedCount++;
                         hasSharedBlob=true;
+                        otherModels??=new();
                         foreach(var other in node.ModelIds)if(other!=item.Id)otherModels.Add(other);
                     }
                     if(node.ExternalLinkCount>0){externalLinks++;hasHardLink=true;}
@@ -122,7 +126,7 @@ internal sealed class AiBlobGraph {
                 shared,
                 sharedCount,
                 externalLinks,
-                otherModels.Count,
+                otherModels?.Count??0,
                 relation,
                 keys);
         }

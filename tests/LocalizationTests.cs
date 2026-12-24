@@ -14,11 +14,13 @@ internal static class LocalizationTests {
     static Dictionary<string,string> Read(string path){
         using var doc=JsonDocument.Parse(File.ReadAllBytes(path));
         Dictionary<string,string> values=new(StringComparer.Ordinal);
+        var folded=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(var entry in doc.RootElement.EnumerateObject()){
             string value=entry.Value.GetString();
             string context=Path.GetFileName(path)+" / "+entry.Name;
             Require(!string.IsNullOrWhiteSpace(entry.Name)&&!string.IsNullOrWhiteSpace(value),"blank "+context);
             Require(values.TryAdd(entry.Name,value),"duplicate "+context);
+            Require(folded.Add(entry.Name),"case-insensitive duplicate "+context);
             Require(!Regex.IsMatch(value,@"<\s*(?:/?[a-zA-Z]|[!?])[^>]*>"),"markup "+context);
         }
         return values;

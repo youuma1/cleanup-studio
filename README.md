@@ -48,7 +48,7 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 - **AI Radar 3.1 (2026 local AI coverage & multi-file bundles):** Discovery across **LM Studio 0.4+** (`.lmstudio-home-pointer`, `LMSTUDIO_HOME`, `settings.json`, `llmster` process guard), **`llama.cpp`** (extensionless GGUF magic header), `HF_HUB_CACHE`, **ModelScope**, **Microsoft Foundry Local**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only OCI store), **Jan**, **Atomic Chat**, **AnythingLLM**, **Open WebUI Desktop**, **GPT4All**, **Msty**, **LocalAI**, **Stability Matrix**, **InvokeAI**, **SwarmUI**, and **Whisper / TTS**. Atomic grouped Quarantine/Undo for sharded GGUF + exclusive `mmproj`, sharded Safetensors + `.index.json`, ONNX + `.onnx.data`, and `.litertlm`/`.task`. Safe cleanup of interrupted Ollama `*-partial`, `*.gguf.part`/`*.safetensors.download`, and Hugging Face Xet caches with a 15-minute freshness guard and live re-check before moving.
 - **Developer Storage Inspector 2.0 & GPU shaders:** Added `Playwright`, `vcpkg`, `Deno`, `Zig`, `Flutter / Dart Pub` (read-only), `Electron`, `Cypress`, `Puppeteer`, and `Intel ShaderCache`; `.slnx` / `.svelte-kit` / `.astro` in `DevSpace`; expanded NVIDIA (`PerDriverVersion\DXCache`, `OptixCache`) and AMD (`DxcCache`, `VkCache`) shader cache rules.
 - **Zero-dependency `Core`, `System32` hardening & ~922 KB Lite build:** Replaced `System.Management` and `ServiceController` with ABI-aligned native `NtQuerySystemInformation` and `advapi32` SCM calls, pinned P/Invoke DLL resolution to `DllImportSearchPath.System32`, Brotli-packed embedded desktop JS/CSS (`Lite-x64.zip` = `921,617` B, SBOM = `74` locked components), and added zero-syscall `PhysicalBytes` / sparse & compressed reporting in Disk X-Ray.
-- **Quarantine, Undo, Duplicate Finder, Apps, Startup, WinGet & a11y:** In-place **Check selected** SHA-256 verification, full-group Undo checks, directory tree SHA-256 digests, `--quarantine-check` CLI, SSD/HDD-adaptive 3-point `DuplicateFinder`, `ProcessOwner` optimization, shell-wrapper uninstaller blocking (`cmd`/`powershell`/`wscript`/`cscript`/`mshta`) with a **Settings → Apps** fallback, local executable publisher metadata (`FileVersionInfo.CompanyName`) in Startup, multilingual `WinGet` parsing (`0x8A150063` `PIN_DOES_NOT_EXIST` and fullwidth CJK `：` support), `UpdateSwap` orphan artifact pruning and GitHub API fallback, modal focus trap/restoration in `confirmation.ts` / `ShortcutsDialog`, and +133 regression checks (`793 passed`).
+- **Quarantine, Undo, Duplicate Finder, Apps, Startup, WinGet & a11y:** In-place **Check selected** SHA-256 verification, full-group Undo checks, directory tree SHA-256 digests, `--quarantine-check` CLI, SSD/HDD-adaptive 3-point `DuplicateFinder`, `ProcessOwner` optimization, shell-wrapper uninstaller blocking (`cmd`/`powershell`/`wscript`/`cscript`/`mshta`) with a **Settings → Apps** fallback, local executable company metadata (`FileVersionInfo.CompanyName`) in Startup (no signature verification), multilingual `WinGet` parsing (`0x8A150063` `PIN_DOES_NOT_EXIST` and fullwidth CJK `：` support), `UpdateSwap` orphan artifact pruning and GitHub API fallback, modal focus trap/restoration in `confirmation.ts` / `ShortcutsDialog`, and +133 regression checks (`793 passed`).
 
 See [CHANGELOG.md](CHANGELOG.md) for earlier releases (`v1.7.0`, `v1.6.0`, `v1.5.x`).
 
@@ -84,6 +84,18 @@ See [CHANGELOG.md](CHANGELOG.md) for earlier releases (`v1.7.0`, `v1.6.0`, `v1.5
 
 ---
 
+## Local development builds
+
+The download sizes and dependency count above describe the published release. A local build can have the same version and different contents. Use its own SHA256SUMS.txt and inputs.cdx.json. Keep package manager hashes tied to the published files.
+
+Disk X-Ray totals are logical sizes, including cloud placeholders. Sparse and compressed files can occupy fewer bytes. Quarantining a file does not establish how much space was freed. If recovery is pending, close applications using the affected files and refresh Quarantine. The CLI integrity check leaves pending journals intact.
+
+Storage Changes compares a limited set of folders from each snapshot. A path seen in just one snapshot says only where it was recorded. Its estimated size is excluded from the explanation of the measured change. The Games inventory shows up to 100 games or findings per page.
+
+Quarantine displays 100 groups per page. Page changes preserve checked groups. Changing the search or type clears them. Review the item count, file count and exact bytes before confirming permanent deletion. A batch can include up to 10,000 groups.
+
+Changing the search in Apps or AI Radar clears checked rows. In AI Radar, choosing a copy to keep or preparing the duplicate plan clears restrictive filters so you can review copies across platforms.
+
 ## CLI
 
 Run read-only scans, snapshots, quarantine integrity checks, and schema v2 report exports without launching WebView2 (full reference in **[docs/CLI.md](docs/CLI.md)**):
@@ -98,6 +110,8 @@ Run read-only scans, snapshots, quarantine integrity checks, and schema v2 repor
 ```
 
 Profiles: `Basic`, `Developer`, `GamerMedia`, `All`. Use `--clean-caches` only after previewing the same profile with `--dry-run`.
+
+After closing applications that hold quarantined files, use `--quarantine-retry` to retry interrupted moves or restores. Exit 4 means recovery is still pending.
 
 ## Security architecture · FileGuard + Zero-Trust WebView2
 

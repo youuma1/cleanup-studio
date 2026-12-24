@@ -21,8 +21,13 @@ try {
         npm.cmd --prefix ui ci --no-audit --no-fund
         if($LASTEXITCODE){throw 'npm ci failed'}
     }
+    Write-Host "Runtime $Runtime | output $ReleaseDirectory | RestoreLockedMode=$env:RestoreLockedMode"
     npm.cmd --prefix ui run build
     if($LASTEXITCODE){throw 'UI failed'}
+    foreach($check in 'progress','rpc'){
+        node "tests/$check.mjs"
+        if($LASTEXITCODE){throw "UI regression failed: $check"}
+    }
     dotnet build Cleanup.slnx -c Release
     if($LASTEXITCODE){throw 'Release build failed'}
     dotnet run --project tests -c Release --no-build

@@ -32,6 +32,8 @@ if(args is ["--update-packages"] or ["--update-packages",_]){
     }
     return;
 }
+if(args is ["--benchmark-changes"]){StorageBench.CompareChanges();return;}
+if(args is ["--benchmark-storage"]){StorageBench.Run();return;}
 if(args is ["--benchmark-vault"]){
     SprintFiveTests.BenchmarkVault();
     return;
@@ -132,6 +134,19 @@ var remaining=liveStore.ListEntries(presentOnly:true);
 Check(remaining.Length==2&&remaining.Sum(e=>e.SizeBytes)==6-liveEntries[0].SizeBytes,"missing quarantine payload excluded from live count");
 const string request="""{"jsonrpc":"2.0","id":1,"method":"cleanup.scan","params":{}}""";
 Check(Rpc.Parse(Rpc.Page,request).Method=="cleanup.scan","valid rpc");
+{
+    int? duplicateId=null;
+    Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("\"id\":1","\"id\":1,\"\\u0069d\":2"),out duplicateId),"escaped duplicate ID");
+    Check(duplicateId==null,"ambiguous RPC has no correlation");
+    foreach(var input in new[]{"\uFEFF"+request,request+"\ud800","null","[]",request.Replace("{}",new string('[',512)+new string(']',512)),
+        request.Replace("1,",new string('9',8192)+","),request.Replace("1,","null,"),request.Replace("1,","\"1\","),request.Replace("1,","false,")})
+        Reject(()=>Rpc.Parse(Rpc.Page,input),"malformed RPC envelope");
+    for(int cut=0;cut<request.Length;cut++){
+        try{Rpc.Parse(Rpc.Page,request[..cut]);throw new Exception("accepted RPC prefix");}
+        catch(JsonException){}
+    }
+    Check(true,"every truncated RPC prefix rejected");
+}
 const string confirmUpdate="""{"jsonrpc":"2.0","id":1,"method":"hub.execute","params":{"planId":"12345678-1234-1234-1234-123456789012","confirmed":true}}""";
 Reject(()=>Rpc.Parse(Rpc.Page,confirmUpdate.Replace("true","false")),"declined update rejected");
 var confirmation=Rpc.Parse(Rpc.Page,confirmUpdate);
@@ -147,6 +162,25 @@ Reject(()=>Rpc.Parse(Rpc.Page+".evil",request),"source");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("{}", """{"path":"x"}""")),"extra path");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("\"id\":1","\"id\":1,\"id\":2")),"duplicate key");
 Reject(()=>Rpc.Parse(Rpc.Page,request.PadRight(65537)),"size");
+foreach(string bad in new[]{request.PadRight(65537),request.PadRight(2900001),request.Replace("{}","{\"extra\":1}")}){
+    int? correlated=null;
+    Reject(()=>Rpc.Parse(Rpc.Page,bad,out correlated),"invalid params or length");
+    Check(correlated==1&&Shell.ErrorCode(new FormatException(),false,correlated)==-32602,"RPC retains rejected request id");
+}
+foreach(var (error,code) in new (Exception,int)[]{(new IOException("changedSinceScan"),-32001),
+    (new IOException("restoreConflict"),-32002),(new IOException("unexpectedStreams"),-32003),
+    (new OperationCanceledException(),-32800),(new IOException(),-32000)})
+    Check(Shell.ErrorCode(error,true,1)==code,"Bridge error "+code);
+{
+    Guid x=Guid.NewGuid(),y=Guid.NewGuid(),z=Guid.NewGuid(),w=Guid.NewGuid();
+    var one=new DuplicateSet();var two=new DuplicateSet();
+    var map=new System.Collections.Generic.Dictionary<Guid,(DuplicateSet,ScanEntry)>{
+        [x]=(one,new()),[y]=(one,new()),[z]=(two,new()),[w]=(two,new())};
+    Check(Shell.ValidateKeepers(map,[x,z],[w,y]).Count==2,"One keeper per group");
+    foreach(Guid[] invalid in new Guid[][]{[y],[y,y],[x,w],[y,w,w],[y,Guid.NewGuid()]})
+        Reject(()=>Shell.ValidateKeepers(map,[x,z],invalid),"Invalid keeper set");
+    Reject(()=>Shell.ValidateKeepers(map,[x],[w]),"Foreign keeper");
+}
 Check(Rpc.Parse(Rpc.Page,request.PadRight(65536)).Id==1,"64 KiB inclusive");
 var hubBatch=request.Replace("cleanup.scan","hub.prepare").Replace("{}", """{"action":"update","ids":["12345678-1234-1234-1234-123456789012"]}""");
 var rollbackRequest=hubBatch.Replace("update","rollback");
@@ -166,6 +200,24 @@ foreach(var (filter,count) in new[]{(CleanupProfile.Basic,13),(CleanupProfile.Ga
     Check(catalog.Count(r=>CleanupCatalog.MatchesProfile(r.Profile,filter))==count,$"{filter} {count}");
 
 try{
+if(args is ["--renderer-smoke"]){Live.Run(sandbox,true);return;}
+{
+    var folder=Directory.CreateDirectory(Path.Combine(sandbox,"file-identity")).FullName;
+    Check(FileGuard.LegacyIdentity(50,7,1,2)==new FileGuard.FileKey(7,4294967298,0),"unsupported API preserves 64 bit ID");
+    try{FileGuard.LegacyIdentity(5,1,2,3);throw new Exception("silent downgrade");}
+    catch(System.ComponentModel.Win32Exception ex){Check(ex.NativeErrorCode==5,"identity access denied never downgraded");}
+    Check(FileGuard.SettingsMutex.NameFor(folder)==FileGuard.SettingsMutex.NameFor(FileGuard.NativePath(folder.ToUpperInvariant())),"extended settings alias uses same mutex");
+    var file=Path.Combine(folder,"модель-模型.bin");
+    File.WriteAllBytes(file,[1,2,3]);
+    var entry=FastScanner.Walk(folder,new(),default,false,false,default).Single();
+    Check(FileGuard.TryGetFileIdentity(file,out var id,out _) && id==entry.Id && id==FileGuard.Capture(file).Id,"enumeration and handle file IDs agree");
+    entry.Id=id with {High=id.High^1};
+    Reject(()=>FileGuard.OpenVerifiedRead(entry,false).Dispose(),"different upper file ID rejected");
+    Check(new FileGuard.FileKey(1,0,1).Valid && !default(FileGuard.FileKey).Valid,"128 bit file identity");
+    foreach(var badPath in new[]{@"CON.txt","nul","Com1.foo","Lpt²","aux .txt","end.","tail ",@"a\..\b"})
+        Reject(()=>FileGuard.NormalizePath(FileGuard.NativePath(Path.Combine(folder,badPath))),"reject device or alias "+badPath);
+    Reject(()=>FileGuard.NormalizePath(@"\\?\UNC\server\folder"),"extended UNC rejected");
+}
 QuarantineRecoveryTests.Run(sandbox);
 OperationIdentityTests.Run(sandbox);
 RpcConcurrencyTests.Run();
@@ -228,7 +280,23 @@ foreach(var file in new[]{@"net\a.fsproj",@"js\package.json",@"rs\Cargo.toml",@"
 var binary=Add(@"net\bin\a.pdb");
 var locked=Add(@"net\bin\busy.pdb");
 var source=Add(@"net\bin\a.cs");
+Check(Workflow.ShellSta(()=>System.Threading.Thread.CurrentThread.GetApartmentState(),default).GetAwaiter().GetResult()
+    ==System.Threading.ApartmentState.STA,"Shell recycle worker uses STA");
+{
+    var log=new AuditLogStore(Directory.CreateDirectory(Path.Combine(sandbox,"partial-audit")).FullName);
+    using var cancelled=new System.Threading.CancellationTokenSource();
+    using(var op=log.Begin("games",cancelled.Token)){
+        op.Record(123);
+        cancelled.Cancel();
+    }
+    using(var op=log.Begin("copies",default)){op.Record(456);}
+    var records=log.Load(true);
+    Check(records.Any(x=>x.Kind=="games"&&x.Status=="cancelled"&&x.Bytes==123&&x.Count==1)&&
+        records.Any(x=>x.Kind=="copies"&&x.Status=="partial"&&x.Bytes==456),"Audit retains progress on cancellation and failure");
+}
 var service=new SpaceWorkflow(local,sandbox,()=>now);
+foreach(string method in new[]{"disk.current","disk.getCategories","disk.getLargest","disk.getGrowth","disk.snapshots","disk.diff"})
+    Reject(()=>service.Dispatch(new Request(1,method,JsonSerializer.SerializeToElement(new{})),()=>null,(_,_)=>false).GetAwaiter().GetResult(),method+" before scan");
 int prompts=0;
 JsonElement Dev(string method,object data){
     var req=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="dev."+method,@params=data}));
@@ -419,6 +487,9 @@ string sysCmd=Path.Combine(Environment.SystemDirectory,"cmd.exe");
 Check(StartupManager.ReadPublisher(sysCmd).Contains("Microsoft",StringComparison.OrdinalIgnoreCase),
     "StartupManager reads local executable publisher without network calls");
 var deUpgrade=WinGet.Parse("Name Id Version Available Source\n------------------------------------------------------------\nTool Demo.Tool 1.0 2.0 winget\n1 Aktualisierungen verfügbar.",0);
+Check(WinGet.Parse("Name Id Version Available Source\n-----------------------------------\n\u001b[33m模型工具\u001b[0m Demo.Tool 1.0 2.0 winget",0).Packages.Single().Id=="Demo.Tool","ANSI wide WinGet row");
+Check(WinGet.Parse("Name Id Version Available Source\n-----------------------------------\nTool Demo.Tool 1.0 2.0 winget",int.MinValue).Packages.Count==0,"unexpected WinGet exit rejects rows");
+Check(new[]{"--silent","x\n","tool&whoami","\"id\"","foo…","X --scope machine"}.All(x=>!WinGet.IsValidPackageId(x)),"WinGet rejects argument injection and clipped IDs");
 var jaShow=WinGet.ParseShowOutput("Demo.Tool","発行元： Demo Corp\nバージョン: 2.0\nライセンス： MIT\n説明: Sample",0);
 var noPins=WinGet.ParsePinList("",unchecked((int)0x8A150063)); // APPINSTALLER_CLI_ERROR_PIN_DOES_NOT_EXIST (-1978335133)
 var yamlDupPin=WinGet.ParsePinList("",unchecked((int)0x8A150022)); // APPINSTALLER_CLI_ERROR_YAML_DUPLICATE_MAPPING_KEY (-1978335198)
@@ -662,13 +733,14 @@ Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8
     using var owner=Instance.Open(signalKey,out var first);
     using var second=Instance.Open(signalKey,out var duplicate);
     Check(first&&!duplicate&&second.Set()&&owner.WaitOne(500)&&!owner.WaitOne(0),"instance signal");
+    var cliInputs=SprintThreeTests.CliInputs(sandbox);
     foreach(var args5 in new[]{new[]{"--dry-run","--json"},new[]{"--diagnostics-json"}}){
         var stdout=Console.Out;
         using var buffer=new StringWriter();
         int status;
-        try{Console.SetOut(buffer);status=Cli.Run(args5);}finally{Console.SetOut(stdout);}
+        try{Console.SetOut(buffer);status=Cli.Run(args5,inputs:cliInputs);}finally{Console.SetOut(stdout);}
         Check(status==0&&JsonDocument.Parse(buffer.ToString()).RootElement.ValueKind==JsonValueKind.Object&&
-            (args5.Length==1||buffer.ToString().Contains("\"dryRun\":true")),args5[0]);
+            (args5.Length==1?buffer.ToString().Contains("\"ram\":1234"):buffer.ToString().Contains("\"dryRun\":true")),args5[0]);
     }
 }
 var startupFixture=new StartupItem{Enabled=false,Command="fixture.exe"};
@@ -689,12 +761,12 @@ UpdaterTests.Run(sandbox,Check,Reject);
     AutomationTests.Run(sandbox,Check,Reject);
     SprintThreeTests.Run(sandbox,Check,Reject);
     RegressionTests.Run(sandbox,Check,Reject);
-if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");}
+if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");Check(true,"Renderer crash recovery and HWND shutdown");}
 Console.WriteLine($"{passed} passed");
 
 }finally{
     for(int attempt=0;Directory.Exists(sandbox);attempt++){
         try{Directory.Delete(sandbox,true);}
-        catch(Exception ex) when(attempt<5 && ex is IOException or UnauthorizedAccessException){System.Threading.Thread.Sleep(150);}
+        catch(Exception ex) when(attempt<30 && ex is IOException or UnauthorizedAccessException){System.Threading.Thread.Sleep(150);}
     }
 }

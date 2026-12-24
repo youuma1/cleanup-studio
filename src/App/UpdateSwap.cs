@@ -165,6 +165,23 @@ internal static class UpdateSwap {
         }catch{return 1;}
     }
 
+    internal static bool HasRecoveryCopy(string root){
+        try{
+            using var parent=FileGuard.HoldDirectory(root);
+            foreach(string dir in Directory.EnumerateDirectories(root,".update-*")){
+                string name=Path.GetFileName(dir);
+                if(!name.StartsWith(".update-",StringComparison.OrdinalIgnoreCase)||
+                   !Guid.TryParseExact(name.AsSpan(8),"N",out _))continue;
+                try{
+                    using var lease=FileGuard.HoldDirectory(dir,pinnedParent:parent);
+                    if(FileGuard.PathExists(Path.Combine(dir,RecoveryMarker))&&
+                       FileGuard.PathExists(Path.Combine(dir,"previous.exe")))return true;
+                }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+            }
+        }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+        return false;
+    }
+
     internal static int PruneStaleArtifacts(string targetDir,string tempDir,TimeSpan minAge){
         int removed=0;
         DateTime cutoff=DateTime.UtcNow-minAge;
@@ -208,7 +225,8 @@ internal static class UpdateSwap {
     internal static void Replace(string target,Guid id,string hash,Func<bool> launch,string previous=null){
         string dir=Stage(target,id),next=Path.Combine(dir,Exe),backup=Path.Combine(dir,"previous.exe");
         FileGuard.ValidateSettingsDirectory(dir);
-        bool replaced=false,backedUp=false;
+        bool replaced=false,backedUp=false,marked=false;
+        string marker=Path.Combine(dir,RecoveryMarker);
         try{
             using var old=Retry(()=>FileGuard.OpenRegularRead(target,true));
             using var lease=FileGuard.HoldDirectory(dir);
@@ -220,29 +238,29 @@ internal static class UpdateSwap {
             old.Stream.Position=0;
             FileGuard.WriteNewExport(backup,".exe",old.Stream.CopyTo);
             backedUp=true;
+            // A power loss after publication must not expose the backup to stale-file pruning.
+            FileGuard.WriteNewText(marker,".marker","recovery-required");
+            marked=true;
             Publish(next,target,old);
             replaced=true;
             try{
                 using var active=Retry(()=>FileGuard.OpenRegularRead(target));
                 if(Digest(active.Stream)!=hash||!launch())throw new IOException("New version failed during startup.");
             }catch{
-                try{
-                    using var failed=Retry(()=>FileGuard.OpenRegularRead(target,true));
-                    Publish(backup,target,failed);
-                    replaced=false;
-                }catch{
-                    try{FileGuard.WriteNewText(Path.Combine(dir,RecoveryMarker),".marker","recovery-required");}catch{}
-                    throw;
-                }
+                using var failed=Retry(()=>FileGuard.OpenRegularRead(target,true));
+                Publish(backup,target,failed);
+                replaced=false;
                 throw;
             }
         }finally{
             // Preserve the only recovery copy if restoration itself failed.
             if(!replaced){
+                if(marked)Retry(()=>{FileGuard.RemoveFileSafe(marker);return true;});
                 if(backedUp&&FileGuard.PathExists(backup))Retry(()=>{FileGuard.RemoveFileSafe(backup);return true;});
                 Clean(dir,Exe);
             }
         }
+        Retry(()=>{FileGuard.RemoveFileSafe(marker);return true;});
         Clean(dir,"previous.exe");
     }
 }

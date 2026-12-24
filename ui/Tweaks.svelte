@@ -47,7 +47,7 @@
  async function run(fn:()=>Promise<void>){
   if(busy)return
   busy='hub';notice=''
-  try{await fn()}catch{notice=t('Operation unavailable or failed')}
+  try{await fn()}catch(code){notice=code===-32800?t('Cancelled'):t('Operation unavailable or failed')}
   finally{busy=''}
  }
  async function load(method='list'){

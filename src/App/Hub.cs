@@ -82,9 +82,14 @@ internal sealed partial class Shell {
         }
         if(action=="update"){
             if(!p.TryGetProperty("confirmed",out var ok)||!ok.GetBoolean())throw new OperationCanceledException();
+            var packages=rows.Cast<Package>().ToArray();
+            string preview=prefs.Privacy?"":string.Join("\n",packages.Take(12).Select(x=>x.Id));
+            if(!Ask("WinGet · "+L.T("Update")+" × "+packages.Length+"?\n"+preview)||Environment.TickCount64>=plan.Until)
+                throw new OperationCanceledException();
+            token.ThrowIfCancellationRequested();
             // Capture the UI synchronization context before starting the WinGet worker.
             var bar=activity;
-            var updates=await WinGet.Update(rows.Cast<Package>(),token,new Progress<(int step,int total,string name)>(p=>{
+            var updates=await WinGet.Update(packages,token,new Progress<(int step,int total,string name)>(p=>{
                 if(!operations.Active(req.Id))return;
                 try {
                     bar?.Report($"{p.step-1}/{p.total}");
@@ -118,6 +123,7 @@ internal sealed partial class Shell {
         var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,
             StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
         if(!Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
+        if(Environment.TickCount64>=plan.Until)throw new OperationCanceledException();
         if(action=="toggle")return await Toggle((StartupItem)rows.Single(),null);
 
         return await Task.Run<object>(async ()=>{

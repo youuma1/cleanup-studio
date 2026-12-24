@@ -3,17 +3,46 @@ using System.Threading;
 using System.Diagnostics;
 namespace CleanupStudio;
 internal sealed partial class Shell {
+    internal static Dictionary<DuplicateSet,ScanEntry> ValidateKeepers(
+        IReadOnlyDictionary<Guid,(DuplicateSet group,ScanEntry file)> matches,Guid[] ids,Guid[] keepers){
+        var selected=ids.ToHashSet();
+        var groups=new HashSet<DuplicateSet>();
+        foreach(var id in selected){
+            if(!matches.TryGetValue(id,out var match))throw new InvalidOperationException();
+            groups.Add(match.group);
+        }
+        var result=new Dictionary<DuplicateSet,ScanEntry>();
+        foreach(var id in keepers){
+            if(selected.Contains(id)||!matches.TryGetValue(id,out var match)||!groups.Remove(match.group))
+                throw new InvalidOperationException();
+            result.Add(match.group,match.file);
+        }
+        if(groups.Count!=0||selected.Count==0)throw new InvalidOperationException();
+        return result;
+    }
+
     bool toolBusy;
     CancellationTokenSource toolCancel;
     readonly Dictionary<Guid,(DuplicateSet group,ScanEntry file)> matches=new();
     readonly Dictionary<Guid,ProcessOwner.Owner> owners=new();
-    readonly Dictionary<Guid,QuarantineEntry[]> vault=new();
+    Dictionary<Guid,QuarantineEntry[]> vault=new();
     readonly Dictionary<Guid,ScanEntry> bound=new();
     string target;
     Guid targetId;
     (Guid id,long expires,string verb,Guid[] ids,Guid[] originals) pending;
-    bool Ask(string text)=>MessageBox.Show(this,text,Program.Brand,MessageBoxButtons.YesNo,
-        MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+    bool asking;
+    bool Ask(string text){
+        if(asking||closing||recovering||web==null)return false;
+        var owner=web;
+        asking=true;
+        try{
+            var answer=MessageBox.Show(this,text,Program.Brand,MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2);
+            if(closing||owner!=web||toolCancel?.IsCancellationRequested==true)return false;
+            controller?.MoveFocus(Microsoft.Web.WebView2.Core.CoreWebView2MoveFocusReason.Programmatic);
+            return answer==DialogResult.Yes;
+        }finally{asking=false;}
+    }
     static readonly string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     static string KnownFolder(string id)=>id switch {
         "downloads"=>DiagnosticsService.DownloadsFolder(),
@@ -50,6 +79,7 @@ internal sealed partial class Shell {
                 !Path.IsPathFullyQualified(f.Path))throw new IOException();
             return f.Path;
         }
+        if(method=="vault.count")return await Task.Run(()=>QuarantineStore.Default().ReadTotals().Count,token);
         if(method=="vault.inspect"){
             var ids=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().ToArray();
             var selected=ids.Select(id=>vault[id]).ToArray();
@@ -77,23 +107,37 @@ internal sealed partial class Shell {
                     bound.Add(id,action=="disk"?space.Capture(id):FileGuard.Capture(location.path,location.directory));
                 }
             }
-            pending=(Guid.NewGuid(),Environment.TickCount64+60000,p.GetProperty("action").GetString(),ids,p.TryGetProperty("keepers",out var keep)?keep.EnumerateArray().Select(i=>i.GetGuid()).ToArray():[]);
+            Guid[] originals=action=="copies"?p.GetProperty("keepers").EnumerateArray().Select(i=>i.GetGuid()).ToArray():[];
+            if(action=="copies")ValidateKeepers(matches,ids,originals);
+            pending=(Guid.NewGuid(),Environment.TickCount64+60000,action,ids,originals);
             return new {planId=pending.id};
         }
         var plan=pending;
         if(method=="tools.execute")pending=default;
         if(method=="vault"){
-            var entries=await Task.Run(()=>QuarantineStore.Default().ListEntries(presentOnly:true),token);
-            var now=DateTime.UtcNow;
-            vault.Clear();
-            return entries.GroupBy(QuarantineStore.GroupKey).Select(group=>{
-                var x=group.First();
-                var members=group.ToArray();
-                var summary=QuarantineStore.Summarize(members);
-                bool Old(int days)=>summary.OlderThan(days,now);
-                var id=Guid.NewGuid();vault.Add(id,members);
-                return new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),bytes=summary.TotalBytes,count=summary.Count,files=summary.Files,date=summary.OldestUtc,expired=Old(prefs.QuarantineTtlDays),old14=Old(14),old30=Old(30)};
-            }).ToArray();
+            var ttl=prefs.QuarantineTtlDays;
+            var (snapshot,response)=await Task.Run(()=>{
+                var store=QuarantineStore.Default();
+                QuarantineEntry[] entries=[];
+                bool unresolved=true;
+                DuplicateQuarantineService.Locked(()=>entries=store.ListEntries(out unresolved,presentOnly:true,recover:true));
+                var now=DateTime.UtcNow;
+                var index=new Dictionary<Guid,QuarantineEntry[]>();
+                var rows=entries.GroupBy(QuarantineStore.GroupKey).Select(group=>{
+                    token.ThrowIfCancellationRequested();
+                    var members=group.ToArray();
+                    var x=members[0];
+                    var summary=QuarantineStore.Summarize(members);
+                    bool Old(int days)=>summary.OlderThan(days,now);
+                    var id=Guid.NewGuid();
+                    index.Add(id,members);
+                    return new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),bytes=summary.TotalBytes,count=summary.Count,files=summary.Files,date=summary.OldestUtc,expired=Old(ttl),old14=Old(14),old30=Old(30)};
+                }).ToArray();
+                return (index,new {entries=rows,unresolved});
+            },token);
+            token.ThrowIfCancellationRequested();
+            vault=snapshot;
+            return response;
         }
         if(method.StartsWith("unlock.")){
             string PickFile(){
@@ -152,7 +196,7 @@ internal sealed partial class Shell {
             _=>L.T("Move to quarantine?")};
         if(verb=="purge"){
             var selection=idsToUse.SelectMany(id=>vault[id]).ToArray();
-            question+=$"\n{L.T("Files")} {selection.Sum(e=>(long)e.FileCount):N0} · {L.T("Total bytes")} {selection.Sum(e=>e.SizeBytes):N0}";
+            question+=$"\n{L.T("Items")} {selection.Length:N0} · {L.T("Files")} {selection.Sum(e=>(long)e.FileCount):N0} · {L.T("Total bytes")} {selection.Sum(e=>e.SizeBytes):N0}";
         }else question+=" × "+idsToUse.Length;
         if(!Ask(question)||plan.expires<=Environment.TickCount64)throw new OperationCanceledException();
         var meterUi=new Progress<object>(v=>Notify("meter",v,request.Id));
@@ -165,10 +209,12 @@ internal sealed partial class Shell {
             catch(IOException){return null;}
         }
         var before=verb=="purge"?Free():null;
+        using var audit=auditLog.Begin(verb is "restore" or "folder" or "purge"?"quarantine":verb,token,verb is not ("purge" or "close"),verb);
         await Task.Run(()=>{
-            if(verb=="close"){ProcessOwner.Close(target,owners[idsToUse.Single()]);return;}
-            var store=QuarantineStore.Default();
+            if(verb=="close"){ProcessOwner.Close(target,owners[idsToUse.Single()]);audit.Record(0);return;}
+            var store=audit.Track(QuarantineStore.Default());
             if(verb=="copies"){
+                var keepers=ValidateKeepers(matches,idsToUse,plan.originals);
                 long totalCopyBytes=idsToUse.Sum(id=>matches[id].file.Length);
                 long movedBytes=0;
                 int doneCopies=0;
@@ -177,7 +223,7 @@ internal sealed partial class Shell {
                     using var batch=store.BeginBatch();
                     foreach(var group in idsToUse.Select(id=>matches[id]).GroupBy(x=>x.group)){
                         var files=group.Select(x=>x.file).ToArray();
-                        var keeper=plan.originals.Select(id=>matches[id]).Single(x=>x.group==group.Key).file;
+                        var keeper=keepers[group.Key];
                         DuplicateQuarantineService.MoveLocked(group.Key,keeper,files,Workflow.Local,home,store,token);
                         movedBytes+=files.Sum(f=>f.Length);
                         doneCopies+=files.Length;
@@ -218,12 +264,13 @@ internal sealed partial class Shell {
                             store.QuarantineFile(bound[id],null,QuarantineKind.DiskAnalyzer,token,onBytesProgress:(copied,tot)=>EmitTransfer(doneCount,idsToUse.Length,copied,tot,Path.GetFileName(path)));break;
                         default:throw new IOException();
                     }
+                    if(verb is "restore" or "folder" or "purge")audit.Record(vault[id].Sum(e=>e.SizeBytes));
                     doneCount++;
                     EmitTransfer(doneCount,idsToUse.Length,0,0,"");
                 }
             });
         },token);
-        auditLog.Append(verb is "restore" or "folder" or "purge"?"quarantine":verb,idsToUse.Length,0,"ok",verb!="purge",verb);
+        audit.Complete();
         return new {delta=before.HasValue?Free()-before:null};
     }
 }

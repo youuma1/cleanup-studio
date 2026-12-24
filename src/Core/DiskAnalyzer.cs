@@ -542,16 +542,18 @@ namespace CleanupStudio {
                         if(!nodes.TryGetValue(dirKey,out parent))parent=EnsureNode(dirKey,rootKey,rootNode,nodes);
                         lastDir=dirKey;lastNode=parent;
                     }
-                    parent.SelfBytes+=entry.Length;
+                    // Cloud placeholders contribute their logical length without opening the content.
+                    if(entry.CloudOnly)stats.Bytes+=entry.LogicalBytes-entry.Length;
+                    parent.SelfBytes+=entry.LogicalBytes;
                     parent.SelfFiles++;
                     int catIdx=ClassifyCategoryIndex(entry.Name);
                     if(parent.SelfCategoryBytes==null) {
                         parent.SelfCategoryBytes=new long[CategoryCount];
                         parent.SelfCategoryFiles=new long[CategoryCount];
                     }
-                    parent.SelfCategoryBytes[catIdx]+=entry.Length;
+                    parent.SelfCategoryBytes[catIdx]+=entry.LogicalBytes;
                     parent.SelfCategoryFiles[catIdx]++;
-                    catBytes[catIdx]+=entry.Length;
+                    catBytes[catIdx]+=entry.LogicalBytes;
                     catFiles[catIdx]++;
                     if(entry.CloudOnly){if(cloudFiles.Count<100)cloudFiles.Add(entry);continue;}
                     long phys=entry.PhysicalBytes;
@@ -695,12 +697,23 @@ namespace CleanupStudio {
             }
         }
 
+        internal static bool ValidSnapshot(DiskSnapshot value)=>
+            value is {Version:1,TotalBytes:>=0,Folders:not null} && FileGuard.IsAbsoluteDrivePath(value.RootPath) &&
+            value.Folders.All(f=>f is {Bytes:>=0} && FileGuard.IsAbsoluteDrivePath(f.Path));
+
+        static bool SnapshotError(Exception error){
+            if(error is not (IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
+                JsonException or ArgumentException or NotSupportedException or System.Security.SecurityException))return false;
+            Debug.WriteLine("Disk snapshot: "+error.GetType().Name);
+            return true;
+        }
+
         static void ApplyAndSaveSnapshot(DiskScanResult result,string snapshotDirectory,
             long snapshotMinBytes,int snapshotFolderLimit,int maxSnapshots,CancellationToken token) {
             token.ThrowIfCancellationRequested();
             string dir;
             try {dir=Path.GetFullPath(snapshotDirectory);}
-            catch {return;}
+            catch(Exception error) when(SnapshotError(error)) {return;}
             string snapPath=Path.Combine(dir,SnapshotFileName(result.RootPath));
 
             DiskSnapshot previous=null;
@@ -708,7 +721,7 @@ namespace CleanupStudio {
                 token.ThrowIfCancellationRequested();
                 try {
                     EnsureSnapshotDirectoryLocked(dir);
-                } catch {
+                } catch(Exception error) when(SnapshotError(error)) {
                     return;
                 }
                 using(FileGuard.HoldDirectory(dir,reportPathErrors:true)) {
@@ -719,22 +732,21 @@ namespace CleanupStudio {
                             try {
                                 existing=FileGuard.OpenRegularRead(snapPath,allowReplace:true);
                                 FileGuard.ValidateSettingsFile(existing);
-                            } catch {
+                            } catch(Exception error) when(SnapshotError(error)) {
                                 trustedTarget=false;
                                 if(existing!=null) {existing.Dispose();existing=null;}
                             }
                             if(existing!=null && existing.Stream.Length<=SnapshotMaxJsonBytes) {
                                 try {
-                                    using(var reader=new StreamReader(existing.Stream,Utf8,false,4096,leaveOpen:true)) {
-                                        previous=JsonSerializer.Deserialize<DiskSnapshot>(reader.ReadToEnd());
-                                    }
-                                } catch {
+                                    previous=JsonSerializer.Deserialize<DiskSnapshot>(existing.Stream,LegacyJson.Options);
+                                    if(!ValidSnapshot(previous))previous=null;
+                                } catch(Exception error) when(SnapshotError(error)) {
                                     previous=null;
                                 }
                             }
                         }
 
-                        if(previous!=null && previous.Folders!=null) {
+                        if(previous?.Folders!=null&&String.Equals(previous.RootPath,result.RootPath,StringComparison.OrdinalIgnoreCase)) {
                             result.HasPreviousSnapshot=true;
                             DateTime parsed;
                             if(!String.IsNullOrEmpty(previous.CapturedAtUtc) &&
@@ -776,7 +788,7 @@ namespace CleanupStudio {
                                 var di=new DriveInfo(volRoot);
                                 if(di.IsReady){volFree=di.AvailableFreeSpace;volTotal=di.TotalSize;}
                             }
-                        } catch {}
+                        } catch(Exception error) when(SnapshotError(error)) {}
 
                         var current=new DiskSnapshot {
                             Version=1,
@@ -790,19 +802,18 @@ namespace CleanupStudio {
 
                         string temp=Path.Combine(dir,"snap-"+Guid.NewGuid().ToString("N")+".tmp");
                         try {
-                            string payload=JsonSerializer.Serialize(current);
+                            byte[] payload=JsonSerializer.SerializeToUtf8Bytes(current);
+                            if(payload.Length>SnapshotMaxJsonBytes)return;
                             using(var handle=FileGuard.CreateExclusiveNewFile(temp))
-                            using(var stream=new FileStream(handle,FileAccess.Write,4096))
-                            using(var writer=new StreamWriter(stream,Utf8,4096,true)) {
-                                writer.Write(payload);
-                                writer.Flush();
+                            using(var stream=new FileStream(handle,FileAccess.Write,4096)) {
+                                stream.Write(payload);
                                 stream.Flush(true);
                             }
                             token.ThrowIfCancellationRequested();
                             FileGuard.PublishSettingsFile(temp,snapPath,existing,validateExistingAcl:existing!=null);
                         } finally {
                             if(FileGuard.PathExists(temp)) {
-                                try {FileGuard.RemoveFileSafe(temp);} catch {}
+                                try {FileGuard.RemoveFileSafe(temp);} catch(Exception error) when(SnapshotError(error)) {}
                             }
                         }
                         SaveSnapshotHistoryLocked(dir,result.RootPath,previous,current);
@@ -826,16 +837,15 @@ namespace CleanupStudio {
                     try {
                         existingHist=FileGuard.OpenRegularRead(histPath,allowReplace:true);
                         FileGuard.ValidateSettingsFile(existingHist);
-                    } catch {
+                    } catch(Exception error) when(SnapshotError(error)) {
                         existingHist?.Dispose();
                         return;
                     }
                     if(existingHist.Stream.Length<=MaxHistoryBytes) {
                         try {
-                            using var reader=new StreamReader(existingHist.Stream,Utf8,false,4096,leaveOpen:true);
-                            var loaded=JsonSerializer.Deserialize<DiskSnapshot[]>(reader.ReadToEnd());
-                            if(loaded!=null)list.AddRange(loaded.Where(s=>s!=null&&s.Folders!=null));
-                        } catch {}
+                            var loaded=JsonSerializer.Deserialize<DiskSnapshot[]>(existingHist.Stream,LegacyJson.Options);
+                            if(loaded!=null)list.AddRange(loaded.Where(s=>ValidSnapshot(s)&&String.Equals(s.RootPath,rootPath,StringComparison.OrdinalIgnoreCase)));
+                        } catch(Exception error) when(SnapshotError(error)) {}
                     }
                 }
                 if(list.Count==0 && previous!=null && previous.Folders!=null)list.Add(previous);
@@ -855,21 +865,33 @@ namespace CleanupStudio {
                 }
                 string temp=Path.Combine(dir,"hist-"+Guid.NewGuid().ToString("N")+".tmp");
                 try {
-                    string payload=JsonSerializer.Serialize(list);
+                    // Keep the newest complete snapshots within the reader's byte limit.
+                    var payloads=new Stack<byte[]>();
+                    long bytes=2;
+                    for(int i=list.Count-1;i>=0;i--){
+                        var data=JsonSerializer.SerializeToUtf8Bytes(list[i]);
+                        bytes+=data.Length+(payloads.Count==0?0:1);
+                        if(bytes>MaxHistoryBytes)break;
+                        payloads.Push(data);
+                    }
+                    if(payloads.Count==0)return;
                     using(var handle=FileGuard.CreateExclusiveNewFile(temp))
-                    using(var stream=new FileStream(handle,FileAccess.Write,4096))
-                    using(var writer=new StreamWriter(stream,Utf8,4096,true)) {
-                        writer.Write(payload);
-                        writer.Flush();
+                    using(var stream=new FileStream(handle,FileAccess.Write,4096)) {
+                        stream.WriteByte((byte)'[');
+                        while(payloads.TryPop(out var data)){
+                            stream.Write(data);
+                            if(payloads.Count!=0)stream.WriteByte((byte)',');
+                        }
+                        stream.WriteByte((byte)']');
                         stream.Flush(true);
                     }
                     FileGuard.PublishSettingsFile(temp,histPath,existingHist,validateExistingAcl:existingHist!=null);
                 } finally {
                     if(FileGuard.PathExists(temp)) {
-                        try {FileGuard.RemoveFileSafe(temp);} catch {}
+                        try {FileGuard.RemoveFileSafe(temp);} catch(Exception error) when(SnapshotError(error)) {}
                     }
                 }
-            } catch {}
+            } catch(Exception error) when(SnapshotError(error)) {}
             finally {
                 existingHist?.Dispose();
             }

@@ -1,6 +1,6 @@
 # Cleanup Studio 1.3.0 · Windows x64 & ARM64 release audit
 
-Local release candidate on feat/v1.3. No publication or package submission.
+Historical record for the local 1.3 release candidate on feat/v1.3. No publication or package submission. For current recovery behavior and test commands, see [SECURITY.md](SECURITY.md), [docs/CLI.md](docs/CLI.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 1. IPC, WebView2 and UI security
 

@@ -49,7 +49,8 @@ namespace CleanupStudio {
         public bool SizeTruncated;
         public bool Directory;
         public StreamState Streams;
-        internal uint Volume, IndexHigh, IndexLow, Links;
+        internal FileGuard.FileKey Id;
+        internal uint Links;
         internal bool HasIdentity, Probed;
     }
     public sealed class FolderSize {
@@ -110,7 +111,7 @@ namespace CleanupStudio {
                             item.Probed=true;
                             try {
                                 using var child=FileGuard.HoldDirectory(item.Path,pinnedParent:parent);
-                                if(item.HasIdentity && (item.Volume!=child.Volume || item.IndexHigh!=child.High || item.IndexLow!=child.Low))return;
+                                if(item.HasIdentity && item.Id!=child.Id)return;
                                 var probe=new ScanTotals();
                                 item.Probed=System.Linq.Enumerable.Any(ReadDirectory(item.Path,child,probe,cancel,true,true)) || probe.Errors!=0;
                             } catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception) {
@@ -130,7 +131,7 @@ namespace CleanupStudio {
                         continue;
                     }
                     ancestors.Push(lease);
-                    if(expected.HasIdentity && (expected.Volume!=lease.Volume || expected.IndexHigh!=lease.High || expected.IndexLow!=lease.Low)) {
+                    if(expected.HasIdentity && expected.Id!=lease.Id) {
                         stats.Error(expected.Path,new IOException("Идентичность каталога изменилась."));
                         continue;
                     }
@@ -155,16 +156,18 @@ namespace CleanupStudio {
             cancel.ThrowIfCancellationRequested();
         }
         static IEnumerable<ScanEntry> ReadDirectory(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel,bool includeCloud,bool probe=false,IntPtr sharedBuffer=default) {
-            const int capacity=65536, nameOffset=104;
+            const int capacity=65536;
+            int nameOffset=directory.Extended?88:104;
             bool ownsBuffer=sharedBuffer==IntPtr.Zero;
             IntPtr buffer=ownsBuffer?Marshal.AllocHGlobal(capacity):sharedBuffer;
             try {
                 string prefix=path.TrimEnd('\\')+"\\";
-                int kind=11; // FileIdBothDirectoryRestartInfo, then FileIdBothDirectoryInfo.
+                // FILE_ID_EXTD_DIR_INFO carries the full ID in the enumeration buffer.
+                int kind=directory.Extended?20:11;
                 while(true) {
                     cancel.ThrowIfCancellationRequested();
                     if(!GetFileInformationByHandleEx(directory.Last,kind,buffer,capacity))break;
-                    kind=10;
+                    kind=directory.Extended?19:10;
                     for(int offset=0;offset<=capacity-nameOffset;) {
                         cancel.ThrowIfCancellationRequested();
                         int next=Marshal.ReadInt32(buffer,offset), bytes=Marshal.ReadInt32(buffer,offset+60);
@@ -181,13 +184,15 @@ namespace CleanupStudio {
                             Interlocked.Increment(ref stats.Visited);
                             uint attributes=(uint)Marshal.ReadInt32(buffer,offset+56);
                             bool cloud=includeCloud && (attributes&16)==0 && FileGuard.IsCloud(attributes)
-                                && ((attributes&1024)==0 || (Marshal.ReadInt32(buffer,offset+64)&0xffff0fff)==0x9000001a);
+                                && ((attributes&1024)==0 || (Marshal.ReadInt32(buffer,offset+(directory.Extended?68:64))&0xffff0fff)==0x9000001a);
                             if((!cloud && (attributes&Excluded)!=0) || name.EndsWith(".") || name.EndsWith(" "))
                             {
                                 Interlocked.Increment(ref stats.Skipped);
                                 if((attributes&1024)!=0)Interlocked.Increment(ref stats.ReparseSkipped);
                             } else {
-                                long id=Marshal.ReadInt64(buffer,offset+96);
+                                var id=new FileGuard.FileKey(directory.Id.Volume,
+                                    (ulong)Marshal.ReadInt64(buffer,offset+(directory.Extended?72:96)),
+                                    directory.Extended?(ulong)Marshal.ReadInt64(buffer,offset+80):0);
                                 bool isDirectory=(attributes&16)!=0;
                                 long logical=isDirectory?0:Marshal.ReadInt64(buffer,offset+40);
                                 // FILE_ID_BOTH_DIR_INFO.AllocationSize is already in the directory buffer.
@@ -207,7 +212,7 @@ namespace CleanupStudio {
                                     Length=local,LogicalBytes=logical,AllocatedBytes=allocated,
                                     Created=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+8)),
                                     Written=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+24)),
-                                    Volume=directory.Volume,IndexHigh=(uint)(id>>32),IndexLow=(uint)id,HasIdentity=id!=0,Attributes=attributes};
+                                    Id=id,HasIdentity=id.Valid,Attributes=attributes};
                             }
                         }
                         if(next==0)break;
@@ -317,10 +322,10 @@ namespace CleanupStudio {
         }
         static List<ScanEntry> DeduplicateHardlinks(IEnumerable<ScanEntry> items,bool requireMultipleLinks) {
             var result=new List<ScanEntry>();
-            var seen=new HashSet<(uint,uint,uint)>();
+            var seen=new HashSet<FileGuard.FileKey>();
             foreach(var item in items) {
                 if(item.HasIdentity && (!requireMultipleLinks || item.Links>1)) {
-                    if(!seen.Add((item.Volume,item.IndexHigh,item.IndexLow)))continue;
+                    if(!seen.Add(item.Id))continue;
                 }
                 result.Add(item);
             }

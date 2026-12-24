@@ -29,7 +29,7 @@ internal sealed partial class Shell {
             try{conflict=tweakStore.Status(t).Conflict;}catch{conflict=true;}
             rows.Add(new("tweak",t.Id,t.Id,utc,null,conflict));
         }
-        foreach(var group in vaultStore.ListEntries().GroupBy(QuarantineStore.GroupKey)){
+        foreach(var group in vaultStore.ListEntries(out _).GroupBy(QuarantineStore.GroupKey)){
             var x=group.First();
             if(DateTime.TryParse(x.QuarantinedAtUtc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc))
                 rows.Add(new("vault",x.Id,x.OriginalPath,utc,Members:group.ToArray()));
