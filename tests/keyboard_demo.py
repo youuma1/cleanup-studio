@@ -72,6 +72,9 @@ with sync_playwright() as pw:
 
         for key in ['Dashboard','Cleanup','Disk Space','AI Radar','Duplicates','Dev Space','Unlocker']:
             visit(key)
+            if key == 'Dashboard':
+                expect(page.get_by_role('heading', name=t['Only in the earlier snapshot'])).to_be_visible()
+                expect(page.get_by_text(t['Snapshots retain a limited set of folders. A missing entry cannot confirm deletion or free space.'])).to_be_visible()
             if key == 'AI Radar':
                 search = page.get_by_role('searchbox', name=t['Search'])
                 search.fill('__no_matches__')

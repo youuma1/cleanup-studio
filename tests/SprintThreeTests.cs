@@ -245,8 +245,16 @@ internal static class SprintThreeTests {
         var collapsed=StorageChanges.Compare(new(){RootPath=root},nested,"last",["last"],0);
         check(collapsed.NewFolders.Select(x=>x.Name).SequenceEqual(["A","Adjacent","AtHalf"]),
             "StorageChanges collapses sibling growth, keeps equal threshold and respects path boundaries");
-        // Arithmetic identity: 600 + 300 - 200 + other == 900 => other == +200
-        check(diff.OtherDeltaBytes==200,"StorageChanges exact other/unexplained reconciliation");
+        var capped=new DiskAnalyzer.DiskSnapshot{
+            RootPath=root,
+            TotalBytes=1000,
+            Folders=[new(){Path=Path.Combine(root,"A","Second"),Bytes=100}]
+        };
+        var cutoff=StorageChanges.Compare(capped,nested,"last",["last"],0);
+        check(cutoff.Grown.Single().DeltaBytes==20&&cutoff.NewFolders.Any(x=>x.Name=="A")&&cutoff.OtherDeltaBytes==-20,
+            "StorageChanges preserves measured growth when its parent is missing from the baseline");
+        // Membership changes are observations, so only measured growth explains the total.
+        check(diff.OtherDeltaBytes==300,"StorageChanges exact other/unexplained reconciliation");
 
         // 2. Multi-window history (last, 7d, 30d) read-only LoadSaved
         var hist=new[]{

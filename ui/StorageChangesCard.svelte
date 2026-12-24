@@ -94,7 +94,7 @@
   <p>{t('Source folder deleted')}</p>
   <button {disabled} onclick={()=>onSafeActions('new-disk')}>{t('New X-Ray')}</button>
  {:else if report.status==='single'}
-  <p>{t('One saved snapshot found. Scan the same folder again later to see what grew or disappeared.')}</p>
+  <p>{t('One saved snapshot found. Scan the same folder again to compare.')}</p>
  {:else if report.status==='insufficientWindow'}
   <p>{t('Not enough snapshot history for this time window yet.')}</p>
  {:else}
@@ -134,15 +134,18 @@
    </div>
   {/if}
 
+  {#if report.newFolders.length||report.removedFolders.length}
+   <p class="note">{t('Snapshots retain a limited set of folders. A missing entry cannot confirm deletion or free space.')}</p>
+  {/if}
+
   {#if report.newFolders.length}
-   <h3><FolderPlus/>{t('New folders')}</h3>
+   <h3><FolderPlus/>{t('Only in the latest snapshot')}</h3>
    <div class="rows">
     {#each report.newFolders as item}
      <div class="row-item">
       <button class="link" disabled={disabled||loading} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
        <span>{privacy?item.alias:item.name}</span>
        <small>{privacy?'••••':item.path}</small>
-       <em class="plus">{signed(item.deltaBytes)}</em>
        <b>{size(item.currentBytes)}</b>
        <ChevronRight/>
       </button>
@@ -152,13 +155,12 @@
   {/if}
 
   {#if report.removedFolders.length}
-   <h3><FolderMinus/>{t('Removed folders')}</h3>
+   <h3><FolderMinus/>{t('Only in the earlier snapshot')}</h3>
    <div class="rows">
     {#each report.removedFolders as item}
      <div class="row-item static">
       <span>{privacy?item.alias:item.name}</span>
       <small>{privacy?'••••':item.path}</small>
-      <em>{signed(item.deltaBytes)}</em>
       <b>{size(item.previousBytes)}</b>
      </div>
     {/each}
@@ -198,7 +200,7 @@
  .link:disabled{opacity:1;cursor:default}
  .link span,.static span{font-weight:600;white-space:nowrap}
  .link small,.static small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);margin:0}
- .link em,.static em{font-style:normal;color:var(--muted);white-space:nowrap}
+ .link em{font-style:normal;color:var(--muted);white-space:nowrap}
  .link em.plus{color:var(--mint);font-weight:600}
  .link b,.static b{min-width:86px;text-align:right;white-space:nowrap}
  .other{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--hover);font-size:14px}

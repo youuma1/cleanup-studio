@@ -125,13 +125,14 @@ internal static class StorageChanges {
             currMap[key]=f.Bytes;
         }
 
-        var rawPositive=new List<StorageChangeEntry>();
+        var rawGrowth=new List<StorageChangeEntry>();
+        var rawAdded=new List<StorageChangeEntry>();
         foreach(var (path,currBytes) in currMap){
             if(prevMap.TryGetValue(path,out long prevBytes)){
                 long delta=currBytes-prevBytes;
-                if(delta>0)rawPositive.Add(new(path,DisplayName(path),currBytes,prevBytes,delta,"grown"));
+                if(delta>0)rawGrowth.Add(new(path,DisplayName(path),currBytes,prevBytes,delta,"grown"));
             }else if(currBytes>0){
-                rawPositive.Add(new(path,DisplayName(path),currBytes,0,currBytes,"new"));
+                rawAdded.Add(new(path,DisplayName(path),currBytes,0,currBytes,"new"));
             }
         }
 
@@ -142,20 +143,19 @@ internal static class StorageChanges {
             }
         }
 
-        var nonOverlappingPositive=CollapseGrowth(rawPositive).ToArray();
-
         // A removed ancestor accounts for all its removed descendants.
         var removedIndex=rawRemoved.ToDictionary(e=>e.Path,_=>0,StringComparer.OrdinalIgnoreCase);
         var removedLookup=removedIndex.GetAlternateLookup<ReadOnlySpan<char>>();
         var nonOverlappingRemoved=rawRemoved.OrderBy(e=>PathDepth(e.Path)).ThenBy(e=>e.DeltaBytes)
             .Where(e=>FindParent(removedLookup,e.Path)<0);
 
-        var grown=nonOverlappingPositive.Where(e=>e.Kind=="grown").OrderByDescending(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
-        var added=nonOverlappingPositive.Where(e=>e.Kind=="new").OrderByDescending(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
+        var grown=CollapseGrowth(rawGrowth).OrderByDescending(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
+        var added=CollapseGrowth(rawAdded).OrderByDescending(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
         var removed=nonOverlappingRemoved.OrderBy(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
 
         long logicalDelta=latest.TotalBytes-baseline.TotalBytes;
-        long explainedNet=grown.Sum(e=>e.DeltaBytes)+added.Sum(e=>e.DeltaBytes)+removed.Sum(e=>e.DeltaBytes);
+        // An omitted folder has an unknown size in that snapshot.
+        long explainedNet=grown.Sum(e=>e.DeltaBytes);
         long otherDelta=logicalDelta-explainedNet;
 
         long? freeDelta=volumeFreeDeltaBytes;
