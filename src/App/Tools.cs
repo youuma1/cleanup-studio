@@ -196,7 +196,7 @@ internal sealed partial class Shell {
             _=>L.T("Move to quarantine?")};
         if(verb=="purge"){
             var selection=idsToUse.SelectMany(id=>vault[id]).ToArray();
-            question+=$"\n{L.T("Files")} {selection.Sum(e=>(long)e.FileCount):N0} · {L.T("Total bytes")} {selection.Sum(e=>e.SizeBytes):N0}";
+            question+=$"\n{L.T("Items")} {selection.Length:N0} · {L.T("Files")} {selection.Sum(e=>(long)e.FileCount):N0} · {L.T("Total bytes")} {selection.Sum(e=>e.SizeBytes):N0}";
         }else question+=" × "+idsToUse.Length;
         if(!Ask(question)||plan.expires<=Environment.TickCount64)throw new OperationCanceledException();
         var meterUi=new Progress<object>(v=>Notify("meter",v,request.Id));

@@ -90,6 +90,10 @@ The download sizes and dependency count above describe the published release. A 
 
 Disk X-Ray totals are logical sizes, including cloud placeholders. Sparse and compressed files can occupy fewer bytes. Quarantining a file does not establish how much space was freed. If recovery is pending, close applications using the affected files and refresh Quarantine. The CLI integrity check leaves pending journals intact.
 
+Quarantine displays 100 groups per page. Page changes preserve checked groups. Changing the search or type clears them. Review the item count, file count and exact bytes before confirming permanent deletion. A batch can include up to 10,000 groups.
+
+Changing the search in Apps or AI Radar clears checked rows. In AI Radar, choosing a copy to keep or preparing the duplicate plan clears restrictive filters so you can review copies across platforms.
+
 ## CLI
 
 Run read-only scans, snapshots, quarantine integrity checks, and schema v2 report exports without launching WebView2 (full reference in **[docs/CLI.md](docs/CLI.md)**):
