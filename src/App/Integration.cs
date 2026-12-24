@@ -21,7 +21,7 @@ internal static class Cli {
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
@@ -30,6 +30,13 @@ internal static class Cli {
         string format=null,outputPath=null;
         bool forcePrivacy=false;
         try{
+            if(args is ["--quarantine-retry"] or ["--quarantine-retry","--silent"]){
+                bool pending=true;
+                var store=quarantineOverride??QuarantineStore.Default();
+                DuplicateQuarantineService.Locked(()=>store.ListEntries(out pending,recover:true));
+                if(!silent)Console.WriteLine(JsonSerializer.Serialize(new{pendingRecovery=pending}));
+                return pending?4:0;
+            }
             if(args is ["--snapshot"]){
                 var drive=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
                 DiagnosticsService.SaveSpaceSnapshot(snapshotRoot??Workflow.Local,drive.Name,drive.AvailableFreeSpace,drive.TotalSize,DateTime.Now);

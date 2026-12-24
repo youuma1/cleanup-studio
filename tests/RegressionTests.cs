@@ -436,9 +436,10 @@ internal static class RegressionTests {
             // Original missing -> do NOT accept stub and do NOT delete pending.log or stub
             File.Delete(orig);
             File.WriteAllBytes(payload,Bytes(33,512));
+            File.WriteAllBytes(staging,Bytes(34,512));
             File.WriteAllText(Path.Combine(vault.RootDirectory,"pending.log"),"Prepared "+JsonSerializer.Serialize(entry)+"\n");
             recovered=vault.ListEntries();
-            check(recovered.Length==0&&File.Exists(payload)&&vault.HasUnresolvedJournal,
+            check(recovered.Length==0&&File.Exists(payload)&&File.Exists(staging)&&vault.HasUnresolvedJournal,
                 "H2: corrupt stub is not accepted and pending.log is preserved when original is missing");
         }
 

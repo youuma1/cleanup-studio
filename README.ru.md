@@ -105,6 +105,8 @@ Read-only сканирование, снимки, проверка целост�
 
 Профили: `Basic`, `Developer`, `GamerMedia`, `All`. Ключ `--clean-caches` используйте только после предварительного просмотра того же профиля с `--dry-run`.
 
+Закройте приложения, удерживающие файлы, и запустите `--quarantine-retry` для повторного восстановления после прерванного переноса. Код 4 означает, что конфликт остался.
+
 ## Архитектура безопасности · FileGuard + Zero-Trust WebView2
 
 Подробности в [docs/architecture.md](docs/architecture.md) и [SECURITY.md](SECURITY.md):

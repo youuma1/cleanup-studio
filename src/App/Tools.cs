@@ -116,7 +116,9 @@ internal sealed partial class Shell {
         if(method=="vault"){
             var (entries,unresolved)=await Task.Run(()=>{
                 var store=QuarantineStore.Default();
-                var items=store.ListEntries(out var pendingRecovery,presentOnly:true,recover:true);
+                QuarantineEntry[] items=[];
+                bool pendingRecovery=true;
+                DuplicateQuarantineService.Locked(()=>items=store.ListEntries(out pendingRecovery,presentOnly:true,recover:true));
                 return (items,pendingRecovery);
             },token);
             var now=DateTime.UtcNow;

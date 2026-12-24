@@ -39,6 +39,10 @@ Options:
 - `--output <path.json>` — writes to a brand-new JSON file via `FileGuard`
 - `--silent` — suppresses stdout output
 
+### Retry interrupted quarantine operations (`--quarantine-retry`)
+
+After closing applications that hold affected files, run `--quarantine-retry` once or refresh Quarantine. This may move files back and reconcile the manifest. Exit 0 means no pending move or restore journal remains. Exit 4 means a conflict remains. Exit 1 indicates an error such as a busy lock or unreadable journal. Preserve both copies and the journal if a conflict persists. Use `--quarantine-check` separately to verify integrity. The optional `--silent` flag suppresses output.
+
 ### Diagnostic Report Export (`--report`)
 Reuses `ReportExporter` (schema v2) to export system storage history, reserves, startup/WinGet/Quarantine metadata, and Storage Forecast summary.
 
@@ -76,7 +80,7 @@ Moves eligible safe caches to reversible Quarantine (respecting `Exclusions` and
 - `1` — Runtime/IO error or partial cleanup failure
 - `2` — Invalid CLI arguments
 - `3` — Exclusions file is unavailable or requires recovery (fail-closed)
-- `4` — Quarantine integrity check found unverified groups or a pending recovery journal (`--quarantine-check`)
+- `4` — Quarantine integrity check found unverified groups or a pending journal. A retry also returns 4 if recovery remains incomplete.
 - `5` — Refused to start elevated (non-admin WebView2 invariant)
 
 ## Space Watch

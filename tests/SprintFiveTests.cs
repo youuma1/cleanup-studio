@@ -272,7 +272,7 @@ internal static class SprintFiveTests {
         check(Cli.Run(["--quarantine-check","--output",pendingPath,"--silent"],quarantineOverride:cliVault)==4&&
             File.ReadAllText(pendingPath).Contains("\"pendingRecovery\":true")&&File.ReadAllText(journal)=="Committed\n",
             "CLI audit reports pending recovery without replay or removal");
-        cliVault.ListEntries();
+        check(Cli.Run(["--quarantine-retry","--silent"],quarantineOverride:cliVault)==0,"Explicit CLI journal retry");
         check(!File.Exists(journal),"Normal vault access reconciles the journal");
         File.WriteAllText(badSrc,"gamma");
         var badRec=cliVault.QuarantineFile(badSrc,QuarantineKind.Downloads,default);

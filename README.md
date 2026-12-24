@@ -105,6 +105,8 @@ Run read-only scans, snapshots, quarantine integrity checks, and schema v2 repor
 
 Profiles: `Basic`, `Developer`, `GamerMedia`, `All`. Use `--clean-caches` only after previewing the same profile with `--dry-run`.
 
+After closing applications that hold quarantined files, use `--quarantine-retry` to retry interrupted moves or restores. Exit 4 means recovery is still pending.
+
 ## Security architecture · FileGuard + Zero-Trust WebView2
 
 See [docs/architecture.md](docs/architecture.md) and [SECURITY.md](SECURITY.md):
