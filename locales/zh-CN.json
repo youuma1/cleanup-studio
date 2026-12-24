@@ -635,6 +635,8 @@
   "Updated": "已更新",
   "Current": "已是最新版本",
   "TimedOut": "已超时",
+  "RebootRequired": "需要重启",
+  "Update failed to start and was rolled back to the previous version.": "更新无法启动，已回滚到上一版本。",
   "Check for mods, saves and manual installs.": "请检查模组、游戏存档和手动安装的内容。",
   "Models and caches": "模型和缓存",
   "explorer.launchToPc": "打开文件资源管理器时显示此电脑",

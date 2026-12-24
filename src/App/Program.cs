@@ -27,7 +27,6 @@ internal static class Program {
         if(args is ["--version"] or ["--help"])return Cli.Run(args);
         Init=Age; Timing=args is ["--timing"] or ["--visible-timing"];
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        if(args.FirstOrDefault()=="--elevated-worker")return StorageWorker.Run(args);
         if(args.FirstOrDefault()=="--startup-approved")return StartupApproval.Run(args);
         // An unknown token cannot authorize creation of a renderer either.
         try {return isElevated()?5:null;}
@@ -41,6 +40,11 @@ internal static class Program {
         if(args.FirstOrDefault()=="--cleanup-update")return UpdateSwap.CleanupHelper(args);
         AppSettings.TryActivatePortable(AppContext.BaseDirectory,args.Contains("--portable"),Workflow.Local,out _);
         args=args.Where(a=>a!="--portable").ToArray();
+        string rolledBackUpdateId=null;
+        if(args is ["--update-rolled-back",var rbId] && Guid.TryParseExact(rbId,"N",out _)){
+            rolledBackUpdateId=rbId;
+            args=[];
+        }
         Timing=args is ["--timing"] or ["--visible-timing"];
         if(!Timing&&args.Length>0 && args is not ["--probe"])return Cli.Run(args);
         using var signal=Instance.Open(Timing||args.Length>0?Guid.NewGuid().ToString():"Main",out bool first);
@@ -48,7 +52,7 @@ internal static class Program {
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         try {
-            var shell=new Shell(args is ["--probe"] or ["--timing"]);
+            var shell=new Shell(args is ["--probe"] or ["--timing"],rolledBackUpdateId:rolledBackUpdateId);
             using var poll=new System.Windows.Forms.Timer{Interval=300};
             poll.Tick+=(_,_)=>{if(signal.WaitOne(0))shell.Activate();};
             poll.Start();
@@ -88,8 +92,10 @@ internal sealed partial class Shell:NativeWindow {
     CoreWebView2 web;
     bool Ru=>L.Code=="ru";
     readonly string snapshotLocal;
-    internal Shell(bool probe,string snapshotRoot=null) {
+    readonly string rolledBackUpdateId;
+    internal Shell(bool probe,string snapshotRoot=null,string rolledBackUpdateId=null) {
         snapshotLocal=snapshotRoot??Workflow.Local;
+        this.rolledBackUpdateId=rolledBackUpdateId;
         space=new(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),()=>Environment.TickCount64,snapshotRoot:snapshotLocal);
         this.probe=probe;
         FileGuard.CreateSettingsDirectory(Storage);
@@ -233,7 +239,20 @@ internal sealed partial class Shell:NativeWindow {
         ShowWindow(Handle,5);
         timer.Start();
         _=Sample();
-        if(!probe){if(LiveTest==null)_=StartupUpdate();ConfigureTray();diskTimer.Tick+=(_,_)=>CheckDisk();diskTimer.Start();CheckDisk();if(LiveTest!=null){try{await LiveTest(web);}finally{DestroyHandle();}}return;}
+        if(!probe){
+            if(LiveTest==null)_=StartupUpdate();
+            ConfigureTray();diskTimer.Tick+=(_,_)=>CheckDisk();diskTimer.Start();CheckDisk();
+            if(!string.IsNullOrEmpty(rolledBackUpdateId)){
+                string rb=rolledBackUpdateId;
+                SynchronizationContext.Current?.Post(_=>{
+                    if(!closing&&Handle!=0)
+                        MessageBox.Show(this,L.T("Update failed to start and was rolled back to the previous version.")+"\nupdate-"+rb+".txt",
+                            Program.Brand,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                },null);
+            }
+            if(LiveTest!=null){try{await LiveTest(web);}finally{DestroyHandle();}}
+            return;
+        }
         if(LiveTest!=null){try{await LiveTest(web);}finally{DestroyHandle();}return;}
         double ms=(DateTime.UtcNow-Process.GetCurrentProcess().StartTime.ToUniversalTime()).TotalMilliseconds;
         int hr=DwmGetWindowAttribute(Handle,38,out int mica,4);

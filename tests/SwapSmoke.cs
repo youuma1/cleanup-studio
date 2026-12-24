@@ -35,6 +35,10 @@ internal static class SwapSmoke {
                 if(cancel)throw new IOException("Cancellation ignored");
                 return 0;
             }
+            if(args is ["--portable","--update-rolled-back",var rbId]){
+                File.WriteAllText("rolled-back",rbId);
+                return 0;
+            }
             if(args is not ["--portable"])throw new IOException("Portable flag lost");
             string mode=File.ReadAllText("mode");
             File.WriteAllText("started",Environment.ProcessId.ToString());
@@ -69,16 +73,18 @@ internal static class SwapSmoke {
                 if(!parent.WaitForExit(20000)||parent.ExitCode!=0)throw new IOException("Handoff failed");
                 Thread.Sleep(350);
             }
-            if(!SpinWait.SpinUntil(()=>File.Exists(started)==(mode!="cancel")&&!Directory.Exists(helper)&&!Directory.Exists(stage),20000))
+            if(!SpinWait.SpinUntil(()=>File.Exists(started)==(mode!="cancel")&&(mode!="crash"||File.Exists(Path.Combine(root,"rolled-back")))&&!Directory.Exists(helper)&&!Directory.Exists(stage),20000))
                 throw new IOException("Swap or cleanup timeout: "+string.Join(" ",Directory.GetFileSystemEntries(root)));
             if(mode=="long"){
                 using var running=Process.GetProcessById(int.Parse(File.ReadAllText(started)));
                 _=running.Handle;
                 if(running.HasExited||!running.WaitForExit(10000)||running.ExitCode!=0)throw new IOException("Expected surviving child");
             }
+            if(mode=="crash"&&File.ReadAllText(Path.Combine(root,"rolled-back"))!=id.ToString("N"))
+                throw new IOException("Rollback notification id mismatch");
             if(Hash(target)!=(mode is "crash" or "cancel"?before:after)||File.ReadAllText(data)!="цел"||
                 Directory.GetFileSystemEntries(root).Any(p=>Path.GetFileName(p) is not ("Data" or "mode" or "started" or UpdatePackage.Executable)
-                    &&!(mode=="crash"&&Path.GetFileName(p)=="update-"+id.ToString("N")+".txt")))
+                    &&!(mode=="crash"&&(Path.GetFileName(p)=="update-"+id.ToString("N")+".txt"||Path.GetFileName(p)=="rolled-back"))))
                 throw new IOException("Unexpected installation state");
             Console.WriteLine("PASS swap "+mode+(mode=="cancel"?"":" / lock retry")+" / Data / cleanup");
         }finally{

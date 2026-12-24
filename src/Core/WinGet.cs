@@ -51,7 +51,7 @@ namespace CleanupStudio {
         public readonly List<Package> Packages = new List<Package>();
         public string Status;
     }
-    internal enum PackageUpdateState { Updated, Current, Failed, TimedOut, Cancelled }
+    internal enum PackageUpdateState { Updated, Current, RebootRequired, Failed, TimedOut, Cancelled }
     internal sealed class PackageUpdate {
         public Package Package;
         public string Status;
@@ -193,6 +193,10 @@ namespace CleanupStudio {
         static readonly Regex Escape = new Regex(@"\x1B\[[0-?]*[ -/]*[@-~]");
         const int NoUpdate = unchecked((int)0x8A15002B); // -1978335189 APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE
         const int PinDoesNotExist = unchecked((int)0x8A150063); // -1978335133 APPINSTALLER_CLI_ERROR_PIN_DOES_NOT_EXIST
+        internal const int RebootRequiredToFinish = unchecked((int)0x8A150109); // APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_REQUIRED_TO_FINISH
+        internal const int RebootRequiredForInstall = unchecked((int)0x8A15010A); // APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_REQUIRED_FOR_INSTALL
+        internal const int RebootInitiated = unchecked((int)0x8A15010B); // APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_INITIATED
+        internal const int ErrorSuccessRebootRequired = 3010;
         public static PackageScan Parse(string content,int code,bool truncated=false) {
             var scan = new PackageScan();
             if (code == NoUpdate) { scan.Status="WinGet не нашёл применимых обновлений."; return scan; }
@@ -354,19 +358,39 @@ namespace CleanupStudio {
                 try {
                     var result=run(UpdateArguments(package,includeUnknown),token);
                     update.ErrorCode=result.ExitCode;
-                    update.StopQueue=result.TimedOut;
-                    update.State=result.TimedOut?PackageUpdateState.TimedOut:result.ExitCode==0?PackageUpdateState.Updated:
-                        result.ExitCode==NoUpdate?PackageUpdateState.Current:PackageUpdateState.Failed;
-                    update.Status=result.TimedOut?"Превышено 15 минут. Проверьте установленную версию.":
-                        result.ExitCode==0?"Обновлено":result.ExitCode==NoUpdate?"Уже актуальна":
-                        "Сбой 0x"+result.ExitCode.ToString("X8")+Diagnostic(result.Error);
+                    if(result.TimedOut) {
+                        update.StopQueue=true;
+                        update.State=PackageUpdateState.TimedOut;
+                        update.Status="Превышено 15 минут. Операция может продолжаться в фоне — проверьте установленную версию позже.";
+                    } else if(result.ExitCode==0) {
+                        update.State=PackageUpdateState.Updated;
+                        update.Status="Обновлено";
+                    } else if(result.ExitCode==NoUpdate) {
+                        update.State=PackageUpdateState.Current;
+                        update.Status="Уже актуальна";
+                    } else if(result.ExitCode==RebootRequiredToFinish || result.ExitCode==ErrorSuccessRebootRequired) {
+                        update.StopQueue=true;
+                        update.State=PackageUpdateState.RebootRequired;
+                        update.Status="Обновление установлено; для завершения требуется перезагрузка Windows.";
+                    } else if(result.ExitCode==RebootRequiredForInstall) {
+                        update.StopQueue=true;
+                        update.State=PackageUpdateState.RebootRequired;
+                        update.Status="Ожидающая перезагрузка Windows блокирует установку. Перезагрузите ПК и повторите.";
+                    } else if(result.ExitCode==RebootInitiated) {
+                        update.StopQueue=true;
+                        update.State=PackageUpdateState.RebootRequired;
+                        update.Status="Установщик инициировал перезагрузку Windows. Очередь остановлена.";
+                    } else {
+                        update.State=PackageUpdateState.Failed;
+                        update.Status="Сбой 0x"+result.ExitCode.ToString("X8")+Diagnostic(result.Error);
+                    }
                 } catch(Exception error) {
                     if(!(error is InvalidOperationException || error is IOException || error is System.ComponentModel.Win32Exception ||
                         error is OperationCanceledException || error is TimeoutException || error is UnauthorizedAccessException))throw;
                     update.ErrorCode=error is System.ComponentModel.Win32Exception native?native.NativeErrorCode:error.HResult;
                     update.StopQueue=true;
                     update.State=error is OperationCanceledException?PackageUpdateState.Cancelled:PackageUpdateState.Failed;
-                    update.Status=error is OperationCanceledException?"Отменено. Проверьте установленную версию.":
+                    update.Status=error is OperationCanceledException?"Ожидание отменено. Установка может продолжаться в фоне — проверьте установленную версию позже.":
                         "Сбой выполнения: "+error.Message;
                 }
                 results.Add(update);
@@ -662,9 +686,9 @@ namespace CleanupStudio {
             var path=PathToExe;
             if(path==null)throw new InvalidOperationException("WinGet недоступен. Откройте App Installer или включите псевдоним winget.exe.");
             var info=new ProcessStartInfo(path,arguments);
-            return Capture(info,preview?TimeSpan.FromMinutes(2):TimeSpan.FromMinutes(15),token);
+            return Capture(info,preview?TimeSpan.FromMinutes(2):TimeSpan.FromMinutes(15),token,mutating:!preview);
         }
-        internal static WinGetOutput Capture(ProcessStartInfo info,TimeSpan timeout,CancellationToken cancel) {
+        internal static WinGetOutput Capture(ProcessStartInfo info,TimeSpan timeout,CancellationToken cancel,bool mutating=false) {
             cancel.ThrowIfCancellationRequested();
             info.UseShellExecute=false;
             info.CreateNoWindow=true;
@@ -674,7 +698,7 @@ namespace CleanupStudio {
             info.StandardErrorEncoding=Encoding.UTF8;
             using(var process=new Process{StartInfo=info}) {
                 if(!process.Start())throw new InvalidOperationException("WinGet не запустился.");
-                using(var job=ChildProcessJob.Attach(process))
+                using(var job=mutating?null:ChildProcessJob.Attach(process))
                 using(var stdout=process.StandardOutput)
                 using(var stderr=process.StandardError) {
                     var output=new CapturedStream();
@@ -692,7 +716,7 @@ namespace CleanupStudio {
                         string detail=errors.Snapshot(out errorTruncated);
                         return new WinGetOutput{ExitCode=process.ExitCode,Output=text,Error=detail,Truncated=truncated || errorTruncated};
                     } finally {
-                        if(!process.HasExited) {
+                        if(!mutating && !process.HasExited) {
                             try {process.Kill(true);process.WaitForExit(3000);}
                             catch(InvalidOperationException error) {
                                 if(!process.HasExited)throw;

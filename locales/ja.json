@@ -635,6 +635,8 @@
   "Updated": "更新済み",
   "Current": "最新",
   "TimedOut": "タイムアウト",
+  "RebootRequired": "再起動が必要",
+  "Update failed to start and was rolled back to the previous version.": "更新を起動できなかったため、前のバージョンに戻しました。",
   "Check for mods, saves and manual installs.": "MOD、セーブデータ、手動インストールを確認してください。",
   "Models and caches": "モデルとキャッシュ",
   "explorer.launchToPc": "エクスプローラーで PC を開く",

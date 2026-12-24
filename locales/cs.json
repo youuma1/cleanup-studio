@@ -635,6 +635,8 @@
   "Updated": "Aktualizováno",
   "Current": "Aktuální",
   "TimedOut": "Časový limit vypršel",
+  "RebootRequired": "Vyžadován restart",
+  "Update failed to start and was rolled back to the previous version.": "Aktualizaci se nepodařilo spustit a byla vrácena předchozí verze.",
   "Check for mods, saves and manual installs.": "Zkontrolujte mody, uložené hry a ruční instalace.",
   "Models and caches": "Modely a mezipaměti",
   "explorer.launchToPc": "Otevírat Průzkumníka na Tento počítač",

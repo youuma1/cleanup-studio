@@ -183,6 +183,9 @@ namespace CleanupStudio {
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
         static extern IntPtr FindFirstFileW(string lpFileName,out WIN32_FIND_DATA lpFindFileData);
 
+        [DllImport("kernel32.dll",ExactSpelling=true)]
+        static extern uint GetOEMCP();
+
         [DllImport("kernel32.dll",SetLastError=true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool FindClose(IntPtr hFindFile);
@@ -492,7 +495,7 @@ namespace CleanupStudio {
         internal static DismStoreAnalysis QueryWinSxS(CancellationToken token,
             Func<string,string,TimeSpan,CancellationToken,Action<string>,CommandRunResult> exec) {
             string dismPath=Path.Combine(Environment.SystemDirectory,"dism.exe");
-            var run=exec(dismPath,"/Online /Cleanup-Image /AnalyzeComponentStore",DismAnalyzeTimeout,token,null);
+            var run=exec(dismPath,"/Online /English /Cleanup-Image /AnalyzeComponentStore",DismAnalyzeTimeout,token,null);
             if(run.TimedOut) {
                 return new DismStoreAnalysis {
                     Available=false,
@@ -533,11 +536,11 @@ namespace CleanupStudio {
             Func<string,string,TimeSpan,CancellationToken,Action<string>,CommandRunResult> runner=null) {
             if(!IsElevated() && runner==null)
                 throw new UnauthorizedAccessException("Для очистки хранилища компонентов WinSxS требуются права администратора.");
-            var exec=runner??RunSystemCommand;
             string dismPath=Path.Combine(Environment.SystemDirectory,"dism.exe");
+            const string dismArgs="/Online /English /Cleanup-Image /StartComponentCleanup";
             int lastPercent=0;
             if(onProgress!=null)onProgress(0,100);
-            var run=exec(dismPath,"/Online /Cleanup-Image /StartComponentCleanup",DismCleanupTimeout,token,line=>{
+            Action<string> onLine=line=>{
                 if(onProgress==null || String.IsNullOrEmpty(line))return;
                 var match=PercentPattern.Match(line);
                 if(match.Success) {
@@ -550,14 +553,17 @@ namespace CleanupStudio {
                         }
                     }
                 }
-            });
+            };
+            var run=runner!=null
+                ?runner(dismPath,dismArgs,DismCleanupTimeout,token,onLine)
+                :RunSystemCommand(dismPath,dismArgs,DismCleanupTimeout,token,onLine,mutating:true);
             if(onProgress!=null)onProgress(100,100);
             if(run.TimedOut) {
                 return new DismCleanupResult {
                     Success=false,
                     ExitCode=-1,
                     TimedOut=true,
-                    Summary="Очистка WinSxS превысила лимит времени ожидания."
+                    Summary="Очистка WinSxS превысила лимит времени ожидания и может продолжаться в фоне. Проверьте состояние позже."
                 };
             }
             if(run.ExitCode==0) {
@@ -775,16 +781,26 @@ namespace CleanupStudio {
             public bool TimedOut;
         }
 
-        static Encoding ResolveConsoleEncoding() {
+        internal static Encoding ResolveConsoleEncoding() {
+            try {
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                int cp=(int)GetOEMCP();
+                if(cp>0)return Encoding.GetEncoding(cp);
+            } catch {}
             try {
                 return Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
             } catch {
-                return Encoding.Default;
+                return Encoding.UTF8;
             }
         }
 
         internal static CommandRunResult RunSystemCommand(string exePath,string arguments,TimeSpan timeout,
             CancellationToken cancel,Action<string> onOutputLine) {
+            return RunSystemCommand(exePath,arguments,timeout,cancel,onOutputLine,mutating:false);
+        }
+
+        internal static CommandRunResult RunSystemCommand(string exePath,string arguments,TimeSpan timeout,
+            CancellationToken cancel,Action<string> onOutputLine,bool mutating) {
             cancel.ThrowIfCancellationRequested();
             var encoding=ResolveConsoleEncoding();
             var info=new ProcessStartInfo(exePath,arguments) {
@@ -797,7 +813,7 @@ namespace CleanupStudio {
             };
             using(var process=Process.Start(info)) {
                 if(process==null)throw new IOException("Не удалось запустить "+Path.GetFileName(exePath)+".");
-                using(var job=ChildProcessJob.Attach(process)) {
+                using(var job=mutating?null:ChildProcessJob.Attach(process)) {
                     var stdoutTask=ReadLinesBounded(process.StandardOutput,256*1024,onOutputLine);
                     var stderrTask=ReadLinesBounded(process.StandardError,64*1024,null);
                     try {
@@ -822,13 +838,15 @@ namespace CleanupStudio {
                             TimedOut=false
                         };
                     } finally {
-                        try {
-                            if(!process.HasExited) {
-                                process.Kill();
-                                process.WaitForExit(1000);
-                            }
-                        } catch(InvalidOperationException) {}
-                        catch(Win32Exception) {}
+                        if(!mutating) {
+                            try {
+                                if(!process.HasExited) {
+                                    process.Kill();
+                                    process.WaitForExit(1000);
+                                }
+                            } catch(InvalidOperationException) {}
+                            catch(Win32Exception) {}
+                        }
                     }
                 }
             }

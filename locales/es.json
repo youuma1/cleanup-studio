@@ -635,6 +635,8 @@
   "Updated": "Actualizado",
   "Current": "Al día",
   "TimedOut": "Tiempo de espera agotado",
+  "RebootRequired": "Reinicio necesario",
+  "Update failed to start and was rolled back to the previous version.": "La actualización no pudo iniciarse y se revirtió a la versión anterior.",
   "Check for mods, saves and manual installs.": "Comprueba los mods, las partidas guardadas y las instalaciones manuales.",
   "Models and caches": "Modelos y cachés",
   "explorer.launchToPc": "Abrir el Explorador en Este equipo",

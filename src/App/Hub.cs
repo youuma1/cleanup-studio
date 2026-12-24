@@ -94,7 +94,9 @@ internal sealed partial class Shell {
             var session=Guid.NewGuid().ToString();
             var entries=updates.Select(u=>new WinGetHistoryEntry{Utc=DateTime.UtcNow.ToString("O"),SessionId=session,
                 Id=u.Package.Id,Name=u.Package.Name,FromVersion=u.Package.Installed,ToVersion=u.Package.Available,
-                Source=u.Package.Source,Success=u.State is PackageUpdateState.Updated or PackageUpdateState.Current,Message=u.State.ToString()}).ToArray();
+                Source=u.Package.Source,Success=u.State is PackageUpdateState.Updated or PackageUpdateState.Current ||
+                    (u.State==PackageUpdateState.RebootRequired && u.ErrorCode is WinGet.RebootRequiredToFinish or WinGet.ErrorSuccessRebootRequired),
+                Message=u.State.ToString()}).ToArray();
             bool historySaved=true;
             try { await Task.Run(()=>WinGet.AppendHistory(entries)); }
             catch(Exception error) {

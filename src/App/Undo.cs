@@ -40,27 +40,28 @@ internal sealed partial class Shell {
         var rows=BuildTimeline(new StartupManager().LoadAll(),startupLog.Load(),tweaks,QuarantineStore.Default());
         return rows.Select(x=>new {id=AddRow(x),kind=x.Kind,name=x.Name,utc=x.Utc,enabled=x.Startup?.Enabled,conflict=x.Conflict}).ToArray();
     }
-    async Task<string> Toggle(StartupItem item,DateTime? undo){
-        var manager=new StartupManager();
+    internal static async Task<string> ToggleCore(StartupItem item,DateTime? undo,Func<StartupItem[]> loadAll,
+        Func<StartupItem,Task> applyChange,HistoryFile<Previous> history){
         var key=Identity(item);
-        var current=manager.LoadAll().FirstOrDefault(x=>!x.IsCritical&&Identity(x)==key&&item.Enabled==x.Enabled);
+        var current=loadAll().FirstOrDefault(x=>!x.IsCritical&&Identity(x)==key&&item.Enabled==x.Enabled);
         if(current==null)return undo.HasValue?"missing":throw new InvalidOperationException();
-        var log=startupLog.Load();
+        var log=history.Load();
         if(undo.HasValue&&(!log.TryGetValue(key,out var saved)||saved.Utc!=undo||saved.Enabled==current.Enabled))return "missing";
         bool before=current.Enabled;
-        if(!undo.HasValue){
-            log[key]=new(before,DateTime.UtcNow);
-            startupLog.Save(log);
-        }
-        if(current.RequiresAdmin)await StartupApproval.Start(current,Ru,prefs.Privacy);
-        else manager.SetEnabled(current,!current.Enabled);
-        if(!manager.LoadAll().Any(x=>Identity(x)==key&&x.Enabled!=before))throw new IOException();
-        if(undo.HasValue){
-            log=startupLog.Load();
-            log.Remove(key);
-            startupLog.Save(log);
-        }
+        await applyChange(current);
+        if(!loadAll().Any(x=>Identity(x)==key&&x.Enabled!=before))throw new IOException();
+        log=history.Load();
+        if(undo.HasValue)log.Remove(key);
+        else log[key]=new(before,DateTime.UtcNow);
+        history.Save(log);
         return "ok";
+    }
+    async Task<string> Toggle(StartupItem item,DateTime? undo){
+        var manager=new StartupManager();
+        return await ToggleCore(item,undo,manager.LoadAll,async current=>{
+            if(current.RequiresAdmin)await StartupApproval.Start(current,Ru,prefs.Privacy);
+            else manager.SetEnabled(current,!current.Enabled);
+        },startupLog);
     }
     internal static string RollbackNonStartup(UndoRow row,TweakHistoryStore tweakStore,QuarantineStore vaultStore,CancellationToken token){
         token.ThrowIfCancellationRequested();

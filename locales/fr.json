@@ -635,6 +635,8 @@
   "Updated": "Mis à jour",
   "Current": "À jour",
   "TimedOut": "Délai dépassé",
+  "RebootRequired": "Redémarrage requis",
+  "Update failed to start and was rolled back to the previous version.": "La mise à jour n'a pas pu démarrer et a été restaurée vers la version précédente.",
   "Check for mods, saves and manual installs.": "Vérifiez les mods, les sauvegardes et les installations manuelles.",
   "Models and caches": "Modèles et caches",
   "explorer.launchToPc": "Ouvrir l’Explorateur sur Ce PC",

@@ -29,6 +29,7 @@ internal static class RegressionTests {
         TestStorageChangesWindows(sandbox,check);
         TestSizeAndBinPlan(sandbox,check);
         TestWinGetCancellation(check);
+        TestProcessStartupAndUpdaterFixes(sandbox,check,reject);
     }
 
     static void TestProtectedPaths(string sandbox,Action<bool,string> check,Action<Action,string> reject){
@@ -655,5 +656,145 @@ internal static class RegressionTests {
         try{WinGet.Capture(info,TimeSpan.FromSeconds(30),cts.Token);}
         catch(OperationCanceledException){cancelled=true;}
         check(cancelled&&watch.Elapsed<TimeSpan.FromSeconds(10),"WinGet.Capture honours cancellation promptly");
+    }
+
+    static void TestProcessStartupAndUpdaterFixes(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        string work=Directory.CreateDirectory(Path.Combine(sandbox,"proc-startup-updater")).FullName;
+
+        // H5: mutating WinGet.Capture does not kill child process on timeout
+        {
+            string sentinel=Path.Combine(work,"mutating-finished.txt");
+            string shell=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
+            var info=new ProcessStartInfo(shell,$"-NoProfile -Command \"Start-Sleep -Milliseconds 1200; Set-Content -LiteralPath '{sentinel}' -Value 'done'\"");
+            var watch=Stopwatch.StartNew();
+            var output=WinGet.Capture(info,TimeSpan.FromMilliseconds(350),CancellationToken.None,mutating:true);
+            check(output.TimedOut&&watch.Elapsed<TimeSpan.FromSeconds(5),"H5: mutating WinGet.Capture returns TimedOut promptly");
+            bool finished=SpinWait.SpinUntil(()=>File.Exists(sentinel),8000);
+            check(finished,"H5: mutating child process survives timeout without KILL_ON_JOB_CLOSE");
+        }
+
+        // M5: ResolveConsoleEncoding, English DISM analysis, and /English flag
+        {
+            var enc=SystemStorageAnalyzer.ResolveConsoleEncoding();
+            check(enc!=null&&enc.CodePage>0,"M5: ResolveConsoleEncoding returns valid OEM/fallback encoding");
+            string enDism="""
+                Deployment Image Servicing and Management tool
+                Version: 10.0.26100.1
+
+                Component Store (WinSxS) information:
+
+                Windows Explorer Reported Size of Component Store : 8.42 GB
+
+                Actual Size of Component Store : 6.25 GB
+
+                Shared with Windows : 4.50 GB
+                Backups and Disabled Features : 1.50 GB
+                Cache and Temporary Data : 256.00 MB
+
+                Date of Last Cleanup : 2026-12-01 09:00:00
+
+                Number of Reclaimable Packages : 2
+                Component Store Cleanup Recommended : Yes
+                """;
+            var parsed=SystemStorageAnalyzer.ParseDismAnalysis(enDism);
+            check(parsed.Available&&parsed.ActualSizeBytes==(long)(6.25*1024*1024*1024)&&
+                  parsed.BackupsBytes==(long)(1.50*1024*1024*1024)&&
+                  parsed.CacheBytes==256L*1024*1024&&
+                  parsed.ReclaimableBytes==(long)(1.50*1024*1024*1024)+256L*1024*1024&&
+                  parsed.CleanupRecommended,
+                "M5: ParseDismAnalysis parses full English DISM report");
+            string queryArgs=null,cleanArgs=null;
+            SystemStorageAnalyzer.QueryWinSxS(default,(_,args,_,_,_)=>{
+                queryArgs=args;
+                return new SystemStorageAnalyzer.CommandRunResult{ExitCode=0,StdOut=enDism};
+            });
+            SystemStorageAnalyzer.RunWinSxSCleanup(default,null,(_,args,_,_,_)=>{
+                cleanArgs=args;
+                return new SystemStorageAnalyzer.CommandRunResult{ExitCode=0,StdOut="100%"};
+            });
+            check(queryArgs!=null&&queryArgs.Contains("/English",StringComparison.OrdinalIgnoreCase)&&
+                  cleanArgs!=null&&cleanArgs.Contains("/English",StringComparison.OrdinalIgnoreCase),
+                "M5: QueryWinSxS and RunWinSxSCleanup pass /English to dism.exe");
+        }
+
+        // M6: WinGet reboot exit codes map to RebootRequired and stop queue
+        {
+            var p1=new Package{Id="App.One",Name="One",Source="winget",Installed="1",Available="2"};
+            var p2=new Package{Id="App.Two",Name="Two",Source="winget",Installed="1",Available="2"};
+            foreach(int code in new[]{
+                WinGet.RebootRequiredToFinish,
+                WinGet.RebootRequiredForInstall,
+                WinGet.RebootInitiated,
+                WinGet.ErrorSuccessRebootRequired}){
+                var queue=WinGet.RunQueue([p1,p2],default,null,(_,_)=>new WinGetOutput{ExitCode=code});
+                check(queue.Count==1&&queue[0].State==PackageUpdateState.RebootRequired&&queue[0].StopQueue&&queue[0].ErrorCode==code,
+                    $"M6: WinGet.RunQueue handles reboot code 0x{code:X8} and stops queue");
+            }
+        }
+
+        // M8 + L1: IsCriticalSystemEntry checks path instead of name substring; LoadFolderSource preserves fullPath
+        {
+            string appData=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string winDir=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string sys32=Path.Combine(winDir,"System32");
+            check(!StartupManager.IsCriticalSystemEntry("DefenderUpdater","",Path.Combine(appData,"DefenderUpdater.exe"),out _),
+                "M8: %AppData%\\DefenderUpdater.exe is NOT critical");
+            check(!StartupManager.IsCriticalSystemEntry("RealtekHelper","",Path.Combine(Path.GetTempPath(),"RealtekHelper.exe"),out _),
+                "M8: %Temp%\\RealtekHelper.exe is NOT critical");
+            check(!StartupManager.IsCriticalSystemEntry("SecurityHealth","",Path.Combine(sys32,"powershell.exe"),out _),
+                "M8: System32\\powershell.exe is NOT critical even with SecurityHealth name");
+            check(StartupManager.IsCriticalSystemEntry("Anything","",Path.Combine(sys32,"SecurityHealthSystray.exe"),out _),
+                "M8: System32\\SecurityHealthSystray.exe IS critical");
+            check(StartupManager.IsCriticalSystemEntry("Audio","",Path.Combine(sys32,"DriverStore","FileRepository","realtek","RtkAudUService64.exe"),out _),
+                "M8: DriverStore RtkAudUService64.exe IS critical");
+
+            string folder=Directory.CreateDirectory(Path.Combine(work,"startup-folder")).FullName;
+            string trickyLnk=Path.Combine(folder,"foo.exe helper.lnk");
+            File.WriteAllText(trickyLnk,"dummy shortcut");
+            var cfg=new StartupSourceConfig{
+                Hive=Microsoft.Win32.RegistryHive.CurrentUser,
+                View=Microsoft.Win32.RegistryView.Default,
+                ApprovedView=Microsoft.Win32.RegistryView.Default,
+                ApprovedSubKey=@"Software\CleanupStudioTest\NonExistentApproved",
+                FolderPath=folder,
+                Source=StartupSource.UserStartupFolder,
+                RequiresAdmin=false
+            };
+            var loaded=new StartupManager([cfg],()=>false).LoadAll().Single();
+            check(loaded.FileExists&&loaded.ExecutablePath.Equals(trickyLnk,StringComparison.OrdinalIgnoreCase)&&
+                  loaded.ResolvedPath.Equals(trickyLnk,StringComparison.OrdinalIgnoreCase),
+                "L1: LoadFolderSource keeps full filename 'foo.exe helper.lnk' intact");
+        }
+
+        // P.6: Undo history saved only after confirmed success; StartupApproval deadline validation
+        {
+            var historyDir=Path.Combine(work,"undo-history");
+            var history=new HistoryFile<Shell.Previous>(historyDir,"startup-history.json");
+            var item=new StartupItem{Source=StartupSource.HkcuRun,ApprovedValueName="TestApp",Command="test.exe",Enabled=true};
+            var key=Shell.Identity(item);
+            var originalStamp=new DateTime(2025,1,2,3,4,5,DateTimeKind.Utc);
+            history.Save(new Dictionary<string,Shell.Previous>{{key,new(false,originalStamp)}});
+
+            bool state=true;
+            StartupItem[] Load()=>[new StartupItem{Source=StartupSource.HkcuRun,ApprovedValueName="TestApp",Command="test.exe",Enabled=state}];
+            bool failed=false;
+            try{
+                Shell.ToggleCore(item,null,Load,_=>throw new OperationCanceledException(),history).GetAwaiter().GetResult();
+            }catch(OperationCanceledException){failed=true;}
+            check(failed&&history.Load()[key].Utc==originalStamp&&!history.Load()[key].Enabled,
+                "P.6: failed startup toggle does not overwrite existing startup-history.json");
+
+            var ok=Shell.ToggleCore(item,null,Load,_=>{state=false;return System.Threading.Tasks.Task.CompletedTask;},history).GetAwaiter().GetResult();
+            check(ok=="ok"&&history.Load()[key].Enabled&&history.Load()[key].Utc!=originalStamp,
+                "P.6: successful startup toggle updates startup-history.json");
+
+            var now=DateTimeOffset.UtcNow;
+            check(StartupApproval.IsDeadlineValid(now.AddSeconds(60).ToUnixTimeSeconds(),now)&&
+                  !StartupApproval.IsDeadlineValid(now.AddSeconds(-5).ToUnixTimeSeconds(),now)&&
+                  !StartupApproval.IsDeadlineValid(now.AddMinutes(10).ToUnixTimeSeconds(),now),
+                "P.6: StartupApproval.IsDeadlineValid accepts valid window and rejects expired/far-future");
+            check(StartupApproval.Run(["--startup-approved",new string('a',64),"en",now.AddSeconds(-10).ToUnixTimeSeconds().ToString()]) is 3 or 5,
+                "P.6: StartupApproval.Run rejects expired deadline");
+        }
     }
 }

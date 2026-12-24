@@ -303,59 +303,80 @@ namespace CleanupStudio {
             }
         }
 
+        static readonly HashSet<string> KnownSecurityExecutables=new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "SecurityHealthSystray.exe","MSASCuiL.exe","MpCmdRun.exe"
+        };
+
+        static readonly HashSet<string> KnownDriverExecutables=new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "RtkAudUService64.exe","RAVCpl64.exe","RtkNGUI64.exe","igfxTray.exe",
+            "igfxHK.exe","igfxEM.exe","SynTPEnh.exe","ETDCtrl.exe","VBoxTray.exe","vmtoolsd.exe"
+        };
+
         internal static bool IsCriticalSystemEntry(string name,string command,string executablePath,out string reason) {
             reason=null;
-            string entryName=(name??"").Trim();
-            string exeName="";
-            if(!String.IsNullOrWhiteSpace(executablePath)) {
-                try {exeName=Path.GetFileName(executablePath.Trim().Trim('"'));}
-                catch(ArgumentException) {exeName="";}
+            string rawExe=(executablePath??"").Trim().Trim('"');
+            if(rawExe.Length==0)return false;
+            string normalizedExe;
+            try {
+                string clean=FileGuard.StripExtendedPrefix(rawExe);
+                if(!Path.IsPathFullyQualified(clean))return false;
+                normalizedExe=Path.GetFullPath(clean);
+            } catch(Exception e) when(e is ArgumentException or NotSupportedException or PathTooLongException) {
+                return false;
             }
+            string exeName;
+            try {exeName=Path.GetFileName(normalizedExe);}
+            catch(ArgumentException) {return false;}
 
             // Never mark generic shell/script interpreters as protected system components.
-            if(!String.IsNullOrEmpty(exeName) && ShellInterpreters.Contains(exeName))return false;
+            if(String.IsNullOrEmpty(exeName) || ShellInterpreters.Contains(exeName))return false;
 
-            if(MatchesAny(entryName,"SecurityHealth","WindowsDefender","MSASCuiL","Defender") ||
-                MatchesAny(exeName,"SecurityHealthSystray.exe","MSASCuiL.exe","MpCmdRun.exe")) {
-                reason="Компонент безопасности Windows";
-                return true;
-            }
-            if(MatchesAny(entryName,"ctfmon") || MatchesAny(exeName,"ctfmon.exe")) {
-                reason="Системная служба текстового ввода Windows";
-                return true;
-            }
-            if(MatchesAny(entryName,"RtkAudUService","RtkHD","Realtek","RAVCpl","igfxTray","igfxHK","igfxPers",
-                "igfxEM","NvBackend","nvtray","RadeonSoftware","AMDRSServ","SynTPEnh","ETDCtrl","AsusTPLoader") ||
-                MatchesAny(exeName,"RtkAudUService64.exe","RAVCpl64.exe","RtkNGUI64.exe","igfxTray.exe",
-                "igfxHK.exe","igfxEM.exe","SynTPEnh.exe","ETDCtrl.exe","VBoxTray.exe","vmtoolsd.exe")) {
-                reason="Системный драйвер устройства";
-                return true;
-            }
+            string winDir=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if(!String.IsNullOrEmpty(winDir)) {
+                string winTemp=Path.Combine(winDir,"Temp")+Path.DirectorySeparatorChar;
+                if(normalizedExe.StartsWith(winTemp,StringComparison.OrdinalIgnoreCase))return false;
 
-            string normalizedExe=(executablePath??"").Trim().Trim('"');
-            if(normalizedExe.Length>0) {
-                string winDir=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-                if(!String.IsNullOrEmpty(winDir)) {
-                    string sys32=Path.Combine(winDir,"System32")+Path.DirectorySeparatorChar;
-                    string sysWow=Path.Combine(winDir,"SysWOW64")+Path.DirectorySeparatorChar;
-                    if((normalizedExe.StartsWith(sys32,StringComparison.OrdinalIgnoreCase) ||
-                        normalizedExe.StartsWith(sysWow,StringComparison.OrdinalIgnoreCase)) &&
-                        !String.IsNullOrEmpty(exeName) &&
-                        !ShellInterpreters.Contains(exeName)) {
-                        reason="Компонент системного каталога Windows";
+                string sys32=Path.Combine(winDir,"System32")+Path.DirectorySeparatorChar;
+                string sysWow=Path.Combine(winDir,"SysWOW64")+Path.DirectorySeparatorChar;
+                if(normalizedExe.StartsWith(sys32,StringComparison.OrdinalIgnoreCase) ||
+                    normalizedExe.StartsWith(sysWow,StringComparison.OrdinalIgnoreCase)) {
+                    if(KnownSecurityExecutables.Contains(exeName)) {
+                        reason="Компонент безопасности Windows";
                         return true;
                     }
+                    if(exeName.Equals("ctfmon.exe",StringComparison.OrdinalIgnoreCase)) {
+                        reason="Системная служба текстового ввода Windows";
+                        return true;
+                    }
+                    if(KnownDriverExecutables.Contains(exeName)) {
+                        reason="Системный драйвер устройства";
+                        return true;
+                    }
+                    reason="Компонент системного каталога Windows";
+                    return true;
                 }
             }
-            return false;
-        }
 
-        static bool MatchesAny(string value,params string[] patterns) {
-            if(String.IsNullOrEmpty(value))return false;
-            for(int i=0;i<patterns.Length;i++) {
-                if(value.Equals(patterns[i],StringComparison.OrdinalIgnoreCase) ||
-                    value.IndexOf(patterns[i],StringComparison.OrdinalIgnoreCase)>=0)
+            foreach(var pf in new[]{
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)}) {
+                if(String.IsNullOrEmpty(pf))continue;
+                string defenderDir=Path.Combine(pf,"Windows Defender")+Path.DirectorySeparatorChar;
+                string securityDir=Path.Combine(pf,"Windows Security")+Path.DirectorySeparatorChar;
+                string secHealthPrefix=Path.Combine(pf,"WindowsApps","Microsoft.SecHealthUI_");
+                if((normalizedExe.StartsWith(defenderDir,StringComparison.OrdinalIgnoreCase) ||
+                    normalizedExe.StartsWith(securityDir,StringComparison.OrdinalIgnoreCase) ||
+                    normalizedExe.StartsWith(secHealthPrefix,StringComparison.OrdinalIgnoreCase)) &&
+                    KnownSecurityExecutables.Contains(exeName)) {
+                    reason="Компонент безопасности Windows";
                     return true;
+                }
+                string pfPrefix=pf.TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+                if(normalizedExe.StartsWith(pfPrefix,StringComparison.OrdinalIgnoreCase) &&
+                    KnownDriverExecutables.Contains(exeName)) {
+                    reason="Системный драйвер устройства";
+                    return true;
+                }
             }
             return false;
         }
@@ -482,7 +503,7 @@ namespace CleanupStudio {
                     bool enabled=IsApprovedEnabled(approvedBytes);
                     string displayName=Path.GetFileNameWithoutExtension(fileName);
                     if(String.IsNullOrEmpty(displayName))displayName=fileName;
-                    string exePath=ExtractExecutablePath(fullPath);
+                    string exePath=fullPath;
                     string resolved;
                     bool exists=TryResolveTarget(exePath,out resolved);
                     string critReason;
