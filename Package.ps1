@@ -36,11 +36,21 @@ try {
             return $paths.Split([char[]]@([char]0),[StringSplitOptions]::RemoveEmptyEntries)
         } finally { $process.Dispose() }
     }
+    function Publish-CompletedFile([string]$Staging,[string]$Destination) {
+        # Both files are in the same directory. A failed writer leaves the previous output intact.
+        if([IO.File]::Exists($Destination)){
+            if([IO.File]::GetAttributes($Destination) -band [IO.FileAttributes]::ReparsePoint){throw "Linked output: $Destination"}
+            [IO.File]::Replace($Staging,$Destination,[System.Management.Automation.Language.NullString]::Value)
+        } else {
+            [IO.File]::Move($Staging,$Destination)
+        }
+    }
     function Write-ReleaseZip($name,$files,[switch]$IncludeInventory) {
         $path=Join-Path $ReleaseDirectory "$name.zip"
         [string[]]$keys=$files.Keys
         [Array]::Sort($keys,[StringComparer]::Ordinal)
-        $stream=[IO.File]::Open($path,[IO.FileMode]::Create)
+        $staging=$path+"."+[Guid]::NewGuid().ToString("N")+".partial"
+        $stream=[IO.File]::Open($staging,[IO.FileMode]::CreateNew)
         try {
             $zip=New-Object IO.Compression.ZipArchive($stream,[IO.Compression.ZipArchiveMode]::Create)
             try {
@@ -61,6 +71,7 @@ try {
                 }
             } finally { $zip.Dispose() }
         } finally { $stream.Dispose() }
+        Publish-CompletedFile $staging $path
         "$name.zip"
     }
     $source=@{}
@@ -96,13 +107,19 @@ try {
         if(!$LiteOnly){Write-ReleaseZip Source $source -IncludeInventory}
     )
     if(!$SourceOnly -and !$LiteOnly){
-        node .github/sbom.mjs "$ReleaseDirectory/inputs.cdx.json"
+        $sbom=Join-Path $ReleaseDirectory 'inputs.cdx.json'
+        $pending=$sbom+"."+[Guid]::NewGuid().ToString("N")+".partial"
+        node .github/sbom.mjs $pending
         if($LASTEXITCODE){throw 'Dependency inventory failed'}
+        Publish-CompletedFile $pending $sbom
         $archiveNames+='inputs.cdx.json'
     }
     $lines=foreach($name in $archiveNames){
         $full=Join-Path $ReleaseDirectory "$name"
         (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name
     }
-    [IO.File]::WriteAllLines("$ReleaseDirectory\SHA256SUMS.txt",[string[]]$lines,[Text.UTF8Encoding]::new($false))
+    $sums=Join-Path $ReleaseDirectory 'SHA256SUMS.txt'
+    $pending=$sums+"."+[Guid]::NewGuid().ToString("N")+".partial"
+    [IO.File]::WriteAllLines($pending,[string[]]$lines,[Text.UTF8Encoding]::new($false))
+    Publish-CompletedFile $pending $sums
 } finally {Pop-Location}
