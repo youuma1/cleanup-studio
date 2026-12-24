@@ -16,16 +16,35 @@ internal static class Rpc {
         if(patch.TryGetProperty("profile",out var profile))next.CleanupProfile=AppSettings.FormatCleanupProfile((CleanupProfile)profile.GetInt32());
         return next;
     }
-    internal static Request Parse(string source,string json) {
+    internal static Request Parse(string source,string json)=>Parse(source,json,out _);
+
+    // Only read a bounded envelope prefix on a rejected message. Never allocate its full UTF-8 payload.
+    static int? PrefixId(string json){
+        var bytes=System.Text.Encoding.UTF8.GetBytes(json[..Math.Min(json.Length,512)]);
+        var reader=new Utf8JsonReader(bytes,false,default);
+        try{
+            while(reader.Read()){
+                if(reader.CurrentDepth==1&&reader.TokenType==JsonTokenType.PropertyName&&reader.ValueTextEquals("id"u8))
+                    return reader.Read()&&reader.TokenType==JsonTokenType.Number&&reader.TryGetInt32(out int id)&&id>0?id:null;
+            }
+        }catch(JsonException){return null;}
+        return null;
+    }
+    internal static Request Parse(string source,string json,out int? requestId) {
+        requestId=null;
         const int DefaultLimit=64*1024;
         const int BatchLimit=1024*1024;
         const int SharePngLimit=2_900_000;
-        Require(source==Page && json.Length<=SharePngLimit);
+        Require(source==Page && json!=null);
+        if(json.Length>SharePngLimit){requestId=PrefixId(json);throw new FormatException();}
         int bytes=System.Text.Encoding.UTF8.GetByteCount(json);
-        Require(bytes<=SharePngLimit);
-        var e=JsonSerializer.Deserialize<JsonElement>(json,Options);
+        if(bytes>SharePngLimit){requestId=PrefixId(json);throw new FormatException();}
+        JsonElement e;
+        try{e=JsonSerializer.Deserialize<JsonElement>(json,Options);}
+        catch(JsonException){requestId=PrefixId(json);throw;}
         Require(e.EnumerateObject().Count()==4 && e.GetProperty("jsonrpc").GetString()=="2.0");
         var id=e.GetProperty("id").GetInt32();
+        if(id>0)requestId=id;
         var method=e.GetProperty("method").GetString();
         var p=e.GetProperty("params");
         Require(id>0 && method is {Length:>0 and <=40});

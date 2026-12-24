@@ -87,7 +87,7 @@ internal sealed partial class Shell:NativeWindow {
     string Storage=>AppSettings.PortableDataRoot??root;
     AppSettings.SettingsData prefs;
     readonly bool probe;
-    bool minimized,ready,sampling,closing;
+    bool minimized,ready,sampling,closing,initialized;
     CoreWebView2Controller controller;
     CoreWebView2 web;
     bool Ru=>L.Code=="ru";
@@ -152,9 +152,10 @@ internal sealed partial class Shell:NativeWindow {
             web=controller.CoreWebView2;
             Configure(env);
             if(Program.Timing)web.ContentLoading+=(_,_)=>content=Program.Age;
+            var started=web;
             web.Navigate(Rpc.Page);
             await Task.Delay(15000);
-            if(!ready && !closing)throw new TimeoutException("Dashboard");
+            if(web==started && !ready && !closing)throw new TimeoutException("Dashboard");
         } catch(Exception e){
             if(Program.Timing){Console.WriteLine(e.GetType().Name);DestroyHandle();return;}
             if(closing)return;
@@ -239,6 +240,8 @@ internal sealed partial class Shell:NativeWindow {
         ShowWindow(Handle,5);
         timer.Start();
         _=Sample();
+        if(initialized)return;
+        initialized=true;
         if(!probe){
             if(LiveTest==null)_=StartupUpdate();
             ConfigureTray();diskTimer.Tick+=(_,_)=>CheckDisk();diskTimer.Start();CheckDisk();

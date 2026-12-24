@@ -21,7 +21,35 @@ internal sealed partial class Shell {
         }
     }
 
+    bool recovering,restarted;
+    int receiving;
+    async void ProcessFailed(object sender,CoreWebView2ProcessFailedEventArgs failure){
+        if(closing||recovering||sender!=web||failure.ProcessFailedKind is not
+           (CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.BrowserProcessExited))return;
+        recovering=true;
+        ready=false;
+        timer.Stop();
+        var failed=controller;
+        controller=null;
+        web=null;
+        toolCancel?.Cancel();workflow.Cancel();space.Cancel();
+        // Leave the WebView callback and drain requests before the new renderer reuses numeric ids.
+        await Task.Yield();
+        try{failed?.Close();}catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
+        while(!closing&&receiving!=0)await Task.Delay(50);
+        if(closing)return;
+        if(restarted||probe||Program.Timing){
+            if(!probe&&!Program.Timing)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
+            DestroyHandle();
+            return;
+        }
+        restarted=true;
+        recovering=false;
+        Start();
+    }
+
     void Configure(CoreWebView2Environment env){
+        web.ProcessFailed+=ProcessFailed;
         var s=web.Settings;
         s.AreHostObjectsAllowed=s.AreDevToolsEnabled=s.AreDefaultContextMenusEnabled=false;
         s.AreDefaultScriptDialogsEnabled=s.AreBrowserAcceleratorKeysEnabled=s.IsStatusBarEnabled=false;
@@ -56,7 +84,7 @@ internal sealed partial class Shell {
         web.WebMessageReceived+=Receive;
     }
     void Send(object message){
-        if(!closing && web.Source==Rpc.Page){
+        if(!closing && web?.Source==Rpc.Page){
             string json=JsonSerializer.Serialize(message);
             web.PostWebMessageAsJson(prefs?.Privacy==true?PrivacyPolicy.FilterJson(json):json);
         }
@@ -75,12 +103,19 @@ internal sealed partial class Shell {
     bool Confirm(int count,long bytes)=>MessageBox.Show(this,L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes),
         Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
 
+    internal static int ErrorCode(Exception ex,bool parsed,int? requestId)=>!parsed?(requestId.HasValue?-32602:-32600):
+        ex is OperationCanceledException?-32800:ex.Message switch {
+            "unexpectedStreams"=>-32003,"restoreConflict"=>-32002,"changedSinceScan"=>-32001,_=>-32000
+        };
+
     async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs e){
-        if(closing || e.Source!=Rpc.Page || web.Source!=Rpc.Page)return;
+        if(closing || sender!=web || e.Source!=Rpc.Page || web?.Source!=Rpc.Page)return;
+        receiving++;
         Request req=null;
+        int? requestId=null;
         int reserved=0;
         try{
-            req=Rpc.Parse(e.Source,e.WebMessageAsJson);
+            req=Rpc.Parse(e.Source,e.WebMessageAsJson,out requestId);
             var p=req.Data;
             object result=true;
             if(NeedsOperationSlot(req.Method)){
@@ -187,7 +222,7 @@ internal sealed partial class Shell {
                     await Task.Yield();
                     if(closing)return;
                     if(NeedsOperationSlot(req.Method)&&!operations.Active(req.Id))throw new OperationCanceledException();
-                    if(workflow.Busy)throw new InvalidOperationException();
+                    if(workflow.Busy&&NeedsOperationSlot(req.Method))throw new InvalidOperationException();
                     result=await space.Dispatch(req,()=>p.TryGetProperty("dropId",out var dropped)?drops.Resolve(dropped.GetGuid()):PickRoot(req.Method=="dev.scan"&&p.TryGetProperty("folder",out var key)?KnownFolder(key.GetString()):null),Confirm,devConfirm:Ask,Ru:Ru,meter:meter,privacy:prefs.Privacy);break;
                 case "cleanup.scan":
                 case "cleanup.prepare" when !probe:
@@ -201,8 +236,8 @@ internal sealed partial class Shell {
             }
             Send(new {jsonrpc="2.0",id=req.Id,result});
         }catch(Exception ex){
-            int code=req==null?-32600:ex is OperationCanceledException?-32800:ex.Message=="unexpectedStreams"?-32003:ex.Message=="restoreConflict"?-32002:ex.Message=="changedSinceScan"?-32001:-32000;
-            Send(new {jsonrpc="2.0",id=req?.Id,error=new {code,message=code==-32003?"Unexpected alternate data stream (ADS)":"Request rejected"}});
-        }finally{operations.Finish(reserved);if(closing && !workflow.Busy && !space.Busy && !toolBusy && Handle!=0)DestroyHandle();}
+            int code=ErrorCode(ex,req!=null,requestId);
+            Send(new {jsonrpc="2.0",id=requestId,error=new {code,message=code==-32003?"Unexpected alternate data stream (ADS)":"Request rejected"}});
+        }finally{receiving--;operations.Finish(reserved);if(closing && !workflow.Busy && !space.Busy && !toolBusy && Handle!=0)DestroyHandle();}
     }
 }

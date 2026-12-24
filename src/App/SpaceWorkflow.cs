@@ -74,10 +74,13 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         DiskNode node=>(node.FullPath,true), DiskFileItem file=>(file.FullPath,false),_=>throw new IOException()
     };
     internal async Task<object> Dispatch(Request request,Func<string> pick,Func<int,long,bool> confirm,bool inspect=true,Func<string,bool> devConfirm=null,bool Ru=false,IProgress<object> meter=null,bool privacy=false) {
-        if(Busy)throw new InvalidOperationException();
-        using var cts=active=new();
+        bool passive=!Shell.NeedsOperationSlot(request.Method);
+        if(!passive&&Busy)throw new InvalidOperationException();
+        if(disk==null&&request.Method.StartsWith("disk.",StringComparison.Ordinal)&&request.Method is not ("disk.analyze" or "disk.changes"))
+            throw new InvalidOperationException();
+        using var cts=passive?null:active=new CancellationTokenSource();
         try {
-            var token=cts.Token;
+            var token=cts?.Token??CancellationToken.None;
             var p=request.Data;
             int offset=p.TryGetProperty("offset",out var o)?o.GetInt32():0;
             Guid Id(string key)=>p.GetProperty(key).GetGuid();
@@ -154,7 +157,9 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 case "disk.getGrowth":return Page(disk.GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
                 case "disk.changes":{
                     string mode=p.TryGetProperty("mode",out var mv)?mv.GetString():"last";
-                    var report=await Task.Run(()=>StorageChanges.LoadSaved(snapshotRoot??local,mode,disk?.RootPath??Path.GetPathRoot(Environment.SystemDirectory),skipTemporary:disk==null),token);
+                    var current=disk;
+                    var report=await Task.Run(()=>StorageChanges.LoadSaved(snapshotRoot??local,mode,current?.RootPath??Path.GetPathRoot(Environment.SystemDirectory),skipTemporary:current==null),token);
+                    if(current!=disk)throw new OperationCanceledException();
                     object MapEntry(StorageChangeEntry e){
                         DiskNode node=disk?.FindNode(e.Path);
                         var trail=Trail(node);
@@ -190,9 +195,9 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 case "dev.prepare":{
                     plan=Guid.Empty;
                     if(scan!=Id("scanId")||clock()>=expiry)throw new InvalidOperationException();
-                    var wanted=p.GetProperty("ids").EnumerateArray().Select(e=>e.GetGuid()).ToArray();
+                    var wanted=p.GetProperty("ids").EnumerateArray().Select(e=>e.GetGuid()).ToHashSet();
                     selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&a.Files.Count>0).ToArray();
-                    if(selected.Length!=wanted.Length)throw new InvalidOperationException();
+                    if(selected.Length!=wanted.Count||wanted.Count!=p.GetProperty("ids").GetArrayLength())throw new InvalidOperationException();
                     direct=p.TryGetProperty("direct",out var mode)&&mode.GetBoolean();if(direct)throw new FormatException();dry=p.GetProperty("dryRun").GetBoolean();
                     planExpiry=Math.Min(expiry,clock()+60000);
                     plan=Guid.NewGuid();
@@ -212,7 +217,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 }
                 default:throw new FormatException();
             }
-        }finally {active=null;}
+        }finally {if(!passive)active=null;}
     }
 }
 

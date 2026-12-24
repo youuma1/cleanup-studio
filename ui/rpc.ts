@@ -20,7 +20,7 @@ host.addEventListener('message', e=>{
     events.dispatchEvent(new CustomEvent(msg.method,{detail:msg.params}))
     return
   }
-  if(msg.id===null&&msg.error){abortAll(msg.error.code);return}
+  if(!Number.isSafeInteger(msg.id))return
   const task=waiting.get(msg.id)
   if(!task)return
   waiting.delete(msg.id)

@@ -147,6 +147,25 @@ Reject(()=>Rpc.Parse(Rpc.Page+".evil",request),"source");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("{}", """{"path":"x"}""")),"extra path");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("\"id\":1","\"id\":1,\"id\":2")),"duplicate key");
 Reject(()=>Rpc.Parse(Rpc.Page,request.PadRight(65537)),"size");
+foreach(string bad in new[]{request.PadRight(65537),request.PadRight(2900001),request.Replace("{}","{\"extra\":1}")}){
+    int? correlated=null;
+    Reject(()=>Rpc.Parse(Rpc.Page,bad,out correlated),"invalid params or length");
+    Check(correlated==1&&Shell.ErrorCode(new FormatException(),false,correlated)==-32602,"RPC retains rejected request id");
+}
+foreach(var (error,code) in new (Exception,int)[]{(new IOException("changedSinceScan"),-32001),
+    (new IOException("restoreConflict"),-32002),(new IOException("unexpectedStreams"),-32003),
+    (new OperationCanceledException(),-32800),(new IOException(),-32000)})
+    Check(Shell.ErrorCode(error,true,1)==code,"Bridge error "+code);
+{
+    Guid x=Guid.NewGuid(),y=Guid.NewGuid(),z=Guid.NewGuid(),w=Guid.NewGuid();
+    var one=new DuplicateSet();var two=new DuplicateSet();
+    var map=new System.Collections.Generic.Dictionary<Guid,(DuplicateSet,ScanEntry)>{
+        [x]=(one,new()),[y]=(one,new()),[z]=(two,new()),[w]=(two,new())};
+    Check(Shell.ValidateKeepers(map,[x,z],[w,y]).Count==2,"One keeper per group");
+    foreach(Guid[] invalid in new Guid[][]{[y],[y,y],[x,w],[y,w,w],[y,Guid.NewGuid()]})
+        Reject(()=>Shell.ValidateKeepers(map,[x,z],invalid),"Invalid keeper set");
+    Reject(()=>Shell.ValidateKeepers(map,[x],[w]),"Foreign keeper");
+}
 Check(Rpc.Parse(Rpc.Page,request.PadRight(65536)).Id==1,"64 KiB inclusive");
 var hubBatch=request.Replace("cleanup.scan","hub.prepare").Replace("{}", """{"action":"update","ids":["12345678-1234-1234-1234-123456789012"]}""");
 var rollbackRequest=hubBatch.Replace("update","rollback");
@@ -229,6 +248,8 @@ var binary=Add(@"net\bin\a.pdb");
 var locked=Add(@"net\bin\busy.pdb");
 var source=Add(@"net\bin\a.cs");
 var service=new SpaceWorkflow(local,sandbox,()=>now);
+foreach(string method in new[]{"disk.current","disk.getCategories","disk.getLargest","disk.getGrowth","disk.snapshots","disk.diff"})
+    Reject(()=>service.Dispatch(new Request(1,method,JsonSerializer.SerializeToElement(new{})),()=>null,(_,_)=>false).GetAwaiter().GetResult(),method+" before scan");
 int prompts=0;
 JsonElement Dev(string method,object data){
     var req=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="dev."+method,@params=data}));

@@ -3,6 +3,24 @@ using System.Threading;
 using System.Diagnostics;
 namespace CleanupStudio;
 internal sealed partial class Shell {
+    internal static Dictionary<DuplicateSet,ScanEntry> ValidateKeepers(
+        IReadOnlyDictionary<Guid,(DuplicateSet group,ScanEntry file)> matches,Guid[] ids,Guid[] keepers){
+        var selected=ids.ToHashSet();
+        var groups=new HashSet<DuplicateSet>();
+        foreach(var id in selected){
+            if(!matches.TryGetValue(id,out var match))throw new InvalidOperationException();
+            groups.Add(match.group);
+        }
+        var result=new Dictionary<DuplicateSet,ScanEntry>();
+        foreach(var id in keepers){
+            if(selected.Contains(id)||!matches.TryGetValue(id,out var match)||!groups.Remove(match.group))
+                throw new InvalidOperationException();
+            result.Add(match.group,match.file);
+        }
+        if(groups.Count!=0||selected.Count==0)throw new InvalidOperationException();
+        return result;
+    }
+
     bool toolBusy;
     CancellationTokenSource toolCancel;
     readonly Dictionary<Guid,(DuplicateSet group,ScanEntry file)> matches=new();
@@ -77,7 +95,9 @@ internal sealed partial class Shell {
                     bound.Add(id,action=="disk"?space.Capture(id):FileGuard.Capture(location.path,location.directory));
                 }
             }
-            pending=(Guid.NewGuid(),Environment.TickCount64+60000,p.GetProperty("action").GetString(),ids,p.TryGetProperty("keepers",out var keep)?keep.EnumerateArray().Select(i=>i.GetGuid()).ToArray():[]);
+            Guid[] originals=action=="copies"?p.GetProperty("keepers").EnumerateArray().Select(i=>i.GetGuid()).ToArray():[];
+            if(action=="copies")ValidateKeepers(matches,ids,originals);
+            pending=(Guid.NewGuid(),Environment.TickCount64+60000,action,ids,originals);
             return new {planId=pending.id};
         }
         var plan=pending;
@@ -169,6 +189,7 @@ internal sealed partial class Shell {
             if(verb=="close"){ProcessOwner.Close(target,owners[idsToUse.Single()]);return;}
             var store=QuarantineStore.Default();
             if(verb=="copies"){
+                var keepers=ValidateKeepers(matches,idsToUse,plan.originals);
                 long totalCopyBytes=idsToUse.Sum(id=>matches[id].file.Length);
                 long movedBytes=0;
                 int doneCopies=0;
@@ -177,7 +198,7 @@ internal sealed partial class Shell {
                     using var batch=store.BeginBatch();
                     foreach(var group in idsToUse.Select(id=>matches[id]).GroupBy(x=>x.group)){
                         var files=group.Select(x=>x.file).ToArray();
-                        var keeper=plan.originals.Select(id=>matches[id]).Single(x=>x.group==group.Key).file;
+                        var keeper=keepers[group.Key];
                         DuplicateQuarantineService.MoveLocked(group.Key,keeper,files,Workflow.Local,home,store,token);
                         movedBytes+=files.Sum(f=>f.Length);
                         doneCopies+=files.Length;
