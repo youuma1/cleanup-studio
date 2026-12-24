@@ -16,6 +16,7 @@ namespace CleanupStudio {
         public string Id {get;set;}
         public string Name {get;set;}
         public string Group {get;set;}
+        public string Mode {get;set;}
         public CleanupProfile Profile {get;set;}
         public string Note {get;set;}
         public string[] Process {get;set;}
@@ -235,12 +236,15 @@ namespace CleanupStudio {
             var details=new List<string>();
             long bytes=0,errors=0;
             bool limited=false;
+            string[] protectedRoots=mode=="OldFolders"?ProtectedPaths.ProtectedVirtualDiskRoots():null;
             if(blockers.Length==0)foreach(var root in roots) {
                 token.ThrowIfCancellationRequested();
                 var totals=new ScanTotals();
                 int candidates=0;
                 foreach(var entry in FastScanner.Walk(root,totals,token,mode=="Thumbnails",mode=="OldFolders",cutoff)) {
-                    if(entry.Written>=cutoff || entry.Created>=cutoff || (entry.Attributes&0x5)!=0 || protectedPath(entry.Path) ||
+                    if(entry.Written>=cutoff || entry.Created>=cutoff ||
+                        (entry.Attributes&(mode=="OldFolders"?0x7u:0x5u))!=0 || protectedPath(entry.Path) ||
+                        (mode=="OldFolders" && (ProtectedPaths.IsVirtualDiskPath(entry.Path) || ProtectedPaths.IsInProtectedVirtualDiskRoot(entry.Path,protectedRoots))) ||
                         (mode=="OldFolders" && !entry.Directory && String.Equals(Path.GetDirectoryName(entry.Path),root,StringComparison.OrdinalIgnoreCase)) ||
                         (mode=="Thumbnails" && (!entry.Name.StartsWith("thumbcache_",StringComparison.OrdinalIgnoreCase) || !entry.Name.EndsWith(".db",StringComparison.OrdinalIgnoreCase))) ||
                         (!entry.Directory && extensions.Length>0 && !extensions.Contains(Path.GetExtension(entry.Path),StringComparer.OrdinalIgnoreCase)))continue;
@@ -255,7 +259,7 @@ namespace CleanupStudio {
             }
             int fileCount=files.Count;
             files.AddRange(directories.OrderByDescending(x=>x.Path.Length));
-            return new CleanupPlan{Name=name,Process=processes,Roots=roots,Items=files.ToArray(),Recommended=recommended,Blocking=blockers,
+            return new CleanupPlan{Name=name,Mode=mode??"",Process=processes,Roots=roots,Items=files.ToArray(),Recommended=recommended,Blocking=blockers,
                 Busy=blockers.Length>0,SkippedRoots=skipped.ToArray(),Details=details.ToArray(),Errors=errors,Bytes=bytes,FileCount=fileCount,Limited=limited,Cutoff=cutoff};
         }
         internal static bool TryReadSystemFreeSpace(out long freeBytes) {
@@ -287,9 +291,9 @@ namespace CleanupStudio {
             Action<int,int> onProgress=null,QuarantineStore quarantine=null) {
             Exclusions.CompiledRules rulesSnapshot=null;
             bool rulesUnavailable=false;
-            bool Remove(ScanEntry item,out long movedBytes){
+            bool Remove(ScanEntry item,bool oldFolders,out long movedBytes){
                 movedBytes=0;
-                if(quarantine==null){
+                if(quarantine==null || (item.Directory && oldFolders)){
                     if(!FileGuard.TryRemoveCleanup(item))return false;
                     movedBytes=item.Directory?0:item.Length;
                     return true;
@@ -326,6 +330,7 @@ namespace CleanupStudio {
                     rulesSnapshot=liveRules==null?null:liveRules.CaptureSnapshot();
                     rulesUnavailable=liveRules!=null && liveRules.State==ExclusionStorageState.Recovery;
                     using var batch=quarantine?.BeginBatch();
+                    string[] protectedRoots=ProtectedPaths.ProtectedVirtualDiskRoots();
                     long freeBefore=0;
                     bool hasBefore=TryReadSystemFreeSpace(out freeBefore);
                     int lockLookups=0;
@@ -344,7 +349,8 @@ namespace CleanupStudio {
                             continue;
                         }
                         var movedDirs=new List<string>();
-                        var ordered=quarantine==null
+                        bool isOldFolders=String.Equals(plan.Mode,"OldFolders",StringComparison.Ordinal);
+                        var ordered=quarantine==null || isOldFolders
                             ?plan.Items
                             :plan.Items.OrderBy(x=>x.Directory?0:1).ThenBy(x=>x.Directory?x.Path.Length:0).ToArray();
                         for(int i=0;i<ordered.Length;i++) {
@@ -356,15 +362,23 @@ namespace CleanupStudio {
                             try {
                                 if(quarantine!=null&&movedDirs.Any(dir=>Inside(item.Path,dir)))continue;
                                 if(item.Created>=plan.Cutoff || item.Written>=plan.Cutoff) {category.Skipped++;continue;}
+                                if(isOldFolders && ((item.Attributes&0x7u)!=0 ||
+                                    ProtectedPaths.IsVirtualDiskPath(item.Path) ||
+                                    ProtectedPaths.IsInProtectedVirtualDiskRoot(item.Path,protectedRoots))) {
+                                    category.Skipped++;continue;
+                                }
+                                if(isOldFolders && !item.Directory && (File.GetAttributes(FileGuard.NativePath(item.Path))&FileAttributes.Hidden)!=0) {
+                                    category.Skipped++;continue;
+                                }
                                 string refusal=null;
                                 bool removed=false;
                                 long movedBytes=0;
-                                if(rulesSnapshot==null)removed=Remove(item,out movedBytes);
+                                if(rulesSnapshot==null)removed=Remove(item,isOldFolders,out movedBytes);
                                 else if(rulesSnapshot.Matches(item.Path)) {
                                     refusal=rulesUnavailable?"Исключения недоступны: "+liveRules.RecoveryError:
                                         "Объект добавлен в исключения.";
                                     removed=false;
-                                } else if(!token.IsCancellationRequested) removed=Remove(item,out movedBytes);
+                                } else if(!token.IsCancellationRequested) removed=Remove(item,isOldFolders,out movedBytes);
                                 if(!removed) {
                                     category.Skipped++;
                                     if(refusal!=null && category.FirstError==null)category.FirstError=item.Path+": "+refusal;
@@ -373,7 +387,7 @@ namespace CleanupStudio {
                                 if(item.Directory){
                                     category.DeletedDirectories++;
                                     category.Bytes+=movedBytes;
-                                    if(quarantine!=null)movedDirs.Add(item.Path);
+                                    if(quarantine!=null && !isOldFolders)movedDirs.Add(item.Path);
                                 } else {category.DeletedFiles++;category.Bytes+=movedBytes;}
                             } catch(Exception error) {
                                 if(FileGuard.IsSkipped(error,emptyDirectory:item.Directory)) {

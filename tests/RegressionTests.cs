@@ -24,6 +24,7 @@ internal static class RegressionTests {
         TestAiRadarRegressions(sandbox,check,reject);
         TestComfyUiRegressions(sandbox,check,reject);
         TestOldFoldersQuarantine(sandbox,check,reject);
+        TestQuarantineIntegrityFixes(sandbox,check,reject);
         TestPrivacyAndRpc(sandbox,check);
         TestStorageChangesWindows(sandbox,check);
         TestSizeAndBinPlan(sandbox,check);
@@ -68,8 +69,11 @@ internal static class RegressionTests {
         using(var log=new FileStream(FileGuard.CreateExclusiveNewFile(Path.Combine(root,"pending.log")),FileAccess.Write)){
             log.Write(Encoding.UTF8.GetBytes("Prepared "+JsonSerializer.Serialize(entry)+"\n"));
         }
-        check(store.ListEntries().Length==0,"unfinished QuarantineDirectory journal is not recovered");
+        check(store.ListEntries().Length==0&&File.Exists(Path.Combine(entry.OriginalPath,"one.bin"))&&!Directory.Exists(partial),
+            "unfinished QuarantineDirectory journal is not recovered");
 
+        Directory.CreateDirectory(partial);
+        File.WriteAllBytes(Path.Combine(partial,"one.bin"),Bytes(3,1024));
         using(var log=new FileStream(FileGuard.CreateExclusiveNewFile(Path.Combine(root,"pending.log")),FileAccess.Write)){
             log.Write(Encoding.UTF8.GetBytes("Prepared "+JsonSerializer.Serialize(entry)+"\nCompleted "+id+"\n"));
         }
@@ -242,10 +246,334 @@ internal static class RegressionTests {
         var vault=new QuarantineStore(Path.Combine(sandbox,"oldfolders-vault"));
         var result=engine.Clean(new[]{plan},default,quarantine:vault);
         check(result.Outcome==CleanupOutcome.Completed&&!Directory.Exists(old),
-            "Old subfolders Temp quarantine moves the old directory");
+            "Old subfolders Temp quarantine removes empty old directory after moving old file");
         var entries=vault.ListEntries();
-        check(entries.Any(e=>e.IsDirectory&&e.OriginalPath.EndsWith("OldDir",StringComparison.OrdinalIgnoreCase)),
-            "Old subfolders Temp records the quarantined directory");
+        check(entries.Length==1&&!entries[0].IsDirectory&&entries[0].OriginalPath.EndsWith("old.tmp",StringComparison.OrdinalIgnoreCase),
+            "Old subfolders Temp records the quarantined file entry");
+        vault.RestoreEntry(entries[0].Id,default);
+        check(File.Exists(oldFile),"Restoring old.tmp recreates OldDir\\old.tmp");
+
+        // Old folder containing fresh, hidden, and excluded files must keep them untouched and remain on disk.
+        string mixedOld=Directory.CreateDirectory(Path.Combine(temp,"MixedOldDir")).FullName;
+        string mixedOldRegular=Path.Combine(mixedOld,"eligible.tmp");
+        string mixedFresh=Path.Combine(mixedOld,"fresh.tmp");
+        string mixedHidden=Path.Combine(mixedOld,"hidden.tmp");
+        string mixedExcluded=Path.Combine(mixedOld,"excluded.tmp");
+        File.WriteAllBytes(mixedOldRegular,Bytes(1,256));
+        File.WriteAllBytes(mixedFresh,Bytes(2,256));
+        File.WriteAllBytes(mixedHidden,Bytes(3,256));
+        File.WriteAllBytes(mixedExcluded,Bytes(4,256));
+        File.SetLastWriteTimeUtc(mixedOldRegular,oldTime);
+        File.SetCreationTimeUtc(mixedOldRegular,oldTime);
+        File.SetLastWriteTimeUtc(mixedHidden,oldTime);
+        File.SetCreationTimeUtc(mixedHidden,oldTime);
+        File.SetAttributes(mixedHidden,FileAttributes.Hidden);
+        File.SetLastWriteTimeUtc(mixedExcluded,oldTime);
+        File.SetCreationTimeUtc(mixedExcluded,oldTime);
+        Directory.SetLastWriteTimeUtc(mixedOld,oldTime);
+        Directory.SetCreationTimeUtc(mixedOld,oldTime);
+
+        var mixedRules=new Exclusions(local,profile);
+        mixedRules.Save([mixedExcluded]);
+        var mixedPlans=engine.Scan(mixedRules.Matches,default,cachesOnly:false,profileFilter:CleanupProfile.Basic);
+        var mixedPlan=mixedPlans.Single(p=>p.Id=="user-temp-folders");
+        check(mixedPlan.Items.Any(x=>!x.Directory&&x.Path.Equals(mixedOldRegular,StringComparison.OrdinalIgnoreCase))&&
+              !mixedPlan.Items.Any(x=>x.Path.Equals(mixedFresh,StringComparison.OrdinalIgnoreCase))&&
+              !mixedPlan.Items.Any(x=>x.Path.Equals(mixedHidden,StringComparison.OrdinalIgnoreCase))&&
+              !mixedPlan.Items.Any(x=>x.Path.Equals(mixedExcluded,StringComparison.OrdinalIgnoreCase)),
+            "OldFolders plan excludes fresh, hidden, and excluded files inside old directory");
+        var mixedVault=new QuarantineStore(Path.Combine(sandbox,"oldfolders-mixed-vault"));
+        engine.Clean(new[]{mixedPlan},default,liveRules:mixedRules,quarantine:mixedVault);
+        check(!File.Exists(mixedOldRegular)&&File.Exists(mixedFresh)&&File.Exists(mixedHidden)&&File.Exists(mixedExcluded)&&Directory.Exists(mixedOld),
+            "OldFolders quarantine moves only eligible old file and preserves fresh/hidden/excluded files and folder");
+    }
+
+    static void TestQuarantineIntegrityFixes(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        string work=Directory.CreateDirectory(Path.Combine(sandbox,"q-integrity")).FullName;
+
+        // C1a: Mid-directory-move crash (clean rollback)
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"c1-move-clean"));
+            FileGuard.CreateSettingsDirectory(vault.RootDirectory);
+            FileGuard.CreateSettingsDirectory(vault.ItemsDirectory);
+            string origDir=Directory.CreateDirectory(Path.Combine(work,"c1-move-orig")).FullName;
+            string keptFile=Path.Combine(origDir,"kept.bin");
+            File.WriteAllBytes(keptFile,Bytes(10,128));
+            string id=Guid.NewGuid().ToString("N");
+            string payloadDir=Directory.CreateDirectory(Path.Combine(vault.ItemsDirectory,id)).FullName;
+            byte[] movedBytes=Bytes(11,256);
+            File.WriteAllBytes(Path.Combine(payloadDir,"moved.bin"),movedBytes);
+            var pendingEntry=new QuarantineEntry{
+                Id=id,Kind=QuarantineKind.Leftover,OriginalPath=origDir,
+                QuarantinedAtUtc=DateTime.UtcNow.ToString("o"),SizeBytes=384,FileCount=2,IsDirectory=true,Sha256=new string('0',64)
+            };
+            File.WriteAllText(vault.ManifestPath,JsonSerializer.Serialize(new QuarantineManifest{Version=1,Entries=[]}));
+            File.WriteAllText(Path.Combine(vault.RootDirectory,"pending.log"),"Prepared "+JsonSerializer.Serialize(pendingEntry)+"\n");
+            var entries=vault.ListEntries();
+            check(entries.Length==0&&!Directory.Exists(payloadDir)&&!vault.HasUnresolvedJournal&&
+                  File.ReadAllBytes(Path.Combine(origDir,"moved.bin")).SequenceEqual(movedBytes)&&File.Exists(keptFile),
+                "C1: incomplete directory move rolls back cleanly and clears pending.log");
+        }
+
+        // C1b: Mid-directory-move crash with conflict keeps pending.log until conflict resolved
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"c1-move-conflict"));
+            FileGuard.CreateSettingsDirectory(vault.RootDirectory);
+            FileGuard.CreateSettingsDirectory(vault.ItemsDirectory);
+            string origDir=Directory.CreateDirectory(Path.Combine(work,"c1-move-conflict-orig")).FullName;
+            File.WriteAllBytes(Path.Combine(origDir,"moved.bin"),Bytes(99,64)); // conflicting different file
+            string id=Guid.NewGuid().ToString("N");
+            string payloadDir=Directory.CreateDirectory(Path.Combine(vault.ItemsDirectory,id)).FullName;
+            byte[] movedBytes=Bytes(12,256);
+            File.WriteAllBytes(Path.Combine(payloadDir,"moved.bin"),movedBytes);
+            var pendingEntry=new QuarantineEntry{
+                Id=id,Kind=QuarantineKind.Leftover,OriginalPath=origDir,
+                QuarantinedAtUtc=DateTime.UtcNow.ToString("o"),SizeBytes=256,FileCount=1,IsDirectory=true,Sha256=new string('0',64)
+            };
+            File.WriteAllText(vault.ManifestPath,JsonSerializer.Serialize(new QuarantineManifest{Version=1,Entries=[]}));
+            File.WriteAllText(Path.Combine(vault.RootDirectory,"pending.log"),"Prepared "+JsonSerializer.Serialize(pendingEntry)+"\n");
+            var entries=vault.ListEntries();
+            check(entries.Length==0&&vault.HasUnresolvedJournal&&File.Exists(Path.Combine(payloadDir,"moved.bin")),
+                "C1: incomplete directory move with conflict preserves pending.log and payload");
+            File.Delete(Path.Combine(origDir,"moved.bin"));
+            entries=vault.ListEntries();
+            check(entries.Length==0&&!vault.HasUnresolvedJournal&&!Directory.Exists(payloadDir)&&
+                  File.ReadAllBytes(Path.Combine(origDir,"moved.bin")).SequenceEqual(movedBytes),
+                "C1: incomplete directory move recovers and clears pending.log after conflict removal");
+        }
+
+        // C1c: Mid-directory-restore crash (clean rollback)
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"c1-restore-clean"));
+            string origDir=Directory.CreateDirectory(Path.Combine(work,"c1-restore-orig")).FullName;
+            File.WriteAllBytes(Path.Combine(origDir,"a.bin"),Bytes(20,100));
+            File.WriteAllBytes(Path.Combine(origDir,"b.bin"),Bytes(21,150));
+            var rec=vault.QuarantineDirectory(FileGuard.Capture(origDir,true),null,default);
+            string payloadDir=Path.Combine(vault.ItemsDirectory,rec.Id);
+            Directory.CreateDirectory(origDir);
+            File.Move(Path.Combine(payloadDir,"a.bin"),Path.Combine(origDir,"a.bin"));
+            File.WriteAllText(Path.Combine(vault.RootDirectory,"restore.log"),"Prepared "+JsonSerializer.Serialize(rec)+"\n");
+            var entries=vault.ListEntries();
+            check(entries.Length==1&&!vault.HasUnresolvedJournal&&!Directory.Exists(origDir)&&
+                  vault.InspectSelection([[entries[0]]],default).Single()=="verified",
+                "C1: incomplete directory restore rolls back cleanly and keeps entry verified");
+            vault.RestoreEntry(rec.Id,default);
+            check(File.ReadAllBytes(Path.Combine(origDir,"a.bin")).SequenceEqual(Bytes(20,100))&&
+                  File.ReadAllBytes(Path.Combine(origDir,"b.bin")).SequenceEqual(Bytes(21,150)),
+                "C1: recovered directory restores cleanly afterwards");
+        }
+
+        // C1d: Mid-directory-restore crash with lock keeps restore.log until released
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"c1-restore-lock"));
+            string origDir=Directory.CreateDirectory(Path.Combine(work,"c1-restore-lock-orig")).FullName;
+            File.WriteAllBytes(Path.Combine(origDir,"a.bin"),Bytes(22,100));
+            File.WriteAllBytes(Path.Combine(origDir,"b.bin"),Bytes(23,150));
+            var rec=vault.QuarantineDirectory(FileGuard.Capture(origDir,true),null,default);
+            string payloadDir=Path.Combine(vault.ItemsDirectory,rec.Id);
+            Directory.CreateDirectory(origDir);
+            string movedA=Path.Combine(origDir,"a.bin");
+            File.Move(Path.Combine(payloadDir,"a.bin"),movedA);
+            File.WriteAllText(Path.Combine(vault.RootDirectory,"restore.log"),"Prepared "+JsonSerializer.Serialize(rec)+"\n");
+            using(var held=File.Open(movedA,FileMode.Open,FileAccess.Read,FileShare.None)){
+                var entries=vault.ListEntries();
+                check(entries.Length==1&&vault.HasUnresolvedJournal,
+                    "C1: incomplete directory restore with lock keeps restore.log");
+            }
+            var after=vault.ListEntries();
+            check(after.Length==1&&!vault.HasUnresolvedJournal&&!Directory.Exists(origDir)&&
+                  vault.InspectSelection([[after[0]]],default).Single()=="verified",
+                "C1: incomplete directory restore finishes rollback once lock releases");
+        }
+
+        // H2: Truncated/corrupt stub rejected; cleaned when original intact; preserved when original missing
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"h2-stubs"));
+            FileGuard.CreateSettingsDirectory(vault.RootDirectory);
+            FileGuard.CreateSettingsDirectory(vault.ItemsDirectory);
+            string orig=Path.Combine(work,"h2-orig.bin");
+            byte[] data=Bytes(30,512);
+            File.WriteAllBytes(orig,data);
+            string id=Guid.NewGuid().ToString("N");
+            string payload=Path.Combine(vault.ItemsDirectory,id);
+            string staging=payload+".partial";
+            File.WriteAllBytes(payload,Bytes(31,512)); // wrong content stub (simulates preallocated crash)
+            File.WriteAllBytes(staging,Bytes(32,64));
+            var entry=new QuarantineEntry{
+                Id=id,Kind=QuarantineKind.DiskAnalyzer,OriginalPath=orig,
+                QuarantinedAtUtc=DateTime.UtcNow.ToString("o"),SizeBytes=data.Length,FileCount=1,IsDirectory=false,Sha256=Hex(data)
+            };
+            File.WriteAllText(vault.ManifestPath,JsonSerializer.Serialize(new QuarantineManifest{Version=1,Entries=[]}));
+            File.WriteAllText(Path.Combine(vault.RootDirectory,"pending.log"),"Prepared "+JsonSerializer.Serialize(entry)+"\n");
+            var recovered=vault.ListEntries();
+            check(recovered.Length==0&&!File.Exists(payload)&&!File.Exists(staging)&&!vault.HasUnresolvedJournal,
+                "H2: corrupt stub and .partial are rejected and cleaned when original is intact");
+
+            // Original missing -> do NOT accept stub and do NOT delete pending.log or stub
+            File.Delete(orig);
+            File.WriteAllBytes(payload,Bytes(33,512));
+            File.WriteAllText(Path.Combine(vault.RootDirectory,"pending.log"),"Prepared "+JsonSerializer.Serialize(entry)+"\n");
+            recovered=vault.ListEntries();
+            check(recovered.Length==0&&File.Exists(payload)&&vault.HasUnresolvedJournal,
+                "H2: corrupt stub is not accepted and pending.log is preserved when original is missing");
+        }
+
+        // H3: Zone.Identifier allowed & preserved across cross-volume move and restore; custom ADS returns unexpectedStreams
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"h3-motw"));
+            string motwFile=Path.Combine(work,"downloaded.zip");
+            byte[] payload=Bytes(40,4096);
+            string zoneText="[ZoneTransfer]\r\nZoneId=3\r\nReferrerUrl=https://example.com/\r\n";
+            File.WriteAllBytes(motwFile,payload);
+            File.WriteAllText(motwFile+":Zone.Identifier",zoneText);
+            var rules=new Exclusions(Path.Combine(work,"h3-local"),work);
+            var scanItem=new SweeperItem{
+                Name="downloaded.zip",Path=motwFile,Extension=".zip",Category="archive",
+                SizeBytes=payload.Length,LastWriteUtc=File.GetLastWriteTimeUtc(motwFile),
+                Expected=FileGuard.Capture(motwFile)
+            };
+            var swOut=DownloadsSweeper.QuarantineSelected([scanItem],rules,vault,default);
+            var entry=vault.ListEntries().Single();
+            check(swOut.QuarantinedCount==1&&vault.InspectSelection([[entry]],default).Single()=="verified",
+                "H3: DownloadsSweeper quarantines file with Zone.Identifier and verifies it");
+            vault.RestoreEntry(entry.Id,default);
+            check(File.ReadAllBytes(motwFile).SequenceEqual(payload)&&File.ReadAllText(motwFile+":Zone.Identifier")==zoneText,
+                "H3: Zone.Identifier survives same-volume quarantine and restore");
+
+            // Cross-volume path
+            var xEntry=vault.QuarantineFile(motwFile,QuarantineKind.Downloads,default,forceCrossVolume:true);
+            string xPayload=Path.Combine(vault.ItemsDirectory,xEntry.Id);
+            check(File.ReadAllText(xPayload+":Zone.Identifier")==zoneText&&
+                  vault.InspectSelection([[xEntry]],default).Single()=="verified",
+                "H3: Zone.Identifier preserved on cross-volume quarantine");
+            vault.RestoreEntry(xEntry.Id,default);
+            check(File.ReadAllText(motwFile+":Zone.Identifier")==zoneText,
+                "H3: Zone.Identifier preserved after restore");
+
+            // Non-MotW ADS returns unexpectedStreams (not changedSinceScan)
+            string adsFile=Path.Combine(work,"custom-ads.bin");
+            File.WriteAllBytes(adsFile,Bytes(41,128));
+            var capturedAds=FileGuard.Capture(adsFile);
+            File.WriteAllText(adsFile+":custom","secret");
+            string adsErr=null;
+            try{vault.QuarantineFile(capturedAds,null,QuarantineKind.DiskAnalyzer,default);}
+            catch(IOException e){adsErr=e.Message;}
+            check(adsErr=="unexpectedStreams",
+                "H3: custom ADS throws unexpectedStreams instead of changedSinceScan");
+            using(var vr=FileGuard.OpenRegularRead(adsFile))
+                check(NamedStreams.Inspect(vr.Stream.SafeFileHandle)==StreamState.Named,
+                    "H3: NamedStreams.Inspect classifies custom ADS as Named");
+
+            // Oversized Zone.Identifier (> 64 KiB) rejected on cross-volume move
+            string bigMotw=Path.Combine(work,"big-motw.bin");
+            File.WriteAllBytes(bigMotw,Bytes(42,128));
+            File.WriteAllBytes(bigMotw+":Zone.Identifier",new byte[NamedStreams.MaxZoneIdentifierBytes+1]);
+            string bigErr=null;
+            try{vault.QuarantineFile(bigMotw,QuarantineKind.Downloads,default,forceCrossVolume:true);}
+            catch(IOException e){bigErr=e.Message;}
+            check(bigErr=="unexpectedStreams"&&File.Exists(bigMotw),
+                "H3: oversized Zone.Identifier is rejected cleanly");
+        }
+
+        // H4: Empty ReadOnly directory removed safely; directory tree with ReadOnly subdir & file roundtrips
+        {
+            string roDir=Directory.CreateDirectory(Path.Combine(work,"h4-empty-ro")).FullName;
+            File.SetAttributes(roDir,FileAttributes.Directory|FileAttributes.ReadOnly);
+            FileGuard.RemoveEmptyDirectorySafe(roDir);
+            check(!Directory.Exists(roDir),"H4: RemoveEmptyDirectorySafe removes empty ReadOnly directory");
+
+            var vault=new QuarantineStore(Path.Combine(work,"h4-vault"));
+            string tree=Directory.CreateDirectory(Path.Combine(work,"h4-tree")).FullName;
+            string sub=Directory.CreateDirectory(Path.Combine(tree,"ro-sub")).FullName;
+            string roFile=Path.Combine(sub,"ro.txt");
+            File.WriteAllText(roFile,"readonly");
+            File.SetAttributes(roFile,FileAttributes.ReadOnly);
+            File.SetAttributes(sub,FileAttributes.Directory|FileAttributes.ReadOnly);
+            var rec=vault.QuarantineDirectory(FileGuard.Capture(tree,true),null,default);
+            check(!Directory.Exists(tree),"H4: QuarantineDirectory moves ReadOnly subdir and file");
+            vault.RestoreEntry(rec.Id,default);
+            check(File.Exists(roFile)&&File.ReadAllText(roFile)=="readonly",
+                "H4: RestoreEntry restores ReadOnly subdir and file");
+            File.SetAttributes(roFile,FileAttributes.Normal);
+            File.SetAttributes(sub,FileAttributes.Directory);
+        }
+
+        // M4: FILE_BASIC_INFO (timestamps & attributes) preserved in CopyAndDeleteCrossVolume
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"m4-basic"));
+            string src=Path.Combine(work,"m4-file.bin");
+            File.WriteAllBytes(src,Bytes(50,1024));
+            var created=new DateTime(2021,5,10,12,34,56,DateTimeKind.Utc);
+            var written=new DateTime(2022,8,15,8,20,30,DateTimeKind.Utc);
+            File.SetCreationTimeUtc(src,created);
+            File.SetLastWriteTimeUtc(src,written);
+            File.SetAttributes(src,FileAttributes.Hidden|FileAttributes.Archive);
+            var entry=vault.QuarantineFile(src,QuarantineKind.DiskAnalyzer,default,forceCrossVolume:true);
+            string payload=Path.Combine(vault.ItemsDirectory,entry.Id);
+            check(File.GetCreationTimeUtc(payload)==created&&
+                  File.GetLastWriteTimeUtc(payload)==written&&
+                  (File.GetAttributes(payload)&FileAttributes.Hidden)!=0,
+                "M4: cross-volume quarantine preserves CreationTime, LastWriteTime, and Hidden attribute");
+            vault.RestoreEntry(entry.Id,default);
+            check(File.GetCreationTimeUtc(src)==created&&
+                  File.GetLastWriteTimeUtc(src)==written&&
+                  (File.GetAttributes(src)&FileAttributes.Hidden)!=0,
+                "M4: restore preserves CreationTime, LastWriteTime, and Hidden attribute");
+            File.SetAttributes(src,FileAttributes.Normal);
+        }
+
+        // H1a: PurgeAll persists manifest in finally on OperationCanceledException
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"h1-purgeall-cancel"));
+            QuarantineEntry Add(string name){
+                string p=Path.Combine(work,name);
+                File.WriteAllBytes(p,Bytes(name.Length,64));
+                return vault.QuarantineFile(p,QuarantineKind.DiskAnalyzer,default);
+            }
+            var a=Add("h1-a.bin");
+            var b=Add("h1-b.bin");
+            var c=Add("h1-c.bin");
+            using var cts=new CancellationTokenSource();
+            bool cancelled=false;
+            try{
+                vault.PurgeAll(cts.Token,id=>{if(id==b.Id){cts.Cancel();cts.Token.ThrowIfCancellationRequested();}});
+            }catch(OperationCanceledException){cancelled=true;}
+            var left=vault.ListEntries().Select(e=>e.Id).ToHashSet();
+            check(cancelled&&!left.Contains(a.Id)&&left.Contains(b.Id)&&left.Contains(c.Id)&&
+                  !File.Exists(Path.Combine(vault.ItemsDirectory,a.Id))&&
+                  File.Exists(Path.Combine(vault.ItemsDirectory,b.Id))&&
+                  File.Exists(Path.Combine(vault.ItemsDirectory,c.Id)),
+                "H1: PurgeAll persists manifest on cancellation without losing remaining entries");
+        }
+
+        // H1b: Partially deleted directory purge can be safely resumed while Restore still rejects
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"h1-dir-resume"));
+            string d=Directory.CreateDirectory(Path.Combine(work,"h1-dir")).FullName;
+            File.WriteAllBytes(Path.Combine(d,"f1.bin"),Bytes(60,128));
+            File.WriteAllBytes(Path.Combine(d,"f2.bin"),Bytes(61,128));
+            var rec=vault.QuarantineDirectory(FileGuard.Capture(d,true),null,default);
+            using var cts=new CancellationTokenSource();
+            bool cancelled=false;
+            try{
+                vault.PurgeEntry(rec.Id,cts.Token,[rec],onFilePurged:_=>cts.Cancel());
+            }catch(OperationCanceledException){cancelled=true;}
+            string payloadDir=Path.Combine(vault.ItemsDirectory,rec.Id);
+            check(cancelled&&Directory.Exists(payloadDir)&&Directory.GetFiles(payloadDir).Length==1&&
+                  File.Exists(Path.Combine(vault.RootDirectory,"purge.log")),
+                "H1: mid-directory purge records purge.log after first file deletion");
+            reject(()=>vault.RestoreEntry(rec.Id,default),"H1: Restore still rejects partially purged directory");
+            check(vault.InspectSelection([[rec]],default).Single()=="unverified",
+                "H1: InspectSelection marks partially purged directory as unverified");
+            string extra=Path.Combine(payloadDir,"tamper.bin");
+            File.WriteAllBytes(extra,Bytes(62,32));
+            reject(()=>vault.PurgeEntry(rec.Id,default),"H1: resume purge rejects unexpected extra file");
+            File.Delete(extra);
+            vault.PurgeEntry(rec.Id,default);
+            check(!Directory.Exists(payloadDir)&&vault.ListEntries().Length==0&&
+                  !File.Exists(Path.Combine(vault.RootDirectory,"purge.log")),
+                "H1: resume purge deletes remaining file, cleans empty dir, updates manifest, and removes purge.log");
+        }
     }
 
     static void TestPrivacyAndRpc(string sandbox,Action<bool,string> check){

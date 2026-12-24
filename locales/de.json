@@ -121,6 +121,7 @@
   "Browser cache · ": "Browsercache · ",
   "Could not save settings": "Speichern fehlgeschlagen",
   "Item changed. Scan again.": "Objekt geändert. Neu scannen.",
+  "Alternate data streams (ADS) are not supported.": "Alternative Datenströme (ADS) werden nicht unterstützt.",
   "Operation unavailable. Check exclusions and scan again.": "Ausschlüsse prüfen und neu scannen.",
   "Drop 1–32 local files": "1–32 lokale Dateien ablegen",
   "Sidebar": "Seitenleiste",

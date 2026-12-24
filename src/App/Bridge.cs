@@ -201,8 +201,8 @@ internal sealed partial class Shell {
             }
             Send(new {jsonrpc="2.0",id=req.Id,result});
         }catch(Exception ex){
-            int code=req==null?-32600:ex is OperationCanceledException?-32800:ex.Message=="restoreConflict"?-32002:ex.Message=="changedSinceScan"?-32001:-32000;
-            Send(new {jsonrpc="2.0",id=req?.Id,error=new {code,message="Request rejected"}});
+            int code=req==null?-32600:ex is OperationCanceledException?-32800:ex.Message=="unexpectedStreams"?-32003:ex.Message=="restoreConflict"?-32002:ex.Message=="changedSinceScan"?-32001:-32000;
+            Send(new {jsonrpc="2.0",id=req?.Id,error=new {code,message=code==-32003?"Unexpected alternate data stream (ADS)":"Request rejected"}});
         }finally{operations.Finish(reserved);if(closing && !workflow.Busy && !space.Busy && !toolBusy && Handle!=0)DestroyHandle();}
     }
 }

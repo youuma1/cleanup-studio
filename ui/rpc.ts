@@ -27,6 +27,7 @@ host.addEventListener('message', e=>{
   if(msg.error){
     task.reject(msg.error.code)
     if(msg.error.code===-32001)setTimeout(()=>events.dispatchEvent(new Event('changedSinceScan')),0)
+    if(msg.error.code===-32003)setTimeout(()=>events.dispatchEvent(new Event('unexpectedStreams')),0)
   }
   else task.resolve(msg.result)
 })

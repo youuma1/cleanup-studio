@@ -121,6 +121,7 @@
   "Browser cache · ": "Browser cache · ",
   "Could not save settings": "Could not save settings",
   "Item changed. Scan again.": "Item changed. Scan again.",
+  "Alternate data streams (ADS) are not supported.": "Alternate data streams (ADS) are not supported.",
   "Operation unavailable. Check exclusions and scan again.": "Operation unavailable. Check exclusions and scan again.",
   "Drop 1–32 local files": "Drop 1–32 local files",
   "Sidebar": "Sidebar",

@@ -121,6 +121,7 @@
   "Browser cache · ": "浏览器缓存 · ",
   "Could not save settings": "设置保存失败",
   "Item changed. Scan again.": "对象已改变，请重新扫描。",
+  "Alternate data streams (ADS) are not supported.": "不支持备用数据流 (ADS)。",
   "Operation unavailable. Check exclusions and scan again.": "请检查排除项并重新扫描。",
   "Drop 1–32 local files": "拖放 1–32 个本地文件",
   "Sidebar": "侧边栏",
