@@ -137,8 +137,7 @@ internal sealed class DevSpace {
             if(a.Whole){
                 var expected=a.Files.Concat(a.Dirs).Append(a.Root).ToDictionary(f=>f.Path,StringComparer.Ordinal);
                 void Validate(ScanEntry f){
-                    if(!expected.TryGetValue(f.Path,out var old)||!f.HasIdentity||f.IndexHigh!=old.IndexHigh||
-                        f.IndexLow!=old.IndexLow||f.Volume!=old.Volume||f.Directory!=old.Directory||
+                    if(!expected.TryGetValue(f.Path,out var old)||!f.HasIdentity||f.Id!=old.Id||f.Directory!=old.Directory||
                         !f.Directory&&(f.Length!=old.Length||f.Written!=old.Written)||
                         Is(Path.GetFileName(f.Path),".git")||rules.Matches(f.Path))throw new IOException();
                 }
@@ -154,7 +153,7 @@ internal sealed class DevSpace {
                             if(!FileGuard.TryRemoveCleanup(f))throw new IOException();
                         }
                         foreach(var d in a.Dirs.OrderByDescending(d=>d.Path.Length).Append(a.Root))
-                            FileGuard.RemoveEmptyDirectorySafe(d.Path,d.Volume,d.IndexHigh,d.IndexLow);
+                            FileGuard.RemoveEmptyDirectorySafe(d.Path,d.Id);
                     }
                 }
                 bytes+=a.Recoverable;

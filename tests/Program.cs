@@ -186,6 +186,23 @@ foreach(var (filter,count) in new[]{(CleanupProfile.Basic,13),(CleanupProfile.Ga
     Check(catalog.Count(r=>CleanupCatalog.MatchesProfile(r.Profile,filter))==count,$"{filter} {count}");
 
 try{
+{
+    var folder=Directory.CreateDirectory(Path.Combine(sandbox,"identity")).FullName;
+    Check(FileGuard.LegacyIdentity(50,7,1,2)==new FileGuard.FileKey(7,4294967298,0),"unsupported API preserves 64 bit ID");
+    try{FileGuard.LegacyIdentity(5,1,2,3);throw new Exception("silent downgrade");}
+    catch(System.ComponentModel.Win32Exception ex){Check(ex.NativeErrorCode==5,"identity access denied never downgraded");}
+    Check(FileGuard.SettingsMutex.NameFor(folder)==FileGuard.SettingsMutex.NameFor(FileGuard.NativePath(folder.ToUpperInvariant())),"extended settings alias uses same mutex");
+    var file=Path.Combine(folder,"модель-模型.bin");
+    File.WriteAllBytes(file,[1,2,3]);
+    var entry=FastScanner.Walk(folder,new(),default,false,false,default).Single();
+    Check(FileGuard.TryGetFileIdentity(file,out var id,out _) && id==entry.Id && id==FileGuard.Capture(file).Id,"enumeration and handle file IDs agree");
+    entry.Id=id with {High=id.High^1};
+    Reject(()=>FileGuard.OpenVerifiedRead(entry,false).Dispose(),"different upper file ID rejected");
+    Check(new FileGuard.FileKey(1,0,1).Valid && !default(FileGuard.FileKey).Valid,"128 bit file identity");
+    foreach(var badPath in new[]{@"CON.txt","nul","Com1.foo","Lpt²","aux .txt","end.","tail ",@"a\..\b"})
+        Reject(()=>FileGuard.NormalizePath(FileGuard.NativePath(Path.Combine(folder,badPath))),"reject device or alias "+badPath);
+    Reject(()=>FileGuard.NormalizePath(@"\\?\UNC\server\folder"),"extended UNC rejected");
+}
 QuarantineRecoveryTests.Run(sandbox);
 OperationIdentityTests.Run(sandbox);
 RpcConcurrencyTests.Run();

@@ -1400,8 +1400,8 @@ internal static class AiRadar {
     }
 
     static string PhysicalFileKey(string path){
-        if(FileGuard.TryGetFileIdentity(path,out uint vol,out uint hi,out uint lo,out _))
-            return $"id:{vol:X8}:{hi:X8}:{lo:X8}";
+        if(FileGuard.TryGetFileIdentity(path,out var key,out _))
+            return "id:"+key.Key;
         return "path:"+FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)).ToUpperInvariant();
     }
 
@@ -1483,6 +1483,7 @@ internal static class AiRadar {
         var physical=new Dictionary<string,long>(StringComparer.Ordinal);
         physicalEntries=new Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)>(StringComparer.Ordinal);
         var shared=new HashSet<string>();
+        using var identities=new FileGuard.IdentityReader();
         foreach(var item in items) {
             token.ThrowIfCancellationRequested();
             if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
@@ -1490,11 +1491,11 @@ internal static class AiRadar {
             if(files==null){item.Unverified=true;continue;}
             var keys=new List<string>();
             foreach(var file in files) {
-                if(!FileGuard.TryGetFileIdentity(file.Path,out var vol,out var hi,out var lo,out var links)){
+                if(!identities.TryRead(file.Path,out var id,out var links)){
                     item.Unverified=true;
                     continue;
                 }
-                string key=$"{vol}:{hi}:{lo}";
+                string key=id.Key;
                 keys.Add(key+":"+file.Length);
                 if(links>1){item.Linked=true;shared.Add(key);}
                 if(!physical.TryAdd(key,file.Length))shared.Add(key);

@@ -65,8 +65,7 @@ internal static class LargestFiles {
         ProtectedPaths.EnsureFileAllowed(file.FullPath);
         var entry=FileGuard.Capture(file.FullPath);
         if(!entry.HasIdentity || entry.Links!=1 || entry.Length!=file.SizeBytes || entry.Written!=file.LastWriteUtc ||
-           expected!=null && (entry.Volume!=expected.Volume || entry.IndexHigh!=expected.IndexHigh ||
-           entry.IndexLow!=expected.IndexLow || entry.Created!=expected.Created))throw new IOException();
+           expected!=null && (entry.Id!=expected.Id || entry.Created!=expected.Created))throw new IOException();
         return entry;
     }
 }

@@ -24,11 +24,37 @@ namespace CleanupStudio {
             public System.Runtime.InteropServices.ComTypes.FILETIME Created, Accessed, Written;
             public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
         }
+        // FILE_ID_INFO uses a 64-bit volume serial and an opaque 16-byte identifier.
+        [StructLayout(LayoutKind.Sequential)]
+        internal readonly record struct FileKey(ulong Volume,ulong Low,ulong High) {
+            internal bool Valid=>(Low|High)!=0;
+            internal string Key=>$"{Volume:X}:{High:X}:{Low:X}";
+        }
+        [DllImport("kernel32.dll",SetLastError=true,EntryPoint="GetFileInformationByHandleEx")]
+        static extern bool ReadFileId(SafeFileHandle handle,int kind,out FileKey key,uint size);
+
+        static FileKey Identity(SafeFileHandle handle,FileInfo data,out bool extended){
+            extended=ReadFileId(handle,18,out var key,24);
+            if(!extended){
+                int error=Marshal.GetLastWin32Error();
+                key=LegacyIdentity(error,data.Volume,data.IndexHigh,data.IndexLow);
+            }
+            if(!key.Valid)throw new IOException("missingFileIdentity");
+            return key;
+        }
+
+        internal static FileKey LegacyIdentity(int error,uint volume,uint high,uint low){
+            if(error is not (1 or 50 or 87 or 120))throw new Win32Exception(error);
+            return new(volume,((ulong)high<<32)|low,0);
+        }
+
         internal sealed class DirectoryLease : IDisposable {
             readonly List<SafeFileHandle> handles=new List<SafeFileHandle>();
             internal string PinnedPath;
-            internal uint Volume, High, Low;
+            internal FileKey Id;
+            internal bool Extended;
             internal DateTime Written;
+            internal int Count=>handles.Count;
             internal SafeFileHandle Last {get{return handles[handles.Count-1];}}
             internal void Add(SafeFileHandle handle) {handles.Add(handle);}
             public void Dispose() {foreach(var handle in handles)handle.Dispose();}
@@ -180,7 +206,7 @@ namespace CleanupStudio {
                         throw new IOException("Объект больше не является каталогом: "+parent);
                     if(!SamePath(parent,handle,reportPathErrors))
                         throw new IOException("Фактический путь каталога изменился: "+parent);
-                    lease.Written=DateTime.FromFileTimeUtc(Time(data.Written));lease.Volume=data.Volume;lease.High=data.IndexHigh;lease.Low=data.IndexLow;
+                    lease.Written=DateTime.FromFileTimeUtc(Time(data.Written));if(lease.Count==parents.Count)lease.Id=Identity(handle,data,out lease.Extended);
                 }
                 lease.PinnedPath=full;
                 return lease;
@@ -189,7 +215,7 @@ namespace CleanupStudio {
         internal sealed class SettingsMutex : IDisposable {
             readonly Mutex mutex;
             internal static string NameFor(string directory) {
-                string key=Path.GetFullPath(directory).TrimEnd('\\').ToUpperInvariant();
+                string key=Path.GetFullPath(StripExtendedPrefix(directory)).TrimEnd('\\').ToUpperInvariant();
                 return @"Global\CleanupStudio.Settings."+CurrentUser().Value+"."+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
             }
             internal SettingsMutex(string directory) {
@@ -361,12 +387,12 @@ namespace CleanupStudio {
         internal sealed class QuarantinableFile : IDisposable {
             readonly DirectoryLease parents;
             internal readonly SafeFileHandle Handle;
-            internal readonly uint Volume;
+            internal readonly ulong Volume;
             internal readonly long Length;
             internal readonly uint Attributes;
             internal readonly string NormalizedPath;
             internal readonly StreamState Streams;
-            internal QuarantinableFile(SafeFileHandle handle,DirectoryLease lease,uint volume,long length,uint attributes,string normalizedPath,StreamState streams=StreamState.DefaultOnly) {
+            internal QuarantinableFile(SafeFileHandle handle,DirectoryLease lease,ulong volume,long length,uint attributes,string normalizedPath,StreamState streams=StreamState.DefaultOnly) {
                 Handle=handle;parents=lease;Volume=volume;Length=length;Attributes=attributes;NormalizedPath=normalizedPath;Streams=streams;
             }
             public void Dispose() {try {Handle.Dispose();}finally{parents.Dispose();}}
@@ -393,21 +419,22 @@ namespace CleanupStudio {
                 if(!NamedStreams.IsSafe(streams))
                     throw new IOException("unexpectedStreams");
                 long length=((long)data.SizeHigh<<32)|data.SizeLow;
+                var id=Identity(handle,data,out _);
                 if(expected!=null) {
                     if(length!=expected.Length || Time(data.Written)!=expected.Written.ToFileTimeUtc() ||
-                        Time(data.Created)!=expected.Created.ToFileTimeUtc() || !MatchesIdentity(expected,data))
+                        Time(data.Created)!=expected.Created.ToFileTimeUtc() || !expected.HasIdentity || expected.Id!=id)
                         throw new IOException("changedSinceScan");
                 }
-                return new QuarantinableFile(handle,parents,data.Volume,length,data.Attributes,path,streams);
+                return new QuarantinableFile(handle,parents,id.Volume,length,data.Attributes,path,streams);
             } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
         }
         internal static void RemoveEmptyDirectorySafe(string path) {
-            RemoveEmptyDirectorySafeCore(path,false,0,0,0);
+            RemoveEmptyDirectorySafeCore(path,null);
         }
-        internal static void RemoveEmptyDirectorySafe(string path,uint expectedVolume,uint expectedHigh,uint expectedLow) {
-            RemoveEmptyDirectorySafeCore(path,true,expectedVolume,expectedHigh,expectedLow);
+        internal static void RemoveEmptyDirectorySafe(string path,FileKey expected) {
+            RemoveEmptyDirectorySafeCore(path,expected);
         }
-        static void RemoveEmptyDirectorySafeCore(string path,bool checkIdentity,uint expectedVolume,uint expectedHigh,uint expectedLow) {
+        static void RemoveEmptyDirectorySafeCore(string path,FileKey? expected) {
             path=NormalizePath(path);
             using(HoldDirectory(Path.GetDirectoryName(path),reportPathErrors:true))
             using(var file=CreateFile(NativePath(path),DeleteAndReadAttributes | 0x100u,0,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero)) {
@@ -416,7 +443,7 @@ namespace CleanupStudio {
                 if(!GetFileInformationByHandle(file,out data))throw new Win32Exception(Marshal.GetLastWin32Error());
                 if((data.Attributes & 0x10)==0 || (data.Attributes & UnsafeDirectoryAttributes)!=0 || !SamePath(path,file,reportPathErrors:true))
                     throw new IOException("Каталог изменился или является точкой перенаправления: "+path);
-                if(checkIdentity && (data.Volume!=expectedVolume || data.IndexHigh!=expectedHigh || data.IndexLow!=expectedLow))
+                if(expected.HasValue && expected.Value!=Identity(file,data,out _))
                     throw new IOException("Идентичность каталога изменилась: "+path);
                 ClearReadOnlyOnHandle(file,data.Attributes,path);
                 DeleteOpenHandle(file);
@@ -475,7 +502,7 @@ namespace CleanupStudio {
                         if(!GetFileInformationByHandle(existing.Stream.SafeFileHandle,out before) ||
                             !GetFileInformationByHandle(current.Stream.SafeFileHandle,out now))
                             throw new Win32Exception(Marshal.GetLastWin32Error(),"Не проверена версия файла: "+destination);
-                        if(before.Volume!=now.Volume || before.IndexHigh!=now.IndexHigh || before.IndexLow!=now.IndexLow ||
+                        if(Identity(existing.Stream.SafeFileHandle,before,out _)!=Identity(current.Stream.SafeFileHandle,now,out _) ||
                             before.SizeHigh!=now.SizeHigh || before.SizeLow!=now.SizeLow || Time(before.Written)!=Time(now.Written))
                             throw new IOException("Файл изменён после проверки: "+destination);
                         if(settings)ValidateSettingsFile(current);
@@ -543,17 +570,35 @@ namespace CleanupStudio {
         internal static void PublishRegularFile(string source,string destination,VerifiedRead existing) {
             PublishFile(source,destination,existing,false);
         }
-        internal static bool TryGetFileIdentity(string path,out uint volume,out uint indexHigh,out uint indexLow,out uint links) {
-            volume=indexHigh=indexLow=links=0;
+        // One pinned ancestor chain per sequential scan. Never share leases between scans.
+        internal sealed class IdentityReader : IDisposable {
+            DirectoryLease directory;
+            internal bool TryRead(string path,out FileKey key,out uint links){
+                key=default;links=0;
+                string parent=Path.GetDirectoryName(path);
+                if(directory==null || !String.Equals(directory.PinnedPath,parent,StringComparison.Ordinal)){
+                    Dispose();
+                    try {directory=HoldDirectory(parent);}
+                    catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){return false;}
+                }
+                return TryGetFileIdentity(path,out key,out links,directory);
+            }
+            public void Dispose(){directory?.Dispose();directory=null;}
+        }
+
+        internal static bool TryGetFileIdentity(string path,out FileKey key,out uint links,DirectoryLease pinned=null) {
+            key=default;links=0;
             if(string.IsNullOrWhiteSpace(path))return false;
             try {
                 string parent=Path.GetDirectoryName(path);
-                if(string.IsNullOrEmpty(parent)||!SafeDirectory(parent))return false;
+                if(string.IsNullOrEmpty(parent))return false;
+                using var local=pinned==null?HoldDirectory(parent):null;
+                if(pinned!=null&&(pinned.Last.IsClosed||!String.Equals(parent,pinned.PinnedPath,StringComparison.Ordinal)))return false;
                 using var handle=CreateFile(NativePath(path),0x80u,7u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero);
                 if(handle.IsInvalid)return false;
                 if(!GetFileInformationByHandle(handle,out var data))return false;
                 if((data.Attributes&0x441410u)!=0)return false; // skip reparse points and directories
-                volume=data.Volume;indexHigh=data.IndexHigh;indexLow=data.IndexLow;links=data.Links;
+                key=Identity(handle,data,out _);links=data.Links;
                 return true;
             } catch { return false; }
         }
@@ -563,8 +608,7 @@ namespace CleanupStudio {
             using var file=directory?null:OpenRegularRead(path,false,allowHardLinks);
             if(!GetFileInformationByHandle(directory?folder.Last:file.Stream.SafeFileHandle,out var data))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
-            return new ScanEntry {Path=path,Directory=directory,Links=data.Links,Volume=data.Volume,IndexHigh=data.IndexHigh,
-                IndexLow=data.IndexLow,HasIdentity=true,Length=((long)data.SizeHigh<<32)|data.SizeLow,
+            return new ScanEntry {Path=path,Directory=directory,Links=data.Links,Id=Identity(directory?folder.Last:file.Stream.SafeFileHandle,data,out _),HasIdentity=true,Length=((long)data.SizeHigh<<32)|data.SizeLow,
                 Written=DateTime.FromFileTimeUtc(Time(data.Written)),Created=DateTime.FromFileTimeUtc(Time(data.Created))};
         }
 
@@ -581,25 +625,34 @@ namespace CleanupStudio {
                 if((data.Attributes&0x441410)!=0 || !SamePath(entry.Path,handle) ||
                     ((long)data.SizeHigh<<32|data.SizeLow)!=entry.Length ||
                     Time(data.Written)!=entry.Written.ToFileTimeUtc() || Time(data.Created)!=entry.Created.ToFileTimeUtc() ||
-                    !MatchesIdentity(entry,data))throw new IOException("Изменился файл: "+entry.Path);
+                    !MatchesIdentity(entry,handle,data))throw new IOException("Изменился файл: "+entry.Path);
                 if(captureIdentity) {
-                    entry.Volume=data.Volume;entry.IndexHigh=data.IndexHigh;entry.IndexLow=data.IndexLow;entry.Links=data.Links;entry.HasIdentity=true;
+                    entry.Links=data.Links;entry.HasIdentity=true;
                     entry.Streams=NamedStreams.Inspect(handle);
                 }
                 return new VerifiedRead(new FileStream(handle,FileAccess.Read,65536),parents);
             } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
         }
-        static bool MatchesIdentity(ScanEntry entry,FileInfo data) {
-            return entry.HasIdentity && entry.Volume==data.Volume && entry.IndexHigh==data.IndexHigh && entry.IndexLow==data.IndexLow;
+        static bool MatchesIdentity(ScanEntry entry,SafeFileHandle handle,FileInfo data) {
+            return entry.HasIdentity && entry.Id==Identity(handle,data,out _);
         }
         internal static string NativePath(string path) {return DriveOffset(path)==0?ExtendedPathPrefix+path:path;}
         internal static string StripExtendedPrefix(string path) {return !String.IsNullOrEmpty(path) && DriveOffset(path)>0 && IsAbsoluteDrivePath(path)?path.Substring(ExtendedPathPrefix.Length):path;}
         internal static string NormalizePath(string path) {
             if(!IsAbsoluteDrivePath(path))throw new IOException("Ожидался обычный локальный путь: "+path);
             string plain=StripExtendedPrefix(path);
-            foreach(string part in plain.Substring(3).Split('\\','/'))
-                if(part.Length>0 && (part.EndsWith(".",StringComparison.Ordinal) || part.EndsWith(" ",StringComparison.Ordinal)))
+            foreach(var range in plain.AsSpan(3).SplitAny("\\/")){
+                var part=plain.AsSpan(3)[range];
+                if(part.IsEmpty)continue;
+                int dot=part.IndexOf('.');
+                var name=(dot<0?part:part[..dot]).TrimEnd(' ');
+                const StringComparison ci=StringComparison.OrdinalIgnoreCase;
+                if(part[^1] is '.' or ' ' || name.Equals("CON",ci) || name.Equals("NUL",ci) ||
+                   name.Equals("PRN",ci) || name.Equals("AUX",ci) || name.Equals("CONIN$",ci) ||
+                   name.Equals("CONOUT$",ci) || (name.Length==4 && "123456789¹²³".Contains(name[3]) &&
+                   (name.StartsWith("COM",ci)||name.StartsWith("LPT",ci))))
                     throw new IOException("Недопустимый путь: "+path);
+            }
             string full;
             try {full=Path.GetFullPath(plain);}
             catch(ArgumentException error) {throw new Win32Exception(123,error.Message);}
@@ -624,7 +677,7 @@ namespace CleanupStudio {
                 if (!GetFileInformationByHandle(file,out data)) throw new Win32Exception(Marshal.GetLastWin32Error());
                 if ((data.Attributes & 0x10)==0 ||
                     (data.Attributes & (UnsafeAttributes & ~0x10u))!=0 || created.ToFileTimeUtc()!=Time(data.Created) ||
-                    !SamePath(path,file,reportPathErrors:true) || (expected!=null && !MatchesIdentity(expected,data))) return false;
+                    !SamePath(path,file,reportPathErrors:true) || (expected!=null && !MatchesIdentity(expected,file,data))) return false;
                 int disposition=1;
                 if (SetFileInformationByHandle(file,4,ref disposition,4)) return true;
                 throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -662,7 +715,7 @@ namespace CleanupStudio {
                     ((long)data.SizeHigh << 32 | data.SizeLow) != bytes ||
                     written.ToFileTimeUtc() != Time(data.Written) || created.ToFileTimeUtc() != Time(data.Created)) return false;
                 if (!SamePath(path,file)) return false;
-                if(identity!=null && !MatchesIdentity(identity,data))return false;
+                if(identity!=null && !MatchesIdentity(identity,file,data))return false;
                 if (expected!=null) {
                     if(!NamedStreams.IsSafe(NamedStreams.Inspect(file)))return false;
                     using(var stream=new FileStream(file,FileAccess.Read,65536))

@@ -5,7 +5,7 @@ namespace CleanupStudio;
 
 internal sealed class LegacyJson
 {
-    static readonly JsonSerializerOptions Options = new() { AllowDuplicateProperties = false, PropertyNameCaseInsensitive = true };
+    internal static readonly JsonSerializerOptions Options = new() { AllowDuplicateProperties = false, PropertyNameCaseInsensitive = true };
     public int MaxJsonLength { get; set; } = 2097152;
     public string Serialize(object value) => JsonSerializer.Serialize(value, Options);
     public T Deserialize<T>(string text)
