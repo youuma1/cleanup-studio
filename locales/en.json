@@ -635,6 +635,8 @@
   "Updated": "Updated",
   "Current": "Up to date",
   "TimedOut": "Timed out",
+  "RebootRequired": "Restart required",
+  "Update failed to start and was rolled back to the previous version.": "Update failed to start and was rolled back to the previous version.",
   "Check for mods, saves and manual installs.": "Check for mods, saves and manual installs.",
   "Models and caches": "Models and caches",
   "explorer.launchToPc": "Open File Explorer at This PC",

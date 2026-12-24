@@ -7,6 +7,7 @@ namespace CleanupStudio;
 
 internal static class UpdateSwap {
     const string Exe=UpdatePackage.Executable;
+    internal const string RecoveryMarker="recovery-required.marker";
     internal static string Temp(Guid id)=>Path.Combine(Path.GetTempPath(),"CleanupUpdate-"+id.ToString("N"));
     internal static string Stage(string target,Guid id)=>Path.Combine(Path.GetDirectoryName(target),".update-"+id.ToString("N"));
 
@@ -99,22 +100,38 @@ internal static class UpdateSwap {
             using(var pipe=new StreamWriter(Console.OpenStandardOutput()){AutoFlush=true})pipe.WriteLine("ready");
             using(var input=new StreamReader(Console.OpenStandardInput()))
                 if(input.ReadLine()!="commit")return 2;
+            bool replaceAttempted=false,succeeded=false;
             try{
                 if(!old.WaitForExit(30000)){
                     Clean(Stage(target,id),Exe);
                     throw new TimeoutException("Cleanup Studio did not exit within 30 seconds.");
                 }
+                replaceAttempted=true;
                 Replace(target,id,args[3],()=>{
                     var start=StartInfo(target);
                     if(args[4]=="1")start.ArgumentList.Add("--portable");
                     using var app=Retry(()=>Process.Start(start));
                     return !app.WaitForExit(6000)||app.ExitCode==0;
                 },previous);
+                succeeded=true;
                 return 0;
+            }catch(Exception e){
+                try{
+                    string log=Path.Combine(AppSettings.AppDataDirectory(Workflow.Local),"update-"+id.ToString("N")+".txt");
+                    FileGuard.WriteNewText(log,".txt",e.ToString());
+                }catch{}
+                return 1;
             }finally{
                 // Independent of the new UI's lifetime, including immediate exit and rollback.
                 using var installed=Retry(()=>FileGuard.OpenRegularRead(target));
                 string digest=Digest(installed.Stream);
+                if(!succeeded&&replaceAttempted&&digest==previous){
+                    var relaunch=StartInfo(target);
+                    if(args[4]=="1")relaunch.ArgumentList.Add("--portable");
+                    relaunch.ArgumentList.Add("--update-rolled-back");
+                    relaunch.ArgumentList.Add(id.ToString("N"));
+                    Retry(()=>Process.Start(relaunch)).Dispose();
+                }
                 if(digest==previous||digest==args[3]){
                     var cleanup=StartInfo(target);
                     cleanup.ArgumentList.Add("--cleanup-update");
@@ -160,6 +177,7 @@ internal static class UpdateSwap {
                     try{
                         var info=new DirectoryInfo(dir);
                         if(info.Attributes.HasFlag(FileAttributes.ReparsePoint)||info.LastWriteTimeUtc>cutoff)continue;
+                        if(FileGuard.PathExists(Path.Combine(dir,RecoveryMarker)))continue;
                         FileGuard.ValidateSettingsDirectory(dir);
                         using(var lease=FileGuard.HoldDirectory(dir)){
                             foreach(string f in allowedFiles){
@@ -208,9 +226,14 @@ internal static class UpdateSwap {
                 using var active=Retry(()=>FileGuard.OpenRegularRead(target));
                 if(Digest(active.Stream)!=hash||!launch())throw new IOException("New version failed during startup.");
             }catch{
-                using var failed=Retry(()=>FileGuard.OpenRegularRead(target,true));
-                Publish(backup,target,failed);
-                replaced=false;
+                try{
+                    using var failed=Retry(()=>FileGuard.OpenRegularRead(target,true));
+                    Publish(backup,target,failed);
+                    replaced=false;
+                }catch{
+                    try{FileGuard.WriteNewText(Path.Combine(dir,RecoveryMarker),".marker","recovery-required");}catch{}
+                    throw;
+                }
                 throw;
             }
         }finally{

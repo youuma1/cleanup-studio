@@ -190,5 +190,15 @@ internal static class UpdaterTests {
         check(pruned==2&&!Directory.Exists(oldStage)&&!Directory.Exists(oldHelper)&&
             Directory.Exists(freshStage)&&Directory.Exists(unrelatedStage),
             "UpdateSwap.PruneStaleArtifacts removes only aged update folders and preserves fresh/unrelated directories");
+
+        // Recovery marker protects previous.exe from being pruned even after 24 hours
+        string markedStage=Path.Combine(pruneRoot,".update-"+Guid.NewGuid().ToString("N"));
+        FileGuard.CreateSettingsDirectory(markedStage);
+        File.WriteAllBytes(Path.Combine(markedStage,"previous.exe"),new byte[32]);
+        FileGuard.WriteNewText(Path.Combine(markedStage,UpdateSwap.RecoveryMarker),".marker","recovery-required");
+        Directory.SetLastWriteTimeUtc(markedStage,aged);
+        int prunedMarked=UpdateSwap.PruneStaleArtifacts(pruneRoot,pruneTemp,TimeSpan.FromHours(24));
+        check(prunedMarked==0&&Directory.Exists(markedStage)&&File.Exists(Path.Combine(markedStage,"previous.exe")),
+            "UpdateSwap.PruneStaleArtifacts preserves aged recovery-marked directory and previous.exe");
     }
 }

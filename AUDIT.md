@@ -13,7 +13,7 @@ Local release candidate on feat/v1.3. No publication or package submission.
 
 ## 2. Privilege separation and reversible controls
 
-- **Non-admin UI & closed UAC worker:** The main application refuses elevated execution (`SystemStorageAnalyzer.IsElevated()` exits with code 5). `StorageWorker` uses a closed allowlist (`analyze`, `cleanup`, `vss`), validates argument count, elevation, and GUID nonce, launches fixed system binaries from `System32`, and writes numeric results over a local pipe. No real elevated maintenance or package removal was executed in CI.
+- **Non-admin UI & closed UAC helper:** The main application refuses elevated execution (`SystemStorageAnalyzer.IsElevated()` exits with code 5). The unused `StorageWorker` (`--elevated-worker`) was removed, leaving only the closed `--startup-approved` elevated helper with argument count, hex fingerprint, deadline, and elevation checks. No real elevated maintenance or package removal was executed in CI.
 - **Registry tweaks & Unified Undo Center:** All 10 HKCU tweaks pass apply, external manual-edit conflict detection, preservation of manual edits, and typed rollback under isolated HKCU keys (including shared parent keys and previously absent keys). Unified Undo Center (`src/App/Undo.cs`) handles desynchronization gracefully (`ok` / `missing` / `conflict` statuses without crashes) when quarantine items are purged externally, target paths collide, or registry values are modified outside the app.
 
 ## 3. Filesystem safety, AI Radar, Forecast and Smart Downloads

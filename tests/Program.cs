@@ -524,10 +524,8 @@ foreach(var report in new[]{"Actual Size of Component Store : 2 GB","Факти�
 foreach(var report in new[]{"For volume: (C:)\\\nUsed Shadow Copy Storage space: 1 GB (1%)","Для тома: (C:)\\\nИспользовано места: 1 ГБ (1%)"})
     Check(SystemStorageAnalyzer.ParseVssShadowStorage(report).TotalUsedBytes==1073741824,"VSS");
 Check(RecycleBin.QueryByDrive().All(d=>Path.GetPathRoot(d.RootPath)==d.RootPath),"recycle drive roots");
-Check(StorageWorker.Allowed("cleanup")&&StorageWorker.Allowed("vss")&&StorageWorker.Allowed("analyze")&&!StorageWorker.Allowed("cmd")&&
-    StorageWorker.Run(["--elevated-worker","cleanup",Guid.NewGuid().ToString("N"),"en",@"C:\"])==5&&
-    StorageWorker.Run(["--elevated-worker","cmd",Guid.NewGuid().ToString("N"),"en"])==5&&
-    StorageWorker.Run(["--elevated-worker","cleanup",Guid.NewGuid().ToString("N"),"invalid"])==5,"worker allowlist");
+Check(CleanupStudio.Program.Preflight(["--elevated-worker","cleanup",Guid.NewGuid().ToString("N"),"en"],()=>true)==5,
+    "removed elevated-worker is rejected by elevation guard");
 Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8bbwe",false).Risk=="protected","Store protected");
 {
     string Folder(params string[] parts)=>Directory.CreateDirectory(Path.Combine(new[]{isolated}.Concat(parts).ToArray())).FullName;

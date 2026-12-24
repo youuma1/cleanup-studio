@@ -22,12 +22,6 @@ internal sealed partial class Shell {
     async Task<object> CheckRelease(CancellationToken token){
         int generation=++checkGeneration;
         package=null;updateInfo=null;lastReleaseUrl=null;
-        if(prefs.CheckUpdatesOnStartup){
-            var next=AppSettings.Normalize(prefs);
-            next.LastUpdateCheckUtc=DateTime.UtcNow.Ticks;
-            AppSettings.Save(root,next);
-            prefs=next;
-        }
         var result=await ReleaseChecker.CheckLatestAsync(token);
         string target=Environment.ProcessPath,command=UpdatePackage.Manager(target);
         UpdatePackage selected=null;
@@ -41,6 +35,12 @@ internal sealed partial class Shell {
         }
         token.ThrowIfCancellationRequested();
         if(generation!=checkGeneration||closing)throw new OperationCanceledException();
+        if(prefs.CheckUpdatesOnStartup){
+            var next=AppSettings.Normalize(prefs);
+            next.LastUpdateCheckUtc=DateTime.UtcNow.Ticks;
+            AppSettings.Save(root,next);
+            prefs=next;
+        }
         lastReleaseUrl=result.ReleaseUrl;
         package=selected;
         auditLog.Append("update-check",1,0,"ok",false,$"v{result.LatestVersion}");

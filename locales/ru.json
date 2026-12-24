@@ -635,6 +635,8 @@
   "Updated": "Обновлено",
   "Current": "Актуальная версия",
   "TimedOut": "Время ожидания истекло",
+  "RebootRequired": "Требуется перезагрузка",
+  "Update failed to start and was rolled back to the previous version.": "Обновление не удалось запустить, выполнен откат к предыдущей версии.",
   "Check for mods, saves and manual installs.": "Проверьте моды, сохранения и ручные установки.",
   "Models and caches": "Модели и кэши",
   "explorer.launchToPc": "Открывать «Этот компьютер» в Проводнике",
