@@ -24,6 +24,10 @@ Exact Snapshot Undo for Tweaks 2.0 records value presence, native type and raw b
 
 Handle checks and registry re-reads narrow user-mode races. They cannot make a sequence of checks, registry writes or path-based operations atomic. Another process can change state between calls. Quarantine requires an intact manifest and payload for recovery. Permanent deletion and emptying the Recycle Bin have no snapshot undo.
 
+The renderer can restart once after a renderer or browser process exit. The host requests cancellation and waits for active messages before accepting a new session. Check the actual operation result before retrying. Cancellation cannot reverse a completed change or stop an installer already running.
+
+During an update the app marks the staged backup before replacing the executable. Successful startup or rollback clears the marker. If the operation is interrupted, automatic pruning skips the marked folder. Closing the warning hides it for the current session and preserves `previous.exe`. A local backup alone cannot establish publisher identity.
+
 ## What stays on disk
 
 FileGuard and the individual scanners restrict cleanup to supported locations and candidates. Reparse points can lead outside a selected tree. Protected system paths, exclusions and unsafe candidates must not become cleanup targets. An active browser can leave its caches unscanned. Developer artifacts require project evidence and extra checks for version-controlled content. A leftover suggestion is not proof of ownership. Check shared data before confirming.
@@ -31,6 +35,10 @@ FileGuard and the individual scanners restrict cleanup to supported locations an
 Duplicate cleanup checks a retained copy. Quarantine can preserve candidates for restoration but is not a backup. Resolve destination collisions manually. AI Radar and Smart Downloads Sweeper move selected items strictly into reversible Quarantine through single-use `planId` confirmation and `FileGuard`, skipping junctions/symlinks, active AI server processes (`ollama`, `llama-server`), HuggingFace datasets (`datasets--*`), source code, configs, personal documents, and photos. Before quarantining Ollama manifests, AI Radar re-scans remaining manifests live and preserves any shared blob still referenced by another model (failing closed if another manifest is unreadable). Cache cleanup, system maintenance and package removal may be irreversible. The game analyzer only inventories data and offers no removal of saves, mods or game files.
 
 ### Quarantine integrity and recovery
+
+FileGuard compares a volume serial number and the full 128-bit file ID where supported. Only unsupported API or filesystem responses permit a legacy 64-bit index. Access errors fail the check. File identities can be reused after deletion, so the app still checks metadata and content where required.
+
+Run `--quarantine-check` to inspect the committed state without replaying move or restore journals. After closing affected apps, refresh Quarantine or run `--quarantine-retry` to retry recovery. Incomplete recovery blocks further changes. Preserve conflicting copies and malformed journals. No force-delete switch bypasses verification.
 
 **Check selected** reads a manifest snapshot and validates payloads locally. It reports a known destination collision, a verified checksum, a legacy directory summary or a failed check. Passing this check does not reserve the destination. The app checks again when acting. A failure may indicate a locked file, changed content, a missing member or an unsupported stream.
 
