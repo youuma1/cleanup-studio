@@ -382,7 +382,7 @@
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
   {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy {badge}/>{/key}
  {:else if ['vault','dup','unlock'].includes(space)}
-  {#key space}<Tools bind:this={tools} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy bind:count {badge}/>{/key}
+  {#key space}<Tools bind:this={tools} mode={space} lang={prefs.lang} privacy={prefs.privacy} {size} bind:busy bind:count {badge}/>{/key}
  {:else if space}
   {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions}/>{/key}
  {:else}

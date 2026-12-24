@@ -1,4 +1,5 @@
 {
+  "Limit per action: {0}. Narrow the list or select a page.": "每次最多处理 {0} 组。请筛选列表或选择一页。",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "更新已中断，上一版本的备份已保留。关闭此通知不会删除备份。",
   "Retry recovery": "重新尝试恢复",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "隔离区恢复尚未完成。请关闭正在使用这些文件的应用并刷新列表。当前无法进行更改。",

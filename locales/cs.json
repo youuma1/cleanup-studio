@@ -1,4 +1,5 @@
 {
+  "Limit per action: {0}. Narrow the list or select a page.": "Na jednu akci lze vybrat až {0} skupin. Zúžte výběr nebo vyberte stránku.",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "Aktualizace byla přerušena. Záloha předchozí verze zůstane zachována i po zavření tohoto upozornění.",
   "Retry recovery": "Zkusit obnovu znovu",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Obnova karantény není dokončena. Zavřete aplikace používající tyto soubory a obnovte seznam. Změny jsou zablokovány.",

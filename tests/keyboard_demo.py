@@ -169,5 +169,46 @@ with sync_playwright() as pw:
             simulate_export(ext, 'Audit log exported.')
         print('PASS keyboard', path.stem)
         page.close()
+    # Extend only the synthetic vault fixture in this isolated browser context.
+    page = browser.new_page(viewport=dict(width=910, height=512), reduced_motion='reduce')
+    page.add_init_script("""
+      const originalSet = Map.prototype.set
+      Map.prototype.set = function(key, value) {
+        if(key==='sample-45' && value?.kind==='Disk'){
+          Map.prototype.set = originalSet
+          for(let index=3;index<10004;index++){
+            const id='item-'+index
+            originalSet.call(this,id,{...value,id,name:id+'.zip',date:index===3?'invalid':value.date})
+          }
+        }
+        return originalSet.call(this,key,value)
+      }
+    """)
+    page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    expect(page.locator('.vault b')).to_have_text('10004')
+    page.locator('.vault').press('Enter')
+    rows=page.locator('fieldset label')
+    expect(rows).to_have_count(100)
+    expect(page.locator('[data-days="14"]')).to_be_disabled()
+    def vault_button(name):
+        return page.get_by_role('button',name=name,exact=True)
+    page.get_by_role('button',name=re.compile('Select page')).press('Enter')
+    vault_button('Next page').press('Enter')
+    expect(page.locator('fieldset input:checked')).to_have_count(0)
+    rows.first.locator('input').press('Space')
+    vault_button('Delete permanently').press('Enter')
+    expect(page.locator('[data-preview]')).to_contain_text('101')
+    vault_button('Next page').press('Enter')
+    expect(rows).to_have_count(1)
+    page.keyboard.press('Escape')
+    expect(vault_button('Delete permanently')).to_be_focused()
+    expect(page.locator('fieldset input:checked')).to_have_count(1)
+    page.get_by_role('searchbox',name='Search path').fill('item-3.zip')
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text('Unknown')
+    expect(vault_button('Delete permanently')).to_be_disabled()
+    layout(page,'vault paging')
+    print('PASS 10004 groups, bounded rows, cross-page review, invalid date, filter reset')
+    page.close()
     browser.close()
 assert not issues, sorted(issues)

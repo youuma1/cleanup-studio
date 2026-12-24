@@ -11,6 +11,9 @@ for(const [n,word] of [[11,'объектов'],[12,'объектов'],[13,'об
 }
 assert.deepEqual([0,1000,474990000,1250000000,1e12].map(n=>formatSize(n,'ru',key=>ru[key])),['0 Б','1,00 КБ','474,99 МБ','1,25 ГБ','1,00 ТБ'])
 assert.equal(formatSize(1250000000,'en',key=>key),'1.25 GB')
+assert.equal(formatSize(1250000000,'de',key=>key),'1,25 GB')
+assert.equal(formatSize(15,'de',key=>key),'15 B')
+assert.equal(formatSize(1250000000,'en',key=>key),'1.25 GB')
 assert.equal(quarantineSize(0,3,'ru',key=>ru[key]),'< 1 КБ')
 assert.equal(quarantineSize(6,3,'ru',key=>ru[key]),'< 1 КБ')
 assert.equal(quarantineSize(1000,1,'ru',key=>ru[key]),'1,00 КБ')

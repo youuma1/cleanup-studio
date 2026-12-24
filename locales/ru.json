@@ -1,4 +1,5 @@
 {
+  "Limit per action: {0}. Narrow the list or select a page.": "За один раз можно обработать до {0} групп. Уточните фильтр или выберите страницу.",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "Обновление прервалось. Резервная копия предыдущей версии сохранена и останется на диске после закрытия уведомления.",
   "Retry recovery": "Повторить восстановление",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Восстановление карантина не завершено. Закройте программы, использующие файлы, и обновите список. Изменения заблокированы.",

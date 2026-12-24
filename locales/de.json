@@ -1,4 +1,5 @@
 {
+  "Limit per action: {0}. Narrow the list or select a page.": "Bis zu {0} Gruppen pro Vorgang. Liste filtern oder eine Seite auswählen.",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "Das Update wurde unterbrochen. Die Sicherung der vorherigen Version bleibt auch nach dem Schließen dieses Hinweises erhalten.",
   "Retry recovery": "Wiederherstellung erneut versuchen",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Die Wiederherstellung der Quarantäne ist unvollständig. Schließen Sie die Programme, die diese Dateien verwenden, und aktualisieren Sie die Liste. Änderungen sind gesperrt.",

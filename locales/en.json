@@ -1,4 +1,5 @@
 {
+  "Limit per action: {0}. Narrow the list or select a page.": "Limit per action: {0}. Narrow the list or select a page.",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.",
   "Retry recovery": "Retry recovery",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.",
