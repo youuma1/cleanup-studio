@@ -126,7 +126,15 @@ internal static class AiRadar {
         return active.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    static bool IsPython(string name)=>name?.ToLowerInvariant() is "python" or "pythonw" or "python.exe" or "pythonw.exe";
+    static bool IsPython(string name){
+        var stem=name.AsSpan();
+        if(!stem.StartsWith("python",StringComparison.OrdinalIgnoreCase))return false;
+        stem=stem[6..];
+        if(stem.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))stem=stem[..^4];
+        if(!stem.IsEmpty&&stem[0] is 'w' or 'W')stem=stem[1..];
+        return stem.IsEmpty || stem.SequenceEqual("3") ||
+            (stem.StartsWith("3.")&&stem.Length is 3 or 4&&!stem[2..].ContainsAnyExceptInRange('0','9'));
+    }
 
     internal static bool IsPlatformBusy(string platform,string[] activeProcesses){
         if(activeProcesses==null||activeProcesses.Length==0)return false;
@@ -601,10 +609,11 @@ internal static class AiRadar {
             item.Busy=IsPlatformBusy(item.Platform,result.ActiveProcesses)||item.Partial||freshPartial||activeHfXet;
         }
 
-        result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         result.TotalModels=result.Items.Count(x=>x.Kind=="model");
         result.LogicalBytes=result.Items.Sum(x=>x.LogicalBytes);
         result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token,out result.SharedBytes,out var physicalEntries);
+        // Preserve directory locality until physical IDs have been read.
+        result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         DetectDuplicates(result,token);
         result.BlobGraph=AiBlobGraph.Build(result.Items,physicalEntries);
         foreach(var item in result.Items){
@@ -1480,8 +1489,8 @@ internal static class AiRadar {
         CancellationToken token,
         out long sharedBytes,
         out Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)> physicalEntries){
-        var physical=new Dictionary<string,long>(StringComparer.Ordinal);
-        physicalEntries=new Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)>(StringComparer.Ordinal);
+        var physical=new Dictionary<string,long>(items.Count,StringComparer.Ordinal);
+        physicalEntries=new Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)>(items.Count,StringComparer.Ordinal);
         var shared=new HashSet<string>();
         using var identities=new FileGuard.IdentityReader();
         foreach(var item in items) {
@@ -1489,7 +1498,7 @@ internal static class AiRadar {
             if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
             var files=ModelFiles(item,token);
             if(files==null){item.Unverified=true;continue;}
-            var keys=new List<string>();
+            var keys=new List<string>(1);
             foreach(var file in files) {
                 if(!identities.TryRead(file.Path,out var id,out var links)){
                     item.Unverified=true;
@@ -1510,7 +1519,8 @@ internal static class AiRadar {
                 entry.refs.Add(item.Id);
                 if(ProtectedPaths.IsVirtualDiskPath(file.Path))item.Unverified=true;
             }
-            item.Fingerprint=HashText(string.Join("\n",keys.Order(StringComparer.Ordinal)));
+            if(keys.Count>1)keys.Sort(StringComparer.Ordinal);
+            item.Fingerprint=HashText(keys.Count==1?keys[0]:string.Join("\n",keys));
         }
         sharedBytes=shared.Sum(key=>physical[key]);
         return physical.Values.Sum();

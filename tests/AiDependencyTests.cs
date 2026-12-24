@@ -31,6 +31,16 @@ internal static class AiDependencyTests {
             check(model.Blocks.Length==2&&model.SizeBytes==12&&model.Reviewable,"PyTorch index and shards form one unit");
             check(AiRadar.IsPlatformBusy("ComfyUI",["pythonw.exe"])&&AiRadar.IsPlatformBusy("vLLM",["python"])&&
                 AiRadar.IsPlatformBusy("HuggingFace",["python.exe"])&&!AiRadar.IsPlatformBusy("Ollama",["python"]),"Python runtime guard");
+            check(AiRadar.IsPlatformBusy("ComfyUI",["python3.12.exe"])&&AiRadar.IsPlatformBusy("vLLM",["python3"])&&
+                !AiRadar.IsPlatformBusy("PyTorch",["python-helper","ipython","python3.1a"]),"versioned Python names and lookalikes");
+            AiRadarItem a=new(),b=new(),c=new();
+            var cycle=AiBlobGraph.Build([a,b,c],new System.Collections.Generic.Dictionary<string,(long,int,System.Collections.Generic.HashSet<Guid>,System.Collections.Generic.HashSet<string>)>{
+                ["ab"]=(10,2,[a.Id,b.Id],["a","b"]),
+                ["bc"]=(20,2,[b.Id,c.Id],["b","c"]),
+                ["ca"]=(40,3,[c.Id,a.Id],["c","a"])
+            });
+            check(cycle.EstimateReclaimable([a.Id,b.Id,c.Id])==30&&cycle.EstimateReclaimable([a.Id,c.Id])==0&&
+                cycle.EstimateReclaimable([a.Id,b.Id])==10,"cyclic model references exclude external hardlinks");
             var node=new AiBlobNode("id",10,2,1,[Guid.NewGuid(),Guid.NewGuid()],"shared-blob");
             check(node.ExternalLinkCount==1,"Two models referencing one path cannot mask external links");
         }
