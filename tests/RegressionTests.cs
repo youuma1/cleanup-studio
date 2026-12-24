@@ -583,6 +583,7 @@ internal static class RegressionTests {
         {
             var vault=new QuarantineStore(Path.Combine(work,"h1-dir-resume"));
             string d=Directory.CreateDirectory(Path.Combine(work,"h1-dir")).FullName;
+            Directory.CreateDirectory(Path.Combine(d,"empty","nested"));
             File.WriteAllBytes(Path.Combine(d,"f1.bin"),Bytes(60,128));
             File.WriteAllBytes(Path.Combine(d,"f2.bin"),Bytes(61,128));
             var rec=vault.QuarantineDirectory(FileGuard.Capture(d,true),null,default);
@@ -598,10 +599,36 @@ internal static class RegressionTests {
             reject(()=>vault.RestoreEntry(rec.Id,default),"H1: Restore still rejects partially purged directory");
             check(!vault.HasUnresolvedJournal&&vault.InspectSelection([[rec]],default).Single()=="unverified",
                 "H1: InspectSelection marks partially purged directory as unverified");
+            string survivor=Directory.GetFiles(payloadDir).Single();
+            byte[] remainingBytes=File.ReadAllBytes(survivor);
+            string unexpected=Directory.CreateDirectory(Path.Combine(payloadDir,"extra")).FullName;
+            reject(()=>vault.PurgeEntry(rec.Id,default),"Resume rejects a new empty directory");
+            check(Directory.Exists(unexpected)&&File.Exists(survivor),"Foreign directory and remaining files preserved");
+            Directory.Delete(unexpected);
+            string journal=Path.Combine(vault.RootDirectory,"purge.log");
+            string originalJournal=File.ReadAllText(journal);
+            byte[] replacement=Bytes(77,remainingBytes.Length);
+            File.WriteAllBytes(survivor,replacement);
+            File.WriteAllText(journal,originalJournal.Replace(Hex(remainingBytes),Hex(replacement),StringComparison.OrdinalIgnoreCase));
+            reject(()=>vault.PurgeEntry(rec.Id,default),"Edited purge digest cannot override manifest");
+            check(File.Exists(survivor),"Resume rejects mismatched journal before first delete");
+            File.WriteAllText(journal,originalJournal);
+            File.WriteAllBytes(survivor,remainingBytes);
             string extra=Path.Combine(payloadDir,"tamper.bin");
             File.WriteAllBytes(extra,Bytes(62,32));
             reject(()=>vault.PurgeEntry(rec.Id,default),"H1: resume purge rejects unexpected extra file");
+            check(File.Exists(survivor),"Resume preflight preserves valid sibling on late conflict");
             File.Delete(extra);
+            // Old journals list only file hashes. All original directories must still be provable.
+            using(var doc=JsonDocument.Parse(originalJournal)){
+                var hashes=doc.RootElement[0].GetProperty("Files").Clone();
+                File.WriteAllText(journal,JsonSerializer.Serialize(new[]{new{Id=rec.Id,Files=hashes}}));
+            }
+            string nested=Path.Combine(payloadDir,"empty","nested");
+            Directory.Delete(nested);
+            reject(()=>vault.PurgeEntry(rec.Id,default),"Old journal cannot prove missing directory");
+            check(File.Exists(survivor),"Unverifiable legacy resume retains remaining files");
+            File.WriteAllText(journal,originalJournal);
             vault.PurgeEntry(rec.Id,default);
             check(!Directory.Exists(payloadDir)&&vault.ListEntries().Length==0&&
                   !File.Exists(Path.Combine(vault.RootDirectory,"purge.log")),

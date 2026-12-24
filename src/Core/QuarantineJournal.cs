@@ -9,7 +9,7 @@ namespace CleanupStudio;
 internal sealed partial class QuarantineStore {
     string JournalPath=>Path.Combine(RootDirectory,"pending.log");
     string RestoreJournalPath=>Path.Combine(RootDirectory,"restore.log");
-    internal bool HasUnresolvedJournal=>FileGuard.PathExists(JournalPath)||FileGuard.PathExists(RestoreJournalPath);
+    internal bool HasUnresolvedJournal=>FileGuard.ExistsForRecovery(JournalPath)||FileGuard.ExistsForRecovery(RestoreJournalPath);
     Batch batch;
     void RequireResolvedJournal(){
         if(HasUnresolvedJournal)throw new IOException("unresolvedJournal");
@@ -20,8 +20,8 @@ internal sealed partial class QuarantineStore {
         var entries=LoadManifestLocked(out existing);
         try {
             bool changed=false;
-            bool quarantineJournal=FileGuard.PathExists(JournalPath);
-            bool restoreJournal=FileGuard.PathExists(RestoreJournalPath);
+            bool quarantineJournal=FileGuard.ExistsForRecovery(JournalPath);
+            bool restoreJournal=FileGuard.ExistsForRecovery(RestoreJournalPath);
             bool quarantineUnresolved=false;
             bool restoreUnresolved=false;
             if(quarantineJournal) {
@@ -34,18 +34,18 @@ internal sealed partial class QuarantineStore {
                 SaveManifestLocked(entries,existing);
                 existing?.Dispose();
                 existing=null;
-                if(quarantineJournal&&!quarantineUnresolved&&FileGuard.PathExists(JournalPath))FileGuard.RemoveFileSafe(JournalPath);
-                if(restoreJournal&&!restoreUnresolved&&FileGuard.PathExists(RestoreJournalPath))FileGuard.RemoveFileSafe(RestoreJournalPath);
+                if(quarantineJournal&&!quarantineUnresolved&&FileGuard.ExistsForRecovery(JournalPath))FileGuard.RemoveFileSafe(JournalPath);
+                if(restoreJournal&&!restoreUnresolved&&FileGuard.ExistsForRecovery(RestoreJournalPath))FileGuard.RemoveFileSafe(RestoreJournalPath);
                 return LoadManifestLocked(out existing);
             }
-            if(quarantineJournal&&!quarantineUnresolved&&FileGuard.PathExists(JournalPath))FileGuard.RemoveFileSafe(JournalPath);
-            if(restoreJournal&&!restoreUnresolved&&FileGuard.PathExists(RestoreJournalPath))FileGuard.RemoveFileSafe(RestoreJournalPath);
+            if(quarantineJournal&&!quarantineUnresolved&&FileGuard.ExistsForRecovery(JournalPath))FileGuard.RemoveFileSafe(JournalPath);
+            if(restoreJournal&&!restoreUnresolved&&FileGuard.ExistsForRecovery(RestoreJournalPath))FileGuard.RemoveFileSafe(RestoreJournalPath);
             return entries;
         } catch {existing?.Dispose();throw;}
     }
 
     static bool VerifyRecoveredFile(string path,QuarantineEntry entry) {
-        if(string.IsNullOrWhiteSpace(path)||string.IsNullOrWhiteSpace(entry.Sha256)||!FileGuard.PathExists(path))return false;
+        if(string.IsNullOrWhiteSpace(path)||string.IsNullOrWhiteSpace(entry.Sha256)||!FileGuard.ExistsForRecovery(path))return false;
         try {
             using var verified=FileGuard.OpenRegularRead(path);
             if(!NamedStreams.IsSafe(NamedStreams.Inspect(verified.Stream.SafeFileHandle)))return false;
@@ -78,11 +78,11 @@ internal sealed partial class QuarantineStore {
                     string orig=Path.Combine(rootTrimmed,RelativePath(payloadTrimmed,file.Path));
                     try {
                         // A cross-volume staging file can coexist with its source. Preserve both on ambiguity.
-                        if(orig.EndsWith(".partial",StringComparison.OrdinalIgnoreCase)&&FileGuard.PathExists(orig[..^8])){
+                        if(orig.EndsWith(".partial",StringComparison.OrdinalIgnoreCase)&&FileGuard.ExistsForRecovery(orig[..^8])){
                             allRestored=false;
                             continue;
                         }
-                        if(!FileGuard.PathExists(orig)) {
+                        if(!FileGuard.ExistsForRecovery(orig)) {
                             EnsureParentChain(orig);
                             RollbackMovedFile(file.Path,orig,file);
                         } else {
@@ -103,7 +103,7 @@ internal sealed partial class QuarantineStore {
                     catch {allRestored=false;}
                 }
             }
-            return allRestored&&!FileGuard.PathExists(payloadTrimmed);
+            return allRestored&&!FileGuard.ExistsForRecovery(payloadTrimmed);
         } catch {
             return false;
         }
@@ -160,7 +160,7 @@ internal sealed partial class QuarantineStore {
                 foreach(var file in files) {
                     string dest=Path.Combine(payloadTrimmed,RelativePath(targetTrimmed,file.Path));
                     try {
-                        if(!FileGuard.PathExists(dest)) {
+                        if(!FileGuard.ExistsForRecovery(dest)) {
                             EnsureParentChain(dest);
                             RollbackMovedFile(file.Path,dest,file,digests[file.Path]);
                         } else {
@@ -181,7 +181,7 @@ internal sealed partial class QuarantineStore {
                     catch {allReturned=false;}
                 }
             }
-            return allReturned&&!FileGuard.PathExists(targetTrimmed)&&IsRestoredContent(entry,payloadTrimmed);
+            return allReturned&&!FileGuard.ExistsForRecovery(targetTrimmed)&&IsRestoredContent(entry,payloadTrimmed);
         } catch {
             return false;
         }
@@ -226,14 +226,14 @@ internal sealed partial class QuarantineStore {
         foreach(var entry in prepared) {
             string payload=Path.Combine(ItemsDirectory,entry.Id);
             string staging=payload+".partial";
-            if(!entry.IsDirectory&&FileGuard.PathExists(staging)) {
+            if(!entry.IsDirectory&&FileGuard.ExistsForRecovery(staging)) {
                 if(!VerifyRecoveredFile(entry.OriginalPath,entry)){unresolved=true;continue;}
                 try {FileGuard.RemoveFileSafe(staging);}
                 catch {unresolved=true;}
             }
             if(!known.Add(entry.Id))continue;
             if(!entry.IsDirectory) {
-                if(!FileGuard.PathExists(payload)){
+                if(!FileGuard.ExistsForRecovery(payload)){
                     if(!VerifyRecoveredFile(entry.OriginalPath,entry))unresolved=true;
                     continue;
                 }
@@ -260,7 +260,10 @@ internal sealed partial class QuarantineStore {
                 }
                 continue;
             }
-            if(!FileGuard.PathExists(payload))continue;
+            if(!FileGuard.ExistsForRecovery(payload)){
+                if(complete.Contains(entry.Id)||!FileGuard.ExistsForRecovery(entry.OriginalPath))unresolved=true;
+                continue;
+            }
             if(complete.Contains(entry.Id)) {
                 if(trees.TryGetValue(entry.Id,out var hash))entry.Sha256=hash;
                 entries.Add(entry);
@@ -303,8 +306,8 @@ internal sealed partial class QuarantineStore {
             if(!SameEntry(entry,logged)){unresolved=true;continue;}
             string payload=Path.Combine(ItemsDirectory,entry.Id);
             string target=alternate.TryGetValue(entry.Id,out var other)?other:entry.OriginalPath;
-            bool payloadExists=FileGuard.PathExists(payload);
-            bool targetExists=!string.IsNullOrWhiteSpace(target)&&FileGuard.PathExists(target);
+            bool payloadExists=FileGuard.ExistsForRecovery(payload);
+            bool targetExists=!string.IsNullOrWhiteSpace(target)&&FileGuard.ExistsForRecovery(target);
             if(!payloadExists) {
                 if(targetExists&&IsRestoredContent(entry,target)) {
                     entries.Remove(entry);

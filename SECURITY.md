@@ -44,6 +44,8 @@ Run `--quarantine-check` to inspect the committed state without replaying move o
 
 For new folders the manifest stores a single SHA-256 digest covering sorted relative directory names, relative file names and SHA-256 file digests. Older folder entries have only byte and file counts. They cannot detect an equal-size substitution. Individual files without a recorded hash cannot be permanently removed through the verified purge path. The manifest and journal are local data. Their checksums cannot authenticate a malicious rewrite of both the manifest and the stored files.
 
+Before resuming an interrupted folder purge, the app checks the original directory names and file digests against the recorded tree hash. It validates all remaining files before deleting the first one and checks each again through its open handle. A legacy journal without a directory list can resume only when the remaining directory names still reproduce the original hash. For older entries without a tree hash, a new purge records its own baseline after checking the original summary. Keep the payload and journal if the check fails.
+
 A group can still be partially processed on cancellation, interruption or concurrent changes. Refresh the list before retrying. If a folder no longer matches its recorded digest, preserve the remaining payload and manifest for manual recovery. Never assume a purge freed its estimated size.
 
 Path-based checks cannot eliminate all races with concurrent writers. Stop applications using the affected data. Back up important files before changes. A partial scan is not an all-clear.

@@ -324,6 +324,14 @@ namespace CleanupStudio {
         internal static bool PathExists(string path) {
             return GetFileAttributes(NativePath(NormalizePath(path)))!=uint.MaxValue;
         }
+        // Recovery must distinguish an absent file from an unreadable one.
+        internal static bool ExistsForRecovery(string path) {
+            uint attributes=GetFileAttributes(NativePath(NormalizePath(path)));
+            if(attributes!=uint.MaxValue)return true;
+            int error=Marshal.GetLastWin32Error();
+            if(error is 2 or 3)return false;
+            throw new Win32Exception(error);
+        }
         internal static bool DirectoryExists(string path) {
             uint attr=GetFileAttributes(NativePath(NormalizePath(path)));
             return attr!=uint.MaxValue && (attr & 0x10u)!=0;
