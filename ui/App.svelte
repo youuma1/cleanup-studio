@@ -140,6 +140,7 @@
  type Row={direct:boolean,profile:number,group:number,files:string[],id:string,bytes:number,count:number,enabled:boolean,selected:boolean,status:string}
  type Plan={preview:boolean,scanId:string,profile?:number,rows:Row[]}
  type Result={quarantined:boolean,groups:{group:number,bytes:number}[],declined?:boolean,seconds:number,bytes:number,delta:number|null,outcome:string,skipped:number,failed:number}
+ let recoveryCopy=$state(false)
  let prefs=$state<Prefs>(), metrics=$state<Metrics>(), plan=$state<Plan>(), result=$state<Result>()
  type Preview={id:string,name:string,alias:string,kind:string,bytes:number,modified:string,linked:boolean}
  let tools=$state<ReturnType<typeof Tools>>(), previews=$state<Preview[]>([])
@@ -210,6 +211,7 @@
  function progress(e:Event){stage=(e as CustomEvent).detail}
  $effect(()=>{if(!busy)meter={files:0,bytes:0}})
  onMount(()=>{
+   events.addEventListener('updates.recovery',()=>recoveryCopy=true)
    events.addEventListener('updates.result',e=>{
      const u=(e as CustomEvent).detail
      if(u?.updateAvailable)toast(t('Update available: v{0} → v{1}',u.currentVersion,u.latestVersion))
@@ -347,6 +349,12 @@
   <div class="heading"><button disabled={!!busy} class={{ active: !space }} onclick={()=>space=''}>{t('Categories')}</button>
   <button disabled={!!busy||prefs.probe} class={{ active: space==='sweeper' }} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
   <button disabled={!!busy||prefs.probe} class={{ active: space==='storage' }} onclick={()=>space='storage'}>{t('System reserves')}</button></div>
+ {/if}
+ {#if recoveryCopy}
+  <article role="alert">
+   <p>{t('An interrupted update left a backup of the previous version. Closing this notice keeps the backup.')}</p>
+   <button onclick={()=>recoveryCopy=false}>{t('Close')}</button>
+  </article>
  {/if}
  {#if error}<p role="alert">{error}</p>{/if}
  {#if previews.length}

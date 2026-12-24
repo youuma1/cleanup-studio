@@ -1,4 +1,6 @@
 {
+  "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "更新が中断されたため、以前のバージョンのバックアップを保存しました。この通知を閉じてもバックアップは残ります。",
+  "Retry recovery": "復旧を再試行",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "隔離領域の復旧が完了していません。ファイルを使用しているアプリを閉じて一覧を更新してください。変更はブロックされています。",
   "Previous page": "前のページ",
   "Next page": "次のページ",

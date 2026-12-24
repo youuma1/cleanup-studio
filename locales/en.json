@@ -1,4 +1,6 @@
 {
+  "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.",
+  "Retry recovery": "Retry recovery",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.",
   "Previous page": "Previous page",
   "Next page": "Next page",

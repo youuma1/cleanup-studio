@@ -218,6 +218,15 @@ internal sealed partial class Shell:NativeWindow {
     [DllImport("dwmapi")] static extern int DwmFlush();
     [DllImport("user32")] static extern bool IsWindowVisible(nint hwnd);
     internal Func<CoreWebView2,Task> LiveTest;
+    async Task CheckRecoveryCopy(CoreWebView2 owner){
+        // The updater monitors initial launch for six seconds before removing its marker.
+        await Task.Delay(9000);
+        if(closing||owner!=web)return;
+        try{
+            if(await Task.Run(()=>UpdateSwap.HasRecoveryCopy(Path.GetDirectoryName(Environment.ProcessPath)))&&
+               !closing&&owner==web)Notify("updates.recovery",true);
+        }catch(Exception e){Debug.WriteLine(e.GetType().Name);}
+    }
     async void Reveal(){
         if(ready || closing)return;
         ready=true;
@@ -241,6 +250,7 @@ internal sealed partial class Shell:NativeWindow {
         ShowWindow(Handle,5);
         timer.Start();
         _=Sample();
+        if(!probe&&LiveTest==null)_=CheckRecoveryCopy(web);
         if(initialized)return;
         initialized=true;
         if(!probe){

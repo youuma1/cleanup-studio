@@ -74,7 +74,7 @@
    }catch(e){
      selected=[];scan=undefined
   if(!outcome)await badge()
-  message=outcome?t('Operation unavailable. Check access and scan again.'): message=e===-32800?t('Cancelled'):t('Quarantine failed. Rescan and try again.')
+  message=outcome?t('Operation unavailable. Check access and scan again.'):e===-32800?t('Cancelled'):t('Quarantine failed. Rescan and try again.')
    }finally{busy=''}
  }
 

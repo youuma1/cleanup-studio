@@ -1,4 +1,6 @@
 {
+  "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "Обновление прервалось. Резервная копия предыдущей версии сохранена и останется на диске после закрытия уведомления.",
+  "Retry recovery": "Повторить восстановление",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Восстановление карантина не завершено. Закройте программы, использующие файлы, и обновите список. Изменения заблокированы.",
   "Previous page": "Предыдущая страница",
   "Next page": "Следующая страница",

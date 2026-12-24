@@ -181,7 +181,7 @@
     {#each [...new Set(entries.map(e=>e.kind))] as k}<option value={k}>{typeName(k)}</option>{/each}
    </select>
    <select aria-label={t('Sort by')} bind:value={order}><option value="date">{t('Date')} ↓</option><option value="bytes">{t('Largest first')}</option></select>
-   <button onclick={()=>run(refresh)}><RefreshCw/>{t('Refresh')}</button>
+   <button onclick={()=>run(refresh)}><RefreshCw/>{unresolved?t('Retry recovery'):t('Refresh')}</button>
   </div>
   <div class="actions">
    <button disabled={!visible.length} onclick={()=>ids=selection.length===visible.length?[]:visible.map(e=>e.id)}>{visible.length&&selection.length===visible.length?t('Clear'):t('Select all')} · {visible.length}</button>

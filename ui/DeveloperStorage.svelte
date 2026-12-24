@@ -92,7 +92,7 @@
   }catch(e){
    selected=[];data=undefined
   if(!outcome)await badge()
-  message=outcome?t('Operation unavailable. Check access and scan again.'): message=e===-32800?t('Cancelled'):t('Operation unavailable. Check access and scan again.')
+  message=outcome?t('Operation unavailable. Check access and scan again.'):e===-32800?t('Cancelled'):t('Operation unavailable. Check access and scan again.')
   }finally{busy=''}
  }
 </script>

@@ -1,4 +1,6 @@
 {
+  "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "La mise à jour a été interrompue. La copie de la version précédente sera conservée après la fermeture de cet avis.",
+  "Retry recovery": "Relancer la récupération",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "La récupération de la quarantaine est incomplète. Fermez les applications qui utilisent ces fichiers et actualisez la liste. Les modifications sont bloquées.",
   "Previous page": "Page précédente",
   "Next page": "Page suivante",
