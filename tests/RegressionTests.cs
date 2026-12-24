@@ -294,7 +294,8 @@ internal static class RegressionTests {
         // C1a: Mid-directory-move crash (clean rollback)
         {
             var vault=new QuarantineStore(Path.Combine(work,"c1-move-clean"));
-            Directory.CreateDirectory(vault.ItemsDirectory);
+            FileGuard.CreateSettingsDirectory(vault.RootDirectory);
+            FileGuard.CreateSettingsDirectory(vault.ItemsDirectory);
             string origDir=Directory.CreateDirectory(Path.Combine(work,"c1-move-orig")).FullName;
             string keptFile=Path.Combine(origDir,"kept.bin");
             File.WriteAllBytes(keptFile,Bytes(10,128));
@@ -317,7 +318,8 @@ internal static class RegressionTests {
         // C1b: Mid-directory-move crash with conflict keeps pending.log until conflict resolved
         {
             var vault=new QuarantineStore(Path.Combine(work,"c1-move-conflict"));
-            Directory.CreateDirectory(vault.ItemsDirectory);
+            FileGuard.CreateSettingsDirectory(vault.RootDirectory);
+            FileGuard.CreateSettingsDirectory(vault.ItemsDirectory);
             string origDir=Directory.CreateDirectory(Path.Combine(work,"c1-move-conflict-orig")).FullName;
             File.WriteAllBytes(Path.Combine(origDir,"moved.bin"),Bytes(99,64)); // conflicting different file
             string id=Guid.NewGuid().ToString("N");
@@ -387,7 +389,8 @@ internal static class RegressionTests {
         // H2: Truncated/corrupt stub rejected; cleaned when original intact; preserved when original missing
         {
             var vault=new QuarantineStore(Path.Combine(work,"h2-stubs"));
-            Directory.CreateDirectory(vault.ItemsDirectory);
+            FileGuard.CreateSettingsDirectory(vault.RootDirectory);
+            FileGuard.CreateSettingsDirectory(vault.ItemsDirectory);
             string orig=Path.Combine(work,"h2-orig.bin");
             byte[] data=Bytes(30,512);
             File.WriteAllBytes(orig,data);
