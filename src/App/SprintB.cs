@@ -17,6 +17,7 @@ internal sealed partial class Shell {
     long aiScanExpiry,aiPlanExpiry;
     Dictionary<Guid,AiRadarItem> aiItems=new();
     AiBlobGraph aiBlobGraph=AiBlobGraph.Empty;
+    bool aiAllCopies;
     AiRadarItem[] aiSelected=[];
 
     // Smart Downloads Sweeper state (opaque scanId + single-use planId)
@@ -142,7 +143,8 @@ internal sealed partial class Shell {
                 var chosen=wanted.Select(id=>aiItems[id]).ToArray();
                 if(chosen.Any(x=>!x.Reviewable))throw new InvalidOperationException();
 
-                AiRadar.ValidateKeeperSelection(chosen,aiItems.Values,false);
+                aiAllCopies=p.TryGetProperty("confirmAllCopies",out var confirm)&&confirm.GetBoolean();
+                AiRadar.ValidateKeeperSelection(chosen,aiItems.Values,aiAllCopies);
                 aiSelected=chosen;
                 aiPlanId=Guid.NewGuid();
                 aiPlanExpiry=Math.Min(aiScanExpiry,Environment.TickCount64+60_000);
@@ -153,10 +155,12 @@ internal sealed partial class Shell {
                 if(aiPlanId==Guid.Empty||p.GetProperty("planId").GetGuid()!=aiPlanId||Environment.TickCount64>=aiPlanExpiry)
                     throw new InvalidOperationException();
                 var chosen=aiSelected;
+                bool allCopies=aiAllCopies;
                 aiPlanId=Guid.Empty;
                 aiSelected=[];
                 long estBytes=aiBlobGraph.EstimateReclaimable(chosen.Select(x=>x.Id));
                 string title=L.T("Move selected AI models/caches to reversible Quarantine? ({0} · {1}) Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes));
+                if(allCopies)title=L.T("Move all copies to Quarantine?")+"\n"+title;
                 var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
                 if(!Ask(title+"\n\n"+preview)){
                     auditLog.Append("ai",chosen.Length,0,"declined",true,"User declined");
@@ -182,7 +186,7 @@ internal sealed partial class Shell {
                     AiQuarantineOutcome r=new(0,0,0,0);
                     DuplicateQuarantineService.Locked(()=>{
                         var rules=new Exclusions(Workflow.Local,home);
-                        AiRadar.VerifyPlan(chosen,aiItems.Values,token);
+                        AiRadar.VerifyPlan(chosen,aiItems.Values,token,allCopies);
                         r=AiRadar.QuarantineSelected(chosen,rules,QuarantineStore.Default(),token,onProgress:EmitTransfer);
                     });
                     return r;

@@ -95,7 +95,7 @@ internal static class AiRadar {
     enum RootCoverage { Full, Ollama, HuggingFaceHub, ComfyRoot, DockerModels }
     static readonly HashSet<string> ModelExtensions=new(StringComparer.OrdinalIgnoreCase){".basalt",".gguf",".safetensors",".litertlm",".task",".ckpt",".pt",".pth",".onnx",".bin"};
     static readonly HashSet<string> LmStudioExtensions=new(StringComparer.OrdinalIgnoreCase){".gguf",".safetensors",".litertlm",".task",".onnx",".bin"};
-    static readonly Regex ShardRegex=new(@"^(?<base>.+)-(?<idx>\d{5})-of-(?<total>\d{5})(?<ext>\.gguf|\.safetensors)$",
+    static readonly Regex ShardRegex=new(@"^(?<base>.+)-(?<idx>[0-9]{5})-of-(?<total>[0-9]{5})(?<ext>\.gguf|\.safetensors|\.bin)$",
         RegexOptions.IgnoreCase|RegexOptions.CultureInvariant|RegexOptions.Compiled);
     static readonly string[] EngineProcessMarkers=[
         "ollama","llama-server","llama-cli","llama-run","llama-bench",
@@ -113,6 +113,7 @@ internal static class AiRadar {
             foreach(var proc in Process.GetProcesses()){
                 try{
                     string name=proc.ProcessName??"";
+                    if(IsPython(name))active.Add(name.ToLowerInvariant());
                     foreach(var marker in EngineProcessMarkers){
                         if(marker=="lms"?name.Equals("lms",StringComparison.OrdinalIgnoreCase):
                            marker=="jan"?name.Equals("jan",StringComparison.OrdinalIgnoreCase)||name.Contains("jan-server",StringComparison.OrdinalIgnoreCase):
@@ -125,12 +126,15 @@ internal static class AiRadar {
         return active.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    static bool IsPlatformBusy(string platform,string[] activeProcesses){
+    static bool IsPython(string name)=>name?.ToLowerInvariant() is "python" or "pythonw" or "python.exe" or "pythonw.exe";
+
+    internal static bool IsPlatformBusy(string platform,string[] activeProcesses){
         if(activeProcesses==null||activeProcesses.Length==0)return false;
         bool Has(params string[] keys)=>activeProcesses.Any(p=>keys.Any(k=>
             k=="lms"?p.Equals("lms",StringComparison.OrdinalIgnoreCase):
             k=="jan"?p.Equals("jan",StringComparison.OrdinalIgnoreCase)||p.Contains("jan-server",StringComparison.OrdinalIgnoreCase):
             p.Contains(k,StringComparison.OrdinalIgnoreCase)));
+        if(platform is "ComfyUI" or "vLLM" or "HuggingFace" or "PyTorch" && activeProcesses.Any(IsPython))return true;
         return platform switch {
             "Ollama"=>Has("ollama"),
             "LM Studio"=>Has("lm studio","lmstudio","llmster","lms","llama-server","llama-cli"),
@@ -816,6 +820,7 @@ internal static class AiRadar {
 
             var innerTotals=new ScanTotals();
             long modelBytes=0;
+            bool downloading=false;
             DateTime latest=dir.Written;
             string largestWeight=null;
             long largestWeightSize=-1;
@@ -824,6 +829,7 @@ internal static class AiRadar {
                 if(item.Directory)continue;
                 if(item.Written>latest)latest=item.Written;
                 if(item.Name.EndsWith(".incomplete",StringComparison.OrdinalIgnoreCase)){
+                    downloading=true;
                     if(seenPaths.Add(item.Path)){
                         result.Items.Add(new AiRadarItem{
                             Platform="HuggingFace",
@@ -852,6 +858,7 @@ internal static class AiRadar {
                     Platform="HuggingFace",
                     Kind="model",
                     Format="hf-model",
+                    InventoryOnly=downloading||innerTotals.Skipped!=0||innerTotals.Errors!=0||innerTotals.CloudOnly!=0,
                     Name=dir.Name.Substring(8).Replace("--","/"),
                     Expected=dir,Path=dir.Path,
                     SizeBytes=modelBytes,
@@ -1245,17 +1252,19 @@ internal static class AiRadar {
                 var primary=ordered[0];
                 var companions=ordered.Skip(1).ToList();
                 string rawBase=ShardRegex.Match(primary.Name).Groups["base"].Value;
-                if(shardExt==".safetensors"){
+                if(shardExt is ".safetensors" or ".bin"){
                     var indexFile=files.FirstOrDefault(f=>
-                        f.Name.Equals(rawBase+".safetensors.index.json",StringComparison.OrdinalIgnoreCase)||
-                        (shardGroups.Keys.Count(k=>k.Ext==".safetensors")==1&&f.Name.Equals("model.safetensors.index.json",StringComparison.OrdinalIgnoreCase)));
+                        f.Name.Equals(rawBase+shardExt+".index.json",StringComparison.OrdinalIgnoreCase)||
+                        (shardExt==".safetensors"&&shardGroups.Keys.Count(k=>k.Ext==".safetensors")==1&&f.Name.Equals("model.safetensors.index.json",StringComparison.OrdinalIgnoreCase)));
                     if(indexFile!=null&&!consumed.Contains(indexFile.Path))companions.Add(indexFile);
                 }
                 bool withMmproj=attachProjectors&&shardExt==".gguf";
                 if(withMmproj)companions.AddRange(projectors);
                 string shardTag=ordered.Count==total?$"{ordered.Count} shards":$"{ordered.Count}/{total} shards";
                 string label=$"{rawBase}{shardExt} ({shardTag}{(withMmproj?" + mmproj":"")})";
-                AddBundle(primary,companions,shardExt.TrimStart('.'),label);
+                bool complete=ordered.Count==total&&shards.Select((s,i)=>s.Idx==i+1&&
+                    ShardRegex.Match(s.Entry.Name).Groups["total"].Value==total.ToString("D5",System.Globalization.CultureInfo.InvariantCulture)).All(ok=>ok);
+                AddBundle(primary,companions,shardExt.TrimStart('.'),label,forceReadOnly:!complete);
             }
 
             // 2. ONNX models + external weight data (.onnx.data / .onnx_data / <stem>.data)
@@ -1418,12 +1427,13 @@ internal static class AiRadar {
                 foreach(var entry in FastScanner.Walk(trimmed,totals,token,false,false,DateTime.MinValue,false)) {
                     token.ThrowIfCancellationRequested();
                     if(entry.Directory)continue;
+                    if(item.Format=="hf-model"&&entry.Name.EndsWith(".incomplete",StringComparison.OrdinalIgnoreCase)){item.InventoryOnly=true;continue;}
                     string relative=entry.Path.Length>trimmed.Length?entry.Path.Substring(trimmed.Length).TrimStart('\\','/'):entry.Name;
                     files.Add(new ModelFile{Path=entry.Path,Relative=relative,Length=entry.Length});
                 }
             }catch(OperationCanceledException){throw;}
             catch{return null;}
-            if(totals.FirstError!=null||totals.RootUnavailable||totals.Errors!=0)return null;
+            if(totals.FirstError!=null||totals.RootUnavailable||totals.Errors!=0||totals.Skipped!=0||totals.CloudOnly!=0)return null;
             return files;
         }
         try {
@@ -1469,9 +1479,9 @@ internal static class AiRadar {
         List<AiRadarItem> items,
         CancellationToken token,
         out long sharedBytes,
-        out Dictionary<string,(long bytes,int links,HashSet<Guid> refs)> physicalEntries){
+        out Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)> physicalEntries){
         var physical=new Dictionary<string,long>(StringComparer.Ordinal);
-        physicalEntries=new Dictionary<string,(long bytes,int links,HashSet<Guid> refs)>(StringComparer.Ordinal);
+        physicalEntries=new Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)>(StringComparer.Ordinal);
         var shared=new HashSet<string>();
         foreach(var item in items) {
             token.ThrowIfCancellationRequested();
@@ -1489,12 +1499,13 @@ internal static class AiRadar {
                 if(links>1){item.Linked=true;shared.Add(key);}
                 if(!physical.TryAdd(key,file.Length))shared.Add(key);
                 if(!physicalEntries.TryGetValue(key,out var entry)){
-                    entry=(file.Length,Math.Max(1,(int)Math.Min(int.MaxValue,links)),new HashSet<Guid>());
+                    entry=(file.Length,Math.Max(1,(int)Math.Min(int.MaxValue,links)),new HashSet<Guid>(),links>1?new(StringComparer.OrdinalIgnoreCase):null);
                     physicalEntries[key]=entry;
                 }else if(links>entry.links){
-                    entry=(entry.bytes,Math.Max(entry.links,(int)Math.Min(int.MaxValue,links)),entry.refs);
+                    entry=(entry.bytes,Math.Max(entry.links,(int)Math.Min(int.MaxValue,links)),entry.refs,entry.paths??new(StringComparer.OrdinalIgnoreCase));
                     physicalEntries[key]=entry;
                 }
+                entry.paths?.Add(file.Path);
                 entry.refs.Add(item.Id);
                 if(ProtectedPaths.IsVirtualDiskPath(file.Path))item.Unverified=true;
             }
@@ -1504,8 +1515,8 @@ internal static class AiRadar {
         return physical.Values.Sum();
     }
 
-    internal static void VerifyPlan(AiRadarItem[] chosen,IEnumerable<AiRadarItem> all,CancellationToken token){
-        ValidateKeeperSelection(chosen,all,false);
+    internal static void VerifyPlan(AiRadarItem[] chosen,IEnumerable<AiRadarItem> all,CancellationToken token,bool confirmAllCopies=false){
+        ValidateKeeperSelection(chosen,all,confirmAllCopies);
         var groups=chosen.Select(x=>x.DuplicateGroup).Where(g=>!string.IsNullOrEmpty(g)).ToHashSet();
         foreach(var item in all.Where(x=>chosen.Contains(x)||groups.Contains(x.DuplicateGroup))){
             token.ThrowIfCancellationRequested();
@@ -1572,8 +1583,8 @@ internal static class AiRadar {
         var active=(activeProcessProvider??DetectActiveProcesses)();
         var effectivePartialMinAge=partialMinAge??TimeSpan.FromMinutes(DefaultPartialDownloadMinAgeMinutes);
         foreach(var item in selected){
-            if(item.Partial||item.Busy)
-                throw new IOException("Partial or busy AI item cannot be quarantined.");
+            if(item==null||!item.Reviewable)
+                throw new IOException("Protected AI item cannot be quarantined.");
             if(IsPlatformBusy(item.Platform,active))
                 throw new IOException($"Active AI process blocks quarantine for {item.Platform}.");
         }
@@ -1668,6 +1679,7 @@ internal static class AiRadar {
                 if(entry==null){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
                 var rec=store.QuarantineDirectory(item.Expected,f=>{
                     if(IsProtectedComfyOutput(f.Path,item.ProtectedComfyOutputs))throw new IOException("ComfyUI output is protected user data.");
+                    if(item.Format=="hf-model"&&f.Path.EndsWith(".incomplete",StringComparison.OrdinalIgnoreCase))throw new IOException("changedSinceScan");
                     if(rules.Matches(f.Path))throw new IOException("Excluded file inside target.");
                 },token,QuarantineKind.AiModel);
                 freed+=rec.SizeBytes;
