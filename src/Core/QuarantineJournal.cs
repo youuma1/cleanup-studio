@@ -51,17 +51,6 @@ internal sealed partial class QuarantineStore {
         } catch {return false;}
     }
 
-    static bool FilesHaveSameSha256(string pathA,string pathB) {
-        try {
-            using var a=FileGuard.OpenRegularRead(pathA,sequentialScan:true);
-            using var b=FileGuard.OpenRegularRead(pathB,sequentialScan:true);
-            if(a.Stream.Length!=b.Stream.Length)return false;
-            if(!NamedStreams.IsSafe(NamedStreams.Inspect(a.Stream.SafeFileHandle))||
-               !NamedStreams.IsSafe(NamedStreams.Inspect(b.Stream.SafeFileHandle)))return false;
-            return HashStream(a.Stream,default).AsSpan().SequenceEqual(HashStream(b.Stream,default));
-        } catch {return false;}
-    }
-
     static bool TryRollbackIncompleteDirectoryMove(QuarantineEntry entry,string payload) {
         try {
             string payloadTrimmed=FileGuard.NormalizePath(payload).TrimEnd('\\');
@@ -76,29 +65,23 @@ internal sealed partial class QuarantineStore {
             }
             if(totals.FirstError!=null||totals.Skipped!=0||totals.Errors!=0)return false;
             bool allRestored=true;
-            var remainingFiles=new List<ScanEntry>(files.Count);
-            foreach(var file in files) {
-                if(file.Name.EndsWith(".partial",StringComparison.OrdinalIgnoreCase)) {
-                    try {FileGuard.RemoveFileSafe(file.Path);}
-                    catch {allRestored=false;}
-                    continue;
-                }
-                remainingFiles.Add(file);
-            }
-            if(remainingFiles.Count>0) {
+            if(files.Count>0||dirs.Count>0) {
                 if(!FileGuard.DirectoryExists(rootTrimmed))EnsureSafeTargetDirectory(rootTrimmed);
                 foreach(var dir in dirs.OrderBy(d=>d.Path.Length)) {
                     string targetSub=Path.Combine(rootTrimmed,RelativePath(payloadTrimmed,dir.Path));
                     if(!FileGuard.DirectoryExists(targetSub))EnsureSafeTargetDirectory(targetSub);
                 }
-                foreach(var file in remainingFiles) {
+                foreach(var file in files) {
                     string orig=Path.Combine(rootTrimmed,RelativePath(payloadTrimmed,file.Path));
                     try {
+                        // A cross-volume staging file can coexist with its source. Preserve both on ambiguity.
+                        if(orig.EndsWith(".partial",StringComparison.OrdinalIgnoreCase)&&FileGuard.PathExists(orig[..^8])){
+                            allRestored=false;
+                            continue;
+                        }
                         if(!FileGuard.PathExists(orig)) {
                             EnsureParentChain(orig);
-                            RollbackMovedFile(file.Path,orig);
-                        } else if(FilesHaveSameSha256(file.Path,orig)) {
-                            FileGuard.RemoveFileSafe(file.Path);
+                            RollbackMovedFile(file.Path,orig,file);
                         } else {
                             allRestored=false;
                         }
@@ -123,6 +106,33 @@ internal sealed partial class QuarantineStore {
         }
     }
 
+    static Dictionary<string,string> VerifySplitTree(QuarantineEntry entry,string payload,string target,
+        List<ScanEntry> dirs,List<ScanEntry> files) {
+        var relativeDirs=dirs.Select(d=>RelativePath(target,d.Path)).ToHashSet(StringComparer.Ordinal);
+        var combined=files.ToDictionary(f=>RelativePath(target,f.Path),StringComparer.Ordinal);
+        var totals=new ScanTotals();
+        foreach(var item in FastScanner.Walk(payload,totals,default,false,false,DateTime.MinValue,true)){
+            string relative=RelativePath(payload,item.Path);
+            if(item.Directory)relativeDirs.Add(relative);
+            else combined.Add(relative,item);
+        }
+        if(totals.RootUnavailable||totals.FirstError!=null||totals.Errors!=0||totals.Skipped!=0||
+           combined.Count!=entry.FileCount||combined.Values.Sum(f=>f.Length)!=entry.SizeBytes)
+            throw new IOException("restoreConflict");
+        var expected=new Dictionary<string,string>(StringComparer.Ordinal);
+        using var tree=StartTreeHash(payload,relativeDirs.Select(d=>Path.Combine(payload,d)),[]);
+        foreach(var (relative,file) in combined.OrderBy(x=>x.Key,StringComparer.Ordinal)){
+            using var open=FileGuard.OpenVerifiedRead(file,true,sequentialScan:true);
+            if(file.Links!=1||!NamedStreams.IsSafe(file.Streams))throw new IOException("unsafeQuarantineFile");
+            var digest=HashStream(open.Stream,default);
+            AppendTreeFile(tree,relative,digest);
+            expected.Add(file.Path,Convert.ToBase64String(digest));
+        }
+        if(!Convert.ToHexString(tree.GetHashAndReset()).Equals(entry.Sha256,StringComparison.OrdinalIgnoreCase))
+            throw new IOException("restoreConflict");
+        return expected;
+    }
+
     bool TryRollbackIncompleteDirectoryRestore(QuarantineEntry entry,string payload,string target) {
         try {
             string payloadTrimmed=FileGuard.NormalizePath(payload).TrimEnd('\\');
@@ -136,29 +146,20 @@ internal sealed partial class QuarantineStore {
                 else files.Add(item);
             }
             if(totals.FirstError!=null||totals.Skipped!=0||totals.Errors!=0)return false;
+            // Do not move unrelated user files or infer staging ownership from a .partial suffix.
+            var digests=VerifySplitTree(entry,payloadTrimmed,targetTrimmed,dirs,files);
             bool allReturned=true;
-            var remainingFiles=new List<ScanEntry>(files.Count);
-            foreach(var file in files) {
-                if(file.Name.StartsWith(".",StringComparison.Ordinal)&&file.Name.EndsWith(".partial",StringComparison.OrdinalIgnoreCase)) {
-                    try {FileGuard.RemoveFileSafe(file.Path);}
-                    catch {allReturned=false;}
-                    continue;
-                }
-                remainingFiles.Add(file);
-            }
-            if(remainingFiles.Count>0) {
+            if(files.Count>0||dirs.Count>0) {
                 foreach(var dir in dirs.OrderBy(d=>d.Path.Length)) {
                     string destSub=Path.Combine(payloadTrimmed,RelativePath(targetTrimmed,dir.Path));
                     if(!FileGuard.DirectoryExists(destSub))EnsureSafeTargetDirectory(destSub);
                 }
-                foreach(var file in remainingFiles) {
+                foreach(var file in files) {
                     string dest=Path.Combine(payloadTrimmed,RelativePath(targetTrimmed,file.Path));
                     try {
                         if(!FileGuard.PathExists(dest)) {
                             EnsureParentChain(dest);
-                            RollbackMovedFile(file.Path,dest);
-                        } else if(FilesHaveSameSha256(file.Path,dest)) {
-                            FileGuard.RemoveFileSafe(file.Path);
+                            RollbackMovedFile(file.Path,dest,file,digests[file.Path]);
                         } else {
                             allReturned=false;
                         }
@@ -302,7 +303,7 @@ internal sealed partial class QuarantineStore {
             if(!entry.IsDirectory) {
                 if(!targetExists) {
                     if(!VerifyRecoveredFile(payload,entry))unresolved=true;
-                } else if(IsRestoredContent(entry,target)) {
+                } else if(IsRestoredContent(entry,target)&&VerifyRecoveredFile(payload,entry)) {
                     try {
                         FileGuard.RemoveFileSafe(payload);
                         entries.Remove(entry);

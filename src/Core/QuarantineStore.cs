@@ -408,7 +408,7 @@ namespace CleanupStudio {
             bool hasBasicInfo=FileGuard.TryGetBasicInfo(source.Handle,out var basicInfo);
             byte[] zoneData=null;
             if(source.Streams==StreamState.ZoneIdentifierOnly) {
-                NamedStreams.TryReadZoneIdentifier(source.Handle,out zoneData);
+                if(!NamedStreams.TryReadZoneIdentifier(source.Handle,out zoneData))throw new IOException("unexpectedStreams");
                 sourceStream.Seek(0,SeekOrigin.Begin);
             }
             string staging=stagingPath??(destination+".partial");
@@ -831,11 +831,9 @@ namespace CleanupStudio {
                     try {
                         for(;index<entries.Count;index++) {
                             var entry=entries[index];
+                            cancel.ThrowIfCancellationRequested();
                             onBeforeEntry?.Invoke(entry.Id);
-                            if(cancel.IsCancellationRequested) {
-                                remaining.Add(entry);
-                                continue;
-                            }
+                            cancel.ThrowIfCancellationRequested();
                             try {
                                 string payloadPath=Path.Combine(ItemsDirectory,entry.Id);
                                 PurgePayloadSafe(payloadPath,entry,cancel);
@@ -1146,11 +1144,11 @@ namespace CleanupStudio {
             return norm.Substring(rootTrimmed.Length+1);
         }
 
-        static void RollbackMovedFile(string sourceInQuarantine,string originalPath) {
+        static void RollbackMovedFile(string sourceInQuarantine,string originalPath,ScanEntry expected=null,string digest=null) {
             if(!FileGuard.PathExists(sourceInQuarantine))return;
             string dummy;
-            using(var open=FileGuard.OpenForQuarantine(sourceInQuarantine,null,true)) {
-                MoveOpenFileToDestination(open,originalPath,null,false,CancellationToken.None,out dummy);
+            using(var open=FileGuard.OpenForQuarantine(sourceInQuarantine,expected,true)) {
+                MoveOpenFileToDestination(open,originalPath,digest,false,CancellationToken.None,out dummy);
             }
         }
 

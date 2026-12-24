@@ -364,6 +364,27 @@ internal static class RegressionTests {
                 "C1: recovered directory restores cleanly afterwards");
         }
 
+        {
+            var vault=new QuarantineStore(Path.Combine(work,"restore-foreign"));
+            string target=Directory.CreateDirectory(Path.Combine(work,"restore-foreign-target")).FullName;
+            string userFile=Path.Combine(target,".draft.partial");
+            File.WriteAllText(userFile,"original");
+            var rec=vault.QuarantineDirectory(FileGuard.Capture(target,true),null,default);
+            string payload=Path.Combine(vault.ItemsDirectory,rec.Id);
+            Directory.CreateDirectory(target);
+            File.Move(Path.Combine(payload,".draft.partial"),userFile);
+            string foreign=Path.Combine(target,"other.partial");
+            File.WriteAllText(foreign,"unrelated");
+            File.WriteAllText(Path.Combine(vault.RootDirectory,"restore.log"),"Prepared "+JsonSerializer.Serialize(rec)+"\n");
+            vault.ListEntries();
+            check(vault.HasUnresolvedJournal&&File.ReadAllText(userFile)=="original"&&File.ReadAllText(foreign)=="unrelated",
+                "Restore rollback leaves foreign files and .partial names untouched");
+            File.Delete(foreign);
+            vault.ListEntries();
+            check(!vault.HasUnresolvedJournal&&File.ReadAllText(Path.Combine(payload,".draft.partial"))=="original",
+                "Verified .partial file survives restore rollback");
+        }
+
         // C1d: Mid-directory-restore crash with lock keeps restore.log until released
         {
             var vault=new QuarantineStore(Path.Combine(work,"c1-restore-lock"));
@@ -450,6 +471,14 @@ internal static class RegressionTests {
             vault.RestoreEntry(xEntry.Id,default);
             check(File.ReadAllText(motwFile+":Zone.Identifier")==zoneText,
                 "H3: Zone.Identifier preserved after restore");
+
+            foreach(int length in new[]{1,4097,NamedStreams.MaxZoneIdentifierBytes}){
+                byte[] zone=Bytes(77,length);
+                File.WriteAllBytes(motwFile+":Zone.Identifier",zone);
+                var edge=vault.QuarantineFile(motwFile,QuarantineKind.Downloads,default,forceCrossVolume:true);
+                vault.RestoreEntry(edge.Id,default);
+                check(File.ReadAllBytes(motwFile+":Zone.Identifier").SequenceEqual(zone),"Zone.Identifier roundtrip "+length);
+            }
 
             // Non-MotW ADS returns unexpectedStreams (not changedSinceScan)
             string adsFile=Path.Combine(work,"custom-ads.bin");
