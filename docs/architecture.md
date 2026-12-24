@@ -23,9 +23,13 @@ Svelte UI (WebView2)  <-->  Bridge / RPC  <-->  Native operation coordinator
 3. For planned actions the host resolves IDs against native state. A preview describes the selection. Execution consumes a short-lived plan and rechecks mutable state. A renderer confirmation flag alone cannot establish user intent against a compromised renderer.
 4. Results, progress and cancellation travel through the host. The UI presents quarantine separately from space actually reclaimed.
 
+Disk history reads do not own the active cancellation token. If the disk changes during a history read, the host discards the old result. A renderer or browser process exit cancels active work and drains requests before one WebView2 recreation attempt. The host never retries a mutation automatically. WinGet upgrades and HKCU tweak plans require native confirmation.
+
 ## Two recovery paths
 
 **Files.** [FileGuard](../src/Core/FileGuard.cs) checks paths, parents and file handles. Checks depend on the operation and include reparse points, identity, stream state and hashes. [QuarantineStore](../src/Core/QuarantineStore.cs) records payloads and original paths. [Recovery journals](../src/Core/QuarantineJournal.cs) track interrupted transfers. Restore refuses an occupied destination. Emptying an existing Recycle Bin is separate from moving scanned items into it.
+
+Interrupted directory restores require a matching digest of the combined source and destination trees before rollback. An unexpected file keeps the journal pending. The CLI integrity audit and report export read the committed manifest without replaying recovery. A vault refresh attempts recovery under the store mutex. A pending move or restore blocks new moves, restores and purges. An updater recovery marker protects its own staging directory and backup across later updates.
 
 **Registry.** [Tweak transactions](../src/Core/TweakTransactions.cs) bind a preview to the build, privacy setting and previous values. The host journals the intended operation before writing, verifies changes and attempts compensation in reverse order on failure. Undo compares current values with saved states. A conflicting value requires review. Windows AI policy inspection is read-only. Registry and filesystem operations have independent recovery paths.
 
