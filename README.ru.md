@@ -8,7 +8,7 @@
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11%20(x64%20%7C%20ARM64)-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64 ~922 КБ](https://img.shields.io/badge/Lite%20x64-~922%20KB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
+[![Lite x64 ~942 КБ](https://img.shields.io/badge/Lite%20x64-~942%20KB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Интерактивное демо](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
 Запустите **Disk X-Ray** одним кликом, проверьте физический размер разрежённых и сжатых файлов на диске (`PhysicalBytes`), сравните снимки папок во времени, разберите локальные нейросети и шарды в **AI Radar 3.1** и проверьте 14 пользовательских твиков Windows с **Exact Snapshot Undo** — полностью офлайн, без UAC и с обратимой **«Корзиной»**.
@@ -25,16 +25,16 @@
 | --- | --- | ---: | --- |
 | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~44,7 МиБ | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
 | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~42,9 МиБ | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~922 КБ** (`921 617` Б) | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~896 КБ** (`895 641` Б) | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
+| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~942 КБ** (`941 779` Б) | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
+| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~915 КБ** (`914 754` Б) | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
-| **WinGet** *(локальный манифест)* | x64 / ARM64 | Standalone | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/) (в `microsoft/winget-pkgs` пока не отправлены). |
+| **WinGet** *(на рассмотрении)* | x64 / ARM64 | Standalone | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/); заявка на рассмотрении в [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663). |
 
 > **Подпись и SmartScreen:** Бинарники `v1.8.1` **не подписаны Authenticode**, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Приложение не собирает телеметрию и не делает фоновых сетевых запросов по умолчанию. Подробнее — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
 
 ### Проверка контрольных сумм и происхождения сборки
 
-К каждому релизу приложены [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt), CycloneDX SBOM ([`inputs.cdx.json`](https://github.com/youuma1/cleanup-studio/releases/latest/download/inputs.cdx.json), 74 зафиксированных компонента) и [GitHub Artifact Attestations](SECURITY.md#verify-release-provenance):
+К каждому релизу приложены [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt), CycloneDX SBOM ([`inputs.cdx.json`](https://github.com/youuma1/cleanup-studio/releases/latest/download/inputs.cdx.json), 73 зафиксированных компонента) и [GitHub Artifact Attestations](SECURITY.md#verify-release-provenance):
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\Standalone-x64.zip
@@ -133,6 +133,6 @@ Read-only сканирование, снимки, проверка целост�
 | [src/Core](src/Core/) | Zero-dependency анализ диска, AI Radar, FileGuard и защитные механизмы |
 | [ui](ui/) | Интерфейс Svelte 5 и синтетическое браузерное демо |
 | [locales](locales/) | 9 словарей локализации (721 синхронизированный ключ) |
-| [tests](tests/) | Набор тестов .NET (793 проверки), проверки упаковки и демо |
+| [tests](tests/) | Набор тестов .NET (977 проверок), проверки упаковки и демо |
 | [packaging](packaging/) | Манифесты WinGet и Scoop, лицензии сторонних компонентов |
 | [docs](docs/) | Сайт, офлайн-демо, архитектура и справочник CLI |
