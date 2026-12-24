@@ -5,7 +5,7 @@
 <ItemGroup>
   <_Dictionary Include="../../locales/*.json" />
 </ItemGroup>
-<Target Name="PackLocales" Inputs="@(_Dictionary);../../locales/pack.mjs;$(MSBuildProjectFullPath)"
+<Target Name="PackLocales" Inputs="@(_Dictionary);../../locales/pack.mjs;../../locales/catalog.mjs;$(MSBuildProjectFullPath)"
         Outputs="@(_Dictionary->'$(IntermediateOutputPath)locales/%(Filename).br')">
   <Exec Command="node ../../locales/pack.mjs &quot;$(IntermediateOutputPath)locales&quot;" />
 </Target>

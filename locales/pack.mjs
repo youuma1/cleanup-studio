@@ -1,9 +1,11 @@
-import {readFileSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs'
+import {writeFileSync,mkdirSync} from 'node:fs'
 import {brotliCompressSync,constants} from 'node:zlib'
-const english=JSON.parse(readFileSync(new URL('en.json',import.meta.url),'utf8'))
+import {catalog} from './catalog.mjs'
+
+const {metadata,en,translations}=catalog()
 const out=process.argv[2]
 mkdirSync(out,{recursive:true})
-for(const file of readdirSync(import.meta.dirname).filter(x=>x.endsWith('.json'))){
- const dict=JSON.parse(readFileSync(new URL(file,import.meta.url),'utf8'))
- writeFileSync(out+'/'+file.slice(0,-5)+'.br',brotliCompressSync(JSON.stringify(['metadata.json','en.json'].includes(file)?dict:Object.keys(english).map(key=>dict[key]??english[key])),{params:{[constants.BROTLI_PARAM_QUALITY]:11}}))
+for(const [name,data] of Object.entries({metadata,en,...translations})){
+ const bytes=brotliCompressSync(JSON.stringify(data),{params:{[constants.BROTLI_PARAM_QUALITY]:11}})
+ writeFileSync(out+'/'+name+'.br',bytes)
 }

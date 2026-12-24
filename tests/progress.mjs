@@ -1,4 +1,12 @@
 import assert from 'node:assert/strict'
+import {catalog,parseDictionary} from '../locales/catalog.mjs'
+assert.throws(()=>parseDictionary(String.raw`{"x":"a","\u0078":"b"}`,'test'),/Duplicate key/)
+assert.throws(()=>parseDictionary('{"key":null}','test'),/Invalid locale/)
+const {en,translations}=catalog()
+for(const [code,values] of Object.entries(translations)){
+ const decoded=Object.fromEntries(Object.entries(en).map(([key,text],i)=>[key,values[i]??text]))
+ assert.deepEqual(decoded,JSON.parse(readFileSync(new URL('../locales/'+code+'.json',import.meta.url))))
+}
 import {readFileSync} from 'node:fs'
 import {diskProgress,quantity} from '../ui/progress.ts'
 const ru=JSON.parse(readFileSync(new URL('../locales/ru.json',import.meta.url)))

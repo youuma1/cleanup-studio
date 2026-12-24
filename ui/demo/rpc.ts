@@ -4,9 +4,14 @@ import {tweakIds} from '../labels'
 import {GB,ago,page,sum,root,branch,snapshot,categories,files,folders,changes,system,models,library,drives,history,compare,selectDrive,devCaches,virtual} from './data'
 
 export const events=new EventTarget()
-const dictionaries=import.meta.glob<Record<string,string>>('../../locales/*.json',{eager:true,import:'default'})
-const locale=(key:string)=>dictionaries['../../locales/'+key+'.json']
-const languages=locale('metadata')
+type Dictionary=Record<string,string>
+declare const __DEMO_CATALOG__:{en:Dictionary,metadata:Dictionary,translations:Record<string,(string|null)[]>}
+const {en,metadata:languages,translations}=__DEMO_CATALOG__
+function locale(code:string):Dictionary{
+ if(!Object.hasOwn(translations,code))return en
+ const values=translations[code]
+ return Object.fromEntries(Object.entries(en).map(([key,text],i)=>[key,values[i]??text]))
+}
 let prefs={profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
  theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'1.8.0'}
 const disk={name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
