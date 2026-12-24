@@ -2,7 +2,7 @@
 
 # Cleanup Studio — Windows Disk & AI Model Analyzer
 
-Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.8.0**.
+Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.8.1**.
 
 [![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release)](https://github.com/youuma1/cleanup-studio/releases/latest)
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
@@ -21,7 +21,7 @@ Start **Disk X-Ray** in one click, inspect sparse/compressed physical disk usage
 
 ## Download & choose a build
 
-| Build / Channel | Arch | Size (`v1.8.0`) | Requirements & notes |
+| Build / Channel | Arch | Size (`v1.8.1`) | Requirements & notes |
 | --- | --- | ---: | --- |
 | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Recommended)* | x64 | ~44.7 MiB | Self-contained (.NET 10 bundled). Requires WebView2 Runtime. |
 | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~42.9 MiB | Self-contained for Windows ARM64 (CI-built & layout-verified; not yet tested on physical ARM64 hardware). |
@@ -30,7 +30,7 @@ Start **Disk X-Ray** in one click, inspect sparse/compressed physical disk usage
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(local manifest)* | x64 / ARM64 | Standalone | Validated manifests live in [`packaging/winget/`](packaging/winget/) (not yet submitted to `microsoft/winget-pkgs`). |
 
-> **Signing & SmartScreen:** The `v1.8.0` binaries are **not Authenticode-signed**, so Windows SmartScreen may warn on first run. Zero telemetry and no background network requests run by default. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
+> **Signing & SmartScreen:** The `v1.8.1` binaries are **not Authenticode-signed**, so Windows SmartScreen may warn on first run. Zero telemetry and no background network requests run by default. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
 
 ### Verify checksums & build provenance
 
@@ -42,6 +42,12 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 ```
 
 ---
+
+## New in 1.8.1
+
+- **Quarantine & recovery integrity (PR #26, #28):** Durable `pending.log`/`restore.log`/`purge.log` recovery, `.partial` cross-volume staging with SHA-256 verification, explicit `:Zone.Identifier:` ADS preservation (`BackupRead`/`BackupWrite` on exclusive handles; unexpected streams rejected with `-32003`), `FILE_BASIC_INFO` preservation, `OldFolders` safety enforcement, paged quarantine reviews (100/page, 10,000-group bulk cap), and `--quarantine-check` locked retry.
+- **WinGet, DISM, Startup, Undo & Updater hardening (PR #27, #28):** Detached mutating `winget upgrade`/`DISM` processes, real `GetOEMCP()` + `/English` DISM output, WinGet reboot exit codes (`0x8A150109`–`0x8A15010B`, `3010`), strict `IsCriticalSystemEntry` allowlist, confirmed-only `startup-history.json`, `--startup-approved` deadline, rollback relaunch notice (`--update-rolled-back <id>`), and `recovery-required.marker` protection.
+- **AI Radar, Storage Snapshots, Games & UI (PR #28):** Faster blob graph and snapshot diff aggregation, Game Library paging sorted by actual play time, scoped visible selections, case-insensitive locale duplicate guards (`Move to Quarantine` merged across all 9 locales), renderer crash recovery hardening, atomic archive/SBOM/checksum staging, and `977 passed` console checks.
 
 ## New in 1.8.0
 
