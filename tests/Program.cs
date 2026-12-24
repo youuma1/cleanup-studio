@@ -697,13 +697,14 @@ Check(new StoreApp("Microsoft.WindowsStore","","Microsoft.WindowsStore_8wekyb3d8
     using var owner=Instance.Open(signalKey,out var first);
     using var second=Instance.Open(signalKey,out var duplicate);
     Check(first&&!duplicate&&second.Set()&&owner.WaitOne(500)&&!owner.WaitOne(0),"instance signal");
+    var cliInputs=SprintThreeTests.CliInputs(sandbox);
     foreach(var args5 in new[]{new[]{"--dry-run","--json"},new[]{"--diagnostics-json"}}){
         var stdout=Console.Out;
         using var buffer=new StringWriter();
         int status;
-        try{Console.SetOut(buffer);status=Cli.Run(args5);}finally{Console.SetOut(stdout);}
+        try{Console.SetOut(buffer);status=Cli.Run(args5,inputs:cliInputs);}finally{Console.SetOut(stdout);}
         Check(status==0&&JsonDocument.Parse(buffer.ToString()).RootElement.ValueKind==JsonValueKind.Object&&
-            (args5.Length==1||buffer.ToString().Contains("\"dryRun\":true")),args5[0]);
+            (args5.Length==1?buffer.ToString().Contains("\"ram\":1234"):buffer.ToString().Contains("\"dryRun\":true")),args5[0]);
     }
 }
 var startupFixture=new StartupItem{Enabled=false,Command="fixture.exe"};
