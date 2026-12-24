@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.8.1] - 2026-12-24
+
+- **Quarantine, recovery & purge integrity (PR #26, #28):**
+  - Preserved `pending.log` / `restore.log` until all entries resolve, added deterministic rollback for incomplete directory moves/restores, validated purge journals and remaining payloads before resuming deletion, and blocked mutations during unresolved recovery.
+  - Staged cross-volume moves/restores via `.partial` files with SHA-256 verification before atomic rename; explicitly preserved `:Zone.Identifier:` ADS (≤ 64 KiB) via `BackupRead`/`BackupWrite` on exclusive handles (rejecting unexpected streams with JSON-RPC `-32003`), preserved `FILE_BASIC_INFO` timestamps/safe attributes, cleared `ReadOnly` before empty directory removal, and kept post-restore cleanup non-fatal.
+  - Enforced `OldFolders` cutoff, attributes, `ProtectedPaths`, and `Exclusions` in both `CreatePlan` and `Clean`; added `purge.log` resumable purging, `--quarantine-check` locked retry, and native purge count matching.
+  - Paged large quarantine reviews (100 per page) with persistent cross-page selections, filter-change resets, and a 10,000-group bulk action cap.
+- **WinGet, DISM, Startup, Undo & Updater hardening (PR #27, #28):**
+  - Decoupled mutating `winget upgrade` and `DISM /StartComponentCleanup` from `KILL_ON_JOB_CLOSE` / `Kill(true)`; registered `CodePagesEncodingProvider` in `Core`, resolved real `GetOEMCP()`, and passed `/English` to `dism.exe`.
+  - Handled WinGet reboot exit codes (`0x8A150109`–`0x8A15010B`, `3010`) with `StopQueue = true` and localized status labels across all 9 locales.
+  - Tightened `StartupManager.IsCriticalSystemEntry` to require trusted paths + exact allowlist, preserved full `.lnk` filenames, persisted `startup-history.json` only after confirmed changes, and added a deadline-enforced `--startup-approved` dialog.
+  - Relaunched restored target UI with `--update-rolled-back <id>` after rollback, protected failed recovery directories with `recovery-required.marker`, updated `LastUpdateCheckUtc` only after successful checks, launched system utilities via `UseShellExecute = true`, and removed unused `StorageWorker.cs` / `--elevated-worker`.
+- **AI Radar, Storage Snapshots, Games & Performance (PR #28):**
+  - Grouped identity reads and reduced blob graph allocations in AI Radar; guarded live model bundles, counted distinct hardlink paths, bound copy consent, and preserved full file IDs.
+  - Aligned logical tree totals, bounded snapshot history, collapsed snapshot changes by indexed parent paths, and distinguished recorded growth from snapshot membership.
+  - Paged Game Library and folder findings results, sorted by actual play time, and reset pagination on filter/sort/data changes.
+- **UI, 9 Locales, WebView2 & CI (PR #28):**
+  - Scoped Apps/AI/Quarantine actions to visible selections, surfaced recovery state, confined vertical navigation styles to the sidebar, and localized accessible controls.
+  - Merged the case-colliding `Move to Quarantine` key across all 9 locales with case-insensitive duplicate guards in `locales/catalog.mjs` and `LocalizationTests.cs`, and rebuilt `docs/demo/index.html`.
+  - Rejected ambiguous RPC IDs and corrupt histories, canceled reservations on WebView2 renderer crash, verified renderer restart/shutdown, enforced atomic archive/SBOM/checksum staging, and expanded the non-interactive regression suite (`977 passed`).
+
 ## [1.8.0] - 2026-12-23
 
 - **AI Radar 3.1 (2026 Windows local AI coverage & multi-file model bundles):**

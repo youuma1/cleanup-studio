@@ -2,7 +2,7 @@
 
 # Cleanup Studio — анализатор диска и AI-моделей для Windows
 
-Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.8.0**.
+Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.8.1**.
 
 [![Последний релиз](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release)](https://github.com/youuma1/cleanup-studio/releases/latest)
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
@@ -21,7 +21,7 @@
 
 ## Скачать и выбрать сборку
 
-| Сборка / канал | Архитектура | Размер (`v1.8.0`) | Требования и особенности |
+| Сборка / канал | Архитектура | Размер (`v1.8.1`) | Требования и особенности |
 | --- | --- | ---: | --- |
 | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~44,7 МиБ | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
 | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~42,9 МиБ | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
@@ -30,7 +30,7 @@
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(локальный манифест)* | x64 / ARM64 | Standalone | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/) (в `microsoft/winget-pkgs` пока не отправлены). |
 
-> **Подпись и SmartScreen:** Бинарники `v1.8.0` **не подписаны Authenticode**, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Приложение не собирает телеметрию и не делает фоновых сетевых запросов по умолчанию. Подробнее — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
+> **Подпись и SmartScreen:** Бинарники `v1.8.1` **не подписаны Authenticode**, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Приложение не собирает телеметрию и не делает фоновых сетевых запросов по умолчанию. Подробнее — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
 
 ### Проверка контрольных сумм и происхождения сборки
 
@@ -42,6 +42,12 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 ```
 
 ---
+
+## Новое в 1.8.1
+
+- **Целостность «Корзины», восстановления и очистки (PR #26, #28):** сохранение `pending.log`/`restore.log`/`purge.log` до полного разрешения, перенос/восстановление через `.partial` с проверкой SHA-256, явное сохранение `:Zone.Identifier:` ADS (`BackupRead`/`BackupWrite` по эксклюзивному дескриптору; неожиданные потоки отклоняются с кодом `-32003`), сохранение `FILE_BASIC_INFO`, строгие правила `OldFolders`, пагинация обзора «Корзины» (100/стр., лимит 10 000 групп) и повтор в `--quarantine-check`.
+- **Усиление WinGet, DISM, «Автозагрузки», Undo и обновлений (PR #27, #28):** отделение изменяющих операций `winget upgrade`/`DISM` от `KILL_ON_JOB_CLOSE`, реальный `GetOEMCP()` + `/English` для DISM, коды перезагрузки WinGet (`0x8A150109`–`0x8A15010B`, `3010`), строгий allowlist `IsCriticalSystemEntry`, запись `startup-history.json` только после подтверждения, таймаут `--startup-approved`, уведомление после отката обновления (`--update-rolled-back <id>`) и маркер `recovery-required.marker`.
+- **AI Radar, снимки, игры и UI (PR #28):** ускорение графа блобов и сравнения снимков, пагинация библиотеки игр с сортировкой по реальному времени игры, ограничение массовых действий видимым выбором, защита от регистронезависимых дублей ключей (объединён `Move to Quarantine` во всех 9 локалях), восстановление после сбоя рендерера, атомарная запись архивов/SBOM/checksum и `977 passed` в консольном наборе тестов.
 
 ## Новое в 1.8.0
 
