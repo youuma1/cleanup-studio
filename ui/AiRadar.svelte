@@ -43,9 +43,16 @@
    if(filter==='dup')return rows.filter(r=>!!r.duplicateGroup)
    return rows.filter(r=>r.kind===filter)
  })
- let selectedRows=$derived((scan?.rows??[]).filter(r=>selected.includes(r.id)))
+ let selectedIds=$derived(new Set(selected))
+ let selectedRows=$derived(selectedIds.size?visible.filter(r=>!r.blocked&&selectedIds.has(r.id)):[])
+ function clearSelection(){selected=[]}
+ function revealCopies(){
+   query=''
+   platformFilter=''
+   filter='all'
+ }
  let selectedBytes=$derived.by(()=>{
-   const ids=new Set(selected)
+   const ids=selectedIds
    if(!ids.size)return 0
    const graph=scan?.blobGraph
    if(!graph)return selectedRows.reduce((s,r)=>s+(r.exclusiveBytes??r.uniqueBytes),0)
@@ -60,6 +67,7 @@
 
  function keepCopy(row:Row){
    if(!scan||!row.duplicateGroup)return
+   revealCopies()
    const siblings=scan.rows.filter(r=>r.duplicateGroup===row.duplicateGroup)
    const otherIds=siblings.filter(r=>r.id!==row.id&&!r.blocked).map(r=>r.id)
   const next=new Set(selected)
@@ -90,7 +98,7 @@
 
  async function run(method:'ai.scan'|'ai.folders.add'|'ai.folders.remove',params:object={}){
    if(busy||disabled)return
-   busy='ai';message='';showErrors=false;selected=[];scan=undefined;outcome=undefined
+   busy='ai';message='';showErrors=false;selected=[];keepers={};scan=undefined;outcome=undefined
    try{
      scan=await call<Scan>(method,params)
      selected=[]
@@ -101,10 +109,10 @@
  }
 
  async function quarantine(){
-   if(busy||disabled||!scan||!selected.length)return
+   if(busy||disabled||!scan||!selected.length||selectedRows.length!==selected.length)return
    busy='ai';message='';outcome=undefined
    try{
-     const plan=await call<{planId:string}>('ai.prepare',{scanId:scan.scanId,ids:selected})
+     const plan=await call<{planId:string}>('ai.prepare',{scanId:scan.scanId,ids:selectedRows.map(r=>r.id)})
      const res=await call<Outcome>('ai.execute',{planId:plan.planId})
      if(res.declined){
        message=t('Cancelled')
@@ -112,6 +120,7 @@
      }
      outcome=res
      selected=[]
+     keepers={}
      await badge()
      scan=await call<Scan>('ai.scan')
    }catch(e){
@@ -181,7 +190,7 @@
  </div>
 
  <div class="bar">
-  {#if scan.duplicateBytes>0}<button disabled={!!busy} onclick={()=>{filter='dup';selectAll(true)}}> {t('Safe Reclaim Plan')}</button>{/if}
+  {#if scan.duplicateBytes>0}<button disabled={!!busy} onclick={()=>{revealCopies();filter='dup';selectAll(true)}}> {t('Safe Reclaim Plan')}</button>{/if}
   {#if selected.length}<b>{t('Selected')} · {size(selectedBytes)}</b>{/if}
   {#if scan.sharedBytes}<span>{t('Shared or linked data')}: {size(scan.sharedBytes)}</span>{/if}
   {#if scan.duplicateBytes>0}<small>{t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.')}</small>
@@ -222,16 +231,16 @@
 
  <div class="bar">
   {#each [['all',t('All')],['model',t('Models')],['incomplete',t('Incomplete downloads')],['cache',t('ML Caches')],['dup',t('Duplicates')]] as [key,label]}
-   <button class={{ active: filter===key }} aria-pressed={filter===key} onclick={()=>filter=key as any}>{label}</button>
+   <button class={{ active: filter===key }} aria-pressed={filter===key} onclick={()=>{if(filter!==key)clearSelection();filter=key as any}}>{label}</button>
   {/each}
   {#if platforms.length>1}
-   <select bind:value={platformFilter} aria-label={t('Type')}>
+   <select bind:value={platformFilter} onchange={clearSelection} aria-label={t('Type')}>
     <option value="">{t('All')}</option>
     {#each platforms as p}<option value={p}>{p}</option>{/each}
    </select>
   {/if}
   {#if !privacy&&(scan.rows.length>0)}
-   <input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
+   <input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query} oninput={clearSelection}/>
   {/if}
  </div>
 
@@ -275,7 +284,7 @@
    <button disabled={!!busy} onclick={()=>selectAll()}>
     {selected.length?t('Clear'):t('Select all')}
    </button>
-   <button class="primary" disabled={!selected.length||!!busy} onclick={quarantine}>
+   <button class="primary" disabled={!selected.length||selectedRows.length!==selected.length||!!busy} onclick={quarantine}>
     <ShieldCheck/>{t('Move to Quarantine')}
    </button>
    <small>{t('Quarantined · space is freed after permanent deletion')}</small>

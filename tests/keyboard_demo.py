@@ -72,6 +72,16 @@ with sync_playwright() as pw:
 
         for key in ['Dashboard','Cleanup','Disk Space','AI Radar','Duplicates','Dev Space','Unlocker']:
             visit(key)
+            if key == 'AI Radar':
+                search = page.get_by_role('searchbox', name=t['Search'])
+                search.fill('__no_matches__')
+                button('Safe Reclaim Plan').press('Enter')
+                expect(search).to_have_value('')
+                expect(page.locator('input[type=checkbox]:checked').first).to_be_visible()
+                search.fill('__no_matches__')
+                search.fill('')
+                expect(button('Move to Quarantine')).to_be_disabled()
+                expect(page.locator('input[type=checkbox]:checked')).to_have_count(0)
         visit('Tweaks')
         expect(page.locator('html')).to_have_attribute('lang',path.stem)
         page.locator('.overview summary').press('Enter')
@@ -81,6 +91,13 @@ with sync_playwright() as pw:
         visit('Apps')
         button('Updates').first.press('Enter')
         page.get_by_role('checkbox', name=t['Select']).first.press('Space')
+        search = page.get_by_role('searchbox', name=t['Search'])
+        search.fill('__no_matches__')
+        expect(page.locator('button.active').filter(has_text=t['Update']+' ·')).to_be_disabled()
+        search.fill('')
+        choice = page.get_by_role('checkbox', name=t['Select']).first
+        expect(choice).not_to_be_checked()
+        choice.press('Space')
         review(page, page.locator('button.active').filter(has_text=t['Update']+' ·'), path.stem+' updates')
         for key in ['Startup', 'Games', 'Undo Center']:
             visit(key)
