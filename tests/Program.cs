@@ -202,7 +202,7 @@ foreach(var (filter,count) in new[]{(CleanupProfile.Basic,13),(CleanupProfile.Ga
 try{
 if(args is ["--renderer-smoke"]){Live.Run(sandbox,true);return;}
 {
-    var folder=Directory.CreateDirectory(Path.Combine(sandbox,"identity")).FullName;
+    var folder=Directory.CreateDirectory(Path.Combine(sandbox,"file-identity")).FullName;
     Check(FileGuard.LegacyIdentity(50,7,1,2)==new FileGuard.FileKey(7,4294967298,0),"unsupported API preserves 64 bit ID");
     try{FileGuard.LegacyIdentity(5,1,2,3);throw new Exception("silent downgrade");}
     catch(System.ComponentModel.Win32Exception ex){Check(ex.NativeErrorCode==5,"identity access denied never downgraded");}
