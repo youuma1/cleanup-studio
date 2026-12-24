@@ -22,14 +22,19 @@ internal static class Rpc {
     static int? PrefixId(string json){
         var bytes=System.Text.Encoding.UTF8.GetBytes(json[..Math.Min(json.Length,512)]);
         var reader=new Utf8JsonReader(bytes,false,default);
+        int? found=null;
         try{
             while(reader.Read()){
                 if(reader.CurrentDepth==1&&reader.TokenType==JsonTokenType.PropertyName&&reader.ValueTextEquals("id"u8))
-                    return reader.Read()&&reader.TokenType==JsonTokenType.Number&&reader.TryGetInt32(out int id)&&id>0?id:null;
+                {
+                    if(found.HasValue||!reader.Read()||reader.TokenType!=JsonTokenType.Number||!reader.TryGetInt32(out int id)||id<=0)return null;
+                    found=id;
+                }
             }
         }catch(JsonException){return null;}
-        return null;
+        return found;
     }
+    static readonly System.Text.UTF8Encoding StrictUtf8=new(false,true);
     internal static Request Parse(string source,string json,out int? requestId) {
         requestId=null;
         const int DefaultLimit=64*1024;
@@ -37,12 +42,16 @@ internal static class Rpc {
         const int SharePngLimit=2_900_000;
         Require(source==Page && json!=null);
         if(json.Length>SharePngLimit){requestId=PrefixId(json);throw new FormatException();}
-        int bytes=System.Text.Encoding.UTF8.GetByteCount(json);
+        int bytes;
+        try{bytes=StrictUtf8.GetByteCount(json);}
+        catch(System.Text.EncoderFallbackException error){throw new FormatException("Invalid Unicode",error);}
         if(bytes>SharePngLimit){requestId=PrefixId(json);throw new FormatException();}
         JsonElement e;
         try{e=JsonSerializer.Deserialize<JsonElement>(json,Options);}
         catch(JsonException){requestId=PrefixId(json);throw;}
-        Require(e.EnumerateObject().Count()==4 && e.GetProperty("jsonrpc").GetString()=="2.0");
+        Require(e.ValueKind==JsonValueKind.Object&&e.EnumerateObject().Count()==4 &&
+            e.TryGetProperty("jsonrpc",out var version)&&version.ValueEquals("2.0")&&
+            e.TryGetProperty("id",out _)&&e.TryGetProperty("method",out _)&&e.TryGetProperty("params",out _));
         var id=e.GetProperty("id").GetInt32();
         if(id>0)requestId=id;
         var method=e.GetProperty("method").GetString();

@@ -133,6 +133,19 @@ var remaining=liveStore.ListEntries(presentOnly:true);
 Check(remaining.Length==2&&remaining.Sum(e=>e.SizeBytes)==6-liveEntries[0].SizeBytes,"missing quarantine payload excluded from live count");
 const string request="""{"jsonrpc":"2.0","id":1,"method":"cleanup.scan","params":{}}""";
 Check(Rpc.Parse(Rpc.Page,request).Method=="cleanup.scan","valid rpc");
+{
+    int? duplicateId=null;
+    Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("\"id\":1","\"id\":1,\"\\u0069d\":2"),out duplicateId),"escaped duplicate ID");
+    Check(duplicateId==null,"ambiguous RPC has no correlation");
+    foreach(var input in new[]{"\uFEFF"+request,request+"\ud800","null","[]",request.Replace("{}",new string('[',512)+new string(']',512)),
+        request.Replace("1,",new string('9',8192)+","),request.Replace("1,","null,"),request.Replace("1,","\"1\","),request.Replace("1,","false,")})
+        Reject(()=>Rpc.Parse(Rpc.Page,input),"malformed RPC envelope");
+    for(int cut=0;cut<request.Length;cut++){
+        try{Rpc.Parse(Rpc.Page,request[..cut]);throw new Exception("accepted RPC prefix");}
+        catch(JsonException){}
+    }
+    Check(true,"every truncated RPC prefix rejected");
+}
 const string confirmUpdate="""{"jsonrpc":"2.0","id":1,"method":"hub.execute","params":{"planId":"12345678-1234-1234-1234-123456789012","confirmed":true}}""";
 Reject(()=>Rpc.Parse(Rpc.Page,confirmUpdate.Replace("true","false")),"declined update rejected");
 var confirmation=Rpc.Parse(Rpc.Page,confirmUpdate);
@@ -473,6 +486,9 @@ string sysCmd=Path.Combine(Environment.SystemDirectory,"cmd.exe");
 Check(StartupManager.ReadPublisher(sysCmd).Contains("Microsoft",StringComparison.OrdinalIgnoreCase),
     "StartupManager reads local executable publisher without network calls");
 var deUpgrade=WinGet.Parse("Name Id Version Available Source\n------------------------------------------------------------\nTool Demo.Tool 1.0 2.0 winget\n1 Aktualisierungen verfügbar.",0);
+Check(WinGet.Parse("Name Id Version Available Source\n-----------------------------------\n\u001b[33m模型工具\u001b[0m Demo.Tool 1.0 2.0 winget",0).Packages.Single().Id=="Demo.Tool","ANSI wide WinGet row");
+Check(WinGet.Parse("Name Id Version Available Source\n-----------------------------------\nTool Demo.Tool 1.0 2.0 winget",int.MinValue).Packages.Count==0,"unexpected WinGet exit rejects rows");
+Check(new[]{"--silent","x\n","tool&whoami","\"id\"","foo…","X --scope machine"}.All(x=>!WinGet.IsValidPackageId(x)),"WinGet rejects argument injection and clipped IDs");
 var jaShow=WinGet.ParseShowOutput("Demo.Tool","発行元： Demo Corp\nバージョン: 2.0\nライセンス： MIT\n説明: Sample",0);
 var noPins=WinGet.ParsePinList("",unchecked((int)0x8A150063)); // APPINSTALLER_CLI_ERROR_PIN_DOES_NOT_EXIST (-1978335133)
 var yamlDupPin=WinGet.ParsePinList("",unchecked((int)0x8A150022)); // APPINSTALLER_CLI_ERROR_YAML_DUPLICATE_MAPPING_KEY (-1978335198)

@@ -227,7 +227,7 @@ internal static class StorageChanges {
         var seriesByRoot=new Dictionary<string,List<DiskAnalyzer.DiskSnapshot>>(StringComparer.OrdinalIgnoreCase);
 
         void AddSnap(DiskAnalyzer.DiskSnapshot snap){
-            if(snap==null||string.IsNullOrWhiteSpace(snap.RootPath)||snap.Folders==null)return;
+            if(!DiskAnalyzer.ValidSnapshot(snap))return;
             string key=DiskAnalyzer.NormalizeDirKey(snap.RootPath);
             if(skipTemporary&&ProtectedPaths.IsUnderRoot(key,Path.GetTempPath()))return;
             if(!seriesByRoot.TryGetValue(key,out var list))seriesByRoot[key]=list=[];
@@ -239,7 +239,7 @@ internal static class StorageChanges {
                 using var read=FileGuard.OpenRegularRead(file);
                 FileGuard.ValidateSettingsFile(read);
                 if(read.Stream.Length<=0||read.Stream.Length>MaxHistoryBytes)continue;
-                var items=JsonSerializer.Deserialize<DiskAnalyzer.DiskSnapshot[]>(read.Stream);
+                var items=JsonSerializer.Deserialize<DiskAnalyzer.DiskSnapshot[]>(read.Stream,LegacyJson.Options);
                 if(items!=null)foreach(var s in items)AddSnap(s);
             }catch{}
         }
@@ -249,7 +249,7 @@ internal static class StorageChanges {
                 using var read=FileGuard.OpenRegularRead(file);
                 FileGuard.ValidateSettingsFile(read);
                 if(read.Stream.Length<=0||read.Stream.Length>MaxSnapshotBytes)continue;
-                var snap=JsonSerializer.Deserialize<DiskAnalyzer.DiskSnapshot>(read.Stream);
+                var snap=JsonSerializer.Deserialize<DiskAnalyzer.DiskSnapshot>(read.Stream,LegacyJson.Options);
                 if(snap==null||string.IsNullOrWhiteSpace(snap.RootPath))continue;
                 string key=DiskAnalyzer.NormalizeDirKey(snap.RootPath);
                 if(!seriesByRoot.ContainsKey(key))AddSnap(snap);

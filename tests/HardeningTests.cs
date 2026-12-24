@@ -34,6 +34,18 @@ internal static class HardeningTests {
             }
             File.Delete(path);
         }
+        string startup=Path.Combine(vault.RootDirectory,"startup-history.json");
+        var history=new HistoryFile<Shell.Previous>(vault.RootDirectory,"startup-history.json");
+        foreach(var content in new[]{"{\"a\":null}","{\"x\":{},\"x\":{}}","null","{"}){
+            File.WriteAllText(startup,content);
+            reject(()=>history.Load(),"malformed startup history");
+        }
+        foreach(var suffix in new byte[][]{[0xC3],[0xE2,0x82],[0xFF]}){
+            File.WriteAllBytes(startup,suffix);
+            reject(()=>history.Load(),"truncated or invalid UTF-8 history");
+        }
+        check(!DiskAnalyzer.ValidSnapshot(new(){Version=2,RootPath=dir,Folders=[]})&&
+            !DiskAnalyzer.ValidSnapshot(new(){Version=1,RootPath=dir,Folders=[null]}),"unsupported snapshot schema or null folder");
         void Locked(Action action,string name){
             try{action();}
             catch(Win32Exception e) when(e.NativeErrorCode==32){check(true,name);return;}

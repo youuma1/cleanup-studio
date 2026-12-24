@@ -15,7 +15,10 @@ internal sealed class HistoryFile<T>(string dir,string name,JsonSerializerOption
         if(f==null)return new();
         FileGuard.ValidateSettingsFile(f);
         if(f.Stream.Length>1048576)throw new InvalidDataException();
-        return JsonSerializer.Deserialize<Dictionary<string,T>>(f.Stream,options)??throw new InvalidDataException();
+        var entries=JsonSerializer.Deserialize<Dictionary<string,T>>(f.Stream,options??LegacyJson.Options);
+        if(entries==null||entries.Any(pair=>string.IsNullOrWhiteSpace(pair.Key)||pair.Value is null))
+            throw new InvalidDataException();
+        return entries;
     }
     internal void Save(Dictionary<string,T> entries){
         var json=JsonSerializer.Serialize(entries,options);

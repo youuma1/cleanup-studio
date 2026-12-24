@@ -697,6 +697,10 @@ namespace CleanupStudio {
             }
         }
 
+        internal static bool ValidSnapshot(DiskSnapshot value)=>
+            value is {Version:1,TotalBytes:>=0,Folders:not null} && FileGuard.IsAbsoluteDrivePath(value.RootPath) &&
+            value.Folders.All(f=>f is {Bytes:>=0} && FileGuard.IsAbsoluteDrivePath(f.Path));
+
         static bool SnapshotError(Exception error){
             if(error is not (IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
                 JsonException or ArgumentException or NotSupportedException or System.Security.SecurityException))return false;
@@ -734,9 +738,8 @@ namespace CleanupStudio {
                             }
                             if(existing!=null && existing.Stream.Length<=SnapshotMaxJsonBytes) {
                                 try {
-                                    using(var reader=new StreamReader(existing.Stream,Utf8,false,4096,leaveOpen:true)) {
-                                        previous=JsonSerializer.Deserialize<DiskSnapshot>(reader.ReadToEnd());
-                                    }
+                                    previous=JsonSerializer.Deserialize<DiskSnapshot>(existing.Stream,LegacyJson.Options);
+                                    if(!ValidSnapshot(previous))previous=null;
                                 } catch(Exception error) when(SnapshotError(error)) {
                                     previous=null;
                                 }
@@ -840,9 +843,8 @@ namespace CleanupStudio {
                     }
                     if(existingHist.Stream.Length<=MaxHistoryBytes) {
                         try {
-                            using var reader=new StreamReader(existingHist.Stream,Utf8,false,4096,leaveOpen:true);
-                            var loaded=JsonSerializer.Deserialize<DiskSnapshot[]>(reader.ReadToEnd());
-                            if(loaded!=null)list.AddRange(loaded.Where(s=>s?.Folders!=null&&String.Equals(s.RootPath,rootPath,StringComparison.OrdinalIgnoreCase)));
+                            var loaded=JsonSerializer.Deserialize<DiskSnapshot[]>(existingHist.Stream,LegacyJson.Options);
+                            if(loaded!=null)list.AddRange(loaded.Where(s=>ValidSnapshot(s)&&String.Equals(s.RootPath,rootPath,StringComparison.OrdinalIgnoreCase)));
                         } catch(Exception error) when(SnapshotError(error)) {}
                     }
                 }
