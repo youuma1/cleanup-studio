@@ -105,7 +105,8 @@ internal sealed partial class Shell {
         if(method=="vault"){
             var (entries,unresolved)=await Task.Run(()=>{
                 var store=QuarantineStore.Default();
-                return (store.ListEntries(presentOnly:true),store.HasUnresolvedJournal);
+                var items=store.ListEntries(out var pendingRecovery,presentOnly:true,recover:true);
+                return (items,pendingRecovery);
             },token);
             var now=DateTime.UtcNow;
             vault.Clear();

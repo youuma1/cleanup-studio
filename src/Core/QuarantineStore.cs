@@ -171,14 +171,19 @@ namespace CleanupStudio {
             catch {verified.Dispose();throw;}
         }
 
-        internal QuarantineEntry[] ListEntries(bool presentOnly=false) {
+        internal QuarantineEntry[] ListEntries(bool presentOnly=false)=>ListEntries(out _,presentOnly,true);
+
+        // Audit/report callers must not replay journals or rewrite the manifest.
+        internal QuarantineEntry[] ListEntries(out bool pendingRecovery,bool presentOnly=false,bool recover=false) {
+            pendingRecovery=false;
             if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
             using(FileGuard.LockSettings(RootDirectory)) {
                 if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
                 FileGuard.ValidateSettingsDirectory(RootDirectory);
                 FileGuard.VerifiedRead existing;
-                var list=ReadManifestLocked(out existing);
+                var list=recover?ReadManifestLocked(out existing):LoadManifestLocked(out existing);
                 using(existing) {
+                    pendingRecovery=HasUnresolvedJournal;
                     if(presentOnly && list.Count!=0) {
                         if(!FileGuard.PathExists(ItemsDirectory))return Array.Empty<QuarantineEntry>();
                         using var lease=FileGuard.HoldDirectory(ItemsDirectory,reportPathErrors:true);

@@ -58,7 +58,7 @@ internal static class Cli {
                 }
                 privacy|=forcePrivacy;
                 var store=quarantineOverride??QuarantineStore.Default();
-                var raw=store.ListEntries(presentOnly:true);
+                var raw=store.ListEntries(out bool pendingRecovery);
                 var groups=raw.GroupBy(QuarantineStore.GroupKey).Select(g=>g.ToArray()).ToArray();
                 var statuses=groups.Length==0?Array.Empty<string>():store.InspectSelection(groups,CancellationToken.None);
                 int verified=0,summary=0,occupied=0,unverified=0;
@@ -89,6 +89,7 @@ internal static class Cli {
                 Print(new {
                     schemaVersion=1,
                     mode="quarantine-check",
+                    pendingRecovery,
                     privacy,
                     groups=groups.Length,
                     items=raw.Length,
@@ -97,7 +98,7 @@ internal static class Cli {
                     counts=new {verified,summary,occupied,unverified},
                     entries=items
                 },outputPath,redact:privacy);
-                return unverified>0?4:0;
+                return unverified>0||pendingRecovery?4:0;
             }
             if(reportMode){
                 for(int i=0;i<args.Length;i++){

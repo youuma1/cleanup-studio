@@ -213,7 +213,7 @@ internal static class StorageChanges {
         mode=mode is "7d" or "30d"?mode:"last";
         long quarantineBytes=0,quarantineCount=0;
         try{
-            var liveEntries=(quarantineOverride??QuarantineStore.Default()).ListEntries(presentOnly:true);
+            var liveEntries=(quarantineOverride??QuarantineStore.Default()).ListEntries(out _,presentOnly:true);
             quarantineCount=liveEntries.Length;
             quarantineBytes=liveEntries.Sum(e=>e.SizeBytes);
         }catch{}

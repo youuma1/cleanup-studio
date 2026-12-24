@@ -11,7 +11,7 @@ internal static class ReportExporter {
         return Render(privacy,json,samples,reserves,new(){
             ["Startup"]=new StartupManager().LoadAll().Select(x=>new Row(x.Name,L.T(x.Enabled?"Enabled":"Disabled"))).ToArray(),
             ["WinGet"]=WinGet.ReadHistory().Select(x=>new Row(x.Name,$"{x.Utc:u} · {x.Success}")).ToArray(),
-            ["Quarantine"]=QuarantineStore.Default().ListEntries().Select(x=>new Row(x.OriginalPath,$"{x.QuarantinedAtUtc:u} · {x.SizeBytes} B")).ToArray()
+            ["Quarantine"]=QuarantineStore.Default().ListEntries(out _).Select(x=>new Row(x.OriginalPath,$"{x.QuarantinedAtUtc:u} · {x.SizeBytes} B")).ToArray()
         },forecast,ai);
     }
     internal static string Render(bool privacy,bool json,IEnumerable<SpaceSample> samples,Dictionary<string,long> reserves,Dictionary<string,Row[]> data,StorageForecastResult forecast=null,AiRadarResult ai=null){

@@ -266,6 +266,14 @@ internal static class SprintFiveTests {
                 r.GetProperty("counts").GetProperty("unverified").GetInt32()==0,
                 "CLI --quarantine-check reports exact verified/occupied counts");
         }
+        string journal=Path.Combine(cliVault.RootDirectory,"pending.log");
+        File.WriteAllText(journal,"Committed\n");
+        string pendingPath=Path.Combine(root,"quarantine-pending.json");
+        check(Cli.Run(["--quarantine-check","--output",pendingPath,"--silent"],quarantineOverride:cliVault)==4&&
+            File.ReadAllText(pendingPath).Contains("\"pendingRecovery\":true")&&File.ReadAllText(journal)=="Committed\n",
+            "CLI audit reports pending recovery without replay or removal");
+        cliVault.ListEntries();
+        check(!File.Exists(journal),"Normal vault access reconciles the journal");
         File.WriteAllText(badSrc,"gamma");
         var badRec=cliVault.QuarantineFile(badSrc,QuarantineKind.Downloads,default);
         File.WriteAllText(Path.Combine(cliVault.ItemsDirectory,badRec.Id),"tampered");
@@ -279,6 +287,11 @@ internal static class SprintFiveTests {
         check(Cli.Run(["--quarantine-check","--scan-json","--silent"],quarantineOverride:cliVault)==2&&
             Cli.Run(["--quarantine-check","--bogus","--silent"],quarantineOverride:cliVault)==2,
             "CLI --quarantine-check rejects conflicting or unknown flags");
+
+        File.Delete(Path.Combine(cliVault.ItemsDirectory,badRec.Id));
+        string missingPath=Path.Combine(root,"quarantine-missing.json");
+        check(Cli.Run(["--quarantine-check","--output",missingPath,"--silent"],quarantineOverride:cliVault)==4&&
+            File.ReadAllText(missingPath).Contains("\"unverified\":1"),"CLI audit includes missing payloads");
 
         // Cross-volume copy cancellation deletes the open preallocated handle cleanly with zero orphan files.
         var cancelVault=new QuarantineStore(Path.Combine(sandbox,"CancelCrossVolVault"));
