@@ -253,6 +253,7 @@ with sync_playwright() as pw:
     expect(game_rows).to_have_count(100)
     expect(page.locator('details .game')).to_have_count(0)
     game_pages=page.get_by_role('navigation',name='Games')
+    assert game_pages.evaluate("el=>getComputedStyle(el).flexDirection")=='row'
     game_pages.get_by_role('button',name='Next page').press('Enter')
     expect(game_pages.get_by_role('status')).to_have_text('101–200 / 205')
     page.get_by_role('searchbox',name='Find a game or launcher').fill('Synthetic game 201')
