@@ -1,6 +1,7 @@
 param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64',[switch]$SourceOnly,[switch]$LiteOnly,
       [string]$ReleaseDirectory)
 $ErrorActionPreference='Stop'
+Set-StrictMode -Version 3.0
 $inputDirectory=$ReleaseDirectory
 if(!$ReleaseDirectory){
     $inputDirectory=Join-Path $PSScriptRoot "artifacts/local/$Runtime"
@@ -45,14 +46,28 @@ try {
             [IO.File]::Move($Staging,$Destination)
         }
     }
+    function Write-StagedOutput([string]$Destination,[scriptblock]$WriteContent) {
+        $temporary=$Destination+"."+[Guid]::NewGuid().ToString("N")+".partial"
+        $stream=[IO.File]::Open($temporary,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        try {
+            try {
+                & $WriteContent $stream
+                $stream.Flush($true)
+            } finally { $stream.Dispose() }
+            Publish-CompletedFile $temporary $Destination
+        } catch {
+            # Never sweep a directory or remove a different writer's staging file.
+            try { [IO.File]::Delete($temporary) } catch { Write-Warning $_.Exception.Message }
+            throw
+        }
+    }
     function Write-ReleaseZip($name,$files,[switch]$IncludeInventory) {
         $path=Join-Path $ReleaseDirectory "$name.zip"
         [string[]]$keys=$files.Keys
         [Array]::Sort($keys,[StringComparer]::Ordinal)
-        $staging=$path+"."+[Guid]::NewGuid().ToString("N")+".partial"
-        $stream=[IO.File]::Open($staging,[IO.FileMode]::CreateNew)
-        try {
-            $zip=New-Object IO.Compression.ZipArchive($stream,[IO.Compression.ZipArchiveMode]::Create)
+        Write-StagedOutput $path {
+            param($stream)
+            $zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Create,$true)
             try {
                 foreach($file in $keys){
                     $entry=$zip.CreateEntry($file)
@@ -70,8 +85,7 @@ try {
                     try { $writer.Write(($keys -join "`n")+"`n") } finally { $writer.Dispose() }
                 }
             } finally { $zip.Dispose() }
-        } finally { $stream.Dispose() }
-        Publish-CompletedFile $staging $path
+        }
         "$name.zip"
     }
     $source=@{}
@@ -108,10 +122,18 @@ try {
     )
     if(!$SourceOnly -and !$LiteOnly){
         $sbom=Join-Path $ReleaseDirectory 'inputs.cdx.json'
-        $pending=$sbom+"."+[Guid]::NewGuid().ToString("N")+".partial"
-        node .github/sbom.mjs $pending
-        if($LASTEXITCODE){throw 'Dependency inventory failed'}
-        Publish-CompletedFile $pending $sbom
+        Write-StagedOutput $sbom {
+            param($stream)
+            $proc=[Diagnostics.ProcessStartInfo]::new('node.exe','.github/sbom.mjs -')
+            $proc.UseShellExecute=$false
+            $proc.RedirectStandardOutput=$true
+            $child=[Diagnostics.Process]::Start($proc)
+            try {
+                $child.StandardOutput.BaseStream.CopyTo($stream)
+                $child.WaitForExit()
+                if($child.ExitCode -or !$stream.Length){throw 'Dependency inventory failed'}
+            } finally { $child.Dispose() }
+        }
         $archiveNames+='inputs.cdx.json'
     }
     $lines=foreach($name in $archiveNames){
@@ -119,7 +141,9 @@ try {
         (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$name
     }
     $sums=Join-Path $ReleaseDirectory 'SHA256SUMS.txt'
-    $pending=$sums+"."+[Guid]::NewGuid().ToString("N")+".partial"
-    [IO.File]::WriteAllLines($pending,[string[]]$lines,[Text.UTF8Encoding]::new($false))
-    Publish-CompletedFile $pending $sums
+    Write-StagedOutput $sums {
+        param($stream)
+        $writer=[IO.StreamWriter]::new($stream,[Text.UTF8Encoding]::new($false),4096,$true)
+        try { foreach($line in $lines){$writer.WriteLine($line)} } finally { $writer.Dispose() }
+    }
 } finally {Pop-Location}

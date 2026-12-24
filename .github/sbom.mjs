@@ -39,5 +39,5 @@ const bom = {
     description:'Locked NuGet and npm inputs including build tools and optional platforms. Excludes SDK and operating system components.'}},
   components:[...components.values()]
 }
-writeFileSync(process.argv[2], JSON.stringify(bom, null, 2) + '\n')
-console.log('Locked components:', components.size)
+writeFileSync(process.argv[2] === '-' ? 1 : process.argv[2], JSON.stringify(bom, null, 2) + '\n')
+if (process.argv[2] !== '-') console.log('Locked components:', components.size)
