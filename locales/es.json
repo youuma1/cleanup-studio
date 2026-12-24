@@ -121,6 +121,7 @@
   "Browser cache · ": "Caché web · ",
   "Could not save settings": "Error al guardar ajustes",
   "Item changed. Scan again.": "Objeto modificado. Repite el análisis.",
+  "Alternate data streams (ADS) are not supported.": "Los flujos de datos alternativos (ADS) no son compatibles.",
   "Operation unavailable. Check exclusions and scan again.": "Revisa las exclusiones y vuelve a analizar.",
   "Drop 1–32 local files": "Suelta 1–32 archivos locales",
   "Sidebar": "Barra lateral",

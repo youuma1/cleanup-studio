@@ -92,11 +92,34 @@ namespace CleanupStudio {
                 return returned>=12 && desc.Size>=12 ? desc.IncursSeekPenalty : null;
             } catch {return null;}
         }
+        [DllImport("kernel32.dll", SetLastError=true)]
+        static extern bool GetFileInformationByHandleEx(SafeFileHandle file,int kind,out BasicInformation info,uint size);
         [StructLayout(LayoutKind.Sequential)]
-        struct BasicInformation {
+        internal struct BasicInformation {
             public long CreationTime, LastAccessTime, LastWriteTime, ChangeTime;
             public uint FileAttributes;
             public uint Padding;
+        }
+        internal static bool TryGetBasicInfo(SafeFileHandle handle,out BasicInformation info) {
+            return GetFileInformationByHandleEx(handle,0,out info,(uint)Marshal.SizeOf<BasicInformation>());
+        }
+        internal static bool TryApplyBasicInfo(SafeFileHandle handle,BasicInformation sourceInfo,bool includeReadOnly) {
+            const uint PreservedFileAttributes=0x2023u; // ReadOnly | Hidden | Archive | NotContentIndexed
+            uint attrs=sourceInfo.FileAttributes & PreservedFileAttributes;
+            if(!includeReadOnly)attrs&=~1u;
+            var basic=new BasicInformation {
+                CreationTime=sourceInfo.CreationTime,
+                LastAccessTime=sourceInfo.LastAccessTime,
+                LastWriteTime=sourceInfo.LastWriteTime,
+                ChangeTime=0,
+                FileAttributes=attrs==0?0x80u:attrs
+            };
+            int size=Marshal.SizeOf<BasicInformation>();
+            IntPtr ptr=Marshal.AllocHGlobal(size);
+            try {
+                Marshal.StructureToPtr(basic,ptr,false);
+                return SetFileInformationByHandle(handle,0,ptr,(uint)size);
+            } finally {Marshal.FreeHGlobal(ptr);}
         }
         [StructLayout(LayoutKind.Sequential)]
         struct RenameInformation {
@@ -342,8 +365,9 @@ namespace CleanupStudio {
             internal readonly long Length;
             internal readonly uint Attributes;
             internal readonly string NormalizedPath;
-            internal QuarantinableFile(SafeFileHandle handle,DirectoryLease lease,uint volume,long length,uint attributes,string normalizedPath) {
-                Handle=handle;parents=lease;Volume=volume;Length=length;Attributes=attributes;NormalizedPath=normalizedPath;
+            internal readonly StreamState Streams;
+            internal QuarantinableFile(SafeFileHandle handle,DirectoryLease lease,uint volume,long length,uint attributes,string normalizedPath,StreamState streams=StreamState.DefaultOnly) {
+                Handle=handle;parents=lease;Volume=volume;Length=length;Attributes=attributes;NormalizedPath=normalizedPath;Streams=streams;
             }
             public void Dispose() {try {Handle.Dispose();}finally{parents.Dispose();}}
         }
@@ -365,14 +389,16 @@ namespace CleanupStudio {
                     throw new IOException("Файл имеет жёсткие ссылки и не может быть перенесён в корзину приложения: "+path);
                 if(!SamePath(path,handle,reportPathErrors:true))
                     throw new IOException("Фактический путь файла изменился: "+path);
+                var streams=NamedStreams.Inspect(handle);
+                if(!NamedStreams.IsSafe(streams))
+                    throw new IOException("unexpectedStreams");
                 long length=((long)data.SizeHigh<<32)|data.SizeLow;
                 if(expected!=null) {
                     if(length!=expected.Length || Time(data.Written)!=expected.Written.ToFileTimeUtc() ||
-                        Time(data.Created)!=expected.Created.ToFileTimeUtc() || !MatchesIdentity(expected,data) ||
-                        NamedStreams.Inspect(handle)!=StreamState.DefaultOnly)
+                        Time(data.Created)!=expected.Created.ToFileTimeUtc() || !MatchesIdentity(expected,data))
                         throw new IOException("changedSinceScan");
                 }
-                return new QuarantinableFile(handle,parents,data.Volume,length,data.Attributes,path);
+                return new QuarantinableFile(handle,parents,data.Volume,length,data.Attributes,path,streams);
             } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
         }
         internal static void RemoveEmptyDirectorySafe(string path) {
@@ -384,7 +410,7 @@ namespace CleanupStudio {
         static void RemoveEmptyDirectorySafeCore(string path,bool checkIdentity,uint expectedVolume,uint expectedHigh,uint expectedLow) {
             path=NormalizePath(path);
             using(HoldDirectory(Path.GetDirectoryName(path),reportPathErrors:true))
-            using(var file=CreateFile(NativePath(path),DeleteAndReadAttributes,0,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero)) {
+            using(var file=CreateFile(NativePath(path),DeleteAndReadAttributes | 0x100u,0,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero)) {
                 if(file.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error(),"Не открыт каталог: "+path);
                 FileInfo data;
                 if(!GetFileInformationByHandle(file,out data))throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -392,6 +418,7 @@ namespace CleanupStudio {
                     throw new IOException("Каталог изменился или является точкой перенаправления: "+path);
                 if(checkIdentity && (data.Volume!=expectedVolume || data.IndexHigh!=expectedHigh || data.IndexLow!=expectedLow))
                     throw new IOException("Идентичность каталога изменилась: "+path);
+                ClearReadOnlyOnHandle(file,data.Attributes,path);
                 DeleteOpenHandle(file);
             }
         }
@@ -637,7 +664,7 @@ namespace CleanupStudio {
                 if (!SamePath(path,file)) return false;
                 if(identity!=null && !MatchesIdentity(identity,data))return false;
                 if (expected!=null) {
-                    if(NamedStreams.Inspect(file)!=StreamState.DefaultOnly)return false;
+                    if(!NamedStreams.IsSafe(NamedStreams.Inspect(file)))return false;
                     using(var stream=new FileStream(file,FileAccess.Read,65536))
                     using(var sha=IncrementalHash.CreateHash(HashAlgorithmName.SHA256)) {
                         var buffer=System.Buffers.ArrayPool<byte>.Shared.Rent(262144);
@@ -648,7 +675,7 @@ namespace CleanupStudio {
                                 sha.AppendData(buffer,0,count);
                             }
                             cancel.ThrowIfCancellationRequested();
-                            if(Convert.ToBase64String(sha.GetHashAndReset())!=expected || NamedStreams.Inspect(file)!=StreamState.DefaultOnly)return false;
+                            if(Convert.ToBase64String(sha.GetHashAndReset())!=expected || !NamedStreams.IsSafe(NamedStreams.Inspect(file)))return false;
                         } finally {System.Buffers.ArrayPool<byte>.Shared.Return(buffer,clearArray:true);}
                         if(!remove)return true;
                         int flag=1;

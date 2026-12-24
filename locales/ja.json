@@ -121,6 +121,7 @@
   "Browser cache · ": "ブラウザーキャッシュ · ",
   "Could not save settings": "設定の保存に失敗",
   "Item changed. Scan again.": "変更あり。再スキャンしてください。",
+  "Alternate data streams (ADS) are not supported.": "代替データストリーム (ADS) はサポートされていません。",
   "Operation unavailable. Check exclusions and scan again.": "除外設定を確認し再スキャンしてください。",
   "Drop 1–32 local files": "ローカルファイルを 1～32 個ドロップ",
   "Sidebar": "サイドバー",

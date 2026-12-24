@@ -215,6 +215,7 @@
      if(u?.updateAvailable)toast(t('Update available: v{0} → v{1}',u.currentVersion,u.latestVersion))
    })
    events.addEventListener('changedSinceScan',()=>toast(t('Item changed. Scan again.')))
+   events.addEventListener('unexpectedStreams',()=>toast(t('Alternate data streams (ADS) are not supported.')))
    events.addEventListener('metrics',sample)
    events.addEventListener('stage',progress)
    events.addEventListener('theme',theme)

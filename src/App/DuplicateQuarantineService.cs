@@ -26,8 +26,8 @@ internal static class DuplicateQuarantineService {
             Check(rules,file.Path);
             Check(rules,keep.Path);
             guard.Stream.Position=0;
-            if(NamedStreams.Inspect(guard.Stream.SafeFileHandle)!=StreamState.DefaultOnly||
-                DuplicateFinder.HashStream(guard.Stream,false,token)!=group.Hash||file.Streams!=StreamState.DefaultOnly)throw new IOException();
+            if(!NamedStreams.IsSafe(NamedStreams.Inspect(guard.Stream.SafeFileHandle))||
+                DuplicateFinder.HashStream(guard.Stream,false,token)!=group.Hash||!NamedStreams.IsSafe(file.Streams))throw new IOException("unexpectedStreams");
             store.QuarantineFile(file,group.Hash,QuarantineKind.Duplicate,token);
         }
     }

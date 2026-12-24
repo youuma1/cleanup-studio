@@ -121,6 +121,7 @@
   "Browser cache · ": "Кэш браузера · ",
   "Could not save settings": "Не удалось сохранить настройки",
   "Item changed. Scan again.": "Объект изменился. Повторите сканирование.",
+  "Alternate data streams (ADS) are not supported.": "Дополнительные потоки данных (ADS) не поддерживаются.",
   "Operation unavailable. Check exclusions and scan again.": "Операция недоступна. Проверьте исключения и повторите поиск.",
   "Drop 1–32 local files": "Перетащите от 1 до 32 локальных файлов",
   "Sidebar": "Боковая панель",

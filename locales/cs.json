@@ -121,6 +121,7 @@
   "Browser cache · ": "Mezipaměť prohlížeče · ",
   "Could not save settings": "Nastavení nelze uložit",
   "Item changed. Scan again.": "Položka změněna. Opakujte kontrolu.",
+  "Alternate data streams (ADS) are not supported.": "Alternativní datové proudy (ADS) nejsou podporovány.",
   "Operation unavailable. Check exclusions and scan again.": "Ověřte výjimky a opakujte kontrolu.",
   "Drop 1–32 local files": "Přetáhněte 1–32 místních souborů",
   "Sidebar": "Boční panel",
