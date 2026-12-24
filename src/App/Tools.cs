@@ -185,9 +185,10 @@ internal sealed partial class Shell {
             catch(IOException){return null;}
         }
         var before=verb=="purge"?Free():null;
+        using var audit=auditLog.Begin(verb is "restore" or "folder" or "purge"?"quarantine":verb,token,verb is not ("purge" or "close"),verb);
         await Task.Run(()=>{
-            if(verb=="close"){ProcessOwner.Close(target,owners[idsToUse.Single()]);return;}
-            var store=QuarantineStore.Default();
+            if(verb=="close"){ProcessOwner.Close(target,owners[idsToUse.Single()]);audit.Record(0);return;}
+            var store=audit.Track(QuarantineStore.Default());
             if(verb=="copies"){
                 var keepers=ValidateKeepers(matches,idsToUse,plan.originals);
                 long totalCopyBytes=idsToUse.Sum(id=>matches[id].file.Length);
@@ -239,12 +240,13 @@ internal sealed partial class Shell {
                             store.QuarantineFile(bound[id],null,QuarantineKind.DiskAnalyzer,token,onBytesProgress:(copied,tot)=>EmitTransfer(doneCount,idsToUse.Length,copied,tot,Path.GetFileName(path)));break;
                         default:throw new IOException();
                     }
+                    if(verb is "restore" or "folder" or "purge")audit.Record(vault[id].Sum(e=>e.SizeBytes));
                     doneCount++;
                     EmitTransfer(doneCount,idsToUse.Length,0,0,"");
                 }
             });
         },token);
-        auditLog.Append(verb is "restore" or "folder" or "purge"?"quarantine":verb,idsToUse.Length,0,"ok",verb!="purge",verb);
+        audit.Complete();
         return new {delta=before.HasValue?Free()-before:null};
     }
 }

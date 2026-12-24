@@ -37,6 +37,18 @@ internal sealed class Workflow {
     internal static bool Eligible(CleanupPlan p)=> !p.SystemCache && !p.Busy && !p.Limited &&
         p.Errors==0 && p.SkippedRoots.Length==0 && p.Items.Length>0;
 
+    internal static Task<T> ShellSta<T>(Func<T> work,CancellationToken token){
+        var result=new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread=new Thread(()=>{
+            try{token.ThrowIfCancellationRequested();result.SetResult(work());}
+            catch(OperationCanceledException e){result.SetCanceled(e.CancellationToken);}
+            catch(Exception e){result.SetException(e);}
+        }){IsBackground=true,Name="Recycle Bin"};
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return result.Task;
+    }
+
     internal async Task<object> Scan(Action<string> progress,CleanupProfile? profileFilter=null) {
         if(Busy) throw new InvalidOperationException();
         Busy=true;
@@ -46,10 +58,10 @@ internal sealed class Workflow {
         try {
             bool preview=false;
             var effectiveFilter=profileFilter is CleanupProfile.All?null:profileFilter;
+            bin=await ShellSta(()=>RecycleBin.Scan(cts.Token),cts.Token);
             plans=await Task.Run(()=>{
                 var rules=new Exclusions(local,profile);
                 preview=rules.State!=ExclusionStorageState.Ready;
-                bin=RecycleBin.Scan(cts.Token);
                 return engine.Scan(preview ? _=>false : rules.Matches,cts.Token,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:effectiveFilter,progress:progress);
             });
             cts.Token.ThrowIfCancellationRequested();
@@ -94,7 +106,7 @@ internal sealed class Workflow {
         using var cts=operation=new();
         try {
             if(emptyBin){
-                var fresh=RecycleBin.Scan(cts.Token);
+                var fresh=await ShellSta(()=>RecycleBin.Scan(cts.Token),cts.Token);
                 if(!bin.SameContent(fresh))throw new IOException("binChanged");
                 bin=fresh;
             }
@@ -112,11 +124,9 @@ internal sealed class Workflow {
                 return engine.Clean(chosen,cts.Token,liveRules:rules,quarantine:Direct?null:new QuarantineStore(Path.Combine(AppSettings.AppDataDirectory(local),"Quarantine")),onProgress:(i,n)=>progress($"{i}/{n}"));
             });
             if(emptyBin&&result.Outcome==CleanupOutcome.Completed&&!cts.Token.IsCancellationRequested){
-                var current=RecycleBin.Scan(cts.Token);
-                if(bin.SameContent(current)){
-                    emptied=RecycleBin.Empty(bin,cts.Token);
-                    binCompleted=emptied.Outcome==CleanupOutcome.Completed;
-                }
+                emptied=await ShellSta(()=>bin.SameContent(RecycleBin.Scan(cts.Token))
+                    ?RecycleBin.Empty(bin,cts.Token):null,cts.Token);
+                binCompleted=emptied?.Outcome==CleanupOutcome.Completed;
             }
             var finalOutcome=result.Outcome;
             if(emptyBin&&result.Outcome==CleanupOutcome.Completed){

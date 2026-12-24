@@ -182,16 +182,17 @@ internal sealed partial class Shell {
                     });
                 }
                 EmitTransfer(0,chosen.Length,0,estBytes,chosen[0].Name);
+                using var audit=auditLog.Begin("ai",token);
                 var outcome=await Task.Run(()=>{
                     AiQuarantineOutcome r=new(0,0,0,0);
                     DuplicateQuarantineService.Locked(()=>{
                         var rules=new Exclusions(Workflow.Local,home);
                         AiRadar.VerifyPlan(chosen,aiItems.Values,token,allCopies);
-                        r=AiRadar.QuarantineSelected(chosen,rules,QuarantineStore.Default(),token,onProgress:EmitTransfer);
+                        r=AiRadar.QuarantineSelected(chosen,rules,audit.Track(QuarantineStore.Default()),token,onProgress:EmitTransfer);
                     });
                     return r;
                 },token);
-                auditLog.Append("ai",outcome.QuarantinedCount,outcome.FreedBytes,outcome.Skipped>0?"partial":"ok",true,$"{chosen.Length} AI items");
+                audit.Complete(outcome.Skipped>0);
                 return new {
                     declined=false,
                     bytes=outcome.FreedBytes,
@@ -281,15 +282,16 @@ internal sealed partial class Shell {
                     });
                 }
                 EmitTransfer(0,chosen.Length,0,estBytes,chosen[0].Name);
+                using var audit=auditLog.Begin("sweeper",token);
                 var outcome=await Task.Run(()=>{
                     SweeperOutcome r=new(0,0,0);
                     DuplicateQuarantineService.Locked(()=>{
                         var rules=new Exclusions(Workflow.Local,home);
-                        r=DownloadsSweeper.QuarantineSelected(chosen,rules,QuarantineStore.Default(),token,onProgress:EmitTransfer);
+                        r=DownloadsSweeper.QuarantineSelected(chosen,rules,audit.Track(QuarantineStore.Default()),token,onProgress:EmitTransfer);
                     });
                     return r;
                 },token);
-                auditLog.Append("sweeper",outcome.QuarantinedCount,outcome.FreedBytes,outcome.Skipped>0?"partial":"ok",true,$"{outcome.QuarantinedCount} downloads");
+                audit.Complete(outcome.Skipped>0);
                 return new {
                     declined=false,
                     bytes=outcome.FreedBytes,
@@ -376,15 +378,16 @@ internal sealed partial class Shell {
                 if(Environment.TickCount64>=devInspectPlanExpiry)throw new InvalidOperationException();
                 devInspectScanId=Guid.Empty;
                 var sw=Stopwatch.StartNew();
+                using var audit=auditLog.Begin("dev",token);
                 var outcome=await Task.Run(()=>{
                     DeveloperStorageOutcome r=new(0,0,0);
                     DuplicateQuarantineService.Locked(()=>{
                         var rules=new Exclusions(Workflow.Local,home);
-                        r=DeveloperStorageInspector.QuarantineSelected(chosen,rules,QuarantineStore.Default(),token);
+                        r=DeveloperStorageInspector.QuarantineSelected(chosen,rules,audit.Track(QuarantineStore.Default()),token);
                     });
                     return r;
                 },token);
-                auditLog.Append("dev",outcome.QuarantinedCount,outcome.FreedBytes,outcome.Skipped>0?"partial":"ok",true,$"{outcome.QuarantinedCount} dev/shader caches");
+                audit.Complete(outcome.Skipped>0);
                 return new {
                     declined=false,
                     bytes=outcome.FreedBytes,

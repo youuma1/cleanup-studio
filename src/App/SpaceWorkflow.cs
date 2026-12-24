@@ -211,8 +211,15 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     if(clock()>=planExpiry)throw new InvalidOperationException();
                     if(!dry)scan=Guid.Empty;
                     var watch=Stopwatch.StartNew();
-                    var r=await Task.Run(()=>{(long bytes,int skipped) outcome=default;DuplicateQuarantineService.Locked(()=>outcome=DevSpace.Execute(selected,new Exclusions(local,profile),dry,token,direct,new QuarantineStore(Path.Combine(AppSettings.AppDataDirectory(local),"Quarantine"))));return outcome;});
-                    if(!dry)new AuditLogStore(local).Append("dev",selected.Length,r.bytes,r.skipped>0?"partial":"ok",!direct,$"{selected.Length} dev artifacts");
+                    using var audit=dry?null:new AuditLogStore(local).Begin("dev",token,!direct);
+                    var r=await Task.Run(()=>{
+                        var store=new QuarantineStore(Path.Combine(AppSettings.AppDataDirectory(local),"Quarantine"));
+                        audit?.Track(store);
+                        (long bytes,int skipped) outcome=default;
+                        DuplicateQuarantineService.Locked(()=>outcome=DevSpace.Execute(selected,new Exclusions(local,profile),dry,token,direct,store));
+                        return outcome;
+                    },token);
+                    audit?.Complete(r.skipped>0);
                     return new {bytes=r.bytes,skipped=r.skipped,dryRun=dry,seconds=watch.Elapsed.TotalSeconds};
                 }
                 default:throw new FormatException();

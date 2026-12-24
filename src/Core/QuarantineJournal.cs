@@ -339,6 +339,7 @@ internal sealed partial class QuarantineStore {
         } catch {return false;}
     }
 
+    internal Action<QuarantineEntry> OnMoved {get;set;}
     internal IDisposable BeginBatch()=>new Batch(this);
 
     // Synchronous, thread-affine scope. Never hold across an await.
@@ -360,7 +361,7 @@ internal sealed partial class QuarantineStore {
                 entries=store.ReadManifestLocked(out existing);
                 manifestBytes=64L+entries.Sum(e=>(long)Utf8.GetByteCount(Json.Serialize(e))+1);
                 store.batch=this;
-            } catch {gate.Dispose();throw;}
+            } catch {existing?.Dispose();gate.Dispose();throw;}
         }
 
         void Append(string line){
@@ -381,6 +382,7 @@ internal sealed partial class QuarantineStore {
             Append("Moved "+entry.Id);
             entries.Add(entry);
             pending.Remove(entry.Id);
+            store.OnMoved?.Invoke(entry);
         }
 
         internal void Completed(QuarantineEntry entry){
@@ -388,6 +390,7 @@ internal sealed partial class QuarantineStore {
             Append("Completed "+entry.Id);
             entries.Add(entry);
             pending.Remove(entry.Id);
+            store.OnMoved?.Invoke(entry);
         }
 
         public void Dispose(){

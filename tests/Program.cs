@@ -247,6 +247,20 @@ foreach(var file in new[]{@"net\a.fsproj",@"js\package.json",@"rs\Cargo.toml",@"
 var binary=Add(@"net\bin\a.pdb");
 var locked=Add(@"net\bin\busy.pdb");
 var source=Add(@"net\bin\a.cs");
+Check(Workflow.ShellSta(()=>System.Threading.Thread.CurrentThread.GetApartmentState(),default).GetAwaiter().GetResult()
+    ==System.Threading.ApartmentState.STA,"Shell recycle worker uses STA");
+{
+    var log=new AuditLogStore(Directory.CreateDirectory(Path.Combine(sandbox,"partial-audit")).FullName);
+    using var cancelled=new System.Threading.CancellationTokenSource();
+    using(var op=log.Begin("games",cancelled.Token)){
+        op.Record(123);
+        cancelled.Cancel();
+    }
+    using(var op=log.Begin("copies",default)){op.Record(456);}
+    var records=log.Load(true);
+    Check(records.Any(x=>x.Kind=="games"&&x.Status=="cancelled"&&x.Bytes==123&&x.Count==1)&&
+        records.Any(x=>x.Kind=="copies"&&x.Status=="partial"&&x.Bytes==456),"Audit retains progress on cancellation and failure");
+}
 var service=new SpaceWorkflow(local,sandbox,()=>now);
 foreach(string method in new[]{"disk.current","disk.getCategories","disk.getLargest","disk.getGrowth","disk.snapshots","disk.diff"})
     Reject(()=>service.Dispatch(new Request(1,method,JsonSerializer.SerializeToElement(new{})),()=>null,(_,_)=>false).GetAwaiter().GetResult(),method+" before scan");

@@ -164,7 +164,10 @@ internal static class Cli {
             var partialList=scanned.Where(p=>p.Errors>0||p.Limited||p.Busy||p.SkippedRoots.Length>0).Select(p=>new{p.Name,p.Errors,p.Limited,p.Busy,skippedRoots=p.SkippedRoots.Length}).ToArray();
             int partial=partialList.Length;
             if(dry||plans.Length==0){Print(new {dryRun=dry,profile,partial,partialCategories=partialList,bytes=plans.Sum(p=>p.Bytes),files=plans.Sum(p=>p.Items.Length)});return 0;}
-            var r=cleanup.Clean(plans,default,liveRules:exclusions,quarantine:QuarantineStore.Default());
+            using var audit=new AuditLogStore(Workflow.Local).Begin("cleanup",default,true,"clean-caches");
+            var r=cleanup.Clean(plans,default,liveRules:exclusions,quarantine:audit.Track(QuarantineStore.Default()));
+            audit.Finish(r.Categories.Sum(c=>c.Deleted),r.Categories.Sum(c=>c.Bytes),
+                r.Cancelled?"cancelled":partial>0||r.Outcome!=CleanupOutcome.Completed?"partial":"ok");
             Print(new {dryRun=false,quarantined=true,profile,partial,bytes=r.Categories.Sum(c=>c.Bytes),outcome=r.Outcome.ToString()});
             return r.Outcome==CleanupOutcome.Completed?0:1;
         }catch(Exception e){if(!silent)Console.Error.WriteLine(e.GetType().Name);return 1;}
