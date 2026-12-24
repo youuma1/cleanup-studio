@@ -109,7 +109,44 @@ internal static class Live {
         if(!thread.Join(150000)||!complete)throw new Exception("UI review failed",failure);
     }
 
-    internal static void Run(string sandbox){
+    static async Task CrashRenderer(Shell shell,CoreWebView2 web,string profile){
+        if(!string.Equals(Path.GetFullPath(web.Environment.UserDataFolder),Path.Combine(profile,"WebView"),StringComparison.OrdinalIgnoreCase))
+            throw new Exception("Renderer profile must be isolated");
+        var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+        var slot=typeof(Shell).GetField("toolCancel",flags);
+        var browser=typeof(Shell).GetField("web",flags);
+        var ready=typeof(Shell).GetField("ready",flags);
+        if(slot.GetValue(shell)!=null)throw new Exception("Unexpected operation");
+        using var cancel=new CancellationTokenSource();
+        var job=Task.Delay(Timeout.Infinite,cancel.Token);
+        slot.SetValue(shell,cancel);
+        using var process=System.Diagnostics.Process.GetCurrentProcess();
+        int before=process.HandleCount;
+        var window=shell.Handle;
+        try{
+            // The DevTools session targets only this page in the private test profile.
+            async Task Crash(){
+                try{await web.CallDevToolsProtocolMethodAsync("Page.crash","{}");}
+                catch(Exception e) when(e is COMException or InvalidOperationException){ }
+            }
+            var crash=Crash();
+            for(int i=0;i<400;i++){
+                await Task.Delay(50);
+                if(crash.IsFaulted)await crash;
+                if(browser.GetValue(shell) is CoreWebView2 next && next!=web && (bool)ready.GetValue(shell)){
+                    if(window==0||window!=shell.Handle||!job.IsCanceled||next.Source!=Rpc.Page||
+                       await next.ExecuteScriptAsync("document.querySelectorAll('button').length>0")!="true")
+                        throw new Exception("Renderer recovery incomplete");
+                    process.Refresh();
+                    Console.WriteLine($"PASS isolated WebView2 renderer crash, cancellation and remount, handles {before}->{process.HandleCount}");
+                    return;
+                }
+            }
+            throw new TimeoutException("Page.crash");
+        }finally{slot.SetValue(shell,null);cancel.Cancel();}
+    }
+
+    internal static void Run(string sandbox,bool crashOnly=false){
         Exception failure=null;
         bool complete=false;
         var thread=new Thread(()=>{
@@ -118,12 +155,17 @@ internal static class Live {
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
                 var shell=new Shell(true,Path.Combine(sandbox,"live-data"));
                 shell.LiveTest=async web=>{
-                    try{await Verify(shell.Handle,web);complete=true;}
+                    try{
+                        if(!crashOnly)await Verify(shell.Handle,web);
+                        await CrashRenderer(shell,web,Path.Combine(sandbox,"live-data"));
+                        complete=true;
+                    }
                     catch(Exception ex){failure=ex;}
                 };
                 shell.Start();
                 Application.Run();
-            }catch(Exception ex){failure=ex;}
+                if(shell.Handle!=0)throw new Exception("Test window survived shutdown");
+            }catch(Exception ex){failure=ex;complete=false;}
         }){IsBackground=true};
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

@@ -84,7 +84,7 @@ internal sealed partial class Shell:NativeWindow {
     readonly Telemetry telemetry=new();
     readonly System.Windows.Forms.Timer timer=new(){Interval=1000};
     readonly string root=AppSettings.IsPortable?Workflow.Local:Path.Combine(Workflow.Local,"CleanupStudio.Next");
-    string Storage=>AppSettings.PortableDataRoot??root;
+    string Storage=>probe?root:AppSettings.PortableDataRoot??root;
     AppSettings.SettingsData prefs;
     readonly bool probe;
     bool minimized,ready,sampling,closing,initialized;
@@ -95,12 +95,13 @@ internal sealed partial class Shell:NativeWindow {
     readonly string rolledBackUpdateId;
     internal Shell(bool probe,string snapshotRoot=null,string rolledBackUpdateId=null) {
         snapshotLocal=snapshotRoot??Workflow.Local;
+        if(probe&&snapshotRoot!=null)root=snapshotRoot;
         this.rolledBackUpdateId=rolledBackUpdateId;
         space=new(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),()=>Environment.TickCount64,snapshotRoot:snapshotLocal);
         this.probe=probe;
         FileGuard.CreateSettingsDirectory(Storage);
         FileGuard.ValidateSettingsDirectory(Storage);
-        prefs=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local);
+        prefs=AppSettings.Load(probe&&snapshotRoot!=null?root:File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local);
 
         
         var area=Screen.PrimaryScreen.WorkingArea;

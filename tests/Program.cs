@@ -186,6 +186,7 @@ foreach(var (filter,count) in new[]{(CleanupProfile.Basic,13),(CleanupProfile.Ga
     Check(catalog.Count(r=>CleanupCatalog.MatchesProfile(r.Profile,filter))==count,$"{filter} {count}");
 
 try{
+if(args is ["--renderer-smoke"]){Live.Run(sandbox,true);return;}
 {
     var folder=Directory.CreateDirectory(Path.Combine(sandbox,"identity")).FullName;
     Check(FileGuard.LegacyIdentity(50,7,1,2)==new FileGuard.FileKey(7,4294967298,0),"unsupported API preserves 64 bit ID");
@@ -743,12 +744,12 @@ UpdaterTests.Run(sandbox,Check,Reject);
     AutomationTests.Run(sandbox,Check,Reject);
     SprintThreeTests.Run(sandbox,Check,Reject);
     RegressionTests.Run(sandbox,Check,Reject);
-if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");}
+if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");Check(true,"Renderer crash recovery and HWND shutdown");}
 Console.WriteLine($"{passed} passed");
 
 }finally{
     for(int attempt=0;Directory.Exists(sandbox);attempt++){
         try{Directory.Delete(sandbox,true);}
-        catch(Exception ex) when(attempt<5 && ex is IOException or UnauthorizedAccessException){System.Threading.Thread.Sleep(150);}
+        catch(Exception ex) when(attempt<30 && ex is IOException or UnauthorizedAccessException){System.Threading.Thread.Sleep(150);}
     }
 }

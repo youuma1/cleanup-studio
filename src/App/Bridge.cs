@@ -29,16 +29,22 @@ internal sealed partial class Shell {
         recovering=true;
         ready=false;
         timer.Stop();
+        operations.CancelCurrent();
         var failed=controller;
+        var previous=web;
         controller=null;
         web=null;
         toolCancel?.Cancel();workflow.Cancel();space.Cancel();
         // Leave the WebView callback and drain requests before the new renderer reuses numeric ids.
         await Task.Yield();
+        try{
+            previous.ProcessFailed-=ProcessFailed;
+            previous.WebMessageReceived-=Receive;
+        }catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
         try{failed?.Close();}catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
         while(!closing&&receiving!=0)await Task.Delay(50);
         if(closing)return;
-        if(restarted||probe||Program.Timing){
+        if(restarted||(probe&&LiveTest==null)||Program.Timing){
             if(!probe&&!Program.Timing)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
             DestroyHandle();
             return;

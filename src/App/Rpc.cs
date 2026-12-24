@@ -211,6 +211,7 @@ internal sealed class OperationCoordinator {
             return cancelled=true;
         }
     }
+    internal void CancelCurrent(){lock(gate)cancelled=true;}
     internal bool Active(int id){lock(gate)return current==id&&!cancelled;}
     internal void Finish(int id){lock(gate)if(current==id)current=0;}
 }

@@ -30,8 +30,19 @@ internal sealed partial class Shell {
     string target;
     Guid targetId;
     (Guid id,long expires,string verb,Guid[] ids,Guid[] originals) pending;
-    bool Ask(string text)=>MessageBox.Show(this,text,Program.Brand,MessageBoxButtons.YesNo,
-        MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+    bool asking;
+    bool Ask(string text){
+        if(asking||closing||recovering||web==null)return false;
+        var owner=web;
+        asking=true;
+        try{
+            var answer=MessageBox.Show(this,text,Program.Brand,MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2);
+            if(closing||owner!=web||toolCancel?.IsCancellationRequested==true)return false;
+            controller?.MoveFocus(Microsoft.Web.WebView2.Core.CoreWebView2MoveFocusReason.Programmatic);
+            return answer==DialogResult.Yes;
+        }finally{asking=false;}
+    }
     static readonly string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     static string KnownFolder(string id)=>id switch {
         "downloads"=>DiagnosticsService.DownloadsFolder(),
