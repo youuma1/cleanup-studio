@@ -71,8 +71,10 @@ if($Architecture){
     $loaders=@($files | Where-Object Name -Like '*WebView2Loader.dll')
     if($loaders.Count -ne 1 -or $loaders[0].Name -cne 'WebView2Loader.dll'){throw 'Expected one root loader'}
     foreach($name in 'App.dll','Core.dll','Microsoft.Web.WebView2.Core.dll','ui/index.html','ui/index.css.pack','ui/main.js.pack'){
-        if($files.Name -cnotcontains $name){throw "Missing $name"}
+        if(@($files | Where-Object Name -CEQ $name).Count -ne 1){throw "Missing or duplicate $name"}
     }
-    if(@($files | Where-Object Name -Like 'locale.*.br').Count -ne 10){throw 'Expected nine dictionaries and metadata'}
+    $expected='cs','de','en','es','fr','ja','metadata','pt-BR','ru','zh-CN' | ForEach-Object {"locale.$_.br"}
+    $actual=@($files | Where-Object Name -Like 'locale.*.br' | ForEach-Object {$_.Name})
+    if(!$actual.Count -or (Compare-Object $expected $actual -CaseSensitive)){throw "Unexpected locale resources: $actual"}
 }
 $files

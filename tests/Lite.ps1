@@ -5,6 +5,7 @@ param(
 $ErrorActionPreference='Stop'
 $limit=1150000
 $size=(Get-Item -LiteralPath $Archive).Length
+if($size -le 0){throw "Empty archive: $Archive"}
 if($size -gt $limit){throw "Lite-x64.zip exceeds budget: $size bytes > $limit bytes (+$($size-$limit))"}
 $exe=(Resolve-Path -LiteralPath $Executable).Path
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -58,6 +59,7 @@ $levels=$xml.SelectNodes('/*/v:trustInfo/v:security/v:requestedPrivileges/v:requ
 if($levels.Count -ne 1 -or $levels[0].level -cne 'asInvoker' -or $levels[0].uiAccess -cne 'false'){
     throw 'Expected embedded asInvoker with uiAccess=false'
 }
+$version=([xml](Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../Directory.Build.props'))).Project.PropertyGroup.Version
 foreach($flag in '--version','--help'){
     $info=[Diagnostics.ProcessStartInfo]::new($exe,$flag)
     $info.UseShellExecute=$false
@@ -67,7 +69,7 @@ foreach($flag in '--version','--help'){
     try {
         $output=$process.StandardOutput.ReadToEndAsync()
         if(!$process.WaitForExit(15000)){$process.Kill();throw "$flag timeout"}
-        $pattern=if($flag -eq '--version'){'^\d+\.\d+\.\d+'}else{'^cleanup-studio .*--help'}
+        $pattern=if($flag -eq '--version'){'^'+[regex]::Escape($version)+'(-local)?\s*$'}else{'^cleanup-studio .*--help'}
         if($process.ExitCode -ne 0 -or $output.Result -notmatch $pattern){throw "$flag failed: exit $($process.ExitCode), $($output.Result)"}
     } finally {$process.Dispose()}
 }
