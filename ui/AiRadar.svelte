@@ -90,7 +90,7 @@
 
  async function run(method:'ai.scan'|'ai.folders.add'|'ai.folders.remove',params:object={}){
    if(busy||disabled)return
-   busy='ai';message='';showErrors=false
+   busy='ai';message='';showErrors=false;selected=[];scan=undefined;outcome=undefined
    try{
      scan=await call<Scan>(method,params)
      selected=[]
@@ -115,7 +115,9 @@
      await badge()
      scan=await call<Scan>('ai.scan')
    }catch(e){
-     message=e===-32800?t('Cancelled'):t('Quarantine failed. Close running AI servers and rescan.')
+     selected=[];scan=undefined
+  if(!outcome)await badge()
+  message=outcome?t('Operation unavailable. Check access and scan again.'): message=e===-32800?t('Cancelled'):t('Quarantine failed. Close running AI servers and rescan.')
    }finally{busy=''}
  }
 

@@ -21,7 +21,7 @@
  <meter min="0" max={volume.total||1} value={volume.free} aria-label={t('Free space')}></meter>
 {:else}
  <article class="spectrum">
-  <b>{t('Analyzed files')} · {size(total)}</b>
+  <b>{t('Analyzed files')} · {t('Logical size')} · {size(total)}</b>
   {#if total}
    <div class="strip">
     {#each groups as c}

@@ -1,4 +1,8 @@
 {
+  "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Obnova karantény není dokončena. Zavřete aplikace používající tyto soubory a obnovte seznam. Změny jsou zablokovány.",
+  "Previous page": "Předchozí stránka",
+  "Next page": "Další stránka",
+  "CompanyName comes from file metadata. The signature is unchecked.": "CompanyName pochází z metadat souboru. Podpis se neověřuje.",
   "Move all copies to Quarantine?": "Přesunout všechny kopie do karantény?",
   "Incomplete downloads": "Nedokončená stahování",
   "Top level only": "Pouze nejvyšší úroveň",
@@ -122,7 +126,7 @@
   "Browser cache · ": "Mezipaměť prohlížeče · ",
   "Could not save settings": "Nastavení nelze uložit",
   "Item changed. Scan again.": "Položka změněna. Opakujte kontrolu.",
-  "Alternate data streams (ADS) are not supported.": "Alternativní datové proudy (ADS) nejsou podporovány.",
+  "Alternate data streams (ADS) are not supported.": "Neočekávaný nebo nečitelný alternativní datový proud (ADS). Operace byla zastavena.",
   "Operation unavailable. Check exclusions and scan again.": "Ověřte výjimky a opakujte kontrolu.",
   "Drop 1–32 local files": "Přetáhněte 1–32 místních souborů",
   "Sidebar": "Boční panel",

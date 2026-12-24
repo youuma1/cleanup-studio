@@ -1,4 +1,8 @@
 {
+  "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "La recuperación de la cuarentena está incompleta. Cierra las aplicaciones que usan estos archivos y actualiza la lista. Los cambios están bloqueados.",
+  "Previous page": "Página anterior",
+  "Next page": "Página siguiente",
+  "CompanyName comes from file metadata. The signature is unchecked.": "CompanyName proviene de los metadatos del archivo. No se verifica la firma.",
   "Move all copies to Quarantine?": "¿Mover todas las copias a cuarentena?",
   "Incomplete downloads": "Descargas incompletas",
   "Top level only": "Solo nivel superior",
@@ -122,7 +126,7 @@
   "Browser cache · ": "Caché web · ",
   "Could not save settings": "Error al guardar ajustes",
   "Item changed. Scan again.": "Objeto modificado. Repite el análisis.",
-  "Alternate data streams (ADS) are not supported.": "Los flujos de datos alternativos (ADS) no son compatibles.",
+  "Alternate data streams (ADS) are not supported.": "Flujo de datos alternativo (ADS) inesperado o ilegible. Operación detenida.",
   "Operation unavailable. Check exclusions and scan again.": "Revisa las exclusiones y vuelve a analizar.",
   "Drop 1–32 local files": "Suelta 1–32 archivos locales",
   "Sidebar": "Barra lateral",

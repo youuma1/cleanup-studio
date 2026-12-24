@@ -90,7 +90,9 @@
    await badge()
    data=await call<InspectResult>('dev.inspect')
   }catch(e){
-   message=e===-32800?t('Cancelled'):t('Operation unavailable. Check access and scan again.')
+   selected=[];data=undefined
+  if(!outcome)await badge()
+  message=outcome?t('Operation unavailable. Check access and scan again.'): message=e===-32800?t('Cancelled'):t('Operation unavailable. Check access and scan again.')
   }finally{busy=''}
  }
 </script>

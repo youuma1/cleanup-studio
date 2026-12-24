@@ -72,7 +72,9 @@
      await badge()
      scan=await call<Scan>('sweeper.scan',{minDays,minMb})
    }catch(e){
-     message=e===-32800?t('Cancelled'):t('Quarantine failed. Rescan and try again.')
+     selected=[];scan=undefined
+  if(!outcome)await badge()
+  message=outcome?t('Operation unavailable. Check access and scan again.'): message=e===-32800?t('Cancelled'):t('Quarantine failed. Rescan and try again.')
    }finally{busy=''}
  }
 

@@ -1,4 +1,8 @@
 {
+  "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "隔离区恢复尚未完成。请关闭正在使用这些文件的应用并刷新列表。当前无法进行更改。",
+  "Previous page": "上一页",
+  "Next page": "下一页",
+  "CompanyName comes from file metadata. The signature is unchecked.": "CompanyName 来自文件元数据。未验证数字签名。",
   "Move all copies to Quarantine?": "将所有副本移至隔离区？",
   "Incomplete downloads": "未完成的下载",
   "Top level only": "仅顶层文件",
@@ -122,7 +126,7 @@
   "Browser cache · ": "浏览器缓存 · ",
   "Could not save settings": "设置保存失败",
   "Item changed. Scan again.": "对象已改变，请重新扫描。",
-  "Alternate data streams (ADS) are not supported.": "不支持备用数据流 (ADS)。",
+  "Alternate data streams (ADS) are not supported.": "检测到意外或无法读取的备用数据流 (ADS)。操作已停止。",
   "Operation unavailable. Check exclusions and scan again.": "请检查排除项并重新扫描。",
   "Drop 1–32 local files": "拖放 1–32 个本地文件",
   "Sidebar": "侧边栏",

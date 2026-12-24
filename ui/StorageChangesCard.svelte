@@ -47,20 +47,23 @@
 
  function signed(n:number){return (n>0?'+':n<0?'−':'')+size(Math.abs(n))}
 
- async function load(nextMode:'last'|'7d'|'30d'=mode){
-   if(disabled)return
+ let generation=0
+ async function load(nextMode:typeof mode,request:number){
    loading=true
    error=''
    try{
-    mode=nextMode
-    report=await call<ChangeReport>('disk.changes',{mode:nextMode})
-   }catch{error=t('Operation unavailable or failed')}
-  finally{loading=false}
+    const result=await call<ChangeReport>('disk.changes',{mode:nextMode})
+    if(request===generation)report=result
+   }catch(code){
+    if(request===generation){report=undefined;error=code===-32800?t('Cancelled'):t('Operation unavailable or failed')}
+   }finally{if(request===generation)loading=false}
  }
 
  $effect(()=>{
   void refreshKey
-  if(!disabled)void load(mode)
+  if(!disabled)void load(mode,++generation)
+  else loading=false
+  return ()=>{generation++}
  })
 </script>
 
@@ -78,8 +81,8 @@
    {#each [['last',t('Since last run')],['7d',t('7 days')],['30d',t('30 days')]] as [key,label]}
     <button
      class={{ active: mode===key }}
-     disabled={loading||(!report.availableModes.includes(key)&&key!==mode)}
-     onclick={()=>load(key as 'last'|'7d'|'30d')}>{label}</button>
+     aria-pressed={mode===key} disabled={disabled||loading||(!report.availableModes.includes(key)&&key!==mode)}
+     onclick={()=>mode=key as typeof mode}>{label}</button>
    {/each}
    <small>{t('Shared links may save no space.')}</small>
   </div>
@@ -120,7 +123,7 @@
    <div class="rows">
     {#each report.grown as item}
      <div class="row-item">
-      <button class="link" {disabled} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
+      <button class="link" disabled={disabled||loading} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
        <span>{privacy?item.alias:item.name}</span>
        <small>{privacy?'••••':item.path}</small>
        <em class="plus">{signed(item.deltaBytes)}</em>
@@ -137,7 +140,7 @@
    <div class="rows">
     {#each report.newFolders as item}
      <div class="row-item">
-      <button class="link" {disabled} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
+      <button class="link" disabled={disabled||loading} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
        <span>{privacy?item.alias:item.name}</span>
        <small>{privacy?'••••':item.path}</small>
        <em class="plus">{signed(item.deltaBytes)}</em>
@@ -173,7 +176,9 @@
 </article>
 {/if}
 {#if !report&&error}
- <article class="changes"><p role="alert">{error}</p></article>
+ <article class="changes"><p role="alert">{error}</p><button {disabled} onclick={()=>load(mode,++generation)}>{t('Refresh')}</button></article>
+{:else if loading&&!report}
+ <article class="changes" role="status">{t('Working…')}</article>
 {/if}
 
 <style>

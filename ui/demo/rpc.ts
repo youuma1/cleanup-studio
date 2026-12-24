@@ -151,7 +151,7 @@ async function dispatch(method:string,p:Params){
    plan=p.ids??[];return {planId:method}
  case 'ai.execute':return {...move(models.filter(x=>!x.blocked),plan,'Duplicate'),preservedSharedBlobs:1}
  case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
- case 'vault':return Array.from(vault.values())
+ case 'vault':return {entries:Array.from(vault.values()),unresolved:false}
  case 'games':case 'games.add':return library
  case 'hub.list':{
    if(p.tab==='undo')return []

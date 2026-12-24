@@ -103,10 +103,13 @@ internal sealed partial class Shell {
         var plan=pending;
         if(method=="tools.execute")pending=default;
         if(method=="vault"){
-            var entries=await Task.Run(()=>QuarantineStore.Default().ListEntries(presentOnly:true),token);
+            var (entries,unresolved)=await Task.Run(()=>{
+                var store=QuarantineStore.Default();
+                return (store.ListEntries(presentOnly:true),store.HasUnresolvedJournal);
+            },token);
             var now=DateTime.UtcNow;
             vault.Clear();
-            return entries.GroupBy(QuarantineStore.GroupKey).Select(group=>{
+            var rows=entries.GroupBy(QuarantineStore.GroupKey).Select(group=>{
                 var x=group.First();
                 var members=group.ToArray();
                 var summary=QuarantineStore.Summarize(members);
@@ -114,6 +117,7 @@ internal sealed partial class Shell {
                 var id=Guid.NewGuid();vault.Add(id,members);
                 return new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),bytes=summary.TotalBytes,count=summary.Count,files=summary.Files,date=summary.OldestUtc,expired=Old(prefs.QuarantineTtlDays),old14=Old(14),old30=Old(30)};
             }).ToArray();
+            return new {entries=rows,unresolved};
         }
         if(method.StartsWith("unlock.")){
             string PickFile(){

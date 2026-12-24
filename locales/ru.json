@@ -1,4 +1,8 @@
 {
+  "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Восстановление карантина не завершено. Закройте программы, использующие файлы, и обновите список. Изменения заблокированы.",
+  "Previous page": "Предыдущая страница",
+  "Next page": "Следующая страница",
+  "CompanyName comes from file metadata. The signature is unchecked.": "CompanyName берётся из метаданных файла. Подлинность подписи не проверяется.",
   "Move all copies to Quarantine?": "Переместить все копии в карантин?",
   "Incomplete downloads": "Незавершённые загрузки",
   "Top level only": "Файлы в папках без учёта вложенных каталогов",
@@ -122,7 +126,7 @@
   "Browser cache · ": "Кэш браузера · ",
   "Could not save settings": "Не удалось сохранить настройки",
   "Item changed. Scan again.": "Объект изменился. Повторите сканирование.",
-  "Alternate data streams (ADS) are not supported.": "Дополнительные потоки данных (ADS) не поддерживаются.",
+  "Alternate data streams (ADS) are not supported.": "Обнаружен неожиданный или недоступный для чтения поток данных (ADS). Операция остановлена.",
   "Operation unavailable. Check exclusions and scan again.": "Операция недоступна. Проверьте исключения и повторите поиск.",
   "Drop 1–32 local files": "Перетащите от 1 до 32 локальных файлов",
   "Sidebar": "Боковая панель",

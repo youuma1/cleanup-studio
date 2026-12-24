@@ -59,7 +59,7 @@
  let confirmation:HTMLDialogElement
  let results=$state<{name:string,state:string,code?:number}[]>([])
  async function act(action:string,ids=picked){
-  if(busy)return
+  if(busy||confirmation.open)return
   if(action==='update'){
    confirmation.returnValue=''
    const accepted=await new Promise<boolean>(resolve=>{
@@ -153,6 +153,7 @@
    <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem}/>{t('Show Windows system packages')} ({protectedCount})</label>
    <p>{t('Only safe packages can be removed. Reinstall via Store or WinGet.')}</p>{/if}
  {/if}
+ {#if tab==='startup'}<p>{t('CompanyName comes from file metadata. The signature is unchecked.')}</p>{/if}
  {#if note}<article role="status">{note}</article>{/if}
  {#if details}<article><button onclick={()=>details=''}>{t('Close')}</button><pre>{details}</pre></article>{/if}
  {#if visible.length}<article>

@@ -121,7 +121,7 @@
  function theme(e:Event){if(prefs)apply({...prefs,dark:(e as CustomEvent).detail})}
  let vaultBytes=$state<number>()
  async function badge(){if(!prefs?.probe)try{
-   const rows=await call<{count:number,bytes:number}[]>('vault')
+   const {entries:rows}=await call<{entries:{count:number,bytes:number}[]}>('vault')
    count=rows.reduce((n,r)=>n+r.count,0)
    vaultBytes=rows.reduce((n,r)=>n+r.bytes,0)
  }catch{vaultBytes=undefined}}

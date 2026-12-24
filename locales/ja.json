@@ -1,4 +1,8 @@
 {
+  "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "隔離領域の復旧が完了していません。ファイルを使用しているアプリを閉じて一覧を更新してください。変更はブロックされています。",
+  "Previous page": "前のページ",
+  "Next page": "次のページ",
+  "CompanyName comes from file metadata. The signature is unchecked.": "CompanyName はファイルのメタデータです。署名は検証されていません。",
   "Move all copies to Quarantine?": "すべてのコピーを隔離しますか？",
   "Incomplete downloads": "未完了のダウンロード",
   "Top level only": "直下のファイルのみ",
@@ -122,7 +126,7 @@
   "Browser cache · ": "ブラウザーキャッシュ · ",
   "Could not save settings": "設定の保存に失敗",
   "Item changed. Scan again.": "変更あり。再スキャンしてください。",
-  "Alternate data streams (ADS) are not supported.": "代替データストリーム (ADS) はサポートされていません。",
+  "Alternate data streams (ADS) are not supported.": "予期しない、または読み取れない代替データストリーム (ADS) のため、操作を停止しました。",
   "Operation unavailable. Check exclusions and scan again.": "除外設定を確認し再スキャンしてください。",
   "Drop 1–32 local files": "ローカルファイルを 1～32 個ドロップ",
   "Sidebar": "サイドバー",
