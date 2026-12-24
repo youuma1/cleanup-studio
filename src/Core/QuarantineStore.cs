@@ -661,6 +661,7 @@ namespace CleanupStudio {
                     restoreLog.Flush(true);
                 }
                 try {
+                    RequireResolvedJournal();
                     int index=entries.FindIndex(e=>String.Equals(e.Id,id,StringComparison.OrdinalIgnoreCase));
                     if(index<0)throw new IOException("Запись корзины приложения не найдена: "+id);
                     var selected=entries[index];
@@ -695,7 +696,7 @@ namespace CleanupStudio {
                         }
                         if(targetExists)
                             throw new IOException("restoreConflict");
-                        Log("Prepared "+Json.Serialize(entry));
+                        void PrepareRestore()=>Log("Prepared "+Json.Serialize(entry));
                         string targetParent=Path.GetDirectoryName(targetPath);
                         EnsureSafeTargetDirectory(targetParent);
                         using(FileGuard.HoldDirectory(targetParent,reportPathErrors:true)) {
@@ -704,10 +705,10 @@ namespace CleanupStudio {
                             if(!entry.IsDirectory) {
                                 string restoredHash;
                                 using(var open=FileGuard.OpenForQuarantine(payloadPath,null,true)) {
-                                    MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,stagingPath:RestoreStagingPath(targetPath));
+                                    MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,prepare:_=>PrepareRestore(),stagingPath:RestoreStagingPath(targetPath));
                                 }
                             } else {
-                                RestoreDirectoryTree(payloadPath,targetPath,entry,cancel);
+                                RestoreDirectoryTree(payloadPath,targetPath,entry,cancel,PrepareRestore);
                             }
                         }
                         entries.Remove(entry);
@@ -739,6 +740,7 @@ namespace CleanupStudio {
                 FileGuard.VerifiedRead existing;
                 var entries=ReadManifestLocked(out existing);
                 using(existing) {
+                    RequireResolvedJournal();
                     int index=entries.FindIndex(e=>String.Equals(e.Id,id,StringComparison.OrdinalIgnoreCase));
                     if(index<0)throw new IOException("Запись корзины приложения не найдена: "+id);
                     var entry=entries[index];
@@ -758,7 +760,8 @@ namespace CleanupStudio {
                         if(IsDifferentVolume(payloadPath,normalizedParent)) {
                             EnsureCrossVolumeFreeSpace(normalizedParent,entry.SizeBytes);
                         }
-                        using(var log=new FileStream(FileGuard.CreateExclusiveNewFile(RestoreJournalPath),FileAccess.Write)){
+                        void PrepareRestore(){
+                            using var log=new FileStream(FileGuard.CreateExclusiveNewFile(RestoreJournalPath),FileAccess.Write);
                             log.Write(Utf8.GetBytes("Destination "+entry.Id+" "+targetPath+"\nPrepared "+Json.Serialize(entry)+"\n"));
                             log.Flush(true);
                         }
@@ -766,10 +769,10 @@ namespace CleanupStudio {
                         if(!entry.IsDirectory) {
                             string restoredHash;
                             using(var open=FileGuard.OpenForQuarantine(payloadPath,null,true)) {
-                                MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,stagingPath:RestoreStagingPath(targetPath));
+                                MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,prepare:_=>PrepareRestore(),stagingPath:RestoreStagingPath(targetPath));
                             }
                         } else {
-                            RestoreDirectoryTree(payloadPath,targetPath,entry,cancel);
+                            RestoreDirectoryTree(payloadPath,targetPath,entry,cancel,PrepareRestore);
                         }
                     }
 
@@ -789,6 +792,7 @@ namespace CleanupStudio {
                 FileGuard.VerifiedRead existing;
                 var entries=ReadManifestLocked(out existing);
                 using(existing) {
+                    RequireResolvedJournal();
                     int index=entries.FindIndex(e=>String.Equals(e.Id,id,StringComparison.OrdinalIgnoreCase));
                     if(index<0)throw new IOException("Запись корзины приложения не найдена: "+id);
                     var entry=entries[index];
@@ -823,6 +827,7 @@ namespace CleanupStudio {
                 FileGuard.VerifiedRead existing;
                 var entries=ReadManifestLocked(out existing);
                 using(existing) {
+                    RequireResolvedJournal();
                     if(entries.Count==0)return 0;
                     var remaining=new List<QuarantineEntry>();
                     int purged=0;
@@ -854,13 +859,15 @@ namespace CleanupStudio {
             }
         }
 
-        static void RestoreDirectoryTree(string payloadRoot,string targetRoot,QuarantineEntry entry,CancellationToken cancel) {
+        static void RestoreDirectoryTree(string payloadRoot,string targetRoot,QuarantineEntry entry,CancellationToken cancel,Action prepare) {
             string payloadTrimmed=FileGuard.NormalizePath(payloadRoot).TrimEnd('\\');
             var root=FileGuard.Capture(payloadTrimmed,true);
             var (subDirs,files,digests)=ReadTree(payloadTrimmed,entry,cancel);
 
             var moved=new List<Tuple<string,string>>();
             var createdDirs=new List<string>();
+            cancel.ThrowIfCancellationRequested();
+            prepare();
             FileGuard.CreateDirectoryStrict(targetRoot);
             createdDirs.Add(targetRoot);
             try {

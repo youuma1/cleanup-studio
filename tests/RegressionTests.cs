@@ -379,6 +379,8 @@ internal static class RegressionTests {
             vault.ListEntries();
             check(vault.HasUnresolvedJournal&&File.ReadAllText(userFile)=="original"&&File.ReadAllText(foreign)=="unrelated",
                 "Restore rollback leaves foreign files and .partial names untouched");
+            reject(()=>vault.PurgeEntry(rec.Id,default),"Unresolved restore blocks purge");
+            reject(()=>{using var batch=vault.BeginBatch();},"Unresolved restore blocks a new batch");
             File.Delete(foreign);
             vault.ListEntries();
             check(!vault.HasUnresolvedJournal&&File.ReadAllText(Path.Combine(payload,".draft.partial"))=="original",
@@ -593,7 +595,7 @@ internal static class RegressionTests {
                   File.Exists(Path.Combine(vault.RootDirectory,"purge.log")),
                 "H1: mid-directory purge records purge.log after first file deletion");
             reject(()=>vault.RestoreEntry(rec.Id,default),"H1: Restore still rejects partially purged directory");
-            check(vault.InspectSelection([[rec]],default).Single()=="unverified",
+            check(!vault.HasUnresolvedJournal&&vault.InspectSelection([[rec]],default).Single()=="unverified",
                 "H1: InspectSelection marks partially purged directory as unverified");
             string extra=Path.Combine(payloadDir,"tamper.bin");
             File.WriteAllBytes(extra,Bytes(62,32));

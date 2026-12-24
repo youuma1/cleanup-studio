@@ -11,6 +11,9 @@ internal sealed partial class QuarantineStore {
     string RestoreJournalPath=>Path.Combine(RootDirectory,"restore.log");
     internal bool HasUnresolvedJournal=>FileGuard.PathExists(JournalPath)||FileGuard.PathExists(RestoreJournalPath);
     Batch batch;
+    void RequireResolvedJournal(){
+        if(HasUnresolvedJournal)throw new IOException("unresolvedJournal");
+    }
 
     // Recovery is lazy. All readers and writers already own the store mutex.
     List<QuarantineEntry> ReadManifestLocked(out FileGuard.VerifiedRead existing) {
@@ -359,6 +362,7 @@ internal sealed partial class QuarantineStore {
                 if(store.batch!=null)throw new InvalidOperationException("nestedBatch");
                 store.EnsureStoreLocked();
                 entries=store.ReadManifestLocked(out existing);
+                store.RequireResolvedJournal();
                 manifestBytes=64L+entries.Sum(e=>(long)Utf8.GetByteCount(Json.Serialize(e))+1);
                 store.batch=this;
             } catch {existing?.Dispose();gate.Dispose();throw;}
