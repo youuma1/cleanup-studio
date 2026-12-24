@@ -229,6 +229,22 @@ internal static class SprintThreeTests {
         check(diff.NewFolders.Length==1&&diff.NewFolders[0].Name=="Fresh"&&diff.NewFolders[0].DeltaBytes==300,"StorageChanges new folder");
         // Removed (-200) and Removed\Nested (-150): only top-most Removed (-200) is counted
         check(diff.RemovedFolders.Length==1&&diff.RemovedFolders[0].Name=="Removed"&&diff.RemovedFolders[0].DeltaBytes==-200,"StorageChanges no nested removed double-count");
+        // A winning parent covers branches through unlisted intermediate directories.
+        var nested=new DiskAnalyzer.DiskSnapshot{
+            RootPath=root,
+            TotalBytes=1000,
+            Folders=[
+                new(){Path=Path.Combine(root,"A"),Bytes=500},
+                new(){Path=Path.Combine(root,"a","Middle","First"),Bytes=120},
+                new(){Path=Path.Combine(root,"A","Second"),Bytes=120},
+                new(){Path=Path.Combine(root,"Adjacent"),Bytes=200},
+                new(){Path=Path.Combine(root,"B"),Bytes=60},
+                new(){Path=Path.Combine(root,"B","AtHalf"),Bytes=30}
+            ]
+        };
+        var collapsed=StorageChanges.Compare(new(){RootPath=root},nested,"last",["last"],0);
+        check(collapsed.NewFolders.Select(x=>x.Name).SequenceEqual(["A","Adjacent","AtHalf"]),
+            "StorageChanges collapses sibling growth, keeps equal threshold and respects path boundaries");
         // Arithmetic identity: 600 + 300 - 200 + other == 900 => other == +200
         check(diff.OtherDeltaBytes==200,"StorageChanges exact other/unexplained reconciliation");
 

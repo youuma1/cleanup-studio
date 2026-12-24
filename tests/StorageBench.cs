@@ -35,6 +35,24 @@ internal static class StorageBench {
         }finally{Directory.Delete(root,true);}
     }
 
+    internal static void CompareChanges(){
+        const string root=@"C:\CleanupBench";
+        var before=new DiskAnalyzer.DiskSnapshot{RootPath=root,TotalBytes=Count};
+        var after=new DiskAnalyzer.DiskSnapshot{RootPath=root,TotalBytes=Count};
+        before.Folders=Enumerable.Range(0,Count).Select(i=>new DiskAnalyzer.SnapshotFolderEntry{
+            Path=$@"{root}\old\branch-{i/10}\leaf-{i}",Bytes=1
+        }).ToArray();
+        after.Folders=Enumerable.Range(0,Count).Select(i=>new DiskAnalyzer.SnapshotFolderEntry{
+            Path=$@"{root}\new\branch-{i/10}\leaf-{i}",Bytes=1
+        }).ToArray();
+        Measure("Snapshot changes",()=>{
+            var result=StorageChanges.Compare(before,after,"last",["last"],0);
+            if(result.NewFolders.Length!=25||result.RemovedFolders.Length!=25||result.OtherDeltaBytes!=0)
+                throw new InvalidDataException("Unexpected comparison result");
+            return Count;
+        });
+    }
+
     static void Measure(string name,Func<long> run){
         using var process=Process.GetCurrentProcess();
         if(run()!=Count)throw new InvalidDataException(name);
