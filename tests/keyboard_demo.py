@@ -227,5 +227,45 @@ with sync_playwright() as pw:
     layout(page,'vault paging')
     print('PASS 10004 groups, bounded rows, cross-page review, invalid date, filter reset')
     page.close()
+    page = browser.new_page(viewport=dict(width=910, height=512))
+    page.add_init_script("""
+      const originalMap = Array.prototype.map
+      Array.prototype.map = function(callback, context) {
+        const rows = originalMap.call(this, callback, context)
+        if(this[0]==='Orbit Frontier'){
+          for(let index=6;index<205;index++)
+            rows.push({...rows[0],id:'game-'+index,name:'Synthetic game '+index,bytes:1024,played:'invalid'})
+        }
+        if(this[0]==='Unmatched folders' && this[1]==='Orphaned Workshop'){
+          for(let index=3;index<203;index++)
+            rows.push({...rows[0],id:'finding-'+index,path:'Synthetic folder '+index})
+          Array.prototype.map = originalMap
+        }
+        return rows
+      }
+    """)
+    page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    page.get_by_role('button',name='Games',exact=True).first.press('Enter')
+    game_rows=page.locator('.game-search ~ .game')
+    expect(game_rows).to_have_count(100)
+    expect(page.locator('details .game')).to_have_count(0)
+    game_pages=page.get_by_role('navigation',name='Games')
+    game_pages.get_by_role('button',name='Next page').press('Enter')
+    expect(game_pages.get_by_role('status')).to_have_text('101–200 / 205')
+    page.get_by_role('searchbox',name='Find a game or launcher').fill('Synthetic game 201')
+    expect(game_rows).to_have_count(1)
+    expect(game_rows.first).to_contain_text('Unknown')
+    page.get_by_role('searchbox',name='Find a game or launcher').fill('')
+    expect(game_pages.get_by_role('status')).to_have_text('1–100 / 205')
+    page.get_by_role('combobox',name='Sort by').select_option('age')
+    expect(game_rows.first).to_contain_text('Echo Drift')
+    page.locator('details summary').filter(has_text='Folders').press('Enter')
+    expect(page.locator('details .game')).to_have_count(100)
+    folder_pages=page.get_by_role('navigation',name='Folders')
+    folder_pages.get_by_role('button',name='Next page').press('Enter')
+    expect(folder_pages.get_by_role('status')).to_have_text('101–200 / 203')
+    expect(game_pages.get_by_role('status')).to_have_text('1–100 / 205')
+    print('PASS game and folder pages, unknown dates, search and sort')
+    page.close()
     browser.close()
 assert not issues, sorted(issues)
