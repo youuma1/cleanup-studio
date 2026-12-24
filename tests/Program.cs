@@ -32,6 +32,7 @@ if(args is ["--update-packages"] or ["--update-packages",_]){
     }
     return;
 }
+if(args is ["--benchmark-storage"]){StorageBench.Run();return;}
 if(args is ["--benchmark-vault"]){
     SprintFiveTests.BenchmarkVault();
     return;
