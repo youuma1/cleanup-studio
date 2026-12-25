@@ -466,6 +466,78 @@ internal static class SprintThreeTests {
         check(ds.Items.Any(a=>a.Kind==".NET"&&Path.GetFileName(a.Path)=="obj")&&
               ds.Items.Any(a=>a.Kind=="Node.js"&&Path.GetFileName(a.Path)==".svelte-kit"),
             "DevSpace discovers .NET .slnx solutions and .svelte-kit build folders");
+
+        // Wave L: 7 new 2026 CleanupCatalog rules (cache-only, exact profiles & blocking processes)
+        var newRules=new[]{
+            ("browser-librewolf",CleanupProfile.Basic,CleanupGroups.Browsers,new[]{"librewolf"}),
+            ("app-notion-cache",CleanupProfile.GamerMedia,CleanupGroups.MessengersAndMedia,new[]{"Notion"}),
+            ("app-figma-cache",CleanupProfile.GamerMedia,CleanupGroups.MessengersAndMedia,new[]{"Figma"}),
+            ("app-obsidian-cache",CleanupProfile.GamerMedia,CleanupGroups.MessengersAndMedia,new[]{"obsidian"}),
+            ("dev-windsurf-cache",CleanupProfile.Developer,CleanupGroups.Development,new[]{"Windsurf"}),
+            ("dev-ruff-cache",CleanupProfile.Developer,CleanupGroups.Development,Array.Empty<string>()),
+            ("dev-poetry-cache",CleanupProfile.Developer,CleanupGroups.Development,Array.Empty<string>())
+        };
+        foreach(var (id,profile,group,procs) in newRules){
+            var rule=CleanupCatalog.Rules.SingleOrDefault(r=>r.Id==id);
+            check(rule!=null&&rule.Profile==profile&&rule.Group==group&&!rule.DefaultChecked&&
+                  rule.BlockingProcesses.SequenceEqual(procs),
+                $"CleanupCatalog contains safe rule {id}");
+        }
+        // Verify Obsidian/Notion/Figma/Windsurf never target vault/settings/User paths
+        foreach(var id in new[]{"app-notion-cache","app-figma-cache","app-obsidian-cache","dev-windsurf-cache"}){
+            var rule=CleanupCatalog.Rules.Single(r=>r.Id==id);
+            check(rule.Targets.All(t=>t.RelativePath.EndsWith(@"\Cache",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\CachedData",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\Code Cache",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\GPUCache",StringComparison.OrdinalIgnoreCase)),
+                $"CleanupCatalog rule {id} targets cache subdirectories only");
+        }
+
+        // Wave L: DownloadsSweeper accepts modern installer & archive formats, rejects documents
+        check(DownloadsSweeper.IsAllowedExtension("pkg.msixbundle")&&
+              DownloadsSweeper.IsAllowedExtension("app.appx")&&
+              DownloadsSweeper.IsAllowedExtension("app.appxbundle")&&
+              DownloadsSweeper.IsAllowedExtension("dump.tar")&&
+              DownloadsSweeper.IsAllowedExtension("data.gz")&&
+              DownloadsSweeper.IsAllowedExtension("src.tgz")&&
+              DownloadsSweeper.IsAllowedExtension("img.xz")&&
+              DownloadsSweeper.IsAllowedExtension("log.bz2")&&
+              DownloadsSweeper.IsAllowedExtension("pack.zst")&&
+              !DownloadsSweeper.IsAllowedExtension("notes.pdf")&&
+              !DownloadsSweeper.IsAllowedExtension("report.docx"),
+            "DownloadsSweeper IsAllowedExtension covers MSIX/APPX and tar/gz/tgz/xz/bz2/zst while rejecting docs");
+        string swRoot=Directory.CreateDirectory(Path.Combine(sandbox,"sweeper-ext")).FullName;
+        var swOld=DateTime.UtcNow.AddDays(-60);
+        foreach(var f in new[]{"setup.msixbundle","tool.appx","archive.tgz","blob.zst","notes.pdf","report.docx"}){
+            var fp=Path.Combine(swRoot,f);
+            File.WriteAllBytes(fp,new byte[2048]);
+            File.SetLastWriteTimeUtc(fp,swOld);
+        }
+        var swScan=DownloadsSweeper.Scan(swRoot,30,1024,_=>false,default);
+        check(swScan.Items.Count==4&&
+              swScan.Items.Any(i=>i.Extension==".msixbundle"&&i.Category=="installer")&&
+              swScan.Items.Any(i=>i.Extension==".appx"&&i.Category=="installer")&&
+              swScan.Items.Any(i=>i.Extension==".tgz"&&i.Category=="archive")&&
+              swScan.Items.Any(i=>i.Extension==".zst"&&i.Category=="archive"),
+            "DownloadsSweeper.Scan returns new installer/archive extensions and excludes .pdf/.docx");
+
+        // Wave L: DevSpace Zig (.zig-cache whole-dir safe) and Python (.nox/.tox)
+        string zigPyRoot=Directory.CreateDirectory(Path.Combine(sandbox,"dev-zig-py")).FullName;
+        string zigProj=Directory.CreateDirectory(Path.Combine(zigPyRoot,"zapp")).FullName;
+        File.WriteAllText(Path.Combine(zigProj,"build.zig"),"const std = @import(\"std\");");
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(zigProj,".zig-cache")).FullName,"main.o"),new byte[64]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(zigProj,"zig-out")).FullName,"app.obj"),new byte[64]);
+        string pyProj=Directory.CreateDirectory(Path.Combine(zigPyRoot,"pyapp")).FullName;
+        File.WriteAllText(Path.Combine(pyProj,"pyproject.toml"),"[project]\nname='demo'");
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(pyProj,".nox")).FullName,"mod.pyc"),new byte[64]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(pyProj,".tox")).FullName,"mod.pyo"),new byte[64]);
+        var ds2=new DevSpace();
+        ds2.Scan(zigPyRoot,rules,default);
+        check(ds2.Items.Any(a=>a.Kind=="Zig"&&Path.GetFileName(a.Path)==".zig-cache"&&a.Whole&&a.Restore=="zig build")&&
+              ds2.Items.Any(a=>a.Kind=="Zig"&&Path.GetFileName(a.Path)=="zig-out"&&!a.Whole)&&
+              ds2.Items.Any(a=>a.Kind=="Python"&&Path.GetFileName(a.Path)==".nox")&&
+              ds2.Items.Any(a=>a.Kind=="Python"&&Path.GetFileName(a.Path)==".tox"),
+            "DevSpace discovers Zig (.zig-cache whole-dir, zig-out) and Python (.nox/.tox)");
     }
 
     static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){

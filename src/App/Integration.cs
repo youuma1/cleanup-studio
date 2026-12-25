@@ -210,9 +210,10 @@ internal static class TaskSchedulerClient {
             return File.GetLastWriteTimeUtc(file.Stream.SafeFileHandle).ToString("O");
         }catch{return null;}
     }
+    static dynamic CreateSchedulerService()=>Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true)!)??throw new InvalidOperationException();
     internal static string Watch(string action=null){
         try{
-            dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true));
+            dynamic service=CreateSchedulerService();
             service.Connect();
             dynamic folder=service.GetFolder(@"\");
             string name="CleanupStudio.SpaceWatch."+(WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException());
@@ -229,7 +230,7 @@ internal static class TaskSchedulerClient {
         }catch when(action==null){return "Unavailable";}
     }
     internal static void Apply(string profile,string frequency,string time){
-        dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true));
+        dynamic service=CreateSchedulerService();
         service.Connect();
         dynamic folder=service.GetFolder(@"\");
         string name="CleanupStudio.Next."+(WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException());

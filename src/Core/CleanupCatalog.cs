@@ -207,6 +207,8 @@ namespace CleanupStudio {
             },
             BrowserRule("browser-zen","Zen Browser","zen",CleanupTargetSpec.Firefox(@"zen\Profiles"),
                 "Удаляется только файловый кэш страниц Zen Browser (cache2). Закладки, пароли, история и авторизация не затрагиваются."),
+            BrowserRule("browser-librewolf","LibreWolf","librewolf",CleanupTargetSpec.Firefox(@"LibreWolf\Profiles"),
+                "Удаляется только файловый кэш страниц LibreWolf (cache2). Закладки, пароли, история и авторизация не затрагиваются."),
 
             // Графика и игры (GamerMedia)
             new CleanupCategoryRule {
@@ -517,6 +519,57 @@ namespace CleanupStudio {
                 Mode="",
                 Days=7
             },
+            new CleanupCategoryRule {
+                Id="app-notion-cache",
+                Name="Notion",
+                Group=CleanupGroups.MessengersAndMedia,
+                Profile=CleanupProfile.GamerMedia,
+                DefaultChecked=false,
+                Note="Удаляются только временные файлы кэша Notion (Cache, Code Cache, GPUCache). Авторизация, локальные базы и рабочие пространства не затрагиваются.",
+                BlockingProcesses=new[]{"Notion"},
+                Targets=new[]{
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Notion\Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Notion\Code Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Notion\GPUCache")
+                },
+                Extensions=EmptyStrings,
+                Mode="",
+                Days=7
+            },
+            new CleanupCategoryRule {
+                Id="app-figma-cache",
+                Name="Figma",
+                Group=CleanupGroups.MessengersAndMedia,
+                Profile=CleanupProfile.GamerMedia,
+                DefaultChecked=false,
+                Note="Удаляются только временные файлы кэша Figma (Cache, Code Cache, GPUCache). Авторизация и макеты не затрагиваются.",
+                BlockingProcesses=new[]{"Figma"},
+                Targets=new[]{
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Figma\Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Figma\Code Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Figma\GPUCache")
+                },
+                Extensions=EmptyStrings,
+                Mode="",
+                Days=7
+            },
+            new CleanupCategoryRule {
+                Id="app-obsidian-cache",
+                Name="Obsidian",
+                Group=CleanupGroups.MessengersAndMedia,
+                Profile=CleanupProfile.GamerMedia,
+                DefaultChecked=false,
+                Note="Удаляются только временные файлы кэша Obsidian (Cache, Code Cache, GPUCache). Хранилища заметок (vault), плагины и настройки не затрагиваются.",
+                BlockingProcesses=new[]{"obsidian"},
+                Targets=new[]{
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"obsidian\Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"obsidian\Code Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"obsidian\GPUCache")
+                },
+                Extensions=EmptyStrings,
+                Mode="",
+                Days=7
+            },
 
             // Разработка (Developer)
             new CleanupCategoryRule {
@@ -700,6 +753,50 @@ namespace CleanupStudio {
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Cursor\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Cursor\GPUCache")
                 },
+                Extensions=EmptyStrings,
+                Mode="",
+                Days=7
+            },
+            new CleanupCategoryRule {
+                Id="dev-windsurf-cache",
+                Name="Windsurf",
+                Group=CleanupGroups.Development,
+                Profile=CleanupProfile.Developer,
+                DefaultChecked=false,
+                Note="Удаляются только временные файлы кэша Windsurf (Cache, CachedData, Code Cache, GPUCache). Расширения, настройки, авторизация и проекты не затрагиваются.",
+                BlockingProcesses=new[]{"Windsurf"},
+                Targets=new[]{
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Windsurf\Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Windsurf\CachedData"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Windsurf\Code Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Windsurf\GPUCache")
+                },
+                Extensions=EmptyStrings,
+                Mode="",
+                Days=7
+            },
+            new CleanupCategoryRule {
+                Id="dev-ruff-cache",
+                Name="Кэш Ruff",
+                Group=CleanupGroups.Development,
+                Profile=CleanupProfile.Developer,
+                DefaultChecked=false,
+                Note="Удаляется только локальный кэш линтера Ruff (%LocalAppData%\\ruff\\cache). Проекты и конфигурации не затрагиваются.",
+                BlockingProcesses=EmptyStrings,
+                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"ruff\cache")},
+                Extensions=EmptyStrings,
+                Mode="",
+                Days=7
+            },
+            new CleanupCategoryRule {
+                Id="dev-poetry-cache",
+                Name="Кэш Poetry",
+                Group=CleanupGroups.Development,
+                Profile=CleanupProfile.Developer,
+                DefaultChecked=false,
+                Note="Удаляется только локальный кэш пакетов Poetry (%LocalAppData%\\pypoetry\\Cache). Проекты и виртуальные окружения не затрагиваются.",
+                BlockingProcesses=EmptyStrings,
+                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"pypoetry\Cache")},
                 Extensions=EmptyStrings,
                 Mode="",
                 Days=7
