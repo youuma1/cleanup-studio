@@ -45,24 +45,26 @@
  </article>
 {/if}
 <style>
- meter{display:block;width:100%;height:22px;margin:6px 0 16px}
- meter::-webkit-meter-bar{background:var(--tint);border:none}
- meter::-webkit-meter-optimum-value{background:var(--mint)}
- .spectrum{margin:12px 0}
- .strip,.legend{display:flex;gap:0}
- .strip{margin:12px 0 6px}
- .strip button{height:32px;min-width:0;min-height:0;border:0;border-radius:0;padding:0}
- .strip button:first-child{border-radius:8px 0 0 8px}
- .strip button:last-child{border-top-right-radius:8px;border-bottom-right-radius:8px}
+ meter{display:block;width:100%;height:12px;margin:10px 0 14px;border-radius:999px;overflow:hidden}
+ meter::-webkit-meter-bar{background:var(--surface-recessed);border:none;border-radius:999px}
+ meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,var(--blue),var(--mint));border-radius:999px}
+ .spectrum{margin:12px 0;padding:16px 20px}
+ .strip,.legend{display:flex}
+ .strip{margin:12px 0 10px;gap:2px;background:var(--surface-recessed);padding:2px;border-radius:999px}
+ .strip button{height:14px;min-width:4px;min-height:0;border:0;border-radius:3px;padding:0;background:transparent}
+ .strip button:first-child{border-radius:999px 3px 3px 999px}
+ .strip button:last-child{border-radius:3px 999px 999px 3px}
+ .strip button:only-child{border-radius:999px}
  .strip button:focus-visible{outline:2px solid var(--ink);outline-offset:2px;z-index:1}
- .dim{opacity:.55}
+ .dim{opacity:.42}
  @media(prefers-reduced-motion:no-preference){
   .strip{transform-origin:left;animation:fill 190ms ease-out}
-  .strip button{transition:opacity 110ms,transform 120ms}
-  .strip button:is(:hover,:focus-visible){transform:scaleY(1.09)}
+  .strip button{transition:opacity 120ms,transform 120ms}
+  .strip button:is(:hover,:focus-visible){transform:scaleY(1.22)}
  }
  @keyframes fill{from{transform:scaleX(.05);opacity:.2}}
- .legend{flex-wrap:wrap}
- .legend button{padding:6px;font-size:13px;white-space:normal}
- i{width:9px;height:9px;border-radius:3px;flex:none}
+ .legend{flex-wrap:wrap;gap:4px 8px}
+ .legend button{padding:5px 8px;font-size:12.5px;white-space:normal;background:transparent;border-radius:8px;color:var(--muted)}
+ .legend button:hover,.legend button.active{background:var(--hover);color:var(--ink)}
+ i{width:8px;height:8px;border-radius:50%;flex:none}
 </style>

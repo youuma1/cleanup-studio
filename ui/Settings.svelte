@@ -37,7 +37,7 @@
 </script>
 <div class="heading">
  <h1>{t('Settings')}</h1>
- <div class="tabs">
+ <div class="tabs segmented">
   <button class={{ active: tab==='general' }} onclick={()=>tab='general'}><Settings2/>{t('General')}</button>
   <button class={{ active: tab==='trust' }} onclick={()=>tab='trust'}><ShieldCheck/>{t('Security & Transparency')}</button>
  </div>
@@ -97,20 +97,25 @@
 {/if}
 {/if}
 <style>
- article select{max-width:100%}article>label{align-content:center}
+ article select{max-width:100%}
+ article>label{align-content:center}
+ article>label>select{margin-left:auto;min-width:140px}
+ article>label:has(>input.field[type=time])>select{margin-left:0}
+ article>button.primary{justify-self:end;width:auto;min-width:136px;padding:10px 26px}
  article>strong,.rules>p,.rules>label{grid-column:1/-1}
  .rules>label{padding:5px 0;flex-wrap:wrap}
  .rules label input.field{flex:1 1 220px;width:auto}
- .rules>div{align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+ .rules>div{align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--hairline);flex-wrap:wrap}
  .rules button{max-width:100%;text-align:left;overflow-wrap:anywhere}
 
- .presets{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
- .presets button{height:42px;border:1px solid var(--line);justify-content:center}
+ .presets{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+ .presets button{height:44px;border:0;background:var(--surface-recessed);justify-content:center}
+ .presets button:hover:not(:disabled){background:var(--hover)}
  .report-buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
- .report-buttons button{border:1px solid var(--line);background:var(--hover);color:var(--ink);padding:10px 14px;white-space:nowrap}
- .report-buttons button:hover{border-color:var(--mint);background:var(--tint);color:var(--ink)}
- .tabs{display:flex;gap:6px;flex-wrap:wrap}
- article{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:18px;margin-bottom:16px}
+ .report-buttons button{border:0;background:var(--surface-recessed);color:var(--ink);padding:9px 15px;white-space:nowrap}
+ .report-buttons button:hover:not(:disabled){background:var(--tint);color:var(--mint)}
+ .tabs{display:inline-flex;flex-wrap:wrap}
+ article{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:14px 24px;margin-bottom:14px}
  div:not(.heading):not(.tabs):not(.presets):not(.report-buttons){grid-column:1/-1;display:flex;justify-content:space-between;overflow-wrap:anywhere}
  input.field{width:120px;margin-left:auto}input.field:not([type]){flex:1}
  label{min-width:0;min-height:42px;border:0;padding:6px 0;flex-wrap:wrap}

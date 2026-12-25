@@ -112,9 +112,9 @@
    <p>{mask(result.name)} · {t(result.state)} {result.code?'0x'+(result.code>>>0).toString(16):''}</p>
   {/each}</article>
  {/if}
- {#if tabs.length}<div class="bar">{#each tabs as key}
+ {#if tabs.length}<div class="bar"><div class="segmented">{#each tabs as key}
   <button class={{ active: key===tab||key==='winget'&&wing }} aria-pressed={key===tab||key==='winget'&&wing} onclick={()=>open(key)}>{labels[key]}</button>
- {/each}</div>{/if}
+ {/each}</div></div>{/if}
  {#if tab==='tweaks'}<Tweaks {privacy} bind:busy bind:query/>{:else}
  {#if wing}<div class="bar packages">
   {#each ['winget','pins','history'] as key}<button class={{ active: tab===key }} aria-pressed={tab===key} onclick={()=>open(key)}>{labels[key]}</button>{/each}
@@ -205,11 +205,11 @@
 <style>
  .searchbar{position:sticky;top:0;background:var(--bg);z-index:2}
  .searchbar .field{flex:1 1 200px;min-width:120px;width:auto}
- .packages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
- .packages button{justify-content:center;background:var(--panel);border:1px solid var(--line);font-size:13px}
- .packages button.active{background:var(--tint)}
+ .packages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:6px}
+ .packages button{justify-content:center;background:var(--surface-recessed);border:0;font-size:13px}
+ .packages button.active{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px #0002}
  .packages label{font-size:13px}
- details.reserve{margin:18px 0;padding:16px;background:var(--panel);border-radius:14px}
+ details.reserve{margin:16px 0;padding:16px;background:var(--panel);border:1px solid var(--hairline);border-radius:16px}
  details.reserve summary{cursor:pointer;font-weight:600}
  @media(max-width:700px){.packages{grid-template-columns:1fr 1fr}}
 

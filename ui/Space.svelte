@@ -266,7 +266,7 @@
    else show(1)
   }}/>
  <div class="bar">
-  <div class="bar mapModes" role="group" aria-label={tabs[0]}>
+  <div class="bar mapModes segmented" role="group" aria-label={tabs[0]}>
    <strong>{tabs[0]} 2.0</strong>
    {#each [{i:0,label:'Size'},{i:4,label:'Growth'},{i:5,label:'Recent'},{i:1,label:'Categories'}] as {i,label}}
     <button class={{ active: tab===i }} aria-pressed={tab===i} title={tabs[i]} onclick={()=>show(i)}>{t(label)}</button>
@@ -301,9 +301,9 @@
    <b>{rows.length} / {page.total}</b>
   </div>
  {:else if tab===5}
-  <div class="bar">{#each [t('24 hours'),t('7 days'),t('30 days')] as label,i}
+ <div class="bar"><div class="segmented">{#each [t('24 hours'),t('7 days'),t('30 days')] as label,i}
    <button aria-pressed={windowIndex===i} class={{ active: windowIndex===i }} onclick={()=>{windowIndex=i;show(5)}}>{label}</button>
-  {/each}</div>
+  {/each}</div></div>
  {:else if tab===3}<p>{t('At least 100 MiB and 180 days old')}</p>
  {:else if tab===4}
   <StorageChangesCard {privacy} {size} {disabled} {refreshKey} onOpenBranch={branchTrail=>show(0,0,branchTrail)} {onSafeActions}/>
@@ -379,11 +379,12 @@
  {offset+1}–{Math.min(count,offset+50)} / {count}<button aria-label={t("Next page")} disabled={!!busy||offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
 {/if}
 <style>
- .export{border:1px solid #8886;border-radius:12px;padding:.7rem}
- .breakdown{text-align:left;margin:1rem 0;padding:.8rem;border:1px solid #8886;border-radius:12px;line-height:1.55;overflow-wrap:anywhere}
- .drives{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px;margin:8px 0}
- .drives button{background:var(--panel);border:1px solid var(--line);padding:18px;display:grid;text-align:left;justify-content:stretch;gap:4px;overflow-wrap:anywhere}
- progress{width:100%;height:8px;accent-color:#26b486}
+ .export{border:1px solid var(--hairline);background:var(--panel);border-radius:14px;padding:10px 14px}
+ .breakdown{text-align:left;margin:1rem 0;padding:12px 16px;border:1px solid var(--hairline);background:var(--surface-recessed);border-radius:14px;line-height:1.55;overflow-wrap:anywhere}
+ .drives{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;margin:10px 0}
+ .drives button{background:var(--panel);border:1px solid var(--hairline);box-shadow:var(--shadow);padding:18px;border-radius:16px;display:grid;text-align:left;justify-content:stretch;gap:6px;overflow-wrap:anywhere}
+ .drives button:hover:not(:disabled){background:var(--hover)}
+ progress{width:100%;height:7px;accent-color:#26b486}
  progress.warn{accent-color:#e09821}
  progress.critical{accent-color:#ef4959}
  summary{cursor:pointer;padding:8px;font-weight:600}
@@ -392,19 +393,20 @@
  .bar,h1,.entry,.summary-head{display:flex;align-items:center;gap:6px}
  .summary-head{justify-content:space-between;flex-wrap:wrap}
  .bar{flex-wrap:wrap;margin:10px 0}
- .bar.mapModes{padding:6px 10px;border:1px solid var(--line);border-radius:12px;margin:0}
+ .bar.mapModes{padding:3px 6px 3px 12px;border-radius:12px;margin:0;gap:2px}
+ .bar.mapModes strong{font-size:12.5px;color:var(--muted);margin-right:4px}
  .bar button{max-width:100%;overflow:hidden;text-overflow:ellipsis}
  article{margin:12px 0;padding:20px}
- .intro{padding:42px;background:linear-gradient(110deg,var(--panel),var(--tint))}
- .intro strong{padding:10px 14px;border:1px solid var(--line);border-radius:20px}
+ .intro{padding:36px;background:var(--panel);border:1px solid var(--hairline)}
+ .intro strong{padding:7px 13px;background:var(--surface-recessed);border:0;border-radius:999px;font-size:13px;color:var(--muted)}
  p,time,pre{color:var(--muted);font-size:14px}
  pre{overflow:auto}
  em,code,h3,.summary b{color:var(--mint);font-style:normal}
  .summary b{font-size:25px}
  .list{max-height:335px;overflow:auto;margin-top:16px}
- .entry{border-bottom:1px solid var(--line)}
+ .entry{border-bottom:1px solid var(--hairline)}
  .chosen{background:var(--tint)}
- .item{flex:1;min-width:0;color:var(--ink)}
+ .item{flex:1;min-width:0;color:var(--ink);background:transparent}
  span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
  label span{white-space:normal;overflow-wrap:anywhere}
  label b{width:auto}

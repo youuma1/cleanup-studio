@@ -356,10 +356,12 @@
   {/each}
  </article>
  {/if}
- {#if (!space&&!home)||space==='storage'||space==='sweeper'}
-  <div class="heading"><button disabled={!!busy} class={{ active: !space }} onclick={()=>space=''}>{t('Categories')}</button>
-  <button disabled={!!busy||prefs.probe} class={{ active: space==='sweeper' }} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
-  <button disabled={!!busy||prefs.probe} class={{ active: space==='storage' }} onclick={()=>space='storage'}>{t('System reserves')}</button></div>
+ {#if space==='storage'||space==='sweeper'}
+  <div class="heading"><div class="segmented" role="tablist">
+   <button disabled={!!busy} class={{ active: !space }} onclick={()=>space=''}>{t('Categories')}</button>
+   <button disabled={!!busy||prefs.probe} class={{ active: space==='sweeper' }} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
+   <button disabled={!!busy||prefs.probe} class={{ active: space==='storage' }} onclick={()=>space='storage'}>{t('System reserves')}</button>
+  </div></div>
  {/if}
  {#if recoveryCopy}
   <article role="alert">
@@ -403,6 +405,13 @@
   {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions}/>{/key}
  {:else}
  <div class="heading"><h1>{home?t('Dashboard'):t('Cleanup')}</h1>
+ {#if !home}
+  <div class="segmented" role="tablist">
+   <button disabled={!!busy} class={{ active: !space }} onclick={()=>space=''}>{t('Categories')}</button>
+   <button disabled={!!busy||prefs.probe} class={{ active: space==='sweeper' }} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
+   <button disabled={!!busy||prefs.probe} class={{ active: space==='storage' }} onclick={()=>space='storage'}>{t('System reserves')}</button>
+  </div>
+ {/if}
  <small><i></i>{prefs.privacy?t('Private session'):prefs.user}</small></div>
 
  {#if result&&!home}
@@ -437,7 +446,7 @@
   <button disabled={!!busy||prefs.probe} onclick={()=>space='ai'}><BrainCircuit/>{t('AI Radar')}</button>
   <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><Copy/>{t('Duplicates')}</button>
  </div>
- <details class="diagnostics" open><summary>{t('System Information')}</summary>
+ <details class="diagnostics" open><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
  <div class="overview">
  {#each history as data,i}
   <article class={['metric', { ram: i===1 }]}>

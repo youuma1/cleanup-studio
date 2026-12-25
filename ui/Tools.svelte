@@ -289,7 +289,7 @@
  .actions,.line,label,.drop{display:flex;align-items:center;gap:10px;padding:12px 0}
  .actions{flex-wrap:wrap}
  .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:8px}
- .summary div,.review{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px}
+ .summary div,.review{background:var(--panel);border:1px solid var(--hairline);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
  .summary div{color:var(--muted);font-size:13px}
  .summary strong{display:block;color:var(--ink);font-size:20px;margin-top:5px;font-variant-numeric:tabular-nums}
  .summary div:nth-child(2) strong{color:var(--mint)}
