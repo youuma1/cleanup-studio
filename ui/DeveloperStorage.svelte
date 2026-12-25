@@ -216,17 +216,17 @@
  article{margin:12px 0;padding:20px}
  h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:var(--mint);font-size:15px}
  .note,.reason{font-size:13px;color:var(--muted);margin:4px 0 8px}
- .vhdx-card{padding:12px 14px;border:1px solid var(--line);border-radius:14px;margin:10px 0;background:var(--bg)}
+ .vhdx-card{padding:12px 14px;border:1px solid var(--hairline);border-radius:14px;margin:10px 0;background:var(--surface-recessed)}
  .vhdx-card small{display:block;margin-top:4px;overflow-wrap:anywhere}
  .row-top strong{font-size:15px;overflow-wrap:anywhere}
  .row-top b{margin-left:auto}
- .cmds button{padding:6px 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:13px}
+ .cmds button{padding:6px 10px;border:0;background:var(--hover);color:var(--ink);font-size:13px}
  .cmds code{font-size:12px;color:var(--mint)}
  .cmds em{font-style:normal;color:var(--mint);font-size:12px}
- .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--tint);color:var(--mint);font-weight:600;display:inline-flex;align-items:center;gap:4px}
+ .tag{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--tint);color:var(--mint);font-weight:600;display:inline-flex;align-items:center;gap:4px}
  .tag.ro{background:var(--hover);color:var(--muted)}
  .tag.warn-tag{background:var(--hover);color:var(--blue)}
- .cache-row{border-top:1px solid var(--line)}
+ .cache-row{border-top:1px solid var(--hairline)}
  .cache-row:first-child{border-top:none}
  .meta{flex:1;min-width:0}
  .meta small{display:block;overflow-wrap:anywhere;margin-top:2px}

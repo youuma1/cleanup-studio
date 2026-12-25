@@ -55,18 +55,18 @@
        canvas.width=w*dpr;canvas.height=h*dpr
      }
      ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h)
-     ctx.font='600 13px Segoe UI'
+     ctx.font='600 13px Segoe UI Variable Text, Segoe UI, sans-serif'
      for(const b of data){
        const {item,x,y,w,h}=b
        if(w<3||h<3)continue
        const hue=Array.from(item.id).reduce((a,c)=>a+c.charCodeAt(0),0)%160+145
-       ctx.globalAlpha=id&&id!==item.id?.55:1
+       ctx.globalAlpha=id&&id!==item.id?.5:1
        ctx.fillStyle=palette[item.code??'']??'hsl('+hue+' 48% '+33+'%)'
-       ctx.beginPath();ctx.roundRect(x+1,y+1,w-2,h-2,6);ctx.fill();ctx.globalAlpha=1
-       if(id===item.id){ctx.strokeStyle='#afffeb';ctx.lineWidth=3;ctx.stroke()}
+       ctx.beginPath();ctx.roundRect(x+1.5,y+1.5,w-3,h-3,8);ctx.fill();ctx.globalAlpha=1
+       if(id===item.id){ctx.strokeStyle='#afffeb';ctx.lineWidth=2.5;ctx.stroke()}
        ctx.save();ctx.clip();ctx.fillStyle=item.code?'#081526':'white'
-       if(w>46&&h>25)ctx.fillText(item.name,x+9,y+19)
-       if(w>76&&h>45)ctx.fillText(size(item.bytes),x+9,y+39)
+       if(w>46&&h>25)ctx.fillText(item.name,x+10,y+20)
+       if(w>76&&h>45){ctx.globalAlpha=.85;ctx.fillText(size(item.bytes),x+10,y+40);ctx.globalAlpha=1}
        ctx.restore()
      }
    })
@@ -85,8 +85,8 @@
 </div>
 <style>
  div{position:relative}
- .tooltip{position:absolute;inset:0 auto auto 0;pointer-events:none;border-radius:10px;padding:10px;background:#101724;color:white;width:min(305px,100%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
- canvas{display:block;width:100%;height:300px;cursor:pointer;border-radius:10px}
+ .tooltip{position:absolute;inset:0 auto auto 0;pointer-events:none;border-radius:12px;padding:10px 12px;background:rgba(14,18,24,.92);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.45);color:white;width:min(305px,100%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+ canvas{display:block;width:100%;height:300px;cursor:pointer;border-radius:12px}
  @media(prefers-reduced-motion:no-preference){canvas{animation:appear 160ms ease-out}}
  @keyframes appear{from{opacity:.35;transform:scale(.986)}}
 </style>

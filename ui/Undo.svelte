@@ -45,9 +45,9 @@
 {:else}{#if !busy&&(!status||loaded)}<article role="status"><strong>{t('No reversible actions')}</strong><p>{t('Quarantine')} · {t('Startup')} · {t('Registry')}</p></article>{/if}{/each}
 <style>
  .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
- .controls input[type=search]{padding:8px 10px;border:1px solid var(--line);border-radius:8px;color:inherit;background:transparent;min-width:140px}
+ .controls input[type=search]{padding:8px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}
  .controls select{margin:0}
- .controls .refresh{background:transparent;color:var(--ink)}
- article{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;overflow-wrap:anywhere;padding:16px}
+ .controls .refresh{background:color-mix(in srgb,var(--hover) 72%,transparent);color:var(--ink)}
+ article{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;overflow-wrap:anywhere;padding:16px 20px}
  article button{flex:none;color:var(--mint);background:var(--tint)}
 </style>

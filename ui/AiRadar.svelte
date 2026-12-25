@@ -230,9 +230,11 @@
  {/if}
 
  <div class="bar">
-  {#each [['all',t('All')],['model',t('Models')],['incomplete',t('Incomplete downloads')],['cache',t('ML Caches')],['dup',t('Duplicates')]] as [key,label]}
-   <button class={{ active: filter===key }} aria-pressed={filter===key} onclick={()=>{if(filter!==key)clearSelection();filter=key as any}}>{label}</button>
-  {/each}
+  <div class="segmented">
+   {#each [['all',t('All')],['model',t('Models')],['incomplete',t('Incomplete downloads')],['cache',t('ML Caches')],['dup',t('Duplicates')]] as [key,label]}
+    <button class={{ active: filter===key }} aria-pressed={filter===key} onclick={()=>{if(filter!==key)clearSelection();filter=key as any}}>{label}</button>
+   {/each}
+  </div>
   {#if platforms.length>1}
    <select bind:value={platformFilter} onchange={clearSelection} aria-label={t('Type')}>
     <option value="">{t('All')}</option>
@@ -295,16 +297,17 @@
 <style>
  .actions,.bar,.title,.stats-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:10px 0}
- .summary-grid div{padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+ .summary-grid div{padding:12px 14px;border:1px solid var(--hairline);border-radius:14px;background:var(--panel);box-shadow:var(--shadow)}
  .summary-grid small{display:block;margin-bottom:4px}
- .summary-grid b{font-size:18px;color:var(--ink)}
- .keep-btn{padding:4px 9px;font-size:12px;border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+ .summary-grid b{display:block;font-size:18px;color:var(--ink)}
+ .summary-grid .tag{display:inline-flex;margin-top:6px;white-space:nowrap}
+ .keep-btn{padding:5px 10px;font-size:12px;border:0;background:var(--surface-recessed);color:var(--ink);white-space:nowrap}
  .actions,.stats-right{margin-left:auto}
  .bar{margin:10px 0}
  .bar select{margin:0}
- .bar input[type=search]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;color:inherit;background:transparent;min-width:140px}
+ .bar input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}
  .warn{display:flex;align-items:center;gap:12px;border-color:var(--blue);background:var(--tint);margin:10px 0}
- .err-btn{padding:4px 9px;font-size:13px;border:1px solid var(--line);color:var(--ink)}
+ .err-btn{padding:5px 10px;font-size:13px;border:0;background:var(--surface-recessed);color:var(--ink)}
  .err-box{margin:8px 0 12px;padding:14px 18px}
  .err-box ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto}
  .err-box li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
@@ -312,7 +315,7 @@
  .meta{flex:1;min-width:0}
  .title strong{flex-basis:100%}.meta strong{font-size:15px;overflow-wrap:anywhere}
  .meta small{display:block;overflow-wrap:anywhere;margin:3px 0 0}
- .tag{flex:none;max-width:100%;overflow-wrap:anywhere;font-size:12px;line-height:1.45;padding:3px 8px;border-radius:6px;background:var(--tint);color:var(--mint);font-weight:600}
+ .tag{flex:none;max-width:100%;overflow-wrap:anywhere;font-size:11.5px;line-height:1.45;padding:2px 9px;border-radius:999px;background:var(--tint);color:var(--mint);font-weight:600}
  .tag.muted{background:var(--hover);color:var(--muted)}
  .tag.dup{background:var(--hover);color:var(--blue)}
  .tag.warn-tag{background:var(--hover);color:var(--ink)}

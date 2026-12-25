@@ -115,9 +115,10 @@
 <style>
  .pages{display:flex;align-items:center;gap:12px;margin:12px 0}.pages button{display:inline-grid;place-items:center;min-width:40px}
  .game-search .field{flex:1 1 200px;width:auto}.legend:first-child{align-items:stretch}.game-search select{margin:0}
- details{margin-top:16px}summary{font-weight:600;padding:8px}.legend>div{padding:10px;border-radius:12px;background:var(--hover)}.row{margin-top:12px}
+ details{margin-top:16px}summary{font-weight:600;padding:8px}.legend>div{padding:10px 12px;border-radius:12px;background:var(--surface-recessed);border:1px solid var(--hairline)}.row{margin-top:12px}
  .bar,.legend,.legend span,.game{display:flex;align-items:center;gap:12px}
- .bar{margin:18px 0;border-radius:8px;overflow:hidden;gap:2px}.bar div{height:16px}
+ .bar{margin:16px 0;border-radius:999px;overflow:hidden;gap:2px;background:var(--surface-recessed);padding:2px}.bar div{height:14px;border-radius:3px}
+ .bar div:first-child{border-radius:999px 3px 3px 999px}.bar div:last-child{border-radius:3px 999px 999px 3px}.bar div:only-child{border-radius:999px}
  .legend{flex-wrap:wrap;font-weight:600}.legend>div{flex:1 1 130px;overflow-wrap:anywhere}.game{flex-wrap:wrap;justify-content:space-between;margin-bottom:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
  .game strong{color:var(--ink);margin-bottom:6px}.game p{margin:4px 0}.game button{color:var(--mint);background:var(--tint);padding:8px 12px}.game>div:first-child{flex:1 1 260px}.bytes{min-width:110px;text-align:right;color:var(--ink)}.game>div{min-width:0;max-width:100%}
  .loading{display:flex;align-items:center;gap:12px;margin:12px 0;padding:14px 18px}

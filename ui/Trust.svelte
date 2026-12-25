@@ -201,20 +201,20 @@
  .row-between,.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
  .bar{justify-content:flex-start;margin-top:8px}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}
- .pill{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+ .pill{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--hairline);border-radius:14px;background:var(--surface-recessed)}
  .pill.bad{border-color:var(--blue)}
  .pill :global(svg){color:var(--mint);flex:none}
  .pill b{display:block;font-size:14px}
  .pill small{display:block;margin:0;font-size:12px}
  ul{margin:10px 0 0;padding-left:20px;color:var(--muted);line-height:1.6}
- .release-box{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+ .release-box{margin-top:12px;padding:14px;border:1px solid var(--hairline);border-radius:14px;background:var(--surface-recessed)}
  .release-box small{display:block;margin:0 0 6px}
  .release-box summary{cursor:pointer;color:var(--mint);margin-top:10px}
  .release-box pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;color:var(--muted);font-size:13px;margin:8px 0 0}
  .audit-list{max-height:260px;overflow:auto;margin-top:10px}
- .audit-row{display:grid;grid-template-columns:155px 90px 75px 95px 95px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+ .audit-row{display:grid;grid-template-columns:155px 90px 75px 95px 95px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--hairline);font-size:13px}
  .audit-row small{margin:0}
  .detail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .tag{font-size:11px;padding:2px 6px;border-radius:6px;background:var(--tint);color:var(--mint);text-align:center;font-weight:600}
+ .tag{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--tint);color:var(--mint);text-align:center;font-weight:600}
  @media(max-width:900px){.audit-row{grid-template-columns:1fr 1fr;gap:4px}}
 </style>

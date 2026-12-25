@@ -24,6 +24,7 @@
 </div>
 <style>
  .folders{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
- .folders button{align-items:flex-start;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;text-align:left}
+ .folders button{align-items:flex-start;flex-direction:column;background:var(--panel);border:1px solid var(--hairline);box-shadow:var(--shadow);border-radius:16px;padding:18px;text-align:left}
+ .folders button:hover:not(:disabled){background:var(--hover)}
  strong{font-size:15px;color:var(--ink)}b{font-size:21px;color:var(--mint)}small{margin:0;font-size:12px}
 </style>

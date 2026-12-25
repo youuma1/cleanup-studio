@@ -154,7 +154,7 @@
 {/if}
 
 <style>
- .sweep-filters,.bar{position:sticky;z-index:3;top:0;background:var(--panel);padding:12px;border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 20px #0001}
+ .sweep-filters,.bar{position:sticky;z-index:3;top:0;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(12px);padding:12px 14px;border:1px solid var(--hairline);border-radius:16px;box-shadow:0 8px 28px #0003}
  .sweep-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
  .sweep-filters .field{flex:1 1 175px}
  .sweep-filters select,.sweep-filters small{margin:0}
