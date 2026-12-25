@@ -9,7 +9,6 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 32'%3E%3Cpath d='M2 9 15 2 28 9 15 16Z M2 16 15 23 28 16 M2 23 15 30 28 23' fill='none' stroke='%2363e1c4' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <meta name="google-site-verification" content="MiQ9DTJoAcdoKC02Y6csIWMS8LGSsQpF6IPYa3Wl69A" />
 
-  <!-- OpenGraph -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://youuma1.github.io/cleanup-studio/" />
   <meta property="og:title" content="Cleanup Studio — Windows Disk &amp; AI Model Analyzer (v1.8.1)" />
@@ -18,13 +17,11 @@
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
 
-  <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Cleanup Studio — Windows Disk &amp; AI Model Analyzer (v1.8.1)" />
   <meta name="twitter:description" content="Windows 10/11 · .NET 10 · Svelte 5 · WebView2 · portable, no admin, MIT, zero telemetry. Tweaks 2.0, Disk X-Ray, Developer Storage Inspector 2.0, AI Radar 3.1." />
   <meta name="twitter:image" content="https://youuma1.github.io/cleanup-studio/assets/social-preview.png" />
 
-  <!-- Structured Data (JSON-LD SoftwareApplication) -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -40,14 +37,10 @@
     "codeRepository": "https://github.com/youuma1/cleanup-studio",
     "screenshot": [
       "https://youuma1.github.io/cleanup-studio/screenshots/dashboard.png",
-      "https://youuma1.github.io/cleanup-studio/screenshots/game-detective.png",
-      "https://youuma1.github.io/cleanup-studio/screenshots/system-readiness.png"
+      "https://youuma1.github.io/cleanup-studio/screenshots/disk-treemap.png",
+      "https://youuma1.github.io/cleanup-studio/screenshots/ai-radar.png"
     ],
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
-    },
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "featureList": [
       "Game Library Detective, Windows Storage Explained and Gaming & System Readiness",
       "Space Watch (--snapshot), Photo Duplicate Preview and path-free JSON presets",
@@ -65,100 +58,145 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #05070d;
-      --panel: #0e131e;
-      --line: rgba(148, 163, 184, 0.18);
-      --ink: #f8fafc;
-      --muted: #94a3b8;
+      --bg: #0e1218;
+      --panel: #161c25;
+      --recessed: #121720;
+      --hairline: rgba(148, 163, 184, 0.16);
+      --ink: #eef4fc;
+      --muted: #9fb0c4;
       --mint: #63e1c4;
-      --blue: #38bdf8;
-      --indigo: #818cf8;
-      --tint: rgba(20, 184, 166, 0.14);
+      --blue: #85aeff;
+      --hover: #202936;
+      --tint: #163331;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 18px 48px rgba(0, 0, 0, 0.32);
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background:
-        radial-gradient(ellipse 60% 45% at 20% 0%, rgba(20, 184, 166, 0.16), transparent 70%),
-        radial-gradient(ellipse 60% 50% at 85% 20%, rgba(99, 102, 241, 0.16), transparent 70%),
-        var(--bg);
+      background: var(--bg);
       color: var(--ink);
-      font: 16px/1.6 'Segoe UI Variable', 'Inter', system-ui, -apple-system, sans-serif;
+      font: 15.5px/1.6 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
       -webkit-font-smoothing: antialiased;
+      font-variant-numeric: tabular-nums;
     }
     a { color: var(--mint); text-decoration: none; }
     a:hover { text-decoration: underline; }
     .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
     header {
-      display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      padding: 24px 0; border-bottom: 1px solid var(--line);
+      position: sticky; top: 0; z-index: 10;
+      background: rgba(14, 18, 24, 0.86);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--hairline);
     }
-    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 19px; letter-spacing: -0.02em; color: var(--ink); }
-    .nav { display: flex; gap: 20px; align-items: center; font-size: 14px; font-weight: 600; }
+    header .wrap {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      height: 64px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 660; font-size: 16px; letter-spacing: -0.02em; color: var(--ink); }
+    .brand:hover { text-decoration: none; }
+    .nav { display: flex; gap: 22px; align-items: center; font-size: 14px; font-weight: 540; }
     .nav a { color: var(--muted); }
     .nav a:hover { color: var(--ink); text-decoration: none; }
-    .hero { padding: 64px 0 36px; text-align: center; }
-    .eyebrow {
+
+    .hero { padding: 72px 0 48px; text-align: center; }
+    .pill-meta {
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 6px 14px; border-radius: 999px;
-      background: var(--tint); border: 1px solid rgba(99, 225, 196, 0.32);
-      color: var(--mint); font-size: 13px; font-weight: 700; letter-spacing: 0.04em;
+      padding: 5px 14px; border-radius: 999px;
+      background: var(--recessed); border: 1px solid var(--hairline);
+      color: var(--muted); font-size: 13px; font-weight: 540;
     }
+    .pill-meta i { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); display: inline-block; }
     h1 {
-      margin: 18px auto 14px; max-width: 820px;
-      font-size: clamp(34px, 5.2vw, 58px); font-weight: 850;
-      line-height: 1.06; letter-spacing: -0.035em;
+      margin: 22px auto 14px; max-width: 820px;
+      font-size: clamp(34px, 5vw, 56px); font-weight: 680;
+      line-height: 1.07; letter-spacing: -0.036em; color: var(--ink);
     }
-    h1 span {
-      background: linear-gradient(95deg, var(--mint), var(--blue), var(--indigo));
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    }
-    .lead { max-width: 720px; margin: 0 auto 28px; color: var(--muted); font-size: 18px; }
-    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 36px; }
+    .lead { max-width: 680px; margin: 0 auto 30px; color: var(--muted); font-size: 17.5px; line-height: 1.58; }
+
+    .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 18px; }
     .btn {
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 13px 22px; border-radius: 12px; font-weight: 700; font-size: 15px;
-      border: 1px solid var(--line); background: var(--panel); color: var(--ink);
-      transition: transform 0.14s, border-color 0.14s;
+      padding: 11px 20px; border-radius: 999px; font-weight: 600; font-size: 14.5px;
+      background: var(--panel); color: var(--ink); border: 1px solid var(--hairline);
+      transition: background 0.15s, border-color 0.15s;
     }
-    .btn:hover { transform: translateY(-1px); border-color: var(--mint); text-decoration: none; }
+    .btn:hover { background: var(--hover); text-decoration: none; }
     .btn.primary { background: var(--mint); color: #051114; border-color: transparent; }
     .btn.primary:hover { background: #7bf0d5; }
-    .video-shell {
-      max-width: 980px; margin: 0 auto; padding: 8px; border-radius: 22px;
-      background: linear-gradient(145deg, rgba(255,255,255,0.14), rgba(255,255,255,0.03) 50%, rgba(99,225,196,0.18));
-      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.7), 0 0 50px rgba(20, 184, 166, 0.14);
+
+    .sub-note { font-size: 13px; color: var(--muted); margin: 6px auto 0; max-width: 720px; }
+    .trust-strip {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 22px;
+      margin: 28px auto 34px; font-size: 13px; color: var(--muted);
     }
-    .video-shell video { width: 100%; display: block; border-radius: 15px; background: #05070d; }
-    section { padding: 52px 0; border-top: 1px solid var(--line); }
-    h2 { font-size: 28px; letter-spacing: -0.025em; margin: 0 0 18px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .trust-strip span { display: inline-flex; align-items: center; gap: 7px; }
+    .trust-strip b { color: var(--ink); font-weight: 600; }
+
+    .frame {
+      max-width: 1040px; margin: 0 auto;
+      border-radius: 20px; overflow: hidden;
+      border: 1px solid var(--hairline);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+    }
+    .frame img { display: block; width: 100%; height: auto; }
+
+    section { padding: 64px 0; border-top: 1px solid var(--hairline); }
+    h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 650; letter-spacing: -0.028em; margin: 0 0 12px; }
+    .sec-lead { color: var(--muted); margin: 0 0 28px; max-width: 68ch; font-size: 15.5px; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
     .card {
-      background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px;
+      background: var(--panel); border: 1px solid var(--hairline);
+      border-radius: 18px; padding: 22px; box-shadow: var(--shadow);
     }
-    .card h3 { margin: 0 0 8px; font-size: 18px; color: var(--ink); }
-    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 640; color: var(--ink); letter-spacing: -0.015em; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+    .card img { display: block; width: 100%; height: auto; border-radius: 12px; margin-top: 16px; border: 1px solid var(--hairline); }
+
+    .install-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      background: var(--recessed); border: 1px solid var(--hairline);
+      border-radius: 14px; padding: 14px 18px; margin: 18px 0 24px;
+    }
+    .install-box pre { margin: 0; background: none; border: 0; padding: 0; font: 13px/1.6 Consolas, 'Cascadia Mono', monospace; color: var(--ink); overflow-x: auto; }
+    .copy-btn {
+      cursor: pointer; font: 600 13px inherit;
+      padding: 8px 14px; border-radius: 999px; border: 0;
+      background: var(--panel); color: var(--ink);
+    }
+    .copy-btn:hover { background: var(--hover); }
+
     .dl-table {
       width: 100%; border-collapse: collapse; background: var(--panel);
-      border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+      border: 1px solid var(--hairline); border-radius: 16px; overflow: hidden;
     }
-    .dl-table th, .dl-table td { padding: 14px 16px; text-align: left; border-bottom: 1px solid var(--line); font-size: 14px; }
-    .dl-table th { color: var(--muted); font-weight: 600; }
+    .dl-table th, .dl-table td { padding: 13px 16px; text-align: left; border-bottom: 1px solid var(--hairline); font-size: 14px; }
+    .dl-table th { color: var(--muted); font-weight: 600; background: var(--recessed); }
     .dl-table tr:last-child td { border-bottom: none; }
-    .tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; background: var(--tint); color: var(--mint); }
-    pre {
-      background: #0a0f18; border: 1px solid var(--line); border-radius: 12px;
-      padding: 14px 16px; overflow-x: auto; font: 13px/1.5 Consolas, 'Cascadia Mono', monospace; color: #e2e8f0;
+    .tag { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 640; background: var(--tint); color: var(--mint); margin-right: 6px; }
+    pre.code {
+      background: var(--recessed); border: 1px solid var(--hairline); border-radius: 12px;
+      padding: 13px 16px; overflow-x: auto; font: 13px/1.5 Consolas, 'Cascadia Mono', monospace; color: var(--ink); margin: 12px 0 0;
     }
-    footer { padding: 32px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-    details {padding: 1rem 0;border-bottom:1px solid #8394ae55} summary {cursor:pointer;font-weight:600}
+    details { padding: 14px 0; border-bottom: 1px solid var(--hairline); }
+    details summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+    details p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+    footer { padding: 32px 0 52px; border-top: 1px solid var(--hairline); color: var(--muted); font-size: 13.5px; }
+    footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+    @media (max-width: 680px) {
+      .nav { gap: 12px; font-size: 13px; }
+      .grid-2 { grid-template-columns: minmax(0, 1fr); }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
+  <header>
+    <div class="wrap">
       <a class="brand" href="./">
-        <svg width="26" height="28" viewBox="0 0 30 32" fill="none">
+        <svg width="24" height="26" viewBox="0 0 30 32" fill="none">
           <path d="M2 9 15 2 28 9 15 16Z M2 16 15 23 28 16 M2 23 15 30 28 23" stroke="#63e1c4" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         Cleanup Studio
@@ -166,89 +204,106 @@
       <nav class="nav">
         <a href="#features">Features</a>
         <a href="#download">Download</a>
-        <a href="#faq">SmartScreen &amp; SHA-256</a>
+        <a href="#faq">Verify</a>
+        <a href="./demo/">Demo</a>
         <a href="https://github.com/youuma1/cleanup-studio">GitHub ↗</a>
       </nav>
-    </header>
+    </div>
+  </header>
 
-    <main>
+  <main>
+    <div class="wrap">
       <div class="hero">
-        <div class="eyebrow">Cleanup Studio v1.8.1 · Windows 10/11 · .NET 10 · Svelte 5 · WebView2 · Zero telemetry</div>
-        <h1>Cleanup Studio — <span>Windows Disk &amp; AI Model Analyzer</span></h1>
-        <p class="lead">Portable, no-admin Windows 10/11 analyzer (MIT, zero telemetry). Preview 14 per-user tweaks with Exact Snapshot Undo, map disk usage with X-Ray and sparse/compressed PhysicalBytes, and inspect local AI model bundles in AI Radar 3.1.</p>
+        <div class="pill-meta"><i></i> v1.8.1 · Windows 10/11 · MIT · Zero Telemetry</div>
+        <h1>Disk X-Ray &amp; AI Model Analyzer for Windows</h1>
+        <p class="lead">Portable, non-admin utility built on .NET 10, Svelte 5, and WebView2. Inspect local AI model bundles, track where disk space went, preview 14 reversible tweaks, and quarantine junk safely with journaled recovery.</p>
         <div class="cta-row">
-          <a class="btn primary" href="./demo/">Try Interactive Demo</a>
-          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip">Download for Windows x64 — Standalone</a>
+          <a class="btn primary" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip">Download Standalone x64</a>
           <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip">Lite x64 · ~942 KB</a>
-          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip">ARM64</a>
-          <a class="btn" href="https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt">SHA-256</a>
+          <a class="btn" href="./demo/">Try Interactive Demo</a>
         </div>
-        <p>Windows 10/11 · WebView2 required · Lite needs .NET 10 Desktop Runtime. <a href="#faq">Unsigned app and SmartScreen</a></p>
-        <p><a href="https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md#verify-release-provenance">Verify build provenance with GitHub Artifact Attestations</a> and check the archive against <code>SHA256SUMS.txt</code>.</p>
-        <div class="video-shell">
-          <img src="screenshots/disk-treemap.png" width="1440" height="1320" style="display:block;width:100%;height:auto" alt="Disk X-Ray treemap and category spectrum on a demo dataset">
+        <p class="sub-note">WebView2 required · Lite needs .NET 10 Desktop Runtime · <a href="#download">ARM64 &amp; checksums</a> · <a href="#faq">SmartScreen FAQ</a></p>
+        <div class="trust-strip">
+          <span><b>asInvoker</b> · no admin required</span>
+          <span><b>0</b> telemetry endpoints</span>
+          <span><b>9</b> embedded languages</span>
+          <span><b>73</b> locked SBOM components</span>
         </div>
+        <div class="frame">
+          <img src="screenshots/dashboard.png" width="1440" height="900" alt="Cleanup Studio dashboard showing disk capacity, quick actions, telemetry and storage changes" />
         </div>
       </div>
 
-      <section>
-        <h2>Try v1.8.1 in the <a href="./demo/">interactive demo</a></h2>
-        <p>Open Tweaks, choose a profile and review its changes. Simulate a Windows update to see Drift Detection in action, then try Exact Snapshot Undo. You can also explore disk usage with X-Ray and compare saved snapshots.</p>
-        <p>The demo uses synthetic data. Reload the page to reset your changes.</p>
-      </section>
       <section id="features">
-        <h2>Which tool fits your task?</h2>
-        <details open><summary>Compare folders over time or review AI model copies</summary>
-          <p>Use Cleanup Studio to compare two scans of the same location or review the AI Radar plan. Moving files to quarantine can leave free space unchanged.</p></details>
-        <details><summary>Explore disk usage by file and folder</summary>
-          <p><a href="https://diskanalyzer.com/">WizTree</a> offers a visual treemap and reads the NTFS master file table. Cleanup Studio also maps files and can show changes since a previous snapshot.</p></details>
-        <details><summary>Clear application caches and browsing traces</summary>
-          <p><a href="https://www.bleachbit.org/">BleachBit</a> provides application-specific cleaners with a preview. In Cleanup Studio, start with Smart Scan to review supported caches.</p></details>
-        <details><summary>Automate temporary file cleanup in Windows</summary>
-          <p>Configure <a href="https://support.microsoft.com/en-us/windows/manage-drive-space-with-storage-sense-654f6ada-7bfc-45e5-966b-e24aded96ad5">Storage Sense</a> in Windows Settings for scheduled cleanup. Disk X-Ray runs on demand.</p></details>
-        <h2>Games and system tools</h2>
-        <div class="grid">
+        <h2>Everything you need — without visual clutter</h2>
+        <p class="sec-lead">Calm, segmented workspace with five themes (including Light, Dark, and AMOLED), keyboard command palette (<code>Ctrl+K</code>), and strict read-only guarantees where it counts.</p>
+
+        <div class="grid-2" style="margin-bottom:16px">
           <div class="card">
-            <h3>Game Library Detective</h3>
-            <p>Spot duplicate installs, orphaned Workshop content and shader caches. Open unmatched folders in Explorer to check for saves and mods.</p>
-            <a href="screenshots/game-detective.png"><img src="screenshots/game-detective.png" width="1440" height="1200" loading="lazy" style="display:block;width:100%;height:auto" alt="Game library totals and unmatched folders on a demo dataset"></a>
-          </div>
-          <div class="card">
-            <h3>Windows Storage Explained</h3>
-            <p>Understand system files and access limits. Gaming &amp; System Readiness checks Game Mode, GPU scheduling, power and security without changing Windows.</p>
-            <a href="screenshots/system-readiness.png"><img src="screenshots/system-readiness.png" width="1440" height="1540" loading="lazy" style="display:block;width:100%;height:auto" alt="Gaming readiness and system reserves on a demo dataset"></a>
-          </div>
-        </div>
-        <p><strong>Space Watch</strong> records daily free space via <code>--snapshot</code> or an optional scheduled task. Preview duplicate JPEG and PNG files on demand outside Privacy Mode. Transfer extension exclusions and interface preferences in validated JSON presets without local paths.</p>
-        <h2>Inside Cleanup Studio</h2>
-        <div class="grid">
-          <div class="card">
-            <h3>Tweaks 2.0 &amp; Exact Snapshot Undo</h3>
-            <p>Preview 14 per-user HKCU tweaks without UAC, inspect three read-only Windows AI policies, detect drift after Windows updates, and roll back exact registry types and raw bytes.</p>
-            <a href="screenshots/tweaks-undo.png"><img src="screenshots/tweaks-undo.png" width="1440" height="900" loading="lazy" style="display:block;width:100%;height:auto" alt="Tweaks 2.0 preview, Drift Detection and Exact Snapshot Undo on a demo dataset"></a>
+            <h3>Disk X-Ray &amp; Interactive Treemap</h3>
+            <p>Map drives and folders with logical vs. physical (sparse/compressed) sizes, cloud-placeholder protection, multi-window snapshot diffs, and linear Storage Forecast.</p>
+            <a href="screenshots/disk-treemap.png"><img src="screenshots/disk-treemap.png" width="1440" height="900" loading="lazy" alt="Disk X-Ray multi-drive overview, storage spectrum and treemap" /></a>
           </div>
           <div class="card">
             <h3>AI Radar 3.1</h3>
-            <p>Unified radar for Ollama, LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub &amp; Xet, ComfyUI (<code>output</code> protected, <code>temp</code> separate), Jan, KoboldCpp, and vLLM/CUDA caches. Bundles sharded GGUF + <code>mmproj</code>, Safetensors + <code>index.json</code>, and ONNX + <code>.onnx.data</code> atomically.</p>
-            <a href="screenshots/ai-radar.png"><img src="screenshots/ai-radar.png" width="1440" height="900" loading="lazy" style="display:block;width:100%;height:auto" alt="AI Radar 3.1 local model inventory and cross-ecosystem duplicate detection"></a>
-          </div>
-          <div class="card">
-            <h3>Where did my space go? &amp; Treemap</h3>
-            <p>Multi-window snapshot diffs (since last run, 7d, 30d) with zero nested double-counting, click-to-Treemap drilldown, and a linear Storage Forecast (requires ≥ 3 daily snapshots).</p>
-          </div>
-          <div class="card">
-            <h3>Docker / WSL2 &amp; Shader Inspector</h3>
-            <p>On-demand inspection: Docker Desktop and WSL2 <code>.vhdx</code> virtual disks are strictly read-only with copyable maintenance commands. Safely preview and quarantine Gradle, Android SDK, Unity, Unreal DDC, and GPU shader caches.</p>
-          </div>
-          <div class="card">
-            <h3>9 Languages, Read-Only CLI &amp; FileGuard</h3>
-            <p>Embedded Brotli locales (<code>EN</code>, <code>RU</code>, <code>DE</code>, <code>ES</code>, <code>FR</code>, <code>ZH-CN</code>, <code>JA</code>, <code>PT-BR</code>, <code>CS</code>), crash-safe journaled Quarantine, <code>--scan-json</code> / <code>--report</code> CLI, handle-based <code>FileGuard</code> ACLs (<code>0x500D0156</code>), and zero telemetry.</p>
+            <p>Unified inventory for Ollama (shared-blob protection), LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub &amp; Xet, ComfyUI (<code>output</code> protected), Jan, and KoboldCpp. Full SHA-256 cross-ecosystem duplicate detection.</p>
+            <a href="screenshots/ai-radar.png"><img src="screenshots/ai-radar.png" width="1440" height="900" loading="lazy" alt="AI Radar local model inventory and cross-ecosystem duplicate detection" /></a>
           </div>
         </div>
+
+        <div class="grid">
+          <div class="card">
+            <h3>Tweaks 2.0 &amp; Exact Snapshot Undo</h3>
+            <p>Preview 14 per-user HKCU tweaks without UAC, inspect three read-only Windows AI policies, detect drift after Windows updates, and roll back exact raw registry bytes.</p>
+            <a href="screenshots/tweaks-undo.png"><img src="screenshots/tweaks-undo.png" width="1440" height="900" loading="lazy" alt="Tweaks 2.0 preview and exact snapshot undo" /></a>
+          </div>
+          <div class="card">
+            <h3>Game Library Detective</h3>
+            <p>Spot duplicate installs, orphaned Workshop content, and GPU shader caches. Open unmatched folders directly in Explorer without touching saves or mods.</p>
+            <a href="screenshots/game-detective.png"><img src="screenshots/game-detective.png" width="1440" height="1200" loading="lazy" alt="Game library detective totals and unmatched folders" /></a>
+          </div>
+          <div class="card">
+            <h3>Light Theme &amp; System Readiness</h3>
+            <p>Full Light, Dark, Midnight, Graphite, and AMOLED themes checked pixel-by-pixel across 6 resolutions (910×512 to 4K) and 100–250% DPI in all 9 languages.</p>
+            <a href="screenshots/light-theme.png"><img src="screenshots/light-theme.png" width="1440" height="900" loading="lazy" alt="Cleanup Studio in Light theme" /></a>
+          </div>
+          <div class="card">
+            <h3>Developer &amp; Shader Inspector</h3>
+            <p>Strictly read-only WSL2/Docker <code>.vhdx</code> overview with copyable maintenance commands. Inspect and quarantine Gradle, Cargo, NuGet, uv, Playwright, Unity, Unreal DDC, and GPU shader caches.</p>
+          </div>
+          <div class="card">
+            <h3>Journaled Quarantine &amp; FileGuard</h3>
+            <p>Handle-pinned ACL verification, reparse/junction/ADS guards, recoverable pending/restore/purge journals, and automatic cleanup of superseded update backups.</p>
+          </div>
+          <div class="card">
+            <h3>Read-Only CLI &amp; Privacy Mode</h3>
+            <p>Scriptable <code>--scan-json</code>, <code>--quarantine-check</code>, <code>--report</code>, and <code>--snapshot scan|diff|ai-report</code> commands with <code>--privacy</code>/<code>--redact</code> path masking.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="compare">
+        <h2>Which tool fits your task?</h2>
+        <details open><summary>Compare folders over time or review local AI model copies</summary>
+          <p>Use Cleanup Studio to diff two snapshots of the same location or inspect shared-blob AI model plans. Moving items to quarantine preserves recoverability until permanent deletion.</p></details>
+        <details><summary>Explore disk usage by file and folder</summary>
+          <p><a href="https://diskanalyzer.com/">WizTree</a> offers a fast visual treemap via the NTFS master file table. Cleanup Studio adds snapshot diffing, sparse/cloud reporting, and AI/dev bundle awareness.</p></details>
+        <details><summary>Clear application caches and browsing traces</summary>
+          <p><a href="https://www.bleachbit.org/">BleachBit</a> provides broad application cleaners. Cleanup Studio focuses on safe, reversible quarantine with explicit previews and non-admin execution.</p></details>
+        <details><summary>Automate temporary file cleanup in Windows</summary>
+          <p>Configure <a href="https://support.microsoft.com/en-us/windows/manage-drive-space-with-storage-sense-654f6ada-7bfc-45e5-966b-e24aded96ad5">Storage Sense</a> in Windows Settings for OS-level cleanup. Space Watch runs daily capacity logging without touching files.</p></details>
       </section>
 
       <section id="download">
         <h2>Download Cleanup Studio v1.8.1</h2>
+        <p class="sec-lead">Install with Scoop, or grab a portable archive verified with GitHub Artifact Attestations and <code>SHA256SUMS.txt</code>. (WinGet submission: <a href="https://github.com/microsoft/winget-pkgs/pull/508663">microsoft/winget-pkgs#508663</a>.)</p>
+
+        <div class="install-box">
+          <pre id="scoop-cmd">scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket
+scoop install cleanup-studio</pre>
+          <button type="button" class="copy-btn" onclick="navigator.clipboard?.writeText(document.getElementById('scoop-cmd').innerText).then(()=>{this.textContent='Copied';setTimeout(()=>this.textContent='Copy Scoop command',1800)})">Copy Scoop command</button>
+        </div>
+
         <table class="dl-table">
           <thead>
             <tr><th>Package</th><th>Architecture</th><th>Notes</th></tr>
@@ -262,7 +317,7 @@
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip"><strong>Standalone-arm64.zip</strong></a></td>
               <td>Windows ARM64</td>
-              <td>Self-contained for Snapdragon / ARM64 PCs (CI-built, not yet tested on physical ARM64 hardware)</td>
+              <td>Self-contained (CI-built; not yet tested on physical ARM64 hardware)</td>
             </tr>
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip"><strong>Lite-x64.zip</strong></a></td>
@@ -277,7 +332,7 @@
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt"><strong>SHA256SUMS.txt</strong></a></td>
               <td>All</td>
-              <td>Verify every archive, <code>Source.zip</code> and SBOM before running</td>
+              <td>SHA-256 list for every archive, <code>Source.zip</code>, and SBOM</td>
             </tr>
             <tr>
               <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/inputs.cdx.json"><strong>inputs.cdx.json</strong></a></td>
@@ -286,7 +341,7 @@
             </tr>
           </tbody>
         </table>
-        <p style="margin-top:14px;color:var(--muted);font-size:13px"><strong>VirusTotal (v1.8.1, 2026-12-24):</strong>
+        <p class="sub-note" style="margin:14px 0 0;max-width:none"><strong>VirusTotal (v1.8.1, 2026-12-24):</strong>
           <a href="https://www.virustotal.com/gui/file/5c3497e690dcb2443ddac4655991ac2ec0665c447985b1e5fe827fc984318ba3">Standalone-x64 (0/66)</a> ·
           <a href="https://www.virustotal.com/gui/file/0e6308a8df381ec45f6f3f43be951db543116b86efe1cc651980387709ee8cbb">Standalone-arm64 (0/63)</a> ·
           <a href="https://www.virustotal.com/gui/file/a55c8d2c66d99bf1a05f5c2388e67f4d93a4bff53c8925b6f253422e5b4e4a4d">Lite-x64 (1/66: Bkav Pro W32.Malware.29C00D90)</a> ·
@@ -295,22 +350,24 @@
       </section>
 
       <section id="faq">
-        <h2>FAQ · Windows SmartScreen &amp; SHA-256 Verification</h2>
-        <div class="grid">
+        <h2>FAQ · Windows SmartScreen &amp; Verification</h2>
+        <div class="grid-2">
           <div class="card">
             <h3>Why does Windows SmartScreen warn on first run?</h3>
-            <p>Cleanup Studio is an independent, MIT-licensed project. Its binaries are not Authenticode-signed. Windows SmartScreen may show a warning. You can verify the SHA-256 hash against the official release or build directly from source.</p>
+            <p>Cleanup Studio is an independent MIT-licensed project. Release binaries are not yet Authenticode-signed, so SmartScreen may show a warning. Verify build provenance via <a href="https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md#verify-release-provenance">GitHub Artifact Attestations</a> or build directly from source.</p>
           </div>
           <div class="card">
             <h3>How do I verify my download?</h3>
             <p>Compare your archive hash in PowerShell with <a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>:</p>
-            <pre>Get-FileHash .\Standalone-x64.zip -Algorithm SHA256</pre>
+            <pre class="code">Get-FileHash .\Standalone-x64.zip -Algorithm SHA256</pre>
           </div>
         </div>
       </section>
-    </main>
+    </div>
+  </main>
 
-    <footer>
+  <footer>
+    <div class="wrap">
       <span>Cleanup Studio v1.8.1 · MIT License · Zero Telemetry</span>
       <span>
         <a href="https://github.com/youuma1/cleanup-studio">GitHub</a> ·
@@ -320,7 +377,7 @@
         <a href="https://github.com/youuma1/cleanup-studio/blob/main/docs/CODE_SIGNING_POLICY.md">Code Signing Policy</a> ·
         <a href="https://github.com/youuma1/cleanup-studio/blob/main/AUDIT.md">Release Audit</a>
       </span>
-    </footer>
-  </div>
+    </div>
+  </footer>
 </body>
 </html>
