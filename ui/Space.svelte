@@ -146,7 +146,7 @@
 <div class="heading">
  <h1>{#if dev}<CodeXml/>{t('Dev Space')}{:else}<ChartNoAxesCombined/>{t('Disk Space')}{/if}</h1>
  {#if dev}
-  <div class="bar">
+  <div class="segmented" role="tablist">
    <button class={{ active: devTab==='projects' }} disabled={!!busy} onclick={()=>devTab='projects'}>{t('Project artifacts')}</button>
    <button class={{ active: devTab==='inspector' }} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
   </div>
@@ -190,7 +190,7 @@
   <h2><FolderOpen/>{dev?t('Build less clutter'):t('Analyze folder')}</h2>
   <p>{dev?t('Find project outputs by manifest. Review generated files before removal.'):t('Map a folder now. Scan it again later to compare with this snapshot.')}</p>
   {#if dev}<div class="examples">{#each ['node_modules','target','bin','obj','.venv'] as hint}<code>{hint}</code>{/each}</div>{/if}
-  <div class="bar">{#each (dev?['Node.js','Rust','.NET','Python','JVM','CMake']:tabs.slice(0,4)) as name}<strong>{name}</strong>{/each}</div>
+  <div class="bar">{#each (dev?['Node.js','Rust','.NET','Python','JVM','CMake','Zig']:tabs.slice(0,4)) as name}<strong>{name}</strong>{/each}</div>
  </article>
  {#if dev&&!disabled}<FolderPreview {size} {busy} choose={key=>scan(false,undefined,undefined,key)}/>{/if}
 {/if}
@@ -287,10 +287,12 @@
  {:else if tab===2&&disk.largest}
   <div class="bar">
    <input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
-   <button class={{ active: !kind }} aria-pressed={!kind} onclick={()=>kind=''}>{t('All')}</button>
-   {#each Object.entries(fileKinds) as [key,text]}
-    <button class={{ active: key===kind }} aria-pressed={key===kind} onclick={()=>kind=key}>{text}</button>
-   {/each}
+   <div class="segmented" style="flex-wrap:wrap">
+    <button class={{ active: !kind }} aria-pressed={!kind} onclick={()=>kind=''}>{t('All')}</button>
+    {#each Object.entries(fileKinds) as [key,text]}
+     <button class={{ active: key===kind }} aria-pressed={key===kind} onclick={()=>kind=key}>{text}</button>
+    {/each}
+   </div>
    <select bind:value={sortBy} aria-label={t('Sort')}>
     <option value="size">{t('Size')}</option>
     <option value="name">{t('Name')}</option>

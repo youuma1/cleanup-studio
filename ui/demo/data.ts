@@ -186,10 +186,24 @@ export const devCaches=['uv','pip','Cargo','NuGet','npm','pnpm'].map((name,i)=>(
  path:'C:\\Sandbox\\'+['uv\\cache','pip\\cache','.cargo\\registry\\cache','.nuget\\packages','npm-cache','pnpm\\store'][i],
  files:1824+i*529,readOnly:false,canQuarantine:true,reasonCode:'cache',commands:[],samples:[]
 }))
-devCaches.push({
- id:'cache-hf',category:'developer',name:'HuggingFace Hub (see AI Radar)',platform:'Hugging Face',bytes:42*GB,
- path:'C:\\Sandbox\\.cache\\huggingface\\hub',files:98,readOnly:true,canQuarantine:false,reasonCode:'ai-radar-ref',commands:[],samples:[]
-})
+devCaches.push(
+ {
+  id:'cache-ruff',category:'developer',name:'Ruff',platform:'Ruff',bytes:1.8*GB,
+  path:'C:\\Sandbox\\ruff\\cache',files:4120,readOnly:false,canQuarantine:true,reasonCode:'cache',commands:[],samples:[]
+ },
+ {
+  id:'cache-windsurf',category:'developer',name:'Windsurf',platform:'Windsurf',bytes:2.4*GB,
+  path:'C:\\Sandbox\\Windsurf\\CachedData',files:894,readOnly:false,canQuarantine:true,reasonCode:'cache',commands:[],samples:[]
+ },
+ {
+  id:'cache-optix',category:'shader',name:'NVIDIA OptixCache',platform:'NVIDIA',bytes:3.1*GB,
+  path:'C:\\Sandbox\\NVIDIA\\OptixCache',files:276,readOnly:false,canQuarantine:true,reasonCode:'shader-recompile',commands:[],samples:[]
+ },
+ {
+  id:'cache-hf',category:'developer',name:'HuggingFace Hub (see AI Radar)',platform:'Hugging Face',bytes:42*GB,
+  path:'C:\\Sandbox\\.cache\\huggingface\\hub',files:98,readOnly:true,canQuarantine:false,reasonCode:'ai-radar-ref',commands:[],samples:[]
+ }
+)
 export const virtual=['WSL2','Docker Desktop'].map((platform,i)=>({
  id:'virtual-'+i,category:'vhdx',platform,name:'ext4.vhdx',label:i?'Docker Desktop':'Ubuntu Studio',
  path:i?'C:\\Docker\\wsl\\data\\ext4.vhdx':'C:\\Packages\\UbuntuStudio\\LocalState\\ext4.vhdx',
