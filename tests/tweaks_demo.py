@@ -40,21 +40,21 @@ def audit(page):
 
     button('Tweaks').click()
     cards = page.locator('[data-id]')
-    expect(cards).to_have_count(17)
-    assert cards.locator('input').count() == 14
+    expect(cards).to_have_count(33)
+    assert cards.locator('input').count() == 30
     assert cards.locator(':checked').count() == 0
     assert not row('ai.recall').locator('input').count()
     expect(row('ai.recall')).to_contain_text('HKLM')
     category, quick, preset = page.locator('.overview select').all()
-    for group, count in [('Explorer', 4), ('Taskbar', 4), ('Input', 2),
-                         ('Start & privacy', 4), ('Windows AI diagnostics', 3), ('', 17)]:
+    for group, count in [('Explorer', 10), ('Taskbar', 9), ('Input', 4),
+                         ('Start & privacy', 7), ('Windows AI diagnostics', 3), ('', 33)]:
         category.select_option(group)
         expect(cards).to_have_count(count)
     quick.select_option('Zero UAC')
-    expect(cards).to_have_count(14)
+    expect(cards).to_have_count(30)
     quick.select_option('')
-    for key, count in [('Clean & Safe', 2), ('Fewer recommendations', 5),
-                       ('Developer', 4), ('Gaming input', 2)]:
+    for key, count in [('Clean & Safe', 5), ('Windows 11 Classic', 6), ('Fewer recommendations', 8),
+                       ('Developer', 7), ('Gaming & Speed', 5)]:
         preset.select_option(label=ru[key])
         expect(cards.locator(':checked')).to_have_count(count)
         expect(page.locator('dialog[open]')).to_have_count(0)

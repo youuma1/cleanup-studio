@@ -1,5 +1,5 @@
 <script lang="ts">
- import {ChevronLeft,ChevronRight,Copy as CopyIcon,FolderOpen,RefreshCw,LockOpen,ShieldCheck} from '@lucide/svelte'
+ import {ChevronLeft,ChevronRight,Copy as CopyIcon,FolderOpen,RefreshCw,LockOpen,ShieldCheck,RotateCcw,Trash2} from '@lucide/svelte'
  import FolderPreview from './FolderPreview.svelte'
  import {onMount,tick} from 'svelte'
  import {call,events,perform} from './rpc'
@@ -54,8 +54,8 @@
   await tick()
   reviewTrigger?.focus()
  }
- async function previewPurge(trigger:HTMLElement,n=0){
-  const rows=n?visible.filter(e=>eligible(e,n)):selection
+ async function previewPurge(trigger:HTMLElement,n=0,explicit?:Entry[]){
+  const rows=explicit??(n?visible.filter(e=>eligible(e,n)):selection)
   if(unresolved||!rows.length||rows.length>limit)return
   previewOffset=0
   reviewTrigger=trigger
@@ -234,21 +234,43 @@
   <article class="list vault-list">
    {#each page as e (e.id)}
    {const state=$derived(checks.get(e.id))}
-   <label>{#if !review}<input type="checkbox" checked={chosen.has(e.id)} disabled={selection.length>=limit&&!chosen.has(e.id)} onchange={event=>chooseId(e.id,event.currentTarget.checked)}/>{/if}<span>{mask(e.name||t('Unknown'))}<small>{typeName(e.kind)} · {when(e.date)} {e.expired?t('· TTL expired'):''}</small>
-   {#if state}<small class={{ verified: state==='verified' }} data-integrity={state}>{statusText[state]}</small>{/if}</span><b>{size(e.bytes)}</b></label>
+   <div class="vault-row">
+    <label>{#if !review}<input type="checkbox" checked={chosen.has(e.id)} disabled={selection.length>=limit&&!chosen.has(e.id)} onchange={event=>chooseId(e.id,event.currentTarget.checked)}/>{/if}
+     <span class="vault-meta">
+      <strong class="vault-name">{mask(e.name||t('Unknown'))}</strong>
+      <small class="vault-tags">
+       <span class="v-pill">{typeName(e.kind)}</span>
+       {#if e.files>1}<span class="v-pill muted">{t('Files')}: {e.files}</span>{/if}
+       {#if e.expired}<span class="v-pill expired">{t('TTL expired')}</span>{/if}
+       <span class="v-date">{when(e.date)}</span>
+      </small>
+      {#if state}<small class={{ verified: state==='verified' }} data-integrity={state}>{statusText[state]}</small>{/if}
+     </span>
+     <b>{size(e.bytes)}</b>
+    </label>
+    {#if !review&&!unresolved}
+     <div class="row-actions">
+      <button type="button" class="icon-btn restore-one" title={t('Restore')} aria-label={t('Restore')+' · '+mask(e.name||t('Unknown'))} onclick={()=>act('restore',[e.id])}><RotateCcw/></button>
+      <button type="button" class="icon-btn danger-one" title={t('Delete permanently')} aria-label={t('Delete permanently')+' · '+mask(e.name||t('Unknown'))} onclick={event=>previewPurge(event.currentTarget,0,[e])}><Trash2/></button>
+     </div>
+    {/if}
+   </div>
    {/each}
   </article>
  {:else}
   {#if busy}<article class="empty-card"><p role="status">{t('Working…')}</p></article>
-  {:else if !error&&!unresolved}<article class="empty-card"><p role="status">{entries.length?t('No matches'):t('No entries')}</p></article>{/if}
+  {:else if !error&&!unresolved}<article class="empty-card"><ShieldCheck/><p role="status">{entries.length?t('No matches'):t('No entries')}</p></article>{/if}
  {/if}
- <div class="actions sticky-bar" hidden={!!review}>
-  <strong aria-live="polite">{t('Selected')} {total(selection,'count')} · {size(total(selection,'bytes'))}</strong>
-  <button class="verify" disabled={!selection.length||selection.length>limit} onclick={inspect}><ShieldCheck/>{t('Check selected')}</button>
-  {#each [['restore',t('Restore')],['folder',t('Restore to…')]] as a}
-   <button disabled={unresolved||!selection.length||selection.length>limit||(a[0]==='folder'&&selection.some(e=>e.grouped))} onclick={()=>act(a[0],selection.map(e=>e.id))}>{a[1]}</button>
-  {/each}
-  <button class="danger-btn" disabled={unresolved||!selection.length||selection.length>limit} onclick={event=>previewPurge(event.currentTarget)}>{t('Delete permanently')}</button>
+ <div class="action-dock sticky-bar vault-dock" hidden={!!review}>
+  <div class="dock-start">
+   <strong aria-live="polite">{t('Selected')} {total(selection,'count')} · {size(total(selection,'bytes'))}</strong>
+   <button class="verify" disabled={!selection.length||selection.length>limit} onclick={inspect}><ShieldCheck/>{t('Check selected')}</button>
+   <button disabled={unresolved||!selection.length||selection.length>limit||selection.some(e=>e.grouped)} onclick={()=>act('folder',selection.map(e=>e.id))}>{t('Restore to…')}</button>
+  </div>
+  <div class="dock-center">
+   <button class="primary hero" disabled={unresolved||!selection.length||selection.length>limit} onclick={()=>act('restore',selection.map(e=>e.id))}><RotateCcw/>{t('Restore')}</button>
+   <button class="danger-cta" disabled={unresolved||!selection.length||selection.length>limit} onclick={event=>previewPurge(event.currentTarget)}><Trash2/>{t('Delete permanently')}</button>
+  </div>
  </div>
 {:else}
  <article class={['drop', { compact: !!(groups?.length||file) }]}>
@@ -309,19 +331,35 @@
  .review .actions{padding-bottom:0}
  .check-results{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;background:var(--panel);border-radius:12px;font-size:13px}
  .check-results button{padding:6px 10px;font-size:13px;font-weight:600;border-radius:9px}
- .verified,.actions button.verify{color:var(--mint)}
+ .verified,button.verify{color:var(--mint)}
  [data-integrity]{font-weight:600}
  .review button.danger{color:var(--ink);border-color:#e58268;background:color-mix(in srgb,#e58268 12%,var(--panel))}
  .review button.danger:hover{background:color-mix(in srgb,#e58268 28%,var(--panel))}
  .line span,label span{min-width:0;overflow-wrap:anywhere}
  .line,label{border-bottom:1px solid var(--hairline)}
  .vault-list,.unlock-card{margin:10px 0;padding:4px 20px}
- .vault-list label:last-child,.unlock-card .line:last-child{border-bottom:0}
- .vault-list label b{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
- .empty-card{margin:10px 0;padding:24px;text-align:center}
- .sticky-bar{position:sticky;bottom:10px;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(16px);border:1px solid var(--hairline);border-radius:14px;padding:10px 14px;margin-top:10px;z-index:2;box-shadow:var(--shadow)}
- .sticky-bar strong{margin-right:auto}
- .danger-btn:hover:not(:disabled){color:var(--ink);background:color-mix(in srgb,#e58268 24%,var(--panel))}
+ .vault-row{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--hairline)}
+ .vault-dock .dock-start{gap:6px}
+ .vault-dock .dock-start strong{font-size:13.5px;white-space:nowrap}
+ .vault-dock .dock-start button{padding:7px 11px;font-size:12.5px}
+ .vault-row:last-child,.unlock-card .line:last-child{border-bottom:0}
+ .vault-row label{flex:1;min-width:0;border-bottom:0;cursor:pointer;padding:13px 0}
+ .vault-row label b{margin-left:auto;flex:none;font-variant-numeric:tabular-nums;min-width:82px;text-align:right}
+ .vault-meta{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+ .vault-name{font-size:14.5px;font-weight:620;color:var(--ink);overflow-wrap:anywhere}
+ .line>span{flex:1;overflow-wrap:anywhere}
+ .vault-tags{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0}
+ .v-pill{flex:none;display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;line-height:1.4;background:var(--tint);color:var(--mint);white-space:nowrap}
+ .v-pill.muted{background:var(--hover);color:var(--muted)}
+ .v-pill.expired{background:color-mix(in srgb,#e58268 18%,var(--panel));color:#e58268}
+ .v-date{flex:none;color:var(--muted);font-size:12px;white-space:nowrap}
+ .row-actions{display:flex;align-items:center;gap:6px;flex:none}
+ .icon-btn{padding:7px;border-radius:10px;background:var(--surface-recessed);color:var(--muted);min-width:34px;min-height:34px;justify-content:center}
+ .icon-btn.restore-one:hover:not(:disabled){background:var(--tint);color:var(--mint)}
+ .icon-btn.danger-one:hover:not(:disabled){background:color-mix(in srgb,#e58268 22%,var(--panel));color:#e58268}
+ .empty-card{margin:10px 0;padding:34px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+ .empty-card :global(svg){width:34px;height:34px;color:var(--mint);opacity:.85}
+ .sticky-bar{margin-top:10px;z-index:2}
  .drop{flex-direction:column;background:linear-gradient(140deg,var(--tint),var(--panel) 62%);border:1px dashed var(--mint);justify-content:center;padding:clamp(24px,8vh,82px) 24px;text-align:center}
  .drop.compact{flex-direction:row;flex-wrap:wrap;justify-content:space-between;padding:14px 20px;text-align:left;gap:14px}
  .drop.compact .drop-copy{flex:1 1 220px;min-width:0}
@@ -331,7 +369,6 @@
  .drop :global(svg){color:var(--mint);width:38px;height:38px}
  .drop button{margin:6px auto}.drop button :global(svg){width:18px;height:18px;color:inherit}
  .drop p{max-width:54ch;margin:4px 0 10px}
- span{flex:1;overflow-wrap:anywhere}
  small{display:block;margin-top:5px}
  input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed)}
 </style>

@@ -164,7 +164,7 @@ export const models=['Atlas-Q6.gguf','Atlas-copy.gguf','Nebula.gguf','Nebula-cop
  const platform=['LM Studio','Hugging Face','Hugging Face','LM Studio','Ollama','Ollama'][i]
  return {cloudOnly:false,logicalBytes:bytes,id:'model'+i,name,platform,bytes,uniqueBytes:i>=4?0:bytes,
    exclusiveBytes:i>=4?0:bytes,otherModelRefs:i>=4?1:0,relation:i>=4?'shared-blob':'independent-copy',
-   sharedBlobs:i>=4?1:0,blocked:i>=4,linked:false,kind:'model',format:i>=4?'Ollama':'GGUF',path:'C:\\Models\\'+(i>=4?'Ollama':name),
+   sharedBlobs:i>=4?1:0,blocked:false,canQuarantine:true,canDelete:true,directOnly:false,blockReason:null as string|null,linked:false,kind:'model',format:i>=4?'Ollama':'GGUF',path:'C:\\Models\\'+(i>=4?'Ollama':name),
    lastUsed:ago(i*11+1),isDirectory:false,busy:false}
 })
 
@@ -175,10 +175,10 @@ for(const [i,part] of ['checkpoints','loras','vae','controlnet','TorchHub'].entr
  const base=i===4?'C:\\.cache\\torch\\hub\\':'C:\\ComfyUI\\models\\'+part+'\\'
  models.push({...models[0],id:'extra'+i,name,platform,path:base+name,bytes,uniqueBytes:bytes,
    exclusiveBytes:i===4?0:bytes,otherModelRefs:0,relation:i===4?'hardlink':'unique',
-   linked:i===4,blocked:i===4,format:i===4?'BIN':'SafeTensors'})
+   linked:i===4,blocked:i===4,canQuarantine:i!==4,canDelete:i!==4,directOnly:false,blockReason:i===4?'linked':null,format:i===4?'BIN':'SafeTensors'})
 }
 models.push({...models[0],id:'cloud',name:'Aurora.gguf',path:'C:\\Cloud\\Aurora.gguf',
- platform:'Local',cloudOnly:true,blocked:true,logicalBytes:20*GB,bytes:0,uniqueBytes:0,
+ platform:'Local',cloudOnly:true,blocked:true,canQuarantine:false,canDelete:false,directOnly:false,blockReason:'cloud',logicalBytes:20*GB,bytes:0,uniqueBytes:0,
  exclusiveBytes:0,otherModelRefs:0,relation:'unique'})
 
 export const devCaches=['uv','pip','Cargo','NuGet','npm','pnpm'].map((name,i)=>({

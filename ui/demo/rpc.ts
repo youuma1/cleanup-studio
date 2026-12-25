@@ -99,11 +99,11 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
  return {delta}
 }
 
-let plan:string[]=[]
+let plan:string[]=[],aiDirect=false
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
-type Params={action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={direct?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -156,9 +156,19 @@ async function dispatch(method:string,p:Params){
  case 'share.png':simulated();return false
  case 'share.preview':return p
  case 'ai.scan':case 'ai.folders.add':case 'ai.folders.remove':return radar()
- case 'ai.prepare':case 'cleanup.prepare':case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
+ case 'ai.prepare':
+   aiDirect=!!p.direct;plan=p.ids??[];return {planId:method,direct:aiDirect}
+ case 'cleanup.prepare':case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
    plan=p.ids??[];return {planId:method}
- case 'ai.execute':return {...move(models.filter(x=>!x.blocked),plan,'Duplicate'),preservedSharedBlobs:1}
+ case 'ai.execute':{
+   const picked=models.filter(x=>!x.blocked&&plan.includes(x.id))
+   const direct=aiDirect;aiDirect=false
+   if(direct){
+     for(const item of picked)removed.add(item.id)
+     return {declined:false,direct:true,bytes:sum(picked),quarantined:picked.length,preservedSharedBlobs:1,skipped:0,seconds:.2}
+   }
+   return {...move(models.filter(x=>!x.blocked),plan,'Duplicate'),direct:false,preservedSharedBlobs:1}
+ }
  case 'vault.count':return Array.from(vault.values()).reduce((n,x)=>n+x.count,0)
  case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
  case 'vault':return {entries:Array.from(vault.values()),unresolved:false}

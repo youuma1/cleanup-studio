@@ -120,8 +120,7 @@
   <div class="segmented">{#each ['winget','pins','history'] as key}<button class={{ active: tab===key }} aria-pressed={tab===key} onclick={()=>open(key)}>{labels[key]}</button>{/each}</div>
   {#if tab==='winget'}
    <label><input class="switch" type="checkbox" role="switch" aria-checked={unknown} title="--include-unknown" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
-   <button disabled={!data} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
-   <button class="active update-cta" disabled={!selection.length} onclick={()=>act('update')}><Download/>{t('Update')} · {selection.length}</button>
+   <button class="subtle-action" disabled={!data} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
   {:else if tab==='history'}<button onclick={retry}>{t('Retry failed')}</button>{/if}
  </div>{/if}
  {#if tab==='storage'}
@@ -151,8 +150,6 @@
    <input class="field" aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
    {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
    {:else if tab==='startup'}<div class="segmented">{#each ['all','on','off','broken'] as k}<button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}</div>
-   {:else if tab==='left'||tab==='appx'}
-    <button disabled={!selection.length} class="active" onclick={()=>act(tab==='left'?'move':'remove')}><Trash2/>{tab==='left'?t('Move to Quarantine'):t('Remove')} · {selection.length}</button>
    {/if}
   </div>
   {#if tab==='appx'}
@@ -200,6 +197,24 @@
   </div>
  {/each}
  </article>{:else if !busy&&!note&&tab!=='storage'}<p>{t('No results')}</p>{/if}
+ {#if tab==='winget'||tab==='left'||tab==='appx'}
+  {const allEligible=$derived(visible.filter(eligible))}
+  <div class="action-dock">
+   <div class="dock-start">
+    <b>{selection.length} / {allEligible.length}</b>
+    <button disabled={!!busy||!allEligible.length} onclick={()=>picked=selection.length===allEligible.length?[]:allEligible.map(x=>x.id)}>
+     {selection.length&&selection.length===allEligible.length?t('Clear'):t('Select all')}
+    </button>
+   </div>
+   <div class="dock-center">
+    {#if tab==='winget'}
+     <button class="primary hero active update-cta" disabled={!selection.length} onclick={()=>act('update')}><Download/>{t('Update')} · {selection.length}</button>
+    {:else}
+     <button class="primary hero active" disabled={!selection.length} onclick={()=>act(tab==='left'?'move':'remove')}><Trash2/>{tab==='left'?t('Move to Quarantine'):t('Remove')} · {selection.length}</button>
+    {/if}
+   </div>
+  </div>
+ {/if}
 {/if}
 </fieldset>
 <style>
@@ -208,7 +223,8 @@
  .searchbar .field{flex:1 1 200px;min-width:120px;width:auto}
  .packages{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
  .packages label{font-size:13px}
- .packages .update-cta{margin-left:auto;border-radius:999px;padding:8px 16px;font-weight:620}
+ .packages .subtle-action{margin-left:auto;background:var(--surface-recessed);color:var(--muted);font-size:12.5px;padding:6px 12px}
+ .packages .subtle-action:hover:not(:disabled){color:var(--ink);background:var(--hover)}
  details.reserve{margin:16px 0;padding:16px;background:var(--panel);border:1px solid var(--hairline);border-radius:16px}
  details.reserve summary{cursor:pointer;font-weight:600}
 

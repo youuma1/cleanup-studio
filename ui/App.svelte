@@ -483,7 +483,7 @@
     <span title={rows.reduce((n,r)=>n+r.bytes,0).toLocaleString(prefs.lang)+' '+t('B')}>{t('Detected')} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</span>
     <label><input type="checkbox" class="switch" role="switch" aria-checked={direct} bind:checked={direct} onchange={()=>rows.forEach(r=>r.selected=false)}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
    {/if}
-   {#if !plan?.preview || home}<button class="primary" disabled={!!plan&&!home&&(!selected.length||prefs.probe)} onclick={()=>plan&&home?home=false:run(!!plan)}>
+   {#if !plan?.preview || home}<button class="primary hero" disabled={!!plan&&!home&&(!selected.length||prefs.probe)} onclick={()=>plan&&home?home=false:run(!!plan)}>
    {plan?home?t('Review'):direct?t('Delete'):t('Move to Quarantine'):t('Start scan')}<ArrowRight/></button>{/if}
   {/if}
  </article>

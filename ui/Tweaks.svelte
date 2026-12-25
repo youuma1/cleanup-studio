@@ -12,8 +12,14 @@
  const labels=$derived(labelsFor(t))
  const groups=['Explorer','Taskbar','Input','Start & privacy','Windows AI diagnostics']
  const filters=['Zero UAC','With history','Drift','After Windows update','Unavailable']
- const presets=['Clean & Safe','Fewer recommendations','Developer','Gaming input','Undo my changes']
- const sets=[[0,2],[3,10,11,12,13],[0,1,4,6],[8,9]]
+ const presets=['Clean & Safe','Windows 11 Classic','Fewer recommendations','Developer','Gaming & Speed','Undo my changes']
+ const sets:string[][]=[
+  ['extensions','explorer.launchToPc','explorer.noSyncAds','privacy.noTips','privacy.noLockTips'],
+  ['explorer.classicMenu','explorer.compactMode','taskbar.alignLeft','taskbar.hideWidgets','taskbar.hideTaskView','taskbar.hideSearch'],
+  ['explorer.searchHistory','start.section','start.sites','spotlight.thirdParty','privacy.tailored','privacy.advertisingId','privacy.noTips','privacy.noLockTips'],
+  ['extensions','hidden','explorer.fullPath','explorer.classicMenu','taskbar.endTask','taskbar.lastActiveClick','taskbar.clockSeconds'],
+  ['input.noMouseAccel','input.noStickyKeysPrompt','input.noFilterKeysPrompt','gaming.disableGameDvr','ux.snappyMenus']
+ ]
  let rows=$state<Row[]>([]),picked=$state<string[]>([]),undo=$state(false),group=$state(''),filter=$state('')
  let notice=$state(''),profile=$state(''),feedback=$state(''),refresh=$state(false)
  let dialog:HTMLDialogElement
@@ -23,8 +29,39 @@
  const review=(x:Row)=>x.conflict||!!x.reason||x.saved&&!x.on&&!x.drift
  const available=(x:Row)=>!x.blocked&&!x.on
  const statusKey=(x:Row)=>x.conflict?'Conflict':x.reason?'Unavailable':x.on?'Applied':x.drift?'Drift':'Default'
- const effects=["Check the real file suffix","Includes AppData","Open drives with Win+E","Stop saving recent queries","Force quit from the context menu","Move Start and pinned icons","Skip grouped previews","Keep other windows open","Reset both acceleration thresholds","Disable five Shift presses only","Depends on Windows edition","No links based on browsing history","Limit partner content","Diagnostic collection stays unchanged"]
- const effect=(x:Row)=>t(effects[tweakIds.indexOf(x.id)]||'Policy only')
+ const effectMap:Record<string,string>={
+  'extensions':'Check the real file suffix',
+  'hidden':'Includes AppData',
+  'explorer.launchToPc':'Open drives with Win+E',
+  'explorer.searchHistory':'Stop saving recent queries',
+  'explorer.classicMenu':'Restore full Windows 10 right-click menu',
+  'explorer.compactMode':'Tighter spacing in Explorer lists',
+  'explorer.fullPath':'Show full folder path in title bar',
+  'explorer.noSyncAds':'Hide OneDrive sync banners in Explorer',
+  'explorer.noRecentFiles':'Stop showing recent and frequent items',
+  'explorer.showEmptyDrives':'Show removable drives even when empty',
+  'taskbar.endTask':'Force quit from the context menu',
+  'taskbar.alignLeft':'Move Start and pinned icons',
+  'taskbar.lastActiveClick':'Skip grouped previews',
+  'ux.disableShake':'Keep other windows open',
+  'taskbar.clockSeconds':'Display live seconds in system clock',
+  'taskbar.hideTaskView':'Hide Task View button from taskbar',
+  'taskbar.hideSearch':'Hide Search box from taskbar',
+  'taskbar.hideWidgets':'Hide Widgets button from taskbar',
+  'ux.snappyMenus':'Faster popup menus and minimize animation',
+  'input.noMouseAccel':'Reset both acceleration thresholds',
+  'input.noStickyKeysPrompt':'Disable five Shift presses only',
+  'gaming.disableGameDvr':'Disable background Xbox Game Bar capture',
+  'input.noFilterKeysPrompt':'Disable holding Right Shift prompt',
+  'start.section':'Depends on Windows edition',
+  'start.sites':'No links based on browsing history',
+  'spotlight.thirdParty':'Limit partner content',
+  'privacy.tailored':'Diagnostic collection stays unchanged',
+  'privacy.advertisingId':'Prevent apps from using advertising ID',
+  'privacy.noTips':'Hide Windows tips and app suggestions',
+  'privacy.noLockTips':'Hide fun facts and tips on lock screen'
+ }
+ const effect=(x:Row)=>t(effectMap[x.id]||'Policy only')
  const description=(x:Row)=>[effect(x),category(x),x.refresh,x.reason].filter((v,i,a)=>v&&a.indexOf(v)===i).map(k=>t(k)).join(' · ')
  const saved=$derived(rows.filter(x=>x.saved))
  const desired=$derived(saved.filter(x=>x.stage))
@@ -41,8 +78,8 @@
   if(ids.length>picked.length)feedback=t('Skipped')+' · '+ids.filter(id=>!picked.includes(id)).map(id=>labels[id]).join(', ')
  }
  function preset(index:number){
-  if(index===4){clear();picked=saved.map(x=>x.id);undo=!!picked.length}
-  else select(sets[index].map(i=>tweakIds[i]))
+  if(index===5){clear();picked=saved.map(x=>x.id);undo=!!picked.length}
+  else select(sets[index])
  }
  async function run(fn:()=>Promise<void>){
   if(busy)return
@@ -65,7 +102,7 @@
    feedback=t('Invalid profile')
    if(!output&&profile.length<=32768)try{
     const ids=JSON.parse(profile)?.ids
-    if(Array.isArray(ids)&&ids.some(id=>!tweakIds.slice(0,14).includes(id)))feedback=t('Unknown ID')
+    if(Array.isArray(ids)&&ids.some(id=>!tweakIds.slice(0,30).includes(id)))feedback=t('Unknown ID')
    }catch{}
   }
  }
@@ -127,6 +164,11 @@
   <button onclick={()=>run(()=>load('recheck'))}>{t('Recheck')}</button>
   {#if demo}<span>{t('Simulation')}</span><button onclick={()=>run(()=>load('simulate'))}>{t('Simulate Windows update')}</button>{/if}
  </div>
+ <div class="preset-chips" role="group" aria-label={t('Profile')}>
+  {#each presets.slice(0,5) as p,idx}
+   <button type="button" class="chip" onclick={()=>preset(idx)}>{t(p)}</button>
+  {/each}
+ </div>
  <div class="line">
   <input class="field" type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>
   <select aria-label={t('Category')} bind:value={group}><option value="">{t('All')}</option>{#each groups as g}<option value={g}>{t(g)}</option>{/each}</select>
@@ -184,12 +226,16 @@
 {/if}
 {/each}
 {#if !visible.length&&!busy}<p>{t('No results')}</p>{/if}
-<article class="bar line">
- {#if notice}<span role="status">{notice}</span>{/if}
- {#if refresh}<button onclick={()=>run(async()=>{if(!await call('tweaks.refresh'))throw Error();refresh=false})}>{t('ExplorerRefresh')}</button>{/if}
- {#if hidden}<b>{t('Hidden by filter')} · {hidden}</b>{/if}
- {#if picked.length}<button onclick={clear}>{t('Clear')}</button>{/if}
- <button class="active" disabled={!picked.length} onclick={()=>prepare(picked,undo)}>{t(undo?'Undo':'Apply')} · {picked.length}</button>
+<article class="bar action-dock">
+ <div class="dock-start">
+  {#if notice}<span role="status">{notice}</span>{/if}
+  {#if refresh}<button onclick={()=>run(async()=>{if(!await call('tweaks.refresh'))throw Error();refresh=false})}>{t('ExplorerRefresh')}</button>{/if}
+  {#if hidden}<b>{t('Hidden by filter')} · {hidden}</b>{/if}
+  {#if picked.length}<button onclick={clear}>{t('Clear')}</button>{/if}
+ </div>
+ <div class="dock-center">
+  <button class="primary hero active" disabled={!picked.length} onclick={()=>prepare(picked,undo)}>{t(undo?'Undo':'Apply')} · {picked.length}</button>
+ </div>
 </article>
 <dialog {@attach confirmationKeys} bind:this={dialog} aria-label={t('Review')}>
  {#if plan}
@@ -234,7 +280,10 @@
  .warning{font-weight:bold;color:var(--ink)}
  details{padding:7px 0 0}
  code{display:block;color:var(--muted);margin:8px 0;white-space:normal}
- .bar{position:sticky;bottom:0;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(12px);border:1px solid var(--hairline);border-radius:16px;z-index:2;padding:10px 15px;box-shadow:0 8px 30px #0004;max-height:40vh;overflow:auto}
- .bar .active{margin-left:auto;border-radius:999px;padding:9px 18px;font-weight:620}
+ .preset-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+ .chip{padding:5px 12px;border-radius:999px;font-size:12.5px;font-weight:580;background:var(--surface-recessed);border:1px solid var(--hairline);color:var(--ink)}
+ .chip:hover:not(:disabled){background:var(--tint);color:var(--mint);border-color:color-mix(in srgb,var(--mint) 40%,var(--hairline))}
+ .bar{max-height:40vh;overflow:auto}
+ .bar .active{color:var(--bg);background:var(--mint)}
  dialog .entry{display:block;min-height:0}
 </style>

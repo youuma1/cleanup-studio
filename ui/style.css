@@ -170,11 +170,39 @@ section button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywh
 
 button.primary{
  background:var(--mint);color:var(--bg);border-radius:999px;
- padding:10px 20px;font-weight:620;gap:9px;white-space:nowrap;
+ min-height:40px;padding:9px 22px;font-weight:650;gap:9px;white-space:nowrap;
+ box-shadow:0 4px 14px color-mix(in srgb,var(--mint) 24%,transparent);
 }
 button.primary:hover:not(:disabled){background:color-mix(in srgb,var(--mint) 88%,var(--ink));color:var(--bg)}
+button.primary.hero{
+ min-height:42px;padding:9px 22px;font-size:14.5px;font-weight:680;
+ min-width:172px;justify-content:center;letter-spacing:-.01em;
+}
+button.danger-cta{
+ border-radius:999px;min-height:42px;padding:9px 18px;font-weight:640;gap:8px;white-space:normal;
+ color:var(--ink);background:color-mix(in srgb,#e58268 14%,var(--panel));
+ border:1px solid color-mix(in srgb,#e58268 50%,var(--hairline));
+}
+button.danger-cta:hover:not(:disabled){background:color-mix(in srgb,#e58268 28%,var(--panel));color:var(--ink)}
 button.dismiss{margin-left:auto;padding:6px;background:transparent;color:var(--muted);border-radius:999px;flex:none}
 button.dismiss:hover:not(:disabled){background:var(--hover);color:var(--ink)}
+
+/* Unified sticky frosted action dock with prominent center/hero primary CTA */
+.action-dock{
+ position:sticky;bottom:10px;z-index:3;
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 12px;
+ padding:10px 14px;margin:12px 0 4px;
+ background:color-mix(in srgb,var(--panel) 90%,transparent);backdrop-filter:blur(16px);
+ border:1px solid var(--hairline);border-radius:18px;
+ box-shadow:0 10px 32px #0004;
+}
+.dock-start,.dock-end{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.dock-center{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-inline:auto;max-width:100%}
+@media(max-width:750px){
+ .action-dock{padding:10px 12px;border-radius:14px}
+ .dock-center{width:100%;order:-1;flex-wrap:wrap}
+ button.primary.hero{min-width:0;width:100%}
+}
 
 /* Apple macOS / OxygenOS recessed segmented control */
 .segmented{

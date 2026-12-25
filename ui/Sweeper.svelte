@@ -141,32 +141,32 @@
   {/each}
  </article>
  {#if visible.length}
-  <div class="bar">
-   <b>{t("Selected")} · {selected.length.toLocaleString()} · {size(selectedBytes)}</b>
-   <button disabled={!!busy} onclick={()=>selected=selected.length?[]:visible.map(r=>r.id)}>
-    {selected.length?t('Clear'):t('Select all')}
-   </button>
-   <button class="primary" disabled={!selected.length||!!busy} onclick={quarantine}>
-    <ShieldCheck/>{t('Move to Quarantine')}
-   </button>
+  <div class="action-dock sweep-dock">
+   <div class="dock-start">
+    <b>{t("Selected")} · {selected.length.toLocaleString()} · {size(selectedBytes)}</b>
+    <button disabled={!!busy} onclick={()=>selected=selected.length?[]:visible.map(r=>r.id)}>
+     {selected.length?t('Clear'):t('Select all')}
+    </button>
+   </div>
+   <div class="dock-center">
+    <button class="primary hero" disabled={!selected.length||!!busy} onclick={quarantine}>
+     <ShieldCheck/>{t('Move to Quarantine')}
+    </button>
+   </div>
   </div>
  {/if}
 {/if}
 
 <style>
- .sweep-filters,.bar{position:sticky;z-index:3;top:0;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(12px);padding:12px 14px;border:1px solid var(--hairline);border-radius:16px;box-shadow:0 8px 28px #0003}
- .sweep-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ .sweep-filters{position:sticky;z-index:3;top:0;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(12px);padding:12px 14px;border:1px solid var(--hairline);border-radius:16px;box-shadow:0 8px 28px #0003;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
  .sweep-filters .field{flex:1 1 175px}
  .sweep-filters select,.sweep-filters small{margin:0}
  .sweep-filters label{padding:4px}
  .sweep-filters small{flex:1 0 100%;font-size:13px}
- .bar{top:auto;bottom:8px}
  .similar em{color:var(--blue);font-style:normal;font-size:13px}
  .list h3{font-size:13px;color:var(--mint);overflow-wrap:anywhere}
 
  .heading>button{margin-left:auto}
- .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
- .bar b{margin-right:auto}
  .meta{flex:1;min-width:0}
  .meta strong{display:block;font-size:15px;overflow-wrap:anywhere}
  .meta small{margin:2px 0 0}

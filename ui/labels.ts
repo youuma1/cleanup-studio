@@ -1,4 +1,12 @@
-export const tweakIds=['extensions', 'hidden', 'explorer.launchToPc', 'explorer.searchHistory', 'taskbar.endTask', 'taskbar.alignLeft', 'taskbar.lastActiveClick', 'ux.disableShake', 'input.noMouseAccel', 'input.noStickyKeysPrompt', 'start.section', 'start.sites', 'spotlight.thirdParty', 'privacy.tailored', 'ai.recall', 'ai.clickToDo', 'ai.copilot']
+export const tweakIds=[
+ 'extensions','hidden','explorer.launchToPc','explorer.searchHistory',
+ 'explorer.classicMenu','explorer.compactMode','explorer.fullPath','explorer.noSyncAds','explorer.noRecentFiles','explorer.showEmptyDrives',
+ 'taskbar.endTask','taskbar.alignLeft','taskbar.lastActiveClick','ux.disableShake',
+ 'taskbar.clockSeconds','taskbar.hideTaskView','taskbar.hideSearch','taskbar.hideWidgets','ux.snappyMenus',
+ 'input.noMouseAccel','input.noStickyKeysPrompt','gaming.disableGameDvr','input.noFilterKeysPrompt',
+ 'start.section','start.sites','spotlight.thirdParty','privacy.tailored','privacy.advertisingId','privacy.noTips','privacy.noLockTips',
+ 'ai.recall','ai.clickToDo','ai.copilot'
+]
 export const labelsFor=(t:(a:string)=>string):Record<string,string>=>({
   apps:t('Installed'),winget:t('Updates'),left:t('Leftovers'),
   history:t('History'),pins:t('Pins'),startup:t('Startup'),

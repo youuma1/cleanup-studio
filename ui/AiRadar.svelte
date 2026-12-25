@@ -1,15 +1,15 @@
 <script lang="ts">
  import {onMount} from 'svelte'
- import {BrainCircuit,FolderPlus,RefreshCw,ShieldCheck,AlertTriangle,Copy,X,ChevronDown,ChevronUp} from '@lucide/svelte'
+ import {BrainCircuit,FolderPlus,RefreshCw,ShieldCheck,AlertTriangle,Trash2,X,ChevronDown,ChevronUp} from '@lucide/svelte'
  import {call} from './rpc'
  import Share from './Share.svelte'
 
  type BlobNode={k:string,b:number,ext:number,m:string[]}
- type Row={inventoryOnly?:boolean,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean}
+ type Row={inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
  type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
- type Outcome={declined?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number}
+ type Outcome={declined?:boolean,direct?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number}
 
  let {previewOnly=false,ru,privacy,size,badge,busy=$bindable(),disabled}:{previewOnly?:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
  import QuickActions from './QuickActions.svelte'
@@ -33,6 +33,19 @@
    return t('Read error')
  }
 
+ function blockLabel(r:Row){
+   if(r.blockReason==='busy')return t('Close {0} to delete',r.platform)
+   if(r.blockReason==='cloud')return t('Skipped to prevent download')
+   if(r.blockReason==='linked')return t('Hard link · read only')
+   if(r.blockReason==='shared-component')return t('Shared component · read only')
+   if(r.blockReason==='partial')return t('Incomplete')
+   if(r.blockReason==='inventory')return t('Read only')
+   return r.blocked?t('Read only'):''
+ }
+
+ const canDeleteRow=(r:Row)=>r.canDelete??!r.blocked
+ const canQuarantineRow=(r:Row)=>r.canQuarantine??(!r.blocked&&!r.directOnly)
+
  let platforms=$derived([...new Set((scan?.rows??[]).map(r=>r.platform))])
  let visible=$derived.by(()=>{
    const term=privacy?'':query.trim().toLowerCase()
@@ -44,7 +57,8 @@
    return rows.filter(r=>r.kind===filter)
  })
  let selectedIds=$derived(new Set(selected))
- let selectedRows=$derived(selectedIds.size?visible.filter(r=>!r.blocked&&selectedIds.has(r.id)):[])
+ let selectedRows=$derived(selectedIds.size?visible.filter(r=>canDeleteRow(r)&&selectedIds.has(r.id)):[])
+ let canQuarantineSelected=$derived(selectedRows.length>0&&selectedRows.length===selected.length&&selectedRows.every(canQuarantineRow))
  function clearSelection(){selected=[]}
  function revealCopies(){
    query=''
@@ -69,7 +83,7 @@
    if(!scan||!row.duplicateGroup)return
    revealCopies()
    const siblings=scan.rows.filter(r=>r.duplicateGroup===row.duplicateGroup)
-   const otherIds=siblings.filter(r=>r.id!==row.id&&!r.blocked).map(r=>r.id)
+   const otherIds=siblings.filter(r=>r.id!==row.id&&canDeleteRow(r)).map(r=>r.id)
   const next=new Set(selected)
   next.delete(row.id)
   for(const id of otherIds)next.add(id)
@@ -79,7 +93,7 @@
 
  function selectAll(plan=false){
    if(!plan&&selected.length){selected=[];return}
-   const candidates=(plan?scan?.rows??[]:visible).filter(r=>!r.blocked&&(!plan||r.duplicateGroup))
+   const candidates=(plan?scan?.rows??[]:visible).filter(r=>canDeleteRow(r)&&(!plan||r.duplicateGroup))
    const next=new Set(candidates.map(r=>r.id))
    const groups=new Map<string,Row[]>()
    for(const row of candidates){
@@ -108,11 +122,12 @@
    }finally{busy=''}
  }
 
- async function quarantine(){
+ async function execute(direct:boolean){
    if(busy||disabled||!scan||!selected.length||selectedRows.length!==selected.length)return
+   if(!direct&&!canQuarantineSelected)return
    busy='ai';message='';outcome=undefined
    try{
-     const plan=await call<{planId:string}>('ai.prepare',{scanId:scan.scanId,ids:selectedRows.map(r=>r.id)})
+     const plan=await call<{planId:string}>('ai.prepare',{scanId:scan.scanId,ids:selectedRows.map(r=>r.id),...(direct?{direct:true}:{})})
      const res=await call<Outcome>('ai.execute',{planId:plan.planId})
      if(res.declined){
        message=t('Cancelled')
@@ -125,8 +140,8 @@
      scan=await call<Scan>('ai.scan')
    }catch(e){
      selected=[];scan=undefined
-  if(!outcome)await badge()
-  message=outcome?t('Operation unavailable. Check access and scan again.'):e===-32800?t('Cancelled'):t('Quarantine failed. Close running AI servers and rescan.')
+     if(!outcome)await badge()
+     message=outcome?t('Operation unavailable. Check access and scan again.'):e===-32800?t('Cancelled'):t('Operation failed. Close running AI servers and rescan.')
    }finally{busy=''}
  }
 
@@ -141,25 +156,25 @@
  </div>
 </div>
 
-<p>{t('Read-only radar for local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Selected items move strictly to reversible Quarantine; shared Ollama layers and ComfyUI output are preserved.')}</p>
+<p>{t('Local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Select models to move them to reversible Quarantine or delete permanently to free disk space right away. Shared Ollama layers and ComfyUI output are preserved.')}</p>
 
 {#if message}<p role="status">{message}</p>{/if}
 
 {#if outcome&&!outcome.declined}
  <article class="result" role="status">
- <p>{t('Quarantined · space is freed after permanent deletion')}</p>
+ <p>{outcome.direct?t('Deleted permanently · space freed immediately'):t('Quarantined · space is freed after permanent deletion')}</p>
   <ShieldCheck/>
   <div>
-   <h2>{t('Quarantined ')+size(outcome.bytes)}</h2><p>{t('Volume space freed')} · {t('Space change unknown')}</p>
+   <h2>{(outcome.direct?t('Deleted '):t('Quarantined '))+size(outcome.bytes)}</h2>
    <div>
-    {t('Items moved')}: {outcome.quarantined}
+    {outcome.direct?t('Items deleted'):t('Items moved')}: {outcome.quarantined}
     {#if outcome.preservedSharedBlobs>0}{' · '}{t('Shared layers preserved')}: {outcome.preservedSharedBlobs}{/if}
     {#if outcome.skipped>0}{' · '}{t('Skipped')}: {outcome.skipped}{/if}
    </div>
   </div>
   <button class="dismiss" aria-label={t('Dismiss')} title={t('Dismiss')} onclick={()=>outcome=undefined}><X/></button>
   <div class="result-footer">
-   <Share bytes={outcome.bytes} seconds={outcome.seconds} groups={[{group:6,bytes:outcome.bytes}]} mode="quarantine"/>
+   <Share bytes={outcome.bytes} seconds={outcome.seconds} groups={[{group:6,bytes:outcome.bytes}]} mode={outcome.direct?'delete':'quarantine'}/>
   </div>
  </article>
 {/if}
@@ -169,7 +184,7 @@
   <AlertTriangle/>
   <div>
    <b>{t('Active AI processes detected')}: {scan.activeProcesses.join(', ')}</b>
-   <div>{t('Close running model servers before quarantining their models.')}</div>
+   <div>{t('Close running model servers before deleting or quarantining their models.')}</div>
   </div>
  </article>
 {/if}
@@ -252,7 +267,7 @@
    {#each group as r (r.id)}
    <div class={['model-row', { busyrow: r.busy }]}>
     <label>
-     <input type="checkbox" disabled={!!busy||r.blocked||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
+     <input type="checkbox" disabled={!!busy||!canDeleteRow(r)||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
      <div class="meta">
       <div class="title">
        <strong>{r.label??r.name}</strong>
@@ -262,16 +277,17 @@
        {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
        {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
        {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}{#if (r.otherModelRefs??0)>0} · {t('refs')}: {r.otherModelRefs}{/if}</span>{/if}
+       {#if r.directOnly}<span class="tag dup">{t('Direct delete only')}</span>{/if}
        {#if r.relation==='independent-copy'&&!r.duplicateGroup}<span class="tag dup">{t('Independent copy')}</span>{/if}
        {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
-       {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if r.linked}<small>{t('Hard link · read only')}</small>{:else if r.inventoryOnly}<small>{t('Read only')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
+       {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if !canDeleteRow(r)}<small class="block-hint">{blockLabel(r)}</small>{/if}
       </div>
       <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
      </div>
     </label>
     <div class="row-end">
      {#if r.duplicateGroup}
-      <button type="button" class="keep-btn" disabled={!!busy||r.blocked} onclick={e=>{e.preventDefault();keepCopy(r)}}>{keepers[r.duplicateGroup]===r.id?'✓ '+t('Keep original'):t('Keep this copy')}</button>
+      <button type="button" class="keep-btn" disabled={!!busy||!canDeleteRow(r)} onclick={e=>{e.preventDefault();keepCopy(r)}}>{keepers[r.duplicateGroup]===r.id?'✓ '+t('Keep original'):t('Keep this copy')}</button>
      {/if}
      {#if !privacy&&!r.cloudOnly}<QuickActions id={r.id}/>{/if}
      <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
@@ -288,15 +304,21 @@
  {/if}
 
  {#if visible.length}
-  <div class="bar sticky-bar">
-   <b>{selected.length} · {size(selectedBytes)}</b>
-   <button disabled={!!busy} onclick={()=>selectAll()}>
-    {selected.length?t('Clear'):t('Select all')}
-   </button>
-   <button class="primary" disabled={!selected.length||selectedRows.length!==selected.length||!!busy} onclick={quarantine}>
-    <ShieldCheck/>{t('Move to Quarantine')}
-   </button>
-   <small>{t('Quarantined · space is freed after permanent deletion')}</small>
+  <div class="action-dock">
+   <div class="dock-start">
+    <b>{selected.length} · {size(selectedBytes)}</b>
+    <button disabled={!!busy} onclick={()=>selectAll()}>
+     {selected.length?t('Clear'):t('Select all')}
+    </button>
+   </div>
+   <div class="dock-center">
+    <button class="primary hero" disabled={!selected.length||selectedRows.length!==selected.length||!canQuarantineSelected||!!busy} onclick={()=>execute(false)} title={!canQuarantineSelected&&selected.length?t('Direct delete only'):''}>
+     <ShieldCheck/>{t('Move to Quarantine')}
+    </button>
+    <button class="danger-cta" disabled={!selected.length||selectedRows.length!==selected.length||!!busy} onclick={()=>execute(true)}>
+     <Trash2/>{t('Delete permanently')}
+    </button>
+   </div>
   </div>
  {/if}
 {/if}
@@ -319,7 +341,6 @@
  .bar{margin:10px 0}
  .bar select{margin:0}
  .bar input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}
- .sticky-bar{position:sticky;bottom:10px;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(16px);border:1px solid var(--hairline);border-radius:14px;padding:10px 14px;z-index:2;box-shadow:var(--shadow)}
  .footnote{font-size:12.5px;color:var(--muted);margin:6px 4px 10px}
  .warn{display:flex;align-items:center;gap:12px;border-color:var(--blue);background:var(--tint);margin:10px 0}
  .err-btn{padding:5px 10px;font-size:13px;border:0;background:var(--surface-recessed);color:var(--ink)}
@@ -330,11 +351,12 @@
  .meta{flex:1;min-width:0}
  .meta strong{font-size:15px;font-weight:620;overflow-wrap:anywhere;margin-right:4px}
  .meta small{display:block;overflow-wrap:anywhere;margin:3px 0 0}
+ .block-hint{color:#e5a03a;font-weight:560}
  .tag{flex:none;max-width:100%;overflow-wrap:anywhere;font-size:11.5px;line-height:1.45;padding:2px 9px;border-radius:999px;background:var(--tint);color:var(--mint);font-weight:600}
  .tag.muted{background:var(--hover);color:var(--muted)}
  .tag.dup{background:var(--hover);color:var(--blue)}
  .tag.warn-tag{background:var(--hover);color:var(--ink)}
- .busyrow{opacity:.6}
+ .busyrow{opacity:.68}
  .empty{padding:18px 0}
  .sub{display:block;font-weight:400;font-size:11px}
 </style>
