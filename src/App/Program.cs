@@ -138,7 +138,8 @@ internal sealed partial class Shell:NativeWindow {
         shown=Program.Age;
         await Task.Yield();
         try {
-            var env=await CoreWebView2Environment.CreateAsync(null,WebFolder());
+            var env=webEnv??await CoreWebView2Environment.CreateAsync(null,WebFolder());
+            webEnv=env;
             if(closing)return;
             var creation=env.CreateCoreWebView2ControllerAsync(Handle);
             // Load translations and prepare the initial RPC payload while Chromium starts.
@@ -152,7 +153,7 @@ internal sealed partial class Shell:NativeWindow {
             Resize();
             web=controller.CoreWebView2;
             Configure(env);
-            if(Program.Timing)web.ContentLoading+=(_,_)=>content=Program.Age;
+            if(Program.Timing)web.ContentLoading+=OnContentLoading;
             var started=web;
             web.Navigate(Rpc.Page);
             await Task.Delay(15000);
@@ -211,7 +212,7 @@ internal sealed partial class Shell:NativeWindow {
                 if(workflow.Busy||space.Busy||toolBusy){toolCancel?.Cancel();workflow.Cancel();space.Cancel();closing=true;return;}
                 break;
             case 2:
-                closing=true;activity?.Dispose();DisposeTray(ref tray);diskTimer.Dispose();timer.Dispose();controller?.Close();Application.ExitThread();break;
+                closing=true;activity?.Dispose();DisposeTray(ref tray);diskTimer.Dispose();timer.Dispose();workflow.Dispose();space.Dispose();controller?.Close();Application.ExitThread();break;
         }
         base.WndProc(ref m);
     }

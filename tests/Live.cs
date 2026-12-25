@@ -146,6 +146,84 @@ internal static class Live {
         }finally{slot.SetValue(shell,null);cancel.Cancel();}
     }
 
+    internal static void SoakRenderer(string sandbox,int cycles=15){
+        Exception failure=null;
+        bool complete=false;
+        var thread=new Thread(()=>{
+            try{
+                Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+                SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+                var profile=Path.Combine(sandbox,"soak-data");
+                var shell=new Shell(true,profile){MaxRestarts=cycles};
+                shell.LiveTest=async web=>{
+                    try{
+                        var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+                        var slot=typeof(Shell).GetField("toolCancel",flags);
+                        var browser=typeof(Shell).GetField("web",flags);
+                        var readyField=typeof(Shell).GetField("ready",flags);
+                        using var process=System.Diagnostics.Process.GetCurrentProcess();
+                        var window=shell.Handle;
+                        var current=web;
+                        GC.Collect();GC.WaitForPendingFinalizers();
+                        process.Refresh();
+                        int startHandles=process.HandleCount;
+                        long startMem=GC.GetTotalMemory(true);
+                        Console.WriteLine($"SOAK start handles={startHandles} ws={process.WorkingSet64} gc={startMem}");
+                        int cycle5Handles=0;
+                        for(int c=1;c<=cycles;c++){
+                            if(!string.Equals(Path.GetFullPath(current.Environment.UserDataFolder),Path.Combine(profile,"WebView"),StringComparison.OrdinalIgnoreCase))
+                                throw new Exception("Renderer profile must be isolated");
+                            using var cancel=new CancellationTokenSource();
+                            var job=Task.Delay(Timeout.Infinite,cancel.Token);
+                            slot.SetValue(shell,cancel);
+                            CoreWebView2 recovered=null;
+                            try{
+                                async Task Crash(){
+                                    try{await current.CallDevToolsProtocolMethodAsync("Page.crash","{}");}
+                                    catch(Exception e) when(e is COMException or InvalidOperationException){}
+                                }
+                                var crash=Crash();
+                                for(int i=0;i<400;i++){
+                                    await Task.Delay(50);
+                                    if(crash.IsFaulted)await crash;
+                                    if(browser.GetValue(shell) is CoreWebView2 next && next!=current && (bool)readyField.GetValue(shell)){
+                                        if(window==0||window!=shell.Handle||!job.IsCanceled||next.Source!=Rpc.Page||
+                                           await next.ExecuteScriptAsync("document.querySelectorAll('button').length>0")!="true")
+                                            throw new Exception($"Renderer recovery incomplete at cycle {c}");
+                                        recovered=next;
+                                        break;
+                                    }
+                                }
+                                if(recovered==null)throw new TimeoutException($"Page.crash cycle {c}");
+                                current=recovered;
+                            }finally{slot.SetValue(shell,null);cancel.Cancel();}
+                            if(c%5==0||c==cycles){
+                                GC.Collect();GC.WaitForPendingFinalizers();
+                                process.Refresh();
+                                long mem=GC.GetTotalMemory(true);
+                                Console.WriteLine($"SOAK cycle={c} handles={process.HandleCount} ws={process.WorkingSet64} gc={mem}");
+                                if(c==5)cycle5Handles=process.HandleCount;
+                            }
+                        }
+                        GC.Collect();GC.WaitForPendingFinalizers();
+                        process.Refresh();
+                        int deltaAfterWarmup=process.HandleCount-cycle5Handles;
+                        Console.WriteLine($"SOAK summary cycles={cycles} start={startHandles} cycle5={cycle5Handles} end={process.HandleCount} deltaAfterWarmup={deltaAfterWarmup}");
+                        if(deltaAfterWarmup>25)throw new Exception($"WebView2 handle growth after warmup exceeded bound: +{deltaAfterWarmup}");
+                        Console.WriteLine($"PASS WebView2 renderer soak {cycles} cycles");
+                        complete=true;
+                    }catch(Exception ex){failure=ex;}
+                };
+                shell.Start();
+                Application.Run();
+                if(shell.Handle!=0)throw new Exception("Test window survived shutdown");
+            }catch(Exception ex){failure=ex;complete=false;}
+        }){IsBackground=true};
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if(!thread.Join(600000)||!complete)throw new Exception("WebView2 soak incomplete",failure);
+    }
+
     internal static void Run(string sandbox,bool crashOnly=false){
         Exception failure=null;
         bool complete=false;

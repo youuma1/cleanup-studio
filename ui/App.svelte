@@ -209,21 +209,27 @@
  function progress(e:Event){stage=(e as CustomEvent).detail}
  $effect(()=>{if(!busy)meter={files:0,bytes:0}})
  onMount(()=>{
-   events.addEventListener('updates.recovery',()=>recoveryCopy=true)
-   events.addEventListener('updates.result',e=>{
+   const onRecovery=()=>recoveryCopy=true
+   const onUpdate=(e:Event)=>{
      const u=(e as CustomEvent).detail
      if(u?.updateAvailable)toast(t('Update available: v{0} → v{1}',u.currentVersion,u.latestVersion))
-   })
-   events.addEventListener('changedSinceScan',()=>toast(t('Item changed. Scan again.')))
-   events.addEventListener('unexpectedStreams',()=>toast(t('Alternate data streams (ADS) are not supported.')))
+   }
+   const onChanged=()=>toast(t('Item changed. Scan again.'))
+   const onStreams=()=>toast(t('Alternate data streams (ADS) are not supported.'))
+   const onShortcut=(e:Event)=>void choose((e as CustomEvent).detail)
+   const onMeter=(e:Event)=>{
+     const next:Meter=(e as CustomEvent).detail
+     meter=busy==='space'&&space==='disk'?diskProgress(meter,next):next
+   }
+   events.addEventListener('updates.recovery',onRecovery)
+   events.addEventListener('updates.result',onUpdate)
+   events.addEventListener('changedSinceScan',onChanged)
+   events.addEventListener('unexpectedStreams',onStreams)
    events.addEventListener('metrics',sample)
    events.addEventListener('stage',progress)
    events.addEventListener('theme',theme)
-   events.addEventListener('shortcut',e=>void choose((e as CustomEvent).detail))
-   events.addEventListener('meter',e=>{
-    const next:Meter=(e as CustomEvent).detail
-    meter=busy==='space'&&space==='disk'?diskProgress(meter,next):next
-   })
+   events.addEventListener('shortcut',onShortcut)
+   events.addEventListener('meter',onMeter)
    call<Prefs>('init').then(async p=>{
      apply(p)
      await tick()
@@ -231,7 +237,17 @@
        revealed=true
      })
    })
-   return ()=>{events.removeEventListener('metrics',sample);events.removeEventListener('stage',progress)}
+   return ()=>{
+     events.removeEventListener('updates.recovery',onRecovery)
+     events.removeEventListener('updates.result',onUpdate)
+     events.removeEventListener('changedSinceScan',onChanged)
+     events.removeEventListener('unexpectedStreams',onStreams)
+     events.removeEventListener('metrics',sample)
+     events.removeEventListener('stage',progress)
+     events.removeEventListener('theme',theme)
+     events.removeEventListener('shortcut',onShortcut)
+     events.removeEventListener('meter',onMeter)
+   }
  })
  async function run(clean=false){
    if(busy)return

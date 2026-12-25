@@ -21,8 +21,37 @@ internal sealed partial class Shell {
         }
     }
 
-    bool recovering,restarted;
+    bool recovering;
+    int restarts;
+    internal int MaxRestarts=1;
+    CoreWebView2Environment webEnv;
+    static readonly Dictionary<string,string> WebFiles=new(StringComparer.Ordinal){
+        [Rpc.Page]="ui/index.html",
+        [Rpc.Origin+"index.css"]="ui/index.css.pack",
+        [Rpc.Origin+"main.js"]="ui/main.js.pack"
+    };
     int receiving;
+    void OnNavigationStarting(object sender,CoreWebView2NavigationStartingEventArgs e)=>e.Cancel=e.Uri!=Rpc.Page || ready;
+    void OnFrameNavigationStarting(object sender,CoreWebView2NavigationStartingEventArgs e)=>e.Cancel=true;
+    void OnNewWindowRequested(object sender,CoreWebView2NewWindowRequestedEventArgs e)=>e.Handled=true;
+    void OnDownloadStarting(object sender,CoreWebView2DownloadStartingEventArgs e)=>e.Cancel=true;
+    void OnPermissionRequested(object sender,CoreWebView2PermissionRequestedEventArgs e)=>e.State=CoreWebView2PermissionState.Deny;
+    void OnContentLoading(object sender,CoreWebView2ContentLoadingEventArgs e)=>content=Program.Age;
+    void OnWebResourceRequested(object sender,CoreWebView2WebResourceRequestedEventArgs e){
+        var uri=e.Request.Uri;
+        if(Program.Timing){
+            if(uri==Rpc.Page)html=Program.Age;
+            if(uri.EndsWith(".js",StringComparison.Ordinal))script=Program.Age;
+        }
+        var type=(uri==Rpc.Page?".html":Path.GetExtension(uri)) switch {
+            ".html"=>"text/html",".js"=>"text/javascript",".css"=>"text/css",_=>null
+        };
+        var env=webEnv;
+        if(env!=null && type!=null && e.Request.Method=="GET" && WebFiles.TryGetValue(uri,out string name))
+            e.Response=env.CreateWebResourceResponse(WebAsset(name),200,"OK",
+                $"Content-Type: {type}; charset=utf-8\r\nContent-Security-Policy: {Policy}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store");
+        else if(env!=null)e.Response=env.CreateWebResourceResponse(null,403,"Forbidden","");
+    }
     async void ProcessFailed(object sender,CoreWebView2ProcessFailedEventArgs failure){
         if(closing||recovering||sender!=web||failure.ProcessFailedKind is not
            (CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.BrowserProcessExited))return;
@@ -34,58 +63,50 @@ internal sealed partial class Shell {
         var previous=web;
         controller=null;
         web=null;
+        if(failure.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited)webEnv=null;
+        activity?.Dispose();activity=null;
         toolCancel?.Cancel();workflow.Cancel();space.Cancel();
         // Leave the WebView callback and drain requests before the new renderer reuses numeric ids.
         await Task.Yield();
         try{
             previous.ProcessFailed-=ProcessFailed;
+            previous.NavigationStarting-=OnNavigationStarting;
+            previous.FrameNavigationStarting-=OnFrameNavigationStarting;
+            previous.NewWindowRequested-=OnNewWindowRequested;
+            previous.DownloadStarting-=OnDownloadStarting;
+            previous.PermissionRequested-=OnPermissionRequested;
+            previous.WebResourceRequested-=OnWebResourceRequested;
+            previous.ContentLoading-=OnContentLoading;
             previous.WebMessageReceived-=Receive;
         }catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
         try{failed?.Close();}catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
         while(!closing&&receiving!=0)await Task.Delay(50);
         if(closing)return;
-        if(restarted||(probe&&LiveTest==null)||Program.Timing){
+        if(restarts>=MaxRestarts||(probe&&LiveTest==null)||Program.Timing){
             if(!probe&&!Program.Timing)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
             DestroyHandle();
             return;
         }
-        restarted=true;
+        restarts++;
         recovering=false;
         Start();
     }
 
     void Configure(CoreWebView2Environment env){
+        webEnv=env;
         web.ProcessFailed+=ProcessFailed;
         var s=web.Settings;
         s.AreHostObjectsAllowed=s.AreDevToolsEnabled=s.AreDefaultContextMenusEnabled=false;
         s.AreDefaultScriptDialogsEnabled=s.AreBrowserAcceleratorKeysEnabled=s.IsStatusBarEnabled=false;
         s.IsPasswordAutosaveEnabled=s.IsGeneralAutofillEnabled=false;
         s.IsWebMessageEnabled=true;
-        web.NavigationStarting+=(_,e)=>e.Cancel=e.Uri!=Rpc.Page || ready;
-        web.FrameNavigationStarting+=(_,e)=>e.Cancel=true;
-        web.NewWindowRequested+=(_,e)=>e.Handled=true;
-        web.DownloadStarting+=(_,e)=>e.Cancel=true;
-        web.PermissionRequested+=(_,e)=>e.State=CoreWebView2PermissionState.Deny;
-        var files=new Dictionary<string,string>(StringComparer.Ordinal){
-            [Rpc.Page]="ui/index.html",
-            [Rpc.Origin+"index.css"]="ui/index.css.pack",
-            [Rpc.Origin+"main.js"]="ui/main.js.pack"
-        };
+        web.NavigationStarting+=OnNavigationStarting;
+        web.FrameNavigationStarting+=OnFrameNavigationStarting;
+        web.NewWindowRequested+=OnNewWindowRequested;
+        web.DownloadStarting+=OnDownloadStarting;
+        web.PermissionRequested+=OnPermissionRequested;
         web.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
-        web.WebResourceRequested+=(_,e)=>{
-            var uri=e.Request.Uri;
-            if(Program.Timing){
-                if(uri==Rpc.Page)html=Program.Age;
-                if(uri.EndsWith(".js"))script=Program.Age;
-            }
-            var type=(uri==Rpc.Page?".html":Path.GetExtension(uri)) switch {
-                ".html"=>"text/html",".js"=>"text/javascript",".css"=>"text/css",_=>null
-            };
-            if(type!=null && e.Request.Method=="GET" && files.TryGetValue(uri,out string name))
-                e.Response=env.CreateWebResourceResponse(WebAsset(name),200,"OK",
-                    $"Content-Type: {type}; charset=utf-8\r\nContent-Security-Policy: {Policy}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store");
-            else e.Response=env.CreateWebResourceResponse(null,403,"Forbidden","");
-        };
+        web.WebResourceRequested+=OnWebResourceRequested;
         resourceFilterInstalled=true;
         web.WebMessageReceived+=Receive;
     }

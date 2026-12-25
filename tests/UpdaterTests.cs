@@ -202,5 +202,38 @@ internal static class UpdaterTests {
         int prunedMarked=UpdateSwap.PruneStaleArtifacts(pruneRoot,pruneTemp,TimeSpan.FromHours(24));
         check(prunedMarked==0&&Directory.Exists(markedStage)&&File.Exists(Path.Combine(markedStage,"previous.exe")),
             "UpdateSwap.PruneStaleArtifacts preserves aged recovery-marked directory and previous.exe");
+
+        // A subsequent successful Replace clears superseded recovery-marked siblings
+        string supTarget=Path.Combine(Directory.CreateDirectory(Path.Combine(root,"superseded")).FullName,exe);
+        File.WriteAllBytes(supTarget,Bundle(false,false,1));
+        var oldId=Guid.NewGuid();
+        string oldMarked=UpdateSwap.Stage(supTarget,oldId);
+        FileGuard.CreateSettingsDirectory(oldMarked);
+        File.WriteAllBytes(Path.Combine(oldMarked,"previous.exe"),Bundle(false,false,1));
+        FileGuard.WriteNewText(Path.Combine(oldMarked,UpdateSwap.RecoveryMarker),".marker","recovery-required");
+        // Foreign file in another marked dir must prevent deleting that directory
+        var foreignId=Guid.NewGuid();
+        string foreignMarked=UpdateSwap.Stage(supTarget,foreignId);
+        FileGuard.CreateSettingsDirectory(foreignMarked);
+        File.WriteAllBytes(Path.Combine(foreignMarked,"keep-me.txt"),[1,2,3]);
+        FileGuard.WriteNewText(Path.Combine(foreignMarked,UpdateSwap.RecoveryMarker),".marker","recovery-required");
+        check(UpdateSwap.HasRecoveryCopy(Path.GetDirectoryName(supTarget)),"Superseded recovery copy detected before next update");
+        var nextId=Guid.NewGuid();
+        string nextStage=UpdateSwap.Stage(supTarget,nextId);
+        FileGuard.CreateSettingsDirectory(nextStage);
+        var nextData=Bundle(false,false,99);
+        File.WriteAllBytes(Path.Combine(nextStage,exe),nextData);
+        UpdateSwap.Replace(supTarget,nextId,UpdateSwap.Digest(new MemoryStream(nextData)),()=>true);
+        check(!Directory.Exists(oldMarked)&&File.Exists(Path.Combine(foreignMarked,"keep-me.txt"))&&!UpdateSwap.HasRecoveryCopy(Path.GetDirectoryName(supTarget)),
+            "Successful Replace clears superseded recovery copy without deleting foreign files");
+        // Symlinked/junctioned .update-<guid> directory must never be touched
+        string outsideDir=Directory.CreateDirectory(Path.Combine(root,"outside-keep")).FullName;
+        File.WriteAllBytes(Path.Combine(outsideDir,"previous.exe"),[7,8,9]);
+        FileGuard.WriteNewText(Path.Combine(outsideDir,UpdateSwap.RecoveryMarker),".marker","recovery-required");
+        string junctionStage=UpdateSwap.Stage(supTarget,Guid.NewGuid());
+        using(var link=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",$"/c mklink /J \"{junctionStage}\" \"{outsideDir}\""){CreateNoWindow=true,UseShellExecute=false}))link.WaitForExit();
+        check(UpdateSwap.ClearSupersededRecoveryCopies(Path.GetDirectoryName(supTarget),Guid.NewGuid())==0&&
+            File.Exists(Path.Combine(outsideDir,"previous.exe"))&&File.Exists(Path.Combine(outsideDir,UpdateSwap.RecoveryMarker)),
+            "ClearSupersededRecoveryCopies skips reparse/junction directories");
     }
 }

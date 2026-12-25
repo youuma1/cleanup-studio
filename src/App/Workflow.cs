@@ -8,7 +8,7 @@ using System.Collections.Generic;
 
 namespace CleanupStudio;
 
-internal sealed class Workflow {
+internal sealed class Workflow:IDisposable {
     internal static readonly string Local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     readonly string local,profile;
     readonly CleanupCore engine;
@@ -33,7 +33,13 @@ internal sealed class Workflow {
     long expiry;
     internal bool Busy { get; private set; }
     CancellationTokenSource operation;
-    internal void Cancel()=>operation?.Cancel();
+    internal void Cancel(){try{Volatile.Read(ref operation)?.Cancel();}catch(ObjectDisposedException){}}
+    public void Dispose(){
+        var cts=Interlocked.Exchange(ref operation,null);
+        if(cts==null)return;
+        try{cts.Cancel();}catch(ObjectDisposedException){}
+        cts.Dispose();
+    }
     internal static bool Eligible(CleanupPlan p)=> !p.SystemCache && !p.Busy && !p.Limited &&
         p.Errors==0 && p.SkippedRoots.Length==0 && p.Items.Length>0;
 
@@ -54,7 +60,8 @@ internal sealed class Workflow {
         Busy=true;
         scanId=ticket=Guid.Empty;
         prepared=plans=[];
-        using var cts=operation=new();
+        var cts=new CancellationTokenSource();
+        Volatile.Write(ref operation,cts);
         try {
             bool preview=false;
             var effectiveFilter=profileFilter is CleanupProfile.All?null:profileFilter;
@@ -71,7 +78,10 @@ internal sealed class Workflow {
                 direct=Cache(p.Id),id=p.Id,group=Array.IndexOf(CleanupGroups.Ordered,p.Group),profile=(int)p.Profile,files=p.Items.Take(50).Select(x=>x.Path).ToArray(),bytes=p.Bytes,count=p.Items.Length,selected=!preview && p.Recommended && Eligible(p),
                 enabled=!preview && Eligible(p),status=p.Busy?"busy":p.Limited || p.Errors>0 || p.SkippedRoots.Length>0?"partial":"ok"
             }).Cast<object>().Append(new {direct=true,id="bin",group=0,profile=0,files=Array.Empty<string>(),bytes=bin.Bytes,count=bin.Count,selected=false,enabled=!preview&&bin.Count>0&&bin.Errors.Count==0,status=bin.Errors.Count>0?"partial":"ok"}).ToArray()};
-        } finally {operation=null;Busy=false;}
+        } finally {
+            if(Interlocked.CompareExchange(ref operation,null,cts)==cts)cts.Dispose();
+            Busy=false;
+        }
     }
 
     internal Task<object> Dispatch(Request request,Func<int,long,bool> confirm,Action<string> progress){
@@ -103,7 +113,8 @@ internal sealed class Workflow {
         ticket=Guid.Empty;
         prepared=[];
         Busy=true;
-        using var cts=operation=new();
+        var cts=new CancellationTokenSource();
+        Volatile.Write(ref operation,cts);
         try {
             if(emptyBin){
                 var fresh=await ShellSta(()=>RecycleBin.Scan(cts.Token),cts.Token);
@@ -145,6 +156,9 @@ internal sealed class Workflow {
                 quarantined=!Direct,delta=measured&&CleanupCore.TryReadSystemFreeSpace(out var after)?(long?)(after-before):null,
                 outcome=outcomeStr,failed=result.Categories.Sum(c=>c.Failed)+(emptied?.Errors.Count??0),
                 skipped=skippedCleanup};
-        } finally {operation=null;Busy=false;}
+        } finally {
+            if(Interlocked.CompareExchange(ref operation,null,cts)==cts)cts.Dispose();
+            Busy=false;
+        }
     }
 }
