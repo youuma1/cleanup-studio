@@ -109,7 +109,7 @@
  .rules button{max-width:100%;text-align:left;overflow-wrap:anywhere}
 
  .presets{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap}
- .presets button{height:38px;padding:8px 16px;border:0;background:var(--surface-recessed);justify-content:center}
+ .presets button{height:42px;padding:8px 18px;border:0;background:var(--surface-recessed);justify-content:center}
  .presets button:hover:not(:disabled){background:var(--hover)}
  .watch-toggle{justify-self:end}
  .report-buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
