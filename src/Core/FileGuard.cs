@@ -621,11 +621,18 @@ namespace CleanupStudio {
         }
 
         internal static ScanEntry Capture(string path,bool directory=false,bool allowHardLinks=false) {
-            using var folder=directory?HoldDirectory(path,true):null;
-            using var file=directory?null:OpenRegularRead(path,false,allowHardLinks);
-            if(!GetFileInformationByHandle(directory?folder.Last:file.Stream.SafeFileHandle,out var data))
+            if(directory){
+                using var folder=HoldDirectory(path,true);
+                if(!GetFileInformationByHandle(folder.Last,out var dirData))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                return new ScanEntry {Path=path,Directory=true,Links=dirData.Links,Id=Identity(folder.Last,dirData,out _),HasIdentity=true,Length=((long)dirData.SizeHigh<<32)|dirData.SizeLow,
+                    Written=DateTime.FromFileTimeUtc(Time(dirData.Written)),Created=DateTime.FromFileTimeUtc(Time(dirData.Created))};
+            }
+            using var file=OpenRegularRead(path,false,allowHardLinks);
+            var handle=file.Stream.SafeFileHandle;
+            if(!GetFileInformationByHandle(handle,out var data))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
-            return new ScanEntry {Path=path,Directory=directory,Links=data.Links,Id=Identity(directory?folder.Last:file.Stream.SafeFileHandle,data,out _),HasIdentity=true,Length=((long)data.SizeHigh<<32)|data.SizeLow,
+            return new ScanEntry {Path=path,Directory=false,Links=data.Links,Id=Identity(handle,data,out _),HasIdentity=true,Length=((long)data.SizeHigh<<32)|data.SizeLow,
                 Written=DateTime.FromFileTimeUtc(Time(data.Written)),Created=DateTime.FromFileTimeUtc(Time(data.Created))};
         }
 

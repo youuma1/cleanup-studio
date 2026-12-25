@@ -563,6 +563,7 @@ namespace CleanupStudio {
 
             using(FileGuard.LockSettings(RootDirectory)) {
                 using var single=batch==null?BeginBatch():null;
+                var activeBatch=batch??throw new InvalidOperationException("Quarantine batch unavailable.");
                 int lockLookups=0;
                 try {
                     using(var source=FileGuard.OpenForQuarantine(normalized,expected,allowReadOnly)) {
@@ -578,7 +579,7 @@ namespace CleanupStudio {
                         };
                         MoveOpenFileToDestination(source,destination,expectedHash,forceCrossVolume,cancel,out sha256Hex,onBytesProgress,hash=>{
                             record.Sha256=hash;
-                            batch.Prepare(record);
+                            activeBatch.Prepare(record);
                         },verifyReferences);
                     }
                 } catch(Exception error) {
@@ -588,7 +589,7 @@ namespace CleanupStudio {
                     }
                     throw;
                 }
-                batch.Moved(record);
+                activeBatch.Moved(record);
                 return record;
             }
         }
@@ -610,6 +611,7 @@ namespace CleanupStudio {
 
             using(FileGuard.LockSettings(RootDirectory)) {
                 using var single=batch==null?BeginBatch():null;
+                var activeBatch=batch??throw new InvalidOperationException("Quarantine batch unavailable.");
                 FileGuard.FileKey rootId;
                 var rootLease=FileGuard.HoldDirectory(rootPath,reportPathErrors:true);
                 bool destCreated=false;
@@ -645,7 +647,7 @@ namespace CleanupStudio {
                             // Reserve the digest in the manifest size budget before moving anything.
                             Sha256=new string('0',64)
                         };
-                        batch.Prepare(record);
+                        activeBatch.Prepare(record);
                         FileGuard.CreateDirectoryStrict(destRoot);
                         destCreated=true;
                     }

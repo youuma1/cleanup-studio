@@ -146,6 +146,23 @@ internal static class EdgeCaseFuzzTests {
         try{blockedJunctionDelete=!FileGuard.TryRemoveEmptyDirectory(junction,DateTime.UtcNow);}
         catch(Exception ex) when(ex is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException){blockedJunctionDelete=true;}
         check(blockedJunctionDelete&&Directory.Exists(loopRoot)&&File.Exists(file),"FileGuard blocks removing junction target loop");
+
+        // DiskAnalyzer.NormalizeFilePath / NormalizeDirKey canonical fast-path and fallback cases.
+        check(DiskAnalyzer.NormalizeFilePath(@"C:\Users\Demo\file.bin")==@"C:\Users\Demo\file.bin",
+            "DiskAnalyzer.NormalizeFilePath keeps canonical local path");
+        check(DiskAnalyzer.NormalizeFilePath(@"\\?\C:\Тест\file.bin")==@"C:\Тест\file.bin",
+            "DiskAnalyzer.NormalizeFilePath strips extended prefix on canonical path");
+        check(DiskAnalyzer.NormalizeFilePath(@"C:\a\..\b\file.bin")==@"C:\b\file.bin",
+            "DiskAnalyzer.NormalizeFilePath resolves dot-dot segments");
+        check(DiskAnalyzer.NormalizeFilePath(@"C:/a/b/file.bin")==@"C:\a\b\file.bin",
+            "DiskAnalyzer.NormalizeFilePath converts forward slashes");
+        check(DiskAnalyzer.NormalizeFilePath(@"C:\a\\b\file.bin")==@"C:\a\b\file.bin",
+            "DiskAnalyzer.NormalizeFilePath collapses double separators");
+        check(DiskAnalyzer.NormalizeDirKey(@"C:\a\b\")==@"C:\a\b"&&DiskAnalyzer.NormalizeDirKey(@"C:\")==@"C:\",
+            "DiskAnalyzer.NormalizeDirKey trims trailing slash except drive root");
+        string longPath=@"C:\"+string.Join('\\',Enumerable.Repeat("segmentname",25));
+        check(longPath.Length>248&&DiskAnalyzer.NormalizeFilePath(longPath.Replace('\\','/'))==longPath,
+            "DiskAnalyzer.NormalizeFilePath normalizes slashes on >248 char path");
     }
 
     static void CheckWinGetEdgeCases(Action<bool,string> check){
