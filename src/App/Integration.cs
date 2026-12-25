@@ -6,7 +6,7 @@ using System.Drawing;
 namespace CleanupStudio;
 internal static class Instance {
     internal static EventWaitHandle Open(string key,out bool first)=>new(false,EventResetMode.AutoReset,
-        @"Local\CleanupStudio.Next."+WindowsIdentity.GetCurrent().User.Value+"."+key,out first);
+        @"Local\CleanupStudio.Next."+(WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException())+"."+key,out first);
 }
 internal static class Cli {
     internal static bool Profile(string s)=>s is "Basic" or "GamerMedia" or "Developer" or "All";
@@ -196,7 +196,7 @@ internal static class TaskSchedulerClient {
         var trigger=frequency=="Daily"?E("ScheduleByDay",E("DaysInterval",1)):E("ScheduleByWeek",E("WeeksInterval",1),E("DaysOfWeek",E("Monday")));
         return E("Task",new XAttribute("version","1.2"),
             E("Triggers",E("CalendarTrigger",E("StartBoundary",day.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture)+"T"+time+":00"),trigger)),
-            E("Principals",E("Principal",E("UserId",WindowsIdentity.GetCurrent().User.Value),E("LogonType","InteractiveToken"),E("RunLevel","LeastPrivilege"))),
+            E("Principals",E("Principal",E("UserId",WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException()),E("LogonType","InteractiveToken"),E("RunLevel","LeastPrivilege"))),
             E("Settings",E("DisallowStartIfOnBatteries",true),E("StartWhenAvailable",true)),
             E("Actions",E("Exec",E("Command",exe),E("Arguments",(watch?"--snapshot":"--clean-caches --silent --profile "+profile)+(portable?" --portable":""))))).ToString();
     }
@@ -215,7 +215,7 @@ internal static class TaskSchedulerClient {
             dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true));
             service.Connect();
             dynamic folder=service.GetFolder(@"\");
-            string name="CleanupStudio.SpaceWatch."+WindowsIdentity.GetCurrent().User.Value;
+            string name="CleanupStudio.SpaceWatch."+(WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException());
             if(action=="watch.enable")
                 folder.RegisterTask(name,BuildTaskXml(Environment.ProcessPath,"Basic","Daily","09:00",AppSettings.IsPortable,true),2,null,null,3,null);
             dynamic task;
@@ -232,7 +232,7 @@ internal static class TaskSchedulerClient {
         dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true));
         service.Connect();
         dynamic folder=service.GetFolder(@"\");
-        string name="CleanupStudio.Next."+WindowsIdentity.GetCurrent().User.Value;
+        string name="CleanupStudio.Next."+(WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException());
         if(frequency=="Off")folder.DeleteTask(name,0);
         else folder.RegisterTask(name,BuildTaskXml(Environment.ProcessPath,profile,frequency,time,AppSettings.IsPortable),6,null,null,3,null);
     }

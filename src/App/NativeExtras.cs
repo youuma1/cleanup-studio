@@ -80,6 +80,7 @@ internal sealed class TaskbarProgress:IDisposable {
         try{
             instance=Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11d0-958A-006097C9A090")));
             list=(IList3)instance;
+            if(list==null){Dispose();return;}
             list.HrInit();
             list.SetProgressState(hwnd,1);
         }catch{Dispose();}

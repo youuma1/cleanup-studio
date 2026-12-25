@@ -15,7 +15,7 @@ using System.Runtime.InteropServices;
 namespace CleanupStudio;
 
 internal static class Program {
-    internal static readonly string BuildVersion=System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Program).Assembly).InformationalVersion.Split('+')[0];
+    internal static readonly string BuildVersion=(System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Program).Assembly)?.InformationalVersion??"0.0.0").Split('+')[0];
     internal const string Brand="Cleanup Studio";
     internal static bool Timing;
     internal static double Init;
@@ -111,7 +111,7 @@ internal sealed partial class Shell:NativeWindow {
         prefs=AppSettings.Load(probe&&snapshotRoot!=null?root:File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local);
 
         
-        var area=Screen.PrimaryScreen.WorkingArea;
+        var area=(Screen.PrimaryScreen??Screen.AllScreens[0]).WorkingArea;
         int w=Math.Min(area.Width,(int)(1100*GetDpiForSystem()/96));
         int h=Math.Min(area.Height,(int)(770*GetDpiForSystem()/96));
         CreateHandle(new CreateParams{Caption=Program.Brand+"   ·   v"+Program.BuildVersion,Style=0x02CF0000,
@@ -259,7 +259,7 @@ internal sealed partial class Shell:NativeWindow {
                 }catch{}
             }
             Console.WriteLine(JsonSerializer.Serialize(new {visible,readyAt,init=Program.Init,shell=shown-Program.Init,webview=created-shown,html=html-created,content=content-created,script=script-created,document=mounted-created,mount=readyAt-mounted,total=Program.Age}));
-            SynchronizationContext.Current.Post(_=>DestroyHandle(),null);return;
+            SynchronizationContext.Current?.Post(_=>DestroyHandle(),null);return;
         }
         controller.IsVisible=!minimized;
         if(probe)

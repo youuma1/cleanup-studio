@@ -5,7 +5,7 @@ namespace CleanupStudio;
 internal record StoreApp(string Name,string Full,string Family,bool Locked){
     internal bool Valid=>System.Text.RegularExpressions.Regex.IsMatch(Name??"", @"\A[A-Za-z0-9.-]{3,50}\z")
         &&Full!=null&&Full.StartsWith(Name+"_",StringComparison.Ordinal)
-        &&System.Text.RegularExpressions.Regex.IsMatch(Full[Name.Length..],@"\A_(?:[0-9]{1,5}\.){3}[0-9]{1,5}_(?:x86|x64|arm|arm64|neutral|x86onarm64)_[A-Za-z0-9.-]{0,30}_[a-z0-9]{13}\z")
+        &&System.Text.RegularExpressions.Regex.IsMatch(Full[(Name??"").Length..],@"\A_(?:[0-9]{1,5}\.){3}[0-9]{1,5}_(?:x86|x64|arm|arm64|neutral|x86onarm64)_[A-Za-z0-9.-]{0,30}_[a-z0-9]{13}\z")
         &&Family==Name+"_"+Full[^13..];
     static readonly string[] CriticalPrefixes=["Store","WebView","DesktopAppInstaller","Shell","Defender","Edge","SecHealth","WindowsAppRuntime","Microsoft.UI.Xaml","VCLibs"];
     internal string Risk {
@@ -36,7 +36,7 @@ internal record StoreApp(string Name,string Full,string Family,bool Locked){
             Arguments="-NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(script))};
         info.Environment["CS_REMOVE"]=remove?.Full??"";
         info.Environment["CS_FAMILY"]=remove?.Family??"";
-        using var child=Process.Start(info);
+        using var child=Process.Start(info)??throw new IOException("PowerShell unavailable");
         try{
             var json=await child.StandardOutput.ReadToEndAsync(token);
             await child.WaitForExitAsync(token);

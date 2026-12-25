@@ -94,19 +94,21 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
             switch(request.Method) {
                 case "disk.snapshots":
                 case "disk.saveSnapshot":{
-                    var store=new NamedSnapshots(snapshotRoot??local,disk.RootPath);
+                    var currentDisk=disk??throw new InvalidOperationException();
+                    var store=new NamedSnapshots(snapshotRoot??local,currentDisk.RootPath);
                     return await Task.Run(()=>{
-                        if(request.Method=="disk.saveSnapshot")store.Save(disk,p.GetProperty("name").GetString());
+                        if(request.Method=="disk.saveSnapshot")store.Save(currentDisk,p.GetProperty("name").GetString());
                         return store.List().Select(h=>new {id=h.Id,name=h.Name,date=h.Date,bytes=h.Bytes,path=h.Root}).ToArray();
                     },token);
                 }
                 case "disk.diff":{
-                    var store=new NamedSnapshots(snapshotRoot??local,disk.RootPath);
+                    var currentDisk=disk??throw new InvalidOperationException();
+                    var store=new NamedSnapshots(snapshotRoot??local,currentDisk.RootPath);
                     var diff=await Task.Run(()=>store.Compare(Id("a"),Id("b")),token);
                     Diff=diff;
                     object Group(Func<FolderDelta,bool> filter)=>diff.Changes.Where(filter).Take(100).Select(x=>new {
                         path=x.Path,alias=Label(x.Path),delta=x.Delta,
-                        id=disk.FindNode(x.Path) is DiskNode n?(Guid?)Register(n):null
+                        id=currentDisk.FindNode(x.Path) is DiskNode n?(Guid?)Register(n):null
                     }).ToArray();
                     return new {delta=diff.Delta,groups=new[]{Group(x=>x.Delta>0),Group(x=>x.Delta<0),
                         Group(x=>x.Added),Group(x=>x.Removed)}};
@@ -149,19 +151,20 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     goto case "disk.current";
                 }
                 case "disk.current":{
-                    return new {breakdown=disk.Totals.Breakdown,cloud=disk.CloudFiles.Select(x=>new {path=x.Path,logical=x.LogicalBytes,bytes=x.Length}).ToArray(),
-                        largest=disk.TopFiles.Select(FileRow).ToArray(),recent=disk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
-                        categories=disk.CategoryBreakdown.Select(c=>new {id=Register(c),code=c.Id,bytes=c.TotalBytes}).ToArray(),
-                        branch=Branch(disk.Root,0),previous=disk.PreviousSnapshotUtc,
-                        errors=disk.Totals.Errors,skipped=disk.Totals.Skipped};
+                    var currentDisk=disk??throw new InvalidOperationException();
+                    return new {breakdown=currentDisk.Totals.Breakdown,cloud=currentDisk.CloudFiles.Select(x=>new {path=x.Path,logical=x.LogicalBytes,bytes=x.Length}).ToArray(),
+                        largest=currentDisk.TopFiles.Select(FileRow).ToArray(),recent=currentDisk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
+                        categories=currentDisk.CategoryBreakdown.Select(c=>new {id=Register(c),code=c.Id,bytes=c.TotalBytes}).ToArray(),
+                        branch=Branch(currentDisk.Root,0),previous=currentDisk.PreviousSnapshotUtc,
+                        errors=currentDisk.Totals.Errors,skipped=currentDisk.Totals.Skipped};
                 }
                 case "disk.getNode":return Branch((DiskNode)objects[Id("id")],offset);
-                case "disk.getCategories":return Page(disk.CategoryBreakdown,offset,c=>new {
+                case "disk.getCategories":return Page((disk??throw new InvalidOperationException()).CategoryBreakdown,offset,c=>new {
                     id=Register(c),code=c.Id,name=c.Id,bytes=c.TotalBytes,files=c.FileCount,category=true});
                 case "disk.getLargest":return Page(p.TryGetProperty("id",out _)?
-                    ((DiskCategoryStats)objects[Id("id")]).TopFiles:disk.TopFiles,offset,FileRow);
-                case "disk.getStale":return Page(disk.StaleLargeFiles,offset,FileRow);
-                case "disk.getGrowth":return Page(disk.GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
+                    ((DiskCategoryStats)objects[Id("id")]).TopFiles:(disk??throw new InvalidOperationException()).TopFiles,offset,FileRow);
+                case "disk.getStale":return Page((disk??throw new InvalidOperationException()).StaleLargeFiles,offset,FileRow);
+                case "disk.getGrowth":return Page((disk??throw new InvalidOperationException()).GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
                 case "disk.changes":{
                     string mode=p.TryGetProperty("mode",out var mv)?mv.GetString():"last";
                     var current=disk;

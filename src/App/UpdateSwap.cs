@@ -65,7 +65,7 @@ internal static class UpdateSwap {
             start.RedirectStandardOutput=start.RedirectStandardInput=true;
             foreach(string arg in new[]{"--apply-update",Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),id.ToString("N"),hash,AppSettings.IsPortable?"1":"0"})
                 start.ArgumentList.Add(arg);
-            child=Retry(()=>Process.Start(start));
+            child=Retry(()=>Process.Start(start)??throw new IOException("Helper start failed."));
             using var input=child.StandardInput;
             if(child.StandardOutput.ReadLineAsync(cancel).AsTask().WaitAsync(TimeSpan.FromSeconds(15),cancel).GetAwaiter().GetResult()!="ready")
                 throw new IOException();
@@ -90,7 +90,7 @@ internal static class UpdateSwap {
         try{
             FileGuard.ValidateSettingsDirectory(dir);
             using var old=Process.GetProcessById(pid);
-            string target=old.MainModule.FileName;
+            string target=old.MainModule?.FileName??throw new IOException("Target path unavailable.");
             if(!Writable(target))throw new IOException("Installation unavailable.");
             using var original=FileGuard.OpenRegularRead(target,true);
             string previous=Digest(original.Stream);
@@ -110,7 +110,7 @@ internal static class UpdateSwap {
                 Replace(target,id,args[3],()=>{
                     var start=StartInfo(target);
                     if(args[4]=="1")start.ArgumentList.Add("--portable");
-                    using var app=Retry(()=>Process.Start(start));
+                    using var app=Retry(()=>Process.Start(start)??throw new IOException("Restart failed."));
                     return !app.WaitForExit(6000)||app.ExitCode==0;
                 },previous);
                 succeeded=true;
@@ -130,14 +130,14 @@ internal static class UpdateSwap {
                     if(args[4]=="1")relaunch.ArgumentList.Add("--portable");
                     relaunch.ArgumentList.Add("--update-rolled-back");
                     relaunch.ArgumentList.Add(id.ToString("N"));
-                    Retry(()=>Process.Start(relaunch)).Dispose();
+                    Retry(()=>Process.Start(relaunch))?.Dispose();
                 }
                 if(digest==previous||digest==args[3]){
                     var cleanup=StartInfo(target);
                     cleanup.ArgumentList.Add("--cleanup-update");
                     cleanup.ArgumentList.Add(id.ToString("N"));
                     cleanup.ArgumentList.Add(previous);
-                    Retry(()=>Process.Start(cleanup)).Dispose();
+                    Retry(()=>Process.Start(cleanup))?.Dispose();
                 }
             }
         }catch(Exception e){
