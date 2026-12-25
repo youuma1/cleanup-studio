@@ -163,7 +163,7 @@ internal static class SprintThreeTests {
         check(wsl.ReadOnly&&!wsl.CanQuarantine&&wsl.Availability=="available"&&wsl.AllocatedBytes.HasValue,"WSL package disk metadata");
         using(var handle=File.OpenRead(disk))
             check(Inspect().Single(i=>i.Path==disk).Availability=="busy","Open VHDX reported busy");
-        var caches=items.Where(i=>i.Category=="developer").ToArray();
+        var caches=items.Where(i=>i.Category=="developer"&&i.ReasonCode!="ai-radar-ref").ToArray();
         check(caches.Length==6&&caches.All(i=>i.CanQuarantine),"Six developer caches eligible");
         var rules=new Exclusions(Directory.CreateDirectory(Path.Combine(sandbox,"rules14")).FullName,home);
         var vault=new QuarantineStore(Path.Combine(sandbox,"vault14"));
@@ -399,6 +399,43 @@ internal static class SprintThreeTests {
             check(res2026.Items.Any(i=>i.Platform==plat),"DevInspector 2.0 discovers "+plat);
         }
         check(res2026.Items.Single(i=>i.Platform=="Flutter / Dart").ReadOnly,"Dart Pub Cache stays read-only");
+
+        // 2026 AI / IDE / toolchain caches (Conda, Triton, PyTorch Hub, pre-commit, Poetry, Ruff, Composer, JetBrains Toolbox, sccache, Godot, OptixCache, Cursor/Windsurf/VS Code CachedData)
+        string devExtra=Directory.CreateDirectory(Path.Combine(sandbox,"dev-2026-extra")).FullName;
+        string devExtraLocal=Directory.CreateDirectory(Path.Combine(devExtra,"local")).FullName;
+        string devExtraAppData=Directory.CreateDirectory(Path.Combine(devExtra,"roaming")).FullName;
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtra,".conda","pkgs")).FullName,"a.tar.bz2"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtra,".triton","cache")).FullName,"k.cubin"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtra,".cache","torch","hub")).FullName,"m.pt"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtra,".cache","pre-commit")).FullName,"h.whl"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"pypoetry","Cache")).FullName,"p.whl"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"ruff","cache")).FullName,"r.bin"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"Composer")).FullName,"c.zip"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"JetBrains","Toolbox","download")).FullName,"j.exe"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"Mozilla","sccache","cache")).FullName,"s.zst"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"Godot","shader_cache")).FullName,"g.spv"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"NVIDIA","OptixCache")).FullName,"o.bin"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraAppData,"Cursor","CachedData")).FullName,"v8.bin"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraAppData,"Cursor","User")).FullName,"settings.json"),new byte[64]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraAppData,"Windsurf","CachedData")).FullName,"v8.bin"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraAppData,"Code","CachedData")).FullName,"v8.bin"),new byte[120]);
+        var resExtra=DeveloperStorageInspector.Inspect(new DeveloperStorageOptions{
+            UserProfile=devExtra,LocalAppData=devExtraLocal,AppData=devExtraAppData,IncludeRegistryWsl=false
+        },default).GetAwaiter().GetResult();
+        foreach(string plat in new[]{"Conda / Mamba","Triton","PyTorch","pre-commit","Poetry","Ruff","Composer","JetBrains","sccache","Godot","NVIDIA","Cursor","Windsurf","VS Code"}){
+            check(resExtra.Items.Any(i=>i.Platform==plat),"DevInspector 2026 extra discovers "+plat);
+        }
+        check(resExtra.Items.Single(i=>i.Platform=="Conda / Mamba").ReadOnly&&
+              resExtra.Items.Single(i=>i.Platform=="PyTorch").ReadOnly&&
+              resExtra.Items.Single(i=>i.Platform=="Composer").ReadOnly,
+              "Conda, PyTorch Hub and Composer caches stay read-only");
+        check(resExtra.Items.Single(i=>i.Platform=="Ruff").CanQuarantine&&
+              resExtra.Items.Single(i=>i.Platform=="Poetry").CanQuarantine&&
+              resExtra.Items.Single(i=>i.Platform=="Cursor").CanQuarantine&&
+              resExtra.Items.Single(i=>i.Platform=="Godot").CanQuarantine&&
+              resExtra.Items.Single(i=>i.Platform=="NVIDIA").CanQuarantine&&
+              !resExtra.Items.Any(i=>i.Path.Contains(@"Cursor\User",StringComparison.OrdinalIgnoreCase)),
+              "Ruff/Poetry/Cursor CachedData/Godot/OptixCache are quarantinesafe and Cursor User is untouched");
 
         // Short-circuit !hasProtected must still count every file and byte in a hardlinked cache
         string hlDev=Directory.CreateDirectory(Path.Combine(sandbox,"dev-hl-counts")).FullName;

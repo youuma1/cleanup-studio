@@ -26,6 +26,7 @@ internal sealed class DeveloperStorageOptions {
     internal string DenoDirEnv {get;set;}
     internal string ZigCacheEnv {get;set;}
     internal string PubCacheEnv {get;set;}
+    internal string SccacheDirEnv {get;set;}
     internal string[] ExtraVhdxPaths {get;set;}=[];
     internal bool IncludeRegistryWsl {get;set;}=true;
     internal bool RunDockerDf {get;set;}
@@ -113,7 +114,8 @@ internal static class DeveloperStorageInspector {
             VcpkgBinaryCacheEnv=Environment.GetEnvironmentVariable("VCPKG_DEFAULT_BINARY_CACHE"),
             DenoDirEnv=Environment.GetEnvironmentVariable("DENO_DIR"),
             ZigCacheEnv=Environment.GetEnvironmentVariable("ZIG_GLOBAL_CACHE_DIR"),
-            PubCacheEnv=Environment.GetEnvironmentVariable("PUB_CACHE")
+            PubCacheEnv=Environment.GetEnvironmentVariable("PUB_CACHE"),
+            SccacheDirEnv=Environment.GetEnvironmentVariable("SCCACHE_DIR")
         };
         return Inspect(options,token);
     }
@@ -315,6 +317,19 @@ internal static class DeveloperStorageInspector {
             ScanCache(options.PubCacheEnv,"developer","Flutter / Dart","Dart Pub Cache","build-cache",forceReadOnly:true);
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
             ScanCache(Path.Combine(options.UserProfile,".cache","puppeteer"),"developer","Puppeteer","Puppeteer Browsers","build-cache");
+            ScanCache(Path.Combine(options.UserProfile,".conda","pkgs"),"developer","Conda / Mamba","Conda Package Cache","build-cache",forceReadOnly:true);
+            ScanCache(Path.Combine(options.UserProfile,".triton","cache"),"developer","Triton","Triton Kernel Cache","build-cache");
+            // PyTorch Hub: read-only reference only, excluded from TotalCacheBytes to avoid double-counting with AI Radar
+            ScanCache(Path.Combine(options.UserProfile,".cache","torch","hub"),"developer","PyTorch","PyTorch Hub (see AI Radar)","ai-radar-ref",forceReadOnly:true,excludeFromTotal:true);
+            ScanCache(Path.Combine(options.UserProfile,".cache","pre-commit"),"developer","pre-commit","pre-commit Cache","build-cache");
+        }
+        if(!string.IsNullOrWhiteSpace(options.SccacheDirEnv))
+            ScanCache(options.SccacheDirEnv,"developer","sccache","sccache Build Cache","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.AppData)){
+            // Only V8 bytecode cache (CachedData); never touch User/ or workspaceStorage.
+            ScanCache(Path.Combine(options.AppData,"Cursor","CachedData"),"developer","Cursor","Cursor CachedData","build-cache");
+            ScanCache(Path.Combine(options.AppData,"Windsurf","CachedData"),"developer","Windsurf","Windsurf CachedData","build-cache");
+            ScanCache(Path.Combine(options.AppData,"Code","CachedData"),"developer","VS Code","VS Code CachedData","build-cache");
         }
 
         if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
@@ -337,10 +352,18 @@ internal static class DeveloperStorageInspector {
             ScanCache(Path.Combine(options.LocalAppData,"D3DSCache"),"shader","DirectX","DirectX Shader Cache","shader-recompile");
             ScanCache(Path.Combine(options.LocalAppData,"NVIDIA","DXCache"),"shader","NVIDIA","NVIDIA DXCache","shader-recompile");
             ScanCache(Path.Combine(options.LocalAppData,"NVIDIA","GLCache"),"shader","NVIDIA","NVIDIA GLCache","shader-recompile");
+            ScanCache(Path.Combine(options.LocalAppData,"NVIDIA","OptixCache"),"shader","NVIDIA","NVIDIA OptixCache","shader-recompile");
             ScanCache(Path.Combine(options.LocalAppData,"AMD","DxCache"),"shader","AMD","AMD DxCache","shader-recompile");
             ScanCache(Path.Combine(options.LocalAppData,"AMD","GLCache"),"shader","AMD","AMD GLCache","shader-recompile");
             ScanCache(Path.Combine(options.LocalAppData,"AMD","VkCache"),"shader","AMD","AMD VkCache","shader-recompile");
             ScanCache(Path.Combine(options.LocalAppData,"Intel","ShaderCache"),"shader","Intel","Intel Shader Cache","shader-recompile");
+            ScanCache(Path.Combine(options.LocalAppData,"conda","conda","pkgs"),"developer","Conda / Mamba","Conda Package Cache","build-cache",forceReadOnly:true);
+            ScanCache(Path.Combine(options.LocalAppData,"pypoetry","Cache"),"developer","Poetry","Poetry Cache","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"ruff","cache"),"developer","Ruff","Ruff Cache","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"Composer"),"developer","Composer","Composer Cache","build-cache",forceReadOnly:true);
+            ScanCache(Path.Combine(options.LocalAppData,"JetBrains","Toolbox","download"),"developer","JetBrains","JetBrains Toolbox Downloads","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"Mozilla","sccache","cache"),"developer","sccache","sccache Build Cache","build-cache");
+            ScanCache(Path.Combine(options.LocalAppData,"Godot","shader_cache"),"engine","Godot","Godot Shader Cache","engine-ddc");
         }
         // HuggingFace Hub: read-only reference only, excluded from TotalCacheBytes to avoid double-counting with AI Radar
         string hfHub=!string.IsNullOrWhiteSpace(options.HfHomeEnv)
