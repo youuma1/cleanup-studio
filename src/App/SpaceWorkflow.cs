@@ -33,11 +33,11 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         foreach(var part in path.ToLowerInvariant().Split('\\','/').Reverse()){
             switch(part){
                 case "docker" or "wsl" or "wsl2":return "virtual";
-                case "d3dscache" or "dxcache" or "glcache" or "shadercache" or "shaders":return "shader";
+                case "d3dscache" or "dxcache" or "glcache" or "shadercache" or "shaders" or "optixcache" or "vkcache" or "dxccache" or "nv_cache" or "shader_cache":return "shader";
                 case "unity" or "unreal" or "unrealengine" or "deriveddatacache":return "engine";
-                case "npm" or ".npm" or "npm-cache" or ".gradle" or "gradle":return "developer";
-                case "models" or ".ollama" or "ollama" or "huggingface" or "comfyui" or ".lmstudio":return "ai";
-                case "steamapps" or "steam" or "workshop" or "steamlibrary":return "games";
+                case "npm" or ".npm" or "npm-cache" or ".gradle" or "gradle" or "uv" or "ruff" or "pypoetry" or ".cargo" or "pnpm" or "pnpm-cache" or ".conda" or "vcpkg" or "playwright" or "ms-playwright" or "sccache" or "node_modules" or "target" or ".zig-cache" or "zig-cache" or ".nuget":return "developer";
+                case "models" or ".ollama" or "ollama" or "huggingface" or "comfyui" or ".lmstudio" or ".triton" or "modelscope" or "foundry" or "lemonade" or "llama.cpp" or "jan" or "anythingllm" or "gpt4all" or "msty" or "localai" or "stabilitymatrix" or "invokeai" or "swarmui":return "ai";
+                case "steamapps" or "steam" or "workshop" or "steamlibrary" or "epic games" or "gog galaxy" or "battle.net":return "games";
                 case "downloads":return "sweeper";
             }
         }

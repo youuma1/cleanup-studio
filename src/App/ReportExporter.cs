@@ -46,22 +46,25 @@ internal static class ReportExporter {
             projection=$"<line x1='447' y1='{Y(f.CurrentFreeBytes)}' x2='{447+15*horizon}' y2='{Y(f.CurrentFreeBytes+f.BytesPerWeek*(horizon/7d))}' stroke='#be5300' stroke-width='3' stroke-dasharray='5 3'/>";
         }
         sections["System reserves (bytes)"]=reserves.Select(x=>new Row(x.Key,x.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+        var grid="<line x1='12' y1='10' x2='592' y2='10' stroke='currentColor' stroke-opacity='.14' stroke-width='1'/>"
+            +"<line x1='12' y1='68' x2='592' y2='68' stroke='currentColor' stroke-opacity='.14' stroke-width='1'/>"
+            +"<line x1='12' y1='126' x2='592' y2='126' stroke='currentColor' stroke-opacity='.18' stroke-width='1'/>";
         var html=new System.Text.StringBuilder();
         html.Append(System.Globalization.CultureInfo.InvariantCulture,$$$"""
         <!doctype html><html lang="{{{H(L.Code)}}}"><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
         <meta name="viewport" content="width=device-width, initial-scale=1"><title>Cleanup Studio</title>
-        <style>body{margin:4% auto;max-width:850px;padding:20px;font:16px system-ui;color:#172444;background:#f5f8ff}h2{margin-top:2em}table,svg{width:100%;background:white;border-radius:14px}td{padding:10px;overflow-wrap:anywhere;border-bottom:1px solid #dde4ef}td:last-child{text-align:right}@media print{body{background:white;margin:0}tr,h2{break-inside:avoid}h2{break-after:avoid}}</style>
-        <h1>Cleanup Studio · {{{DateTime.Today:yyyy-MM-dd}}}</h1>{{{H(L.T("Privacy Mode"))}}} · {{{H(L.T(privacy?"Enabled":"Disabled"))}}}
+        <style>:root{--bg:#f5f8fa;--panel:#fff;--line:#d4dde7;--ink:#132131;--muted:#4a5d73;--accent:#007865;--tint:#dcf4ee;--row:#f2f6fa;--chart:#2656c7}@media (prefers-color-scheme:dark){:root{--bg:#0e1218;--panel:#161c25;--line:#2e3947;--ink:#eef4fc;--muted:#9aa8bc;--accent:#63e1c4;--tint:#163331;--row:#1b2330;--chart:#6e94ff}}*{box-sizing:border-box}body{margin:0 auto;max-width:880px;padding:36px 24px 56px;font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--bg)}.hero{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:22px 24px;background:var(--panel);border:1px solid var(--line);border-radius:16px;margin-bottom:20px}h1{margin:0;font-size:22px;font-weight:650;letter-spacing:-.02em}.badge{display:inline-flex;align-items:center;padding:5px 12px;border-radius:999px;background:var(--tint);color:var(--accent);font-size:13px;font-weight:600}h2{margin:28px 0 10px;font-size:15px;font-weight:650;color:var(--muted);letter-spacing:-.005em}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}.chart{padding:16px 20px}svg{display:block;width:100%;height:auto;color:var(--muted)}table{width:100%;border-collapse:collapse}td{padding:11px 18px;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}tr:nth-child(even) td{background:var(--row)}td:last-child{text-align:right;color:var(--muted);white-space:nowrap}.meta{margin-top:8px;font-size:13px;color:var(--muted)}@media print{:root{--bg:#fff;--panel:#fff;--line:#cbd5e1;--ink:#0f172a;--muted:#475569;--tint:#eef2f6;--row:#f8fafc;--chart:#2656c7}body{padding:0;max-width:none}.hero,.card{box-shadow:none}tr,h2,.card{break-inside:avoid}h2{break-after:avoid}}</style>
+        <div class="hero"><h1>Cleanup Studio · {{{DateTime.Today:yyyy-MM-dd}}}</h1><span class="badge">{{{H(L.T("Privacy Mode"))}}} · {{{H(L.T(privacy?"Enabled":"Disabled"))}}}</span></div>
         <h2>{{{H(L.T("Free space"))}}} · {{{H(L.T("Samples"))}}} {{{days.Length}}}</h2>
-        <svg role="img" aria-label="{{{H(L.T("Free space"))}}}" viewBox="0 0 604 140" fill="#3654cf"><polyline fill="none" stroke="#3654cf" stroke-width="3" points="{{{string.Join(" ",points)}}}"/>{{{dots}}}{{{projection}}}</svg>
-        {{{H(days.Length==0?L.T("No measurements"):$"{days[0].date:d} → {days[^1].date:d} · {days[^1].free:N0} B")}}}
+        <div class="card chart"><svg role="img" aria-label="{{{H(L.T("Free space"))}}}" viewBox="0 0 604 140" fill="var(--chart)">{{{grid}}}<polyline fill="none" stroke="var(--chart)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="{{{string.Join(" ",points)}}}"/>{{{dots}}}{{{projection}}}</svg>
+        <div class="meta">{{{H(days.Length==0?L.T("No measurements"):$"{days[0].date:d} → {days[^1].date:d} · {days[^1].free:N0} B")}}}</div></div>
         """);
         foreach(var (label,rows) in sections.Reverse()){
-            html.Append("<h2>").Append(H(L.T(label))).Append(" · ").Append(rows.Length).Append("</h2><table>");
+            html.Append("<h2>").Append(H(L.T(label))).Append(" · ").Append(rows.Length).Append("</h2><div class=\"card\"><table>");
             foreach(var row in rows)
                 html.Append("<tr><td>").Append(H(row.Name)).Append("</td><td>").Append(H(row.Detail)).Append("</td></tr>");
-            html.Append("</table>");
+            html.Append("</table></div>");
         }
         return html.Append("</html>").ToString();
     }

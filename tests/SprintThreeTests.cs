@@ -538,6 +538,15 @@ internal static class SprintThreeTests {
               ds2.Items.Any(a=>a.Kind=="Python"&&Path.GetFileName(a.Path)==".nox")&&
               ds2.Items.Any(a=>a.Kind=="Python"&&Path.GetFileName(a.Path)==".tox"),
             "DevSpace discovers Zig (.zig-cache whole-dir, zig-out) and Python (.nox/.tox)");
+
+        // Wave Q: SpaceWorkflow.Destination smart routing for 2026 paths
+        check(SpaceWorkflow.Destination(@"C:\Users\dev\AppData\Local\NVIDIA\OptixCache\data")=="shader"&&
+              SpaceWorkflow.Destination(@"C:\Users\dev\AppData\Local\ruff\cache")=="developer"&&
+              SpaceWorkflow.Destination(@"C:\repo\app\.zig-cache\o")=="developer"&&
+              SpaceWorkflow.Destination(@"C:\Users\dev\.triton\cache")=="ai"&&
+              SpaceWorkflow.Destination(@"C:\Users\dev\ModelScope\hub")=="ai"&&
+              SpaceWorkflow.Destination(@"C:\Program Files\Epic Games\Fort")=="games",
+            "SpaceWorkflow.Destination routes 2026 shader, developer, AI and game paths accurately");
     }
 
     static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){
