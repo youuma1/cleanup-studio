@@ -973,7 +973,7 @@ internal static class AiRadar {
                 string key=Unquote(trimmed[..colon]);
                 string value=trimmed[(colon+1)..].Trim();
                 bool indented=indent>0;
-                bool block=value.StartsWith("|",StringComparison.Ordinal)||value.StartsWith(">",StringComparison.Ordinal);
+                bool block=value.StartsWith('|')||value.StartsWith('>');
                 var values=new List<string>();
                 if(block){
                     while(i+1<lines.Count){
@@ -988,7 +988,7 @@ internal static class AiRadar {
                     }
                 }else{
                     value=Unquote(value);
-                    if(value.StartsWith("[",StringComparison.Ordinal)&&value.EndsWith("]",StringComparison.Ordinal)){
+                    if(value.StartsWith('[')&&value.EndsWith(']')){
                         var parts=new List<string>();
                         var current=new System.Text.StringBuilder();
                         char quote='\0';
@@ -1093,7 +1093,7 @@ internal static class AiRadar {
                     Platform="Docker Model Runner",
                     Kind="model",
                     Format=magic,
-                    Name=blob.Name.Length>16?blob.Name.Substring(0,16)+"…":blob.Name,
+                    Name=blob.Name.Length>16?string.Concat(blob.Name.AsSpan(0,16),"…"):blob.Name,
                     Expected=blob,Path=blob.Path,
                     InventoryOnly=true,
                     SizeBytes=blob.Length,
@@ -1405,7 +1405,17 @@ internal static class AiRadar {
     }
 
     static string HashText(string value){
-        return Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)));
+        var enc=System.Text.Encoding.UTF8;
+        int maxBytes=enc.GetMaxByteCount(value.Length);
+        Span<byte> digest=stackalloc byte[32];
+        if(maxBytes<=256){
+            Span<byte> buffer=stackalloc byte[maxBytes];
+            int written=enc.GetBytes(value.AsSpan(),buffer);
+            SHA256.HashData(buffer[..written],digest);
+        }else{
+            SHA256.HashData(enc.GetBytes(value),digest);
+        }
+        return Convert.ToHexStringLower(digest);
     }
 
     static string PhysicalFileKey(string path){
@@ -1490,34 +1500,46 @@ internal static class AiRadar {
         out long sharedBytes,
         out Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)> physicalEntries){
         var physical=new Dictionary<string,long>(items.Count,StringComparer.Ordinal);
-        physicalEntries=new Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)>(items.Count,StringComparer.Ordinal);
+        var entries=new Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)>(items.Count,StringComparer.Ordinal);
+        physicalEntries=entries;
         var shared=new HashSet<string>();
         using var identities=new FileGuard.IdentityReader();
+        string RecordPhysical(AiRadarItem item,string path,long length,FileGuard.FileKey id,uint links){
+            string key=id.Key;
+            if(links>1){item.Linked=true;shared.Add(key);}
+            if(!physical.TryAdd(key,length))shared.Add(key);
+            if(!entries.TryGetValue(key,out var entry)){
+                entry=(length,Math.Max(1,(int)Math.Min(int.MaxValue,links)),new HashSet<Guid>(),links>1?new(StringComparer.OrdinalIgnoreCase):null);
+                entries[key]=entry;
+            }else if(links>entry.links){
+                entry=(entry.bytes,Math.Max(entry.links,(int)Math.Min(int.MaxValue,links)),entry.refs,entry.paths??new(StringComparer.OrdinalIgnoreCase));
+                entries[key]=entry;
+            }
+            entry.paths?.Add(path);
+            entry.refs.Add(item.Id);
+            if(ProtectedPaths.IsVirtualDiskPath(path))item.Unverified=true;
+            return key+":"+length;
+        }
         foreach(var item in items) {
             token.ThrowIfCancellationRequested();
             if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
+            if(!item.IsDirectory&&(item.Blocks==null||item.Blocks.Length==0)){
+                if(!identities.TryRead(item.Path,out var singleId,out var singleLinks,out long singleLength)){
+                    item.Unverified=true;
+                    continue;
+                }
+                item.Fingerprint=HashText(RecordPhysical(item,item.Path,singleLength,singleId,singleLinks));
+                continue;
+            }
             var files=ModelFiles(item,token);
             if(files==null){item.Unverified=true;continue;}
-            var keys=new List<string>(1);
+            var keys=new List<string>(files.Count);
             foreach(var file in files) {
                 if(!identities.TryRead(file.Path,out var id,out var links)){
                     item.Unverified=true;
                     continue;
                 }
-                string key=id.Key;
-                keys.Add(key+":"+file.Length);
-                if(links>1){item.Linked=true;shared.Add(key);}
-                if(!physical.TryAdd(key,file.Length))shared.Add(key);
-                if(!physicalEntries.TryGetValue(key,out var entry)){
-                    entry=(file.Length,Math.Max(1,(int)Math.Min(int.MaxValue,links)),new HashSet<Guid>(),links>1?new(StringComparer.OrdinalIgnoreCase):null);
-                    physicalEntries[key]=entry;
-                }else if(links>entry.links){
-                    entry=(entry.bytes,Math.Max(entry.links,(int)Math.Min(int.MaxValue,links)),entry.refs,entry.paths??new(StringComparer.OrdinalIgnoreCase));
-                    physicalEntries[key]=entry;
-                }
-                entry.paths?.Add(file.Path);
-                entry.refs.Add(item.Id);
-                if(ProtectedPaths.IsVirtualDiskPath(file.Path))item.Unverified=true;
+                keys.Add(RecordPhysical(item,file.Path,file.Length,id,links));
             }
             if(keys.Count>1)keys.Sort(StringComparer.Ordinal);
             item.Fingerprint=HashText(keys.Count==1?keys[0]:string.Join("\n",keys));

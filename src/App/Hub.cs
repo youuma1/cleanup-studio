@@ -103,7 +103,7 @@ internal sealed partial class Shell {
                     (u.State==PackageUpdateState.RebootRequired && u.ErrorCode is WinGet.RebootRequiredToFinish or WinGet.ErrorSuccessRebootRequired),
                 Message=u.State.ToString()}).ToArray();
             bool historySaved=true;
-            try { await Task.Run(()=>WinGet.AppendHistory(entries)); }
+            try { await Task.Run(()=>WinGet.AppendHistory(entries),CancellationToken.None); }
             catch(Exception error) {
                 historySaved=false;
                 System.Diagnostics.Debug.WriteLine(error.GetType().Name);

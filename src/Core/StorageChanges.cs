@@ -110,14 +110,14 @@ internal static class StorageChanges {
             return new("single",mode,availableModes??[],rootKey,latestUtc,null,latest.TotalBytes,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
 
         DateTime? baselineUtc=ParseUtc(baseline.CapturedAtUtc);
-        var prevMap=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+        var prevMap=new Dictionary<string,long>(baseline.Folders?.Length??0,StringComparer.OrdinalIgnoreCase);
         foreach(var f in baseline.Folders??[]){
             if(f==null||string.IsNullOrWhiteSpace(f.Path))continue;
             string key=DiskAnalyzer.NormalizeDirKey(f.Path);
             if(string.Equals(key,rootKey,StringComparison.OrdinalIgnoreCase))continue;
             prevMap[key]=f.Bytes;
         }
-        var currMap=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+        var currMap=new Dictionary<string,long>(latest.Folders?.Length??0,StringComparer.OrdinalIgnoreCase);
         foreach(var f in latest.Folders??[]){
             if(f==null||string.IsNullOrWhiteSpace(f.Path))continue;
             string key=DiskAnalyzer.NormalizeDirKey(f.Path);
@@ -144,7 +144,8 @@ internal static class StorageChanges {
         }
 
         // A removed ancestor accounts for all its removed descendants.
-        var removedIndex=rawRemoved.ToDictionary(e=>e.Path,_=>0,StringComparer.OrdinalIgnoreCase);
+        var removedIndex=new Dictionary<string,int>(rawRemoved.Count,StringComparer.OrdinalIgnoreCase);
+        for(int i=0;i<rawRemoved.Count;i++)removedIndex[rawRemoved[i].Path]=0;
         var removedLookup=removedIndex.GetAlternateLookup<ReadOnlySpan<char>>();
         var nonOverlappingRemoved=rawRemoved.OrderBy(e=>PathDepth(e.Path)).ThenBy(e=>e.DeltaBytes)
             .Where(e=>FindParent(removedLookup,e.Path)<0);
@@ -290,7 +291,7 @@ internal static class StorageChanges {
 
         var newest=ordered[^1];
         var sourcePath=newest.RootPath;
-        if(Path.IsPathFullyQualified(sourcePath)&&!sourcePath.StartsWith(@"\")){
+        if(Path.IsPathFullyQualified(sourcePath)&&!sourcePath.StartsWith('\\')){
             bool missing=false;
             try{missing=!File.GetAttributes(sourcePath).HasFlag(FileAttributes.Directory);}
             catch(IOException e) when(e is DirectoryNotFoundException or FileNotFoundException){missing=true;}

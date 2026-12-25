@@ -5,7 +5,7 @@ internal sealed partial class Shell {
     GameLibrary library;
     Exclusions editor;
     static string Accent(){
-        try{return "#"+(((int)Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM","ColorizationColor",0xff5588)&0xffffff).ToString("X6"));}
+        try{return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM","ColorizationColor",0xff5588) is int color?"#"+((color&0xffffff).ToString("X6",System.Globalization.CultureInfo.InvariantCulture)):"#4488ff";}
         catch{return "#4488ff";}
     }
     object Settings(){

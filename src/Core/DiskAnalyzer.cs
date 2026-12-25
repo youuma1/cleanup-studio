@@ -207,7 +207,7 @@ namespace CleanupStudio {
                 for(int i=0;i<n.Children.Count;i++)stack.Push(n.Children[i]);
             }
 
-            string prefix=key.EndsWith("\\",StringComparison.Ordinal)?key:key+"\\";
+            string prefix=key.EndsWith('\\')?key:key+"\\";
             if(TopFiles!=null) {
                 TopFiles.RemoveAll(f=>f.FullPath.StartsWith(prefix,StringComparison.OrdinalIgnoreCase));
             }
@@ -291,33 +291,27 @@ namespace CleanupStudio {
         static readonly string[] CategoryNames=new[] {
             "Видео","Изображения","Аудио","Архивы","Образы и установщики","Документы","Код и сборки","Прочее"
         };
+        static readonly string[] VideoExts=[".mp4",".mkv",".avi",".mov",".wmv",".flv",".webm",".m4v",".mpg",".mpeg",".ts",".m2ts",".3gp",".vob"];
+        static readonly string[] ImageExts=[".jpg",".jpeg",".png",".gif",".bmp",".webp",".svg",".ico",".tif",".tiff",".heic",".heif",".avif",".psd",".raw",".cr2",".nef",".arw",".dng"];
+        static readonly string[] AudioExts=[".mp3",".wav",".flac",".aac",".ogg",".opus",".m4a",".wma",".aiff",".aif",".alac",".mid",".midi"];
+        static readonly string[] ArchiveExts=[".zip",".rar",".7z",".tar",".gz",".tgz",".bz2",".xz",".zst",".cab",".lz4",".jar",".war"];
+        static readonly string[] InstallerExts=[".iso",".exe",".msi",".msix",".msixbundle",".appx",".appxbundle",".vhdx",".vhd",".img",".dmg",".wim",".esd",".vmdk",".vdi",".msp",".msm"];
+        static readonly string[] DocumentExts=[".pdf",".doc",".docx",".xls",".xlsx",".ppt",".pptx",".odt",".ods",".odp",".rtf",".txt",".md",".csv",".epub",".fb2",".djvu",".one"];
+        static readonly string[] CodeExts=[
+            ".cs",".cpp",".cc",".cxx",".c",".h",".hpp",".py",".js",".jsx",".ts",".tsx",".java",".kt",".go",".rs",".rb",".php",".swift",".lua",".luau",
+            ".ps1",".psm1",".sh",".bat",".cmd",".sql",".html",".htm",".css",".scss",".less",".json",".xml",".yaml",".yml",".toml",".ini",".cfg",
+            ".sln",".csproj",".vcxproj",".props",".targets",".pdb",".obj",".lib",".dll",".so",".o",".class",".pyc",".map",".nupkg",".whl"
+        ];
         static readonly Dictionary<string,int> ExtensionCategoryMap=BuildExtensionCategoryMap();
-
         static Dictionary<string,int> BuildExtensionCategoryMap() {
             var map=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
-            AddExtensions(map,0,new[]{
-                ".mp4",".mkv",".avi",".mov",".wmv",".flv",".webm",".m4v",".mpg",".mpeg",".ts",".m2ts",".3gp",".vob"
-            });
-            AddExtensions(map,1,new[]{
-                ".jpg",".jpeg",".png",".gif",".bmp",".webp",".svg",".ico",".tif",".tiff",".heic",".heif",".avif",".psd",".raw",".cr2",".nef",".arw",".dng"
-            });
-            AddExtensions(map,2,new[]{
-                ".mp3",".wav",".flac",".aac",".ogg",".opus",".m4a",".wma",".aiff",".aif",".alac",".mid",".midi"
-            });
-            AddExtensions(map,3,new[]{
-                ".zip",".rar",".7z",".tar",".gz",".tgz",".bz2",".xz",".zst",".cab",".lz4",".jar",".war"
-            });
-            AddExtensions(map,4,new[]{
-                ".iso",".exe",".msi",".msix",".msixbundle",".appx",".appxbundle",".vhdx",".vhd",".img",".dmg",".wim",".esd",".vmdk",".vdi",".msp",".msm"
-            });
-            AddExtensions(map,5,new[]{
-                ".pdf",".doc",".docx",".xls",".xlsx",".ppt",".pptx",".odt",".ods",".odp",".rtf",".txt",".md",".csv",".epub",".fb2",".djvu",".one"
-            });
-            AddExtensions(map,6,new[]{
-                ".cs",".cpp",".cc",".cxx",".c",".h",".hpp",".py",".js",".jsx",".ts",".tsx",".java",".kt",".go",".rs",".rb",".php",".swift",".lua",".luau",
-                ".ps1",".psm1",".sh",".bat",".cmd",".sql",".html",".htm",".css",".scss",".less",".json",".xml",".yaml",".yml",".toml",".ini",".cfg",
-                ".sln",".csproj",".vcxproj",".props",".targets",".pdb",".obj",".lib",".dll",".so",".o",".class",".pyc",".map",".nupkg",".whl"
-            });
+            AddExtensions(map,0,VideoExts);
+            AddExtensions(map,1,ImageExts);
+            AddExtensions(map,2,AudioExts);
+            AddExtensions(map,3,ArchiveExts);
+            AddExtensions(map,4,InstallerExts);
+            AddExtensions(map,5,DocumentExts);
+            AddExtensions(map,6,CodeExts);
             return map;
         }
 
@@ -496,7 +490,7 @@ namespace CleanupStudio {
             foreach(var entry in FastScanner.Walk(rootKey,stats,token,false,false,DateTime.MinValue,true,includeCloud:true)) {
                 if((progress!=null||meter!=null) && reportClock.ElapsedMilliseconds>=150) {
                     ReportMeter(entry.Directory?entry.Path:Path.GetDirectoryName(entry.Path));
-                    progress?.Report(L.T("Files")+": "+stats.Files.ToString("N0")+" · "+Engine.Size(stats.Bytes));
+                    progress?.Report(L.T("Files")+": "+stats.Files.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)+" · "+Engine.Size(stats.Bytes));
                     reported=true;
                     reportClock.Restart();
                 }
@@ -613,7 +607,7 @@ namespace CleanupStudio {
             result.RebuildGrowthNodes();
 
             if(progress!=null && (!reported||reportClock.ElapsedMilliseconds>=100)) {
-                progress.Report(L.T("Files")+": "+stats.Files.ToString("N0")+" · "+Engine.Size(stats.Bytes));
+                progress.Report(L.T("Files")+": "+stats.Files.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)+" · "+Engine.Size(stats.Bytes));
             }
             result.Elapsed=elapsed.Elapsed;
             return result;
@@ -684,7 +678,7 @@ namespace CleanupStudio {
         }
 
         internal static string SnapshotHistoryFileName(string rootKey) {
-            return "hist-"+SnapshotFileName(rootKey).Substring(5);
+            return string.Concat("hist-",SnapshotFileName(rootKey).AsSpan(5));
         }
 
         internal static void EnsureSnapshotDirectoryLocked(string dir) {

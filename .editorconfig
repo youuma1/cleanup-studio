@@ -1,0 +1,14 @@
+root = true
+
+[*.cs]
+# Internal DTO/struct fields are part of JSON and Win32 layouts.
+dotnet_diagnostic.CA1051.severity = none
+# Internal helper methods intentionally place CancellationToken where callers expect it.
+dotnet_diagnostic.CA1068.severity = none
+# Internal bridge helpers intentionally return object for System.Text.Json anonymous payloads.
+dotnet_diagnostic.CA1859.severity = none
+# Internal Shell NativeWindow disposes owned WinForms/WebView2 resources in WM_DESTROY (WndProc case 2).
+dotnet_diagnostic.CA1001.severity = none
+# P/Invoke declarations use CharSet.Unicode StringBuilder only on non-hot paths (GetWindowText, RmStartSession, GetFinalPathNameByHandle).
+dotnet_diagnostic.CA1838.severity = none
+

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Threading;
 
 namespace CleanupStudio;
-internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock,Func<string> systemRoot=null,Func<string[]> readProtectedRoots=null,string snapshotRoot=null) {
+internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock,Func<string> systemRoot=null,Func<string[]> readProtectedRoots=null,string snapshotRoot=null):IDisposable {
     readonly Dictionary<Guid,object> objects=new();
     readonly Dictionary<object,Guid> ids=new();
     DiskScanResult disk;
@@ -15,8 +15,14 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     DevSpace.Artifact[] selected=[];
     bool dry,direct;
     CancellationTokenSource active;
-    internal bool Busy=>active!=null;
-    internal void Cancel()=>active?.Cancel();
+    internal bool Busy=>Volatile.Read(ref active)!=null;
+    internal void Cancel(){try{Volatile.Read(ref active)?.Cancel();}catch(ObjectDisposedException){}}
+    public void Dispose(){
+        var cts=Interlocked.Exchange(ref active,null);
+        if(cts==null)return;
+        try{cts.Cancel();}catch(ObjectDisposedException){}
+        cts.Dispose();
+    }
     readonly Dictionary<string,int> labels=new(StringComparer.OrdinalIgnoreCase);
     string Label(string path,bool directory=true){
         if(!labels.TryGetValue(path,out var index))labels[path]=index=labels.Count;
@@ -78,7 +84,8 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         if(!passive&&Busy)throw new InvalidOperationException();
         if(disk==null&&request.Method.StartsWith("disk.",StringComparison.Ordinal)&&request.Method is not ("disk.analyze" or "disk.changes"))
             throw new InvalidOperationException();
-        using var cts=passive?null:active=new CancellationTokenSource();
+        var cts=passive?null:new CancellationTokenSource();
+        if(cts!=null)Volatile.Write(ref active,cts);
         try {
             var token=cts?.Token??CancellationToken.None;
             var p=request.Data;
@@ -224,7 +231,9 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                 }
                 default:throw new FormatException();
             }
-        }finally {if(!passive)active=null;}
+        }finally {
+            if(cts!=null&&Interlocked.CompareExchange(ref active,null,cts)==cts)cts.Dispose();
+        }
     }
 }
 
@@ -239,7 +248,7 @@ internal sealed partial class Shell {
         return dialog.SelectedPath;
     }
     internal static ProcessStartInfo Reveal(string path){
-        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||path.Contains('"')||
+        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\",StringComparison.Ordinal)||path.Contains('"')||
            !File.Exists(path)&&!Directory.Exists(path))throw new IOException();
         return new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){
             UseShellExecute=false,ArgumentList={"/select,",path}};

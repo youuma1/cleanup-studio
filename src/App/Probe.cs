@@ -43,7 +43,7 @@ internal sealed partial class Shell {
             await Task.Delay(900);
             foreach(int mode in new[]{2,1,2}){
                 int value=mode;
-                DwmSetWindowAttribute(Handle,38,ref value,4);
+                _=DwmSetWindowAttribute(Handle,38,ref value,4);
                 await Task.Delay(900);
                 colors.Add(BackgroundPixel());
             }
@@ -84,7 +84,7 @@ internal sealed partial class Shell {
             int rows=0;
             for(int i=0;i<120 && rows==0;i++){
                 await Task.Delay(250);
-                rows=int.Parse(await web.ExecuteScriptAsync("document.querySelectorAll('.list label').length"));
+                rows=int.Parse(await web.ExecuteScriptAsync("document.querySelectorAll('.list label').length"),System.Globalization.CultureInfo.InvariantCulture);
             }
             Console.WriteLine(JsonSerializer.Serialize(new {startup,spaces,colors,alternate,dropMatched,dashboard=JsonSerializer.Deserialize<JsonElement>(dashboard),privacy,language,theme,paused,resumed,rows}));
         }catch(Exception e){Console.WriteLine(e.GetType().Name);}

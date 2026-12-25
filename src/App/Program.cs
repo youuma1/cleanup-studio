@@ -90,7 +90,14 @@ internal sealed partial class Shell:NativeWindow {
     bool minimized,ready,sampling,closing,initialized;
     CoreWebView2Controller controller;
     CoreWebView2 web;
-    bool Ru=>L.Code=="ru";
+    CancellationTokenSource startTimeout;
+    void CancelStartTimeout(){
+        var cts=Interlocked.Exchange(ref startTimeout,null);
+        if(cts==null)return;
+        try{cts.Cancel();}catch(ObjectDisposedException){}
+        cts.Dispose();
+    }
+    static bool Ru=>L.Code=="ru";
     readonly string snapshotLocal;
     readonly string rolledBackUpdateId;
     internal Shell(bool probe,string snapshotRoot=null,string rolledBackUpdateId=null) {
@@ -112,7 +119,7 @@ internal sealed partial class Shell:NativeWindow {
         int mica=2;
         var margins=new Rectangle(-1,-1,-1,-1);
         backdrop=DwmSetWindowAttribute(Handle,38,ref mica,4)==0 && DwmExtendFrameIntoClientArea(Handle,ref margins)==0;
-        Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR",Background.ToArgb().ToString("X8"));
+        Environment.SetEnvironmentVariable("WEBVIEW2_DEFAULT_BACKGROUND_COLOR",Background.ToArgb().ToString("X8",System.Globalization.CultureInfo.InvariantCulture));
         Theme();
         timer.Tick+=async (_,_)=>await Sample();
     }
@@ -126,10 +133,10 @@ internal sealed partial class Shell:NativeWindow {
     [DllImport("user32")] static extern bool InvalidateRect(nint hwnd,nint rect,bool erase);
     void Theme() {
         int dark=Dark?1:0;
-        DwmSetWindowAttribute(Handle,20,ref dark,4);
+        _=DwmSetWindowAttribute(Handle,20,ref dark,4);
         int border=dark==1?0x463930:0xe6dbd2,caption=ColorTranslator.ToWin32(Background);
-        DwmSetWindowAttribute(Handle,34,ref border,4);
-        DwmSetWindowAttribute(Handle,35,ref caption,4);
+        _=DwmSetWindowAttribute(Handle,34,ref border,4);
+        _=DwmSetWindowAttribute(Handle,35,ref caption,4);
         if(controller!=null)controller.DefaultBackgroundColor=Background;
         InvalidateRect(Handle,0,true);
     }
@@ -138,7 +145,8 @@ internal sealed partial class Shell:NativeWindow {
         shown=Program.Age;
         await Task.Yield();
         try {
-            var env=await CoreWebView2Environment.CreateAsync(null,WebFolder());
+            var env=webEnv??await CoreWebView2Environment.CreateAsync(null,WebFolder());
+            webEnv=env;
             if(closing)return;
             var creation=env.CreateCoreWebView2ControllerAsync(Handle);
             // Load translations and prepare the initial RPC payload while Chromium starts.
@@ -152,10 +160,17 @@ internal sealed partial class Shell:NativeWindow {
             Resize();
             web=controller.CoreWebView2;
             Configure(env);
-            if(Program.Timing)web.ContentLoading+=(_,_)=>content=Program.Age;
+            if(Program.Timing)web.ContentLoading+=OnContentLoading;
             var started=web;
+            CancelStartTimeout();
+            var timeoutCts=new CancellationTokenSource();
+            Volatile.Write(ref startTimeout,timeoutCts);
             web.Navigate(Rpc.Page);
-            await Task.Delay(15000);
+            try{await Task.Delay(15000,timeoutCts.Token);}
+            catch(OperationCanceledException){return;}
+            finally{
+                if(Interlocked.CompareExchange(ref startTimeout,null,timeoutCts)==timeoutCts)timeoutCts.Dispose();
+            }
             if(web==started && !ready && !closing)throw new TimeoutException("Dashboard");
         } catch(Exception e){
             if(Program.Timing){Console.WriteLine(e.GetType().Name);DestroyHandle();return;}
@@ -211,7 +226,7 @@ internal sealed partial class Shell:NativeWindow {
                 if(workflow.Busy||space.Busy||toolBusy){toolCancel?.Cancel();workflow.Cancel();space.Cancel();closing=true;return;}
                 break;
             case 2:
-                closing=true;activity?.Dispose();DisposeTray(ref tray);diskTimer.Dispose();timer.Dispose();controller?.Close();Application.ExitThread();break;
+                closing=true;CancelStartTimeout();activity?.Dispose();DisposeTray(ref tray);diskTimer.Dispose();timer.Dispose();workflow.Dispose();space.Dispose();controller?.Close();Application.ExitThread();break;
         }
         base.WndProc(ref m);
     }
@@ -229,6 +244,7 @@ internal sealed partial class Shell:NativeWindow {
     }
     async void Reveal(){
         if(ready || closing)return;
+        CancelStartTimeout();
         ready=true;
         if(!probe){controller.IsVisible=!minimized;ShowWindow(Handle,5);}
         if(Program.Timing){

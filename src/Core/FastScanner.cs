@@ -185,7 +185,7 @@ namespace CleanupStudio {
                             uint attributes=(uint)Marshal.ReadInt32(buffer,offset+56);
                             bool cloud=includeCloud && (attributes&16)==0 && FileGuard.IsCloud(attributes)
                                 && ((attributes&1024)==0 || (Marshal.ReadInt32(buffer,offset+(directory.Extended?68:64))&0xffff0fff)==0x9000001a);
-                            if((!cloud && (attributes&Excluded)!=0) || name.EndsWith(".") || name.EndsWith(" "))
+                            if((!cloud && (attributes&Excluded)!=0) || name.EndsWith('.') || name.EndsWith(' '))
                             {
                                 Interlocked.Increment(ref stats.Skipped);
                                 if((attributes&1024)!=0)Interlocked.Increment(ref stats.ReparseSkipped);
@@ -234,7 +234,7 @@ namespace CleanupStudio {
             int prefix=Path.GetFullPath(path).TrimEnd('\\').Length+1;
             foreach(var entry in Walk(path,totals,token,false,false,DateTime.MinValue,true)) {
                 if(progress!=null && timer.ElapsedMilliseconds>=150) {
-                    progress.Report(L.T("Files")+": "+totals.Files.ToString("N0")+" · "+Engine.Size(totals.Bytes));
+                    progress.Report(L.T("Files")+": "+totals.Files.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)+" · "+Engine.Size(totals.Bytes));
                     reported=true;
                     timer.Restart();
                 }
@@ -245,7 +245,7 @@ namespace CleanupStudio {
                 if(!folders.TryGetValue(key,out group))folders.Add(key,group=new FolderSize{Path=key});
                 if(!entry.Directory){group.Files++;group.Bytes+=entry.Length;}
             }
-            if(progress!=null&&(!reported||timer.ElapsedMilliseconds>=100))progress.Report(L.T("Files")+": "+totals.Files.ToString("N0")+" · "+Engine.Size(totals.Bytes));
+            if(progress!=null&&(!reported||timer.ElapsedMilliseconds>=100))progress.Report(L.T("Files")+": "+totals.Files.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)+" · "+Engine.Size(totals.Bytes));
             return new FolderScan {Totals=totals,Folders=folders.Values.OrderByDescending(g=>g.Bytes).ToList()};
         }
     }
@@ -349,7 +349,7 @@ namespace CleanupStudio {
                 long now=clock.ElapsedMilliseconds, previous=Interlocked.Read(ref last);
                 return now-previous>=100 && Interlocked.CompareExchange(ref last,now,previous)==previous;
             }
-            internal static string FileCount(long count) {return count.ToString("N0")+" "+L.T("Files");}
+            internal static string FileCount(long count) {return count.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)+" "+L.T("Files");}
             internal void Files(long count,bool force=false) {
                 if(output!=null && CanReport())output.Report(stage+": "+FileCount(count));
             }

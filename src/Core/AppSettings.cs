@@ -170,8 +170,8 @@ namespace CleanupStudio {
             var normalized=new SettingsData {
                 Version=1,
                 Language=L.Valid(source?.Language)?source.Language:null, Privacy=data.Privacy, HidePhotos=data.HidePhotos,
-                GameFolders=data.GameFolders??new string[0],
-                AiFolders=data.AiFolders??new string[0],
+                GameFolders=data.GameFolders??[],
+                AiFolders=data.AiFolders??[],
                 Schedule=data.Schedule??"Off",ScheduleTime=data.ScheduleTime??"09:00",ScheduleProfile=data.ScheduleProfile??"Basic",
                 ThemeMode=data.ThemeMode is "Midnight" or "Graphite" or "AMOLED"?data.ThemeMode:FormatThemeMode(ParseThemeMode(data.ThemeMode)),
                 UseSystemAccent=data.UseSystemAccent,
@@ -229,7 +229,7 @@ namespace CleanupStudio {
         internal static void ExportProfile(string path,WindowMode state,Exclusions exclusions) {
             if(exclusions.State!=ExclusionStorageState.Ready)throw new IOException("Сначала восстановите список исключений.");
             var profile=new Profile{Version=1,WindowState=SavedWindowState(state).ToString(),Exclusions=exclusions.TypedRules};
-            var json=new LegacyJson().Serialize(profile);
+            var json=LegacyJson.Serialize(profile);
             if(Utf8.GetByteCount(json)>ProfileLimit)throw new IOException("Профиль слишком велик.");
             WriteJson(path,json);
         }
@@ -324,7 +324,7 @@ namespace CleanupStudio {
         internal static void Save(string local,SettingsData data) {
             if(String.IsNullOrWhiteSpace(local))return;
             var normalized=Normalize(data);
-            string json=new LegacyJson().Serialize(normalized);
+            string json=LegacyJson.Serialize(normalized);
             if(Utf8.GetByteCount(json)>SettingsLimit)throw new IOException("Файл настроек слишком велик.");
             SaveLocal(local,SettingsJsonFile(local),json);
         }
@@ -340,7 +340,7 @@ namespace CleanupStudio {
         }
 
         internal static void SaveOperation(string local,string title,string status,bool pending) {
-            var json=new LegacyJson().Serialize(new {
+            var json=LegacyJson.Serialize(new {
                 Version=1, Utc=DateTime.UtcNow.ToString("o"), Title=title, Status=status, Pending=pending
             });
             SaveLocal(local,Path.Combine(AppDataDirectory(local),"last-interrupted-operation.json"),json);

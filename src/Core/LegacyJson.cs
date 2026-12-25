@@ -7,10 +7,10 @@ internal sealed class LegacyJson
 {
     internal static readonly JsonSerializerOptions Options = new() { AllowDuplicateProperties = false, PropertyNameCaseInsensitive = true };
     public int MaxJsonLength { get; set; } = 2097152;
-    public string Serialize(object value) => JsonSerializer.Serialize(value, Options);
+    public static string Serialize(object value) => JsonSerializer.Serialize(value, Options);
     public T Deserialize<T>(string text)
     {
-        if (text.Length > MaxJsonLength) throw new ArgumentException();
+        if (text.Length > MaxJsonLength) throw new ArgumentException("JSON exceeds max length.", nameof(text));
         try
         {
             if (typeof(T) == typeof(object[])) return (T)DeserializeObject(text);

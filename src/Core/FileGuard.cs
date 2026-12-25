@@ -192,7 +192,7 @@ namespace CleanupStudio {
                 if(pinnedParent!=null)parents.Push(full);
                 else for(var folder=new DirectoryInfo(full);folder!=null;folder=folder.Parent)parents.Push(folder.FullName);
                 foreach(string parent in parents) {
-                    if(parent.EndsWith(".") || parent.EndsWith(" "))throw new IOException("Недопустимый путь: "+parent);
+                    if(parent.EndsWith('.') || parent.EndsWith(' '))throw new IOException("Недопустимый путь: "+parent);
                     var handle=CreateFile(NativePath(parent),0x81u | (readSecurity && String.Equals(parent.TrimEnd('\\'),full.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)?0x20000u:0u),3u,
                         IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero);
                     lease.Add(handle);
@@ -284,13 +284,13 @@ namespace CleanupStudio {
         internal static bool RenameOpenHandle(SafeFileHandle source,string destination,bool replaceIfExists) {
             string name=NativePath(destination);
             byte[] nameBytes=Encoding.Unicode.GetBytes(name);
-            int nameOffset=(int)Marshal.OffsetOf(typeof(RenameInformation),"FileName");
+            int nameOffset=(int)Marshal.OffsetOf<RenameInformation>("FileName");
             int length=nameOffset+nameBytes.Length+2;
             IntPtr buffer=Marshal.AllocHGlobal(length);
             try {
                 for(int i=0;i<length;i++)Marshal.WriteByte(buffer,i,0);
                 Marshal.WriteInt32(buffer,replaceIfExists?3:2);
-                Marshal.WriteInt32(buffer,(int)Marshal.OffsetOf(typeof(RenameInformation),"FileNameLength"),nameBytes.Length);
+                Marshal.WriteInt32(buffer,(int)Marshal.OffsetOf<RenameInformation>("FileNameLength"),nameBytes.Length);
                 Marshal.Copy(nameBytes,0,IntPtr.Add(buffer,nameOffset),nameBytes.Length);
                 if(SetFileInformationByHandle(source,22,buffer,(uint)length))return true;
                 int error=Marshal.GetLastWin32Error();
@@ -313,7 +313,7 @@ namespace CleanupStudio {
         internal static void ClearReadOnlyOnHandle(SafeFileHandle handle,uint attributes,string path) {
             if((attributes & 1u)==0)return;
             var basic=new BasicInformation{FileAttributes=(attributes & ~1u)==0?0x80u:(attributes & ~1u)};
-            int size=Marshal.SizeOf(typeof(BasicInformation));
+            int size=Marshal.SizeOf<BasicInformation>();
             IntPtr ptr=Marshal.AllocHGlobal(size);
             try {
                 Marshal.StructureToPtr(basic,ptr,false);
@@ -473,13 +473,13 @@ namespace CleanupStudio {
         static void RenameOpenFile(SafeFileHandle source,string destination,VerifiedRead existing) {
             string name=NativePath(destination);
             byte[] nameBytes=Encoding.Unicode.GetBytes(name);
-            int nameOffset=(int)Marshal.OffsetOf(typeof(RenameInformation),"FileName");
+            int nameOffset=(int)Marshal.OffsetOf<RenameInformation>("FileName");
             int length=nameOffset+nameBytes.Length+2;
             IntPtr buffer=Marshal.AllocHGlobal(length);
             try {
                 for(int i=0;i<length;i++)Marshal.WriteByte(buffer,i,0);
                 Marshal.WriteInt32(buffer,existing==null?2:3);
-                Marshal.WriteInt32(buffer,(int)Marshal.OffsetOf(typeof(RenameInformation),"FileNameLength"),nameBytes.Length);
+                Marshal.WriteInt32(buffer,(int)Marshal.OffsetOf<RenameInformation>("FileNameLength"),nameBytes.Length);
                 Marshal.Copy(nameBytes,0,IntPtr.Add(buffer,nameOffset),nameBytes.Length);
                 if(SetFileInformationByHandle(source,22,buffer,(uint)length))return;
                 int error=Marshal.GetLastWin32Error();
@@ -526,8 +526,9 @@ namespace CleanupStudio {
             catch(UnauthorizedAccessException) {return false;}
             catch(Win32Exception) {return false;}
         }
+        static readonly System.Buffers.SearchValues<char> WildcardChars=System.Buffers.SearchValues.Create("*?");
         internal static void ValidateRulePath(string path,bool directory) {
-            int wildcard=path.IndexOfAny(new[]{'*','?'});
+            int wildcard=path.AsSpan().IndexOfAny(WildcardChars);
             string literal=wildcard>=0?path.Substring(0,path.LastIndexOf('\\',wildcard)+1):path;
             string parent=directory || wildcard>=0?literal:Path.GetDirectoryName(literal);
             for(string candidate=parent;!String.IsNullOrEmpty(candidate);candidate=Path.GetDirectoryName(candidate.TrimEnd('\\'))) {
@@ -582,20 +583,27 @@ namespace CleanupStudio {
         internal sealed class IdentityReader : IDisposable {
             DirectoryLease directory;
             internal bool TryRead(string path,out FileKey key,out uint links){
-                key=default;links=0;
+                return TryRead(path,out key,out links,out _);
+            }
+            internal bool TryRead(string path,out FileKey key,out uint links,out long length){
+                key=default;links=0;length=0;
                 string parent=Path.GetDirectoryName(path);
                 if(directory==null || !String.Equals(directory.PinnedPath,parent,StringComparison.Ordinal)){
                     Dispose();
                     try {directory=HoldDirectory(parent);}
                     catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){return false;}
                 }
-                return TryGetFileIdentity(path,out key,out links,directory);
+                return TryGetFileIdentity(path,out key,out links,out length,directory);
             }
             public void Dispose(){directory?.Dispose();directory=null;}
         }
 
         internal static bool TryGetFileIdentity(string path,out FileKey key,out uint links,DirectoryLease pinned=null) {
-            key=default;links=0;
+            return TryGetFileIdentity(path,out key,out links,out _,pinned);
+        }
+
+        internal static bool TryGetFileIdentity(string path,out FileKey key,out uint links,out long length,DirectoryLease pinned=null) {
+            key=default;links=0;length=0;
             if(string.IsNullOrWhiteSpace(path))return false;
             try {
                 string parent=Path.GetDirectoryName(path);
@@ -607,6 +615,7 @@ namespace CleanupStudio {
                 if(!GetFileInformationByHandle(handle,out var data))return false;
                 if((data.Attributes&0x441410u)!=0)return false; // skip reparse points and directories
                 key=Identity(handle,data,out _);links=data.Links;
+                length=((long)data.SizeHigh<<32)|data.SizeLow;
                 return true;
             } catch { return false; }
         }
