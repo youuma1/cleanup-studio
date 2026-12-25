@@ -41,7 +41,7 @@ Get-FileHash -Algorithm SHA256 .\Standalone-x64.zip
 gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
 ```
 
-**VirusTotal (`v1.8.1`, проверка 2026-12-24):** [Standalone-x64 (`0/66`)](https://www.virustotal.com/gui/file/5c3497e690dcb2443ddac4655991ac2ec0665c447985b1e5fe827fc984318ba3) · [Standalone-arm64 (`0/63`)](https://www.virustotal.com/gui/file/0e6308a8df381ec45f6f3f43be951db543116b86efe1cc651980387709ee8cbb) · [Lite-x64 (`1/66` — `Bkav Pro`: `W32.Malware.29C00D90`, 65 без детектов, 1 таймаут `Zillya`)](https://www.virustotal.com/gui/file/a55c8d2c66d99bf1a05f5c2388e67f4d93a4bff53c8925b6f253422e5b4e4a4d) · [Lite-arm64 (отчёт по хэшу)](https://www.virustotal.com/gui/file/63bae96da53f87252818dc3f4fe474a900baeece558c9accb5f64c1c4eb0b697).
+**VirusTotal (`v1.8.1`, проверка 2026-12-24):** [Standalone-x64 (`0/66`)](https://www.virustotal.com/gui/file/5c3497e690dcb2443ddac4655991ac2ec0665c447985b1e5fe827fc984318ba3) · [Standalone-arm64 (`0/63`)](https://www.virustotal.com/gui/file/0e6308a8df381ec45f6f3f43be951db543116b86efe1cc651980387709ee8cbb) · [Lite-x64 (`1/66` — `Bkav Pro`: `W32.Malware.29C00D90`, 65 без детектов, 1 таймаут `Zillya`)](https://www.virustotal.com/gui/file/a55c8d2c66d99bf1a05f5c2388e67f4d93a4bff53c8925b6f253422e5b4e4a4d) · [Lite-arm64 (`0/66`)](https://www.virustotal.com/gui/file/63bae96da53f87252818dc3f4fe474a900baeece558c9accb5f64c1c4eb0b697).
 
 ---
 
