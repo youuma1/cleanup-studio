@@ -164,7 +164,9 @@
  .similar em{color:var(--blue);font-style:normal;font-size:13px}
  .list h3{font-size:13px;color:var(--mint);overflow-wrap:anywhere}
 
+ .heading>button{margin-left:auto}
  .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+ .bar b{margin-right:auto}
  .meta{flex:1;min-width:0}
  .meta strong{display:block;font-size:15px;overflow-wrap:anywhere}
  .meta small{margin:2px 0 0}

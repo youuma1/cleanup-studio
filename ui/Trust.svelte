@@ -121,7 +121,7 @@
    <strong><RefreshCw/>{t('Opt-in GitHub Release Check')}</strong>
    <small>v{status.version} · {status.repoSlug}</small>
   </div>
-  <label><input type="checkbox" checked={auto} disabled={!!busy} onchange={toggle}/> {t('Check for updates at startup')} · {t('24 hours')}</label>
+  <label><input type="checkbox" class="switch" role="switch" aria-checked={auto} checked={auto} disabled={!!busy} onchange={toggle}/> {t('Check for updates at startup')} · {t('24 hours')}</label>
   <div class="bar">
    <button class="primary" disabled={checking||!!busy} onclick={checkUpdates}><RefreshCw/>{checking?t('Checking…'):t('Check for updates')}</button>
    {#if update?.releaseUrl||updateError}

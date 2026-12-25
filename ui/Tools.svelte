@@ -251,14 +251,17 @@
   <button class="danger-btn" disabled={unresolved||!selection.length||selection.length>limit} onclick={event=>previewPurge(event.currentTarget)}>{t('Delete permanently')}</button>
  </div>
 {:else}
- <article class="drop">
- {#if dup}<CopyIcon/>{:else}<LockOpen/>{/if}<strong>{dup?t('Drop a folder here · 1 MiB and up'):t('Drop a file to check for locks')}</strong>
- <p>{dup?t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.'):t('Inspect locks before requesting an app to close.')}</p>
+ <article class={['drop', { compact: !!(groups?.length||file) }]}>
+ {#if dup}<CopyIcon/>{:else}<LockOpen/>{/if}
+ <div class="drop-copy">
+  <strong>{dup?t('Drop a folder here · 1 MiB and up'):t('Drop a file to check for locks')}</strong>
+  {#if !(groups?.length||file)}<p>{dup?t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.'):t('Inspect locks before requesting an app to close.')}</p>{/if}
+ </div>
  <button class="primary" onclick={()=>pick(dup?'duplicates.pick':'unlock.pick')}><FolderOpen/>{dup?t('Choose folder'):t('Choose file')}</button></article>
  {#if !groups&&!file}<FolderPreview {size} {busy} choose={key=>dup?pick(key):pick('unlock.pick',undefined,key)}/>{/if}
  {#if dup}
  {#if groups?.length}
- <div class="actions"><button onclick={selectCopies}>{t('Keep one per group')}</button>
+ <div class="actions dup-actions"><button onclick={selectCopies}>{t('Keep one per group')}</button>
  <button class="primary" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>
  {#each groups as g}
  {const blocked=$derived(g.rows.some(x=>x.blocked))}
@@ -320,6 +323,11 @@
  .sticky-bar strong{margin-right:auto}
  .danger-btn:hover:not(:disabled){color:var(--ink);background:color-mix(in srgb,#e58268 24%,var(--panel))}
  .drop{flex-direction:column;background:linear-gradient(140deg,var(--tint),var(--panel) 62%);border:1px dashed var(--mint);justify-content:center;padding:clamp(24px,8vh,82px) 24px;text-align:center}
+ .drop.compact{flex-direction:row;flex-wrap:wrap;justify-content:space-between;padding:14px 20px;text-align:left;gap:14px}
+ .drop.compact .drop-copy{flex:1 1 220px;min-width:0}
+ .drop.compact :global(svg){width:22px;height:22px;flex:none}
+ .drop.compact button{margin:0}
+ .dup-actions button.primary{margin-left:auto}
  .drop :global(svg){color:var(--mint);width:38px;height:38px}
  .drop button{margin:6px auto}.drop button :global(svg){width:18px;height:18px;color:inherit}
  .drop p{max-width:54ch;margin:4px 0 10px}

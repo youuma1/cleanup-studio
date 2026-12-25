@@ -64,8 +64,12 @@ function radar(){
    duplicateGroupCount:pairs.length/2,crossEcosystemDuplicateGroups:pairs.length/2,skipped:0,errors:0,errorDetails:[],
    locations:['Ollama','LM Studio','Hugging Face','ComfyUI','TorchHub'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:'C:\\Models\\'+platform}))}
 }
-const caches=['Browser cache','Temporary files','Thumbnail cache'].map((name,i)=>({
- name,id:'cache'+i,group:i,files:[name],direct:false,count:245*(i+1),enabled:true,selected:true,status:'Ready',bytes:GB*(3-i)
+const caches=([
+ ['browser-chrome','Browser cache · Chrome',1],
+ ['user-temp-files','Temporary files',0],
+ ['windows-thumbnails','Thumbnail cache',0]
+] as const).map(([id,name,group],i)=>({
+ name:String(name),id:String(id),group,files:[String(name)],direct:false,count:245*(i+1),enabled:true,selected:true,status:'Ready',bytes:GB*(3-i)
 }))
 const downloads=['Setup.exe','Studio.msi','Tools.exe'].map((name,i)=>({name,id:'download'+i,ext:name.slice(-4),
  category:'installer',ageDays:38+i,date:ago(38+i),bytes:(i+1)*GB}))

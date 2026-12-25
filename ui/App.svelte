@@ -481,7 +481,7 @@
    {#if plan}<button aria-label={t('Rescan')} onclick={()=>run()}><RefreshCw/></button>{/if}
    {#if plan&&!home&&!plan.preview}
     <span title={rows.reduce((n,r)=>n+r.bytes,0).toLocaleString(prefs.lang)+' '+t('B')}>{t('Detected')} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</span>
-    <label><input type="checkbox" bind:checked={direct} onchange={()=>rows.forEach(r=>r.selected=false)}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
+    <label><input type="checkbox" class="switch" role="switch" aria-checked={direct} bind:checked={direct} onchange={()=>rows.forEach(r=>r.selected=false)}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
    {/if}
    {#if !plan?.preview || home}<button class="primary" disabled={!!plan&&!home&&(!selected.length||prefs.probe)} onclick={()=>plan&&home?home=false:run(!!plan)}>
    {plan?home?t('Review'):direct?t('Delete'):t('Move to Quarantine'):t('Start scan')}<ArrowRight/></button>{/if}

@@ -177,7 +177,7 @@ with sync_playwright() as pw:
         expect(page.get_by_text(t['Saved'], exact=True)).to_have_count(0)
         expect(page.get_by_role('button', name=t['Export preset'], exact=True)).to_be_visible()
         button('Security & Transparency').press('Enter')
-        auto = page.get_by_role('checkbox', name=t['Check for updates at startup'])
+        auto = page.get_by_role('switch', name=t['Check for updates at startup'])
         expect(auto).not_to_be_checked()
         auto.press('Space')
         expect(auto).to_be_checked()
