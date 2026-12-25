@@ -1419,6 +1419,18 @@ internal static class AiRadar {
         return Convert.ToHexStringLower(digest);
     }
 
+    static string HashKeyAndLength(string key,long length){
+        if(key.Length>120)return HashText(key+":"+length);
+        Span<byte> buf=stackalloc byte[192];
+        int written=System.Text.Encoding.UTF8.GetBytes(key.AsSpan(),buf);
+        buf[written++]=(byte)':';
+        if(!System.Buffers.Text.Utf8Formatter.TryFormat(length,buf[written..],out int lenBytes))
+            return HashText(key+":"+length);
+        Span<byte> digest=stackalloc byte[32];
+        SHA256.HashData(buf[..(written+lenBytes)],digest);
+        return Convert.ToHexStringLower(digest);
+    }
+
     static string PhysicalFileKey(string path){
         if(FileGuard.TryGetFileIdentity(path,out var key,out _))
             return "id:"+key.Key;
@@ -1518,8 +1530,7 @@ internal static class AiRadar {
         physicalEntries=entries;
         var shared=new HashSet<string>(StringComparer.Ordinal);
         using var identities=new FileGuard.IdentityReader();
-        string RecordPhysical(AiRadarItem item,string path,long length,FileGuard.FileKey id,uint links){
-            string key=id.Key;
+        string RecordPhysical(AiRadarItem item,string path,long length,string key,uint links){
             if(links>1){item.Linked=true;shared.Add(key);}
             if(!physical.TryAdd(key,length))shared.Add(key);
             int safeLinks=Math.Max(1,(int)Math.Min(int.MaxValue,links));
@@ -1540,32 +1551,94 @@ internal static class AiRadar {
             }
             entry.Paths?.Add(path);
             if(ProtectedPaths.IsVirtualDiskPath(path))item.Unverified=true;
-            return key+":"+length;
+            return key;
         }
-        foreach(var item in items) {
-            token.ThrowIfCancellationRequested();
-            if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
-            if(!item.IsDirectory&&(item.Blocks==null||item.Blocks.Length==0)){
-                if(!identities.TryRead(item.Path,out var singleId,out var singleLinks,out long singleLength)){
-                    item.Unverified=true;
+        List<int> singleIndices=null;
+        for(int idx=0;idx<items.Count;idx++){
+            var item=items[idx];
+            if(!item.CloudOnly&&!item.IsDirectory&&(item.Blocks==null||item.Blocks.Length==0)){
+                singleIndices??=new List<int>(items.Count);
+                singleIndices.Add(idx);
+            }
+        }
+        int singleCount=singleIndices?.Count??0;
+        if(singleIndices!=null&&singleCount>=64&&DuplicateFinder.HashParallelism(items[singleIndices[0]].Path) is int probeParallelism and >1){
+            var probed=new (bool Ok,FileGuard.FileKey Id,uint Links,long Length)[singleCount];
+            var indices=singleIndices;
+            int chunk=(singleCount+probeParallelism-1)/probeParallelism;
+            System.Threading.Tasks.Parallel.For(0,probeParallelism,new System.Threading.Tasks.ParallelOptions{
+                CancellationToken=token,MaxDegreeOfParallelism=probeParallelism
+            },worker=>{
+                int start=worker*chunk;
+                int end=Math.Min(singleCount,start+chunk);
+                if(start>=end)return;
+                using var reader=new FileGuard.IdentityReader();
+                for(int k=start;k<end;k++){
+                    token.ThrowIfCancellationRequested();
+                    var item=items[indices[k]];
+                    bool ok=reader.TryRead(item.Path,out var id,out var links,out long len);
+                    probed[k]=(ok,id,links,len);
+                }
+            });
+            int pIdx=0;
+            for(int idx=0;idx<items.Count;idx++){
+                token.ThrowIfCancellationRequested();
+                var item=items[idx];
+                if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
+                if(!item.IsDirectory&&(item.Blocks==null||item.Blocks.Length==0)){
+                    var res=probed[pIdx++];
+                    if(!res.Ok){item.Unverified=true;continue;}
+                    string key=res.Id.Key;
+                    item.PhysicalKey="id:"+key;
+                    RecordPhysical(item,item.Path,res.Length,key,res.Links);
+                    item.Fingerprint=HashKeyAndLength(key,res.Length);
                     continue;
                 }
-                item.PhysicalKey="id:"+singleId.Key;
-                item.Fingerprint=HashText(RecordPhysical(item,item.Path,singleLength,singleId,singleLinks));
-                continue;
+                var files=ModelFiles(item,token);
+                if(files==null){item.Unverified=true;continue;}
+                var keys=new List<string>(files.Count);
+                foreach(var file in files){
+                    if(!identities.TryRead(file.Path,out var id,out var links)){
+                        item.Unverified=true;
+                        continue;
+                    }
+                    string k=id.Key;
+                    RecordPhysical(item,file.Path,file.Length,k,links);
+                    keys.Add(k+":"+file.Length);
+                }
+                if(keys.Count>1)keys.Sort(StringComparer.Ordinal);
+                item.Fingerprint=HashText(keys.Count==1?keys[0]:string.Join("\n",keys));
             }
-            var files=ModelFiles(item,token);
-            if(files==null){item.Unverified=true;continue;}
-            var keys=new List<string>(files.Count);
-            foreach(var file in files) {
-                if(!identities.TryRead(file.Path,out var id,out var links)){
-                    item.Unverified=true;
+        }else{
+            foreach(var item in items){
+                token.ThrowIfCancellationRequested();
+                if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
+                if(!item.IsDirectory&&(item.Blocks==null||item.Blocks.Length==0)){
+                    if(!identities.TryRead(item.Path,out var singleId,out var singleLinks,out long singleLength)){
+                        item.Unverified=true;
+                        continue;
+                    }
+                    string key=singleId.Key;
+                    item.PhysicalKey="id:"+key;
+                    RecordPhysical(item,item.Path,singleLength,key,singleLinks);
+                    item.Fingerprint=HashKeyAndLength(key,singleLength);
                     continue;
                 }
-                keys.Add(RecordPhysical(item,file.Path,file.Length,id,links));
+                var files=ModelFiles(item,token);
+                if(files==null){item.Unverified=true;continue;}
+                var keys=new List<string>(files.Count);
+                foreach(var file in files){
+                    if(!identities.TryRead(file.Path,out var id,out var links)){
+                        item.Unverified=true;
+                        continue;
+                    }
+                    string k=id.Key;
+                    RecordPhysical(item,file.Path,file.Length,k,links);
+                    keys.Add(k+":"+file.Length);
+                }
+                if(keys.Count>1)keys.Sort(StringComparer.Ordinal);
+                item.Fingerprint=HashText(keys.Count==1?keys[0]:string.Join("\n",keys));
             }
-            if(keys.Count>1)keys.Sort(StringComparer.Ordinal);
-            item.Fingerprint=HashText(keys.Count==1?keys[0]:string.Join("\n",keys));
         }
         sharedBytes=shared.Sum(key=>physical[key]);
         return physical.Values.Sum();
