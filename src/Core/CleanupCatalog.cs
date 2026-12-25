@@ -570,6 +570,40 @@ namespace CleanupStudio {
                 Mode="",
                 Days=7
             },
+            new CleanupCategoryRule {
+                Id="app-claude-cache",
+                Name="Claude Desktop",
+                Group=CleanupGroups.MessengersAndMedia,
+                Profile=CleanupProfile.GamerMedia,
+                DefaultChecked=false,
+                Note="Удаляются только временные файлы кэша Claude Desktop (Cache, Code Cache, GPUCache). Авторизация, чаты и конфигурации MCP не затрагиваются.",
+                BlockingProcesses=new[]{"Claude"},
+                Targets=new[]{
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Claude\Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Claude\Code Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Claude\GPUCache")
+                },
+                Extensions=EmptyStrings,
+                Mode="",
+                Days=7
+            },
+            new CleanupCategoryRule {
+                Id="app-discord-canary-cache",
+                Name="Discord Canary",
+                Group=CleanupGroups.MessengersAndMedia,
+                Profile=CleanupProfile.GamerMedia,
+                DefaultChecked=false,
+                Note="Удаляются только временные файлы кэша Discord Canary (Cache, Code Cache, GPUCache). Авторизация и настройки не затрагиваются.",
+                BlockingProcesses=new[]{"DiscordCanary"},
+                Targets=new[]{
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordcanary\Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordcanary\Code Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordcanary\GPUCache")
+                },
+                Extensions=EmptyStrings,
+                Mode="",
+                Days=7
+            },
 
             // Разработка (Developer)
             new CleanupCategoryRule {
@@ -585,6 +619,24 @@ namespace CleanupStudio {
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code\CachedData"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code\GPUCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code\Code Cache")
+                },
+                Extensions=EmptyStrings,
+                Mode="",
+                Days=7
+            },
+            new CleanupCategoryRule {
+                Id="dev-vscode-insiders-cache",
+                Name="VS Code Insiders",
+                Group=CleanupGroups.Development,
+                Profile=CleanupProfile.Developer,
+                DefaultChecked=false,
+                Note="Удаляются только временные файлы кэша VS Code Insiders (Cache, CachedData, Code Cache, GPUCache). Расширения, настройки и проекты не затрагиваются.",
+                BlockingProcesses=new[]{"Code - Insiders"},
+                Targets=new[]{
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code - Insiders\Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code - Insiders\CachedData"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code - Insiders\Code Cache"),
+                    CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code - Insiders\GPUCache")
                 },
                 Extensions=EmptyStrings,
                 Mode="",

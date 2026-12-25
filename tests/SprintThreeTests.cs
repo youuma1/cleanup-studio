@@ -547,6 +547,23 @@ internal static class SprintThreeTests {
               SpaceWorkflow.Destination(@"C:\Users\dev\ModelScope\hub")=="ai"&&
               SpaceWorkflow.Destination(@"C:\Program Files\Epic Games\Fort")=="games",
             "SpaceWorkflow.Destination routes 2026 shader, developer, AI and game paths accurately");
+
+        // Wave U: Claude Desktop, Discord Canary, VS Code Insiders cache-only rules
+        var waveURules=new[]{
+            ("app-claude-cache",CleanupProfile.GamerMedia,CleanupGroups.MessengersAndMedia,new[]{"Claude"}),
+            ("app-discord-canary-cache",CleanupProfile.GamerMedia,CleanupGroups.MessengersAndMedia,new[]{"DiscordCanary"}),
+            ("dev-vscode-insiders-cache",CleanupProfile.Developer,CleanupGroups.Development,new[]{"Code - Insiders"})
+        };
+        foreach(var (id,profile,group,procs) in waveURules){
+            var rule=CleanupCatalog.Rules.SingleOrDefault(r=>r.Id==id);
+            check(rule!=null&&rule.Profile==profile&&rule.Group==group&&!rule.DefaultChecked&&
+                  rule.BlockingProcesses.SequenceEqual(procs)&&
+                  rule.Targets.All(t=>t.RelativePath.EndsWith(@"\Cache",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\CachedData",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\Code Cache",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\GPUCache",StringComparison.OrdinalIgnoreCase)),
+                $"CleanupCatalog contains safe cache-only rule {id}");
+        }
     }
 
     static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){

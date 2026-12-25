@@ -194,9 +194,9 @@ Reject(()=>new Workflow().Execute(Guid.NewGuid(),(_,_)=>throw new Exception("con
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("cleanup.scan","cleanup.prepare").Replace("{}", """{"scanId":"00000000-0000-0000-0000-000000000000","ids":["user-temp-files"]}""")),"preview cannot execute");
 Check(new Exclusions(dir,dir).State==ExclusionStorageState.Ready,"protected settings directory");
 var catalog=CleanupCatalog.Rules;
-Check(catalog.Length==53 && catalog.Select(r=>r.Id).Distinct().Count()==53,"53 unique categories");
-foreach(var (filter,count) in new[]{(CleanupProfile.Basic,14),(CleanupProfile.GamerMedia,36),
-    (CleanupProfile.Developer,31),(CleanupProfile.All,53)})
+Check(catalog.Length==56 && catalog.Select(r=>r.Id).Distinct().Count()==56,"56 unique categories");
+foreach(var (filter,count) in new[]{(CleanupProfile.Basic,14),(CleanupProfile.GamerMedia,38),
+    (CleanupProfile.Developer,32),(CleanupProfile.All,56)})
     Check(catalog.Count(r=>CleanupCatalog.MatchesProfile(r.Profile,filter))==count,$"{filter} {count}");
 
 try{
@@ -250,7 +250,7 @@ JsonElement Call(string method,object data){
     },_=>{}).GetAwaiter().GetResult());
 }
 var cleanupIds=Call("scan",new{}).GetProperty("rows").EnumerateArray().Select(r=>r.GetProperty("id").GetString()).ToHashSet();
-Check(cleanupIds.Count==54&&cleanupIds.Contains("bin")&&catalog.All(r=>cleanupIds.Contains(r.Id)),"all cleanup rows and recycle bin");
+Check(cleanupIds.Count==57&&cleanupIds.Contains("bin")&&catalog.All(r=>cleanupIds.Contains(r.Id)),"all cleanup rows and recycle bin");
 Guid Prepare(){
     var scanId=Call("scan",new{}).GetProperty("scanId").GetGuid();
     return Call("prepare",new {scanId,ids=new[]{"user-temp-files"}}).GetProperty("planId").GetGuid();
