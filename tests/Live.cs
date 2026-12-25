@@ -198,13 +198,11 @@ internal static class Live {
                                 if(recovered==null)throw new TimeoutException($"Page.crash cycle {c}");
                                 current=recovered;
                             }finally{slot.SetValue(shell,null);cancel.Cancel();}
-                            if(c%5==0||c==cycles){
-                                GC.Collect();GC.WaitForPendingFinalizers();
-                                process.Refresh();
-                                long mem=GC.GetTotalMemory(true);
-                                Console.WriteLine($"SOAK cycle={c} handles={process.HandleCount} ws={process.WorkingSet64} gc={mem}");
-                                if(c==5){cycle5Handles=process.HandleCount;cycle5Gc=mem;}
-                            }
+                            GC.Collect();GC.WaitForPendingFinalizers();
+                            process.Refresh();
+                            long mem=GC.GetTotalMemory(true);
+                            Console.WriteLine($"SOAK cycle={c} handles={process.HandleCount} ws={process.WorkingSet64} gc={mem}");
+                            if(c==5){cycle5Handles=process.HandleCount;cycle5Gc=mem;}
                         }
                         GC.Collect();GC.WaitForPendingFinalizers();
                         process.Refresh();
