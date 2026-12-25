@@ -210,7 +210,8 @@ namespace CleanupStudio {
             for (int i=0;i+1<lines.Length;i++) {
                 if (!Regex.IsMatch(lines[i+1],@"^\s*-{8,}(?:\s+-+)*\s*$")) continue;
                 var header = Regex.Matches(lines[i],@"\S+(?: \S+)*(?=\s{2,}|$)");
-                if (header.Count!=5 && header.Count!=6) header=Regex.Matches(lines[i],@"\S+");
+                bool alignedColumns = header.Count==5 || header.Count==6;
+                if (!alignedColumns) header=Regex.Matches(lines[i],@"\S+");
                 int[] columns=header.Cast<Match>().Select(m=>DisplayPosition(lines[i],m.Index)).ToArray();
                 for (int j=i+2;j<lines.Length;j++) {
                     if (IsProgress(lines[j]))continue;
@@ -218,6 +219,12 @@ namespace CleanupStudio {
                     var fields=columns.Length==5 || columns.Length==6 ? SplitColumns(lines[j],columns) : [];
                     if (!ValidRow(fields)) {
                         if(fields.Length>1 && (Clipped(fields[1]) || Clipped(fields[fields.Length-1]))) {
+                            invalidRows=true;
+                            continue;
+                        }
+                        if(alignedColumns && fields.Length>=5 && fields[0].Length>0 && fields[1].Length>0 &&
+                            !fields[1].AsSpan().ContainsAny(" \t") && fields[2].Length>0 &&
+                            Regex.IsMatch(fields[3],@"\d") && Identifier(fields[fields.Length-1]) && !Identifier(fields[1])) {
                             invalidRows=true;
                             continue;
                         }
@@ -437,12 +444,18 @@ namespace CleanupStudio {
             for(int i=0;i+1<lines.Length;i++) {
                 if(!Regex.IsMatch(lines[i+1],@"^\s*-{8,}(?:\s+-+)*\s*$"))continue;
                 var header=Regex.Matches(lines[i],@"\S+(?: \S+)*(?=\s{2,}|$)");
-                if(header.Count<4 || header.Count>5)header=Regex.Matches(lines[i],@"\S+");
+                bool alignedColumns=header.Count>=4 && header.Count<=5;
+                if(!alignedColumns)header=Regex.Matches(lines[i],@"\S+");
                 int[] columns=header.Cast<Match>().Select(m=>DisplayPosition(lines[i],m.Index)).ToArray();
                 for(int j=i+2;j<lines.Length;j++) {
                     if(IsProgress(lines[j]))continue;
                     if(Regex.IsMatch(lines[j],@"^\s*-{8,}\s*$"))break;
                     var fields=columns.Length>=4 && columns.Length<=5 ? SplitColumns(lines[j],columns) : [];
+                    if(alignedColumns && fields.Length>=4 && fields[0].Length>0 && fields[1].Length>0 &&
+                        !fields[1].AsSpan().ContainsAny(" \t") && fields[2].Length>0 &&
+                        Identifier(fields[3]) && !Identifier(fields[1])) {
+                        continue;
+                    }
                     if(fields.Length<4 || !Identifier(fields[1])) {
                         var m=Regex.Match(lines[j],@"^\s*(.+?)\s+([A-Za-z0-9][A-Za-z0-9._-]*)\s+(\S+)\s+([A-Za-z0-9][A-Za-z0-9._-]*)(?:\s+(.+?))?\s*$");
                         if(m.Success) {
@@ -451,7 +464,7 @@ namespace CleanupStudio {
                             continue;
                         }
                     }
-                    if(!Identifier(fields[1]))continue;
+                    if(!Identifier(fields[1]) || !Identifier(fields[3]))continue;
                     if(seen.Add(fields[1])) {
                         result.Pins.Add(new PinnedPackage {
                             Name=fields[0],
