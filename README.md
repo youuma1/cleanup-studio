@@ -45,6 +45,21 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 
 ---
 
+## Why Cleanup Studio?
+
+| Capability | Cleanup Studio | WizTree | WinDirStat | BleachBit | CCleaner |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Open source (MIT) & zero telemetry | Yes | Closed | GPL v3 | GPL v3 | Closed / Telemetry |
+| Runs without admin (`asInvoker`) | Yes | MFT needs UAC | Partial | Partial | Installer / UAC |
+| Local AI Model Radar (`Ollama`, `LM Studio`, `ComfyUI`, `HF`) + shared-blob graph | Yes | — | — | — | — |
+| Crash-safe Quarantine & Exact HKCU Snapshot Undo | Yes | — | — | Delete / shred | Limited |
+| Docker / WSL2 `.vhdx` read-only guard + 2026 dev caches | Yes | — | — | Partial | — |
+| Portable ~942 KB Lite + CycloneDX SBOM + GitHub Attestations + Live browser demo | Yes | Portable | Portable | Portable | — |
+
+> **Honest note:** **WizTree** is still faster for raw NTFS MFT scanning because it reads the MFT directly with administrator privileges. Cleanup Studio intentionally stays `asInvoker` (zero UAC) and combines visual disk analysis (`PhysicalBytes`, Treemap 2.0, snapshot diffs) with local AI Radar, safe developer/shader caches, and reversible Quarantine & Undo.
+
+---
+
 ## New in 1.8.1
 
 - **Quarantine & recovery integrity (PR #26, #28):** Durable `pending.log`/`restore.log`/`purge.log` recovery, `.partial` cross-volume staging with SHA-256 verification, explicit `:Zone.Identifier:` ADS preservation (`BackupRead`/`BackupWrite` on exclusive handles; unexpected streams rejected with `-32003`), `FILE_BASIC_INFO` preservation, `OldFolders` safety enforcement, paged quarantine reviews (100/page, 10,000-group bulk cap), and `--quarantine-check` locked retry.
@@ -141,6 +156,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-
 | [src/Core](src/Core/) | Zero-dependency disk analysis, AI Radar, FileGuard and cleanup safeguards |
 | [ui](ui/) | Svelte 5 interface and synthetic browser demo |
 | [locales](locales/) | 9 translation dictionaries (734 synced keys) |
-| [tests](tests/) | .NET regression suite (1,077 checks), layout & browser demo checks |
+| [tests](tests/) | .NET regression suite (1,078 checks), layout & browser demo checks |
 | [packaging](packaging/) | WinGet and Scoop manifests, third-party licenses |
 | [docs](docs/) | Website, offline demo, architecture and CLI guides |
