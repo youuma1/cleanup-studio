@@ -583,20 +583,27 @@ namespace CleanupStudio {
         internal sealed class IdentityReader : IDisposable {
             DirectoryLease directory;
             internal bool TryRead(string path,out FileKey key,out uint links){
-                key=default;links=0;
+                return TryRead(path,out key,out links,out _);
+            }
+            internal bool TryRead(string path,out FileKey key,out uint links,out long length){
+                key=default;links=0;length=0;
                 string parent=Path.GetDirectoryName(path);
                 if(directory==null || !String.Equals(directory.PinnedPath,parent,StringComparison.Ordinal)){
                     Dispose();
                     try {directory=HoldDirectory(parent);}
                     catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){return false;}
                 }
-                return TryGetFileIdentity(path,out key,out links,directory);
+                return TryGetFileIdentity(path,out key,out links,out length,directory);
             }
             public void Dispose(){directory?.Dispose();directory=null;}
         }
 
         internal static bool TryGetFileIdentity(string path,out FileKey key,out uint links,DirectoryLease pinned=null) {
-            key=default;links=0;
+            return TryGetFileIdentity(path,out key,out links,out _,pinned);
+        }
+
+        internal static bool TryGetFileIdentity(string path,out FileKey key,out uint links,out long length,DirectoryLease pinned=null) {
+            key=default;links=0;length=0;
             if(string.IsNullOrWhiteSpace(path))return false;
             try {
                 string parent=Path.GetDirectoryName(path);
@@ -608,6 +615,7 @@ namespace CleanupStudio {
                 if(!GetFileInformationByHandle(handle,out var data))return false;
                 if((data.Attributes&0x441410u)!=0)return false; // skip reparse points and directories
                 key=Identity(handle,data,out _);links=data.Links;
+                length=((long)data.SizeHigh<<32)|data.SizeLow;
                 return true;
             } catch { return false; }
         }
