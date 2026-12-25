@@ -247,7 +247,7 @@ dialog kbd{margin-left:auto}
 .dial{
  position:absolute;right:28px;top:50%;transform:translateY(-50%);
  width:min(19%,152px);aspect-ratio:1;border-radius:50%;
- background:conic-gradient(var(--mint) var(--usage),var(--surface-recessed) var(--usage));
+ background:conic-gradient(var(--ring,var(--mint)) var(--usage),var(--surface-recessed) var(--usage));
  display:grid;place-items:center;
 }
 .dial div{
@@ -269,7 +269,9 @@ dialog kbd{margin-left:auto}
 .shortcuts button:hover:not(:disabled){background:var(--hover)}
 .shortcuts button svg{width:19px;height:19px;color:var(--mint)}
 
-/* Telemetry disclosure */
+/* Telemetry disclosure — calm iOS/OxygenOS pill strip */
+.diagnostics{background:var(--panel);border:1px solid var(--hairline);border-radius:16px;padding:6px 16px;margin:12px 0;box-shadow:var(--shadow)}
+.diagnostics[open]{padding-bottom:16px}
 .diagnostics summary{cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:560;padding:8px 4px;display:flex;align-items:center;gap:10px}
 .diagnostics .summary-stats{margin-left:auto;font-size:12.5px;color:var(--muted);font-weight:500}
 .diagnostics .overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:8px}

@@ -189,24 +189,23 @@
   </div>
  </div>
 
- <div class="bar">
-  {#if scan.duplicateBytes>0}<button disabled={!!busy} onclick={()=>{revealCopies();filter='dup';selectAll(true)}}> {t('Safe Reclaim Plan')}</button>{/if}
+ <div class="bar toolbar">
+  {#if scan.duplicateBytes>0}<button class="active" disabled={!!busy} onclick={()=>{revealCopies();filter='dup';selectAll(true)}}>{t('Safe Reclaim Plan')}</button>{/if}
   {#if selected.length}<b>{t('Selected')} · {size(selectedBytes)}</b>{/if}
-  {#if scan.sharedBytes}<span>{t('Shared or linked data')}: {size(scan.sharedBytes)}</span>{/if}
-  {#if scan.duplicateBytes>0}<small>{t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.')}</small>
-  <small>{t('Shared links may save no space.')} {t('Apps may download models again.')}</small>{/if}
-  <Share mode="ai" bytes={scan.logicalBytes} count={scan.totalModels}/>
-  {#if scan.duplicateBytes>0}<em><Copy/>{t('Duplicates')}: {size(scan.duplicateBytes)}</em>{/if}
-  <div class="stats-right">
-   <small>{t('Skipped')}: {scan.skipped}</small>
-   {#if scan.errors>0}
-    <button class="err-btn" aria-expanded={showErrors} onclick={()=>showErrors=!showErrors} title={t('Inspect read errors')}>
-     {t('Errors')}: {scan.errors}
-     {#if showErrors}<ChevronUp/>{:else}<ChevronDown/>{/if}
-    </button>
-   {:else}
-    <small>{t('Errors')}: 0</small>
-   {/if}
+  {#if scan.sharedBytes}<small>{t('Shared or linked data')}: {size(scan.sharedBytes)}</small>{/if}
+  <div class="toolbar-end">
+   <Share mode="ai" bytes={scan.logicalBytes} count={scan.totalModels}/>
+   <div class="stats-right">
+    <small>{t('Skipped')}: {scan.skipped}</small>
+    {#if scan.errors>0}
+     <button class="err-btn" aria-expanded={showErrors} onclick={()=>showErrors=!showErrors} title={t('Inspect read errors')}>
+      {t('Errors')}: {scan.errors}
+      {#if showErrors}<ChevronUp/>{:else}<ChevronDown/>{/if}
+     </button>
+    {:else}
+     <small>{t('Errors')}: 0</small>
+    {/if}
+   </div>
   </div>
  </div>
 
@@ -251,37 +250,45 @@
    {const group=$derived(visible.filter(r=>r.kind===kind||(kind==='model'&&r.kind==='incomplete')))}
    {#if group.length}<h3>{kind==='cache'?t('Tool and GPU caches'):kind==='component'?t('Model components'):t('Local AI models')} · {group.length}</h3>{/if}
    {#each group as r (r.id)}
-   <label class={{ busyrow: r.busy }}>
-    <input type="checkbox" disabled={!!busy||r.blocked||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
-    <div class="meta">
-     <div class="title">
-      <span class="tag">{r.platform}</span>
-      <span class="tag muted">{r.format}</span>
-      {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
-      {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
-      {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
-      {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}{#if (r.otherModelRefs??0)>0} · {t('refs')}: {r.otherModelRefs}{/if}</span>{/if}
-      {#if r.relation==='independent-copy'}<span class="tag dup">{t('Independent copy')}</span>{/if}
-      {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
-      {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if r.linked}<small>{t('Hard link · read only')}</small>{:else if r.inventoryOnly}<small>{t('Read only')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
-      <strong>{r.label??r.name}</strong>
+   <div class={['model-row', { busyrow: r.busy }]}>
+    <label>
+     <input type="checkbox" disabled={!!busy||r.blocked||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
+     <div class="meta">
+      <div class="title">
+       <strong>{r.label??r.name}</strong>
+       <span class="tag">{r.platform}</span>
+       <span class="tag muted">{r.format}</span>
+       {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
+       {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
+       {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
+       {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}{#if (r.otherModelRefs??0)>0} · {t('refs')}: {r.otherModelRefs}{/if}</span>{/if}
+       {#if r.relation==='independent-copy'&&!r.duplicateGroup}<span class="tag dup">{t('Independent copy')}</span>{/if}
+       {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
+       {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if r.linked}<small>{t('Hard link · read only')}</small>{:else if r.inventoryOnly}<small>{t('Read only')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
+      </div>
+      <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
      </div>
-     <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
+    </label>
+    <div class="row-end">
+     {#if r.duplicateGroup}
+      <button type="button" class="keep-btn" disabled={!!busy||r.blocked} onclick={e=>{e.preventDefault();keepCopy(r)}}>{keepers[r.duplicateGroup]===r.id?'✓ '+t('Keep original'):t('Keep this copy')}</button>
+     {/if}
+     {#if !privacy&&!r.cloudOnly}<QuickActions id={r.id}/>{/if}
+     <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
     </div>
-    {#if r.duplicateGroup}
-     <button type="button" class="keep-btn" disabled={!!busy||r.blocked} onclick={e=>{e.preventDefault();keepCopy(r)}}>{keepers[r.duplicateGroup]===r.id?'✓ '+t('Keep original'):t('Keep this copy')}</button>
-    {/if}
-    <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
-   </label>
-   {#if !privacy&&!r.cloudOnly}<QuickActions id={r.id}/>{/if}
+   </div>
    {/each}
   {:else}
    <p class="empty">{t('No AI models or ML caches found in scanned locations. Add a custom folder if your models live elsewhere.')}</p>
   {/each}
  </article>
 
+ {#if scan.duplicateBytes>0}
+  <p class="footnote">{t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.')} {t('Shared links may save no space.')} {t('Apps may download models again.')}</p>
+ {/if}
+
  {#if visible.length}
-  <div class="bar">
+  <div class="bar sticky-bar">
    <b>{selected.length} · {size(selectedBytes)}</b>
    <button disabled={!!busy} onclick={()=>selectAll()}>
     {selected.length?t('Clear'):t('Select all')}
@@ -295,7 +302,13 @@
 {/if}
 
 <style>
- .actions,.bar,.title,.stats-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .actions,.bar,.title,.stats-right,.toolbar-end,.row-end{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .toolbar-end{margin-left:auto;gap:12px}
+ .model-row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hairline);padding:10px 0;flex-wrap:wrap}
+ .model-row:first-of-type{border-top:0}
+ .model-row label{flex:1 1 280px;min-width:0;display:flex;align-items:center;gap:12px;padding:2px 0;cursor:pointer}
+ .row-end{margin-left:auto;flex:none;gap:10px}
+ .row-end b{min-width:86px;text-align:right;font-weight:620;font-size:14.5px}
  .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:10px 0}
  .summary-grid div{padding:12px 14px;border:1px solid var(--hairline);border-radius:14px;background:var(--panel);box-shadow:var(--shadow)}
  .summary-grid small{display:block;margin-bottom:4px}
@@ -306,6 +319,8 @@
  .bar{margin:10px 0}
  .bar select{margin:0}
  .bar input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}
+ .sticky-bar{position:sticky;bottom:10px;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(16px);border:1px solid var(--hairline);border-radius:14px;padding:10px 14px;z-index:2;box-shadow:var(--shadow)}
+ .footnote{font-size:12.5px;color:var(--muted);margin:6px 4px 10px}
  .warn{display:flex;align-items:center;gap:12px;border-color:var(--blue);background:var(--tint);margin:10px 0}
  .err-btn{padding:5px 10px;font-size:13px;border:0;background:var(--surface-recessed);color:var(--ink)}
  .err-box{margin:8px 0 12px;padding:14px 18px}
@@ -313,7 +328,7 @@
  .err-box li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
  .err-box code{font-size:12px;color:var(--ink);overflow-wrap:anywhere}
  .meta{flex:1;min-width:0}
- .title strong{flex-basis:100%}.meta strong{font-size:15px;overflow-wrap:anywhere}
+ .meta strong{font-size:15px;font-weight:620;overflow-wrap:anywhere;margin-right:4px}
  .meta small{display:block;overflow-wrap:anywhere;margin:3px 0 0}
  .tag{flex:none;max-width:100%;overflow-wrap:anywhere;font-size:11.5px;line-height:1.45;padding:2px 9px;border-radius:999px;background:var(--tint);color:var(--mint);font-weight:600}
  .tag.muted{background:var(--hover);color:var(--muted)}
@@ -322,5 +337,4 @@
  .busyrow{opacity:.6}
  .empty{padding:18px 0}
  .sub{display:block;font-weight:400;font-size:11px}
- em{display:inline-flex;align-items:center;gap:5px;color:var(--mint);font-style:normal;font-size:14px}
 </style>

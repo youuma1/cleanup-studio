@@ -161,11 +161,16 @@
      {/if}
     {:else}
      <div class="line">
-      <label><input type="checkbox" disabled={undo?!x.saved:!available(x)} value={x.id} checked={picked.includes(x.id)} onchange={e=>{picked=e.currentTarget.checked?[...picked,x.id]:picked.filter(id=>id!==x.id);if(!picked.length)undo=false}}/>{labels[x.id]}</label>
-      <span class={{ positive: x.on, warning: x.conflict||x.drift }}>{t(statusKey(x))}</span>
-      {#if x.saved}<button onclick={()=>prepare([x.id],true)}>{t('Undo')}</button>{/if}
+      <div class="tweak-info">
+       <label for={'tw-'+x.id}>{labels[x.id]}</label>
+       <p class="effect">{effect(x)}</p>
+      </div>
+      <div class="tweak-ctrl">
+       <span class={['status-pill', { positive: x.on, warning: x.conflict||x.drift }]}>{t(statusKey(x))}</span>
+       {#if x.saved}<button onclick={()=>prepare([x.id],true)}>{t('Undo')}</button>{/if}
+       <input id={'tw-'+x.id} class="switch" type="checkbox" role="switch" aria-checked={picked.includes(x.id)} disabled={undo?!x.saved:!available(x)} value={x.id} checked={picked.includes(x.id)} onchange={e=>{picked=e.currentTarget.checked?[...picked,x.id]:picked.filter(id=>id!==x.id);if(!picked.length)undo=false}}/>
+      </div>
      </div>
-     <div>{effect(x)}</div>
      {#if x.reason}{t(x.reason)}{/if}
      {#if x.buildChanged}<b>{t('After Windows update')}</b>{/if}
      <details>
@@ -215,8 +220,14 @@
  article,dialog{overflow-wrap:anywhere}
  .entry button{border:0;background:var(--surface-recessed);color:var(--ink)}
  .entry button:hover:not(:disabled){background:var(--hover)}
- .entry{border-top:1px solid var(--hairline);padding:12px 0;margin-top:12px}
- label{flex:1 1 200px;min-width:0;padding:4px 0;font-weight:600}
+ .entry{border-top:1px solid var(--hairline);padding:12px 0;margin-top:8px}
+ .tweak-info{flex:1 1 200px;min-width:0}
+ .tweak-info label{display:block;padding:0;font-weight:600;cursor:pointer;color:var(--ink)}
+ .effect{margin:2px 0 0;font-size:13px;color:var(--muted)}
+ .tweak-ctrl{display:flex;align-items:center;gap:10px;margin-left:auto;flex:none}
+ .status-pill{padding:2px 10px;border-radius:999px;background:var(--surface-recessed);font-size:12px;color:var(--muted);font-weight:560}
+ .status-pill.positive{background:var(--tint);color:var(--mint)}
+ .status-pill.warning{background:var(--hover);color:var(--ink);font-weight:620}
  input[type=checkbox]{flex:none}
  span,summary{font-size:13px;color:var(--muted)}
  .positive{color:var(--mint)}
@@ -224,6 +235,6 @@
  details{padding:7px 0 0}
  code{display:block;color:var(--muted);margin:8px 0;white-space:normal}
  .bar{position:sticky;bottom:0;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(12px);border:1px solid var(--hairline);border-radius:16px;z-index:2;padding:10px 15px;box-shadow:0 8px 30px #0004;max-height:40vh;overflow:auto}
- .bar .active{margin-left:auto}
+ .bar .active{margin-left:auto;border-radius:999px;padding:9px 18px;font-weight:620}
  dialog .entry{display:block;min-height:0}
 </style>

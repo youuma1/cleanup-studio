@@ -136,10 +136,10 @@
      <span class="tag">{item.platform}</span>
      <span class="tag ro">{t('Read only')}</span>
      <strong>{privacy?'••••':(item.label??item.name)}</strong>
+     {#if !privacy}<QuickActions id={item.id}/>{/if}
      <b>{size(item.bytes)}</b>
     </div>
     <small>{privacy?'••••':item.path}</small>
-    {#if !privacy}<QuickActions id={item.id}/>{/if}
     <p class="reason">{reasonText(item.reasonCode)}</p>
     <small>{t('Size on disk')}: {item.allocatedBytes==null?'—':size(item.allocatedBytes)} · {item.availability==='available'?t('Disk available'):item.availability==='busy'?t('Disk busy'):t('Status unknown')}</small>
     <small>{t('Save your work first. wsl --shutdown stops all running WSL distributions.')}</small>
@@ -167,21 +167,25 @@
    <div class="cache-list">
     {#each cacheRows as item (item.id)}
      <div class="cache-row">
-      <label>
-       <input type="checkbox" disabled={!!busy||!item.canQuarantine} bind:group={selected} value={item.id}/>
-       <div class="meta">
-        <div class="row-top">
-         <span class="tag">{item.platform}</span>
-         {#if item.category==='shader'}<span class="tag warn-tag"><AlertTriangle/>{t('Shader recompile warning')}</span>{/if}
-         {#if item.readOnly}<span class="tag ro">{t('Read only')}</span>{/if}
-         <strong>{item.label??item.name}</strong>
+      <div class="cache-line">
+       <label>
+        <input type="checkbox" disabled={!!busy||!item.canQuarantine} bind:group={selected} value={item.id}/>
+        <div class="meta">
+         <div class="row-top">
+          <strong>{item.label??item.name}</strong>
+          <span class="tag">{item.platform}</span>
+          {#if item.category==='shader'}<span class="tag warn-tag"><AlertTriangle/>{t('Shader recompile warning')}</span>{/if}
+          {#if item.readOnly}<span class="tag ro">{t('Read only')}</span>{/if}
+         </div>
+         <small>{privacy?'••••':item.path} · {item.files}</small>
+         <p class="reason">{reasonText(item.reasonCode)}</p>
         </div>
-        <small>{privacy?'••••':item.path} · {item.files}</small>
-        <p class="reason">{reasonText(item.reasonCode)}</p>
+       </label>
+       <div class="cache-end">
+        {#if !privacy}<QuickActions id={item.id}/>{/if}
+        <b>{size(item.bytes)}</b>
        </div>
-       <b>{size(item.bytes)}</b>
-      </label>
-      {#if !privacy}<QuickActions id={item.id}/>{/if}
+      </div>
       {#if !privacy&&item.samples.length}
        <details>
         <summary>{t('Preview')} · {item.samples.length}</summary>
@@ -228,6 +232,10 @@
  .tag.warn-tag{background:var(--hover);color:var(--blue)}
  .cache-row{border-top:1px solid var(--hairline)}
  .cache-row:first-child{border-top:none}
+ .cache-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+ .cache-line label{flex:1 1 280px;min-width:0}
+ .cache-end{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
+ .cache-end b{min-width:86px;text-align:right;font-weight:620}
  .meta{flex:1;min-width:0}
  .meta small{display:block;overflow-wrap:anywhere;margin-top:2px}
  .sticky-bar{position:sticky;bottom:10px;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(16px);border:1px solid var(--hairline);border-radius:14px;padding:10px 14px;z-index:2;box-shadow:var(--shadow)}

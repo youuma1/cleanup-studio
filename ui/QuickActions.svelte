@@ -10,10 +10,14 @@
  }
 </script>
 <div class="quick">
- <button onclick={()=>act('shell.copyPath')}><Copy/>{t('Copy path')}</button>
- <button onclick={()=>act('shell.openApprovedLocation')}><FolderOpen/>{t('Show in Explorer')}</button>
- <span role="status">{status?t(status):''}</span>
+ <button class="icon-btn" title={t('Copy path')} aria-label={t('Copy path')} onclick={()=>act('shell.copyPath')}><Copy/></button>
+ <button class="icon-btn" title={t('Show in Explorer')} aria-label={t('Show in Explorer')} onclick={()=>act('shell.openApprovedLocation')}><FolderOpen/></button>
+ {#if status}<span role="status">{t(status)}</span>{/if}
 </div>
 <style>
- .quick button{background:var(--hover);color:var(--ink);border:1px solid var(--line);padding:6px 10px;font-size:13px}.quick{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1}
+ .quick{display:inline-flex;align-items:center;gap:4px;flex:none}
+ .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:6px;border:0;border-radius:8px;background:transparent;color:var(--muted)}
+ .icon-btn:hover:not(:disabled){background:var(--hover);color:var(--ink)}
+ .icon-btn :global(svg){width:15px;height:15px}
+ span{font-size:12px;color:var(--mint);white-space:nowrap}
 </style>

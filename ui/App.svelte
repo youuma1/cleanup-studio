@@ -49,9 +49,9 @@
   }
   return score
  }
- const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,sidebar:PanelLeft,cleanup:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
+ const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,sidebar:PanelLeft,cleanup:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
  const commands=$derived.by(()=>{
-  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
+  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
   names['language/auto']=t('Language')+' · '+t('Same as Windows')
   for(const [code,name] of Object.entries(prefs?.languages??{}))names['language/'+code]=t('Language')+' · '+name
   for(const key of themes)names['theme/'+key]=t('Theme')+' · '+key
@@ -72,6 +72,7 @@
   if(key==='scan'){space='';home=true;return run()}
   if(key==='xray')return startDisk(true)
   if(key==='folder')return startDisk(false)
+  if(key==='devInspector'){focus='developer';space='dev';return}
   if(key==='sidebar'){manual=!compact;return}
   if(key==='trust'||key==='updates'){settingsTab='trust';space='settings';await tick();settings?.openTrust();return}
   if(key==='settings'){settingsTab='general';space='settings';return}
@@ -150,6 +151,8 @@
  let home=$state(true),saving=$state(false),busy=$state(''),stage=$state(''),error=$state('')
  let history=$state<number[][]>([[],[]])
  let disk=$derived(metrics?.disks.find(d=>d.system))
+ let usagePct=$derived(disk&&disk.total>0?100*(1-disk.free/disk.total):0)
+ let ringColor=$derived(usagePct>92?'#ef5b67':usagePct>80?'#e5a03a':'var(--mint)')
  let startingDisk=$state(false)
  async function startDisk(system:boolean,dropId?:string){
   startingDisk=true;space='disk';await tick();explorer?.scan(system,dropId);startingDisk=false
@@ -416,7 +419,7 @@
    <button disabled={!!busy||prefs.probe} class={{ active: space==='storage' }} onclick={()=>space='storage'}>{t('System reserves')}</button>
   </div>
  {/if}
- <small><i></i>{prefs.privacy?t('Private session'):prefs.user}</small></div>
+ {#if prefs.privacy||prefs.user}<small><i></i>{prefs.privacy?t('Private session'):prefs.user}</small>{/if}</div>
 
  {#if result&&!home}
  <article class="result" role="status">
@@ -436,7 +439,7 @@
   <div class="volume"><HardDrive/>{t('Disk')} {disk?.label??''}</div>
   {#if disk}
    <div class="amount"><strong>{size(disk.free)}</strong> {t('free of')} {size(disk.total)}</div>
-   <div class="dial" style:--usage={100*(1-disk.free/disk.total)+'%'}><div><b>{(100*(1-disk.free/disk.total)).toLocaleString(prefs.lang,{maximumFractionDigits:1})}%</b>{t('Used')}</div></div>
+   <div class="dial" style:--usage={usagePct+'%'} style:--ring={ringColor}><div><b>{usagePct.toLocaleString(prefs.lang,{maximumFractionDigits:1})}%</b>{t('Used')}</div></div>
    <StorageSpectrum {size} volume={disk}/>
   {:else}<div class="skeleton"></div>
   {/if}
@@ -450,7 +453,7 @@
   <button disabled={!!busy||prefs.probe} onclick={()=>space='ai'}><BrainCircuit/>{t('AI Radar')}</button>
   <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><Copy/>{t('Duplicates')}</button>
  </div>
- <details class="diagnostics" open><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
+ <details class="diagnostics"><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
  <div class="overview">
  {#each history as data,i}
   <article class={['metric', { ram: i===1 }]}>

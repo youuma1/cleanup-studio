@@ -85,7 +85,7 @@
       onclick={()=>mode=key as typeof mode}>{label}</button>
     {/each}
    </div>
-   <small>{t('Shared links may save no space.')}</small>
+   <Share mode="changes" bytes={report.logicalDeltaBytes}/>
   </div>
   {/if}
  </div>
@@ -116,8 +116,7 @@
     <b>{quarantineLabel}</b>
    </div>
   </div>
-  <Share mode="changes" bytes={report.logicalDeltaBytes}/>
-  <p class="note">{t('Logical folder totals exclude double-counting nested subfolders and can differ from actual free space due to system files, shadow copies, compression, or Quarantine.')}</p>
+  <p class="note">{t('Logical folder totals exclude double-counting nested subfolders and can differ from actual free space due to system files, shadow copies, compression, or Quarantine.')} {t('Shared links may save no space.')}</p>
 
   {#if report.grown.length}
    <h3>{t('Largest growth')}</h3>
