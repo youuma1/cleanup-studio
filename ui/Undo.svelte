@@ -1,6 +1,6 @@
 <script lang="ts">
  import {onMount} from 'svelte'
- import {RefreshCw,Undo2} from '@lucide/svelte'
+ import {History,RefreshCw,Undo2} from '@lucide/svelte'
  import {call} from './rpc'
  let {ru,privacy,badge,busy=$bindable()}:{ru:boolean,privacy:boolean,badge:()=>Promise<void>,busy:string}=$props()
  type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak',enabled?:boolean,conflict?:boolean}
@@ -29,7 +29,7 @@
  }
  onMount(()=>{void refresh()})
 </script>
-<div class="heading"><h2>{t('Undo Center')} {#if rows.length}<small>({visible.length})</small>{/if}</h2>
+<div class="heading"><h1><History/>{t('Undo Center')} {#if rows.length}<small>({visible.length})</small>{/if}</h1>
 <div class="controls">
  {#if !privacy}<input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>{/if}
  <select bind:value={filter} aria-label={t('Type')}><option value="">{t('All actions')}</option>
@@ -42,12 +42,13 @@
  <b>{privacy&&x.kind!=='tweak'?'••••':x.name}</b>
  {#if x.kind==='startup'} · {x.enabled?t('Enabled'):t('Disabled')}{/if}</div>
  <button disabled={!!busy} onclick={()=>refresh(x.id)}><Undo2/>{t('Undo')}</button></article>
-{:else}{#if !busy&&(!status||loaded)}<article role="status"><strong>{t('No reversible actions')}</strong><p>{t('Quarantine')} · {t('Startup')} · {t('Registry')}</p></article>{/if}{/each}
+{:else}{#if !busy&&(!status||loaded)}<article class="empty-state" role="status"><strong>{t('No reversible actions')}</strong><p>{t('Quarantine')} · {t('Startup')} · {t('Registry')}</p></article>{/if}{/each}
 <style>
- .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
- .controls input[type=search]{padding:8px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}
+ .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+ .controls input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}
  .controls select{margin:0}
  .controls .refresh{background:color-mix(in srgb,var(--hover) 72%,transparent);color:var(--ink)}
  article{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;overflow-wrap:anywhere;padding:16px 20px}
+ article.empty-state{padding:28px 24px;flex-direction:column;text-align:center;gap:6px}
  article button{flex:none;color:var(--mint);background:var(--tint)}
 </style>

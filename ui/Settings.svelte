@@ -68,7 +68,7 @@
 <article>
  <strong>{t('Space Watch')} · {s.watch==='Enabled'?t('Enabled'):s.watch==='Disabled'?t('Disabled'):s.watch==='Off'?t('Off'):t('Unavailable')}</strong>
  <p>{s.last?t('Last sample (30 days)')+' · '+new Intl.DateTimeFormat(prefs.lang,{dateStyle:'short',timeStyle:'short'}).format(new Date(s.last)):t('No snapshot yet')}</p>
- <label><input type="checkbox" class="switch" role="switch" checked={s.watch==='Enabled'} disabled={!!busy||s.watch==='Unavailable'||s.watch==='Disabled'} onclick={e=>{e.preventDefault();void edit(s?.watch==='Off'?'watch.enable':'watch.remove')}}/>{t('Daily')} · 09:00</label>
+ <label class="watch-toggle"><input type="checkbox" class="switch" role="switch" checked={s.watch==='Enabled'} disabled={!!busy||s.watch==='Unavailable'||s.watch==='Disabled'} onclick={e=>{e.preventDefault();void edit(s?.watch==='Off'?'watch.enable':'watch.remove')}}/>{t('Daily')} · 09:00</label>
  {#if s.watch==='Enabled'||s.watch==='Disabled'}<button disabled={!!busy} onclick={()=>edit('watch.remove')}>{t('Remove')}</button>{/if}
 </article>
 <article><strong><Settings2/>{t('Presets')}</strong>
@@ -108,9 +108,10 @@
  .rules>div{align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--hairline);flex-wrap:wrap}
  .rules button{max-width:100%;text-align:left;overflow-wrap:anywhere}
 
- .presets{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
- .presets button{height:44px;border:0;background:var(--surface-recessed);justify-content:center}
+ .presets{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap}
+ .presets button{height:38px;padding:8px 16px;border:0;background:var(--surface-recessed);justify-content:center}
  .presets button:hover:not(:disabled){background:var(--hover)}
+ .watch-toggle{justify-self:end}
  .report-buttons{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
  .report-buttons button{border:0;background:var(--surface-recessed);color:var(--ink);padding:9px 15px;white-space:nowrap}
  .report-buttons button:hover:not(:disabled){background:var(--tint);color:var(--mint)}

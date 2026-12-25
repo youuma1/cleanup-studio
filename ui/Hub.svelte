@@ -121,7 +121,7 @@
   {#if tab==='winget'}
    <label><input class="switch" type="checkbox" role="switch" aria-checked={unknown} title="--include-unknown" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
    <button disabled={!data} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
-   <button class="active" disabled={!selection.length} onclick={()=>act('update')}><Download/>{t('Update')} · {selection.length}</button>
+   <button class="active update-cta" disabled={!selection.length} onclick={()=>act('update')}><Download/>{t('Update')} · {selection.length}</button>
   {:else if tab==='history'}<button onclick={retry}>{t('Retry failed')}</button>{/if}
  </div>{/if}
  {#if tab==='storage'}
@@ -150,7 +150,7 @@
   <div class="bar searchbar">
    <input class="field" aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
    {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
-   {:else if tab==='startup'}{#each ['all','on','off','broken'] as k}<button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}
+   {:else if tab==='startup'}<div class="segmented">{#each ['all','on','off','broken'] as k}<button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}</div>
    {:else if tab==='left'||tab==='appx'}
     <button disabled={!selection.length} class="active" onclick={()=>act(tab==='left'?'move':'remove')}><Trash2/>{tab==='left'?t('Move to Quarantine'):t('Remove')} · {selection.length}</button>
    {/if}
@@ -203,15 +203,14 @@
 {/if}
 </fieldset>
 <style>
+ .heading>button{margin-left:auto}
  .searchbar{position:sticky;top:0;background:var(--bg);z-index:2}
  .searchbar .field{flex:1 1 200px;min-width:120px;width:auto}
- .packages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:6px}
- .packages button{justify-content:center;background:var(--surface-recessed);border:0;font-size:13px}
- .packages button.active{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px #0002}
+ .packages{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
  .packages label{font-size:13px}
+ .packages .update-cta{margin-left:auto;border-radius:999px;padding:8px 16px;font-weight:620}
  details.reserve{margin:16px 0;padding:16px;background:var(--panel);border:1px solid var(--hairline);border-radius:16px}
  details.reserve summary{cursor:pointer;font-weight:600}
- @media(max-width:700px){.packages{grid-template-columns:1fr 1fr}}
 
  .reserve .entry{flex-wrap:wrap;overflow-wrap:anywhere}
  .reserve .text,.reserve b{flex-basis:45%}
@@ -224,7 +223,7 @@
  .confirm-actions button[value=yes]{background:var(--mint);color:var(--bg)}
  fieldset{border:none;margin:0;padding:0;min-width:0}
  .entry,.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;font-size:14px}
- .bar{gap:6px}.bar.packages{display:grid}
+ .bar{gap:8px}
  .bar button,.entry button{max-width:100%;overflow-wrap:anywhere;text-wrap:pretty}
  .entry+.entry{border-top:1px solid var(--line)}
  .text,.entry>b{flex:1;min-width:0;overflow-wrap:anywhere}

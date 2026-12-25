@@ -211,14 +211,6 @@
    {/each}
   </div>
   {#if visible.length>limit}<p role="status">{t('Limit per action: {0}. Narrow the list or select a page.',limit.toLocaleString(lang))}</p>{/if}
-  <div class="actions">
-   <strong aria-live="polite">{t('Selected')} {total(selection,'count')} · {size(total(selection,'bytes'))}</strong>
-   <button class="verify" disabled={!selection.length||selection.length>limit} onclick={inspect}><ShieldCheck/>{t('Check selected')}</button>
-   {#each [['restore',t('Restore')],['folder',t('Restore to…')]] as a}
-    <button disabled={unresolved||!selection.length||selection.length>limit||(a[0]==='folder'&&selection.some(e=>e.grouped))} onclick={()=>act(a[0],selection.map(e=>e.id))}>{a[1]}</button>
-   {/each}
-   <button disabled={unresolved||!selection.length||selection.length>limit} onclick={event=>previewPurge(event.currentTarget)}>{t('Delete permanently')}</button>
-  </div>
   {#if checks.size}
    <div class="check-results" role="status">
     {#each Object.entries(statusText) as [key,title]}
@@ -238,14 +230,26 @@
    <button aria-label={t('Next page')} disabled={start+pageSize>=rows.length} onclick={()=>turn(pageSize)}><ChevronRight/></button>
   </div>
  {/if}
- {#each page as e (e.id)}
- {const state=$derived(checks.get(e.id))}
- <label>{#if !review}<input type="checkbox" checked={chosen.has(e.id)} disabled={selection.length>=limit&&!chosen.has(e.id)} onchange={event=>chooseId(e.id,event.currentTarget.checked)}/>{/if}<span>{mask(e.name||t('Unknown'))}<small>{typeName(e.kind)} · {when(e.date)} {e.expired?t('· TTL expired'):''}</small>
- {#if state}<small class={{ verified: state==='verified' }} data-integrity={state}>{statusText[state]}</small>{/if}</span>{size(e.bytes)}</label>
+ {#if page.length}
+  <article class="list vault-list">
+   {#each page as e (e.id)}
+   {const state=$derived(checks.get(e.id))}
+   <label>{#if !review}<input type="checkbox" checked={chosen.has(e.id)} disabled={selection.length>=limit&&!chosen.has(e.id)} onchange={event=>chooseId(e.id,event.currentTarget.checked)}/>{/if}<span>{mask(e.name||t('Unknown'))}<small>{typeName(e.kind)} · {when(e.date)} {e.expired?t('· TTL expired'):''}</small>
+   {#if state}<small class={{ verified: state==='verified' }} data-integrity={state}>{statusText[state]}</small>{/if}</span><b>{size(e.bytes)}</b></label>
+   {/each}
+  </article>
  {:else}
-  {#if busy}<p role="status">{t('Working…')}</p>
-  {:else if !error&&!unresolved}<p role="status">{entries.length?t('No matches'):t('No entries')}</p>{/if}
- {/each}
+  {#if busy}<article class="empty-card"><p role="status">{t('Working…')}</p></article>
+  {:else if !error&&!unresolved}<article class="empty-card"><p role="status">{entries.length?t('No matches'):t('No entries')}</p></article>{/if}
+ {/if}
+ <div class="actions sticky-bar" hidden={!!review}>
+  <strong aria-live="polite">{t('Selected')} {total(selection,'count')} · {size(total(selection,'bytes'))}</strong>
+  <button class="verify" disabled={!selection.length||selection.length>limit} onclick={inspect}><ShieldCheck/>{t('Check selected')}</button>
+  {#each [['restore',t('Restore')],['folder',t('Restore to…')]] as a}
+   <button disabled={unresolved||!selection.length||selection.length>limit||(a[0]==='folder'&&selection.some(e=>e.grouped))} onclick={()=>act(a[0],selection.map(e=>e.id))}>{a[1]}</button>
+  {/each}
+  <button class="danger-btn" disabled={unresolved||!selection.length||selection.length>limit} onclick={event=>previewPurge(event.currentTarget)}>{t('Delete permanently')}</button>
+ </div>
 {:else}
  <article class="drop">
  {#if dup}<CopyIcon/>{:else}<LockOpen/>{/if}<strong>{dup?t('Drop a folder here · 1 MiB and up'):t('Drop a file to check for locks')}</strong>
@@ -275,12 +279,14 @@
  {/each}
  {:else if groups}<p>{t('No duplicates')}</p>{/if}
  {:else if file}
- <div class="line"><span>{mask(file.name)}</span><button onclick={()=>pick('unlock.refresh')}><RefreshCw/>{t('Check again')}</button></div>
- {#each file.rows as r}
- <div class="line"><span>{mask(r.name)} · PID {r.pid} · {r.allowed?t('Application'):t('System or protected')}<small>{mask(r.path)}</small></span>
- <button disabled={!r.path} onclick={()=>act('show',[r.id])}>{t('Open location')}</button>
- <button disabled={!r.allowed} onclick={()=>act('close',[r.id])}>{t('Request close')}</button></div>
- {:else}<button onclick={()=>file&&act('file',[file.id])}>{t('Move to Quarantine')}</button>{/each}
+ <article class="unlock-card">
+  <div class="line"><span>{mask(file.name)}</span><button onclick={()=>pick('unlock.refresh')}><RefreshCw/>{t('Check again')}</button></div>
+  {#each file.rows as r}
+  <div class="line"><span>{mask(r.name)} · PID {r.pid} · {r.allowed?t('Application'):t('System or protected')}<small>{mask(r.path)}</small></span>
+  <button disabled={!r.path} onclick={()=>act('show',[r.id])}>{t('Open location')}</button>
+  <button disabled={!r.allowed} onclick={()=>act('close',[r.id])}>{t('Request close')}</button></div>
+  {:else}<button onclick={()=>file&&act('file',[file.id])}>{t('Move to Quarantine')}</button>{/each}
+ </article>
  {/if}
 {/if}
 </fieldset>
@@ -305,12 +311,19 @@
  .review button.danger{color:var(--ink);border-color:#e58268;background:color-mix(in srgb,#e58268 12%,var(--panel))}
  .review button.danger:hover{background:color-mix(in srgb,#e58268 28%,var(--panel))}
  .line span,label span{min-width:0;overflow-wrap:anywhere}
- .line,label{border-bottom:1px solid var(--line)}
+ .line,label{border-bottom:1px solid var(--hairline)}
+ .vault-list,.unlock-card{margin:10px 0;padding:4px 20px}
+ .vault-list label:last-child,.unlock-card .line:last-child{border-bottom:0}
+ .vault-list label b{margin-left:auto;flex:none;font-variant-numeric:tabular-nums}
+ .empty-card{margin:10px 0;padding:24px;text-align:center}
+ .sticky-bar{position:sticky;bottom:10px;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(16px);border:1px solid var(--hairline);border-radius:14px;padding:10px 14px;margin-top:10px;z-index:2;box-shadow:var(--shadow)}
+ .sticky-bar strong{margin-right:auto}
+ .danger-btn:hover:not(:disabled){color:var(--ink);background:color-mix(in srgb,#e58268 24%,var(--panel))}
  .drop{flex-direction:column;background:linear-gradient(140deg,var(--tint),var(--panel) 62%);border:1px dashed var(--mint);justify-content:center;padding:clamp(24px,8vh,82px) 24px;text-align:center}
  .drop :global(svg){color:var(--mint);width:38px;height:38px}
  .drop button{margin:6px auto}.drop button :global(svg){width:18px;height:18px;color:inherit}
  .drop p{max-width:54ch;margin:4px 0 10px}
  span{flex:1;overflow-wrap:anywhere}
  small{display:block;margin-top:5px}
- input[type=search]{padding:10px;border:1px solid var(--line);border-radius:8px;color:inherit;background:transparent}
+ input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed)}
 </style>
