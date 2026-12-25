@@ -64,7 +64,7 @@ namespace CleanupStudio {
             profile=Path.GetFullPath(userProfile).TrimEnd('\\')+"\\";
             folder=AppSettings.AppDataDirectory(local);
             file=Path.Combine(folder,"exclusions.json");
-            current=Build(new ExclusionRule[0]);
+            current=Build([]);
             try {
                 using(FileGuard.LockSettings(folder)) {
                 if(!Exists(folder))return;
@@ -88,7 +88,7 @@ namespace CleanupStudio {
                 }
                 revision=Digest(bytes);
                 string body=Utf8.GetString(bytes).TrimStart('\uFEFF').Trim();
-                if(!body.StartsWith("[",StringComparison.Ordinal) || !body.EndsWith("]",StringComparison.Ordinal))
+                if(!body.StartsWith('[') || !body.EndsWith(']'))
                     throw new FormatException("Ожидался массив правил.");
                 var entries=Json.Deserialize<object[]>(body);
                 current=Build(entries.Select(entry=>{
@@ -149,7 +149,7 @@ namespace CleanupStudio {
             try {
                 FileAttributes attributes;
                 if(ReadAttributes(file,out attributes)) {
-                    fingerprint=((uint)attributes).ToString("X8");
+                    fingerprint=((uint)attributes).ToString("X8",System.Globalization.CultureInfo.InvariantCulture);
                     if(((uint)attributes&0x441410)==0) {
                         var info=new FileInfo(file);
                         fingerprint+="|"+info.Length+"|"+info.LastWriteTimeUtc.Ticks;
@@ -191,31 +191,33 @@ namespace CleanupStudio {
             return Convert.ToBase64String(SHA256.HashData(bytes)).Replace('/','_').Replace('+','-');
         }
         internal void Validate(string input) {CompilePattern(input);}
+        static readonly System.Buffers.SearchValues<char> BadPathChars=System.Buffers.SearchValues.Create(":/\"<>|");
+        static readonly System.Buffers.SearchValues<char> MaskChars=System.Buffers.SearchValues.Create("*?");
         ExclusionRule InferRule(string value) {
             var text=(value??"").Trim();
-            var kind=IsMask(text)?ExclusionKind.Mask:text.EndsWith("\\",StringComparison.Ordinal) || Directory.Exists(text)?
+            var kind=IsMask(text)?ExclusionKind.Mask:text.EndsWith('\\') || Directory.Exists(text)?
                 ExclusionKind.Directory:ExclusionKind.File;
             return new ExclusionRule{Path=text,Kind=kind};
         }
         internal ExclusionRule CreateRule(string input,ExclusionKind kind) {
             var text=input.Trim();
             CompilePattern(text);
-            if(!Enum.IsDefined(typeof(ExclusionKind),kind) || kind==ExclusionKind.Invalid ||
+            if(!Enum.IsDefined(kind) || kind==ExclusionKind.Invalid ||
                 IsMask(text)!=(kind==ExclusionKind.Mask) ||
-                (kind==ExclusionKind.File && text.EndsWith("\\",StringComparison.Ordinal)))
+                (kind==ExclusionKind.File && text.EndsWith('\\')))
                 throw new ArgumentException("Выберите тип правила, соответствующий пути.");
             return new ExclusionRule{Kind=kind,Path=kind==ExclusionKind.Directory?text.TrimEnd('\\'):text};
         }
         Regex CompilePattern(string input) {
             if(String.IsNullOrWhiteSpace(input) || input.Length>512 || !input.StartsWith(profile,StringComparison.OrdinalIgnoreCase) ||
-                input.Substring(2).IndexOfAny(new[]{':','/','"','<','>','|'})>=0 || input.Any(Char.IsControl) ||
-                input.IndexOf(@"\\",StringComparison.Ordinal)>=0)
+                input.AsSpan(2).ContainsAny(BadPathChars) || input.Any(Char.IsControl) ||
+                input.Contains(@"\\",StringComparison.Ordinal))
                 throw new ArgumentException("Введите полный путь или маску внутри своего профиля.");
             string tail=input.Substring(profile.Length);
-            if(tail.EndsWith("\\",StringComparison.Ordinal))tail=tail.Substring(0,tail.Length-1);
+            if(tail.EndsWith('\\'))tail=tail.Substring(0,tail.Length-1);
             if(tail.Length==0 || tail.Split('\\').Any(part=>part.Length==0 || part=="." || part==".." || part.TrimEnd(' ','.')!=part))
                 throw new ArgumentException("Введите полный путь или маску внутри своего профиля.");
-            bool folderMask=IsMask(input) && input.EndsWith("\\",StringComparison.Ordinal);
+            bool folderMask=IsMask(input) && input.EndsWith('\\');
             string patternSource=folderMask?input.TrimEnd('\\'):input;
             string escaped=Regex.Escape(patternSource);
             escaped=Regex.Replace(escaped,@"(?:\\\*)+",@"[^\\]*");
@@ -236,7 +238,7 @@ namespace CleanupStudio {
                 rules.Add(rule);
                 if(rule.Kind==ExclusionKind.Mask) {
                     var path=rule.Path;
-                    int cut=path.LastIndexOf('\\',path.IndexOfAny(new[]{'*','?'}));
+                    int cut=path.LastIndexOf('\\',path.AsSpan().IndexOfAny(MaskChars));
                     var key=path.Substring(0,cut+1);
                     List<Regex> bucket;
                     if(!nextPatterns.TryGetValue(key,out bucket))nextPatterns.Add(key,bucket=new List<Regex>());
@@ -270,7 +272,7 @@ namespace CleanupStudio {
         }
         void SaveCurrentRules(IEnumerable<ExclusionRule> input,bool forceRecover=false) {
             var compiled=Build(input);
-            var data=Utf8.GetBytes(Json.Serialize(compiled.Rules.Select(r=>new {r.Path,Kind=r.Kind.ToString()}).ToArray()));
+            var data=Utf8.GetBytes(LegacyJson.Serialize(compiled.Rules.Select(r=>new {r.Path,Kind=r.Kind.ToString()}).ToArray()));
             if(data.Length>MaxBytes)throw new IOException("Список исключений превышает 128 КиБ UTF-8.");
             var parent=Path.GetDirectoryName(folder);
             using(FileGuard.HoldDirectory(parent)) {
@@ -296,7 +298,7 @@ namespace CleanupStudio {
                             stream.Flush(true);
                         }
                         using(var old=hasOldFile?FileGuard.OpenRegularRead(file,true):null) {
-                            if(backup!=null && hasOldFile) {
+                            if(backup!=null && old!=null) {
                                 old.Stream.Position=0;
                                 using(var copy=new FileStream(FileGuard.NativePath(backup),FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
                                     old.Stream.CopyTo(copy);
@@ -332,6 +334,6 @@ namespace CleanupStudio {
             catch(FileNotFoundException) {return false;}
             catch(DirectoryNotFoundException) {return false;}
         }
-        static bool IsMask(string value) {return value.IndexOfAny(new[]{'*','?'})>=0;}
+        static bool IsMask(string value) {return value.AsSpan().ContainsAny(MaskChars);}
     }
 }

@@ -136,7 +136,7 @@ internal sealed partial class QuarantineStore {
         return expected;
     }
 
-    bool TryRollbackIncompleteDirectoryRestore(QuarantineEntry entry,string payload,string target) {
+    static bool TryRollbackIncompleteDirectoryRestore(QuarantineEntry entry,string payload,string target) {
         try {
             string payloadTrimmed=FileGuard.NormalizePath(payload).TrimEnd('\\');
             string targetTrimmed=FileGuard.NormalizePath(target).TrimEnd('\\');
@@ -335,7 +335,7 @@ internal sealed partial class QuarantineStore {
         return changed;
     }
 
-    bool IsRestoredContent(QuarantineEntry entry,string target) {
+    static bool IsRestoredContent(QuarantineEntry entry,string target) {
         if(string.IsNullOrWhiteSpace(entry.Sha256))return false;
         try {
             if(entry.IsDirectory)ReadTree(target,entry,default);
@@ -369,7 +369,7 @@ internal sealed partial class QuarantineStore {
                 store.EnsureStoreLocked();
                 entries=store.ReadManifestLocked(out existing);
                 store.RequireResolvedJournal();
-                manifestBytes=64L+entries.Sum(e=>(long)Utf8.GetByteCount(Json.Serialize(e))+1);
+                manifestBytes=64L+entries.Sum(e=>(long)Utf8.GetByteCount(LegacyJson.Serialize(e))+1);
                 store.batch=this;
             } catch {existing?.Dispose();gate.Dispose();throw;}
         }
@@ -381,7 +381,7 @@ internal sealed partial class QuarantineStore {
         }
 
         internal void Prepare(QuarantineEntry entry){
-            var json=Json.Serialize(entry);
+            var json=LegacyJson.Serialize(entry);
             manifestBytes+=Utf8.GetByteCount(json)+1L;
             if(manifestBytes>ManifestLimit)throw new IOException("manifestLimit");
             Append("Prepared "+json);

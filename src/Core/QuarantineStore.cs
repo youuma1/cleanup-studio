@@ -137,7 +137,7 @@ namespace CleanupStudio {
 
         void SaveManifestLocked(List<QuarantineEntry> entries,FileGuard.VerifiedRead existing) {
             var manifest=new QuarantineManifest {Version=1,Entries=entries.ToArray()};
-            string json=Json.Serialize(manifest);
+            string json=LegacyJson.Serialize(manifest);
             if(Utf8.GetByteCount(json)>ManifestLimit)throw new IOException("Манифест корзины приложения превышает допустимый размер.");
             using(FileGuard.HoldDirectory(RootDirectory,reportPathErrors:true)) {
                 string temp=Path.Combine(RootDirectory,"manifest."+Guid.NewGuid().ToString("N")+".tmp");
@@ -174,9 +174,9 @@ namespace CleanupStudio {
         // Audit/report callers must not replay journals or rewrite the manifest.
         internal QuarantineEntry[] ListEntries(out bool pendingRecovery,bool presentOnly=false,bool recover=false) {
             pendingRecovery=false;
-            if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
+            if(!Directory.Exists(RootDirectory))return [];
             using(FileGuard.LockSettings(RootDirectory)) {
-                if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
+                if(!Directory.Exists(RootDirectory))return [];
                 FileGuard.ValidateSettingsDirectory(RootDirectory);
                 FileGuard.VerifiedRead existing;
                 var list=recover?ReadManifestLocked(out existing):LoadManifestLocked(out existing);
@@ -238,7 +238,7 @@ namespace CleanupStudio {
         }
 
         internal static QuarantineEntry[] GetExpiredEntries(IEnumerable<QuarantineEntry> entries,int ttlDays,DateTime utcNow) {
-            if(entries==null || ttlDays<=0)return new QuarantineEntry[0];
+            if(entries==null || ttlDays<=0)return [];
             DateTime now=utcNow.Kind==DateTimeKind.Utc?utcNow:utcNow.ToUniversalTime();
             DateTime cutoff=now.AddDays(-ttlDays);
             var expired=new List<QuarantineEntry>();
@@ -313,7 +313,7 @@ namespace CleanupStudio {
                     clean.StartsWith(fClean+"\\",StringComparison.OrdinalIgnoreCase))
                     return true;
             }
-            if(clean.IndexOf("\\System Volume Information",StringComparison.OrdinalIgnoreCase)>=0)return true;
+            if(clean.Contains("\\System Volume Information",StringComparison.OrdinalIgnoreCase))return true;
             return false;
         }
 
@@ -724,7 +724,7 @@ namespace CleanupStudio {
                         }
                         if(targetExists)
                             throw new IOException("restoreConflict");
-                        void PrepareRestore()=>Log("Prepared "+Json.Serialize(entry));
+                        void PrepareRestore()=>Log("Prepared "+LegacyJson.Serialize(entry));
                         string targetParent=Path.GetDirectoryName(targetPath);
                         EnsureSafeTargetDirectory(targetParent);
                         using(FileGuard.HoldDirectory(targetParent,reportPathErrors:true)) {
@@ -790,7 +790,7 @@ namespace CleanupStudio {
                         }
                         void PrepareRestore(){
                             using var log=new FileStream(FileGuard.CreateExclusiveNewFile(RestoreJournalPath),FileAccess.Write);
-                            log.Write(Utf8.GetBytes("Destination "+entry.Id+" "+targetPath+"\nPrepared "+Json.Serialize(entry)+"\n"));
+                            log.Write(Utf8.GetBytes("Destination "+entry.Id+" "+targetPath+"\nPrepared "+LegacyJson.Serialize(entry)+"\n"));
                             log.Flush(true);
                         }
 

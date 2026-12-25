@@ -63,7 +63,7 @@ internal static class UpdateSwap {
             using var pin=FileGuard.OpenRegularRead(helper,true);
             var start=StartInfo(helper);
             start.RedirectStandardOutput=start.RedirectStandardInput=true;
-            foreach(string arg in new[]{"--apply-update",Environment.ProcessId.ToString(),id.ToString("N"),hash,AppSettings.IsPortable?"1":"0"})
+            foreach(string arg in new[]{"--apply-update",Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),id.ToString("N"),hash,AppSettings.IsPortable?"1":"0"})
                 start.ArgumentList.Add(arg);
             child=Retry(()=>Process.Start(start));
             using var input=child.StandardInput;

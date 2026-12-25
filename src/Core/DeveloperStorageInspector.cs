@@ -163,7 +163,7 @@ internal static class DeveloperStorageInspector {
         if(options.IncludeRegistryWsl){
             try{
                 using var lx=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss");
-                foreach(string key in lx?.GetSubKeyNames()??[]){
+                if(lx!=null)foreach(string key in lx.GetSubKeyNames()){
                     using var distro=lx.OpenSubKey(key);
                     string distroName=distro?.GetValue("DistributionName") as string??"WSL2";
                     if(distro?.GetValue("BasePath") is string dir){

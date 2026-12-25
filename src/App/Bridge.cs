@@ -56,6 +56,7 @@ internal sealed partial class Shell {
         if(closing||recovering||sender!=web||failure.ProcessFailedKind is not
            (CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.BrowserProcessExited))return;
         recovering=true;
+        CancelStartTimeout();
         ready=false;
         timer.Stop();
         operations.CancelCurrent();
@@ -135,6 +136,7 @@ internal sealed partial class Shell {
             "unexpectedStreams"=>-32003,"restoreConflict"=>-32002,"changedSinceScan"=>-32001,_=>-32000
         };
 
+    static readonly string[] PreviewFolders=["downloads","documents","pictures"];
     async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs e){
         if(closing || sender!=web || e.Source!=Rpc.Page || web?.Source!=Rpc.Page)return;
         receiving++;
@@ -185,9 +187,9 @@ internal sealed partial class Shell {
                     toolBusy=true;
                     try{
                         using var cancel=toolCancel=new();
-                        result=req.Method.StartsWith("ai.")?await HandleAiRadar(req,cancel.Token)
-                            :req.Method.StartsWith("sweeper.")?await HandleSweeper(req,cancel.Token)
-                            :req.Method.StartsWith("dev.inspect")?await HandleDevInspect(req,cancel.Token)
+                        result=req.Method.StartsWith("ai.",StringComparison.Ordinal)?await HandleAiRadar(req,cancel.Token)
+                            :req.Method.StartsWith("sweeper.",StringComparison.Ordinal)?await HandleSweeper(req,cancel.Token)
+                            :req.Method.StartsWith("dev.inspect",StringComparison.Ordinal)?await HandleDevInspect(req,cancel.Token)
                             :await HandleTrustAndUpdates(req,cancel.Token);
                     }finally{toolBusy=false;toolCancel=null;}
                     break;
@@ -207,7 +209,7 @@ internal sealed partial class Shell {
                     if(probe)dropMatched=items.Count==1 && ((CoreWebView2File)items[0]).Path==dropFixture;
                     result=drops.Inspect(items.Cast<CoreWebView2File>().Select(x=>x.Path).ToArray(),prefs.Privacy);break;
                 case "folders.preview" when !probe:
-                    result=await Task.Run(()=>new[]{"downloads","documents","pictures"}
+                    result=await Task.Run(()=>PreviewFolders
                         .ToDictionary(key=>key,key=>FolderPreview(KnownFolder(key))));break;
                 case "settings" when probe:
                     result=new {watch="Unavailable",rules=Array.Empty<object>(),ttl=30,threshold=10,schedule="Off",time="09:00",profile="Basic"};break;
@@ -226,7 +228,7 @@ internal sealed partial class Shell {
                 case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "vault.count" or "vault.inspect" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
-                    try{using var cancel=toolCancel=new();result=req.Method.StartsWith("tweaks.")?await TweakRpc(req,cancel.Token):req.Method.StartsWith("hub.")?await Hub(req,cancel.Token):await Tools(req,e,cancel.Token);}
+                    try{using var cancel=toolCancel=new();result=req.Method.StartsWith("tweaks.",StringComparison.Ordinal)?await TweakRpc(req,cancel.Token):req.Method.StartsWith("hub.",StringComparison.Ordinal)?await Hub(req,cancel.Token):await Tools(req,e,cancel.Token);}
                     finally{toolBusy=false;toolCancel=null;}
                     break;
                 case "cancel":

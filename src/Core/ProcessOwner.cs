@@ -130,7 +130,7 @@ namespace CleanupStudio {
             } catch(Win32Exception) {throw new System.IO.IOException();}
             catch(InvalidOperationException) {throw new System.IO.IOException();}
             finally {
-                try {RmEndSession(handle);} catch {}
+                _=RmEndSession(handle);
             }
         }
 
@@ -309,7 +309,7 @@ namespace CleanupStudio {
             try {
                 var info=new ExtendedLimitInformationStruct();
                 info.BasicLimitInformation.LimitFlags=LimitKillOnJobClose;
-                uint size=(uint)Marshal.SizeOf(typeof(ExtendedLimitInformationStruct));
+                uint size=(uint)Marshal.SizeOf<ExtendedLimitInformationStruct>();
                 if(!SetInformationJobObject(job,ExtendedLimitInformation,ref info,size) ||
                     !AssignProcessToJobObject(job,process.Handle)) {
                     CloseHandle(job);

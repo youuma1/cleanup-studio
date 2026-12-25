@@ -229,9 +229,9 @@ internal static class SnapshotCli {
         var sb=new StringBuilder();
         sb.AppendLine("# Cleanup Studio - Disk Scan");
         sb.AppendLine();
-        sb.AppendLine($"- Root: `{MaskRoot(scan.RootPath,redact)}`");
-        sb.AppendLine($"- Total: **{FormatSize(scan.Root?.TotalBytes??0)}** ({(scan.Root?.FileCount??0).ToString(CultureInfo.InvariantCulture)} files)");
-        sb.AppendLine($"- Redacted: {(redact?"yes":"no")}");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Root: `{MaskRoot(scan.RootPath,redact)}`");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Total: **{FormatSize(scan.Root?.TotalBytes??0)}** ({(scan.Root?.FileCount??0).ToString(CultureInfo.InvariantCulture)} files)");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Redacted: {(redact?"yes":"no")}");
         sb.AppendLine();
         sb.AppendLine("## Top Folders");
         sb.AppendLine();
@@ -240,7 +240,7 @@ internal static class SnapshotCli {
         var folders=(scan.Root?.Children??[]).OrderByDescending(c=>c.TotalBytes).Take(top).ToArray();
         for(int i=0;i<folders.Length;i++){
             var c=folders[i];
-            sb.AppendLine($"| `{EscapeMd(MaskFolder(c.FullPath,i,redact))}` | {FormatSize(c.TotalBytes)} | {c.FileCount.ToString(CultureInfo.InvariantCulture)} |");
+            sb.AppendLine(CultureInfo.InvariantCulture,$"| `{EscapeMd(MaskFolder(c.FullPath,i,redact))}` | {FormatSize(c.TotalBytes)} | {c.FileCount.ToString(CultureInfo.InvariantCulture)} |");
         }
         if((scan.TopFiles?.Count??0)>0){
             sb.AppendLine();
@@ -252,7 +252,7 @@ internal static class SnapshotCli {
             for(int i=0;i<files.Length;i++){
                 var f=files[i];
                 string label=redact?$"File #{i+1}":f.FullPath;
-                sb.AppendLine($"| `{EscapeMd(label)}` | {FormatSize(f.SizeBytes)} |");
+                sb.AppendLine(CultureInfo.InvariantCulture,$"| `{EscapeMd(label)}` | {FormatSize(f.SizeBytes)} |");
             }
         }
         return sb.ToString();
@@ -283,11 +283,11 @@ internal static class SnapshotCli {
         var sb=new StringBuilder();
         sb.AppendLine("# Cleanup Studio - Snapshot Diff");
         sb.AppendLine();
-        sb.AppendLine($"- Root: `{MaskRoot(root,redact)}`");
-        sb.AppendLine($"- From: `{EscapeMd(MaskSnapName(a,redact))}` ({a.Date:u}, {FormatSize(a.Bytes)})");
-        sb.AppendLine($"- To: `{EscapeMd(MaskSnapName(b,redact))}` ({b.Date:u}, {FormatSize(b.Bytes)})");
-        sb.AppendLine($"- Delta: **{(diff.Delta>=0?"+":"")}{FormatSize(diff.Delta)}**");
-        sb.AppendLine($"- Redacted: {(redact?"yes":"no")}");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Root: `{MaskRoot(root,redact)}`");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- From: `{EscapeMd(MaskSnapName(a,redact))}` ({a.Date:u}, {FormatSize(a.Bytes)})");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- To: `{EscapeMd(MaskSnapName(b,redact))}` ({b.Date:u}, {FormatSize(b.Bytes)})");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Delta: **{(diff.Delta>=0?"+":"")}{FormatSize(diff.Delta)}**");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Redacted: {(redact?"yes":"no")}");
         sb.AppendLine();
         sb.AppendLine("| Path | Delta | Status |");
         sb.AppendLine("| --- | ---: | --- |");
@@ -295,7 +295,7 @@ internal static class SnapshotCli {
         for(int i=0;i<changes.Length;i++){
             var c=changes[i];
             string status=c.Added?"added":c.Removed?"removed":c.Delta>0?"grew":"shrank";
-            sb.AppendLine($"| `{EscapeMd(MaskFolder(c.Path,i,redact))}` | {(c.Delta>=0?"+":"")}{FormatSize(c.Delta)} | {status} |");
+            sb.AppendLine(CultureInfo.InvariantCulture,$"| `{EscapeMd(MaskFolder(c.Path,i,redact))}` | {(c.Delta>=0?"+":"")}{FormatSize(c.Delta)} | {status} |");
         }
         return sb.ToString();
     }
@@ -352,19 +352,19 @@ internal static class SnapshotCli {
         var sb=new StringBuilder();
         sb.AppendLine("# Cleanup Studio - AI Radar Report");
         sb.AppendLine();
-        sb.AppendLine($"- Models: **{ai.TotalModels}**");
-        sb.AppendLine($"- Logical size: **{FormatSize(ai.LogicalBytes)}**");
-        sb.AppendLine($"- Unique on disk: **{FormatSize(ai.TotalBytes)}**");
-        sb.AppendLine($"- Shared / linked: **{FormatSize(ai.SharedBytes)}**");
-        sb.AppendLine($"- Confirmed duplicate reclaimable: **{FormatSize(ai.DuplicateBytes)}**");
-        sb.AppendLine($"- Redacted: {(redact?"yes":"no")}");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Models: **{ai.TotalModels}**");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Logical size: **{FormatSize(ai.LogicalBytes)}**");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Unique on disk: **{FormatSize(ai.TotalBytes)}**");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Shared / linked: **{FormatSize(ai.SharedBytes)}**");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Confirmed duplicate reclaimable: **{FormatSize(ai.DuplicateBytes)}**");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Redacted: {(redact?"yes":"no")}");
         sb.AppendLine();
         sb.AppendLine("| Platform | Model | Relation | Logical | Exclusive | Other Refs | Safe Single Reclaim |");
         sb.AppendLine("| --- | --- | --- | ---: | ---: | ---: | ---: |");
         for(int i=0;i<ai.Items.Count;i++){
             var x=ai.Items[i];
             long single=ai.BlobGraph?.EstimateReclaimable([x.Id])??0;
-            sb.AppendLine($"| {EscapeMd(x.Platform)} | `{EscapeMd(MaskAiName(x,i,redact))}` | {x.RelationKind} | {FormatSize(x.LogicalBytes)} | {FormatSize(x.ExclusiveBytes)} | {x.OtherModelRefs} | {FormatSize(single)} |");
+            sb.AppendLine(CultureInfo.InvariantCulture,$"| {EscapeMd(x.Platform)} | `{EscapeMd(MaskAiName(x,i,redact))}` | {x.RelationKind} | {FormatSize(x.LogicalBytes)} | {FormatSize(x.ExclusiveBytes)} | {x.OtherModelRefs} | {FormatSize(single)} |");
         }
         return sb.ToString();
     }

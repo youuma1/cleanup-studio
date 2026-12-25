@@ -121,7 +121,7 @@ internal sealed partial class Shell {
             case "ai.folders.remove":{
                 int idx=p.GetProperty("index").GetInt32();
                 var list=(prefs.AiFolders??[]).ToList();
-                if(idx<0||idx>=list.Count)throw new ArgumentOutOfRangeException();
+                if(idx<0||idx>=list.Count)throw new ArgumentOutOfRangeException(nameof(req),"Invalid AI folder index.");
                 list.RemoveAt(idx);
                 var updated=AppSettings.Normalize(prefs);
                 updated.AiFolders=list.ToArray();

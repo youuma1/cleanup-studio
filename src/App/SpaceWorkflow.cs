@@ -248,7 +248,7 @@ internal sealed partial class Shell {
         return dialog.SelectedPath;
     }
     internal static ProcessStartInfo Reveal(string path){
-        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\")||path.Contains('"')||
+        if(!Path.IsPathFullyQualified(path)||path.StartsWith(@"\\",StringComparison.Ordinal)||path.Contains('"')||
            !File.Exists(path)&&!Directory.Exists(path))throw new IOException();
         return new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){
             UseShellExecute=false,ArgumentList={"/select,",path}};

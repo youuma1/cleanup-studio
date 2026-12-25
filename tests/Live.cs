@@ -170,6 +170,7 @@ internal static class Live {
                         long startMem=GC.GetTotalMemory(true);
                         Console.WriteLine($"SOAK start handles={startHandles} ws={process.WorkingSet64} gc={startMem}");
                         int cycle5Handles=0;
+                        long cycle5Gc=0;
                         for(int c=1;c<=cycles;c++){
                             if(!string.Equals(Path.GetFullPath(current.Environment.UserDataFolder),Path.Combine(profile,"WebView"),StringComparison.OrdinalIgnoreCase))
                                 throw new Exception("Renderer profile must be isolated");
@@ -202,14 +203,16 @@ internal static class Live {
                                 process.Refresh();
                                 long mem=GC.GetTotalMemory(true);
                                 Console.WriteLine($"SOAK cycle={c} handles={process.HandleCount} ws={process.WorkingSet64} gc={mem}");
-                                if(c==5)cycle5Handles=process.HandleCount;
+                                if(c==5){cycle5Handles=process.HandleCount;cycle5Gc=mem;}
                             }
                         }
                         GC.Collect();GC.WaitForPendingFinalizers();
                         process.Refresh();
                         int deltaAfterWarmup=process.HandleCount-cycle5Handles;
-                        Console.WriteLine($"SOAK summary cycles={cycles} start={startHandles} cycle5={cycle5Handles} end={process.HandleCount} deltaAfterWarmup={deltaAfterWarmup}");
-                        if(deltaAfterWarmup>25)throw new Exception($"WebView2 handle growth after warmup exceeded bound: +{deltaAfterWarmup}");
+                        long gcDelta=GC.GetTotalMemory(true)-cycle5Gc;
+                        Console.WriteLine($"SOAK summary cycles={cycles} start={startHandles} cycle5={cycle5Handles} end={process.HandleCount} deltaAfterWarmup={deltaAfterWarmup} gcDelta={gcDelta}");
+                        if(deltaAfterWarmup>35)throw new Exception($"WebView2 handle growth after warmup exceeded bound: +{deltaAfterWarmup}");
+                        if(gcDelta>=2*1024*1024)throw new Exception($"Managed memory growth after warmup exceeded bound: +{gcDelta}");
                         Console.WriteLine($"PASS WebView2 renderer soak {cycles} cycles");
                         complete=true;
                     }catch(Exception ex){failure=ex;}

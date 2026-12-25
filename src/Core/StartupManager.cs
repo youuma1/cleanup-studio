@@ -70,7 +70,7 @@ namespace CleanupStudio {
         internal StartupManager() : this(BuildDefaultConfigs(),IsCurrentProcessElevated) {}
 
         internal StartupManager(StartupSourceConfig[] customConfigs,Func<bool> customElevationCheck) {
-            configs=customConfigs??new StartupSourceConfig[0];
+            configs=customConfigs??[];
             elevationCheck=customElevationCheck??IsCurrentProcessElevated;
         }
 
@@ -204,7 +204,7 @@ namespace CleanupStudio {
             if(!String.IsNullOrEmpty(foundByExt))return foundByExt;
 
             // If the whole string has no argument switches and looks like a file path (e.g., .lnk with spaces), keep it intact.
-            if(expanded.IndexOfAny(new[]{'\t'})<0 && Path.IsPathRooted(expanded)) {
+            if(!expanded.Contains('\t',StringComparison.Ordinal) && Path.IsPathRooted(expanded)) {
                 string fullCandidate=expanded.Trim('"');
                 if(FileExistsSafe(fullCandidate))return fullCandidate;
             }
@@ -246,7 +246,7 @@ namespace CleanupStudio {
             string cleaned=executablePath.Trim().Trim('"');
             if(cleaned.Length==0)return false;
 
-            if(cleaned.IndexOf('\\')>=0 || cleaned.IndexOf('/')>=0 || (cleaned.Length>=2 && cleaned[1]==':')) {
+            if(cleaned.Contains('\\') || cleaned.Contains('/') || (cleaned.Length>=2 && cleaned[1]==':')) {
                 if(FileExistsSafe(cleaned)) {
                     resolvedPath=cleaned;
                     return true;
@@ -434,7 +434,7 @@ namespace CleanupStudio {
             return publisher;
         }
 
-        void LoadRegistrySource(StartupSourceConfig cfg,List<StartupItem> target,Dictionary<string,string> publishers,Dictionary<string,bool> safeParents) {
+        static void LoadRegistrySource(StartupSourceConfig cfg,List<StartupItem> target,Dictionary<string,string> publishers,Dictionary<string,bool> safeParents) {
             var approved=ReadApprovedMap(cfg.Hive,cfg.ApprovedView,cfg.ApprovedSubKey);
             try {
                 using(var baseKey=RegistryKey.OpenBaseKey(cfg.Hive,cfg.View))
@@ -484,7 +484,7 @@ namespace CleanupStudio {
             }
         }
 
-        void LoadFolderSource(StartupSourceConfig cfg,List<StartupItem> target,Dictionary<string,string> publishers,Dictionary<string,bool> safeParents) {
+        static void LoadFolderSource(StartupSourceConfig cfg,List<StartupItem> target,Dictionary<string,string> publishers,Dictionary<string,bool> safeParents) {
             if(String.IsNullOrEmpty(cfg.FolderPath))return;
             var approved=ReadApprovedMap(cfg.Hive,cfg.ApprovedView,cfg.ApprovedSubKey);
             try {
@@ -561,7 +561,7 @@ namespace CleanupStudio {
         }
 
         internal void SetEnabled(StartupItem item,bool enabled,DateTime utcNow) {
-            if(item==null)throw new ArgumentNullException("item");
+            ArgumentNullException.ThrowIfNull(item);
             if(String.IsNullOrWhiteSpace(item.ApprovedValueName))
                 throw new ArgumentException("Не указано имя записи автозагрузки.");
             var cfg=configs.FirstOrDefault(c=>c!=null && c.Source==item.Source);

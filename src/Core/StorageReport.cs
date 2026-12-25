@@ -5,6 +5,7 @@ using System.Text.Json;
 namespace CleanupStudio;
 
 internal static class StorageReport {
+    static readonly JsonSerializerOptions PrettyJson=new(){WriteIndented=true};
     internal static string Render(bool mask,bool markdown,IEnumerable<DriveSummary> drives,
         DiskScanResult disk,SnapshotDiff diff,IEnumerable<AiRadarItem> models,IEnumerable<DeveloperStorageItem> dev){
         // Only fixed section names and numbers survive private export.
@@ -22,7 +23,7 @@ internal static class StorageReport {
         }
         foreach(var x in models)Add(x.CloudOnly?"AI Radar (cloud)":"AI Radar",x.Path,x.LogicalBytes,x.UniqueBytes);
         foreach(var x in dev)Add(x.Category=="vhdx"?"WSL / Docker":"Dev",x.Path,x.SizeBytes,x.AllocatedBytes);
-        var json=JsonSerializer.Serialize(rows,new JsonSerializerOptions{WriteIndented=true});
+        var json=JsonSerializer.Serialize(rows,PrettyJson);
         return markdown?"# Cleanup Studio (bytes)\n\n```json\n"+json+"\n```":json;
     }
 }

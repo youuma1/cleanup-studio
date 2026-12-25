@@ -973,7 +973,7 @@ internal static class AiRadar {
                 string key=Unquote(trimmed[..colon]);
                 string value=trimmed[(colon+1)..].Trim();
                 bool indented=indent>0;
-                bool block=value.StartsWith("|",StringComparison.Ordinal)||value.StartsWith(">",StringComparison.Ordinal);
+                bool block=value.StartsWith('|')||value.StartsWith('>');
                 var values=new List<string>();
                 if(block){
                     while(i+1<lines.Count){
@@ -988,7 +988,7 @@ internal static class AiRadar {
                     }
                 }else{
                     value=Unquote(value);
-                    if(value.StartsWith("[",StringComparison.Ordinal)&&value.EndsWith("]",StringComparison.Ordinal)){
+                    if(value.StartsWith('[')&&value.EndsWith(']')){
                         var parts=new List<string>();
                         var current=new System.Text.StringBuilder();
                         char quote='\0';
@@ -1093,7 +1093,7 @@ internal static class AiRadar {
                     Platform="Docker Model Runner",
                     Kind="model",
                     Format=magic,
-                    Name=blob.Name.Length>16?blob.Name.Substring(0,16)+"…":blob.Name,
+                    Name=blob.Name.Length>16?string.Concat(blob.Name.AsSpan(0,16),"…"):blob.Name,
                     Expected=blob,Path=blob.Path,
                     InventoryOnly=true,
                     SizeBytes=blob.Length,

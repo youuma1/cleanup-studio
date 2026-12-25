@@ -14,6 +14,7 @@ internal static class ReportExporter {
             ["Quarantine"]=QuarantineStore.Default().ListEntries(out _).Select(x=>new Row(x.OriginalPath,$"{x.QuarantinedAtUtc:u} · {x.SizeBytes} B")).ToArray()
         },forecast,ai);
     }
+    static readonly JsonSerializerOptions PrettyJson=new(){WriteIndented=true};
     internal static string Render(bool privacy,bool json,IEnumerable<SpaceSample> samples,Dictionary<string,long> reserves,Dictionary<string,Row[]> data,StorageForecastResult forecast=null,AiRadarResult ai=null){
         var days=samples.Where(x=>x.Date>=DateTime.Today.AddDays(-29)&&x.Date<=DateTime.Today).OrderBy(x=>x.Date)
             .Select(x=>new {date=x.Date,free=x.Free}).ToArray();
@@ -28,14 +29,14 @@ internal static class ReportExporter {
         string state=forecast?.Status is "declining" or "stable" or "insufficient" or "full"?forecast.Status:"notScanned";
         var trend=new {status=state,currentFreeBytes=forecast?.CurrentFreeBytes,bytesPerWeek=forecast?.BytesPerWeek,daysUntilFull=forecast?.DaysUntilFull};
         var radar=new {status=ai==null?"notScanned":ai.Errors+ai.Skipped>0?"partial":"completed",totalBytes=ai?.TotalBytes,duplicateBytes=ai?.DuplicateBytes};
-        if(json)return JsonSerializer.Serialize(new {schemaVersion=2,privacy,days,reserves,sections,forecast=trend,aiRadar=radar},new JsonSerializerOptions{WriteIndented=true});
+        if(json)return JsonSerializer.Serialize(new {schemaVersion=2,privacy,days,reserves,sections,forecast=trend,aiRadar=radar},PrettyJson);
         string H(string s)=>WebUtility.HtmlEncode(s);
         long max=Math.Max(Math.Max(1,forecast?.CurrentFreeBytes??0),days.Select(x=>x.free).DefaultIfEmpty().Max());
         var points=days.Select(x=>$"{12+15*(29-(DateTime.Today-x.date).Days)},{126-(int)(116d*x.free/max)}").ToArray();
-        var dots=string.Concat(points.Select((p,i)=>$"<circle cx='{p.Split(',')[0]}' cy='{p.Split(',')[1]}' r='4'><title>{H(days[i].date.ToString("yyyy-MM-dd"))} · {days[i].free} B</title></circle>"));
+        var dots=string.Concat(points.Select((p,i)=>$"<circle cx='{p.Split(',')[0]}' cy='{p.Split(',')[1]}' r='4'><title>{H(days[i].date.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture))} · {days[i].free} B</title></circle>"));
         string Status(string status)=>L.T(status switch{"notScanned"=>"Not scanned","completed"=>"Completed","partial"=>"Partial","full"=>"Disk full",
             "declining"=>"Declining","insufficient"=>"Insufficient data","stable"=>"Stable",_=>status});
-        string Number(long? value)=>value?.ToString()??"—";
+        string Number(long? value)=>value?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"—";
         sections["AI Radar"]=[new(L.T("Status"),Status(radar.status)),new(L.T("Total bytes"),Number(radar.totalBytes)),new(L.T("Duplicate bytes"),Number(radar.duplicateBytes))];
         sections["Storage Forecast"]=[new(L.T("Status"),Status(trend.status)),new(L.T("Free space")+" (B)",Number(trend.currentFreeBytes)),new(L.T("Bytes per week"),Number(trend.bytesPerWeek)),new(L.T("Days until full"),Number(trend.daysUntilFull))];
         string projection="";
@@ -44,9 +45,9 @@ internal static class ReportExporter {
             int Y(double free)=>126-(int)(116*Math.Clamp(free/max,0,1));
             projection=$"<line x1='447' y1='{Y(f.CurrentFreeBytes)}' x2='{447+15*horizon}' y2='{Y(f.CurrentFreeBytes+f.BytesPerWeek*(horizon/7d))}' stroke='#be5300' stroke-width='3' stroke-dasharray='5 3'/>";
         }
-        sections["System reserves (bytes)"]=reserves.Select(x=>new Row(x.Key,x.Value.ToString())).ToArray();
+        sections["System reserves (bytes)"]=reserves.Select(x=>new Row(x.Key,x.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
         var html=new System.Text.StringBuilder();
-        html.Append($$$"""
+        html.Append(System.Globalization.CultureInfo.InvariantCulture,$$$"""
         <!doctype html><html lang="{{{H(L.Code)}}}"><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
         <meta name="viewport" content="width=device-width, initial-scale=1"><title>Cleanup Studio</title>

@@ -251,7 +251,7 @@ namespace CleanupStudio {
             }
 
             bool sawMetric=false;
-            string[] lines=output.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
+            string[] lines=output.Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
             for(int i=0;i<lines.Length;i++) {
                 string line=lines[i].Trim();
                 int colon=line.IndexOf(':');
@@ -296,6 +296,7 @@ namespace CleanupStudio {
             return result;
         }
 
+        static readonly char[] LineBreaks=['\r','\n'];
         internal static VssShadowAnalysis ParseVssShadowStorage(string output) {
             var result=new VssShadowAnalysis();
             if(String.IsNullOrWhiteSpace(output)) {
@@ -311,7 +312,7 @@ namespace CleanupStudio {
 
             VssDriveShadowInfo current=null;
             bool sawAny=false;
-            string[] lines=output.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
+            string[] lines=output.Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
             for(int i=0;i<lines.Length;i++) {
                 string line=lines[i].Trim();
                 int colon=line.IndexOf(':');
@@ -585,7 +586,7 @@ namespace CleanupStudio {
 
         static string LastNonEmptyLine(string text) {
             if(String.IsNullOrWhiteSpace(text))return "";
-            string[] lines=text.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
+            string[] lines=text.Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
             return lines.Length>0?lines[lines.Length-1].Trim():"";
         }
 
@@ -645,7 +646,7 @@ namespace CleanupStudio {
                         Name="Корзина ("+drv.RootPath+")",
                         SizeBytes=hasErr?-1:drv.Bytes,
                         SizeText=hasErr?"—":Engine.Size(drv.Bytes),
-                        Status=hasErr?drv.Error:(drv.ItemCount==0?"Пусто":"Объектов: "+drv.ItemCount.ToString("N0")),
+                        Status=hasErr?drv.Error:(drv.ItemCount==0?"Пусто":"Объектов: "+drv.ItemCount.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)),
                         Note="Выборочная очистка Корзины только для локального тома "+drv.RootPath+" через Shell API.",
                         ActionKind="empty-bin-drive",
                         ActionArg=drv.RootPath,
@@ -765,7 +766,7 @@ namespace CleanupStudio {
                 Name="Отчёты об ошибках Windows (WER)",
                 SizeBytes=snap.WerBytes,
                 SizeText=Engine.Size(snap.WerBytes),
-                Status=snap.WerFiles>0?"Файлов: "+snap.WerFiles.ToString("N0"):"Пусто",
+                Status=snap.WerFiles>0?"Файлов: "+snap.WerFiles.ToString("N0",System.Globalization.CultureInfo.CurrentCulture):"Пусто",
                 Note="Оценка объёма %ProgramData%\\Microsoft\\Windows\\WER\\ReportArchive и ReportQueue (очистка через «Память устройства»).",
                 ActionKind="open-storage-sense",
                 ActionEnabled=true

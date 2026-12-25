@@ -290,7 +290,7 @@ internal static class StorageChanges {
 
         var newest=ordered[^1];
         var sourcePath=newest.RootPath;
-        if(Path.IsPathFullyQualified(sourcePath)&&!sourcePath.StartsWith(@"\")){
+        if(Path.IsPathFullyQualified(sourcePath)&&!sourcePath.StartsWith('\\')){
             bool missing=false;
             try{missing=!File.GetAttributes(sourcePath).HasFlag(FileAttributes.Directory);}
             catch(IOException e) when(e is DirectoryNotFoundException or FileNotFoundException){missing=true;}

@@ -134,9 +134,10 @@ internal sealed class GameLibrary(CancellationToken token=default){
         });
         return total;
     }
+    static readonly (string label,string key,string path,string title)[] RegistryGames=[("GOG",@"GOG.com\Games","path","gameName"),("Ubisoft",@"Ubisoft\Launcher\Installs","InstallDir","DisplayName"),("EA",@"EA Games","Install Dir","DisplayName")];
+    static readonly string[] UtilityPrefixes=["Steamworks Common Redistributables","Wallpaper Engine","Steam Linux Runtime","Proton","Discord","SteamVR","Steam Controller Configs"];
     internal static bool Utility(string name,string id)=>id is "228980" or "431960" ||
-        new[]{"Steamworks Common Redistributables","Wallpaper Engine","Steam Linux Runtime","Proton","Discord","SteamVR","Steam Controller Configs"}
-            .Any(prefix=>name?.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)==true);
+        UtilityPrefixes.Any(prefix=>name?.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)==true);
     void Add(string source,string name,string path,string apps=null,string id=null,long last=0){
         if(!Local(path))return;
         path=Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
@@ -210,7 +211,7 @@ internal sealed class GameLibrary(CancellationToken token=default){
                 string id=data["appid"],dir=data["installdir"];
                 if(!Regex.IsMatch(id,@"\A[0-9]{1,10}\z")||Path.GetFileName(file)!="appmanifest_"+id+".acf"||
                     dir.Length==0||dir.IndexOfAny(Path.GetInvalidFileNameChars())>=0||dir.TrimEnd(' ','.')!=dir)throw new InvalidDataException();
-                long.TryParse(data.GetValueOrDefault("lastplayed"),out long last);
+                if(!long.TryParse(data.GetValueOrDefault("lastplayed"),System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out long last))last=0;
                 Add("Steam",data["name"],Path.Combine(apps,"common",dir),apps,id,last);
             });
         });
@@ -238,9 +239,9 @@ internal sealed class GameLibrary(CancellationToken token=default){
             Read(()=>Steam(hive.OpenSubKey(@"SOFTWARE\Valve\Steam")?.GetValue("InstallPath") as string));
             foreach(var (label,key,path,title) in new[]{("GOG",@"GOG.com\Games","path","gameName"),("Ubisoft",@"Ubisoft\Launcher\Installs","InstallDir","DisplayName"),("EA",@"EA Games","Install Dir","DisplayName")})Read(()=>{
                 using var parent=hive.OpenSubKey(@"SOFTWARE\"+key);
-                foreach(var k in parent?.GetSubKeyNames()??[])Read(()=>{
+                if(parent!=null)foreach(var k in parent.GetSubKeyNames())Read(()=>{
                     using var game=parent.OpenSubKey(k);
-                    Add(label,game.GetValue(title) as string,game.GetValue(path) as string);
+                    if(game!=null)Add(label,game.GetValue(title) as string,game.GetValue(path) as string);
                 });
             });
         }

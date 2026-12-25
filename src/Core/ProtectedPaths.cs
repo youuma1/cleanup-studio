@@ -40,7 +40,7 @@ internal static class ProtectedPaths {
 
         try {
             using var lx=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lxss");
-            foreach(string key in lx?.GetSubKeyNames()??[]) {
+            if(lx!=null)foreach(string key in lx.GetSubKeyNames()) {
                 using var distro=lx.OpenSubKey(key);
                 if(distro?.GetValue("BasePath") is string basePath)Add(basePath);
             }

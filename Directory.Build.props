@@ -7,4 +7,6 @@
   <!-- Single-file publishing adds SDK tools and a RID-specific dependency graph. -->
   <NuGetLockFilePath Condition="'$(PublishSingleFile)' == 'true' And ('$(RuntimeIdentifier)' == 'win-x64' Or '$(RuntimeIdentifier)' == 'win-arm64')">$(MSBuildProjectDirectory)/packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
   <LangVersion>14</LangVersion>
+  <EnableNETAnalyzers>true</EnableNETAnalyzers>
+  <AnalysisLevel>latest-recommended</AnalysisLevel>
 </PropertyGroup></Project>
