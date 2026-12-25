@@ -33,9 +33,24 @@ internal static class Program {
         catch(Exception){return 5;}
     }
 
+    internal static bool ShouldShowElevatedNotice(string[] args,bool interactive,string userName)=>
+        interactive&&
+        !string.Equals(userName,"WDAGUtilityAccount",StringComparison.OrdinalIgnoreCase)&&
+        (args==null||args.Length==0||args.All(a=>string.Equals(a,"--portable",StringComparison.Ordinal)));
+
     [STAThread]
     static int Main(string[] args) {
-        if(Preflight(args,SystemStorageAnalyzer.CheckElevation) is int exit)return exit;
+        if(Preflight(args,SystemStorageAnalyzer.CheckElevation) is int exit) {
+            if(exit==5&&ShouldShowElevatedNotice(args,Environment.UserInteractive,Environment.UserName)) {
+                try {
+                    L.Use("auto");
+                    MessageBox.Show(
+                        L.T("Cleanup Studio intentionally does not run as Administrator for security (WebView2 isolation and system protection). Please launch it normally without \"Run as administrator\"."),
+                        Brand,MessageBoxButtons.OK,MessageBoxIcon.Information);
+                } catch {}
+            }
+            return exit;
+        }
         if(args.FirstOrDefault()=="--apply-update")return UpdateSwap.Run(args);
         if(args.FirstOrDefault()=="--cleanup-update")return UpdateSwap.CleanupHelper(args);
         AppSettings.TryActivatePortable(AppContext.BaseDirectory,args.Contains("--portable"),Workflow.Local,out _);

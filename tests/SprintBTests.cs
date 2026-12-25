@@ -255,7 +255,7 @@ internal static class SprintBTests {
         check(busyScan.Items.Where(x=>x.Platform=="Ollama").All(x=>x.Busy),"AI Radar flags Ollama busy when process running");
         var aiVault=new QuarantineStore(Path.Combine(aiLocal,"AiVault"));
         var aiRules=new Exclusions(aiLocal,aiProfile);
-        reject(()=>AiRadar.QuarantineSelected([ollamaA],aiRules,aiVault,default,()=>[]),"Known shared blob is inventory only");
+        check(ollamaA.Reviewable,"Ollama model with shared blob is selectable because shared blobs are preserved");
         // Capture a scan before the second manifest appears, then exercise live reference checks.
         string saved=File.ReadAllText(manifestB);
         File.Delete(manifestB);

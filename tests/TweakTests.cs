@@ -125,6 +125,23 @@ internal static class TweakTests {
         Apply(search);
         check(Diff(io.Read(policy),true).Contains("\"next\":\"missingValue\""),"undo previews absent value");
         Undo(search);
+        // Expanded Windows 11/10 HKCU tweaks round-trip (including Classic Menu empty default value & ancestor cleanup)
+        var classicTarget=Target("explorer.classicMenu");
+        check(!io.Read(classicTarget).KeyExists,"classic menu key initially absent");
+        Apply("explorer.classicMenu","ux.snappyMenus","gaming.disableGameDvr","privacy.noTips","privacy.noLockTips");
+        check(io.Read(classicTarget)==new Snapshot(true,1,"AAA="),"classic menu creates empty default REG_SZ");
+        var classicDiff=System.Text.Json.JsonSerializer.Serialize(
+            store.Inspector(false)(TweakCatalog.Active("explorer.classicMenu"),[io.Read(classicTarget)],true));
+        check(classicDiff.Contains("(Default)"),"classic menu diff labels empty default value");
+        Undo("explorer.classicMenu","ux.snappyMenus","gaming.disableGameDvr","privacy.noTips","privacy.noLockTips");
+        check(!io.Read(classicTarget).KeyExists,"classic menu undo removes created CLSID subtree");
+        using(var fkeys=root.CreateSubKey(Target("input.noFilterKeysPrompt").SubKey)){
+            fkeys.SetValue("Flags","126");
+            Apply("input.noFilterKeysPrompt");
+            check((string)fkeys.GetValue("Flags")=="122","filter keys clears FKF_HOTKEYACTIVE bit 4");
+            Undo("input.noFilterKeysPrompt");
+            check((string)fkeys.GetValue("Flags")=="126","filter keys restores original Flags");
+        }
         reject(()=>Plan(ai.Id),"AI cannot apply");
         reject(()=>store.Prepare(["taskbar.endTask"],false,false,new(19045,0)),"build matrix");
         var profile=TweakCatalog.Export([mouse,sticky]);

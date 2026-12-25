@@ -59,11 +59,21 @@ internal sealed class AiRadarItem {
     internal long ExclusiveBytes {get;set;}
     internal string RelationKind {get;set;}="unique";
     internal bool IsDirectory {get;set;}
-    internal bool Linked,Unverified,InventoryOnly;
+    internal bool Linked,Unverified,InventoryOnly,DirectOnly;
     internal string Fingerprint;
     internal string PhysicalKey;
-    internal bool Reviewable=>!InventoryOnly&&!Busy&&!Partial&&!Linked&&!Unverified&&SharedBlobCount==0&&
+    internal bool Reviewable=>!InventoryOnly&&!Busy&&!Partial&&!Linked&&!Unverified&&
+        (SharedBlobCount==0||(Platform=="Ollama"&&Kind=="model"))&&
         !ProtectedPaths.IsVirtualDiskPath(Path)&&!AiRadar.IsProtectedComfyOutput(Path,ProtectedComfyOutputs);
+    internal bool CanDirectDelete=>Reviewable||(DirectOnly&&!Busy&&!Partial&&!Linked&&!Unverified&&
+        !ProtectedPaths.IsVirtualDiskPath(Path)&&!AiRadar.IsProtectedComfyOutput(Path,ProtectedComfyOutputs));
+    internal string BlockReason=>CanDirectDelete?null:
+        Busy?"busy":
+        CloudOnly?"cloud":
+        Partial?"partial":
+        Linked?"linked":
+        Kind=="component"&&InventoryOnly?"shared-component":
+        InventoryOnly?"inventory":"protected";
     internal bool Busy {get;set;}
     internal bool Partial {get;set;}
     internal string DisplayLabel(bool privacy)=>privacy&&(Kind is "model" or "incomplete")?"••••":Name;
@@ -96,7 +106,7 @@ internal static class AiRadar {
     enum RootCoverage { Full, Ollama, HuggingFaceHub, ComfyRoot, DockerModels }
     static readonly HashSet<string> ModelExtensions=new(StringComparer.OrdinalIgnoreCase){".basalt",".gguf",".safetensors",".litertlm",".task",".ckpt",".pt",".pth",".onnx",".bin"};
     static readonly HashSet<string> LmStudioExtensions=new(StringComparer.OrdinalIgnoreCase){".gguf",".safetensors",".litertlm",".task",".onnx",".bin"};
-    static readonly Regex ShardRegex=new(@"^(?<base>.+)-(?<idx>[0-9]{5})-of-(?<total>[0-9]{5})(?<ext>\.gguf|\.safetensors|\.bin)$",
+    static readonly Regex ShardRegex=new(@"^(?<base>.+)-(?<idx>[0-9]{1,5})-of-(?<total>[0-9]{1,5})(?<ext>\.gguf|\.safetensors|\.bin)$",
         RegexOptions.IgnoreCase|RegexOptions.CultureInvariant|RegexOptions.Compiled);
     static readonly string[] EngineProcessMarkers=[
         "ollama","llama-server","llama-cli","llama-run","llama-bench",
@@ -864,11 +874,14 @@ internal static class AiRadar {
             }
             RecordTotals(result,"HuggingFace",innerTotals);
             if(modelBytes>0){
+                bool directOnly=!downloading&&innerTotals.Skipped!=0&&innerTotals.Errors==0&&innerTotals.CloudOnly==0&&
+                    HasOnlyInternalHfSymlinks(dir.Path,token,out _,out _);
                 result.Items.Add(new AiRadarItem{
                     Platform="HuggingFace",
                     Kind="model",
                     Format="hf-model",
                     InventoryOnly=downloading||innerTotals.Skipped!=0||innerTotals.Errors!=0||innerTotals.CloudOnly!=0,
+                    DirectOnly=directOnly,
                     Name=dir.Name.Substring(8).Replace("--","/"),
                     Expected=dir,Path=dir.Path,
                     SizeBytes=modelBytes,
@@ -880,6 +893,84 @@ internal static class AiRadar {
             }
         }
         RecordTotals(result,"HuggingFace",topTotals);
+    }
+
+    static bool HasOnlyInternalHfSymlinks(string modelDir,CancellationToken token,out List<string> internalSymlinks,out bool hasIncomplete){
+        internalSymlinks=new List<string>();
+        hasIncomplete=false;
+        try{
+            if(string.IsNullOrWhiteSpace(modelDir)||!FileGuard.SafeDirectory(modelDir))return false;
+            string normModel=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(modelDir)));
+            string blobsDir=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(Path.Combine(normModel,"blobs"))));
+            string snapshotsDir=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(Path.Combine(normModel,"snapshots"))));
+            if(!Directory.Exists(FileGuard.NativePath(blobsDir))||!FileGuard.SafeDirectory(blobsDir))return false;
+            string blobsPrefix=blobsDir+"\\";
+            string snapshotsPrefix=snapshotsDir+"\\";
+            var stack=new Stack<string>();
+            stack.Push(normModel);
+            while(stack.Count>0){
+                token.ThrowIfCancellationRequested();
+                string cur=stack.Pop();
+                foreach(string entry in Directory.EnumerateFileSystemEntries(FileGuard.NativePath(cur))){
+                    token.ThrowIfCancellationRequested();
+                    string cleanEntry=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(entry));
+                    var attr=File.GetAttributes(entry);
+                    if((attr&FileAttributes.Directory)!=0){
+                        if((attr&FileAttributes.ReparsePoint)!=0)return false;
+                        stack.Push(cleanEntry);
+                        continue;
+                    }
+                    if((attr&FileAttributes.ReparsePoint)!=0){
+                        if(!cleanEntry.StartsWith(snapshotsPrefix,StringComparison.OrdinalIgnoreCase))return false;
+                        var info=new FileInfo(entry);
+                        string target=info.LinkTarget;
+                        if(string.IsNullOrWhiteSpace(target))return false;
+                        string resolved=Path.IsPathRooted(target)?target:Path.Combine(Path.GetDirectoryName(cleanEntry)??"",target);
+                        resolved=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(resolved));
+                        if(!resolved.StartsWith(blobsPrefix,StringComparison.OrdinalIgnoreCase))return false;
+                        if(ProtectedPaths.IsVirtualDiskPath(resolved))return false;
+                        internalSymlinks.Add(cleanEntry);
+                        continue;
+                    }
+                    if(cleanEntry.EndsWith(".incomplete",StringComparison.OrdinalIgnoreCase))hasIncomplete=true;
+                }
+            }
+            return internalSymlinks.Count>0;
+        }catch(OperationCanceledException){throw;}
+        catch{return false;}
+    }
+
+    static List<ModelFile> EnumerateHfRegularFiles(string modelDir,CancellationToken token,out List<string> dirs,out List<string> symlinks,out bool hasIncomplete){
+        dirs=new List<string>();
+        var files=new List<ModelFile>();
+        hasIncomplete=false;
+        if(!HasOnlyInternalHfSymlinks(modelDir,token,out symlinks,out hasIncomplete))return null;
+        try{
+            string normModel=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(modelDir)));
+            var stack=new Stack<string>();
+            stack.Push(normModel);
+            while(stack.Count>0){
+                token.ThrowIfCancellationRequested();
+                string cur=stack.Pop();
+                foreach(string entry in Directory.EnumerateFileSystemEntries(FileGuard.NativePath(cur))){
+                    token.ThrowIfCancellationRequested();
+                    string cleanEntry=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(entry));
+                    var attr=File.GetAttributes(entry);
+                    if((attr&FileAttributes.Directory)!=0){
+                        if((attr&FileAttributes.ReparsePoint)!=0)return null;
+                        dirs.Add(cleanEntry);
+                        stack.Push(cleanEntry);
+                        continue;
+                    }
+                    if((attr&FileAttributes.ReparsePoint)!=0)continue;
+                    var info=new FileInfo(entry);
+                    string rel=cleanEntry.Length>normModel.Length?cleanEntry[(normModel.Length+1)..]:info.Name;
+                    files.Add(new ModelFile{Path=cleanEntry,Relative=rel,Length=info.Length});
+                }
+            }
+            return files;
+        }catch(OperationCanceledException){throw;}
+        catch{return null;}
     }
 
     static bool IsComfyRoot(string path){
@@ -1261,7 +1352,9 @@ internal static class AiRadar {
                 var ordered=shards.Select(s=>s.Entry).ToList();
                 var primary=ordered[0];
                 var companions=ordered.Skip(1).ToList();
-                string rawBase=ShardRegex.Match(primary.Name).Groups["base"].Value;
+                var firstMatch=ShardRegex.Match(primary.Name);
+                string rawBase=firstMatch.Groups["base"].Value;
+                int totalWidth=firstMatch.Groups["total"].Value.Length;
                 if(shardExt is ".safetensors" or ".bin"){
                     var indexFile=files.FirstOrDefault(f=>
                         f.Name.Equals(rawBase+shardExt+".index.json",StringComparison.OrdinalIgnoreCase)||
@@ -1272,8 +1365,12 @@ internal static class AiRadar {
                 if(withMmproj)companions.AddRange(projectors);
                 string shardTag=ordered.Count==total?$"{ordered.Count} shards":$"{ordered.Count}/{total} shards";
                 string label=$"{rawBase}{shardExt} ({shardTag}{(withMmproj?" + mmproj":"")})";
-                bool complete=ordered.Count==total&&shards.Select((s,i)=>s.Idx==i+1&&
-                    ShardRegex.Match(s.Entry.Name).Groups["total"].Value==total.ToString("D5",System.Globalization.CultureInfo.InvariantCulture)).All(ok=>ok);
+                bool complete=ordered.Count==total&&shards.Select((s,i)=>{
+                    var sm=ShardRegex.Match(s.Entry.Name);
+                    return s.Idx==i+1&&
+                        sm.Groups["total"].Value.Length==totalWidth&&
+                        int.Parse(sm.Groups["total"].Value,System.Globalization.CultureInfo.InvariantCulture)==total;
+                }).All(ok=>ok);
                 AddBundle(primary,companions,shardExt.TrimStart('.'),label,forceReadOnly:!complete);
             }
 
@@ -1453,6 +1550,12 @@ internal static class AiRadar {
         }
         if(item.IsDirectory) {
             if(string.IsNullOrWhiteSpace(item.Path)||!FileGuard.SafeDirectory(item.Path))return null;
+            if(item.Format=="hf-model"&&item.DirectOnly){
+                var hfFiles=EnumerateHfRegularFiles(item.Path,token,out _,out _,out bool hasInc);
+                if(hfFiles==null)return null;
+                if(hasInc)item.InventoryOnly=true;
+                return hfFiles;
+            }
             string trimmed=item.Path.TrimEnd('\\','/');
             var totals=new ScanTotals();
             try {
@@ -1644,15 +1747,17 @@ internal static class AiRadar {
         return physical.Values.Sum();
     }
 
-    internal static void VerifyPlan(AiRadarItem[] chosen,IEnumerable<AiRadarItem> all,CancellationToken token,bool confirmAllCopies=false){
+    internal static void VerifyPlan(AiRadarItem[] chosen,IEnumerable<AiRadarItem> all,CancellationToken token,bool confirmAllCopies=false,bool direct=false){
         ValidateKeeperSelection(chosen,all,confirmAllCopies);
         var groups=chosen.Select(x=>x.DuplicateGroup).Where(g=>!string.IsNullOrEmpty(g)).ToHashSet();
         foreach(var item in all.Where(x=>chosen.Contains(x)||groups.Contains(x.DuplicateGroup))){
             token.ThrowIfCancellationRequested();
             var before=item.Fingerprint;
-            if(!item.Reviewable||before==null)throw new InvalidOperationException();
+            bool eligible=direct?item.CanDirectDelete:item.Reviewable;
+            if(!eligible||before==null)throw new InvalidOperationException();
             ComputeUniqueTotalBytes([item],token,out _,out _);
-            if(!item.Reviewable||item.Fingerprint!=before){
+            eligible=direct?item.CanDirectDelete:item.Reviewable;
+            if(!eligible||item.Fingerprint!=before){
                 item.Unverified=true;
                 throw new InvalidOperationException();
             }
@@ -1875,6 +1980,202 @@ internal static class AiRadar {
         }
 
         return new(freed,quarantined,preservedShared,skipped);
+    }
+
+    static long DeleteFileSafeWithExpected(ScanEntry expected,CancellationToken token){
+        token.ThrowIfCancellationRequested();
+        string path=FileGuard.NormalizePath(expected.Path);
+        long len=expected.Length;
+        using var open=FileGuard.OpenForQuarantine(path,expected,true);
+        if(open.Length>0)len=open.Length;
+        FileGuard.ClearReadOnlyOnHandle(open.Handle,open.Attributes,path);
+        FileGuard.DeleteOpenHandle(open.Handle);
+        return len;
+    }
+
+    internal static AiQuarantineOutcome DeleteSelected(
+        AiRadarItem[] selected,
+        Exclusions rules,
+        CancellationToken token,
+        Func<string[]> activeProcessProvider=null,
+        Action<int,int,long,long,string> onProgress=null,
+        TimeSpan? partialMinAge=null){
+        if(selected==null||selected.Length==0)return new(0,0,0,0);
+        if(rules.State!=ExclusionStorageState.Ready)throw new IOException("Exclusions unavailable.");
+        var active=(activeProcessProvider??DetectActiveProcesses)();
+        var effectivePartialMinAge=partialMinAge??TimeSpan.FromMinutes(DefaultPartialDownloadMinAgeMinutes);
+        foreach(var item in selected){
+            if(item==null||!item.CanDirectDelete)
+                throw new IOException("Protected AI item cannot be deleted.");
+            if(IsPlatformBusy(item.Platform,active))
+                throw new IOException($"Active AI process blocks deletion for {item.Platform}.");
+        }
+
+        long freed=0;
+        long totalPlanned=selected.Sum(x=>x.UniqueBytes);
+        int doneItems=0;
+        int deleted=0;
+        int preservedShared=0;
+        int skipped=0;
+        long lastReportTick=0;
+        void Report(string label,long currentBytes,bool force=false){
+            if(onProgress==null)return;
+            long now=Environment.TickCount64;
+            if(!force&&now-lastReportTick<120)return;
+            lastReportTick=now;
+            onProgress(doneItems,selected.Length,Math.Clamp(currentBytes,0,Math.Max(0,totalPlanned)),totalPlanned,label);
+        }
+
+        static string Normal(string path)=>FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path));
+        HashSet<string> References(string root){
+            var keep=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string manifests=Path.Combine(root,"manifests"),blocks=Path.Combine(root,"blobs");
+            if(!FileGuard.SafeDirectory(manifests)||!FileGuard.SafeDirectory(blocks))throw new IOException("incompleteScan");
+            var totals=new ScanTotals();
+            foreach(var entry in FastScanner.Walk(manifests,totals,token,false,false,DateTime.MinValue,false)){
+                if(entry.Directory)continue;
+                if(!TryParseOllamaManifest(entry.Path,blocks,out var refs))throw new IOException("incompleteScan");
+                foreach(var path in refs)keep.Add(Normal(path));
+            }
+            if(totals.FirstError!=null||totals.RootUnavailable||totals.Errors!=0||totals.Skipped!=0)
+                throw new IOException("incompleteScan");
+            return keep;
+        }
+
+        var ollama=selected.Where(x=>x.Platform=="Ollama"&&x.Kind=="model").ToArray();
+        var final=ollama.Where(x=>!rules.Matches(Normal(x.Path))).ToArray();
+        skipped+=ollama.Length-final.Length;
+        doneItems+=ollama.Length-final.Length;
+        var roots=final.GroupBy(x=>x.OllamaRoot,StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach(var root in roots)References(root.Key);
+        foreach(var item in final){
+            Report(item.Name,freed,force:true);
+            freed+=DeleteFileSafeWithExpected(item.Expected,token);
+            deleted++;
+            doneItems++;
+        }
+        foreach(var root in roots){
+            foreach(var block in root.SelectMany(x=>x.Blocks).DistinctBy(x=>Normal(x.Path),StringComparer.OrdinalIgnoreCase)){
+                token.ThrowIfCancellationRequested();
+                string bp=Normal(block.Path);
+                if(rules.Matches(bp)){skipped++;continue;}
+                if(References(root.Key).Contains(bp)){preservedShared++;continue;}
+                freed+=DeleteFileSafeWithExpected(block,token);
+                deleted++;
+            }
+            Report("Ollama",freed,force:true);
+        }
+        foreach(var item in selected.Where(x=>!(x.Platform=="Ollama"&&x.Kind=="model"))){
+            token.ThrowIfCancellationRequested();
+            Report(item.Name,freed,force:true);
+            string targetPath=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path)).TrimEnd('\\');
+            if(item.Platform=="Ollama"&&item.Kind=="incomplete"&&!string.IsNullOrWhiteSpace(item.OllamaRoot)&&
+               References(item.OllamaRoot).Contains(targetPath)){
+                preservedShared++;doneItems++;Report(item.Name,freed,force:true);continue;
+            }
+            if(ProtectedPaths.IsVirtualDiskPath(targetPath))throw new InvalidOperationException("Virtual disk path cannot be deleted.");
+            if(IsProtectedComfyOutput(targetPath,item.ProtectedComfyOutputs))throw new InvalidOperationException("ComfyUI output is protected user data.");
+            if(rules.Matches(targetPath)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
+            if(item.IsDirectory){
+                if(!FileGuard.SafeDirectory(targetPath)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
+                if(effectivePartialMinAge>TimeSpan.Zero && item.Platform=="HuggingFace" && item.Kind=="cache"){
+                    var liveTotals=new ScanTotals();
+                    var liveNow=DateTime.UtcNow;
+                    foreach(var liveEntry in FastScanner.Walk(targetPath,liveTotals,token,false,false,DateTime.MinValue,false)){
+                        if(!liveEntry.Directory && liveEntry.Written!=DateTime.MinValue && (liveNow-liveEntry.Written)<effectivePartialMinAge)
+                            throw new IOException("Active HuggingFace Xet cache cannot be deleted yet.");
+                    }
+                }
+                if(item.Format=="hf-model"&&item.DirectOnly){
+                    var hfFiles=EnumerateHfRegularFiles(targetPath,token,out var subDirs,out var symlinks,out bool hasInc);
+                    if(hfFiles==null||hasInc)throw new IOException("changedSinceScan");
+                    foreach(var f in hfFiles){
+                        if(IsProtectedComfyOutput(f.Path,item.ProtectedComfyOutputs))throw new IOException("ComfyUI output is protected user data.");
+                        if(rules.Matches(f.Path))throw new IOException("Excluded file inside target.");
+                    }
+                    // Unlink verified internal file symlinks in snapshots\ first without following targets.
+                    string blobsPrefix=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(Path.Combine(targetPath,"blobs"))))+"\\";
+                    foreach(var link in symlinks){
+                        token.ThrowIfCancellationRequested();
+                        string nativeLink=FileGuard.NativePath(link);
+                        var attr=File.GetAttributes(nativeLink);
+                        if((attr&FileAttributes.ReparsePoint)==0||(attr&FileAttributes.Directory)!=0)throw new IOException("changedSinceScan");
+                        string target=new FileInfo(nativeLink).LinkTarget;
+                        if(string.IsNullOrWhiteSpace(target))throw new IOException("changedSinceScan");
+                        string resolved=Path.IsPathRooted(target)?target:Path.Combine(Path.GetDirectoryName(link)??"",target);
+                        resolved=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(resolved));
+                        if(!resolved.StartsWith(blobsPrefix,StringComparison.OrdinalIgnoreCase))throw new IOException("changedSinceScan");
+                        File.Delete(nativeLink);
+                    }
+                    foreach(var f in hfFiles){
+                        token.ThrowIfCancellationRequested();
+                        var expected=FileGuard.Capture(f.Path,allowHardLinks:false);
+                        freed+=DeleteFileSafeWithExpected(expected,token);
+                        Report(item.Name,freed);
+                    }
+                    foreach(var dir in subDirs.OrderByDescending(d=>d.Length)){
+                        token.ThrowIfCancellationRequested();
+                        FileGuard.RemoveEmptyDirectorySafe(dir);
+                    }
+                    FileGuard.RemoveEmptyDirectorySafe(targetPath);
+                    deleted++;
+                }else{
+                    var totals=new ScanTotals();
+                    var subDirs=new List<string>();
+                    var files=new List<ScanEntry>();
+                    foreach(var entry in FastScanner.Walk(targetPath,totals,token,false,false,DateTime.MinValue,true)){
+                        if(IsProtectedComfyOutput(entry.Path,item.ProtectedComfyOutputs))throw new IOException("ComfyUI output is protected user data.");
+                        if(item.Format=="hf-model"&&entry.Path.EndsWith(".incomplete",StringComparison.OrdinalIgnoreCase))throw new IOException("changedSinceScan");
+                        if(rules.Matches(entry.Path))throw new IOException("Excluded file inside target.");
+                        if(entry.Directory)subDirs.Add(entry.Path);
+                        else files.Add(entry);
+                    }
+                    if(totals.FirstError!=null||totals.RootUnavailable||totals.Errors!=0||totals.Skipped!=0)
+                        throw new IOException("incompleteScan");
+                    foreach(var file in files){
+                        token.ThrowIfCancellationRequested();
+                        freed+=DeleteFileSafeWithExpected(file,token);
+                        Report(item.Name,freed);
+                    }
+                    foreach(var dir in subDirs.OrderByDescending(d=>d.Length)){
+                        token.ThrowIfCancellationRequested();
+                        FileGuard.RemoveEmptyDirectorySafe(dir);
+                    }
+                    FileGuard.RemoveEmptyDirectorySafe(targetPath);
+                    deleted++;
+                }
+            }else if(item.Blocks is {Length:>0}){
+                var members=new List<ScanEntry>(1+item.Blocks.Length){item.Expected};
+                members.AddRange(item.Blocks);
+                bool valid=true;
+                foreach(var member in members){
+                    string mp=Normal(member.Path);
+                    if(IsProtectedComfyOutput(mp,item.ProtectedComfyOutputs))throw new InvalidOperationException("ComfyUI output is protected user data.");
+                    if(rules.Matches(mp)||!File.Exists(FileGuard.NativePath(mp))){valid=false;break;}
+                }
+                if(!valid){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
+                foreach(var member in members){
+                    token.ThrowIfCancellationRequested();
+                    freed+=DeleteFileSafeWithExpected(member,token);
+                    Report(item.Name,freed);
+                    deleted++;
+                }
+            }else{
+                string nativeTarget=FileGuard.NativePath(targetPath);
+                if(!File.Exists(nativeTarget)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
+                if(effectivePartialMinAge>TimeSpan.Zero && item.Kind=="incomplete"){
+                    var liveWritten=File.GetLastWriteTimeUtc(nativeTarget);
+                    if(liveWritten!=DateTime.MinValue && (DateTime.UtcNow-liveWritten)<effectivePartialMinAge)
+                        throw new IOException("Fresh partial download cannot be deleted yet.");
+                }
+                freed+=DeleteFileSafeWithExpected(item.Expected,token);
+                deleted++;
+            }
+            doneItems++;
+            Report(item.Name,freed,force:true);
+        }
+
+        return new(freed,deleted,preservedShared,skipped);
     }
 
     internal static void ValidateKeeperSelection(IEnumerable<AiRadarItem> chosen,IEnumerable<AiRadarItem> all,bool allowRemovingAllCopies){

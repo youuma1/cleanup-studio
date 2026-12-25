@@ -13,6 +13,15 @@ internal static class HardeningTests {
 
         check(Program.Preflight([],()=>false)==null,"normal UI allowed");
         check(Program.Preflight([],()=>throw new UnauthorizedAccessException())==5,"unknown token blocks UI");
+        check(Program.ShouldShowElevatedNotice([],true,"alice")&&Program.ShouldShowElevatedNotice(["--portable"],true,"alice"),
+            "elevated notice shown for interactive GUI launches");
+        check(!Program.ShouldShowElevatedNotice(["--probe"],true,"alice")&&
+            !Program.ShouldShowElevatedNotice(["--timing"],true,"alice")&&
+            !Program.ShouldShowElevatedNotice(["--version"],true,"alice")&&
+            !Program.ShouldShowElevatedNotice(["scan"],true,"alice")&&
+            !Program.ShouldShowElevatedNotice([],false,"alice")&&
+            !Program.ShouldShowElevatedNotice([],true,"WDAGUtilityAccount"),
+            "elevated notice suppressed for CLI, probe, non-interactive, and sandbox accounts");
         var vault=new QuarantineStore(Path.Combine(dir,"hardening"));
         FileGuard.CreateSettingsDirectory(vault.RootDirectory);
         foreach(var bad in new[]{""," ",manifest[..^2],manifest.Replace("4294967297","false"),

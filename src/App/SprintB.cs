@@ -17,7 +17,7 @@ internal sealed partial class Shell {
     long aiScanExpiry,aiPlanExpiry;
     Dictionary<Guid,AiRadarItem> aiItems=new();
     AiBlobGraph aiBlobGraph=AiBlobGraph.Empty;
-    bool aiAllCopies;
+    bool aiAllCopies,aiDirect;
     AiRadarItem[] aiSelected=[];
 
     // Smart Downloads Sweeper state (opaque scanId + single-use planId)
@@ -43,7 +43,8 @@ internal sealed partial class Shell {
         // The verification hash stays in Core. Only a scan-local identifier crosses the bridge.
         var groups=scan.Items.Where(x=>x.DuplicateGroup!=null).GroupBy(x=>x.DuplicateGroup)
             .ToDictionary(g=>g.Key,g=>Guid.NewGuid().ToString("N"));
-        var excluded=scan.Items.Where(x=>!x.Reviewable&&x.DuplicateGroup!=null).Select(x=>x.DuplicateGroup).ToHashSet();
+        var excludedQuarantine=scan.Items.Where(x=>!x.Reviewable&&x.DuplicateGroup!=null).Select(x=>x.DuplicateGroup).ToHashSet();
+        var excludedDelete=scan.Items.Where(x=>!x.CanDirectDelete&&x.DuplicateGroup!=null).Select(x=>x.DuplicateGroup).ToHashSet();
         return new {
             scanId=aiScanId,
             activeProcesses=scan.ActiveProcesses,
@@ -67,7 +68,13 @@ internal sealed partial class Shell {
                 kind=x.Kind,
                 format=x.Format,
                 label=prefs.Privacy?(x.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(index):x.DisplayLabel(false),
-                inventoryOnly=x.InventoryOnly,blocked=!x.Reviewable||excluded.Contains(x.DuplicateGroup),linked=x.Linked,
+                inventoryOnly=x.InventoryOnly,
+                directOnly=x.DirectOnly,
+                canQuarantine=x.Reviewable&&!excludedQuarantine.Contains(x.DuplicateGroup),
+                canDelete=x.CanDirectDelete&&!excludedDelete.Contains(x.DuplicateGroup),
+                blocked=!x.CanDirectDelete||excludedDelete.Contains(x.DuplicateGroup),
+                blockReason=x.BlockReason,
+                linked=x.Linked,
                 name=prefs.Privacy?"••••":x.Name,
                 path=prefs.Privacy?"••••":x.Path,
                 bytes=x.SizeBytes,
@@ -136,31 +143,38 @@ internal sealed partial class Shell {
             case "ai.prepare":{
                 aiPlanId=Guid.Empty;
                 aiSelected=[];
+                aiDirect=false;
                 if(aiScanId==Guid.Empty||p.GetProperty("scanId").GetGuid()!=aiScanId||Environment.TickCount64>=aiScanExpiry)
                     throw new InvalidOperationException();
                 var wanted=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).Distinct().ToArray();
                 if(wanted.Length==0||wanted.Any(id=>!aiItems.ContainsKey(id)))throw new InvalidOperationException();
                 var chosen=wanted.Select(id=>aiItems[id]).ToArray();
-                if(chosen.Any(x=>!x.Reviewable))throw new InvalidOperationException();
+                bool direct=p.TryGetProperty("direct",out var directProp)&&directProp.GetBoolean();
+                if(chosen.Any(x=>direct?!x.CanDirectDelete:!x.Reviewable))throw new InvalidOperationException();
 
                 aiAllCopies=p.TryGetProperty("confirmAllCopies",out var confirm)&&confirm.GetBoolean();
+                aiDirect=direct;
                 AiRadar.ValidateKeeperSelection(chosen,aiItems.Values,aiAllCopies);
                 aiSelected=chosen;
                 aiPlanId=Guid.NewGuid();
                 aiPlanExpiry=Math.Min(aiScanExpiry,Environment.TickCount64+60_000);
                 long estReclaim=aiBlobGraph.EstimateReclaimable(chosen.Select(x=>x.Id));
-                return new {planId=aiPlanId,count=chosen.Length,bytes=estReclaim};
+                return new {planId=aiPlanId,count=chosen.Length,bytes=estReclaim,direct};
             }
             case "ai.execute":{
                 if(aiPlanId==Guid.Empty||p.GetProperty("planId").GetGuid()!=aiPlanId||Environment.TickCount64>=aiPlanExpiry)
                     throw new InvalidOperationException();
                 var chosen=aiSelected;
                 bool allCopies=aiAllCopies;
+                bool direct=aiDirect;
                 aiPlanId=Guid.Empty;
                 aiSelected=[];
+                aiDirect=false;
                 long estBytes=aiBlobGraph.EstimateReclaimable(chosen.Select(x=>x.Id));
-                string title=L.T("Move selected AI models/caches to reversible Quarantine? ({0} · {1}) Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes));
-                if(allCopies)title=L.T("Move all copies to Quarantine?")+"\n"+title;
+                string title=direct
+                    ?L.T("Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes))
+                    :L.T("Move selected AI models/caches to reversible Quarantine? ({0} · {1}) Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes));
+                if(allCopies)title=L.T(direct?"Delete all copies permanently?":"Move all copies to Quarantine?")+"\n"+title;
                 var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
                 if(!Ask(title+"\n\n"+preview)){
                     auditLog.Append("ai",chosen.Length,0,"declined",true,"User declined");
@@ -187,14 +201,17 @@ internal sealed partial class Shell {
                     AiQuarantineOutcome r=new(0,0,0,0);
                     DuplicateQuarantineService.Locked(()=>{
                         var rules=new Exclusions(Workflow.Local,home);
-                        AiRadar.VerifyPlan(chosen,aiItems.Values,token,allCopies);
-                        r=AiRadar.QuarantineSelected(chosen,rules,audit.Track(QuarantineStore.Default()),token,onProgress:EmitTransfer);
+                        AiRadar.VerifyPlan(chosen,aiItems.Values,token,allCopies,direct);
+                        r=direct
+                            ?AiRadar.DeleteSelected(chosen,rules,token,onProgress:EmitTransfer)
+                            :AiRadar.QuarantineSelected(chosen,rules,audit.Track(QuarantineStore.Default()),token,onProgress:EmitTransfer);
                     });
                     return r;
                 },token);
                 audit.Complete(outcome.Skipped>0);
                 return new {
                     declined=false,
+                    direct,
                     bytes=outcome.FreedBytes,
                     quarantined=outcome.QuarantinedCount,
                     preservedSharedBlobs=outcome.PreservedSharedBlobs,

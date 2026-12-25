@@ -428,6 +428,117 @@ internal static class AiDependencyTests {
         var q31=AiRadar.QuarantineSelected([olPartial,lmPart],rules,vault,CancellationToken.None,()=>[]);
         check(q31.QuarantinedCount==2&&!File.Exists(partialBlob)&&!File.Exists(ggufPart)&&File.Exists(validBlob),
             "AI Radar 3.1 quarantines aged Ollama partial blob and .gguf.part while keeping live Ollama blobs intact");
+
+        // 9. Direct deletion: Ollama model with shared blob preserves shared blob and other model
+        string olDir=Directory.CreateDirectory(Path.Combine(sandbox,"ai-direct-ollama")).FullName;
+        string olModels=Path.Combine(olDir,".ollama","models");
+        string olBlobs=Directory.CreateDirectory(Path.Combine(olModels,"blobs")).FullName;
+        string olManifests=Directory.CreateDirectory(Path.Combine(olModels,"manifests","registry.ollama.ai","library","qwen")).FullName;
+        byte[] sharedW="qwen-shared-template-bytes"u8.ToArray();
+        byte[] uniqueW1="qwen-35b-unique-weights-1"u8.ToArray();
+        byte[] uniqueW2="qwen-7b-unique-weights-2"u8.ToArray();
+        string shHex=Convert.ToHexStringLower(SHA256.HashData(sharedW));
+        string u1Hex=Convert.ToHexStringLower(SHA256.HashData(uniqueW1));
+        string u2Hex=Convert.ToHexStringLower(SHA256.HashData(uniqueW2));
+        string shPath=Path.Combine(olBlobs,"sha256-"+shHex);
+        string u1Path=Path.Combine(olBlobs,"sha256-"+u1Hex);
+        string u2Path=Path.Combine(olBlobs,"sha256-"+u2Hex);
+        File.WriteAllBytes(shPath,sharedW); File.WriteAllBytes(u1Path,uniqueW1); File.WriteAllBytes(u2Path,uniqueW2);
+        string mf1=Path.Combine(olManifests,"35b"), mf2=Path.Combine(olManifests,"7b");
+        File.WriteAllText(mf1,JsonSerializer.Serialize(new{layers=new[]{new{digest="sha256:"+shHex},new{digest="sha256:"+u1Hex}}}));
+        File.WriteAllText(mf2,JsonSerializer.Serialize(new{layers=new[]{new{digest="sha256:"+shHex},new{digest="sha256:"+u2Hex}}}));
+        var olScan=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=olDir,LocalAppData=Path.Combine(olDir,"local"),IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],MinModelBytes=1
+        },CancellationToken.None);
+        var qwen35=olScan.Items.Single(x=>x.Path.Equals(mf1,StringComparison.OrdinalIgnoreCase));
+        check(qwen35.SharedBlobCount==1&&qwen35.Reviewable&&qwen35.CanDirectDelete,
+            "Ollama model with shared blob is selectable for quarantine and direct delete");
+        Reject(()=>AiRadar.DeleteSelected([qwen35],rules,CancellationToken.None,()=>["ollama"]),
+            "Direct delete blocks active ollama process");
+        var delOl=AiRadar.DeleteSelected([qwen35],rules,CancellationToken.None,()=>[]);
+        check(delOl.QuarantinedCount==2&&delOl.PreservedSharedBlobs==1&&!File.Exists(mf1)&&!File.Exists(u1Path)&&
+            File.Exists(shPath)&&File.Exists(mf2)&&File.Exists(u2Path),
+            "Direct delete removes Ollama manifest and unique blob while preserving shared blob and sibling model");
+
+        // 10. 4-digit sharded GGUF + direct delete
+        string shardDir=Directory.CreateDirectory(Path.Combine(sandbox,"ai-direct-shards4")).FullName;
+        string s1=Path.Combine(shardDir,"Qwen4-35B-A3B-0001-of-0002.gguf");
+        string s2=Path.Combine(shardDir,"Qwen4-35B-A3B-0002-of-0002.gguf");
+        string mm=Path.Combine(shardDir,"mmproj-Qwen4-35B.gguf");
+        File.WriteAllBytes(s1,new byte[1500]); File.WriteAllBytes(s2,new byte[1600]); File.WriteAllBytes(mm,new byte[1200]);
+        var shardScan=AiRadar.Scan(new AiRadarOptions{
+            CustomFolders=[shardDir],IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],MinModelBytes=1000
+        },CancellationToken.None);
+        var qwenShard=shardScan.Items.Single();
+        check(qwenShard.Blocks.Length==2&&qwenShard.Reviewable&&qwenShard.CanDirectDelete,
+            "4-digit sharded GGUF + mmproj bundled and deletable");
+        var delShard=AiRadar.DeleteSelected([qwenShard],rules,CancellationToken.None,()=>[]);
+        check(delShard.QuarantinedCount==3&&!File.Exists(s1)&&!File.Exists(s2)&&!File.Exists(mm),
+            "Direct delete removes all GGUF shards and exclusive mmproj");
+
+        // 11. HuggingFace models--* with internal snapshots -> blobs file symlink vs escaping symlink
+        string hfProf=Directory.CreateDirectory(Path.Combine(sandbox,"ai-direct-hf")).FullName;
+        string hfModel=Directory.CreateDirectory(Path.Combine(hfProf,".cache","huggingface","hub","models--Qwen--Qwen4-35B")).FullName;
+        string hfDirectBlobs=Directory.CreateDirectory(Path.Combine(hfModel,"blobs")).FullName;
+        string hfSnap=Directory.CreateDirectory(Path.Combine(hfModel,"snapshots","main")).FullName;
+        string hfBlob=Path.Combine(hfDirectBlobs,"weight.bin");
+        File.WriteAllBytes(hfBlob,new byte[2500]);
+        string hfLink=Path.Combine(hfSnap,"model.safetensors");
+        bool symCreated=false;
+        try{File.CreateSymbolicLink(hfLink,hfBlob);symCreated=true;}catch{}
+        if(symCreated){
+            var hfScan=AiRadar.Scan(new AiRadarOptions{
+                UserProfile=hfProf,LocalAppData=Path.Combine(hfProf,"local"),IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],MinModelBytes=1000
+            },CancellationToken.None);
+            var hfItem=hfScan.Items.Single(x=>x.Format=="hf-model");
+            check(hfItem.InventoryOnly&&hfItem.DirectOnly&&!hfItem.Reviewable&&hfItem.CanDirectDelete&&hfItem.Fingerprint!=null,
+                "HuggingFace model with internal blob symlink allows direct delete only");
+            AiRadar.VerifyPlan([hfItem],hfScan.Items,CancellationToken.None,direct:true);
+            var delHf=AiRadar.DeleteSelected([hfItem],rules,CancellationToken.None,()=>[]);
+            check(delHf.QuarantinedCount==1&&!Directory.Exists(hfModel),
+                "Direct delete removes HuggingFace model with internal symlinks cleanly");
+            // Escaping symlink must stay blocked
+            string hfEsc=Directory.CreateDirectory(Path.Combine(hfProf,".cache","huggingface","hub","models--Evil--Escape")).FullName;
+            Directory.CreateDirectory(Path.Combine(hfEsc,"blobs"));
+            File.WriteAllBytes(Path.Combine(hfEsc,"blobs","ok.bin"),new byte[1500]);
+            string outside=Path.Combine(hfProf,"outside.txt");
+            File.WriteAllText(outside,"keep-me");
+            string escSnap=Directory.CreateDirectory(Path.Combine(hfEsc,"snapshots","main")).FullName;
+            File.CreateSymbolicLink(Path.Combine(escSnap,"escape.bin"),outside);
+            var escScan=AiRadar.Scan(new AiRadarOptions{
+                UserProfile=hfProf,LocalAppData=Path.Combine(hfProf,"local"),IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],MinModelBytes=1000
+            },CancellationToken.None);
+            var escItem=escScan.Items.Single(x=>x.Format=="hf-model");
+            check(!escItem.DirectOnly&&!escItem.CanDirectDelete,"Escaping HuggingFace symlink stays blocked");
+            Reject(()=>AiRadar.DeleteSelected([escItem],rules,CancellationToken.None,()=>[]),
+                "Direct delete rejects escaping HuggingFace symlink");
+            check(File.Exists(outside),"Outside symlink target preserved");
+        }else{
+            var hfScan=AiRadar.Scan(new AiRadarOptions{
+                UserProfile=hfProf,LocalAppData=Path.Combine(hfProf,"local"),IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],MinModelBytes=1000
+            },CancellationToken.None);
+            var hfItem=hfScan.Items.Single(x=>x.Format=="hf-model");
+            check(hfItem.Reviewable&&hfItem.CanDirectDelete&&hfItem.Fingerprint!=null,
+                "Regular HuggingFace model without symlinks is selectable for quarantine and direct delete");
+            AiRadar.VerifyPlan([hfItem],hfScan.Items,CancellationToken.None,direct:true);
+            var delHf=AiRadar.DeleteSelected([hfItem],rules,CancellationToken.None,()=>[]);
+            check(delHf.QuarantinedCount==1&&!Directory.Exists(hfModel),
+                "Direct delete removes regular HuggingFace model directory cleanly");
+        }
+
+        // 12. Direct delete blocks ComfyUI output and exclusions
+        string exclDir=Directory.CreateDirectory(Path.Combine(sandbox,"ai-direct-excl")).FullName;
+        string exclModel=Path.Combine(exclDir,"keep.gguf");
+        File.WriteAllBytes(exclModel,new byte[1500]);
+        string exclLocal=Directory.CreateDirectory(Path.Combine(sandbox,"ai-direct-excl-local")).FullName;
+        FileGuard.CreateSettingsDirectory(Path.Combine(exclLocal,"CleanupStudio"));
+        var exclRules=new Exclusions(exclLocal,sandbox);
+        exclRules.Save([exclModel]);
+        var exclScan=AiRadar.Scan(new AiRadarOptions{
+            CustomFolders=[exclDir],IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],MinModelBytes=1000
+        },CancellationToken.None);
+        var exclOut=AiRadar.DeleteSelected([exclScan.Items.Single()],exclRules,CancellationToken.None,()=>[]);
+        check(exclOut.Skipped==1&&File.Exists(exclModel),"Direct delete respects exclusions");
     }
 }
 
