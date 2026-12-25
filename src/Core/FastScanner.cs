@@ -160,6 +160,7 @@ namespace CleanupStudio {
             int nameOffset=directory.Extended?88:104;
             bool ownsBuffer=sharedBuffer==IntPtr.Zero;
             IntPtr buffer=ownsBuffer?Marshal.AllocHGlobal(capacity):sharedBuffer;
+            long localVisited=0;
             try {
                 string prefix=path.TrimEnd('\\')+"\\";
                 // FILE_ID_EXTD_DIR_INFO carries the full ID in the enumeration buffer.
@@ -181,7 +182,7 @@ namespace CleanupStudio {
                         if(!isDot) {
                             if(probe){yield return null;yield break;}
                             string name=Marshal.PtrToStringUni(IntPtr.Add(buffer,offset+nameOffset),bytes/2);
-                            Interlocked.Increment(ref stats.Visited);
+                            localVisited++;
                             uint attributes=(uint)Marshal.ReadInt32(buffer,offset+56);
                             bool cloud=includeCloud && (attributes&16)==0 && FileGuard.IsCloud(attributes)
                                 && ((attributes&1024)==0 || (Marshal.ReadInt32(buffer,offset+(directory.Extended?68:64))&0xffff0fff)==0x9000001a);
@@ -218,11 +219,15 @@ namespace CleanupStudio {
                         if(next==0)break;
                         offset+=next;
                     }
+                    if(localVisited>0){Interlocked.Add(ref stats.Visited,localVisited);localVisited=0;}
                 }
                 int error=Marshal.GetLastWin32Error();
                 cancel.ThrowIfCancellationRequested();
                 if(error!=18 && error!=2)stats.Error(path,new Win32Exception(error));
-            } finally {if(ownsBuffer)Marshal.FreeHGlobal(buffer);}
+            } finally {
+                if(localVisited>0)Interlocked.Add(ref stats.Visited,localVisited);
+                if(ownsBuffer)Marshal.FreeHGlobal(buffer);
+            }
         }
         public static FolderScan Analyze(string path,CancellationToken token,IProgress<string> progress) {
             return Analyze(path,token,progress,new ScanTotals());
@@ -306,10 +311,14 @@ namespace CleanupStudio {
             reporter.Begin(L.T("Duplicates"), Engine.Size(0));
             var candidates=repeatedSizes.SelectMany(group=>group).ToList();
             reporter.SetCandidateCount(candidates.Count);
+            var fullCandidates=new List<ScanEntry>();
             foreach(var quick in HashGroup(candidates,true,parallelism,token,scan,reporter).Values) {
                 token.ThrowIfCancellationRequested();
                 if(quick.Count<2)continue;
-                foreach(var full in HashGroup(quick.Select(x=>x.Item1),false,parallelism,token,scan,reporter).Values) {
+                for(int i=0;i<quick.Count;i++)fullCandidates.Add(quick[i].Item1);
+            }
+            if(fullCandidates.Count>=2) {
+                foreach(var full in HashGroup(fullCandidates,false,parallelism,token,scan,reporter).Values) {
                     token.ThrowIfCancellationRequested();
                     var distinctFull=DeduplicateHardlinks(full.Select(x=>x.Item1),true);
                     if(distinctFull.Count<2)continue;
@@ -361,7 +370,7 @@ namespace CleanupStudio {
                 }
             }
         }
-        const int FullBufferSize=262144;
+        const int FullBufferSize=1048576;
         static Dictionary<string,List<(ScanEntry Item1,string Item2)>> HashGroup(IEnumerable<ScanEntry> files,bool partial,int parallelism,
             CancellationToken token,DuplicateScan scan,DuplicateProgress progress) {
             var list=files as IList<ScanEntry> ?? files.ToList();

@@ -34,10 +34,15 @@ internal static class AiDependencyTests {
             check(AiRadar.IsPlatformBusy("ComfyUI",["python3.12.exe"])&&AiRadar.IsPlatformBusy("vLLM",["python3"])&&
                 !AiRadar.IsPlatformBusy("PyTorch",["python-helper","ipython","python3.1a"]),"versioned Python names and lookalikes");
             AiRadarItem a=new(),b=new(),c=new();
-            var cycle=AiBlobGraph.Build([a,b,c],new System.Collections.Generic.Dictionary<string,(long,int,System.Collections.Generic.HashSet<Guid>,System.Collections.Generic.HashSet<string>)>{
-                ["ab"]=(10,2,[a.Id,b.Id],["a","b"]),
-                ["bc"]=(20,2,[b.Id,c.Id],["b","c"]),
-                ["ca"]=(40,3,[c.Id,a.Id],["c","a"])
+            PhysicalBlobEntry Entry(long bytes,int links,Guid first,Guid second,params string[] paths){
+                var e=new PhysicalBlobEntry{Bytes=bytes,Links=links,FirstRef=first,Paths=new(paths,StringComparer.OrdinalIgnoreCase)};
+                e.AddRef(second);
+                return e;
+            }
+            var cycle=AiBlobGraph.Build([a,b,c],new System.Collections.Generic.Dictionary<string,PhysicalBlobEntry>{
+                ["ab"]=Entry(10,2,a.Id,b.Id,"a","b"),
+                ["bc"]=Entry(20,2,b.Id,c.Id,"b","c"),
+                ["ca"]=Entry(40,3,c.Id,a.Id,"c","a")
             });
             check(cycle.EstimateReclaimable([a.Id,b.Id,c.Id])==30&&cycle.EstimateReclaimable([a.Id,c.Id])==0&&
                 cycle.EstimateReclaimable([a.Id,b.Id])==10,"cyclic model references exclude external hardlinks");

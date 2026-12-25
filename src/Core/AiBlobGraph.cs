@@ -26,6 +26,27 @@ internal sealed record AiModelBlobSummary(
     string RelationKind,
     string[] BlobKeys);
 
+internal sealed class PhysicalBlobEntry {
+    internal long Bytes;
+    internal int Links;
+    internal Guid FirstRef;
+    internal HashSet<Guid> ExtraRefs;
+    internal HashSet<string> Paths;
+    internal void AddRef(Guid id){
+        if(id==FirstRef)return;
+        if(ExtraRefs==null){ExtraRefs=new HashSet<Guid>(2);ExtraRefs.Add(id);}
+        else ExtraRefs.Add(id);
+    }
+    internal Guid[] ToModelIds(){
+        if(ExtraRefs==null||ExtraRefs.Count==0)return [FirstRef];
+        var arr=new Guid[1+ExtraRefs.Count];
+        arr[0]=FirstRef;
+        ExtraRefs.CopyTo(arr,1);
+        Array.Sort(arr);
+        return arr;
+    }
+}
+
 internal sealed class AiBlobGraph {
     readonly Dictionary<string,AiBlobNode> blobs;
     readonly Dictionary<Guid,AiModelBlobSummary> models;
@@ -71,28 +92,38 @@ internal sealed class AiBlobGraph {
 
     internal static AiBlobGraph Build(
         IEnumerable<AiRadarItem> items,
-        IReadOnlyDictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)> physicalEntries){
+        IReadOnlyDictionary<string,PhysicalBlobEntry> physicalEntries){
         var blobs=new Dictionary<string,AiBlobNode>(physicalEntries.Count,StringComparer.Ordinal);
+        var itemKeys=new Dictionary<Guid,(string First,List<string> Extra)>(physicalEntries.Count);
         foreach(var (key,entry) in physicalEntries){
-            if(entry.refs.Count==0)continue;
-            var modelIds=entry.refs.ToArray();
-            if(modelIds.Length>1)Array.Sort(modelIds);
-            string kind=modelIds.Length>1?"shared-blob":entry.links>1?"hardlink":"unique";
-            blobs[key]=new AiBlobNode(key,entry.bytes,Math.Max(1,entry.links),entry.paths?.Count??1,modelIds,kind);
-        }
-
-        var itemKeys=new Dictionary<Guid,List<string>>();
-        foreach(var node in blobs.Values){
-            foreach(var id in node.ModelIds){
-                if(!itemKeys.TryGetValue(id,out var list)){list=new List<string>(1);itemKeys[id]=list;}
-                list.Add(node.Key);
+            if(entry.FirstRef==Guid.Empty)continue;
+            var modelIds=entry.ToModelIds();
+            string kind=modelIds.Length>1?"shared-blob":entry.Links>1?"hardlink":"unique";
+            blobs[key]=new AiBlobNode(key,entry.Bytes,Math.Max(1,entry.Links),entry.Paths?.Count??1,modelIds,kind);
+            foreach(var id in modelIds){
+                if(!itemKeys.TryGetValue(id,out var existing)){
+                    itemKeys[id]=(key,null);
+                }else{
+                    var extra=existing.Extra??new List<string>(2);
+                    extra.Add(key);
+                    itemKeys[id]=(existing.First,extra);
+                }
             }
         }
 
         var models=new Dictionary<Guid,AiModelBlobSummary>(itemKeys.Count);
         foreach(var item in items){
-            var keys=itemKeys.TryGetValue(item.Id,out var list)?list.ToArray():[];
-            if(keys.Length>1)Array.Sort(keys,StringComparer.Ordinal);
+            string[] keys;
+            if(!itemKeys.TryGetValue(item.Id,out var entryKeys)){
+                keys=[];
+            }else if(entryKeys.Extra==null){
+                keys=[entryKeys.First];
+            }else{
+                keys=new string[1+entryKeys.Extra.Count];
+                keys[0]=entryKeys.First;
+                entryKeys.Extra.CopyTo(keys,1);
+                Array.Sort(keys,StringComparer.Ordinal);
+            }
             long exclusive=0,shared=0;
             int sharedCount=0,externalLinks=0;
             HashSet<Guid> otherModels=null;

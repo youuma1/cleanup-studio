@@ -61,6 +61,7 @@ internal sealed class AiRadarItem {
     internal bool IsDirectory {get;set;}
     internal bool Linked,Unverified,InventoryOnly;
     internal string Fingerprint;
+    internal string PhysicalKey;
     internal bool Reviewable=>!InventoryOnly&&!Busy&&!Partial&&!Linked&&!Unverified&&SharedBlobCount==0&&
         !ProtectedPaths.IsVirtualDiskPath(Path)&&!AiRadar.IsProtectedComfyOutput(Path,ProtectedComfyOutputs);
     internal bool Busy {get;set;}
@@ -1186,7 +1187,7 @@ internal static class AiRadar {
                     projectors.Add(item);
                     continue;
                 }
-                var m=ShardRegex.Match(item.Name);
+                var m=item.Name.Contains("-of-",StringComparison.OrdinalIgnoreCase)?ShardRegex.Match(item.Name):Match.Empty;
                 if(m.Success&&allowedExtensions.Contains(m.Groups["ext"].Value)){
                     string baseName=m.Groups["base"].Value;
                     string shardExt=m.Groups["ext"].Value.ToLowerInvariant();
@@ -1466,8 +1467,21 @@ internal static class AiRadar {
         }catch{return null;}
     }
 
-    static ModelIdentity ModelSignature(AiRadarItem item,CancellationToken token,bool sample=false){
+    static ModelIdentity ModelSignature(AiRadarItem item,CancellationToken token,bool sample=false,bool useCachedSingleFile=false){
         if(item.CloudOnly)return null;
+        if(useCachedSingleFile&&!item.IsDirectory&&(item.Blocks==null||item.Blocks.Length==0)&&
+           item.Expected!=null&&!string.IsNullOrEmpty(item.PhysicalKey)&&!string.IsNullOrEmpty(item.Path)){
+            string singleHash;
+            try{singleHash=sample?ComputeSampleSha256(item.Path,token):ComputeFileSha256(item.Path,token);}
+            catch(OperationCanceledException){throw;}
+            catch(IOException){return null;}
+            catch(UnauthorizedAccessException){return null;}
+            return new ModelIdentity{
+                ContentHash=HashText("\n"+item.SizeBytes+"\n"+singleHash),
+                PhysicalSignature=HashText(item.PhysicalKey),
+                Bytes=item.SizeBytes
+            };
+        }
         var files=ModelFiles(item,token);
         if(files==null||files.Count==0)return null;
         var content=new List<string>();
@@ -1498,25 +1512,33 @@ internal static class AiRadar {
         List<AiRadarItem> items,
         CancellationToken token,
         out long sharedBytes,
-        out Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)> physicalEntries){
+        out Dictionary<string,PhysicalBlobEntry> physicalEntries){
         var physical=new Dictionary<string,long>(items.Count,StringComparer.Ordinal);
-        var entries=new Dictionary<string,(long bytes,int links,HashSet<Guid> refs,HashSet<string> paths)>(items.Count,StringComparer.Ordinal);
+        var entries=new Dictionary<string,PhysicalBlobEntry>(items.Count,StringComparer.Ordinal);
         physicalEntries=entries;
-        var shared=new HashSet<string>();
+        var shared=new HashSet<string>(StringComparer.Ordinal);
         using var identities=new FileGuard.IdentityReader();
         string RecordPhysical(AiRadarItem item,string path,long length,FileGuard.FileKey id,uint links){
             string key=id.Key;
             if(links>1){item.Linked=true;shared.Add(key);}
             if(!physical.TryAdd(key,length))shared.Add(key);
+            int safeLinks=Math.Max(1,(int)Math.Min(int.MaxValue,links));
             if(!entries.TryGetValue(key,out var entry)){
-                entry=(length,Math.Max(1,(int)Math.Min(int.MaxValue,links)),new HashSet<Guid>(),links>1?new(StringComparer.OrdinalIgnoreCase):null);
+                entry=new PhysicalBlobEntry{
+                    Bytes=length,
+                    Links=safeLinks,
+                    FirstRef=item.Id,
+                    Paths=links>1?new HashSet<string>(StringComparer.OrdinalIgnoreCase):null
+                };
                 entries[key]=entry;
-            }else if(links>entry.links){
-                entry=(entry.bytes,Math.Max(entry.links,(int)Math.Min(int.MaxValue,links)),entry.refs,entry.paths??new(StringComparer.OrdinalIgnoreCase));
-                entries[key]=entry;
+            }else{
+                if(safeLinks>entry.Links){
+                    entry.Links=safeLinks;
+                    entry.Paths??=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                }
+                entry.AddRef(item.Id);
             }
-            entry.paths?.Add(path);
-            entry.refs.Add(item.Id);
+            entry.Paths?.Add(path);
             if(ProtectedPaths.IsVirtualDiskPath(path))item.Unverified=true;
             return key+":"+length;
         }
@@ -1528,6 +1550,7 @@ internal static class AiRadar {
                     item.Unverified=true;
                     continue;
                 }
+                item.PhysicalKey="id:"+singleId.Key;
                 item.Fingerprint=HashText(RecordPhysical(item,item.Path,singleLength,singleId,singleLinks));
                 continue;
             }
@@ -1570,18 +1593,43 @@ internal static class AiRadar {
         int duplicateGroups=0;
         int crossEcoGroups=0;
         foreach(var sizeGroup in result.Items.Where(i=>i.Kind=="model"&&!i.Linked&&!i.Unverified&&i.SizeBytes>0).GroupBy(i=>i.SizeBytes).Where(g=>g.Count()>=2)){
-            var entries=new List<(AiRadarItem item,ModelIdentity identity)>();
+            var groupList=sizeGroup.ToList();
+            int parallelism=DuplicateFinder.HashParallelism(groupList[0].Path);
             // Sampling only rejects mismatches. Groups and reclaim plans require full SHA-256.
-            IEnumerable<AiRadarItem> candidates=sizeGroup;
+            List<AiRadarItem> candidates=groupList;
             if(sizeGroup.Key>3*SampleWindow){
-                candidates=sizeGroup.GroupBy(item=>ModelSignature(item,token,sample:true)?.ContentHash)
-                    .Where(group=>group.Key!=null&&group.Count()>1)
-                    .SelectMany(group=>group);
+                var sampled=new List<(AiRadarItem item,string hash)>(groupList.Count);
+                if(parallelism>1&&groupList.Count>=2){
+                    System.Threading.Tasks.Parallel.ForEach(groupList,new System.Threading.Tasks.ParallelOptions{
+                        CancellationToken=token,MaxDegreeOfParallelism=parallelism
+                    },item=>{
+                        string h=ModelSignature(item,token,sample:true,useCachedSingleFile:true)?.ContentHash;
+                        if(h!=null)lock(sampled)sampled.Add((item,h));
+                    });
+                }else{
+                    foreach(var item in groupList){
+                        token.ThrowIfCancellationRequested();
+                        string h=ModelSignature(item,token,sample:true,useCachedSingleFile:true)?.ContentHash;
+                        if(h!=null)sampled.Add((item,h));
+                    }
+                }
+                candidates=sampled.GroupBy(x=>x.hash,StringComparer.Ordinal).Where(g=>g.Count()>1).SelectMany(g=>g.Select(x=>x.item)).ToList();
             }
-            foreach(var item in candidates) {
-                token.ThrowIfCancellationRequested();
-                var identity=ModelSignature(item,token);
-                if(identity!=null)entries.Add((item,identity));
+            if(candidates.Count<2)continue;
+            var entries=new List<(AiRadarItem item,ModelIdentity identity)>(candidates.Count);
+            if(parallelism>1&&candidates.Count>=2){
+                System.Threading.Tasks.Parallel.ForEach(candidates,new System.Threading.Tasks.ParallelOptions{
+                    CancellationToken=token,MaxDegreeOfParallelism=parallelism
+                },item=>{
+                    var identity=ModelSignature(item,token,sample:false,useCachedSingleFile:true);
+                    if(identity!=null)lock(entries)entries.Add((item,identity));
+                });
+            }else{
+                foreach(var item in candidates){
+                    token.ThrowIfCancellationRequested();
+                    var identity=ModelSignature(item,token,sample:false,useCachedSingleFile:true);
+                    if(identity!=null)entries.Add((item,identity));
+                }
             }
             foreach(var contentGroup in entries.GroupBy(e=>e.identity.ContentHash,StringComparer.Ordinal).Where(g=>g.Count()>=2)){
                 var uniquePhysical=contentGroup.Select(e=>e.identity.PhysicalSignature).Distinct(StringComparer.Ordinal).Count();

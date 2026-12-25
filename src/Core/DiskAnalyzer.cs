@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -93,6 +94,14 @@ namespace CleanupStudio {
         public DateTime? PreviousSnapshotUtc;
         internal Dictionary<(DiskNode,string),DiskNode> NodesByPath;
 
+        internal sealed class NodeKeyComparer : IEqualityComparer<(DiskNode Parent,string Name)> {
+            internal static readonly NodeKeyComparer Instance=new();
+            public bool Equals((DiskNode Parent,string Name) x,(DiskNode Parent,string Name) y)=>
+                ReferenceEquals(x.Parent,y.Parent)&&StringComparer.OrdinalIgnoreCase.Equals(x.Name,y.Name);
+            public int GetHashCode((DiskNode Parent,string Name) obj)=>
+                HashCode.Combine(RuntimeHelpers.GetHashCode(obj.Parent),StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name));
+        }
+
         public DiskNode FindNode(string path) {
             if(String.IsNullOrEmpty(path) || NodesByPath==null)return null;
             var node=Root;
@@ -101,7 +110,7 @@ namespace CleanupStudio {
             var prefix=node.FullPath.TrimEnd('\\')+"\\";
             if(!full.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return null;
             foreach(var part in full[prefix.Length..].Split('\\'))
-                if(!NodesByPath.TryGetValue((node,part.ToUpperInvariant()),out node))return null;
+                if(!NodesByPath.TryGetValue((node,part),out node))return null;
             return node;
         }
 
@@ -195,7 +204,7 @@ namespace CleanupStudio {
             stack.Push(target);
             while(stack.Count>0) {
                 var n=stack.Pop();
-                if(NodesByPath!=null)NodesByPath.Remove((n.Parent,n.Name.ToUpperInvariant()));
+                if(NodesByPath!=null)NodesByPath.Remove((n.Parent,n.Name));
                 if(n.SelfCategoryBytes!=null) {
                     for(int c=0;c<removedCatBytes.Length && c<n.SelfCategoryBytes.Length;c++)
                         removedCatBytes[c]+=n.SelfCategoryBytes[c];
@@ -586,6 +595,11 @@ namespace CleanupStudio {
                 });
             }
 
+            var nodesByPath=new Dictionary<(DiskNode,string),DiskNode>(nodes.Count,DiskScanResult.NodeKeyComparer.Instance);
+            foreach(var n in nodes.Values){
+                token.ThrowIfCancellationRequested();
+                nodesByPath[(n.Parent,n.Name)]=n;
+            }
             var result=new DiskScanResult {
                 RootPath=rootKey,
                 Root=rootNode,
@@ -596,7 +610,7 @@ namespace CleanupStudio {
                 GrowthNodes=new List<DiskNode>(),
                 Totals=stats,
                 Elapsed=elapsed.Elapsed,
-                NodesByPath=nodes.Values.ToDictionary(n=>{token.ThrowIfCancellationRequested();return (n.Parent,n.Name.ToUpperInvariant());})
+                NodesByPath=nodesByPath
             };
             result.RefreshCategoryBreakdown();
 
