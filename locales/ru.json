@@ -819,5 +819,9 @@
   "Stop automatic installation of promoted Store apps": "Запретить Windows тихо докачивать спонсорские приложения",
   "Stop Windows feedback survey popups": "Больше никаких всплывающих уведомлений Центра отзывов",
   "Disable post-update full-screen account setup nag": "Не показывать синий экран навязывания сервисов после обновлений",
-  "Hide daily web illustrations in Search box": "Убрать праздничные картинки и веб-баннеры из поля поиска"
+  "Hide daily web illustrations in Search box": "Убрать праздничные картинки и веб-баннеры из поля поиска",
+  "Caches, temp files and Recycle Bin": "Кэши, временные файлы и Корзина",
+  "Local LLM weights and caches": "Локальные веса и кэши LLM",
+  "Exact SHA-256 copy finder": "Точный поиск копий по SHA-256",
+  "Reversible Windows settings": "Обратимые настройки Windows"
 }

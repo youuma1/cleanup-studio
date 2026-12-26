@@ -819,5 +819,9 @@
   "Stop automatic installation of promoted Store apps": "Automatisches Nachladen gesponserter Store-Apps verhindern",
   "Stop Windows feedback survey popups": "Keine Popups des Feedback-Hubs mehr anzeigen",
   "Disable post-update full-screen account setup nag": "Kein Vollbild-Banner für Microsoft-Dienste nach Updates",
-  "Hide daily web illustrations in Search box": "Tägliche Web-Grafiken im Suchfeld der Taskleiste ausblenden"
+  "Hide daily web illustrations in Search box": "Tägliche Web-Grafiken im Suchfeld der Taskleiste ausblenden",
+  "Caches, temp files and Recycle Bin": "Caches, temporäre Dateien & Papierkorb",
+  "Local LLM weights and caches": "Lokale LLM-Gewichte und Caches",
+  "Exact SHA-256 copy finder": "Exakte SHA-256-Duplikatsuche",
+  "Reversible Windows settings": "Reversible Windows-Einstellungen"
 }

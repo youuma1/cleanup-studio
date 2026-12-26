@@ -819,5 +819,9 @@
   "Stop automatic installation of promoted Store apps": "スポンサー付きアプリの勝手なバックグラウンド導入を防止",
   "Stop Windows feedback survey popups": "フィードバック Hub のアンケート通知を表示しない",
   "Disable post-update full-screen account setup nag": "Windows Update 後の全画面おすすめ設定画面を抑止",
-  "Hide daily web illustrations in Search box": "検索ボックス内の日替わりイラストと Web バナーを非表示"
+  "Hide daily web illustrations in Search box": "検索ボックス内の日替わりイラストと Web バナーを非表示",
+  "Caches, temp files and Recycle Bin": "キャッシュ・一時ファイル・ごみ箱",
+  "Local LLM weights and caches": "ローカル LLM の重みとキャッシュ",
+  "Exact SHA-256 copy finder": "SHA-256 による完全一致検索",
+  "Reversible Windows settings": "元に戻せる Windows 設定"
 }

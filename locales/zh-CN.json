@@ -819,5 +819,9 @@
   "Stop automatic installation of promoted Store apps": "防止 Windows 在后台自动下载推广应用与游戏",
   "Stop Windows feedback survey popups": "不再弹出“反馈中心”满意度调查通知",
   "Disable post-update full-screen account setup nag": "更新系统后不再弹出全屏账户与云服务推销界面",
-  "Hide daily web illustrations in Search box": "移除搜索框右侧的每日网页插画与热点推荐"
+  "Hide daily web illustrations in Search box": "移除搜索框右侧的每日网页插画与热点推荐",
+  "Caches, temp files and Recycle Bin": "缓存、临时文件与回收站",
+  "Local LLM weights and caches": "本地大语言模型权重与缓存",
+  "Exact SHA-256 copy finder": "SHA-256 精确副本查找",
+  "Reversible Windows settings": "可撤销的 Windows 设置"
 }

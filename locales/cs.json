@@ -819,5 +819,9 @@
   "Stop automatic installation of promoted Store apps": "Zabránit tichému stahování sponzorovaných aplikací",
   "Stop Windows feedback survey popups": "Zastavit vyskakovací dotazníky Centra Feedback",
   "Disable post-update full-screen account setup nag": "Zabránit modré obrazovce s nabídkou služeb po aktualizaci",
-  "Hide daily web illustrations in Search box": "Odstranit denní webové obrázky z vyhledávacího pole"
+  "Hide daily web illustrations in Search box": "Odstranit denní webové obrázky z vyhledávacího pole",
+  "Caches, temp files and Recycle Bin": "Mezipaměti, dočasné soubory a Koš",
+  "Local LLM weights and caches": "Lokální váhy a mezipaměti LLM",
+  "Exact SHA-256 copy finder": "Přesné hledání kopií SHA-256",
+  "Reversible Windows settings": "Vratná nastavení Windows"
 }

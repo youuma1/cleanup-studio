@@ -819,5 +819,9 @@
   "Stop automatic installation of promoted Store apps": "Stop automatic installation of promoted Store apps",
   "Stop Windows feedback survey popups": "Stop Windows feedback survey popups",
   "Disable post-update full-screen account setup nag": "Disable post-update full-screen account setup nag",
-  "Hide daily web illustrations in Search box": "Hide daily web illustrations in Search box"
+  "Hide daily web illustrations in Search box": "Hide daily web illustrations in Search box",
+  "Caches, temp files and Recycle Bin": "Caches, temp files and Recycle Bin",
+  "Local LLM weights and caches": "Local LLM weights and caches",
+  "Exact SHA-256 copy finder": "Exact SHA-256 copy finder",
+  "Reversible Windows settings": "Reversible Windows settings"
 }

@@ -283,8 +283,6 @@
  {#if !groups&&!file}<FolderPreview {size} {busy} choose={key=>dup?pick(key):pick('unlock.pick',undefined,key)}/>{/if}
  {#if dup}
  {#if groups?.length}
- <div class="actions dup-actions"><button onclick={selectCopies}>{t('Keep one per group')}</button>
- <button class="primary" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>
  {#each groups as g}
  {const blocked=$derived(g.rows.some(x=>x.blocked))}
  <article><b>{size(g.rows[0].bytes)} · {g.hash.slice(0,16)}</b>
@@ -302,6 +300,10 @@
  {:else if /\.(jpe?g|png)$/i.test(r.name)}<button disabled={!!busy} onclick={()=>preview(r.id)}>{t('Photo preview')}</button>{/if}
  </div>{/each}</article>
  {/each}
+ <div class="action-dock dup-dock">
+  <div class="dock-start"><button onclick={selectCopies}>{t('Keep one per group')}</button></div>
+  <div class="dock-center"><button class="primary hero" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>
+ </div>
  {:else if groups}<p>{t('No duplicates')}</p>{/if}
  {:else if file}
  <article class="unlock-card">
@@ -310,7 +312,7 @@
   <div class="line"><span>{mask(r.name)} · PID {r.pid} · {r.allowed?t('Application'):t('System or protected')}<small>{mask(r.path)}</small></span>
   <button disabled={!r.path} onclick={()=>act('show',[r.id])}>{t('Open location')}</button>
   <button disabled={!r.allowed} onclick={()=>act('close',[r.id])}>{t('Request close')}</button></div>
-  {:else}<button onclick={()=>file&&act('file',[file.id])}>{t('Move to Quarantine')}</button>{/each}
+  {:else}<div class="unlock-free"><button class="primary hero" onclick={()=>file&&act('file',[file.id])}><ShieldCheck/>{t('Move to Quarantine')}</button></div>{/each}
  </article>
  {/if}
 {/if}
@@ -365,7 +367,7 @@
  .drop.compact .drop-copy{flex:1 1 220px;min-width:0}
  .drop.compact :global(svg){width:22px;height:22px;flex:none}
  .drop.compact button{margin:0}
- .dup-actions button.primary{margin-left:auto}
+ .unlock-free{display:flex;justify-content:center;padding:14px 0 8px}
  .drop :global(svg){color:var(--mint);width:38px;height:38px}
  .drop button{margin:6px auto}.drop button :global(svg){width:18px;height:18px;color:inherit}
  .drop p{max-width:54ch;margin:4px 0 10px}

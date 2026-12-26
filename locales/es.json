@@ -819,5 +819,9 @@
   "Stop automatic installation of promoted Store apps": "Impide que Windows descargue apps patrocinadas sin permiso",
   "Stop Windows feedback survey popups": "Elimina las notificaciones emergentes del Centro de opiniones",
   "Disable post-update full-screen account setup nag": "Oculta el aviso azul a pantalla completa tras actualizar",
-  "Hide daily web illustrations in Search box": "Quita los dibujos diarios y banners web del cuadro de búsqueda"
+  "Hide daily web illustrations in Search box": "Quita los dibujos diarios y banners web del cuadro de búsqueda",
+  "Caches, temp files and Recycle Bin": "Cachés, temporales y Papelera",
+  "Local LLM weights and caches": "Pesos y cachés locales de LLM",
+  "Exact SHA-256 copy finder": "Búsqueda exacta por SHA-256",
+  "Reversible Windows settings": "Ajustes reversibles de Windows"
 }

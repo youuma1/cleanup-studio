@@ -449,9 +449,10 @@
   </div>
  </article>
  <div class="shortcuts">
-  <button disabled={!!busy||prefs.probe} onclick={()=>plan?home=false:run()}><Brush/>{plan?t('Review'):t('Smart Scan')}</button>
-  <button disabled={!!busy||prefs.probe} onclick={()=>space='ai'}><BrainCircuit/>{t('AI Radar')}</button>
-  <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><Copy/>{t('Duplicates')}</button>
+  <button disabled={!!busy||prefs.probe} onclick={()=>plan?home=false:run()}><span class="sc-icon"><Brush/></span><span class="sc-text"><strong>{plan?t('Review'):t('Smart Scan')}</strong><small>{t('Caches, temp files and Recycle Bin')}</small></span></button>
+  <button disabled={!!busy||prefs.probe} onclick={()=>space='ai'}><span class="sc-icon"><BrainCircuit/></span><span class="sc-text"><strong>{t('AI Radar')}</strong><small>{t('Local LLM weights and caches')}</small></span></button>
+  <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><span class="sc-icon"><Copy/></span><span class="sc-text"><strong>{t('Duplicates')}</strong><small>{t('Exact SHA-256 copy finder')}</small></span></button>
+  <button disabled={!!busy||prefs.probe} onclick={()=>space='tweaks'}><span class="sc-icon"><SlidersHorizontal/></span><span class="sc-text"><strong>{t('Tweaks')}</strong><small>{t('Reversible Windows settings')}</small></span></button>
  </div>
  <details class="diagnostics"><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
  <div class="overview">

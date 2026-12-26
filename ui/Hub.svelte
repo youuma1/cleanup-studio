@@ -174,14 +174,14 @@
    {#if x.bytes!=null}<span>{x.bytes<0||(tab==='apps'&&!x.bytes)?'—':size(x.bytes)}</span>{/if}
    {#if tab==='apps'}
     {#if x.blocked}
-     <button onclick={()=>run(async()=>{await call('readiness.open',{key:'apps'})})} title={t('Settings')}><ExternalLink/>{t('Settings')}</button>
+     <button class="row-btn" onclick={()=>run(async()=>{await call('readiness.open',{key:'apps'})})} title={t('Settings')}><ExternalLink/>{t('Settings')}</button>
     {:else}
-     <button onclick={()=>act('uninstall',[x.id])}><Trash2/>{t('Uninstall')}</button>
+     <button class="row-btn danger-subtle" onclick={()=>act('uninstall',[x.id])}><Trash2/>{t('Uninstall')}</button>
     {/if}
    {:else if tab==='winget'}
-    <button onclick={()=>act('show',[x.id])}><Info/>{t('Details')}</button>
-    <button disabled={x.on} onclick={()=>act('pin',[x.id])}>{x.on?t('Pinned'):t('Pin')}</button>
-   {:else if tab==='pins'}<button onclick={()=>act('unpin',[x.id])}><PinOff/>{t('Unpin')}</button>
+    <button class="row-btn" onclick={()=>act('show',[x.id])}><Info/>{t('Details')}</button>
+    <button class="row-btn" disabled={x.on} onclick={()=>act('pin',[x.id])}>{x.on?t('Pinned'):t('Pin')}</button>
+   {:else if tab==='pins'}<button class="row-btn" onclick={()=>act('unpin',[x.id])}><PinOff/>{t('Unpin')}</button>
    {:else if tab==='history'}{x.on?t('Success'):t('Failed')}
    {:else if tab==='startup'}
     <div class="startup-ctrl">
@@ -196,7 +196,7 @@
 {/if}
   </div>
  {/each}
- </article>{:else if !busy&&!note&&tab!=='storage'}<p>{t('No results')}</p>{/if}
+ </article>{:else if !busy&&!note&&tab!=='storage'}<article class="empty-card"><p>{t('No results')}</p></article>{/if}
  {#if tab==='winget'||tab==='left'||tab==='appx'}
   {const allEligible=$derived(visible.filter(eligible))}
   <div class="action-dock">
@@ -219,8 +219,13 @@
 </fieldset>
 <style>
  .heading>button{margin-left:auto}
- .searchbar{position:sticky;top:0;background:var(--bg);z-index:2}
+ .searchbar{position:sticky;top:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);z-index:2;padding:10px 0}
  .searchbar .field{flex:1 1 200px;min-width:120px;width:auto}
+ .row-btn{padding:6px 11px;font-size:12.5px;border-radius:10px;background:var(--surface-recessed);color:var(--ink)}
+ .row-btn:hover:not(:disabled){background:var(--hover)}
+ .row-btn.danger-subtle:hover:not(:disabled){background:color-mix(in srgb,#e58268 18%,var(--panel));color:#e58268}
+ .empty-card{padding:32px 24px;text-align:center}
+ .empty-card p{margin:0;font-size:14px}
  .packages{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
  .packages label{font-size:13px}
  .packages .subtle-action{margin-left:auto;background:var(--surface-recessed);color:var(--muted);font-size:12.5px;padding:6px 12px}

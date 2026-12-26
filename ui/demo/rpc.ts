@@ -2,6 +2,7 @@ import {simulate} from './tweaks'
 export const demo=true
 import {tweakIds} from '../labels'
 import {GB,ago,page,sum,root,branch,snapshot,categories,files,folders,changes,system,models,library,drives,history,compare,selectDrive,devCaches,virtual} from './data'
+const MB=GB/1024
 
 export const events=new EventTarget()
 type Dictionary=Record<string,string>
@@ -174,9 +175,42 @@ async function dispatch(method:string,p:Params){
  case 'vault':return {entries:Array.from(vault.values()),unresolved:false}
  case 'games':case 'games.add':return library
  case 'hub.list':{
-   if(p.tab==='undo')return []
-   const names=p.tab==='storage'?[]:['Orbit Launcher','Studio Editor','Vector Tools']
-   return {...system,worker:'',rows:names.map((name,i)=>({id:String(i),name,info:'Desktop',bytes:GB*(i+1),files:120,days:12,on:i===0}))}
+   if(p.tab==='undo')return [
+     {id:'u-vault',name:'Archive-19.zip',utc:ago(1),kind:'vault'},
+     {id:'u-tweak',name:'Show file extensions',utc:ago(2),kind:'tweak'},
+     {id:'u-start',name:'Orbit Launcher',utc:ago(3),kind:'startup',enabled:false}
+   ]
+   if(p.tab==='storage')return {...system,worker:'',rows:[]}
+   if(p.tab==='apps')return {worker:'',rows:[
+     {id:'a0',name:'Studio Editor',info:'Northwind Labs · 4.2.1',date:'2026-03-14',sort:'20260314',bytes:2*GB},
+     {id:'a1',name:'Orbit Launcher',info:'Orbit Interactive · 2.8.0',date:'2026-02-28',sort:'20260228',bytes:GB},
+     {id:'a2',name:'Vector Tools',info:'Atelier Software · 1.9.4',date:'2026-01-19',sort:'20260119',bytes:680*MB}
+   ]}
+   if(p.tab==='winget')return {worker:'winget',rows:[
+     {id:'w0',name:'Studio Editor',info:'Northwind.StudioEditor · 4.2.1 → 4.3.0',on:false},
+     {id:'w1',name:'Vector Tools',info:'Atelier.VectorTools · 1.9.4 → 2.0.1',on:false},
+     {id:'w2',name:'Orbit Launcher',info:'Orbit.Launcher · 2.8.0 → 2.9.0',on:true}
+   ]}
+   if(p.tab==='pins')return {worker:'winget',rows:[
+     {id:'p0',name:'Orbit Launcher',info:'Orbit.Launcher · 2.8.*'}
+   ]}
+   if(p.tab==='history')return {worker:'winget',rows:[
+     {id:'h0',name:'Studio Editor',info:'4.1.0 → 4.2.1',date:'2026-03-14',on:true,key:'Northwind.StudioEditor'}
+   ]}
+   if(p.tab==='startup')return {worker:'',rows:[
+     {id:'s0',name:'SecurityHealth',info:'HKLM Run · Microsoft Corporation',on:true,admin:true,critical:true},
+     {id:'s1',name:'Orbit Launcher',info:'HKCU Run · Orbit Interactive',on:true,admin:false,critical:false},
+     {id:'s2',name:'Cloud Notes Sync',info:'HKCU Run · Atelier Software',on:false,admin:false,critical:false}
+   ]}
+   if(p.tab==='left')return {worker:'',rows:[
+     {id:'l0',name:'OldRenderSuite',info:'AppData\\Local\\OldRenderSuite',bytes:420*MB,files:84,days:19},
+     {id:'l1',name:'LegacyAudioPack',info:'AppData\\Roaming\\LegacyAudioPack',bytes:190*MB,files:37,days:41}
+   ]}
+   if(p.tab==='appx')return {worker:'',rows:[
+     {id:'x0',name:'Clipchamp',info:'Clipchamp.Clipchamp',risk:'safe'},
+     {id:'x1',name:'Windows Security',info:'Microsoft.SecHealthUI',risk:'protected'}
+   ]}
+   return {...system,worker:'',rows:[]}
  }
  case 'folders.preview':return {downloads:{files:29,folders:3,bytes:2*GB},documents:{files:9,folders:4,bytes:GB},pictures:{files:107,folders:2,bytes:3*GB}}
  case 'settings':return settings

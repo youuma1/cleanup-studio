@@ -819,5 +819,9 @@
   "Stop automatic installation of promoted Store apps": "Empêcher le téléchargement silencieux d’applis promues",
   "Stop Windows feedback survey popups": "Ne plus afficher les notifications du Hub de commentaires",
   "Disable post-update full-screen account setup nag": "Supprimer l’écran bleu de promotion après les mises à jour",
-  "Hide daily web illustrations in Search box": "Retirer les images quotidiennes de la zone de recherche"
+  "Hide daily web illustrations in Search box": "Retirer les images quotidiennes de la zone de recherche",
+  "Caches, temp files and Recycle Bin": "Caches, fichiers temp. et Corbeille",
+  "Local LLM weights and caches": "Poids et caches LLM locaux",
+  "Exact SHA-256 copy finder": "Recherche exacte par SHA-256",
+  "Reversible Windows settings": "Réglages Windows réversibles"
 }
