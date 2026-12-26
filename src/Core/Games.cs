@@ -131,28 +131,25 @@ internal sealed class GameLibrary(CancellationToken token=default){
         IgnoreInaccessible=false,RecurseSubdirectories=true,AttributesToSkip=0,ReturnSpecialDirectories=false
     }){
         internal int Skipped;
-        protected override bool ShouldRecurseIntoEntry(ref FileSystemEntry entry){
+        bool Accessible(FileAttributes attributes){
             token.ThrowIfCancellationRequested();
-            if((entry.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0){Skipped++;return false;}
-            return true;
+            if((attributes&FileAttributes.ReparsePoint)==0&&!FileGuard.IsCloud((uint)attributes))return true;
+            Skipped++;
+            return false;
         }
-        protected override bool ShouldIncludeEntry(ref FileSystemEntry entry){
-            token.ThrowIfCancellationRequested();
-            if(entry.IsDirectory)return false;
-            if((entry.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0){Skipped++;return false;}
-            return true;
-        }
+        protected override bool ShouldRecurseIntoEntry(ref FileSystemEntry entry)=>Accessible(entry.Attributes);
+        protected override bool ShouldIncludeEntry(ref FileSystemEntry entry)=>!entry.IsDirectory&&Accessible(entry.Attributes);
         protected override long TransformEntry(ref FileSystemEntry entry)=>entry.Length;
         protected override bool ContinueOnError(int error){Skipped++;return true;}
     }
     static (long bytes,int skipped) MeasurePath(string path,CancellationToken token){
-        if(!Directory.Exists(path))return (0,0);
-        if(!Local(path))return (0,1);
         int localSkipped=0;
         long total=0;
         try{
             token.ThrowIfCancellationRequested();
-            if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return (0,0);
+            // Optional Workshop roots can be absent. Access errors make the size partial.
+            if(!FileGuard.ExistsForRecovery(path))return (0,0);
+            if(!Local(path))return (0,1);
             using var en=new FastSizeEnumerator(path,token);
             while(en.MoveNext())total+=en.Current;
             localSkipped+=en.Skipped;

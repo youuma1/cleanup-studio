@@ -765,6 +765,16 @@ internal static class SprintThreeTests {
             pLib.skipped==0,
             "Parallel GameLibrary Steam batch measures sizes & workshop accurately");
 
+        string offlineMod=Path.Combine(pApps,"workshop","content","1001","mod.bin");
+        File.SetAttributes(offlineMod,FileAttributes.Offline);
+        try{
+            var partialLibrary=new GameLibrary();
+            partialLibrary.Steam(pSteam);
+            check(partialLibrary.Games.Single(g=>g.name=="Game 1") is {partial:true,workshop:0}&&
+                partialLibrary.Games.Count(g=>g.partial)==1&&partialLibrary.skipped==1,
+                "Offline Workshop content marks only its own game as partial");
+        }finally{File.SetAttributes(offlineMod,FileAttributes.Normal);}
+
         // 3. StartupManager parallel publisher pre-warming (>= 4 unique exe files)
         var pStartup=Directory.CreateDirectory(Path.Combine(sandbox,"par-startup")).FullName;
         for(int s=1;s<=5;s++)File.WriteAllBytes(Path.Combine(pStartup,$"App{s}.exe"),new byte[64]);
