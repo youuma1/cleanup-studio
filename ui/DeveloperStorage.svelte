@@ -62,10 +62,9 @@
 
  async function inspect(){
   if(busy||disabled)return
-  busy='dev-inspect';message='';outcome=undefined
+  busy='dev-inspect';message='';outcome=undefined;selected=[];data=undefined
   try{
    data=await call<InspectResult>('dev.inspect')
-   selected=[]
   }catch(e){
    message=e===-32800?t('Cancelled'):t('Inspection unavailable. Check folder access.')
   }finally{busy=''}

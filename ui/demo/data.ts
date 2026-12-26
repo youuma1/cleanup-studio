@@ -200,6 +200,14 @@ devCaches.push(
   path:'C:\\Sandbox\\NVIDIA\\OptixCache',files:276,readOnly:false,canQuarantine:true,reasonCode:'shader-recompile',commands:[],samples:[]
  },
  {
+  id:'cache-overlap-parent',category:'developer',name:'Custom cache directory',platform:'sccache',bytes:3*GB,
+  path:'C:\\Sandbox\\BuildCaches',files:96,readOnly:true,canQuarantine:false,reasonCode:'overlapping-cache',commands:[],samples:[]
+ },
+ {
+  id:'cache-overlap-child',category:'developer',name:'Nested build cache',platform:'Deno',bytes:2*GB,
+  path:'C:\\Sandbox\\BuildCaches\\Deno',files:64,readOnly:true,canQuarantine:false,reasonCode:'overlapping-cache',commands:[],samples:[]
+ },
+ {
   id:'cache-hf',category:'developer',name:'HuggingFace Hub (see AI Radar)',platform:'Hugging Face',bytes:42*GB,
   path:'C:\\Sandbox\\.cache\\huggingface\\hub',files:98,readOnly:true,canQuarantine:false,reasonCode:'ai-radar-ref',commands:[],samples:[]
  }

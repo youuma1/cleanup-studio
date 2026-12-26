@@ -75,6 +75,19 @@ with sync_playwright() as pw:
             if key == 'Dashboard':
                 expect(page.get_by_role('heading', name=t['Only in the earlier snapshot'])).to_be_visible()
                 expect(page.get_by_text(t['Snapshots retain a limited set of folders. A missing entry cannot confirm deletion or free space.'])).to_be_visible()
+            if key == 'Dev Space':
+                page.get_by_role('button',name='Docker / WSL2 & '+t['Caches'],exact=True).press('Enter')
+                button('Inspect storage').press('Enter')
+                overlap = page.locator('.cache-row').filter(has_text=t['This folder overlaps another cache. Review both paths before removing files manually.'])
+                expect(overlap).to_have_count(2)
+                for row in overlap.all():
+                    expect(row.get_by_role('checkbox')).to_be_disabled()
+                button('Select all').press('Enter')
+                expect(overlap.locator('input:checked')).to_have_count(0)
+                button('Rescan').press('Enter')
+                expect(overlap).to_have_count(2)
+                expect(button('Move to Quarantine')).to_be_disabled()
+                layout(page,path.stem+' cache inspector')
             if key == 'AI Radar':
                 search = page.get_by_role('searchbox', name=t['Search'])
                 search.fill('__no_matches__')

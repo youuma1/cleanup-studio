@@ -242,7 +242,13 @@ async function dispatch(method:string,p:Params){
  case 'dev.scan':return {errors:0,skipped:0,page:page(projects.filter(available)),scanId:'dev',containers:{disks:[]}}
  case 'dev.execute':return move(projects,plan,'Build')
  case 'dev.inspect.execute':return move(devCaches.filter(x=>!x.readOnly),plan,'Build')
- case 'dev.inspect':return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(devCaches.filter(x=>available(x)&&x.reasonCode!=='ai-radar-ref')),skipped:0,errors:0,rows:[...virtual,...devCaches.filter(available)]}
+ case 'dev.inspect':{
+   const caches=devCaches.filter(available)
+   const included=caches.filter(item=>item.reasonCode!=='ai-radar-ref')
+   const roots=included.filter(item=>!included.some(parent=>item.path.toLowerCase().startsWith(parent.path.toLowerCase()+'\\')))
+   return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(roots),
+    skipped:0,errors:0,rows:[...virtual,...caches]}
+ }
  case 'duplicates.pick':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
  case 'unlock.pick':return {id:'sample',name:'Replay.mp4',rows:[]}
  case 'updates.auto':return autoUpdates=!autoUpdates

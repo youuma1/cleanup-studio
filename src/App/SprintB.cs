@@ -334,13 +334,14 @@ internal sealed partial class Shell {
         var p=req.Data;
         switch(req.Method){
             case "dev.inspect":{
-                var scan=await Task.Run(()=>DeveloperStorageInspector.InspectDefault(token),token);
+                devInspectScanId=devInspectPlanId=Guid.Empty;
+                devInspectSelected=[];
                 devInspectItems.Clear();
+                var scan=await Task.Run(()=>DeveloperStorageInspector.InspectDefault(token),token);
+                token.ThrowIfCancellationRequested();
                 foreach(var item in scan.Items)devInspectItems[item.Id]=item;
                 devInspectScanId=Guid.NewGuid();
                 devInspectScanExpiry=Environment.TickCount64+900_000;
-                devInspectPlanId=Guid.Empty;
-                devInspectSelected=[];
                 return new {
                     scanId=devInspectScanId,
                     dockerSummary=prefs.Privacy?null:scan.DockerSummary,
