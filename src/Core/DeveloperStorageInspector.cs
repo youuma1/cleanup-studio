@@ -223,11 +223,10 @@ internal static class DeveloperStorageInspector {
             );
         }
 
-        if(options.RunDockerDf){
-            result.DockerSummary=await QueryDockerDf(options.ProgramFiles,token);
-        }
+        Task<string> dockerTask=options.RunDockerDf?QueryDockerDf(options.ProgramFiles,token):null;
 
         // 2. Rebuildable Developer, Engine, and Shader Caches (never saves/projects/mods, never .vhdx)
+        var cacheTargets=new List<(string Full,string Category,string Platform,string Name,string ReasonCode,bool ForceReadOnly,bool ExcludeFromTotal)>(48);
         void ScanCache(string path,string category,string platform,string name,string reasonCode,bool forceReadOnly=false,bool excludeFromTotal=false){
             token.ThrowIfCancellationRequested();
             if(string.IsNullOrWhiteSpace(path)||!Directory.Exists(path))return;
@@ -236,49 +235,54 @@ internal static class DeveloperStorageInspector {
             catch{return;}
             if(!FileGuard.SafeDirectory(full)){result.Skipped++;return;}
             if(!seen.Add(full))return;
+            cacheTargets.Add((full,category,platform,name,reasonCode,forceReadOnly,excludeFromTotal));
+        }
 
+        static (DeveloperStorageItem Item,long Skipped,long Errors,bool ExcludeFromTotal) ScanOneCache(
+            (string Full,string Category,string Platform,string Name,string ReasonCode,bool ForceReadOnly,bool ExcludeFromTotal) target,
+            FileGuard.IdentityReader identityReader,
+            CancellationToken ct){
+            ct.ThrowIfCancellationRequested();
             var totals=new ScanTotals();
             long bytes=0;
             int files=0;
-            bool hasProtected=forceReadOnly;
+            bool hasProtected=target.ForceReadOnly;
             var samples=new List<string>(8);
-            foreach(var entry in FastScanner.Walk(full,totals,token,false,false,DateTime.MinValue,true)){
+            foreach(var entry in FastScanner.Walk(target.Full,totals,ct,false,false,DateTime.MinValue,true)){
                 if(entry.Directory){
                     if(ProtectedSubfolders.Contains(entry.Name))hasProtected=true;
                     continue;
                 }
                 if(IsVhdxPath(entry.Path)){hasProtected=true;continue;}
-                if(!hasProtected&&(!FileGuard.TryGetFileIdentity(entry.Path,out _,out var links)||links!=1))
+                if(!hasProtected&&(!identityReader.TryRead(entry.Path,out _,out var links)||links!=1))
                     hasProtected=true;
                 files++;
                 bytes+=entry.Length;
                 if(samples.Count<8)samples.Add(entry.Path);
             }
-            result.Skipped+=totals.Skipped;
-            result.Errors+=totals.Errors;
-            if(files==0||bytes<=0)return;
+            if(files==0||bytes<=0)return (null,totals.Skipped,totals.Errors,target.ExcludeFromTotal);
             hasProtected|=totals.Errors!=0||totals.Skipped!=0;
 
             ScanEntry rootEntry=null;
             if(!hasProtected){
-                try{rootEntry=FileGuard.Capture(full,true);}
+                try{rootEntry=FileGuard.Capture(target.Full,true);}
                 catch{hasProtected=true;}
             }
 
-            result.Items.Add(new DeveloperStorageItem{
-                Category=category,
-                Platform=platform,
-                Name=name,
-                Path=full,
+            var item=new DeveloperStorageItem{
+                Category=target.Category,
+                Platform=target.Platform,
+                Name=target.Name,
+                Path=target.Full,
                 SizeBytes=bytes,
                 FileCount=files,
                 ReadOnly=hasProtected,
                 CanQuarantine=!hasProtected,
-                ReasonCode=reasonCode,
+                ReasonCode=target.ReasonCode,
                 SampleFiles=samples.ToArray(),
                 Expected=rootEntry
-            });
-            if(!excludeFromTotal)result.TotalCacheBytes+=bytes;
+            };
+            return (item,totals.Skipped,totals.Errors,target.ExcludeFromTotal);
         }
 
         if(!string.IsNullOrWhiteSpace(options.CargoHomeEnv))
@@ -372,7 +376,40 @@ internal static class DeveloperStorageInspector {
         if(!string.IsNullOrWhiteSpace(hfHub))
             ScanCache(hfHub,"developer","Hugging Face","HuggingFace Hub (see AI Radar)","ai-radar-ref",forceReadOnly:true,excludeFromTotal:true);
 
-        result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
+        if(cacheTargets.Count>0){
+            var scanned=new (DeveloperStorageItem Item,long Skipped,long Errors,bool ExcludeFromTotal)[cacheTargets.Count];
+            if(cacheTargets.Count==1){
+                using var reader=new FileGuard.IdentityReader();
+                scanned[0]=ScanOneCache(cacheTargets[0],reader,token);
+            }else{
+                Parallel.For(0,cacheTargets.Count,
+                    new ParallelOptions{CancellationToken=token,MaxDegreeOfParallelism=Math.Clamp(Environment.ProcessorCount,2,8)},
+                    ()=>new FileGuard.IdentityReader(),
+                    (idx,_,reader)=>{
+                        scanned[idx]=ScanOneCache(cacheTargets[idx],reader,token);
+                        return reader;
+                    },
+                    reader=>reader.Dispose());
+            }
+            for(int i=0;i<scanned.Length;i++){
+                var s=scanned[i];
+                result.Skipped+=s.Skipped;
+                result.Errors+=s.Errors;
+                if(s.Item!=null){
+                    result.Items.Add(s.Item);
+                    if(!s.ExcludeFromTotal)result.TotalCacheBytes+=s.Item.SizeBytes;
+                }
+            }
+        }
+
+        if(dockerTask!=null){
+            result.DockerSummary=await dockerTask;
+        }
+
+        result.Items.Sort((a,b)=>{
+            int cmp=b.SizeBytes.CompareTo(a.SizeBytes);
+            return cmp!=0?cmp:StringComparer.OrdinalIgnoreCase.Compare(a.Path,b.Path);
+        });
         return result;
     }
 

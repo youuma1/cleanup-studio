@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Enumeration;
 using System.Linq;
 using System.Text.Json;
 using System.Diagnostics;
@@ -7,6 +8,7 @@ using Microsoft.Win32;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 namespace CleanupStudio;
 
 internal sealed record Game(string source,string name,string path,long bytes,long workshop,long shaders,DateTimeOffset? played,bool partial){
@@ -117,22 +119,88 @@ internal sealed class GameLibrary(CancellationToken token=default){
         using var reader=new StreamReader(verified.Stream,System.Text.Encoding.UTF8,detectEncodingFromByteOrderMarks:true);
         return reader.ReadToEnd();
     }
-    long Size(string path){
-        if(!Directory.Exists(path))return 0;
-        if(!Local(path)){skipped++;return 0;}
+    sealed class FastSizeEnumerator(string directory,CancellationToken token):FileSystemEnumerator<long>(directory,new EnumerationOptions{
+        IgnoreInaccessible=false,RecurseSubdirectories=true,AttributesToSkip=0,ReturnSpecialDirectories=false
+    }){
+        internal int Skipped;
+        protected override bool ShouldRecurseIntoEntry(ref FileSystemEntry entry){
+            token.ThrowIfCancellationRequested();
+            if((entry.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0){Skipped++;return false;}
+            return true;
+        }
+        protected override bool ShouldIncludeEntry(ref FileSystemEntry entry){
+            token.ThrowIfCancellationRequested();
+            if(entry.IsDirectory)return false;
+            if((entry.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0){Skipped++;return false;}
+            return true;
+        }
+        protected override long TransformEntry(ref FileSystemEntry entry)=>entry.Length;
+        protected override bool ContinueOnError(int error){Skipped++;return true;}
+    }
+    static (long bytes,int skipped) MeasurePath(string path,CancellationToken token){
+        if(!Directory.Exists(path))return (0,0);
+        if(!Local(path))return (0,1);
+        int localSkipped=0;
         long total=0;
-        var stack=new Stack<DirectoryInfo>();
-        stack.Push(new(path));
-        while(stack.TryPop(out var dir))Read(()=>{
-            if(dir.Attributes.HasFlag(FileAttributes.ReparsePoint))return;
-            foreach(var entry in dir.EnumerateFileSystemInfos()){
-                token.ThrowIfCancellationRequested();
-                if((entry.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0){skipped++;continue;}
-                if(entry is DirectoryInfo sub)stack.Push(sub);
-                else total+=((FileInfo)entry).Length;
-            }
+        try{
+            token.ThrowIfCancellationRequested();
+            if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return (0,0);
+            using var en=new FastSizeEnumerator(path,token);
+            while(en.MoveNext())total+=en.Current;
+            localSkipped+=en.Skipped;
+        }catch(Exception e) when(e is not OperationCanceledException){
+            localSkipped++;
+        }
+        return (total,localSkipped);
+    }
+    long Size(string path){
+        var (bytes,s)=MeasurePath(path,token);
+        skipped+=s;
+        return bytes;
+    }
+    readonly record struct PendingGame(string Source,string Name,string Path,string Apps,string Id,long Last);
+    void AddBatch(List<PendingGame> candidates){
+        if(candidates.Count==0)return;
+        if(candidates.Count==1){
+            var c=candidates[0];
+            Add(c.Source,c.Name,c.Path,c.Apps,c.Id,c.Last);
+            return;
+        }
+        var active=new List<PendingGame>(candidates.Count);
+        foreach(var c in candidates){
+            if(!Local(c.Path))continue;
+            string norm=Path.TrimEndingDirectorySeparator(Path.GetFullPath(c.Path));
+            if(norm.Length<=3||!seen.Add(norm))continue;
+            if(c.Apps!=null)installed.Add(c.Id);
+            if(c.Source!="Custom"&&Utility(c.Name,c.Id))continue;
+            active.Add(c with{Path=norm});
+        }
+        if(active.Count==0)return;
+        var results=new (long Bytes,long Workshop,int Skipped)[active.Count];
+        Parallel.For(0,active.Count,new ParallelOptions{
+            CancellationToken=token,MaxDegreeOfParallelism=Math.Clamp(Environment.ProcessorCount,2,6)
+        },i=>{
+            var c=active[i];
+            var (b,s1)=MeasurePath(c.Path,token);
+            long w=0;
+            int s2=0;
+            if(c.Apps!=null)(w,s2)=MeasurePath(Path.Combine(c.Apps,"workshop","content",c.Id),token);
+            results[i]=(b,w,s1+s2);
         });
-        return total;
+        for(int i=0;i<active.Count;i++){
+            var c=active[i];
+            var r=results[i];
+            int errorsBefore=skipped;
+            skipped+=r.Skipped;
+            long shaders=c.Apps==null?0:Shader(c.Source,Path.Combine(c.Apps,"shadercache",c.Id));
+            Games.Add(new(c.Source,string.IsNullOrWhiteSpace(c.Name)?Path.GetFileName(c.Path):c.Name,c.Path,r.Bytes,r.Workshop,shaders,
+                c.Last>0&&c.Last<=DateTimeOffset.UtcNow.ToUnixTimeSeconds()?DateTimeOffset.FromUnixTimeSeconds(c.Last):null,errorsBefore!=skipped));
+            if(c.Source!="Custom"){
+                var key=c.Source+":"+(c.Id??Games[^1].name);
+                if(!copies.TryGetValue(key,out var group))copies[key]=group=[];
+                group.Add(Games[^1]);
+            }
+        }
     }
     static readonly (string label,string key,string path,string title)[] RegistryGames=[("GOG",@"GOG.com\Games","path","gameName"),("Ubisoft",@"Ubisoft\Launcher\Installs","InstallDir","DisplayName"),("EA",@"EA Games","Install Dir","DisplayName")];
     static readonly string[] UtilityPrefixes=["Steamworks Common Redistributables","Wallpaper Engine","Steam Linux Runtime","Proton","Discord","SteamVR","Steam Controller Configs"];
@@ -203,6 +271,7 @@ internal sealed class GameLibrary(CancellationToken token=default){
         var roots=new HashSet<string>(StringComparer.OrdinalIgnoreCase){root};
         var vdf=Path.Combine(root,"steamapps","libraryfolders.vdf");
         if(File.Exists(vdf))Read(()=>{foreach(var (key,value) in Fields(vdf))if(key=="path"||int.TryParse(key,out _)&&value.Contains(':'))roots.Add(value);});
+        var pending=new List<PendingGame>();
         foreach(var folder in roots)Read(()=>{
             var apps=Path.Combine(folder,"steamapps");
             if(!Local(apps)||!steamRoots.Add(Path.GetFullPath(apps)))return;
@@ -212,12 +281,14 @@ internal sealed class GameLibrary(CancellationToken token=default){
                 if(!Regex.IsMatch(id,@"\A[0-9]{1,10}\z")||Path.GetFileName(file)!="appmanifest_"+id+".acf"||
                     dir.Length==0||dir.IndexOfAny(Path.GetInvalidFileNameChars())>=0||dir.TrimEnd(' ','.')!=dir)throw new InvalidDataException();
                 if(!long.TryParse(data.GetValueOrDefault("lastplayed"),System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out long last))last=0;
-                Add("Steam",data["name"],Path.Combine(apps,"common",dir),apps,id,last);
+                pending.Add(new("Steam",data["name"],Path.Combine(apps,"common",dir),apps,id,last));
             });
         });
+        AddBatch(pending);
     }
     internal void Epic(string folder){
         if(!Local(folder))return;
+        var pending=new List<PendingGame>();
         foreach(var file in Directory.EnumerateFiles(folder,"*.item"))Read(()=>{
             using var doc=JsonDocument.Parse(Text(file),new JsonDocumentOptions{AllowDuplicateProperties=false,MaxDepth=32});
             var item=doc.RootElement;
@@ -227,8 +298,9 @@ internal sealed class GameLibrary(CancellationToken token=default){
             var parent=Directory.GetParent(Path.TrimEndingDirectorySeparator(path));
             if(parent?.Parent!=null&&(parent.Name.Contains("Epic",StringComparison.OrdinalIgnoreCase)||
                 parent.Name.Contains("Games",StringComparison.OrdinalIgnoreCase)))epicRoots.Add(parent.FullName);
-            Add("Epic",item.GetProperty("DisplayName").GetString(),path,id:item.TryGetProperty("AppName",out var key)?key.GetString():null);
+            pending.Add(new("Epic",item.GetProperty("DisplayName").GetString(),path,null,item.TryGetProperty("AppName",out var key)?key.GetString():null,0));
         });
+        AddBatch(pending);
     }
     internal object Scan(string[] folders){
         Read(()=>Steam(Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")?.GetValue("SteamPath") as string));

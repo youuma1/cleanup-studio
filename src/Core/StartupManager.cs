@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security;
 using System.Security.Principal;
+using System.Threading.Tasks;
 using Microsoft.Win32;
 
 namespace CleanupStudio {
@@ -386,21 +388,81 @@ namespace CleanupStudio {
 
         internal StartupItem[] LoadAll() {
             var items=new List<StartupItem>();
-            var publishers=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-            var safeParents=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
             for(int i=0;i<configs.Length;i++) {
                 var cfg=configs[i];
                 if(cfg==null)continue;
                 if(!String.IsNullOrEmpty(cfg.RunSubKey)) {
-                    LoadRegistrySource(cfg,items,publishers,safeParents);
+                    LoadRegistrySource(cfg,items);
                 } else if(!String.IsNullOrEmpty(cfg.FolderPath)) {
-                    LoadFolderSource(cfg,items,publishers,safeParents);
+                    LoadFolderSource(cfg,items);
                 }
             }
+
+            PopulatePublishers(items);
+
             return items
                 .OrderBy(item=>item.Name,StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(item=>item.Source)
                 .ToArray();
+        }
+
+        static void PopulatePublishers(List<StartupItem> items) {
+            if(items.Count==0)return;
+            var uniquePaths=new List<string>();
+            var seenPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for(int i=0;i<items.Count;i++) {
+                var item=items[i];
+                if(!item.FileExists || String.IsNullOrWhiteSpace(item.ResolvedPath))continue;
+                string ext=Path.GetExtension(item.ResolvedPath);
+                if(!ext.Equals(".exe",StringComparison.OrdinalIgnoreCase) && !ext.Equals(".dll",StringComparison.OrdinalIgnoreCase))continue;
+                if(seenPaths.Add(item.ResolvedPath))uniquePaths.Add(item.ResolvedPath);
+            }
+            if(uniquePaths.Count==0)return;
+
+            var safeParents=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
+            for(int i=0;i<uniquePaths.Count;i++) {
+                string path=uniquePaths[i];
+                if(!FileGuard.IsAbsoluteDrivePath(path))continue;
+                string parent=Path.GetDirectoryName(path);
+                if(!String.IsNullOrEmpty(parent) && !safeParents.ContainsKey(parent))
+                    safeParents[parent]=FileGuard.SafeDirectory(parent);
+            }
+
+            if(uniquePaths.Count<4) {
+                var publishers=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                for(int i=0;i<uniquePaths.Count;i++) {
+                    string p=uniquePaths[i];
+                    publishers[p]=ReadPublisher(p,publishers,safeParents);
+                }
+                for(int i=0;i<items.Count;i++) {
+                    if(items[i].FileExists && publishers.TryGetValue(items[i].ResolvedPath??"",out string pub))
+                        items[i].Publisher=pub;
+                }
+                return;
+            }
+
+            var parallelPublishers=new ConcurrentDictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            Parallel.ForEach(uniquePaths,new ParallelOptions{MaxDegreeOfParallelism=Math.Clamp(Environment.ProcessorCount,2,6)},path=>{
+                string parent=FileGuard.IsAbsoluteDrivePath(path)?Path.GetDirectoryName(path):null;
+                bool parentOk=!String.IsNullOrEmpty(parent) && safeParents.TryGetValue(parent,out bool ok) && ok;
+                parallelPublishers[path]=parentOk?ReadPublisherVerifiedParent(path):"";
+            });
+            for(int i=0;i<items.Count;i++) {
+                if(items[i].FileExists && parallelPublishers.TryGetValue(items[i].ResolvedPath??"",out string pub))
+                    items[i].Publisher=pub;
+            }
+        }
+
+        static string ReadPublisherVerifiedParent(string resolvedPath) {
+            try {
+                string nativePath=FileGuard.NativePath(resolvedPath);
+                var attrs=File.GetAttributes(nativePath);
+                if(!attrs.HasFlag(FileAttributes.Directory) && !attrs.HasFlag(FileAttributes.ReparsePoint) && !FileGuard.IsCloud((uint)attrs)) {
+                    var info=System.Diagnostics.FileVersionInfo.GetVersionInfo(resolvedPath.Length>=248?nativePath:resolvedPath);
+                    if(!String.IsNullOrWhiteSpace(info.CompanyName))return info.CompanyName.Trim();
+                }
+            } catch {}
+            return "";
         }
 
         internal static string ReadPublisher(string resolvedPath,Dictionary<string,string> cache=null,Dictionary<string,bool> safeParents=null) {
@@ -420,12 +482,7 @@ namespace CleanupStudio {
                             }
                         }
                         if(parentOk) {
-                            string nativePath=FileGuard.NativePath(resolvedPath);
-                            var attrs=File.GetAttributes(nativePath);
-                            if(!attrs.HasFlag(FileAttributes.Directory) && !attrs.HasFlag(FileAttributes.ReparsePoint) && !FileGuard.IsCloud((uint)attrs)) {
-                                var info=System.Diagnostics.FileVersionInfo.GetVersionInfo(resolvedPath.Length>=248?nativePath:resolvedPath);
-                                if(!String.IsNullOrWhiteSpace(info.CompanyName))publisher=info.CompanyName.Trim();
-                            }
+                            publisher=ReadPublisherVerifiedParent(resolvedPath);
                         }
                     }
                 }
@@ -434,7 +491,7 @@ namespace CleanupStudio {
             return publisher;
         }
 
-        static void LoadRegistrySource(StartupSourceConfig cfg,List<StartupItem> target,Dictionary<string,string> publishers,Dictionary<string,bool> safeParents) {
+        static void LoadRegistrySource(StartupSourceConfig cfg,List<StartupItem> target) {
             var approved=ReadApprovedMap(cfg.Hive,cfg.ApprovedView,cfg.ApprovedSubKey);
             try {
                 using(var baseKey=RegistryKey.OpenBaseKey(cfg.Hive,cfg.View))
@@ -458,7 +515,6 @@ namespace CleanupStudio {
                         bool exists=TryResolveTarget(exePath,out resolved);
                         string critReason;
                         bool critical=IsCriticalSystemEntry(valueName,command,resolved,out critReason);
-                        string publisher=exists?ReadPublisher(resolved,publishers,safeParents):"";
 
                         target.Add(new StartupItem {
                             Name=valueName,
@@ -469,7 +525,7 @@ namespace CleanupStudio {
                             Command=command,
                             ExecutablePath=exePath,
                             ResolvedPath=resolved,
-                            Publisher=publisher,
+                            Publisher="",
                             Enabled=enabled,
                             FileExists=exists,
                             RequiresAdmin=cfg.RequiresAdmin,
@@ -484,7 +540,7 @@ namespace CleanupStudio {
             }
         }
 
-        static void LoadFolderSource(StartupSourceConfig cfg,List<StartupItem> target,Dictionary<string,string> publishers,Dictionary<string,bool> safeParents) {
+        static void LoadFolderSource(StartupSourceConfig cfg,List<StartupItem> target) {
             if(String.IsNullOrEmpty(cfg.FolderPath))return;
             var approved=ReadApprovedMap(cfg.Hive,cfg.ApprovedView,cfg.ApprovedSubKey);
             try {
@@ -511,7 +567,6 @@ namespace CleanupStudio {
                     bool exists=TryResolveTarget(exePath,out resolved);
                     string critReason;
                     bool critical=IsCriticalSystemEntry(displayName,fullPath,resolved,out critReason);
-                    string publisher=exists?ReadPublisher(resolved,publishers,safeParents):"";
 
                     target.Add(new StartupItem {
                         Name=displayName,
@@ -522,7 +577,7 @@ namespace CleanupStudio {
                         Command=fullPath,
                         ExecutablePath=exePath,
                         ResolvedPath=resolved,
-                        Publisher=publisher,
+                        Publisher="",
                         Enabled=enabled,
                         FileExists=exists,
                         RequiresAdmin=cfg.RequiresAdmin,

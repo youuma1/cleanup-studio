@@ -58,6 +58,7 @@ internal static class SprintThreeTests {
         TestDeveloperStorageInspector(sandbox,check,reject);
         TestAiRadarTwo(sandbox,check,reject);
         TestReadOnlyCli(sandbox,check);
+        TestParallelScanners(sandbox,check);
     }
 
     static void TestReview(string sandbox,Action<bool,string> check,Action<Action,string> reject){
@@ -714,5 +715,67 @@ internal static class SprintThreeTests {
         RunCli(["--report","--format","xml"],out int badFmt);
         RunCli(["--scan-json","--report"],out int conflict);
         check(badFmt==2&&conflict==2,"CLI rejects invalid arguments");
+    }
+
+    static void TestParallelScanners(string sandbox,Action<bool,string> check){
+        // 1. DeveloperStorageInspector parallel scan determinism across 6 caches + tie-breaker
+        var pDevHome=Directory.CreateDirectory(Path.Combine(sandbox,"par-dev-home")).FullName;
+        var pDevLocal=Directory.CreateDirectory(Path.Combine(sandbox,"par-dev-local")).FullName;
+        var pDevApp=Directory.CreateDirectory(Path.Combine(sandbox,"par-dev-app")).FullName;
+        void PutBytes(string dir,string file,int len){
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir,file),new byte[len]);
+        }
+        PutBytes(Path.Combine(pDevLocal,"uv","cache"),"a.bin",1000);
+        PutBytes(Path.Combine(pDevLocal,"pip","cache"),"b.bin",2000);
+        PutBytes(Path.Combine(pDevLocal,"npm-cache"),"c.bin",2000);
+        PutBytes(Path.Combine(pDevLocal,"pnpm","store"),"d.bin",3000);
+        PutBytes(Path.Combine(pDevLocal,"deno"),"e.bin",4000);
+        PutBytes(Path.Combine(pDevLocal,"zig"),"f.bin",5000);
+        var devOpts=new DeveloperStorageOptions{
+            UserProfile=pDevHome,LocalAppData=pDevLocal,AppData=pDevApp,IncludeRegistryWsl=false
+        };
+        var devRun1=DeveloperStorageInspector.Inspect(devOpts,default).GetAwaiter().GetResult();
+        var devRun2=DeveloperStorageInspector.Inspect(devOpts,default).GetAwaiter().GetResult();
+        check(devRun1.Items.Count==6&&devRun1.TotalCacheBytes==17000&&
+            devRun1.Items.Select(i=>i.Path).SequenceEqual(devRun2.Items.Select(i=>i.Path))&&
+            devRun1.Items[0].Platform=="Zig"&&devRun1.Items[^1].Platform=="uv",
+            "Parallel DeveloperStorageInspector is accurate and deterministic");
+
+        // 2. GameLibrary parallel Steam batch measurement across 4 games
+        var pSteam=Directory.CreateDirectory(Path.Combine(sandbox,"par-steam")).FullName;
+        var pApps=Directory.CreateDirectory(Path.Combine(pSteam,"steamapps")).FullName;
+        var pCommon=Directory.CreateDirectory(Path.Combine(pApps,"common")).FullName;
+        for(int g=1;g<=4;g++){
+            string appId=(1000+g).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string gDir=Directory.CreateDirectory(Path.Combine(pCommon,"Game"+g)).FullName;
+            File.WriteAllBytes(Path.Combine(gDir,"pak.bin"),new byte[g*1024]);
+            PutBytes(Path.Combine(pApps,"workshop","content",appId),"mod.bin",g*100);
+            File.WriteAllText(Path.Combine(pApps,$"appmanifest_{appId}.acf"),
+                $"\"AppState\"\n{{\n\"appid\" \"{appId}\"\n\"name\" \"Game {g}\"\n\"installdir\" \"Game{g}\"\n\"lastplayed\" \"{100+g}\"\n}}\n");
+        }
+        var pLib=new GameLibrary();
+        pLib.Steam(pSteam);
+        check(pLib.Games.Count==4&&
+            pLib.Games.Sum(x=>x.bytes)==(1+2+3+4)*1024&&
+            pLib.Games.Sum(x=>x.workshop)==(1+2+3+4)*100&&
+            pLib.skipped==0,
+            "Parallel GameLibrary Steam batch measures sizes & workshop accurately");
+
+        // 3. StartupManager parallel publisher pre-warming (>= 4 unique exe files)
+        var pStartup=Directory.CreateDirectory(Path.Combine(sandbox,"par-startup")).FullName;
+        for(int s=1;s<=5;s++)File.WriteAllBytes(Path.Combine(pStartup,$"App{s}.exe"),new byte[64]);
+        var sm=new StartupManager([new StartupSourceConfig{
+            Hive=Microsoft.Win32.RegistryHive.CurrentUser,
+            View=Microsoft.Win32.RegistryView.Default,
+            ApprovedSubKey="",
+            ApprovedView=Microsoft.Win32.RegistryView.Default,
+            FolderPath=pStartup,
+            Source=StartupSource.UserStartupFolder,
+            RequiresAdmin=false
+        }],()=>false);
+        var loaded=sm.LoadAll();
+        check(loaded.Length==5&&loaded.Select(x=>x.Name).SequenceEqual(["App1","App2","App3","App4","App5"]),
+            "Parallel StartupManager LoadAll preserves deterministic order for >=4 executables");
     }
 }
