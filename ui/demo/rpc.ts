@@ -45,7 +45,7 @@ for(const days of [0,19,45]){
   count:1,files:1,old14:days>14,old30:days>30,expired:days>30,grouped:false})
 }
 const removed=new Set<string>()
-function available(item:Item){return !removed.has(item.id)}
+function available(item:Pick<Item,'id'>){return !removed.has(item.id)}
 function move(items:Item[],ids:string[],kind:string){
  const selected=items.filter(x=>available(x)&&ids.includes(x.id))
  for(const {id,name,bytes} of selected){
@@ -192,7 +192,12 @@ async function dispatch(method:string,p:Params){
  case 'vault.count':return Array.from(vault.values()).reduce((n,x)=>n+x.count,0)
  case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
  case 'vault':return {entries:Array.from(vault.values()),unresolved:false}
- case 'games':case 'games.add':return library
+ case 'games':case 'games.add':case 'games.remove':
+   return {...library,findings:library.findings.filter(available)}
+ case 'games.move':{
+   const items=library.findings.filter(item=>item.eligible).map(item=>({...item,name:item.path.split('\\').at(-1)!}))
+   return move(items,p.id?[p.id]:[],'Downloads').quarantined===1
+ }
  case 'hub.list':{
    if(p.tab==='undo')return [
      {id:'u-vault',name:'Archive-19.zip',utc:ago(1),kind:'vault'},

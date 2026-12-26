@@ -10,9 +10,9 @@ export const games=gameNames.map((name,i)=>({
  shaders:[3,2,1,1,1,0][i]*GB,played:ago(i*i*6+.2),partial:false
 }))
 export const library={games,gpu:3*GB,skipped:0,folders:[],
- findings:['Unmatched folders','Orphaned Workshop','Multiple installs'].map((category,i)=>({
- category,id:'finding'+i,source:'Steam',path:'C:\\Games\\'+['Legacy Mods','Workshop\\700124','Archive\\Echo Drift'][i],
- bytes:[9,7,12][i]*GB,partial:false,eligible:false
+ findings:['Unmatched folders','Orphaned Workshop','Multiple installs','Pending downloads'].map((category,i)=>({
+ category,id:'finding'+i,source:'Steam',path:'C:\\Games\\'+['Legacy Mods','Workshop\\700124','Archive\\Echo Drift','Steam\\steamapps\\downloading\\700125'][i],
+ bytes:[9,7,12,2][i]*GB,partial:false,eligible:i===3
  }))}
 
 type Node={id:string,name:string,alias:string,bytes:number,delta:number,folder:boolean,files:number,

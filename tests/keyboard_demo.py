@@ -132,6 +132,13 @@ with sync_playwright() as pw:
             visit(key)
         expect(page.get_by_role('searchbox', name=t['Search'])).to_be_visible()
         expect(button('Refresh')).to_be_visible()
+        visit('Games')
+        page.locator('details summary').filter(has_text=t['Folders']).press('Enter')
+        finding=page.locator('details .game').filter(has_text=t['Pending downloads'])
+        finding.get_by_role('button',name=t['Move to Quarantine'],exact=True).press('Enter')
+        expect(page.get_by_role('status').filter(has_text=re.compile('^'+re.escape(t['Quarantined'])+'$'))).to_be_visible()
+        expect(page.locator('[data-summary]')).to_be_visible()
+        expect(finding).to_have_count(0)
         visit('Quarantine')
         search = page.get_by_role('searchbox', name=t['Search path'])
         kind = page.get_by_role('combobox', name=t['All types'])
@@ -266,7 +273,7 @@ with sync_playwright() as pw:
             rows.push({...rows[0],id:'game-'+index,name:'Synthetic game '+index,bytes:1024,played:'invalid'})
         }
         if(this[0]==='Unmatched folders' && this[1]==='Orphaned Workshop'){
-          for(let index=3;index<203;index++)
+          for(let index=4;index<203;index++)
             rows.push({...rows[0],id:'finding-'+index,path:'Synthetic folder '+index})
           Array.prototype.map = originalMap
         }
@@ -296,6 +303,31 @@ with sync_playwright() as pw:
     expect(folder_pages.get_by_role('status')).to_have_text('101–200 / 203')
     expect(game_pages.get_by_role('status')).to_have_text('1–100 / 205')
     print('PASS game and folder pages, unknown dates, search and sort')
+    page.close()
+    # Force the synthetic rescan to fail after moving a pending download.
+    page = browser.new_page(viewport=dict(width=910, height=512))
+    page.add_init_script("""
+      const filter = Array.prototype.filter
+      let findingsCalls = 0
+      Array.prototype.filter = function(callback, context) {
+        if(this.length===4 && this[0]?.id==='finding0' && this[3]?.id==='finding3' && ++findingsCalls===3){
+          Array.prototype.filter=filter
+          throw -32000
+        }
+        return filter.call(this, callback, context)
+      }
+    """)
+    page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    page.get_by_role('button',name='Games',exact=True).first.press('Enter')
+    page.locator('details summary').filter(has_text='Folders').press('Enter')
+    page.get_by_role('button',name='Move to Quarantine',exact=True).press('Enter')
+    expect(page.get_by_role('status').filter(has_text=re.compile('^Quarantined$'))).to_be_visible()
+    expect(page.get_by_role('alert')).to_have_text('Operation unavailable. Check access and scan again.')
+    expect(page.locator('[data-summary]')).to_have_count(0)
+    page.get_by_role('button',name='Scan games',exact=True).press('Enter')
+    expect(page.locator('[data-summary]')).to_be_visible()
+    expect(page.get_by_role('button',name='Move to Quarantine',exact=True)).to_have_count(0)
+    print('PASS game move result survives a failed refresh')
     page.close()
     browser.close()
 assert not issues, sorted(issues)

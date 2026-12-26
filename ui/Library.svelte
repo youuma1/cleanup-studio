@@ -9,7 +9,7 @@
  import {quantity} from './progress'
  let {badge,lang,privacy,t,size,query=$bindable(""),sort=$bindable("size"),data=$bindable(),busy=$bindable()}:{query?:string,sort?:string,data?:LibraryData,badge:()=>Promise<void>,lang:string,privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
  onMount(()=>{if(!data)void load()})
- let error=$state(false),findingsOpen=$state(false)
+ let error=$state(false),findingsOpen=$state(false),notice=$state('')
  const colors=['var(--mint)','var(--blue)','#be88ec','#ec9b67','#db7198','#89b24c','#a0acbc']
  const weight=(x:Game)=>x.bytes+x.workshop+x.shaders
  const games=$derived(data?.games??[])
@@ -42,8 +42,26 @@
  const scanning=$derived(busy==='games')
  async function load(method='games',params={}){
    if(busy)return
-   busy='games';error=false
-   try{data=await call<LibraryData>(method,params);if(method==='games.move')await badge()}catch{error=true}finally{busy=''}
+   busy='games';error=false;notice='';data=undefined
+   try{data=await call<LibraryData>(method,params)}
+   catch(code){if(code===-32800)notice=t('Cancelled');else error=true}
+   finally{busy=''}
+ }
+ async function moveFinding(id:string){
+   if(busy||privacy)return
+   busy='games';error=false;notice=''
+   try{
+     if(!await call<boolean>('games.move',{id})){notice=t('Cancelled');return}
+     notice=t('Quarantined')
+     data=undefined
+     await badge()
+     data=await call<LibraryData>('games')
+   }catch(code){
+     data=undefined
+     await badge()
+     if(code===-32800&&!notice)notice=t('Cancelled')
+     else error=true
+   }finally{busy=''}
  }
  const summary=$derived.by(()=>{
    const totals:Record<string,number>={'Installed games':0,'Steam Workshop':0,'Shader caches':data?.gpu??0,'Unmatched folders':0}
@@ -71,7 +89,8 @@
   <button class="primary" data-library disabled={!!busy} aria-busy={scanning} onclick={()=>load()}><RefreshCw/>{t('Scan games')}</button>
  </div>
 </div>
-{#if error}<p role="alert">{t('Could not complete operation')}</p>{/if}
+{#if notice}<p role="status">{notice}</p>{/if}
+{#if error}<p role="alert">{t(notice?'Operation unavailable. Check access and scan again.':'Could not complete operation')}</p>{/if}
 {#if scanning}
 <article class="loading skeleton" role="status" aria-live="polite" aria-busy="true">
  <span class="spinner" aria-hidden="true"></span>
@@ -99,7 +118,7 @@
    {#if !privacy}<p>{f.path}</p>{/if}</div>
   <b class="bytes">{f.partial?'≥ ':''}{size(f.bytes)}</b>
   {#if !privacy}<div><button disabled={!!busy} onclick={()=>call('games.open',{id:f.id}).catch(()=>error=true)}>{t('Open in Explorer')} ↗</button>
-   {#if f.eligible}<button disabled={!!busy} onclick={()=>load('games.move',{id:f.id})}>{t('Move to Quarantine')}</button>{:else}<small>{t('Read only')}</small>{/if}</div>{/if}
+   {#if f.eligible}<button disabled={!!busy} onclick={()=>moveFinding(f.id)}>{t('Move to Quarantine')}</button>{:else}<small>{t('Read only')}</small>{/if}</div>{/if}
  </article>
  {/each}
  {/if}
