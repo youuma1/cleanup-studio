@@ -436,6 +436,28 @@ namespace CleanupStudio {
                 return new QuarantinableFile(handle,parents,id.Volume,length,data.Attributes,path,streams);
             } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
         }
+        // A snapshot link is itself the object being removed. Never follow it,
+        // and never fall back to a path-based delete if the entry was replaced.
+        internal static ScanEntry InspectSnapshotLink(string path,ScanEntry removeExpected=null){
+            path=NormalizePath(path);
+            using var parents=HoldDirectory(Path.GetDirectoryName(path),reportPathErrors:true);
+            uint access=removeExpected==null?0x80u:DeleteAndReadAttributes;
+            using var handle=CreateFile(NativePath(path),access,1u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero);
+            if(handle.IsInvalid||!GetFileInformationByHandle(handle,out var data))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            if((data.Attributes&UnsafeAttributes)!=0x400u||data.Links!=1||!SamePath(path,handle,true))
+                throw new IOException("unsafeSnapshotLink");
+            var entry=new ScanEntry{Path=path,Id=Identity(handle,data,out _),HasIdentity=true,
+                Written=DateTime.FromFileTimeUtc(Time(data.Written)),Created=DateTime.FromFileTimeUtc(Time(data.Created))};
+            if(removeExpected!=null){
+                if(!removeExpected.HasIdentity||removeExpected.Id!=entry.Id||removeExpected.Written!=entry.Written||
+                   removeExpected.Created!=entry.Created||!String.Equals(path,removeExpected.Path,StringComparison.Ordinal))
+                    throw new IOException("changedSinceScan");
+                DeleteOpenHandle(handle);
+            }
+            return entry;
+        }
+
         internal static void RemoveEmptyDirectorySafe(string path) {
             RemoveEmptyDirectorySafeCore(path,null);
         }

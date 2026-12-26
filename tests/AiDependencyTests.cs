@@ -499,6 +499,28 @@ internal static class AiDependencyTests {
         string hfBlob=Path.Combine(hfDirectBlobs,"weight.bin");
         File.WriteAllBytes(hfBlob,new byte[2500]);
         string hfLink=Path.Combine(hfSnap,"model.safetensors");
+        AiRadarItem ScanHfDirectory()=>AiRadar.Scan(new AiRadarOptions{
+            UserProfile=hfProf,LocalAppData=Path.Combine(hfProf,"local"),IncludeDefaultCaches=false,
+            ActiveProcessProvider=()=>[],MinModelBytes=1000
+        },default).Items.Single(x=>x.Format=="hf-model");
+        var beforeRename=ScanHfDirectory();
+        string renamed=Path.Combine(hfDirectBlobs,"renamed.bin");
+        File.Move(hfBlob,renamed);
+        Reject(()=>AiRadar.DeleteSelected([beforeRename],rules,default,()=>[]),
+            "AI direct delete refuses a renamed file with the same identity and size");
+        check(File.Exists(renamed),"AI renamed file survived stale selection");
+        File.Move(renamed,hfBlob);
+        var beforeAddition=ScanHfDirectory();
+        string lateFolder=Directory.CreateDirectory(Path.Combine(hfModel,"late-empty")).FullName;
+        Reject(()=>AiRadar.DeleteSelected([beforeAddition],rules,default,()=>[]),
+            "AI direct delete rejects new empty directories");
+        check(Directory.Exists(lateFolder)&&File.Exists(hfBlob),"AI stale folder preserves the complete tree");
+        var beforeEdit=ScanHfDirectory();
+        File.SetLastWriteTimeUtc(hfBlob,DateTime.UtcNow.AddMinutes(-60));
+        Reject(()=>AiRadar.DeleteSelected([beforeEdit],rules,default,()=>[]),
+            "AI direct delete refuses changed timestamps even when the file size is stable");
+        Reject(()=>FileGuard.InspectSnapshotLink(hfBlob,beforeEdit.Expected),
+            "Snapshot link deletion rejects ordinary files");
         bool symCreated=false;
         try{File.CreateSymbolicLink(hfLink,hfBlob);symCreated=true;}catch{}
         if(symCreated){

@@ -60,7 +60,7 @@ internal sealed class AiRadarItem {
     internal string RelationKind {get;set;}="unique";
     internal bool IsDirectory {get;set;}
     internal bool Linked,Unverified,InventoryOnly,DirectOnly;
-    internal string Fingerprint;
+    internal string Fingerprint,DirectoryDigest;
     internal string PhysicalKey;
     internal bool Reviewable=>!InventoryOnly&&!Busy&&!Partial&&!Linked&&!Unverified&&
         (SharedBlobCount==0||(Platform=="Ollama"&&Kind=="model"))&&
@@ -1534,6 +1534,52 @@ internal static class AiRadar {
         return "path:"+FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)).ToUpperInvariant();
     }
 
+    sealed record DirectoryPlan(List<ScanEntry> Files,List<ScanEntry> Directories,List<ScanEntry> Links);
+
+    static DirectoryPlan InspectDirectory(AiRadarItem item,CancellationToken token){
+        var root=FileGuard.Capture(item.Path,true);
+        if(item.Expected is not {HasIdentity:true}||item.Expected.Id!=root.Id)
+            throw new IOException("changedSinceScan");
+        var plan=new DirectoryPlan([],[],[]);
+        if(item.Format=="hf-model"&&item.DirectOnly){
+            var files=EnumerateHfRegularFiles(root.Path,token,out var dirs,out var links,out bool incomplete);
+            if(files==null||incomplete)throw new IOException("changedSinceScan");
+            foreach(var file in files){
+                token.ThrowIfCancellationRequested();
+                plan.Files.Add(FileGuard.Capture(file.Path));
+            }
+            foreach(var dir in dirs)plan.Directories.Add(FileGuard.Capture(dir,true));
+            foreach(var link in links)plan.Links.Add(FileGuard.InspectSnapshotLink(link));
+        }else{
+            var totals=new ScanTotals();
+            foreach(var entry in FastScanner.Walk(root.Path,totals,token,false,false,DateTime.MinValue,true)){
+                if(item.Format=="hf-model"&&entry.Name.EndsWith(".incomplete",StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("changedSinceScan");
+                (entry.Directory?plan.Directories:plan.Files).Add(entry);
+            }
+            if(totals.FirstError!=null||totals.RootUnavailable||totals.Errors!=0||totals.Skipped!=0||totals.CloudOnly!=0)
+                throw new IOException("incompleteScan");
+        }
+        if(plan.Files.Sum(f=>f.Length)!=item.SizeBytes)throw new IOException("changedSinceScan");
+        // A content fingerprint alone cannot detect renames, empty directories or new links.
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        void Append(IEnumerable<ScanEntry> entries,char kind){
+            foreach(var entry in entries.OrderBy(e=>e.Path,StringComparer.Ordinal)){
+                token.ThrowIfCancellationRequested();
+                if(!entry.HasIdentity)throw new IOException("missingFileIdentity");
+                string record=FormattableString.Invariant($"{kind}{entry.Path.Length}:{entry.Path}:{entry.Id.Key}:{entry.Length}:{entry.Created.Ticks}:{entry.Written.Ticks}\n");
+                hash.AppendData(System.Text.Encoding.UTF8.GetBytes(record));
+            }
+        }
+        Append(plan.Files,'F');
+        Append(plan.Directories,'D');
+        Append(plan.Links,'L');
+        string digest=Convert.ToHexString(hash.GetHashAndReset());
+        item.DirectoryDigest??=digest;
+        if(item.DirectoryDigest!=digest)throw new IOException("changedSinceScan");
+        return plan;
+    }
+
     static List<ModelFile> ModelFiles(AiRadarItem item,CancellationToken token){
         var files=new List<ModelFile>();
         if(!item.IsDirectory&&item.Blocks is {Length:>0}) {
@@ -1549,26 +1595,15 @@ internal static class AiRadar {
             }catch{return null;}
         }
         if(item.IsDirectory) {
-            if(string.IsNullOrWhiteSpace(item.Path)||!FileGuard.SafeDirectory(item.Path))return null;
-            if(item.Format=="hf-model"&&item.DirectOnly){
-                var hfFiles=EnumerateHfRegularFiles(item.Path,token,out _,out _,out bool hasInc);
-                if(hfFiles==null)return null;
-                if(hasInc)item.InventoryOnly=true;
-                return hfFiles;
-            }
-            string trimmed=item.Path.TrimEnd('\\','/');
-            var totals=new ScanTotals();
-            try {
-                foreach(var entry in FastScanner.Walk(trimmed,totals,token,false,false,DateTime.MinValue,false)) {
-                    token.ThrowIfCancellationRequested();
-                    if(entry.Directory)continue;
-                    if(item.Format=="hf-model"&&entry.Name.EndsWith(".incomplete",StringComparison.OrdinalIgnoreCase)){item.InventoryOnly=true;continue;}
-                    string relative=entry.Path.Length>trimmed.Length?entry.Path.Substring(trimmed.Length).TrimStart('\\','/'):entry.Name;
-                    files.Add(new ModelFile{Path=entry.Path,Relative=relative,Length=entry.Length});
+            try{
+                var plan=InspectDirectory(item,token);
+                foreach(var entry in plan.Files){
+                    files.Add(new ModelFile{Path=entry.Path,Relative=Path.GetRelativePath(item.Path,entry.Path),Length=entry.Length});
                 }
             }catch(OperationCanceledException){throw;}
-            catch{return null;}
-            if(totals.FirstError!=null||totals.RootUnavailable||totals.Errors!=0||totals.Skipped!=0||totals.CloudOnly!=0)return null;
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
+                return null;
+            }
             return files;
         }
         try {
@@ -1750,7 +1785,8 @@ internal static class AiRadar {
     internal static void VerifyPlan(AiRadarItem[] chosen,IEnumerable<AiRadarItem> all,CancellationToken token,bool confirmAllCopies=false,bool direct=false){
         ValidateKeeperSelection(chosen,all,confirmAllCopies);
         var groups=chosen.Select(x=>x.DuplicateGroup).Where(g=>!string.IsNullOrEmpty(g)).ToHashSet();
-        foreach(var item in all.Where(x=>chosen.Contains(x)||groups.Contains(x.DuplicateGroup))){
+        var selectedIds=chosen.Select(x=>x.Id).ToHashSet();
+        foreach(var item in all.Where(x=>selectedIds.Contains(x.Id)||groups.Contains(x.DuplicateGroup))){
             token.ThrowIfCancellationRequested();
             var before=item.Fingerprint;
             bool eligible=direct?item.CanDirectDelete:item.Reviewable;
@@ -2099,73 +2135,36 @@ internal static class AiRadar {
             if(IsProtectedComfyOutput(targetPath,item.ProtectedComfyOutputs))throw new InvalidOperationException("ComfyUI output is protected user data.");
             if(rules.Matches(targetPath)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
             if(item.IsDirectory){
-                if(!FileGuard.SafeDirectory(targetPath)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
-                if(effectivePartialMinAge>TimeSpan.Zero && item.Platform=="HuggingFace" && item.Kind=="cache"){
-                    var liveTotals=new ScanTotals();
-                    var liveNow=DateTime.UtcNow;
-                    foreach(var liveEntry in FastScanner.Walk(targetPath,liveTotals,token,false,false,DateTime.MinValue,false)){
-                        if(!liveEntry.Directory && liveEntry.Written!=DateTime.MinValue && (liveNow-liveEntry.Written)<effectivePartialMinAge)
-                            throw new IOException("Active HuggingFace Xet cache cannot be deleted yet.");
-                    }
+                if(item.DirectoryDigest==null)throw new IOException("unverifiedDirectory");
+                var plan=InspectDirectory(item,token);
+                var now=DateTime.UtcNow;
+                foreach(var entry in plan.Files.Concat(plan.Directories).Concat(plan.Links)){
+                    token.ThrowIfCancellationRequested();
+                    if(rules.Matches(entry.Path)||ProtectedPaths.IsVirtualDiskPath(entry.Path)||
+                       IsProtectedComfyOutput(entry.Path,item.ProtectedComfyOutputs))throw new IOException("protectedPath");
                 }
-                if(item.Format=="hf-model"&&item.DirectOnly){
-                    var hfFiles=EnumerateHfRegularFiles(targetPath,token,out var subDirs,out var symlinks,out bool hasInc);
-                    if(hfFiles==null||hasInc)throw new IOException("changedSinceScan");
-                    foreach(var f in hfFiles){
-                        if(IsProtectedComfyOutput(f.Path,item.ProtectedComfyOutputs))throw new IOException("ComfyUI output is protected user data.");
-                        if(rules.Matches(f.Path))throw new IOException("Excluded file inside target.");
-                    }
-                    // Unlink verified internal file symlinks in snapshots\ first without following targets.
-                    string blobsPrefix=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(Path.Combine(targetPath,"blobs"))))+"\\";
-                    foreach(var link in symlinks){
-                        token.ThrowIfCancellationRequested();
-                        string nativeLink=FileGuard.NativePath(link);
-                        var attr=File.GetAttributes(nativeLink);
-                        if((attr&FileAttributes.ReparsePoint)==0||(attr&FileAttributes.Directory)!=0)throw new IOException("changedSinceScan");
-                        string target=new FileInfo(nativeLink).LinkTarget;
-                        if(string.IsNullOrWhiteSpace(target))throw new IOException("changedSinceScan");
-                        string resolved=Path.IsPathRooted(target)?target:Path.Combine(Path.GetDirectoryName(link)??"",target);
-                        resolved=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(resolved));
-                        if(!resolved.StartsWith(blobsPrefix,StringComparison.OrdinalIgnoreCase))throw new IOException("changedSinceScan");
-                        File.Delete(nativeLink);
-                    }
-                    foreach(var f in hfFiles){
-                        token.ThrowIfCancellationRequested();
-                        var expected=FileGuard.Capture(f.Path,allowHardLinks:false);
-                        Delete(expected);
-                        Report(item.Name,freed);
-                    }
-                    foreach(var dir in subDirs.OrderByDescending(d=>d.Length)){
-                        token.ThrowIfCancellationRequested();
-                        FileGuard.RemoveEmptyDirectorySafe(dir);
-                    }
-                    FileGuard.RemoveEmptyDirectorySafe(targetPath);
-                    deleted++;
-                }else{
-                    var totals=new ScanTotals();
-                    var subDirs=new List<string>();
-                    var files=new List<ScanEntry>();
-                    foreach(var entry in FastScanner.Walk(targetPath,totals,token,false,false,DateTime.MinValue,true)){
-                        if(IsProtectedComfyOutput(entry.Path,item.ProtectedComfyOutputs))throw new IOException("ComfyUI output is protected user data.");
-                        if(item.Format=="hf-model"&&entry.Path.EndsWith(".incomplete",StringComparison.OrdinalIgnoreCase))throw new IOException("changedSinceScan");
-                        if(rules.Matches(entry.Path))throw new IOException("Excluded file inside target.");
-                        if(entry.Directory)subDirs.Add(entry.Path);
-                        else files.Add(entry);
-                    }
-                    if(totals.FirstError!=null||totals.RootUnavailable||totals.Errors!=0||totals.Skipped!=0)
-                        throw new IOException("incompleteScan");
-                    foreach(var file in files){
-                        token.ThrowIfCancellationRequested();
-                        Delete(file);
-                        Report(item.Name,freed);
-                    }
-                    foreach(var dir in subDirs.OrderByDescending(d=>d.Length)){
-                        token.ThrowIfCancellationRequested();
-                        FileGuard.RemoveEmptyDirectorySafe(dir);
-                    }
-                    FileGuard.RemoveEmptyDirectorySafe(targetPath);
-                    deleted++;
+                foreach(var file in plan.Files){
+                    token.ThrowIfCancellationRequested();
+                    if(item.Platform=="HuggingFace"&&item.Kind=="cache"&&effectivePartialMinAge>TimeSpan.Zero&&
+                       now-file.Written<effectivePartialMinAge)throw new IOException("activeDownload");
+                    using var probe=FileGuard.OpenForQuarantine(file.Path,file,true);
                 }
+                foreach(var link in plan.Links){
+                    token.ThrowIfCancellationRequested();
+                    FileGuard.InspectSnapshotLink(link.Path,link);
+                    onDeleted?.Invoke(0);
+                }
+                foreach(var file in plan.Files){
+                    Delete(file);
+                    Report(item.Name,freed);
+                }
+                foreach(var dir in plan.Directories.OrderByDescending(d=>d.Path.Length)){
+                    token.ThrowIfCancellationRequested();
+                    FileGuard.RemoveEmptyDirectorySafe(dir.Path,dir.Id);
+                }
+                token.ThrowIfCancellationRequested();
+                FileGuard.RemoveEmptyDirectorySafe(targetPath,item.Expected.Id);
+                deleted++;
             }else if(item.Blocks is {Length:>0}){
                 var members=new List<ScanEntry>(1+item.Blocks.Length){item.Expected};
                 members.AddRange(item.Blocks);
