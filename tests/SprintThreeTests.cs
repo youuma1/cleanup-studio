@@ -755,7 +755,10 @@ internal static class SprintThreeTests {
                 $"\"AppState\"\n{{\n\"appid\" \"{appId}\"\n\"name\" \"Game {g}\"\n\"installdir\" \"Game{g}\"\n\"lastplayed\" \"{100+g}\"\n}}\n");
         }
         var pLib=new GameLibrary();
-        pLib.Steam(pSteam);
+        pLib.Steam(pSteam.Replace('\\','/'));
+        pLib.Detect();
+        check(!pLib.Findings.Any(f=>f.category.Contains("Workshop",StringComparison.Ordinal)),
+            "Steam Workshop paths are counted once with forward slash library roots");
         check(pLib.Games.Count==4&&
             pLib.Games.Sum(x=>x.bytes)==(1+2+3+4)*1024&&
             pLib.Games.Sum(x=>x.workshop)==(1+2+3+4)*100&&

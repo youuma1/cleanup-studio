@@ -59,10 +59,18 @@ internal sealed class GameLibrary(CancellationToken token=default){
         foreach(var root in epicRoots)Children(root,p=>{if(!epicService.Contains(Path.GetFileName(p))&&!seen.Contains(p))Inspect("Epic","Unmatched folders",p);});
         foreach(var apps in steamRoots){
             Children(Path.Combine(apps,"common"),p=>{if(!steamService.Contains(Path.GetFileName(p))&&!seen.Contains(p))Inspect("Steam","Unmatched folders",p);});
+            string commonPrefix=Path.Combine(apps,"common")+Path.DirectorySeparatorChar;
             Children(Path.Combine(apps,"workshop","content"),p=>{
-                if(AppId(p)&&!installed.Contains(Path.GetFileName(p)))Inspect("Steam","Orphaned Workshop",p);
-                else if(!Games.Any(g=>g.path.StartsWith(Path.Combine(apps,"common")+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)
-                    &&copies.GetValueOrDefault("Steam:"+Path.GetFileName(p))?.Contains(g)==true))Inspect("Steam","Steam Workshop",p);
+                string id=Path.GetFileName(p);
+                if(AppId(p)&&!installed.Contains(id)){
+                    Inspect("Steam","Orphaned Workshop",p);
+                    return;
+                }
+                // A subscription can live in another library. Only the local copy
+                // already includes this directory in its measured workshop bytes.
+                if(copies.TryGetValue("Steam:"+id,out var installs)&&
+                   installs.Any(g=>g.path.StartsWith(commonPrefix,StringComparison.OrdinalIgnoreCase)))return;
+                Inspect("Steam","Steam Workshop",p);
             });
             foreach(var kind in new[]{"temp","downloading"})Children(Path.Combine(apps,kind),p=>
                 Inspect("Steam","Pending downloads",p,kind=="downloading"&&AppId(p)&&!Games.Any(g=>Overlaps(g.path,p))));
@@ -161,11 +169,6 @@ internal sealed class GameLibrary(CancellationToken token=default){
     readonly record struct PendingGame(string Source,string Name,string Path,string Apps,string Id,long Last);
     void AddBatch(List<PendingGame> candidates){
         if(candidates.Count==0)return;
-        if(candidates.Count==1){
-            var c=candidates[0];
-            Add(c.Source,c.Name,c.Path,c.Apps,c.Id,c.Last);
-            return;
-        }
         var active=new List<PendingGame>(candidates.Count);
         foreach(var c in candidates){
             if(!Local(c.Path))continue;
@@ -177,16 +180,17 @@ internal sealed class GameLibrary(CancellationToken token=default){
         }
         if(active.Count==0)return;
         var results=new (long Bytes,long Workshop,int Skipped)[active.Count];
-        Parallel.For(0,active.Count,new ParallelOptions{
-            CancellationToken=token,MaxDegreeOfParallelism=Math.Clamp(Environment.ProcessorCount,2,6)
-        },i=>{
+        void Measure(int i){
+            token.ThrowIfCancellationRequested();
             var c=active[i];
-            var (b,s1)=MeasurePath(c.Path,token);
-            long w=0;
-            int s2=0;
-            if(c.Apps!=null)(w,s2)=MeasurePath(Path.Combine(c.Apps,"workshop","content",c.Id),token);
-            results[i]=(b,w,s1+s2);
-        });
+            var (bytes,errors)=MeasurePath(c.Path,token);
+            var (workshop,workshopErrors)=c.Apps==null?(0L,0):MeasurePath(Path.Combine(c.Apps,"workshop","content",c.Id),token);
+            results[i]=(bytes,workshop,errors+workshopErrors);
+        }
+        if(active.Count==1)Measure(0);
+        else Parallel.For(0,active.Count,new ParallelOptions{
+            CancellationToken=token,MaxDegreeOfParallelism=Math.Clamp(Environment.ProcessorCount,2,6)
+        },Measure);
         for(int i=0;i<active.Count;i++){
             var c=active[i];
             var r=results[i];
@@ -206,24 +210,7 @@ internal sealed class GameLibrary(CancellationToken token=default){
     static readonly string[] UtilityPrefixes=["Steamworks Common Redistributables","Wallpaper Engine","Steam Linux Runtime","Proton","Discord","SteamVR","Steam Controller Configs"];
     internal static bool Utility(string name,string id)=>id is "228980" or "431960" ||
         UtilityPrefixes.Any(prefix=>name?.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)==true);
-    void Add(string source,string name,string path,string apps=null,string id=null,long last=0){
-        if(!Local(path))return;
-        path=Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        if(path.Length<=3||!seen.Add(path))return;
-        if(apps!=null)installed.Add(id);
-        if(source!="Custom"&&Utility(name,id))return;
-        int errors=skipped;
-        long bytes=Size(path);
-        long workshop=apps==null?0:Size(Path.Combine(apps,"workshop","content",id));
-        long shaders=apps==null?0:Shader(source,Path.Combine(apps,"shadercache",id));
-        Games.Add(new(source,string.IsNullOrWhiteSpace(name)?Path.GetFileName(path):name,path,bytes,workshop,shaders,
-            last>0&&last<=DateTimeOffset.UtcNow.ToUnixTimeSeconds()?DateTimeOffset.FromUnixTimeSeconds(last):null,errors!=skipped));
-        if(source!="Custom"){
-            var key=source+":"+(id??Games[^1].name);
-            if(!copies.TryGetValue(key,out var group))copies[key]=group=[];
-            group.Add(Games[^1]);
-        }
-    }
+    void Add(string source,string name,string path)=>AddBatch([new(source,name,path,null,null,0)]);
     // Parse the entire KeyValues document before trusting any path.
     static List<(string key,string value)> Fields(string file){
         string text=Text(file);
@@ -303,13 +290,17 @@ internal sealed class GameLibrary(CancellationToken token=default){
         AddBatch(pending);
     }
     internal object Scan(string[] folders){
-        Read(()=>Steam(Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")?.GetValue("SteamPath") as string));
+        void ReadSteamPath(RegistryKey hive,string value){
+            using var steam=hive.OpenSubKey(@"Software\Valve\Steam");
+            Steam(steam?.GetValue(value) as string);
+        }
+        Read(()=>ReadSteamPath(Registry.CurrentUser,"SteamPath"));
         Read(()=>Steam(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),"Steam")));
         Read(()=>Epic(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),@"Epic\EpicGamesLauncher\Data\Manifests")));
         foreach(var view in new[]{RegistryView.Registry32,RegistryView.Registry64}){
             using var hive=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,view);
-            Read(()=>Steam(hive.OpenSubKey(@"SOFTWARE\Valve\Steam")?.GetValue("InstallPath") as string));
-            foreach(var (label,key,path,title) in new[]{("GOG",@"GOG.com\Games","path","gameName"),("Ubisoft",@"Ubisoft\Launcher\Installs","InstallDir","DisplayName"),("EA",@"EA Games","Install Dir","DisplayName")})Read(()=>{
+            Read(()=>ReadSteamPath(hive,"InstallPath"));
+            foreach(var (label,key,path,title) in RegistryGames)Read(()=>{
                 using var parent=hive.OpenSubKey(@"SOFTWARE\"+key);
                 if(parent!=null)foreach(var k in parent.GetSubKeyNames())Read(()=>{
                     using var game=parent.OpenSubKey(k);

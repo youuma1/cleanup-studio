@@ -53,21 +53,45 @@ internal static class StorageBench {
         });
     }
 
-    static void Measure(string name,Func<long> run){
+    internal static void Workshop(){
+        const int games=1000;
+        var root=Directory.CreateTempSubdirectory("CleanupWorkshop-");
+        try{
+            string apps=Path.Combine(root.FullName,"steamapps");
+            for(int i=1;i<=games;i++){
+                string id=i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                Directory.CreateDirectory(Path.Combine(apps,"common",id));
+                string mods=Directory.CreateDirectory(Path.Combine(apps,"workshop","content",id)).FullName;
+                File.WriteAllBytes(Path.Combine(mods,"mod.bin"),[1]);
+                File.WriteAllText(Path.Combine(apps,"appmanifest_"+id+".acf"),
+                    $"\"AppState\" {{ \"appid\" \"{id}\" \"name\" \"Game {id}\" \"installdir\" \"{id}\" }}");
+            }
+            var library=new GameLibrary();
+            library.Steam(root.FullName);
+            if(library.Games.Sum(x=>x.workshop)!=games)throw new InvalidDataException("Invalid workshop fixture");
+            Measure("Workshop",()=>{
+                library.Detect();
+                if(library.Findings.Count!=0||library.skipped!=0)throw new InvalidDataException("Unexpected findings");
+                return library.Games.Count;
+            },games);
+        }finally{root.Delete(true);}
+    }
+
+    static void Measure(string name,Func<long> run,int expected=Count){
         using var process=Process.GetCurrentProcess();
-        if(run()!=Count)throw new InvalidDataException(name);
+        if(run()!=expected)throw new InvalidDataException(name);
         GC.Collect();GC.WaitForPendingFinalizers();
         int handles=process.HandleCount,collections=GC.CollectionCount(0);
         double[] times=new double[5];
         long[] bytes=new long[5];
         for(int i=0;i<times.Length;i++){
             long start=GC.GetTotalAllocatedBytes(true),ticks=Stopwatch.GetTimestamp();
-            if(run()!=Count)throw new InvalidDataException(name);
+            if(run()!=expected)throw new InvalidDataException(name);
             times[i]=Stopwatch.GetElapsedTime(ticks).TotalMilliseconds;
             bytes[i]=GC.GetTotalAllocatedBytes(true)-start;
         }
         Array.Sort(times);Array.Sort(bytes);
         process.Refresh();
-        Console.WriteLine($"{name} n={Count} median_ms={times[2]:F2} alloc={bytes[2]} gen0={GC.CollectionCount(0)-collections} handles={handles}->{process.HandleCount} process_peak={process.PeakWorkingSet64}");
+        Console.WriteLine($"{name} n={expected} median_ms={times[2]:F2} alloc={bytes[2]} gen0={GC.CollectionCount(0)-collections} handles={handles}->{process.HandleCount} process_peak={process.PeakWorkingSet64}");
     }
 }
