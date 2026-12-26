@@ -109,6 +109,12 @@ internal static class Live {
         if(!thread.Join(150000)||!complete)throw new Exception("UI review failed",failure);
     }
 
+    static async Task CrashPage(CoreWebView2 view){
+        try{await view.CallDevToolsProtocolMethodAsync("Page.crash","{}");}
+        // The channel may disappear before the crash command returns a reply.
+        catch(Exception e) when(e is COMException or InvalidOperationException or ArgumentException {HResult:unchecked((int)0x80070057)}){}
+    }
+
     static async Task CrashRenderer(Shell shell,CoreWebView2 web,string profile){
         if(!string.Equals(Path.GetFullPath(web.Environment.UserDataFolder),Path.Combine(profile,"WebView"),StringComparison.OrdinalIgnoreCase))
             throw new Exception("Renderer profile must be isolated");
@@ -122,19 +128,16 @@ internal static class Live {
         slot.SetValue(shell,cancel);
         using var process=System.Diagnostics.Process.GetCurrentProcess();
         int before=process.HandleCount;
+        int recoveries=shell.RendererRecoveries;
         var window=shell.Handle;
         try{
             // The DevTools session targets only this page in the private test profile.
-            async Task Crash(){
-                try{await web.CallDevToolsProtocolMethodAsync("Page.crash","{}");}
-                catch(Exception e) when(e is COMException or InvalidOperationException){ }
-            }
-            var crash=Crash();
+            var crash=CrashPage(web);
             for(int i=0;i<400;i++){
                 await Task.Delay(50);
                 if(crash.IsFaulted)await crash;
-                if(browser.GetValue(shell) is CoreWebView2 next && next!=web && (bool)ready.GetValue(shell)){
-                    if(window==0||window!=shell.Handle||!job.IsCanceled||next.Source!=Rpc.Page||
+                if(shell.RendererRecoveries>recoveries&&browser.GetValue(shell) is CoreWebView2 next && (bool)ready.GetValue(shell)){
+                    if(window==0||window!=shell.Handle||next!=web||!job.IsCanceled||next.Source!=Rpc.Page||
                        await next.ExecuteScriptAsync("document.querySelectorAll('button').length>0")!="true")
                         throw new Exception("Renderer recovery incomplete");
                     process.Refresh();
@@ -178,17 +181,14 @@ internal static class Live {
                             var job=Task.Delay(Timeout.Infinite,cancel.Token);
                             slot.SetValue(shell,cancel);
                             CoreWebView2 recovered=null;
+                            int recoveries=shell.RendererRecoveries;
                             try{
-                                async Task Crash(){
-                                    try{await current.CallDevToolsProtocolMethodAsync("Page.crash","{}");}
-                                    catch(Exception e) when(e is COMException or InvalidOperationException){}
-                                }
-                                var crash=Crash();
+                                var crash=CrashPage(current);
                                 for(int i=0;i<400;i++){
                                     await Task.Delay(50);
                                     if(crash.IsFaulted)await crash;
-                                    if(browser.GetValue(shell) is CoreWebView2 next && next!=current && (bool)readyField.GetValue(shell)){
-                                        if(window==0||window!=shell.Handle||!job.IsCanceled||next.Source!=Rpc.Page||
+                                    if(shell.RendererRecoveries>recoveries&&browser.GetValue(shell) is CoreWebView2 next && (bool)readyField.GetValue(shell)){
+                                        if(window==0||window!=shell.Handle||next!=current||!job.IsCanceled||next.Source!=Rpc.Page||
                                            await next.ExecuteScriptAsync("document.querySelectorAll('button').length>0")!="true")
                                             throw new Exception($"Renderer recovery incomplete at cycle {c}");
                                         recovered=next;

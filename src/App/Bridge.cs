@@ -21,7 +21,8 @@ internal sealed partial class Shell {
         }
     }
 
-    bool recovering;
+    bool recovering,awaitingDashboardContent;
+    internal int RendererRecoveries=>restarts;
     int restarts;
     internal int MaxRestarts=1;
     CoreWebView2Environment webEnv;
@@ -36,7 +37,11 @@ internal sealed partial class Shell {
     void OnNewWindowRequested(object sender,CoreWebView2NewWindowRequestedEventArgs e)=>e.Handled=true;
     void OnDownloadStarting(object sender,CoreWebView2DownloadStartingEventArgs e)=>e.Cancel=true;
     void OnPermissionRequested(object sender,CoreWebView2PermissionRequestedEventArgs e)=>e.State=CoreWebView2PermissionState.Deny;
-    void OnContentLoading(object sender,CoreWebView2ContentLoadingEventArgs e)=>content=Program.Age;
+    void OnContentLoading(object sender,CoreWebView2ContentLoadingEventArgs e){
+        if(sender!=web||recovering||e.IsErrorPage)return;
+        awaitingDashboardContent=false;
+        if(Program.Timing)content=Program.Age;
+    }
     void OnWebResourceRequested(object sender,CoreWebView2WebResourceRequestedEventArgs e){
         var uri=e.Request.Uri;
         if(Program.Timing){
@@ -62,13 +67,39 @@ internal sealed partial class Shell {
         operations.CancelCurrent();
         var failed=controller;
         var previous=web;
-        controller=null;
-        web=null;
-        if(failure.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited)webEnv=null;
+        bool browserExited=failure.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited;
         activity?.Dispose();activity=null;
         toolCancel?.Cancel();workflow.Cancel();space.Cancel();
-        // Leave the WebView callback and drain requests before the new renderer reuses numeric ids.
+        // Drain requests before the replacement document can reuse numeric IDs.
         await Task.Yield();
+        while(!closing&&receiving!=0)await Task.Delay(50);
+        if(closing)return;
+        if(restarts>=MaxRestarts||(probe&&LiveTest==null)||Program.Timing){
+            if(!probe&&!Program.Timing)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
+            DestroyHandle();
+            return;
+        }
+
+        restarts++;
+        if(!browserExited&&failed!=null){
+            try{
+                failed.IsVisible=false;
+                recovering=false;
+                // Navigate to the internal page explicitly. The runtime may be showing an error page.
+                await LoadDashboard(previous);
+                return;
+            }catch(Exception error){
+                System.Diagnostics.Debug.WriteLine(error.GetType().Name);
+                if(LiveTest!=null)Console.Error.WriteLine(error);
+                if(closing||controller!=failed||recovering)return;
+                recovering=true;
+            }
+        }
+
+        controller=null;
+        web=null;
+        resourceFilterInstalled=false;
+        if(browserExited)webEnv=null;
         try{
             previous.ProcessFailed-=ProcessFailed;
             previous.NavigationStarting-=OnNavigationStarting;
@@ -81,14 +112,6 @@ internal sealed partial class Shell {
             previous.WebMessageReceived-=Receive;
         }catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
         try{failed?.Close();}catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
-        while(!closing&&receiving!=0)await Task.Delay(50);
-        if(closing)return;
-        if(restarts>=MaxRestarts||(probe&&LiveTest==null)||Program.Timing){
-            if(!probe&&!Program.Timing)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
-            DestroyHandle();
-            return;
-        }
-        restarts++;
         recovering=false;
         Start();
     }
@@ -109,12 +132,19 @@ internal sealed partial class Shell {
         web.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
         web.WebResourceRequested+=OnWebResourceRequested;
         resourceFilterInstalled=true;
+        web.ContentLoading+=OnContentLoading;
         web.WebMessageReceived+=Receive;
     }
     void Send(object message){
-        if(!closing && web?.Source==Rpc.Page){
-            string json=JsonSerializer.Serialize(message);
-            web.PostWebMessageAsJson(prefs?.Privacy==true?PrivacyPolicy.FilterJson(json):json);
+        var target=web;
+        if(closing||recovering||awaitingDashboardContent||target==null)return;
+        string json=JsonSerializer.Serialize(message);
+        if(prefs?.Privacy==true)json=PrivacyPolicy.FilterJson(json);
+        try{
+            if(target.Source==Rpc.Page)target.PostWebMessageAsJson(json);
+        }catch(Exception error) when(error is System.Runtime.InteropServices.COMException or InvalidOperationException){
+            // The renderer can exit before ProcessFailed is delivered on the UI thread.
+            System.Diagnostics.Debug.WriteLine(error.GetType().Name);
         }
     }
     readonly OperationCoordinator operations=new();
@@ -138,13 +168,15 @@ internal sealed partial class Shell {
 
     static readonly string[] PreviewFolders=["downloads","documents","pictures"];
     async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs e){
-        if(closing || sender!=web || e.Source!=Rpc.Page || web?.Source!=Rpc.Page)return;
+        if(closing||recovering||awaitingDashboardContent||sender!=web)return;
         receiving++;
         Request req=null;
         int? requestId=null;
         int reserved=0;
         try{
-            req=Rpc.Parse(e.Source,e.WebMessageAsJson,out requestId);
+            string source=e.Source;
+            if(source!=Rpc.Page||web?.Source!=Rpc.Page)return;
+            req=Rpc.Parse(source,e.WebMessageAsJson,out requestId);
             var p=req.Data;
             object result=true;
             if(NeedsOperationSlot(req.Method)){

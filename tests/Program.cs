@@ -200,6 +200,7 @@ foreach(var (filter,count) in new[]{(CleanupProfile.Basic,14),(CleanupProfile.Ga
     (CleanupProfile.Developer,32),(CleanupProfile.All,56)})
     Check(catalog.Count(r=>CleanupCatalog.MatchesProfile(r.Profile,filter))==count,$"{filter} {count}");
 
+bool testFailed=false;
 try{
 if(args is ["--renderer-smoke"]){Live.Run(sandbox,true);return;}
 if(args is ["--renderer-soak"]){Live.SoakRenderer(sandbox,15);return;}
@@ -777,9 +778,22 @@ UpdaterTests.Run(sandbox,Check,Reject);
 if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");Check(true,"Renderer crash recovery and HWND shutdown");}
 Console.WriteLine($"{passed} passed");
 
+}catch{
+    testFailed=true;
+    throw;
 }finally{
     for(int attempt=0;Directory.Exists(sandbox);attempt++){
         try{Directory.Delete(sandbox,true);}
-        catch(Exception ex) when(attempt<30 && ex is IOException or UnauthorizedAccessException){System.Threading.Thread.Sleep(150);}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){
+            if(attempt<30){
+                System.Threading.Thread.Sleep(150);
+            }else if(testFailed){
+                // Keep the original assertion or timeout as the failure shown to the runner.
+                Console.Error.WriteLine($"Test sandbox cleanup failed ({ex.GetType().Name}).");
+                break;
+            }else{
+                throw;
+            }
+        }
     }
 }

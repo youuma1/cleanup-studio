@@ -175,24 +175,28 @@ internal sealed partial class Shell:NativeWindow {
             Resize();
             web=controller.CoreWebView2;
             Configure(env);
-            if(Program.Timing)web.ContentLoading+=OnContentLoading;
-            var started=web;
-            CancelStartTimeout();
-            var timeoutCts=new CancellationTokenSource();
-            Volatile.Write(ref startTimeout,timeoutCts);
-            web.Navigate(Rpc.Page);
-            try{await Task.Delay(15000,timeoutCts.Token);}
-            catch(OperationCanceledException){return;}
-            finally{
-                if(Interlocked.CompareExchange(ref startTimeout,null,timeoutCts)==timeoutCts)timeoutCts.Dispose();
-            }
-            if(web==started && !ready && !closing)throw new TimeoutException("Dashboard");
+            await LoadDashboard(web);
         } catch(Exception e){
             if(Program.Timing){Console.WriteLine(e.GetType().Name);DestroyHandle();return;}
             if(closing)return;
             MessageBox.Show((L.T("Check the WebView2 Runtime.")),Program.Brand);
             DestroyHandle();
         }
+    }
+    async Task LoadDashboard(CoreWebView2 view){
+        CancelStartTimeout();
+        var timeout=new CancellationTokenSource();
+        Volatile.Write(ref startTimeout,timeout);
+        awaitingDashboardContent=true;
+        try{
+            view.Navigate(Rpc.Page);
+            await Task.Delay(15000,timeout.Token);
+        }catch(OperationCanceledException) when(timeout.IsCancellationRequested){
+            return;
+        }finally{
+            if(Interlocked.CompareExchange(ref startTimeout,null,timeout)==timeout)timeout.Dispose();
+        }
+        if(web==view&&!ready&&!closing)throw new TimeoutException("Dashboard");
     }
     void Resize(){
         if(controller!=null && GetClientRect(Handle,out var bounds))controller.Bounds=bounds;
