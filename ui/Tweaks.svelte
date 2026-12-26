@@ -12,13 +12,14 @@
  const labels=$derived(labelsFor(t))
  const groups=['Explorer','Taskbar','Input','Start & privacy','Windows AI diagnostics']
  const filters=['Zero UAC','With history','Drift','After Windows update','Unavailable']
- const presets=['Clean & Safe','Windows 11 Classic','Fewer recommendations','Developer','Gaming & Speed','Undo my changes']
+ const presets=['Clean & Safe','Windows 11 Classic','Performance & Visuals','Fewer recommendations','Developer','Gaming & Speed','Undo my changes']
  const sets:string[][]=[
-  ['extensions','explorer.launchToPc','explorer.noSyncAds','privacy.noTips','privacy.noLockTips'],
-  ['explorer.classicMenu','explorer.compactMode','taskbar.alignLeft','taskbar.hideWidgets','taskbar.hideTaskView','taskbar.hideSearch'],
-  ['explorer.searchHistory','start.section','start.sites','spotlight.thirdParty','privacy.tailored','privacy.advertisingId','privacy.noTips','privacy.noLockTips'],
-  ['extensions','hidden','explorer.fullPath','explorer.classicMenu','taskbar.endTask','taskbar.lastActiveClick','taskbar.clockSeconds'],
-  ['input.noMouseAccel','input.noStickyKeysPrompt','input.noFilterKeysPrompt','gaming.disableGameDvr','ux.snappyMenus']
+  ['extensions','explorer.launchToPc','explorer.noSyncAds','privacy.noTips','privacy.noLockTips','privacy.noFinishSetupNag'],
+  ['explorer.classicMenu','explorer.compactMode','explorer.noClipchampMenu','taskbar.alignLeft','taskbar.hideWidgets','taskbar.hideTaskView','taskbar.hideSearch','taskbar.hideCopilotButton'],
+  ['ux.snappyMenus','ux.disableTransparency','ux.bestPerformanceVisuals','ux.fastShutdown','explorer.separateProcess','gaming.disableGameDvr'],
+  ['explorer.searchHistory','start.section','start.sites','spotlight.thirdParty','privacy.tailored','privacy.advertisingId','privacy.noTips','privacy.noLockTips','privacy.noConsumerFeatures','privacy.noFeedbackPrompts','privacy.noFinishSetupNag','privacy.noSearchHighlights'],
+  ['extensions','hidden','explorer.fullPath','explorer.classicMenu','explorer.statusBar','explorer.noSharingWizard','explorer.separateProcess','taskbar.endTask','taskbar.lastActiveClick','taskbar.clockSeconds'],
+  ['input.noMouseAccel','input.noStickyKeysPrompt','input.noFilterKeysPrompt','input.noToggleKeysPrompt','gaming.disableGameDvr','gaming.disableFsoGlobal','gaming.hideGameBarTips','ux.snappyMenus','ux.fastShutdown']
  ]
  let rows=$state<Row[]>([]),picked=$state<string[]>([]),undo=$state(false),group=$state(''),filter=$state('')
  let notice=$state(''),profile=$state(''),feedback=$state(''),refresh=$state(false)
@@ -40,6 +41,12 @@
   'explorer.noSyncAds':'Hide OneDrive sync banners in Explorer',
   'explorer.noRecentFiles':'Stop showing recent and frequent items',
   'explorer.showEmptyDrives':'Show removable drives even when empty',
+  'explorer.noClipchampMenu':'Remove Edit with Clipchamp from right-click menu',
+  'explorer.statusBar':'Always show item count and size bar at bottom',
+  'explorer.noCheckBoxes':'Hide hover selection check boxes on file icons',
+  'explorer.separateProcess':'Isolate Explorer windows so one hang does not crash shell',
+  'explorer.noSharingWizard':'Use full security and permissions sharing tab',
+  'explorer.expandToCurrent':'Automatically highlight active folder in left tree',
   'taskbar.endTask':'Force quit from the context menu',
   'taskbar.alignLeft':'Move Start and pinned icons',
   'taskbar.lastActiveClick':'Skip grouped previews',
@@ -49,17 +56,31 @@
   'taskbar.hideSearch':'Hide Search box from taskbar',
   'taskbar.hideWidgets':'Hide Widgets button from taskbar',
   'ux.snappyMenus':'Faster popup menus and minimize animation',
+  'ux.disableTransparency':'Turn off acrylic and mica blur to reduce GPU load',
+  'ux.bestPerformanceVisuals':'Disable taskbar and listview selection animations',
+  'ux.fastShutdown':'Shorten wait timeout for hung apps at sign-out',
+  'ux.jpegWallpaperQuality':'Keep 100% uncompressed desktop wallpaper quality',
+  'taskbar.noBadges':'Hide unread counter badges on taskbar icons',
+  'taskbar.hideCopilotButton':'Remove Copilot button from taskbar',
   'input.noMouseAccel':'Reset both acceleration thresholds',
   'input.noStickyKeysPrompt':'Disable five Shift presses only',
   'gaming.disableGameDvr':'Disable background Xbox Game Bar capture',
   'input.noFilterKeysPrompt':'Disable holding Right Shift prompt',
+  'gaming.disableFsoGlobal':'Prefer low-latency exclusive fullscreen mode in games',
+  'gaming.hideGameBarTips':'Stop Xbox Game Bar startup tips and controller overlay',
+  'input.noToggleKeysPrompt':'Disable five-second NumLock beep shortcut',
+  'input.printScreenSnip':'Open Snipping Tool directly with Print Screen key',
   'start.section':'Depends on Windows edition',
   'start.sites':'No links based on browsing history',
   'spotlight.thirdParty':'Limit partner content',
   'privacy.tailored':'Diagnostic collection stays unchanged',
   'privacy.advertisingId':'Prevent apps from using advertising ID',
   'privacy.noTips':'Hide Windows tips and app suggestions',
-  'privacy.noLockTips':'Hide fun facts and tips on lock screen'
+  'privacy.noLockTips':'Hide fun facts and tips on lock screen',
+  'privacy.noConsumerFeatures':'Stop automatic installation of promoted Store apps',
+  'privacy.noFeedbackPrompts':'Stop Windows feedback survey popups',
+  'privacy.noFinishSetupNag':'Disable post-update full-screen account setup nag',
+  'privacy.noSearchHighlights':'Hide daily web illustrations in Search box'
  }
  const effect=(x:Row)=>t(effectMap[x.id]||'Policy only')
  const description=(x:Row)=>[effect(x),category(x),x.refresh,x.reason].filter((v,i,a)=>v&&a.indexOf(v)===i).map(k=>t(k)).join(' · ')
@@ -78,7 +99,7 @@
   if(ids.length>picked.length)feedback=t('Skipped')+' · '+ids.filter(id=>!picked.includes(id)).map(id=>labels[id]).join(', ')
  }
  function preset(index:number){
-  if(index===5){clear();picked=saved.map(x=>x.id);undo=!!picked.length}
+  if(index===6){clear();picked=saved.map(x=>x.id);undo=!!picked.length}
   else select(sets[index])
  }
  async function run(fn:()=>Promise<void>){
@@ -102,7 +123,7 @@
    feedback=t('Invalid profile')
    if(!output&&profile.length<=32768)try{
     const ids=JSON.parse(profile)?.ids
-    if(Array.isArray(ids)&&ids.some(id=>!tweakIds.slice(0,30).includes(id)))feedback=t('Unknown ID')
+    if(Array.isArray(ids)&&ids.some(id=>!tweakIds.slice(0,50).includes(id)))feedback=t('Unknown ID')
    }catch{}
   }
  }
@@ -152,25 +173,25 @@
 {/snippet}
 
 <article class="overview">
- <div class="line">
+ <div class="line overview-head">
   <strong>{t('Profile')}</strong>
   <span class="positive">{t('Matching')} · {desired.filter(x=>x.on&&!review(x)).length}</span>
   <span>{t('Drift')} · {desired.filter(x=>x.drift).length}</span>
   <span>{t('Needs review')} · {desired.filter(review).length}</span>
   {#if desired.some(x=>x.buildChanged)}<b>{t('After Windows update')} · {desired.filter(x=>x.buildChanged).length}</b>{/if}
- </div>
- <div class="line">
-  <button class="active" disabled={!repair.length||undo} onclick={()=>prepare(repair)}>{t('Restore selected')} · {repair.length}</button>
-  <button onclick={()=>run(()=>load('recheck'))}>{t('Recheck')}</button>
-  {#if demo}<span>{t('Simulation')}</span><button onclick={()=>run(()=>load('simulate'))}>{t('Simulate Windows update')}</button>{/if}
+  <div class="overview-tools">
+   {#if repair.length}<button class="active" disabled={undo} onclick={()=>prepare(repair)}>{t('Restore selected')} · {repair.length}</button>{/if}
+   <button onclick={()=>run(()=>load('recheck'))}>{t('Recheck')}</button>
+   {#if demo}<button onclick={()=>run(()=>load('simulate'))}>{t('Simulate Windows update')}</button>{/if}
+  </div>
  </div>
  <div class="preset-chips" role="group" aria-label={t('Profile')}>
-  {#each presets.slice(0,5) as p,idx}
+  {#each presets.slice(0,6) as p,idx}
    <button type="button" class="chip" onclick={()=>preset(idx)}>{t(p)}</button>
   {/each}
  </div>
- <div class="line">
-  <input class="field" type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>
+ <div class="line filter-bar">
+  <input class="field search-field" type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>
   <select aria-label={t('Category')} bind:value={group}><option value="">{t('All')}</option>{#each groups as g}<option value={g}>{t(g)}</option>{/each}</select>
   <select aria-label={t('Filter')} bind:value={filter}><option value="">{t('Filter')}</option>{#each filters as f}<option value={f}>{t(f)}</option>{/each}</select>
   <select aria-label={t('Profile')} onchange={e=>{preset(e.currentTarget.selectedIndex-1);e.currentTarget.selectedIndex=0}}>
@@ -256,10 +277,13 @@
 </dialog>
 
 <style>
- .overview{display:block}
- .line{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
- .line+.line{margin-top:12px}
- select{margin:0;flex:1 1 135px;max-width:100%}
+ .overview{display:block;padding:14px 18px}
+ .overview-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+ .overview-tools button{padding:6px 11px;font-size:12.5px}
+ .filter-bar{margin-top:10px}
+ .search-field{flex:2 1 180px;width:auto}
+ .line{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+ select{margin:0;flex:1 1 125px;max-width:100%}
  button{max-width:100%;text-wrap:pretty;overflow-wrap:anywhere}
  .field,textarea{width:100%;min-width:0}
  textarea{background:var(--bg);color:var(--ink);border:1px solid var(--line);margin-top:10px}

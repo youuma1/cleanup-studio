@@ -195,14 +195,18 @@
      </div>
     {/each}
    </div>
-   <div class="bar sticky-bar">
-    <b>{selected.length} · {size(selectedBytes)}</b>
-    <button disabled={!!busy} onclick={()=>selected=selected.length?[]:cacheRows.filter(r=>r.canQuarantine).map(r=>r.id)}>
-     {selected.length?t('Clear'):t('Select all')}
-    </button>
-    <button class="primary" disabled={!selected.length||!!busy} onclick={quarantine}>
-     <ShieldCheck/>{t('Move to Quarantine')}
-    </button>
+   <div class="action-dock">
+    <div class="dock-start">
+     <b>{selected.length} · {size(selectedBytes)}</b>
+     <button disabled={!!busy} onclick={()=>selected=selected.length?[]:cacheRows.filter(r=>r.canQuarantine).map(r=>r.id)}>
+      {selected.length?t('Clear'):t('Select all')}
+     </button>
+    </div>
+    <div class="dock-center">
+     <button class="primary hero" disabled={!selected.length||!!busy} onclick={quarantine}>
+      <ShieldCheck/>{t('Move to Quarantine')}
+     </button>
+    </div>
    </div>
   {:else}
    <p>{t('No rebuildable developer, engine, or shader caches found.')}</p>
@@ -238,6 +242,5 @@
  .cache-end b{min-width:86px;text-align:right;font-weight:620}
  .meta{flex:1;min-width:0}
  .meta small{display:block;overflow-wrap:anywhere;margin-top:2px}
- .sticky-bar{position:sticky;bottom:10px;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(16px);border:1px solid var(--hairline);border-radius:14px;padding:10px 14px;z-index:2;box-shadow:var(--shadow)}
  pre{overflow:auto;font-size:13px;color:var(--muted);margin-top:12px}
 </style>

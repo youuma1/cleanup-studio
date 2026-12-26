@@ -4,7 +4,7 @@
 </script>
 <script lang="ts">
  import {onMount} from "svelte"
- import {ChevronLeft,ChevronRight,FolderPlus,Gamepad2} from '@lucide/svelte'
+ import {ChevronLeft,ChevronRight,FolderPlus,Gamepad2,RefreshCw} from '@lucide/svelte'
  import {call} from './rpc'
  import {quantity} from './progress'
  let {badge,lang,privacy,t,size,query=$bindable(""),sort=$bindable("size"),data=$bindable(),busy=$bindable()}:{query?:string,sort?:string,data?:LibraryData,badge:()=>Promise<void>,lang:string,privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
@@ -64,7 +64,13 @@
   </nav>
  {/if}
 {/snippet}
-<div class="heading"><h1><Gamepad2/>{t('Games')}</h1><button data-library disabled={!!busy} aria-busy={scanning} onclick={()=>load()}>{t('Scan games')}</button><button disabled={!!busy||privacy} class="primary" onclick={()=>load('games.add')}><FolderPlus/>{t('Library folder')}</button></div>
+<div class="heading">
+ <h1><Gamepad2/>{t('Games')}</h1>
+ <div class="heading-actions">
+  <button disabled={!!busy||privacy} onclick={()=>load('games.add')}><FolderPlus/>{t('Library folder')}</button>
+  <button class="primary" data-library disabled={!!busy} aria-busy={scanning} onclick={()=>load()}><RefreshCw/>{t('Scan games')}</button>
+ </div>
+</div>
 {#if error}<p role="alert">{t('Could not complete operation')}</p>{/if}
 {#if scanning}
 <article class="loading skeleton" role="status" aria-live="polite" aria-busy="true">
@@ -104,11 +110,18 @@
 {@render pages(t('Games'),visible.length,gameOffset,n=>gameOffset=n)}
 {#each visible.slice(gameOffset,gameOffset+pageSize) as g (g.id)}
  <article class="game">
- <div><strong>{privacy?'••••':g.name}</strong>{g.source} · {t('Last played')} · {playedOn(g)}
- {#if !privacy}<p>{g.path}</p>{/if}</div>
- <div><strong>{g.partial?'≥ ':''}{size(weight(g))}</strong>{t('Game')} {size(g.bytes)}
- {#if g.source==='Steam'} · Workshop {size(g.workshop)} · {t('Shaders')} {size(g.shaders)}{/if}
- {#if !privacy}<button disabled={!!busy} onclick={()=>call('games.open',{id:g.id}).catch(()=>error=true)}>{t('Open in Explorer')} ↗</button>{/if}</div>
+  <div class="game-main">
+   <strong>{privacy?'••••':g.name}</strong>
+   <span>{g.source} · {t('Last played')} · {playedOn(g)}</span>
+   {#if !privacy}<p>{g.path}</p>{/if}
+  </div>
+  <div class="game-end">
+   <div class="game-sizes">
+    <strong>{g.partial?'≥ ':''}{size(weight(g))}</strong>
+    <span>{t('Game')} {size(g.bytes)}{#if g.source==='Steam'} · Workshop {size(g.workshop)} · {t('Shaders')} {size(g.shaders)}{/if}</span>
+   </div>
+   {#if !privacy}<button disabled={!!busy} onclick={()=>call('games.open',{id:g.id}).catch(()=>error=true)}>{t('Open in Explorer')} ↗</button>{/if}
+  </div>
  </article>
 {:else}<p>{t('No games found')}</p>{/each}
 {/if}
@@ -119,8 +132,13 @@
  .bar,.legend,.legend span,.game{display:flex;align-items:center;gap:12px}
  .bar{margin:16px 0;border-radius:999px;overflow:hidden;gap:2px;background:var(--surface-recessed);padding:2px}.bar div{height:14px;border-radius:3px}
  .bar div:first-child{border-radius:999px 3px 3px 999px}.bar div:last-child{border-radius:3px 999px 999px 3px}.bar div:only-child{border-radius:999px}
- .legend{flex-wrap:wrap;font-weight:600}.legend>div{flex:1 1 130px;overflow-wrap:anywhere}.game{flex-wrap:wrap;justify-content:space-between;margin-bottom:8px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
- .game strong{color:var(--ink);margin-bottom:6px}.game p{margin:4px 0}.game button{color:var(--mint);background:var(--tint);padding:8px 12px}.game>div:first-child{flex:1 1 260px}.bytes{min-width:110px;text-align:right;color:var(--ink)}.game>div{min-width:0;max-width:100%}
+ .legend{flex-wrap:wrap;font-weight:600}.legend>div{flex:1 1 130px;overflow-wrap:anywhere}.game{flex-wrap:wrap;justify-content:space-between;margin-bottom:8px;padding:15px 20px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+ .game strong{color:var(--ink);margin-bottom:2px}.game p{margin:3px 0 0;font-size:12.5px}.game button{color:var(--mint);background:var(--tint);padding:7px 13px;border-radius:999px;font-size:12.5px;font-weight:600}
+ .game-main{flex:1 1 260px;min-width:0}
+ .game-end{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-left:auto}
+ .game-sizes{text-align:right}
+ .game-sizes strong{justify-content:flex-end;font-size:16px}
+ .bytes{min-width:110px;text-align:right;color:var(--ink)}.game>div{min-width:0;max-width:100%}
  .loading{display:flex;align-items:center;gap:12px;margin:12px 0;padding:14px 18px}
  .loading progress{flex:1;min-width:100px}
  .spinner{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--mint);animation:spin .8s linear infinite;flex:none}

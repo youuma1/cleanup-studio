@@ -151,8 +151,16 @@
    <button class={{ active: devTab==='inspector' }} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
   </div>
  {/if}
- {#if !busy&&!dev}<button class="primary" {disabled} onclick={()=>scan(true)}><ChartNoAxesCombined/>{t('X-Ray')}</button>{/if}
- {#if !busy&&(!dev||devTab==='projects')}<button class="primary" disabled={disabled} onclick={()=>scan()}><FolderOpen/>{t('Analyze folder')}</button>{/if}
+ {#if !busy&&(!dev||devTab==='projects')}
+  <div class="heading-actions">
+   {#if !dev}
+    <button disabled={disabled} onclick={()=>scan()}><FolderOpen/>{t('Analyze folder')}</button>
+    <button class="primary" {disabled} onclick={()=>scan(true)}><ChartNoAxesCombined/>{t('X-Ray')}</button>
+   {:else}
+    <button class="primary" disabled={disabled} onclick={()=>scan()}><FolderOpen/>{t('Analyze folder')}</button>
+   {/if}
+  </div>
+ {/if}
 </div>
 
 {#if dev&&devTab==='inspector'}
@@ -196,76 +204,13 @@
 {/if}
 {#if stats&&dev}<p>{t('Skipped')} {stats.skipped} · {t('Errors')} {stats.errors}</p>{/if}
 {#if disk&&current}
- <div class="bar export">
-  <label><input type="checkbox" checked={privacy||redact} disabled={privacy} onchange={e=>redact=e.currentTarget.checked}/> {t('Hide personal data')}</label>
-  <button disabled={!!busy} onclick={()=>report(true)}>{t('Copy report')} · {'Markdown'}</button>
-  <button disabled={!!busy} onclick={()=>report(false)}>{t('Copy report')} · {'JSON'}</button>
- </div>
- <div class="breakdown">
-  <strong>{t('Why disk properties differ')}</strong>
-  <div>{t('Access denied')} {disk.breakdown.accessDenied} · {t('Skipped reparse points')} {disk.breakdown.reparseSkipped}</div>
-  <div>{t('Cloud-only')} {disk.breakdown.cloudOnly} · {t('Logical size')} {size(disk.breakdown.cloudLogical)} · {t('On disk')} {size(disk.breakdown.cloudPhysical)}</div>
-  {#if (disk.breakdown.sparseCompressed??0)>0}
-   <div>{t('Sparse / compressed')} {disk.breakdown.sparseCompressed} · {t('Logical size')} {size(disk.breakdown.sparseLogical??0)} · {t('On disk')} {size(disk.breakdown.sparsePhysical??0)}</div>
-  {/if}
-  <small>{t('Volume usage explained')}</small>
- </div>
- {#if disk.cloud?.length}
-  <details><summary>{t('Cloud-only')} ({disk.cloud.length}) · {t('Skipped to prevent download')}</summary>
-   {#each disk.cloud as file}
-    <p style="overflow-wrap:anywhere">{privacy?'••••':file.path} · {size(file.logical)} · {t('On disk')} {size(file.bytes)}</p>
-   {/each}
-  </details>
- {/if}
- {#if disk.largest}
- {#key refreshKey}
- <details ontoggle={e=>{if(e.currentTarget.open)snapshots()}}>
-  <summary>{t('Snapshot Diff')} · ① → ②</summary>
-  <div class="bar">
-   <input aria-label={t("Snapshot")} maxlength="80" placeholder={t('Snapshot')} bind:value={label}/>
-   <button disabled={!!busy||!label.trim()} onclick={()=>snapshots(true)}>{t('Save')}</button>
-  </div>
-  {#if shots.length}
-   <p>{privacy?'••••':shots[0].path}</p>
-   <div class="bar">
-    {#snippet options()}
-     <option value="">—</option>
-     {#each shots as s,i}
-      <option value={s.id}>{privacy?'#'+(shots.length-i):s.name} · {new Date(s.date).toLocaleString()} · {size(s.bytes)}</option>
-     {/each}
-    {/snippet}
-    <label>① <select bind:value={a} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
-    <label>→ ② <select bind:value={b} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
-    <button disabled={!!busy||!a||!b||a===b} onclick={()=>run(async()=>{diff=await call<Diff>('disk.diff',{a,b})})}>{t('Compare')}</button>
-    {#if diff}<button disabled={!!busy} onclick={()=>{diff=undefined}}>{t('Clear')}</button>{/if}
-   </div>
-  {/if}
-  {#if diff}
-   <strong>Δ {signed(diff.delta)}</strong>
-   {#each diff.groups as group,i}
-    <details open={i===0}>
-     <summary>{[t('Growth'),t('Freed'),t('New folders'),t('Removed folders')][i]} · {group.length}</summary>
-     <div class="list">
-      {#each group as item}
-       <button class="item" disabled={!item.id||!!busy} onclick={()=>item.id&&show(0,0,[{id:item.id,name:item.path,bytes:0}])}>
-        <span>{privacy?item.alias:item.path}</span><b>{signed(item.delta)}</b>
-       </button>
-      {/each}
-     </div>
-    </details>
-   {/each}
-  {/if}
- </details>
- {/key}
- {/if}
- <Share mode="disk" bytes={disk.branch.node.bytes} count={disk.branch.node.files} groups={disk.categories.map(c=>({group:Object.keys(categories).indexOf(c.code),bytes:c.bytes}))}/>
  <StorageSpectrum {size} segments={disk.categories.map(c=>({...c,label:categories[c.code]}))}
   choose={id=>{
    const c=disk?.categories.find(item=>item.id===id)
    if(c)open({...c,name:c.code,category:true})
    else show(1)
   }}/>
- <div class="bar">
+ <div class="bar disk-toolbar">
   <div class="bar mapModes segmented" role="group" aria-label={tabs[0]}>
    <strong>{tabs[0]} 2.0</strong>
    {#each [{i:0,label:'Size'},{i:4,label:'Growth'},{i:5,label:'Recent'},{i:1,label:'Categories'}] as {i,label}}
@@ -273,6 +218,9 @@
    {/each}
   </div>
   {#each [2,3] as i}<button class={{ active: tab===i }} aria-pressed={tab===i} onclick={()=>show(i)}>{tabs[i]}</button>{/each}
+  <div class="toolbar-right">
+   <Share mode="disk" bytes={disk.branch.node.bytes} count={disk.branch.node.files} groups={disk.categories.map(c=>({group:Object.keys(categories).indexOf(c.code),bytes:c.bytes}))}/>
+  </div>
  </div>
  <article>
  {#if tab===0}
@@ -351,6 +299,67 @@
    <button onclick={()=>action('disk.exclude')}>{t('Exclude')}</button></div>
  {/if}
  </article>
+ <details class="breakdown">
+  <summary>{t('Why disk properties differ')} · {t('Access denied')} {disk.breakdown.accessDenied} · {t('Skipped reparse points')} {disk.breakdown.reparseSkipped} · {t('Cloud-only')} {disk.breakdown.cloudOnly}</summary>
+  <div>{t('Cloud-only')} {disk.breakdown.cloudOnly} · {t('Logical size')} {size(disk.breakdown.cloudLogical)} · {t('On disk')} {size(disk.breakdown.cloudPhysical)}</div>
+  {#if (disk.breakdown.sparseCompressed??0)>0}
+   <div>{t('Sparse / compressed')} {disk.breakdown.sparseCompressed} · {t('Logical size')} {size(disk.breakdown.sparseLogical??0)} · {t('On disk')} {size(disk.breakdown.sparsePhysical??0)}</div>
+  {/if}
+  <small>{t('Volume usage explained')}</small>
+ </details>
+ {#if disk.cloud?.length}
+  <details class="disk-extra"><summary>{t('Cloud-only')} ({disk.cloud.length}) · {t('Skipped to prevent download')}</summary>
+   {#each disk.cloud as file}
+    <p style="overflow-wrap:anywhere">{privacy?'••••':file.path} · {size(file.logical)} · {t('On disk')} {size(file.bytes)}</p>
+   {/each}
+  </details>
+ {/if}
+ {#if disk.largest}
+ {#key refreshKey}
+ <details class="disk-extra" ontoggle={e=>{if(e.currentTarget.open)snapshots()}}>
+  <summary>{t('Snapshot Diff')} · ① → ②</summary>
+  <div class="bar">
+   <input aria-label={t("Snapshot")} maxlength="80" placeholder={t('Snapshot')} bind:value={label}/>
+   <button disabled={!!busy||!label.trim()} onclick={()=>snapshots(true)}>{t('Save')}</button>
+  </div>
+  {#if shots.length}
+   <p>{privacy?'••••':shots[0].path}</p>
+   <div class="bar">
+    {#snippet options()}
+     <option value="">—</option>
+     {#each shots as s,i}
+      <option value={s.id}>{privacy?'#'+(shots.length-i):s.name} · {new Date(s.date).toLocaleString()} · {size(s.bytes)}</option>
+     {/each}
+    {/snippet}
+    <label>① <select bind:value={a} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
+    <label>→ ② <select bind:value={b} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
+    <button disabled={!!busy||!a||!b||a===b} onclick={()=>run(async()=>{diff=await call<Diff>('disk.diff',{a,b})})}>{t('Compare')}</button>
+    {#if diff}<button disabled={!!busy} onclick={()=>{diff=undefined}}>{t('Clear')}</button>{/if}
+   </div>
+  {/if}
+  {#if diff}
+   <strong>Δ {signed(diff.delta)}</strong>
+   {#each diff.groups as group,i}
+    <details open={i===0}>
+     <summary>{[t('Growth'),t('Freed'),t('New folders'),t('Removed folders')][i]} · {group.length}</summary>
+     <div class="list">
+      {#each group as item}
+       <button class="item" disabled={!item.id||!!busy} onclick={()=>item.id&&show(0,0,[{id:item.id,name:item.path,bytes:0}])}>
+        <span>{privacy?item.alias:item.path}</span><b>{signed(item.delta)}</b>
+       </button>
+      {/each}
+     </div>
+    </details>
+   {/each}
+  {/if}
+ </details>
+ {/key}
+ {/if}
+ <div class="bar export">
+  <label><input type="checkbox" checked={privacy||redact} disabled={privacy} onchange={e=>redact=e.currentTarget.checked}/> {t('Hide personal data')}</label>
+  <button disabled={!!busy} onclick={()=>report(true)}>{t('Copy report')} · {'Markdown'}</button>
+  <button disabled={!!busy} onclick={()=>report(false)}>{t('Copy report')} · {'JSON'}</button>
+ </div>
 {:else if projects}
  <article>
   <div class="bar"><b>{t('Recoverable on this page')} · {size(visible.reduce((s,a)=>s+a.eligible,0))}</b>
@@ -368,9 +377,14 @@
     </label>
    {/each}
   {:else}<p>{t('No matching projects on this page')}</p>{/each}
-  <div class="bar"><b>{ids.length} · {size(sum)}</b>
-   <button disabled={!ids.length||!!busy} onclick={()=>execute(true)}>{t('Dry run')}</button>
-   <button class="primary" disabled={!ids.length||!!busy} onclick={()=>execute(false)}>{t('Move to Quarantine')}</button>
+  <div class="action-dock">
+   <div class="dock-start">
+    <b>{ids.length} · {size(sum)}</b>
+    <button disabled={!ids.length||!!busy} onclick={()=>execute(true)}>{t('Dry run')}</button>
+   </div>
+   <div class="dock-center">
+    <button class="primary hero" disabled={!ids.length||!!busy} onclick={()=>execute(false)}>{t('Move to Quarantine')}</button>
+   </div>
   </div>
  </article>
  <article><strong>WSL2 · {size(projects.containers.disks.reduce((s,n)=>s+n,0))} / Docker · {t('Read only')}</strong>
@@ -381,8 +395,9 @@
  {offset+1}–{Math.min(count,offset+50)} / {count}<button aria-label={t("Next page")} disabled={!!busy||offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
 {/if}
 <style>
- .export{border:1px solid var(--hairline);background:var(--panel);border-radius:14px;padding:10px 14px}
- .breakdown{text-align:left;margin:1rem 0;padding:12px 16px;border:1px solid var(--hairline);background:var(--surface-recessed);border-radius:14px;line-height:1.55;overflow-wrap:anywhere}
+ .export{border:1px solid var(--hairline);background:var(--panel);border-radius:14px;padding:8px 14px;margin-top:8px}
+ .breakdown,.disk-extra{text-align:left;margin:8px 0;padding:8px 14px;border:1px solid var(--hairline);background:var(--panel);border-radius:14px;line-height:1.5;overflow-wrap:anywhere}
+ .toolbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
  .drives{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:10px;margin:10px 0}
  .drives button{background:var(--panel);border:1px solid var(--hairline);box-shadow:var(--shadow);padding:18px;border-radius:16px;display:grid;text-align:left;justify-content:stretch;gap:6px;overflow-wrap:anywhere}
  .drives button:hover:not(:disabled){background:var(--hover)}
