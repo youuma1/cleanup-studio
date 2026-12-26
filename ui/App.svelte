@@ -158,7 +158,7 @@
   startingDisk=true;space='disk';await tick();explorer?.scan(system,dropId);startingDisk=false
  }
  let rows=$derived(plan?.rows.filter(r=>(r.bytes>0||r.count>0||r.status==='partial'||r.status==='busy')&&(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group))??[])
- let selected=$derived(rows.filter(r=>r.selected))
+ let selected=$derived(rows.filter(r=>r.selected&&r.enabled&&(direct?r.direct:r.id!=='bin')))
  let sum=$derived(selected.reduce((n,r)=>n+r.bytes,0))
  import {t,install} from './locale.svelte'
  function label(id:string){
@@ -482,7 +482,7 @@
    {#if plan}<button aria-label={t('Rescan')} onclick={()=>run()}><RefreshCw/></button>{/if}
    {#if plan&&!home&&!plan.preview}
     <span title={rows.reduce((n,r)=>n+r.bytes,0).toLocaleString(prefs.lang)+' '+t('B')}>{t('Detected')} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</span>
-    <label><input type="checkbox" class="switch" role="switch" aria-checked={direct} bind:checked={direct} onchange={()=>rows.forEach(r=>r.selected=false)}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
+    <label><input type="checkbox" class="switch" role="switch" aria-checked={direct} bind:checked={direct} onchange={()=>plan?.rows.forEach(r=>r.selected=false)}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
    {/if}
    {#if !plan?.preview || home}<button class="primary hero" disabled={!!plan&&!home&&(!selected.length||prefs.probe)} onclick={()=>plan&&home?home=false:run(!!plan)}>
    {plan?home?t('Review'):direct?t('Delete'):t('Move to Quarantine'):t('Start scan')}<ArrowRight/></button>{/if}

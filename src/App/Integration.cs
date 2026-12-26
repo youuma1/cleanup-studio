@@ -44,9 +44,10 @@ internal static class Cli {
             }
             var local=inputs?.Local??Workflow.Local;
             var root=AppSettings.IsPortable?local:Path.Combine(local,"CleanupStudio.Next");
-            bool privacy=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:local).Privacy;
+            var settings=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:local);
+            bool privacy=settings.Privacy;
             if(args.Length>=2&&args[0]=="--snapshot"){
-                return SnapshotCli.Run(args,snapshotRoot,privacy);
+                return SnapshotCli.Run(args,snapshotRoot,privacy,aiFolders:settings.AiFolders);
             }
             void Print(object value,string outFile=null,bool redact=false){
                 string json=JsonSerializer.Serialize(value);
@@ -176,7 +177,7 @@ internal static class Cli {
             var partialList=scanned.Where(p=>p.Errors>0||p.Limited||p.Busy||p.SkippedRoots.Length>0).Select(p=>new{p.Name,p.Errors,p.Limited,p.Busy,skippedRoots=p.SkippedRoots.Length}).ToArray();
             int partial=partialList.Length;
             if(dry||plans.Length==0){Print(new {dryRun=dry,profile,partial,partialCategories=partialList,bytes=plans.Sum(p=>p.Bytes),files=plans.Sum(p=>p.Items.Length)});return 0;}
-            using var audit=new AuditLogStore(Workflow.Local).Begin("cleanup",default,true,"clean-caches");
+            using var audit=new AuditLogStore(local).Begin("cleanup",default,true,"clean-caches");
             var r=new CleanupCore(local,roaming,userProfile:userHome).Clean(plans,default,liveRules:exclusions,quarantine:audit.Track(QuarantineStore.Default()));
             audit.Finish(r.Categories.Sum(c=>c.Deleted),r.Categories.Sum(c=>c.Bytes),
                 r.Cancelled?"cancelled":partial>0||r.Outcome!=CleanupOutcome.Completed?"partial":"ok");

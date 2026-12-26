@@ -15,7 +15,8 @@ internal static class SnapshotCli {
         string snapshotRoot=null,
         bool defaultPrivacy=false,
         AiRadarOptions aiOptionsOverride=null,
-        Func<string,DiskScanResult> diskScannerOverride=null){
+        Func<string,DiskScanResult> diskScannerOverride=null,
+        string[] aiFolders=null){
         if(args.Length<2){
             Console.Error.WriteLine("Missing --snapshot subcommand (scan|diff|ai-report).");
             return 2;
@@ -105,6 +106,10 @@ internal static class SnapshotCli {
                         :DiskAnalyzer.Analyze(normRoot,CancellationToken.None,null,null,
                             Path.Combine(AppSettings.AppDataDirectory(snapshotRoot??Workflow.Local),"disk-snapshots"),
                             DiskAnalyzer.DefaultSnapshotMinBytes,top,DiskAnalyzer.DefaultSnapshotFolderLimit,DiskAnalyzer.DefaultMaxSnapshots);
+                    if(scan.Totals.RootUnavailable){
+                        Console.Error.WriteLine("Target root directory is unavailable.");
+                        return 1;
+                    }
                     body=format=="json"?FormatScanJson(scan,top,redact):FormatScanMarkdown(scan,top,redact);
                     break;
                 case "diff":{
@@ -135,7 +140,7 @@ internal static class SnapshotCli {
                 case "ai-report":{
                     var ai=aiOptionsOverride!=null
                         ?AiRadar.Scan(aiOptionsOverride,CancellationToken.None)
-                        :AiRadar.ScanDefault([],CancellationToken.None);
+                        :AiRadar.ScanDefault(aiFolders??[],CancellationToken.None);
                     body=format=="json"?FormatAiJson(ai,redact):FormatAiMarkdown(ai,redact);
                     break;
                 }

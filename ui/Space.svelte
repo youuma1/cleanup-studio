@@ -138,7 +138,7 @@
    result=undefined
    const plan=await call<{planId:string}>('dev.prepare',{scanId:projects!.scanId,ids,dryRun})
    try{result=await call<Outcome>('dev.execute',{planId:plan.planId})}
-   finally{if(!dryRun&&!result?.declined){projects=undefined;ids=[];await badge()}}
+   finally{if(!dryRun&&!result?.declined){projects=undefined;ids=[];await badge().catch(()=>{})}}
  })}
  let count=$derived(projects?.page.total??page.total)
 </script>
@@ -287,7 +287,7 @@
     <button onclick={()=>{selected=r.id;action('shell.copyPath')}}>{t('Copy path')}</button>
     <button onclick={()=>{selected=r.id;action('shell.openApprovedLocation')}}>{t('Explorer')}</button>
     <button onclick={()=>{selected=r.id;action('disk.exclude')}}>{t('Exclude')}</button>
-    <button disabled={r.locked} onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;await badge()})}>{t('Move to Quarantine')}</button>
+    <button disabled={r.locked} onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;message=t('Quarantined · space not freed');await badge().catch(()=>{})})}>{t('Move to Quarantine')}</button>
    {/if}
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>
@@ -371,7 +371,7 @@
    <h3>{kind} · {size(visible.filter(a=>a.kind===kind).reduce((s,a)=>s+a.eligible,0))}</h3>
    {#if kind.includes('venv')}<p>{t('Recreating an environment requires reinstalling dependencies.')}</p>{/if}
    {#each visible.filter(a=>a.kind===kind) as a}
-    <label><input type="checkbox" disabled={!!busy||!a.eligible} bind:group={ids} value={a.id}/>
+    <label><input type="checkbox" disabled={!!busy||!a.eligible||a.partial} bind:group={ids} value={a.id}/>
      <span>{privacy?'••••':a.path}<br/><code>{a.restore}</code> · {a.days} {t('days inactive')} {a.partial?t('· incomplete'):''}</span>
      <b>{size(a.eligible)} / {size(a.bytes)}</b>
     </label>

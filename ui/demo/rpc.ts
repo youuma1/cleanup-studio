@@ -79,7 +79,7 @@ const caches=([
  ['user-temp-files','Temporary files',0],
  ['windows-thumbnails','Thumbnail cache',0]
 ] as const).map(([id,name,group],i)=>({
- name:String(name),id:String(id),group,files:[String(name)],direct:false,count:245*(i+1),enabled:true,selected:true,status:'Ready',bytes:GB*(3-i)
+ name:String(name),id:String(id),group,files:[String(name)],direct:id!=='user-temp-files',count:245*(i+1),enabled:true,selected:true,status:'Ready',bytes:GB*(3-i)
 }))
 const downloads=['Setup.exe','Studio.msi','Tools.exe'].map((name,i)=>({name,id:'download'+i,ext:name.slice(-4),
  category:'installer',ageDays:38+i,date:ago(38+i),bytes:(i+1)*GB}))

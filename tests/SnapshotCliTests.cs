@@ -113,7 +113,13 @@ internal static class SnapshotCliTests {
             !aiMd.stdout.Contains(aiProf,StringComparison.OrdinalIgnoreCase),
             "Snapshot CLI ai-report Markdown redacts paths/username");
 
-        // 5. Invalid subcommand/options -> exit code 2
+        // 5. Unavailable scan root fails closed (never emits silent zero-byte report)
+        var unavail=Capture(()=>SnapshotCli.Run(["--snapshot","scan","--root",root,"--format","json"],snapshotRoot:local,
+            diskScannerOverride:r=>{var d=new DiskScanResult{RootPath=r,Totals=new ScanTotals{RootUnavailable=true}};return d;}));
+        check(unavail.code==1&&string.IsNullOrEmpty(unavail.stdout)&&!string.IsNullOrEmpty(unavail.stderr),
+            "Snapshot CLI scan exits 1 without output when root is unavailable");
+
+        // 6. Invalid subcommand/options -> exit code 2
         var badSub=Capture(()=>SnapshotCli.Run(["--snapshot","unknown"],snapshotRoot:local));
         check(badSub.code==2&&!string.IsNullOrEmpty(badSub.stderr),"Snapshot CLI rejects unknown subcommand with exit 2");
         var badFmt=Capture(()=>SnapshotCli.Run(["--snapshot","ai-report","--format","xml"],snapshotRoot:local,aiOptionsOverride:aiOpts));

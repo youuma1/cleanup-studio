@@ -24,9 +24,24 @@
 
  const neverTouches=$derived([t('Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)'),t('Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies'),t('Windows system directories (C:\\Windows, Program Files, System Volume Information)'),t('Junctions, symlinks, OneDrive cloud placeholders, hardlinks, and alternate data streams (ADS)'),t('Shared Ollama blobs still referenced by another installed model'),t('Anything matching your Exclusions list')])
 
+ let loadSeq=0
  async function load(){
+   const seq=++loadSeq
    loadError=false
-   try{status=await call<TrustStatus>('trust.status');update=status.update}catch{loadError=true}
+   try{
+     const next=await call<TrustStatus>('trust.status')
+     if(seq!==loadSeq)return
+     status=next;update=next.update
+   }catch{
+     if(seq===loadSeq)loadError=true
+   }
+ }
+ let copied=$state(false)
+ async function copyCommand(){
+   if(busy)return
+   copied=false;updateError=''
+   try{await call('updates.copy');copied=true}
+   catch{updateError=t('Copy failed')}
  }
 
  let received=$state(0)
@@ -140,11 +155,11 @@
      {#if update.bytes}<p>{size(update.bytes)}</p>{/if}
      {#if update.command}
       <code>{update.command}</code>
-      <button disabled={!!busy} onclick={()=>call('updates.copy')}>{t('Copy command')}</button>
+      <button disabled={!!busy} onclick={copyCommand}>{copied?t('Copied'):t('Copy command')}</button>
      {:else if installing}
       <div class="bar">
        <progress aria-label={t('Install and restart')} max={update.bytes} value={received<0?undefined:received}></progress>
-       <span role="status">{received<0?t('Verifying SHA-256…'):size(received)+' / '+size(update.bytes)+' · '+Math.floor(received*100/update.bytes)+'%'}</span>
+       <span role="status">{received<0?t('Verifying SHA-256…'):size(received)+' / '+size(update.bytes)+(update.bytes>0?' · '+Math.floor(received*100/update.bytes)+'%':'')}</span>
        <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
       </div>
      {:else if update.install}

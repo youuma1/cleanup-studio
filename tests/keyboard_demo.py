@@ -386,5 +386,42 @@ with sync_playwright() as pw:
     expect(page.locator('.entry').filter(has_text='LegacyAudioPack')).to_be_visible()
     print('PASS leftovers move survives a failed refresh')
     page.close()
+    # Verify Cleanup direct-deletion switch clears selections hidden by a group filter.
+    page = browser.new_page(viewport=dict(width=910, height=512))
+    page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    page.get_by_role('button',name='Cleanup',exact=True).first.press('Enter')
+    page.get_by_role('button',name='Start scan',exact=True).press('Enter')
+    expect(page.locator('.list input[type=checkbox]:checked')).to_have_count(3)
+    page.get_by_role('combobox',name='Group').select_option('1')
+    expect(page.locator('.list input[type=checkbox]:checked')).to_have_count(1)
+    page.get_by_role('switch',name='Permanent deletion · safe caches and Recycle Bin only').press('Space')
+    page.get_by_role('combobox',name='Group').select_option('-1')
+    expect(page.locator('.list input[type=checkbox]:checked')).to_have_count(0)
+    expect(page.locator('.list label').filter(has_text='Temporary files').locator('input')).to_be_disabled()
+    print('PASS cleanup direct toggle clears hidden group selections')
+    page.close()
+    # Verify Dev Space incomplete artifacts cannot be checked individually.
+    page = browser.new_page(viewport=dict(width=910, height=512))
+    page.add_init_script("""
+      const originalMap = Array.prototype.map
+      Array.prototype.map = function(callback, context) {
+        const rows = originalMap.call(this, callback, context)
+        if(this[0]==='node_modules' && this[1]==='target' && rows.length===3){
+          rows[1].partial = true
+          Array.prototype.map = originalMap
+        }
+        return rows
+      }
+    """)
+    page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    page.get_by_role('button',name='Dev Space',exact=True).first.press('Enter')
+    page.get_by_role('button',name='Analyze folder',exact=True).first.press('Enter')
+    partial_box = page.locator('article label').filter(has_text='target').locator('input[type=checkbox]')
+    expect(partial_box).to_be_disabled()
+    expect(partial_box).not_to_be_checked()
+    page.get_by_role('button',name='Select page',exact=True).press('Enter')
+    expect(partial_box).not_to_be_checked()
+    print('PASS dev space incomplete artifact checkbox stays disabled')
+    page.close()
     browser.close()
 assert not issues, sorted(issues)
