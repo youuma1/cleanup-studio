@@ -206,7 +206,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     plan=Guid.Empty;
                     if(scan!=Id("scanId")||clock()>=expiry)throw new InvalidOperationException();
                     var wanted=p.GetProperty("ids").EnumerateArray().Select(e=>e.GetGuid()).ToHashSet();
-                    selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&a.Files.Count>0).ToArray();
+                    selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&!a.Partial&&a.Files.Count>0).ToArray();
                     if(selected.Length!=wanted.Count||wanted.Count!=p.GetProperty("ids").GetArrayLength())throw new InvalidOperationException();
                     direct=p.TryGetProperty("direct",out var mode)&&mode.GetBoolean();if(direct)throw new FormatException();dry=p.GetProperty("dryRun").GetBoolean();
                     planExpiry=Math.Min(expiry,clock()+60000);

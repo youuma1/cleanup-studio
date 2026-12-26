@@ -304,6 +304,16 @@ JsonElement Dev(string method,object data){
     var req=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="dev."+method,@params=data}));
     return JsonSerializer.SerializeToElement(service.Dispatch(req,()=>devRoot,(_,_)=>{prompts++;return true;},false).GetAwaiter().GetResult());
 }
+using(var lockDuringScan=File.Open(locked,FileMode.Open,FileAccess.Read,FileShare.None)){
+    var partialScan=Dev("scan",new{});
+    var partialRow=partialScan.GetProperty("page").GetProperty("rows").EnumerateArray()
+        .Single(row=>row.GetProperty("kind").GetString()==".NET");
+    Check(partialRow.GetProperty("partial").GetBoolean()&&partialRow.GetProperty("eligible").GetInt64()==0&&
+        partialRow.GetProperty("bytes").GetInt64()>0,"Incomplete artifact reports total size but no eligible bytes");
+    Reject(()=>Dev("prepare",new{scanId=partialScan.GetProperty("scanId"),ids=new[]{partialRow.GetProperty("id")},dryRun=true}),
+        "Incomplete artifacts are rejected before creating a plan");
+    Check(File.Exists(binary)&&File.Exists(locked)&&prompts==0,"Incomplete artifact leaves both files untouched");
+}
 var found=Dev("scan",new{});
 var artifacts=found.GetProperty("page").GetProperty("rows").EnumerateArray().ToArray();
 Check(artifacts.Length==7&&artifacts.Select(a=>a.GetProperty("kind").GetString()).Distinct().Count()==7&&

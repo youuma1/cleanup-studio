@@ -113,7 +113,9 @@ internal sealed class DevSpace {
                     } catch(Exception ex) when(Access(ex)){item.Partial=true;}
                 }
                 item.Partial|=before!=Stats.Errors+Stats.Skipped;
-                if(item.Whole&&item.Partial||rules.State!=ExclusionStorageState.Ready)item.Files.Clear();
+                // The execute path refuses incomplete artifacts for every project type.
+                // Keep inventory totals, but do not offer a plan for these files.
+                if(item.Partial||rules.State!=ExclusionStorageState.Ready)item.Files.Clear();
                 Items.Add(item);
                 owner.Add(item);
             }
