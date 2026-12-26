@@ -138,6 +138,28 @@ internal static class SprintBTests {
             check(Shell.RollbackNonStartup(twRow,twStore,undoVault,CancellationToken.None)=="missing","Undo handles stale tweak row gracefully");
         }finally{Registry.CurrentUser.DeleteSubKeyTree(hk,false);}
 
+        // Leftover quarantine audit summary uses directory SizeBytes and accurate outcome status
+        var lBatch=new[]{
+            new ScanEntry{Path=@"C:\Test\LeftA",Directory=true,Length=0,SizeBytes=4096},
+            new ScanEntry{Path=@"C:\Test\LeftB",Directory=true,Length=0,SizeBytes=2048}
+        };
+        var lAll=new LeftoverRecycleResult(2);
+        lAll.Moved.Add(@"C:\Test\LeftA");
+        lAll.Moved.Add(@"C:\Test\LeftB");
+        var sumAll=Shell.SummarizeLeftoverQuarantine(lBatch,lAll);
+        check(sumAll.Bytes==6144&&sumAll.Status=="ok","Leftover summary uses SizeBytes and ok status when all moved");
+        var lPartial=new LeftoverRecycleResult(2);
+        lPartial.Moved.Add(@"C:\Test\LeftA");
+        var sumPartial=Shell.SummarizeLeftoverQuarantine(lBatch,lPartial);
+        check(sumPartial.Bytes==4096&&sumPartial.Status=="partial","Leftover summary reports partial status and moved bytes");
+        var lFailed=new LeftoverRecycleResult(2);
+        var sumFailed=Shell.SummarizeLeftoverQuarantine(lBatch,lFailed);
+        check(sumFailed.Bytes==0&&sumFailed.Status=="failed","Leftover summary reports failed status when nothing moved");
+        var lCancelled=new LeftoverRecycleResult(2){Cancelled=true};
+        lCancelled.Moved.Add(@"C:\Test\LeftA");
+        var sumCancelled=Shell.SummarizeLeftoverQuarantine(lBatch,lCancelled);
+        check(sumCancelled.Bytes==4096&&sumCancelled.Status=="cancelled","Leftover summary reports cancelled status");
+
         // ============================================================
         // 3. AI & ML Storage Radar tests
         // ============================================================

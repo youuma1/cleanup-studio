@@ -19,6 +19,7 @@
  let outcome=$state<Outcome>()
 
  let query=$state(''),sort=$state('size'),grouped=$state(false)
+ $effect(()=>{if(privacy){query='';grouped=false}})
  const normalized=(r:Row)=>r.name.toLowerCase().replace(/\s*\(\d+\)(?=\.[^.]+$)/,'')
  const family=(r:Row)=>normalized(r).replace(/[\s._-]*v?\d+(?:[._-]\d+)+(?=[\s._-]|$)/gi,'')
  const tags=$derived.by(()=>{

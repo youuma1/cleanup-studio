@@ -82,6 +82,7 @@ internal sealed partial class Shell {
         if(method=="vault.count")return await Task.Run(()=>QuarantineStore.Default().ReadTotals().Count,token);
         if(method=="vault.inspect"){
             var ids=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().ToArray();
+            if(ids.Length==0||ids.Any(id=>!vault.ContainsKey(id)))throw new InvalidOperationException();
             var selected=ids.Select(id=>vault[id]).ToArray();
             IProgress<int> progress=new Progress<int>(done=>Notify("vault.progress",done,request.Id));
             var results=await Task.Run(()=>{
@@ -98,9 +99,14 @@ internal sealed partial class Shell {
         if(method=="tools.prepare"){
             pending=default;
             var ids=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().ToArray();
+            if(ids.Length==0)throw new InvalidOperationException();
             bound.Clear();
             var action=p.GetProperty("action").GetString();
-            if(action is "disk" or "file"){
+            if(action is "restore" or "folder" or "purge" or "purge14" or "purge30"){
+                if(ids.Any(id=>!vault.ContainsKey(id)))throw new InvalidOperationException();
+            }else if(action is "close" or "show"){
+                if(ids.Length!=1||!owners.ContainsKey(ids[0]))throw new InvalidOperationException();
+            }else if(action is "disk" or "file"){
                 foreach(var id in ids){
                     var location=action=="disk"?space.Location(id):(path:id==targetId?target:throw new IOException(),directory:false);
                     ProtectedPaths.EnsureEntryAllowed(location.path,location.directory);
@@ -115,6 +121,7 @@ internal sealed partial class Shell {
         var plan=pending;
         if(method=="tools.execute")pending=default;
         if(method=="vault"){
+            vault=new();
             var ttl=prefs.QuarantineTtlDays;
             var (snapshot,response)=await Task.Run(()=>{
                 var store=QuarantineStore.Default();
@@ -189,16 +196,25 @@ internal sealed partial class Shell {
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){ArgumentList={Path.GetDirectoryName(exe)}})?.Dispose();
             return true;
         }
+        var vaultSnapshot=verb is "restore" or "folder" or "purge"?vault:null;
+        if(vaultSnapshot!=null&&idsToUse.Any(id=>!vaultSnapshot.ContainsKey(id)))throw new InvalidOperationException();
+        var ownerSnapshot=verb=="close"?owners[idsToUse.Single()]:null;
+        var targetSnapshot=target;
+        var targetIdSnapshot=targetId;
+        var boundSnapshot=verb is "disk" or "file"?new Dictionary<Guid,ScanEntry>(bound):null;
         string question=verb switch {
             "purge"=>L.T("Delete permanently?"),
             "restore" or "folder"=>L.T("Restore?"),
-            "close"=>(L.T("Request window close? PID "))+owners[idsToUse.Single()].Pid,
+            "close"=>(L.T("Request window close? PID "))+ownerSnapshot.Pid,
             _=>L.T("Move to quarantine?")};
         if(verb=="purge"){
-            var selection=idsToUse.SelectMany(id=>vault[id]).ToArray();
+            var selection=idsToUse.SelectMany(id=>vaultSnapshot[id]).ToArray();
             question+=$"\n{L.T("Items")} {selection.Length:N0} · {L.T("Files")} {selection.Sum(e=>(long)e.FileCount):N0} · {L.T("Total bytes")} {selection.Sum(e=>e.SizeBytes):N0}";
         }else question+=" × "+idsToUse.Length;
         if(!Ask(question)||plan.expires<=Environment.TickCount64)throw new OperationCanceledException();
+        if(vaultSnapshot!=null)vault=new();
+        if(boundSnapshot!=null)bound.Clear();
+        if(verb=="file"){targetId=Guid.Empty;owners.Clear();}
         var meterUi=new Progress<object>(v=>Notify("meter",v,request.Id));
         void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string label){
             activity?.Report($"{done}/{Math.Max(1,total)}");
@@ -211,7 +227,7 @@ internal sealed partial class Shell {
         var before=verb=="purge"?Free():null;
         using var audit=auditLog.Begin(verb is "restore" or "folder" or "purge"?"quarantine":verb,token,verb is not ("purge" or "close"),verb);
         await Task.Run(()=>{
-            if(verb=="close"){ProcessOwner.Close(target,owners[idsToUse.Single()]);audit.Record(0);return;}
+            if(verb=="close"){ProcessOwner.Close(targetSnapshot,ownerSnapshot);audit.Record(0);return;}
             var store=audit.Track(QuarantineStore.Default());
             if(verb=="copies"){
                 var keepers=ValidateKeepers(matches,idsToUse,plan.originals);
@@ -238,11 +254,11 @@ internal sealed partial class Shell {
                 foreach(var id in idsToUse){
                     token.ThrowIfCancellationRequested();
                     switch(verb){
-                        case "restore":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntry(vault[id][0].Id,token,vault[id]);break;
-                        case "folder":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntryTo(vault[id][0].Id,folder,token,vault[id]);break;
-                        case "purge":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.PurgeEntry(vault[id][0].Id,token,vault[id],days);break;
+                        case "restore":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntry(vaultSnapshot[id][0].Id,token,vaultSnapshot[id]);break;
+                        case "folder":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.RestoreEntryTo(vaultSnapshot[id][0].Id,folder,token,vaultSnapshot[id]);break;
+                        case "purge":EmitTransfer(doneCount,idsToUse.Length,0,0,"");store.PurgeEntry(vaultSnapshot[id][0].Id,token,vaultSnapshot[id],days);break;
                         case "disk":case "file":
-                            string path=verb=="disk"?space.Location(id).path:id==targetId?target:throw new IOException();
+                            string path=verb=="disk"?space.Location(id).path:id==targetIdSnapshot?targetSnapshot:throw new IOException();
                             long fSize=File.Exists(path)?new FileInfo(path).Length:0;
                             EmitTransfer(doneCount,idsToUse.Length,0,fSize,Path.GetFileName(path));
                             if(verb=="disk"&&space.Location(id).directory){
@@ -253,7 +269,7 @@ internal sealed partial class Shell {
                                         .Any(p=>p.Equals(path,StringComparison.OrdinalIgnoreCase)||p.StartsWith(path+"\\",StringComparison.OrdinalIgnoreCase)))throw new IOException();
                                 ProtectedPaths.EnsureDirectoryAllowed(path);
                                 var rules=new Exclusions(Workflow.Local,home);
-                                var entry=bound[id];
+                                var entry=boundSnapshot[id];
                                 DuplicateQuarantineService.Check(rules,path);
                                 store.QuarantineDirectory(entry,f=>DuplicateQuarantineService.Check(rules,f.Path),token,QuarantineKind.DiskAnalyzer);
                                 break;
@@ -261,15 +277,16 @@ internal sealed partial class Shell {
                             if(!File.Exists(path)||verb=="file"&&ProcessOwner.Owners(path).Length>0)throw new IOException();
                             ProtectedPaths.EnsureFileAllowed(path);
                             DuplicateQuarantineService.Check(new Exclusions(Workflow.Local,home),path);
-                            store.QuarantineFile(bound[id],null,QuarantineKind.DiskAnalyzer,token,onBytesProgress:(copied,tot)=>EmitTransfer(doneCount,idsToUse.Length,copied,tot,Path.GetFileName(path)));break;
+                            store.QuarantineFile(boundSnapshot[id],null,QuarantineKind.DiskAnalyzer,token,onBytesProgress:(copied,tot)=>EmitTransfer(doneCount,idsToUse.Length,copied,tot,Path.GetFileName(path)));break;
                         default:throw new IOException();
                     }
-                    if(verb is "restore" or "folder" or "purge")audit.Record(vault[id].Sum(e=>e.SizeBytes));
+                    if(verb is "restore" or "folder" or "purge")audit.Record(vaultSnapshot[id].Sum(e=>e.SizeBytes));
                     doneCount++;
                     EmitTransfer(doneCount,idsToUse.Length,0,0,"");
                 }
             });
         },token);
+        if(verb=="copies")foreach(var id in idsToUse)matches.Remove(id);
         audit.Complete();
         return new {delta=before.HasValue?Free()-before:null};
     }

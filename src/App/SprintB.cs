@@ -101,12 +101,30 @@ internal sealed partial class Shell {
         };
     }
 
+    void ClearAiScan(){
+        aiScanId=aiPlanId=Guid.Empty;
+        aiSelected=[];
+        aiItems.Clear();
+        aiBlobGraph=AiBlobGraph.Empty;
+        aiAllCopies=false;
+        aiDirect=false;
+        lastAi=null;
+    }
+
+    void ClearSweeperScan(){
+        sweeperScanId=sweeperPlanId=Guid.Empty;
+        sweeperSelected=[];
+        sweeperItems.Clear();
+    }
+
     async Task<object> HandleAiRadar(Request req,CancellationToken token){
         var p=req.Data;
         switch(req.Method){
             case "ai.scan":{
+                ClearAiScan();
                 var folders=prefs.AiFolders??[];
                 var scan=await Task.Run(()=>AiRadar.ScanDefault(folders,token),token);
+                token.ThrowIfCancellationRequested();
                 return FormatAiScan(scan);
             }
             case "ai.folders.add":{
@@ -118,11 +136,10 @@ internal sealed partial class Shell {
                     updated.AiFolders=list.ToArray();
                     AppSettings.Save(root,updated);
                     prefs=updated;
-                    aiScanId=aiPlanId=Guid.Empty;
-                    aiSelected=[];
-                    lastAi=null;
                 }
+                ClearAiScan();
                 var scan=await Task.Run(()=>AiRadar.ScanDefault(prefs.AiFolders??[],token),token);
+                token.ThrowIfCancellationRequested();
                 return FormatAiScan(scan);
             }
             case "ai.folders.remove":{
@@ -134,10 +151,9 @@ internal sealed partial class Shell {
                 updated.AiFolders=list.ToArray();
                 AppSettings.Save(root,updated);
                 prefs=updated;
-                aiScanId=aiPlanId=Guid.Empty;
-                aiSelected=[];
-                lastAi=null;
+                ClearAiScan();
                 var scan=await Task.Run(()=>AiRadar.ScanDefault(prefs.AiFolders??[],token),token);
+                token.ThrowIfCancellationRequested();
                 return FormatAiScan(scan);
             }
             case "ai.prepare":{
@@ -230,6 +246,7 @@ internal sealed partial class Shell {
         var p=req.Data;
         switch(req.Method){
             case "sweeper.scan":{
+                ClearSweeperScan();
                 int minDays=p.GetProperty("minDays").GetInt32();
                 int minMb=p.GetProperty("minMb").GetInt32();
                 long minBytes=(long)minMb*1024L*1024L;
@@ -238,6 +255,7 @@ internal sealed partial class Shell {
                     string folder=DiagnosticsService.DownloadsFolder();
                     return DownloadsSweeper.Scan(folder,minDays,minBytes,rules.State==ExclusionStorageState.Ready?rules.Matches:null,token);
                 },token);
+                token.ThrowIfCancellationRequested();
                 sweeperItems.Clear();
                 foreach(var item in scan.Items)sweeperItems[item.Id]=item;
                 sweeperScanId=Guid.NewGuid();

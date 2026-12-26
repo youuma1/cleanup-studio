@@ -136,11 +136,9 @@ internal static class StorageForecast {
                             if(string.IsNullOrEmpty(candidate))candidate=folderPath;
                         }
                     }
-                    if(!string.IsNullOrEmpty(candidate)){
-                        latestSnap=captured;
-                        bestFolder=candidate;
-                        bestBytes=candidateBytes;
-                    }
+                    latestSnap=captured;
+                    bestFolder=candidate;
+                    bestBytes=candidateBytes;
                 }catch{}
             }
             return bestBytes>0?bestFolder:null;

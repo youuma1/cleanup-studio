@@ -16,7 +16,7 @@
  })
  const mask=(s:string)=>privacy?'••••••':s
  let tab=$state(''),rows=$state<Row[]>([]),data=$state<Listing>(),unknown=$state(false),query=$state(''),filter=$state('all'),order=$state('name')
- let picked=$state<string[]>([]),note=$state(''),details=$state(''),loading=$state(false)
+ let picked=$state<string[]>([]),note=$state(''),refreshError=$state(false),details=$state(''),loading=$state(false)
  import {labelsFor} from './labels'
  const labels=$derived(labelsFor(t))
  const tabs=$derived(mode==='apps'?['apps','winget','left']:mode==='tweaks'?['tweaks','appx']:[])
@@ -32,7 +32,7 @@
  })
  async function run(fn:()=>Promise<void>){
   if(busy)return
-  busy='hub';note=details=''
+  busy='hub';note=details='';refreshError=false
   try{await fn()}catch(e){note=e===-32800?t('Cancelled'):t('Operation unavailable or failed')+' · '+e}
   finally{current=undefined;busy='';loading=false}
  }
@@ -82,10 +82,19 @@
    const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:{})})
    if(action==='update')results=result.results
    if(action==='show'){details=mask(result.details);return}
-   if(action==='uninstall'){reset('left');rows=result.rows;note=t('Post-uninstall scan');return}
-   if(action==='move')await badge()
-   if(action!=='export')await load(action==='update'?'history':tab)
-   note=(result.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result.done==null?'':' · '+result.done+' / '+ids.length)
+   if(action==='uninstall'){
+    reset('left')
+    rows=result.rows??[]
+    note=t('Post-uninstall scan')
+    if(result.scanFailed)refreshError=true
+    return
+   }
+   note=(result?.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result?.done==null?'':' · '+result.done+' / '+ids.length)
+   if(action==='export')return
+   picked=[];rows=[];data=undefined
+   if(action==='move')await badge().catch(()=>{})
+   try{await load(action==='update'?'history':tab)}
+   catch{refreshError=true}
   })
  }
  let pending=''
@@ -158,6 +167,7 @@
  {/if}
  {#if tab==='startup'}<p>{t('CompanyName comes from file metadata. The signature is unchecked.')}</p>{/if}
  {#if note}<article role="status">{note}</article>{/if}
+ {#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}
  {#if details}<article><button onclick={()=>details=''}>{t('Close')}</button><pre>{details}</pre></article>{/if}
  {#if visible.length}<article>
  {#each visible as x (x.id)}

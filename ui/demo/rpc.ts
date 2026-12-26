@@ -109,7 +109,21 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
  return {delta}
 }
 
-let plan:string[]=[],aiDirect=false
+let plan:string[]=[],aiDirect=false,hubAction=''
+const undoEntries=[
+ {id:'u-vault',name:'Archive-19.zip',utc:ago(1),kind:'vault'},
+ {id:'u-tweak',name:'Show file extensions',utc:ago(2),kind:'tweak'},
+ {id:'u-start',name:'Orbit Launcher',utc:ago(3),kind:'startup',enabled:false}
+]
+const leftoverEntries=[
+ {id:'l0',name:'OldRenderSuite',info:'AppData\\Local\\OldRenderSuite',bytes:420*MB,files:84,days:19},
+ {id:'l1',name:'LegacyAudioPack',info:'AppData\\Roaming\\LegacyAudioPack',bytes:190*MB,files:37,days:41}
+]
+const startupEntries=[
+ {id:'s0',name:'SecurityHealth',info:'HKLM Run · Microsoft Corporation',on:true,admin:true,critical:true},
+ {id:'s1',name:'Orbit Launcher',info:'HKCU Run · Orbit Interactive',on:true,admin:false,critical:false},
+ {id:'s2',name:'Cloud Notes Sync',info:'HKCU Run · Atelier Software',on:false,admin:false,critical:false}
+]
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
@@ -198,12 +212,33 @@ async function dispatch(method:string,p:Params){
    const items=library.findings.filter(item=>item.eligible).map(item=>({...item,name:item.path.split('\\').at(-1)!}))
    return move(items,p.id?[p.id]:[],'Downloads').quarantined===1
  }
+ case 'hub.prepare':
+   hubAction=p.action??'';plan=p.ids??[];return {planId:method}
+ case 'hub.execute':{
+   const action=hubAction,ids=plan
+   hubAction='';plan=[]
+   if(action==='rollback'){
+     const target=undoEntries.find(x=>available(x)&&ids.includes(x.id))
+     if(!target)return {status:'missing'}
+     removed.add(target.id)
+     if(target.id==='u-vault')vault.delete('sample-19')
+     return {status:'ok'}
+   }
+   if(action==='move'){
+     const res=move(leftoverEntries,ids,'Leftover')
+     return {done:res.quarantined}
+   }
+   if(action==='toggle'){
+     const item=startupEntries.find(x=>!x.critical&&ids.includes(x.id))
+     if(item)item.on=!item.on
+     return 'ok'
+   }
+   if(action==='uninstall')return {rows:leftoverEntries.filter(available),scanFailed:false}
+   if(action==='update')return {historySaved:true,done:ids.length,results:ids.map(id=>({name:id,state:'Updated'}))}
+   return simulated()
+ }
  case 'hub.list':{
-   if(p.tab==='undo')return [
-     {id:'u-vault',name:'Archive-19.zip',utc:ago(1),kind:'vault'},
-     {id:'u-tweak',name:'Show file extensions',utc:ago(2),kind:'tweak'},
-     {id:'u-start',name:'Orbit Launcher',utc:ago(3),kind:'startup',enabled:false}
-   ]
+   if(p.tab==='undo')return undoEntries.filter(available)
    if(p.tab==='storage')return {...system,worker:'',rows:[]}
    if(p.tab==='apps')return {worker:'',rows:[
      {id:'a0',name:'Studio Editor',info:'Northwind Labs · 4.2.1',date:'2026-03-14',sort:'20260314',bytes:2*GB},
@@ -221,15 +256,8 @@ async function dispatch(method:string,p:Params){
    if(p.tab==='history')return {worker:'winget',rows:[
      {id:'h0',name:'Studio Editor',info:'4.1.0 → 4.2.1',date:'2026-03-14',on:true,key:'Northwind.StudioEditor'}
    ]}
-   if(p.tab==='startup')return {worker:'',rows:[
-     {id:'s0',name:'SecurityHealth',info:'HKLM Run · Microsoft Corporation',on:true,admin:true,critical:true},
-     {id:'s1',name:'Orbit Launcher',info:'HKCU Run · Orbit Interactive',on:true,admin:false,critical:false},
-     {id:'s2',name:'Cloud Notes Sync',info:'HKCU Run · Atelier Software',on:false,admin:false,critical:false}
-   ]}
-   if(p.tab==='left')return {worker:'',rows:[
-     {id:'l0',name:'OldRenderSuite',info:'AppData\\Local\\OldRenderSuite',bytes:420*MB,files:84,days:19},
-     {id:'l1',name:'LegacyAudioPack',info:'AppData\\Roaming\\LegacyAudioPack',bytes:190*MB,files:37,days:41}
-   ]}
+   if(p.tab==='startup')return {worker:'',rows:startupEntries.map(x=>({...x}))}
+   if(p.tab==='left')return {worker:'',rows:leftoverEntries.filter(available)}
    if(p.tab==='appx')return {worker:'',rows:[
      {id:'x0',name:'Clipchamp',info:'Clipchamp.Clipchamp',risk:'safe'},
      {id:'x1',name:'Windows Security',info:'Microsoft.SecHealthUI',risk:'protected'}

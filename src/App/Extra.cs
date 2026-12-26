@@ -109,11 +109,12 @@ internal sealed partial class Shell {
                 library=null;
                 var folders=(prefs.GameFolders??[]).ToList();
                 if(req.Method is "games.add" or "games.remove"){
+                    bool changed=false;
                     if(req.Method=="games.add"){
                         string folder=PickRoot();
-                        if(GameLibrary.Local(folder)&&folder.Length>3&&!folders.Contains(folder,StringComparer.OrdinalIgnoreCase))folders.Add(folder);
-                    }else folders.RemoveAt(Index());
-                    updated.GameFolders=folders.ToArray();AppSettings.Save(root,updated);prefs=updated;
+                        if(GameLibrary.Local(folder)&&folder.Length>3&&!folders.Contains(folder,StringComparer.OrdinalIgnoreCase)){folders.Add(folder);changed=true;}
+                    }else{folders.RemoveAt(Index());changed=true;}
+                    if(changed){updated.GameFolders=folders.ToArray();AppSettings.Save(root,updated);prefs=updated;}
                 }
                 var scannedLibrary=new GameLibrary(token);
                 var inventory=await Task.Run(()=>scannedLibrary.Scan(folders.ToArray()),token);

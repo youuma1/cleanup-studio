@@ -5,7 +5,7 @@
  let {ru,privacy,badge,busy=$bindable()}:{ru:boolean,privacy:boolean,badge:()=>Promise<void>,busy:string}=$props()
  type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak',enabled?:boolean,conflict?:boolean}
  let loaded=$state(false)
- let rows=$state<Entry[]>([]),filter=$state(''),query=$state(''),status=$state('')
+ let rows=$state<Entry[]>([]),filter=$state(''),query=$state(''),status=$state(''),refreshError=$state(false)
  import {t} from './locale.svelte'
  const labels=$derived({startup:t('Startup'),vault:t('Quarantine'),tweak:t('Registry')})
  $effect(()=>{if(privacy)query=''})
@@ -14,7 +14,8 @@
   return rows.filter(x=>(!filter||filter===x.kind)&&(!term||x.name.toLowerCase().includes(term)))
  })
  async function refresh(id?:string){
-   busy='undo';status='';loaded=false
+   if(busy)return
+   busy='undo';status='';refreshError=false;loaded=false
    try{
      if(id){
        const {planId}=await call<{planId:string}>('hub.prepare',{action:'rollback',ids:[id]})
@@ -22,9 +23,16 @@
        if(outcome?.status==='missing')status=t('Entry was already removed or restored externally. List refreshed.')
        else if(outcome?.status==='conflict')status=t('Value or target was modified externally — rollback skipped to protect your changes.')
        else status=t('Rollback completed.')
-       await badge()
+       rows=[]
+       await badge().catch(()=>{})
      }
-     rows=await call<Entry[]>('hub.list',{tab:'undo',unknown:false});loaded=true
+     try{
+       rows=await call<Entry[]>('hub.list',{tab:'undo',unknown:false});loaded=true
+     }catch{
+       rows=[]
+       if(status)refreshError=true
+       else status=t('Check the current state and refresh with F5.')
+     }
    }catch{status=t('Check the current state and refresh with F5.')}finally{busy=''}
  }
  onMount(()=>{void refresh()})
@@ -39,6 +47,7 @@
  {#each Object.entries(labels) as [key,label]}<button type="button" class={{ active: filter===key }} aria-pressed={filter===key} onclick={()=>filter=key}>{label}</button>{/each}
 </div></div>
 {#if status}<p role="status" aria-live="polite">{status}</p>{/if}
+{#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}
 {#each visible as x (x.id)}
  <article><div><small>{labels[x.kind]} · {new Date(x.utc).toLocaleString(document.documentElement.lang)}{#if x.conflict} · {t('Modified externally')}{/if}</small>
  <b>{privacy&&x.kind!=='tweak'?'••••':x.name}</b>

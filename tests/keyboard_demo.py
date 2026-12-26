@@ -329,5 +329,62 @@ with sync_playwright() as pw:
     expect(page.get_by_role('button',name='Move to Quarantine',exact=True)).to_have_count(0)
     print('PASS game move result survives a failed refresh')
     page.close()
+    # Force Undo Center refresh to fail after a completed rollback.
+    page = browser.new_page(viewport=dict(width=910, height=512))
+    page.add_init_script("""
+      const filter = Array.prototype.filter
+      Array.prototype.filter = function(callback, context) {
+        if(window.__failUndo && this.length===3 && this[0]?.id==='u-vault'){
+          window.__failUndo = false
+          Array.prototype.filter = filter
+          throw -32000
+        }
+        return filter.call(this, callback, context)
+      }
+    """)
+    page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    page.get_by_role('button',name='Undo Center',exact=True).first.press('Enter')
+    undo_row = page.locator('article').filter(has_text='Archive-19.zip')
+    expect(undo_row).to_be_visible()
+    page.evaluate('window.__failUndo = true')
+    undo_row.get_by_role('button',name='Undo',exact=True).press('Enter')
+    expect(page.get_by_role('status').filter(has_text='Rollback completed.')).to_be_visible()
+    expect(page.get_by_role('alert')).to_have_text('Operation unavailable. Check access and scan again.')
+    expect(undo_row).to_have_count(0)
+    page.get_by_role('button',name='Refresh',exact=True).press('Enter')
+    expect(undo_row).to_have_count(0)
+    expect(page.locator('article').filter(has_text='Show file extensions')).to_be_visible()
+    print('PASS undo rollback survives a failed refresh')
+    page.close()
+    # Force Hub leftovers refresh to fail after a completed quarantine move.
+    page = browser.new_page(viewport=dict(width=910, height=512))
+    page.add_init_script("""
+      const filter = Array.prototype.filter
+      let leftCalls = 0
+      Array.prototype.filter = function(callback, context) {
+        if(window.__failLeft && this.length===2 && this[0]?.id==='l0' && this[1]?.id==='l1' && ++leftCalls===2){
+          window.__failLeft = false
+          Array.prototype.filter = filter
+          throw -32000
+        }
+        return filter.call(this, callback, context)
+      }
+    """)
+    page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    page.get_by_role('button',name='Apps',exact=True).first.press('Enter')
+    page.get_by_role('button',name='Leftovers',exact=True).first.press('Enter')
+    left_row = page.locator('.entry').filter(has_text='OldRenderSuite')
+    expect(left_row).to_be_visible()
+    left_row.get_by_role('checkbox').press('Space')
+    page.evaluate('window.__failLeft = true')
+    page.locator('.action-dock button.active').press('Enter')
+    expect(page.get_by_role('status').filter(has_text='Completed · 1 / 1')).to_be_visible()
+    expect(page.get_by_role('alert')).to_have_text('Operation unavailable. Check access and scan again.')
+    expect(page.locator('.entry')).to_have_count(0)
+    page.get_by_role('button',name='Refresh',exact=True).press('Enter')
+    expect(left_row).to_have_count(0)
+    expect(page.locator('.entry').filter(has_text='LegacyAudioPack')).to_be_visible()
+    print('PASS leftovers move survives a failed refresh')
+    page.close()
     browser.close()
 assert not issues, sorted(issues)

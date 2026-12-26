@@ -2,73 +2,93 @@ using System.Collections.Generic;
 using System.Threading;
 namespace CleanupStudio;
 internal sealed partial class Shell {
-    readonly Dictionary<Guid,object> hubItems=new();
+    Dictionary<Guid,object> hubItems=new();
     readonly TweakHistoryStore tweaks=new(Workflow.Local);
     (Guid Id,long Until,string Action,object[] Rows) hubPlan;
     bool includeUnknown,post;
-    Guid AddRow(object row){
+    static Guid AddRow(Dictionary<Guid,object> items,object row){
         var id=Guid.NewGuid();
-        hubItems.Add(id,row);
+        items.Add(id,row);
         return id;
     }
-    object Leftovers(CancellationToken token,InstalledAppEntry app=null){
+    internal static (long Bytes,string Status) SummarizeLeftoverQuarantine(ScanEntry[] batch,LeftoverRecycleResult result){
+        var moved=result.Moved.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        long bytes=batch.Where(b=>moved.Contains(b.Path)).Sum(b=>b.SizeBytes>0?b.SizeBytes:b.Length);
+        string status=result.Cancelled?"cancelled":result.Moved.Count==batch.Length?"ok":result.Moved.Count>0?"partial":"failed";
+        return (bytes,status);
+    }
+    static object Leftovers(Dictionary<Guid,object> items,CancellationToken token,InstalledAppEntry app=null){
         var rules=new Exclusions(Workflow.Local,home);
-        post=app!=null;
-        var entries=post?LeftoverScanner.ScanForRemovedApp(app,rules.Matches,token).Candidates:
+        var entries=app!=null?LeftoverScanner.ScanForRemovedApp(app,rules.Matches,token).Candidates:
             LeftoverScanner.Scan(rules.Matches,token);
-        return entries.Select(x=>new {id=AddRow(x),name=x.Path,bytes=x.SizeBytes,files=x.FileCount,
+        return entries.Select(x=>new {id=AddRow(items,x),name=x.Path,bytes=x.SizeBytes,files=x.FileCount,
             days=Math.Max(0,(int)(DateTime.UtcNow-x.LastWriteUtc).TotalDays)}).ToArray();
     }
-    async Task<object> ListHub(string tab,CancellationToken token){
-        hubItems.Clear();
-        switch(tab){
-            case "undo":return Timeline();
-            case "apps":return InstalledAppsManager.LoadAll(token).Select(x=>{
+    async Task<(Dictionary<Guid,object> Items,object Payload)> ListHub(string tab,bool showUnknown,CancellationToken token){
+        var items=new Dictionary<Guid,object>();
+        object payload=tab switch {
+            "undo"=>Timeline(items),
+            "apps"=>InstalledAppsManager.LoadAll(token).Select(x=>{
                 bool canLaunch=InstalledAppsManager.CanLaunchUninstall(x,out var blockReason);
-                return new {id=AddRow(x),name=x.DisplayName,
+                return new {id=AddRow(items,x),name=x.DisplayName,
                     info=x.Publisher+" · "+x.DisplayVersion+" · "+x.Scope,date=x.InstallDateFormatted,sort=x.InstallDate,
                     bytes=x.EstimatedSizeBytes,blocked=!canLaunch,
                     reason=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
-            }).ToArray();
-            case "left":return Leftovers(token);
-            case "startup":return new StartupManager().LoadAll().Select(x=>new {id=AddRow(x),name=x.Name,
+            }).ToArray(),
+            "left"=>Leftovers(items,token),
+            "startup"=>new StartupManager().LoadAll().Select(x=>new {id=AddRow(items,x),name=x.Name,
                 info=string.IsNullOrWhiteSpace(x.Publisher)?x.Source.ToString()+" · "+x.Command:x.Source.ToString()+" · "+x.Publisher+" · "+x.Command,
-                on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray();
-            case "appx":return (await StoreApp.Query(token)).Select(x=>new {id=AddRow(x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray();
-            case "storage":
-                return new {rows=Array.Empty<object>(),storage=SystemStorageAnalyzer.Explain(token),readiness=Readiness.Check()};
-            case "pins":{
-                var pins=await WinGet.ListPinnedAsync(token);
-                if(!pins.Supported)throw new IOException();
-                return pins.Pins.Select(x=>new {id=AddRow(x),name=x.Name,info=x.Id+" · "+x.Version}).ToArray();
-            }
-            case "history":return WinGet.ReadHistory().OrderByDescending(x=>x.Utc).Select(x=>new {id=AddRow(x),name=x.Name,
-                info=x.Id+" · "+x.FromVersion+" → "+x.ToVersion,date=x.Utc,on=x.Success,key=x.Id}).ToArray();
-            case "winget":{
-                var scan=await WinGet.Check(token,includeUnknown);
-                return new {worker=AddRow("export"),rows=scan.Packages.Select(x=>new {id=AddRow(x),name=x.Id,
-                    info=x.Installed+" → "+x.Available,key=x.Id,on=x.Pinned}).ToArray()};
-            }
-            default:throw new FormatException();
-        }
+                on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray(),
+            "appx"=>(await StoreApp.Query(token)).Select(x=>new {id=AddRow(items,x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray(),
+            "storage"=>new {rows=Array.Empty<object>(),storage=SystemStorageAnalyzer.Explain(token),readiness=Readiness.Check()},
+            "pins"=>await ListPins(items,token),
+            "history"=>WinGet.ReadHistory().OrderByDescending(x=>x.Utc).Select(x=>new {id=AddRow(items,x),name=x.Name,
+                info=x.Id+" · "+x.FromVersion+" → "+x.ToVersion,date=x.Utc,on=x.Success,key=x.Id}).ToArray(),
+            "winget"=>await ListWinGet(items,showUnknown,token),
+            _=>throw new FormatException()
+        };
+        return (items,payload);
+    }
+    static async Task<object> ListPins(Dictionary<Guid,object> items,CancellationToken token){
+        var pins=await WinGet.ListPinnedAsync(token);
+        if(!pins.Supported)throw new IOException();
+        return pins.Pins.Select(x=>new {id=AddRow(items,x),name=x.Name,info=x.Id+" · "+x.Version}).ToArray();
+    }
+    static async Task<object> ListWinGet(Dictionary<Guid,object> items,bool showUnknown,CancellationToken token){
+        var scan=await WinGet.Check(token,showUnknown);
+        return new {worker=AddRow(items,"export"),rows=scan.Packages.Select(x=>new {id=AddRow(items,x),name=x.Id,
+            info=x.Installed+" → "+x.Available,key=x.Id,on=x.Pinned}).ToArray()};
     }
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
         var plan=hubPlan;
         hubPlan=default;
         if(req.Method=="hub.list"){
-            includeUnknown=p.GetProperty("unknown").GetBoolean();
-            return await Task.Run(()=>ListHub(p.GetProperty("tab").GetString(),token));
+            hubItems=new();
+            post=false;
+            bool showUnknown=p.GetProperty("unknown").GetBoolean();
+            includeUnknown=showUnknown;
+            string tab=p.GetProperty("tab").GetString();
+            var (snapshot,payload)=await Task.Run(()=>ListHub(tab,showUnknown,token),token);
+            token.ThrowIfCancellationRequested();
+            hubItems=snapshot;
+            return payload;
         }
         if(req.Method=="hub.prepare"){
-            var items=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().Select(id=>hubItems[id]).ToArray();
+            var ids=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().ToArray();
+            if(ids.Length==0||ids.Any(id=>!hubItems.ContainsKey(id)))throw new InvalidOperationException();
+            var items=ids.Select(id=>hubItems[id]).ToArray();
             hubPlan=(Guid.NewGuid(),Environment.TickCount64+60000,p.GetProperty("action").GetString(),items);
             return new {planId=hubPlan.Id};
         }
-        if(p.GetProperty("planId").GetGuid()!=plan.Id||Environment.TickCount64>plan.Until)throw new InvalidOperationException();
+        if(plan.Id==Guid.Empty||p.GetProperty("planId").GetGuid()!=plan.Id||Environment.TickCount64>plan.Until)throw new InvalidOperationException();
         var rows=plan.Rows;
         var action=plan.Action;
-        if(action=="rollback")return await Rollback((UndoRow)rows.Single(),token);
+        if(action=="rollback"){
+            hubItems=new();
+            post=false;
+            return await Rollback((UndoRow)rows.Single(),token);
+        }
         if(action=="show"){
             var d=await WinGet.ShowPackageAsync(((Package)rows.Single()).Id,token);
             if(!d.Success)throw new IOException();
@@ -87,6 +107,8 @@ internal sealed partial class Shell {
             if(!Ask("WinGet · "+L.T("Update")+" × "+packages.Length+"?\n"+preview)||Environment.TickCount64>=plan.Until)
                 throw new OperationCanceledException();
             token.ThrowIfCancellationRequested();
+            hubItems=new();
+            post=false;
             // Capture the UI synchronization context before starting the WinGet worker.
             var bar=activity;
             var updates=await WinGet.Update(packages,token,new Progress<(int step,int total,string name)>(p=>{
@@ -124,24 +146,39 @@ internal sealed partial class Shell {
             StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
         if(!Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
         if(Environment.TickCount64>=plan.Until)throw new OperationCanceledException();
+        bool allowRecent=post;
+        hubItems=new();
+        post=false;
         if(action=="toggle")return await Toggle((StartupItem)rows.Single(),null);
+        if(action=="uninstall"){
+            var app=(InstalledAppEntry)rows.Single();
+            var (snapshot,leftovers,scanFailed)=await Task.Run(async ()=>{
+                var live=InstalledAppsManager.LoadAll(token).Single(x=>x.RegistryKeyName==app.RegistryKeyName&&x.Scope==app.Scope&&
+                    x.UninstallString==app.UninstallString&&x.DisplayName==app.DisplayName&&!string.IsNullOrWhiteSpace(x.UninstallString));
+                var result=await InstalledAppsManager.LaunchUninstall(live,token);
+                if(!result.Completed||result.ExitCode is not (0 or 3010))throw new IOException();
+                auditLog.Append("uninstall",1,Math.Max(0,live.EstimatedSizeBytes),"ok",false,live.DisplayName);
+                var next=new Dictionary<Guid,object>();
+                try{
+                    return (next,Leftovers(next,token,app),false);
+                }catch(Exception error) when(error is OperationCanceledException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
+                    return (new Dictionary<Guid,object>(),(object)Array.Empty<object>(),true);
+                }
+            },token);
+            hubItems=snapshot;
+            post=!scanFailed;
+            return new {rows=leftovers,scanFailed};
+        }
 
         return await Task.Run<object>(async ()=>{
             switch(action){
-                case "uninstall":{
-                    var app=(InstalledAppEntry)rows.Single();
-                    var live=InstalledAppsManager.LoadAll(token).Single(x=>x.RegistryKeyName==app.RegistryKeyName&&x.Scope==app.Scope&&
-                        x.UninstallString==app.UninstallString&&x.DisplayName==app.DisplayName&&!string.IsNullOrWhiteSpace(x.UninstallString));
-                    var result=await InstalledAppsManager.LaunchUninstall(live,token);
-                    if(!result.Completed||result.ExitCode is not (0 or 3010))throw new IOException();
-                    hubItems.Clear();
-                    return new {rows=Leftovers(token,app)};
-                }
                 case "move":{
                     var rules=new Exclusions(Workflow.Local,home);
+                    if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
                     var batch=rows.Cast<ScanEntry>().ToArray();
-                    var res=LeftoverScanner.Quarantine(batch,rules.Matches,token,rules,allowRecent:post);
-                    auditLog.Append("leftovers",res.Moved.Count,batch.Where(b=>res.Moved.Contains(b.Path,StringComparer.OrdinalIgnoreCase)).Sum(b=>b.Length),"ok",true,"leftovers");
+                    var res=LeftoverScanner.Quarantine(batch,rules.Matches,token,rules,allowRecent:allowRecent);
+                    var summary=SummarizeLeftoverQuarantine(batch,res);
+                    auditLog.Append("leftovers",res.Moved.Count,summary.Bytes,summary.Status,true,"leftovers");
                     return new {done=res.Moved.Count};
                 }
                 case "remove":foreach(var app in rows.Cast<StoreApp>())await StoreApp.Query(token,app);break;

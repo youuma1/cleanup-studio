@@ -20,7 +20,7 @@ internal sealed partial class Shell {
         if(operations.Count!=0){
             var states=tweakStore.Inspect(WindowsBuild.Current()).ToDictionary(x=>x.Id);
             foreach(var (id,op) in operations)
-                rows.Add(new("tweak",id,id,op.Utc,null,states[id].Conflict,op.OperationId));
+                rows.Add(new("tweak",id,id,op.Utc,null,!states.TryGetValue(id,out var state)||state.Conflict,op.OperationId));
         }
         var dates=tweakStore.Dates();
         foreach(var t in TweakHistoryStore.Catalog){
@@ -36,9 +36,9 @@ internal sealed partial class Shell {
         }
         return rows.OrderByDescending(x=>x.Utc).ToList();
     }
-    object Timeline(){
+    object Timeline(Dictionary<Guid,object> target){
         var rows=BuildTimeline(new StartupManager().LoadAll(),startupLog.Load(),tweaks,QuarantineStore.Default());
-        return rows.Select(x=>new {id=AddRow(x),kind=x.Kind,name=x.Name,utc=x.Utc,enabled=x.Startup?.Enabled,conflict=x.Conflict}).ToArray();
+        return rows.Select(x=>new {id=AddRow(target,x),kind=x.Kind,name=x.Name,utc=x.Utc,enabled=x.Startup?.Enabled,conflict=x.Conflict}).ToArray();
     }
     internal static async Task<string> ToggleCore(StartupItem item,DateTime? undo,Func<StartupItem[]> loadAll,
         Func<StartupItem,Task> applyChange,HistoryFile<Previous> history){

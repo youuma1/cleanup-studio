@@ -47,6 +47,26 @@ internal static class ForecastTests {
         Scan(volume);
         Require(Driver()==null,"unchanged folders are not growth drivers");
 
+        // A newer snapshot with no growth must supersede an older snapshot that had growth.
+        string staleSnap=Path.Combine(snapshots,"snap-00000000000000000000000000000001.json");
+        string freshSnap=Path.Combine(snapshots,"snap-ffffffffffffffffffffffffffffffff.json");
+        void WriteSnap(string path,string utc,long bytes,long prevBytes){
+            string json=JsonSerializer.Serialize(new{
+                RootPath=volume,
+                CapturedAtUtc=utc,
+                Folders=new[]{new{Path=growing,Bytes=bytes,PreviousBytes=prevBytes}}
+            });
+            using var handle=FileGuard.CreateExclusiveNewFile(path);
+            using var writer=new StreamWriter(new FileStream(handle,FileAccess.Write));
+            writer.Write(json);
+        }
+        WriteSnap(staleSnap,"2099-01-01T00:00:00.0000000Z",1024,512);
+        Require(Driver()=="Projects","older synthetic snapshot with growth becomes active driver");
+        WriteSnap(freshSnap,"2099-01-02T00:00:00.0000000Z",1024,1024);
+        Require(Driver()==null,"newer snapshot without growth must clear stale growth driver");
+        FileGuard.RemoveFileSafe(staleSnap);
+        FileGuard.RemoveFileSafe(freshSnap);
+
         const long GiB=1L<<30;
         var today=new DateTime(2026,12,14);
         StorageForecastResult Forecast(int count,long free)=>StorageForecast.Compute(volume,free,200*GiB,
