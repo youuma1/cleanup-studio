@@ -1999,7 +1999,8 @@ internal static class AiRadar {
         CancellationToken token,
         Func<string[]> activeProcessProvider=null,
         Action<int,int,long,long,string> onProgress=null,
-        TimeSpan? partialMinAge=null){
+        TimeSpan? partialMinAge=null,
+        Action<long> onDeleted=null){
         if(selected==null||selected.Length==0)return new(0,0,0,0);
         if(rules.State!=ExclusionStorageState.Ready)throw new IOException("Exclusions unavailable.");
         var active=(activeProcessProvider??DetectActiveProcesses)();
@@ -2011,7 +2012,28 @@ internal static class AiRadar {
                 throw new IOException($"Active AI process blocks deletion for {item.Platform}.");
         }
 
+        // Probe every member before starting an irreversible bundle. Each actual
+        // removal repeats the identity, timestamps, link and stream checks.
+        var checkedPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var item in selected){
+            if(item.IsDirectory||rules.Matches(Normal(item.Path)))continue;
+            foreach(var member in item.Blocks.Prepend(item.Expected)){
+                token.ThrowIfCancellationRequested();
+                if(member==null||!member.HasIdentity)throw new IOException("changedSinceScan");
+                string path=Normal(member.Path);
+                if(rules.Matches(path)||!checkedPaths.Add(path))continue;
+                if(IsProtectedComfyOutput(path,item.ProtectedComfyOutputs)||ProtectedPaths.IsVirtualDiskPath(path))
+                    throw new IOException("protectedPath");
+                using var probe=FileGuard.OpenForQuarantine(path,member,true);
+            }
+        }
+
         long freed=0;
+        void Delete(ScanEntry entry){
+            long bytes=DeleteFileSafeWithExpected(entry,token);
+            freed+=bytes;
+            onDeleted?.Invoke(bytes);
+        }
         long totalPlanned=selected.Sum(x=>x.UniqueBytes);
         int doneItems=0;
         int deleted=0;
@@ -2050,7 +2072,7 @@ internal static class AiRadar {
         foreach(var root in roots)References(root.Key);
         foreach(var item in final){
             Report(item.Name,freed,force:true);
-            freed+=DeleteFileSafeWithExpected(item.Expected,token);
+            Delete(item.Expected);
             deleted++;
             doneItems++;
         }
@@ -2060,7 +2082,7 @@ internal static class AiRadar {
                 string bp=Normal(block.Path);
                 if(rules.Matches(bp)){skipped++;continue;}
                 if(References(root.Key).Contains(bp)){preservedShared++;continue;}
-                freed+=DeleteFileSafeWithExpected(block,token);
+                Delete(block);
                 deleted++;
             }
             Report("Ollama",freed,force:true);
@@ -2110,7 +2132,7 @@ internal static class AiRadar {
                     foreach(var f in hfFiles){
                         token.ThrowIfCancellationRequested();
                         var expected=FileGuard.Capture(f.Path,allowHardLinks:false);
-                        freed+=DeleteFileSafeWithExpected(expected,token);
+                        Delete(expected);
                         Report(item.Name,freed);
                     }
                     foreach(var dir in subDirs.OrderByDescending(d=>d.Length)){
@@ -2134,7 +2156,7 @@ internal static class AiRadar {
                         throw new IOException("incompleteScan");
                     foreach(var file in files){
                         token.ThrowIfCancellationRequested();
-                        freed+=DeleteFileSafeWithExpected(file,token);
+                        Delete(file);
                         Report(item.Name,freed);
                     }
                     foreach(var dir in subDirs.OrderByDescending(d=>d.Length)){
@@ -2156,7 +2178,7 @@ internal static class AiRadar {
                 if(!valid){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
                 foreach(var member in members){
                     token.ThrowIfCancellationRequested();
-                    freed+=DeleteFileSafeWithExpected(member,token);
+                    Delete(member);
                     Report(item.Name,freed);
                     deleted++;
                 }
@@ -2168,7 +2190,7 @@ internal static class AiRadar {
                     if(liveWritten!=DateTime.MinValue && (DateTime.UtcNow-liveWritten)<effectivePartialMinAge)
                         throw new IOException("Fresh partial download cannot be deleted yet.");
                 }
-                freed+=DeleteFileSafeWithExpected(item.Expected,token);
+                Delete(item.Expected);
                 deleted++;
             }
             doneItems++;

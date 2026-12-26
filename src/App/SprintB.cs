@@ -177,7 +177,7 @@ internal sealed partial class Shell {
                 if(allCopies)title=L.T(direct?"Delete all copies permanently?":"Move all copies to Quarantine?")+"\n"+title;
                 var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
                 if(!Ask(title+"\n\n"+preview)){
-                    auditLog.Append("ai",chosen.Length,0,"declined",true,"User declined");
+                    auditLog.Append("ai",chosen.Length,0,"declined",!direct,"User declined");
                     return new {declined=true};
                 }
                 if(Environment.TickCount64>=aiPlanExpiry)throw new InvalidOperationException();
@@ -196,14 +196,14 @@ internal sealed partial class Shell {
                     });
                 }
                 EmitTransfer(0,chosen.Length,0,estBytes,chosen[0].Name);
-                using var audit=auditLog.Begin("ai",token);
+                using var audit=auditLog.Begin("ai",token,!direct);
                 var outcome=await Task.Run(()=>{
                     AiQuarantineOutcome r=new(0,0,0,0);
                     DuplicateQuarantineService.Locked(()=>{
                         var rules=new Exclusions(Workflow.Local,home);
                         AiRadar.VerifyPlan(chosen,aiItems.Values,token,allCopies,direct);
                         r=direct
-                            ?AiRadar.DeleteSelected(chosen,rules,token,onProgress:EmitTransfer)
+                            ?AiRadar.DeleteSelected(chosen,rules,token,onProgress:EmitTransfer,onDeleted:audit.Record)
                             :AiRadar.QuarantineSelected(chosen,rules,audit.Track(QuarantineStore.Default()),token,onProgress:EmitTransfer);
                     });
                     return r;

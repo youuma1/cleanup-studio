@@ -472,7 +472,22 @@ internal static class AiDependencyTests {
         var qwenShard=shardScan.Items.Single();
         check(qwenShard.Blocks.Length==2&&qwenShard.Reviewable&&qwenShard.CanDirectDelete,
             "4-digit sharded GGUF + mmproj bundled and deletable");
-        var delShard=AiRadar.DeleteSelected([qwenShard],rules,CancellationToken.None,()=>[]);
+        using(var locked=File.Open(mm,FileMode.Open,FileAccess.Read,FileShare.None)){
+            bool refused=false;
+            try{AiRadar.DeleteSelected([qwenShard],rules,default,()=>[]);}
+            catch(System.ComponentModel.Win32Exception){refused=true;}
+            catch(IOException){refused=true;}
+            check(refused&&File.Exists(s1)&&File.Exists(s2),"Locked AI bundle member preserves earlier shards");
+        }
+        var deleteLog=new AuditLogStore(Path.Combine(sandbox,"ai-direct-audit"));
+        Directory.CreateDirectory(Path.Combine(sandbox,"ai-direct-audit"));
+        AiQuarantineOutcome delShard;
+        using(var audit=deleteLog.Begin("ai",default,false)){
+            delShard=AiRadar.DeleteSelected([qwenShard],rules,default,()=>[],onDeleted:audit.Record);
+            audit.Complete();
+        }
+        check(deleteLog.Load().Single() is {Reversible:false,Count:3,Bytes:4300,Status:"ok"},
+            "Permanent AI removal records actual files and bytes as irreversible");
         check(delShard.QuarantinedCount==3&&!File.Exists(s1)&&!File.Exists(s2)&&!File.Exists(mm),
             "Direct delete removes all GGUF shards and exclusive mmproj");
 
