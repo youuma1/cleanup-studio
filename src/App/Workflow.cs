@@ -65,12 +65,15 @@ internal sealed class Workflow:IDisposable {
         try {
             bool preview=false;
             var effectiveFilter=profileFilter is CleanupProfile.All?null:profileFilter;
-            bin=await ShellSta(()=>RecycleBin.Scan(cts.Token),cts.Token);
-            plans=await Task.Run(()=>{
+            var binTask=ShellSta(()=>RecycleBin.Scan(cts.Token),cts.Token);
+            var scanTask=Task.Run(()=>{
                 var rules=new Exclusions(local,profile);
                 preview=rules.State!=ExclusionStorageState.Ready;
                 return engine.Scan(preview ? _=>false : rules.Matches,cts.Token,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:effectiveFilter,progress:progress);
-            });
+            },cts.Token);
+            await Task.WhenAll(binTask,scanTask);
+            bin=await binTask;
+            plans=await scanTask;
             cts.Token.ThrowIfCancellationRequested();
             scanId=preview?Guid.Empty:Guid.NewGuid();
             expiry=now()+300000;

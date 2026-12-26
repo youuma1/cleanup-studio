@@ -31,10 +31,17 @@ internal static class TweakCatalog {
     const string Desktop=@"Control Panel\Desktop";
     const string WindowMetrics=Desktop+@"\WindowMetrics";
     const string ClassicMenu=@"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32";
+    const string BlockedExt=@"Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked";
+    const string Personalize=@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     const string GameConfig=@"System\GameConfigStore";
     const string GameDvr=@"Software\Microsoft\Windows\CurrentVersion\GameDVR";
+    const string GameBar=@"Software\Microsoft\GameBar";
+    const string KeyboardKey=@"Control Panel\Keyboard";
     const string Advertising=@"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo";
     const string Content=@"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+    const string SiufRules=@"Software\Microsoft\Siuf\Rules";
+    const string Engagement=@"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement";
+    const string SearchSettings=@"Software\Microsoft\Windows\CurrentVersion\SearchSettings";
     internal const string Policies=@"Software\Policies\Microsoft\Windows\";
     const string Explorer=Policies+"Explorer", Cloud=Policies+"CloudContent", Mouse=@"Control Panel\Mouse";
     static RegistryTarget D(string name,int value=1,string path=Advanced)=>new(path,name,RegistryValueKind.DWord,[..BitConverter.GetBytes(value)]);
@@ -53,6 +60,12 @@ internal static class TweakCatalog {
         new("explorer.noSyncAds",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("ShowSyncProviderNotifications",0)]),
         new("explorer.noRecentFiles",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("ShowRecent",0,ExplorerKey),D("ShowFrequent",0,ExplorerKey)]),
         new("explorer.showEmptyDrives",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("HideDrivesWithNoMedia",0)]),
+        new("explorer.noClipchampMenu",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[S("{8AB635EC-1C17-494E-A575-0550187E7485}","",BlockedExt)],true),
+        new("explorer.statusBar",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("ShowStatusBar")]),
+        new("explorer.noCheckBoxes",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("AutoCheckSelect",0)]),
+        new("explorer.separateProcess",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("SeparateProcess")]),
+        new("explorer.noSharingWizard",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("SharingWizardOn",0)]),
+        new("explorer.expandToCurrent",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("NavPaneExpandToCurrentFolder")]),
         new("taskbar.endTask",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("TaskbarEndTask",1,Advanced+@"\TaskbarDeveloperSettings")],true),
         new("taskbar.alignLeft",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("TaskbarAl",0)],true),
         new("taskbar.lastActiveClick",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("LastActiveClick")]),
@@ -62,12 +75,27 @@ internal static class TweakCatalog {
         new("taskbar.hideSearch",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("SearchboxTaskbarMode",0,SearchKey)]),
         new("taskbar.hideWidgets",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("TaskbarDa",0)],true),
         new("ux.snappyMenus",TweakCategory.Taskbar,RefreshHint.SignOut,[S("MenuShowDelay","20",Desktop),S("MinAnimate","0",WindowMetrics)]),
+        new("ux.disableTransparency",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("EnableTransparency",0,Personalize)]),
+        new("ux.bestPerformanceVisuals",TweakCategory.Taskbar,RefreshHint.SignOut,[D("TaskbarAnimations",0),D("ListviewAlphaSelect",0),D("ListviewShadow",0)]),
+        new("ux.fastShutdown",TweakCategory.Taskbar,RefreshHint.SignOut,[S("WaitToKillAppTimeout","5000",Desktop),S("HungAppTimeout","2000",Desktop)]),
+        new("ux.jpegWallpaperQuality",TweakCategory.Taskbar,RefreshHint.SignOut,[D("JPEGImportQuality",100,Desktop)]),
+        new("taskbar.noBadges",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("TaskbarBadges",0)],true),
+        new("taskbar.hideCopilotButton",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("ShowCopilotButton",0)],true),
         new("input.noMouseAccel",TweakCategory.Input,RefreshHint.SignOut,[Zero("MouseSpeed"),Zero("MouseThreshold1"),Zero("MouseThreshold2")]),
         new("input.noStickyKeysPrompt",TweakCategory.Input,RefreshHint.SignOut,
             [new(@"Control Panel\Accessibility\StickyKeys","Flags",RegistryValueKind.String,[],4)]),
         new("gaming.disableGameDvr",TweakCategory.Input,RefreshHint.SignOut,[D("GameDVR_Enabled",0,GameConfig),D("AppCaptureEnabled",0,GameDvr)]),
         new("input.noFilterKeysPrompt",TweakCategory.Input,RefreshHint.SignOut,
             [new(@"Control Panel\Accessibility\Keyboard Response","Flags",RegistryValueKind.String,[],4)]),
+        new("gaming.disableFsoGlobal",TweakCategory.Input,RefreshHint.SignOut,[
+            D("GameDVR_FSEBehaviorMode",2,GameConfig),
+            D("GameDVR_HonorUserFSEBehaviorMode",1,GameConfig),
+            D("GameDVR_DXGIHonorFSEWindowsCompatible",1,GameConfig)
+        ]),
+        new("gaming.hideGameBarTips",TweakCategory.Input,RefreshHint.SignOut,[D("ShowStartupPanel",0,GameBar),D("UseNexusForGameBarEnabled",0,GameBar)]),
+        new("input.noToggleKeysPrompt",TweakCategory.Input,RefreshHint.SignOut,
+            [new(@"Control Panel\Accessibility\ToggleKeys","Flags",RegistryValueKind.String,[],4)]),
+        new("input.printScreenSnip",TweakCategory.Input,RefreshHint.SignOut,[D("PrintScreenKeyForSnippingEnabled",1,KeyboardKey)]),
         new("start.section",TweakCategory.Privacy,RefreshHint.SignOut,[D("HideRecommendedSection",1,Explorer)],true),
         new("start.sites",TweakCategory.Privacy,RefreshHint.SignOut,[D("HideRecommendedPersonalizedSites",1,Explorer)],true),
         new("spotlight.thirdParty",TweakCategory.Privacy,RefreshHint.SignOut,[D("DisableThirdPartySuggestions",1,Cloud)]),
@@ -84,6 +112,10 @@ internal static class TweakCatalog {
             D("RotatingLockScreenOverlayEnabled",0,Content),
             D("SubscribedContent-338387Enabled",0,Content)
         ]),
+        new("privacy.noConsumerFeatures",TweakCategory.Privacy,RefreshHint.SignOut,[D("DisableWindowsConsumerFeatures",1,Cloud)]),
+        new("privacy.noFeedbackPrompts",TweakCategory.Privacy,RefreshHint.SignOut,[D("NumberOfSIUFInPeriod",0,SiufRules),D("PeriodInNanoSeconds",0,SiufRules)]),
+        new("privacy.noFinishSetupNag",TweakCategory.Privacy,RefreshHint.SignOut,[D("ScoobeSystemSettingEnabled",0,Engagement)]),
+        new("privacy.noSearchHighlights",TweakCategory.Privacy,RefreshHint.SignOut,[D("IsDynamicSearchBoxEnabled",0,SearchSettings)]),
         Policy("ai.recall","DisableAIDataAnalysis"),Policy("ai.clickToDo","DisableClickToDo"),
         Policy("ai.copilot","TurnOffWindowsCopilot",Policies+"WindowsCopilot")
     ];
