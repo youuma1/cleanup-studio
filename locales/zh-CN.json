@@ -720,6 +720,7 @@
   "Last snapshot": "最新快照",
   "No snapshot yet": "暂无快照",
   "Sort": "排序",
+  "This folder overlaps another cache. Review both paths before removing files manually.": "此文件夹与另一个缓存目录重叠。手动删除文件前请检查两个路径。",
   "Read-only reference tracked in AI Radar (not double-counted here).": "只读参考 · 已在 AI Radar 统计（此处不重复计入）。",
   "Last checked": "上次检查",
   "Release notes": "发行说明",

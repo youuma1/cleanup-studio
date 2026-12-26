@@ -720,6 +720,7 @@
   "Last snapshot": "Último instantâneo",
   "No snapshot yet": "Sem instantâneo ainda",
   "Sort": "Ordenar",
+  "This folder overlaps another cache. Review both paths before removing files manually.": "Esta pasta se sobrepõe a outro cache. Confira os dois caminhos antes de excluir arquivos manualmente.",
   "Read-only reference tracked in AI Radar (not double-counted here).": "Somente leitura · rastreado no AI Radar (não contado em dobro aqui).",
   "Last checked": "Última verificação",
   "Release notes": "Notas da versão",

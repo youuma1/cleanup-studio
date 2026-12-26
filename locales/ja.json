@@ -720,6 +720,7 @@
   "Last snapshot": "最新スナップショット",
   "No snapshot yet": "スナップショットなし",
   "Sort": "並べ替え",
+  "This folder overlaps another cache. Review both paths before removing files manually.": "このフォルダーは別のキャッシュと重複しています。手動でファイルを削除する前に両方のパスを確認してください。",
   "Read-only reference tracked in AI Radar (not double-counted here).": "読み取り専用・AI Radarで集計（二重計上なし）",
   "Last checked": "最終確認",
   "Release notes": "リリースノート",

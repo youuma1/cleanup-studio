@@ -720,6 +720,7 @@
   "Last snapshot": "Последний снимок",
   "No snapshot yet": "Снимков пока нет",
   "Sort": "Сортировка",
+  "This folder overlaps another cache. Review both paths before removing files manually.": "Эта папка пересекается с другим кешем. Проверьте оба пути перед удалением файлов вручную.",
   "Read-only reference tracked in AI Radar (not double-counted here).": "Только чтение · учитывается в AI Radar (без двойного подсчёта).",
   "Last checked": "Последняя проверка",
   "Release notes": "Что нового",

@@ -115,6 +115,8 @@ Disk X-Ray totals are logical sizes, including cloud placeholders. Sparse and co
 
 Storage Changes compares a limited set of folders from each snapshot. A path seen in just one snapshot says only where it was recorded. Its estimated size is excluded from the explanation of the measured change. The Games inventory shows up to 100 games or findings per page.
 
+Dev Space inventories custom cache roots taken directly from tool environment variables. These paths are read-only. Overlapping cache paths are read-only and counted once in the summary. Paths that overlap an AI Radar reference stay outside the cache total.
+
 Quarantine displays 100 groups per page. Page changes preserve checked groups. Changing the search or type clears them. Review the item count, file count and exact bytes before confirming permanent deletion. A batch can include up to 10,000 groups.
 
 AI Radar accepts up to 1,000 items per operation. Choose **Move to Quarantine** for reversible cleanup. **Delete permanently** opens a review of every selected item before Windows asks for final confirmation. The byte estimate accounts for shared model layers. File sizes can differ from the actual change in disk free space. A failed operation can leave a partly removed model, so rescan before retrying.

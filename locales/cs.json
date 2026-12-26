@@ -720,6 +720,7 @@
   "Last snapshot": "Poslední snímek",
   "No snapshot yet": "Zatím bez snímku",
   "Sort": "Řazení",
+  "This folder overlaps another cache. Review both paths before removing files manually.": "Tato složka se překrývá s jinou mezipamětí. Před ručním odstraněním souborů zkontrolujte obě cesty.",
   "Read-only reference tracked in AI Radar (not double-counted here).": "Pouze pro čtení · sledováno v AI Radar (zde se nezapočítává dvakrát).",
   "Last checked": "Poslední kontrola",
   "Release notes": "Poznámky k vydání",

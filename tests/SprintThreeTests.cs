@@ -374,6 +374,32 @@ internal static class SprintThreeTests {
         foreach(var entry in vault.ListEntries())vault.RestoreEntry(entry.Id,default);
         check(File.Exists(Path.Combine(gradleCache,"dep.jar"))&&File.Exists(Path.Combine(shaderCache,"shader.bin")),"DevInspector cache restore");
 
+        string overlap=Directory.CreateDirectory(Path.Combine(sandbox,"cache-overlap")).FullName;
+        string localCache=Directory.CreateDirectory(Path.Combine(overlap,"local","D3DSCache")).FullName;
+        string shader=Path.Combine(localCache,"shader.bin");
+        File.WriteAllBytes(shader,[1,2,3,4]);
+        var same=DeveloperStorageInspector.Inspect(new(){
+            LocalAppData=Path.Combine(overlap,"local"),SccacheDirEnv=localCache,
+            IncludeRegistryWsl=false
+        },default).GetAwaiter().GetResult();
+        check(same.Items.Single() is {ReadOnly:true,CanQuarantine:false}&&same.TotalCacheBytes==4,
+            "DevInspector aliases keep the conservative policy and one total");
+        string nested=Directory.CreateDirectory(Path.Combine(localCache,"cache")).FullName;
+        File.WriteAllBytes(Path.Combine(nested,"generated.bin"),[1,2,3]);
+        var overlaps=DeveloperStorageInspector.Inspect(new(){
+            LocalAppData=Path.Combine(overlap,"local"),DenoDirEnv=nested,
+            IncludeRegistryWsl=false
+        },default).GetAwaiter().GetResult();
+        check(overlaps.Items.Count==2&&overlaps.Items.All(i=>i.ReadOnly&&!i.CanQuarantine&&i.ReasonCode=="overlapping-cache")&&
+            overlaps.TotalCacheBytes==7,"DevInspector overlapping roots are read-only and counted once");
+        reject(()=>DeveloperStorageInspector.QuarantineSelected([overlaps.Items[0]],rules,vault,default),
+            "DevInspector refuses to move an overlapping cache");
+        check(File.Exists(shader),"DevInspector preserves overlapping cache data");
+        var broad=DeveloperStorageInspector.Inspect(new(){
+            UserProfile=overlap,DenoDirEnv=overlap,IncludeRegistryWsl=false
+        },default).GetAwaiter().GetResult();
+        check(broad.Items.Count==0&&broad.Skipped==1,"DevInspector skips a configured profile root");
+
         // 2026 developer caches: Playwright, vcpkg, Deno, Zig, Dart Pub, Electron, Cypress, Puppeteer, Intel ShaderCache
         string dev2026=Directory.CreateDirectory(Path.Combine(sandbox,"dev-2026")).FullName;
         string dev2026Local=Directory.CreateDirectory(Path.Combine(dev2026,"local")).FullName;

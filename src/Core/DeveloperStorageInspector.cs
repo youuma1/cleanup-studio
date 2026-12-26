@@ -63,6 +63,10 @@ internal sealed class DeveloperStorageResult {
 internal sealed record DeveloperStorageOutcome(long FreedBytes,int QuarantinedCount,int Skipped);
 
 internal static class DeveloperStorageInspector {
+    sealed record CacheTarget(string Full,string Category,string Platform,string Name,string ReasonCode,bool ForceReadOnly,bool ExcludeFromTotal){
+        internal bool OverlapsOther {get;set;}
+    }
+
     static readonly HashSet<string> ProtectedSubfolders=new(StringComparer.OrdinalIgnoreCase){
         "saves","savegames","savedgames","mods","assets","content","source","projectsettings"
     };
@@ -88,6 +92,8 @@ internal static class DeveloperStorageInspector {
     internal static bool IsVhdxPath(string path){
         return ProtectedPaths.IsVirtualDiskPath(path);
     }
+
+    static bool Overlaps(string a,string b)=>ProtectedPaths.IsUnderRoot(a,b)||ProtectedPaths.IsUnderRoot(b,a);
 
     internal static bool IsQuarantineAllowed(DeveloperStorageItem item){
         if(item==null)return false;
@@ -226,27 +232,49 @@ internal static class DeveloperStorageInspector {
         Task<string> dockerTask=options.RunDockerDf?QueryDockerDf(options.ProgramFiles,token):null;
 
         // 2. Rebuildable Developer, Engine, and Shader Caches (never saves/projects/mods, never .vhdx)
-        var cacheTargets=new List<(string Full,string Category,string Platform,string Name,string ReasonCode,bool ForceReadOnly,bool ExcludeFromTotal)>(48);
+        var cacheTargets=new List<CacheTarget>(48);
+        var cacheIndices=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+        var protectedRoots=ProtectedPaths.ProtectedVirtualDiskRoots();
+        string[] profileRoots=[options.UserProfile,options.LocalAppData,options.AppData,options.ProgramFiles];
         void ScanCache(string path,string category,string platform,string name,string reasonCode,bool forceReadOnly=false,bool excludeFromTotal=false){
             token.ThrowIfCancellationRequested();
-            if(string.IsNullOrWhiteSpace(path)||!Directory.Exists(path))return;
+            if(string.IsNullOrWhiteSpace(path))return;
             string full;
-            try{full=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)));}
-            catch{return;}
-            if(!FileGuard.SafeDirectory(full)){result.Skipped++;return;}
-            if(!seen.Add(full))return;
-            cacheTargets.Add((full,category,platform,name,reasonCode,forceReadOnly,excludeFromTotal));
+            try{
+                if(!FileGuard.IsAbsoluteDrivePath(path))return;
+                full=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)));
+                if(!FileGuard.ExistsForRecovery(full))return;
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException){
+                result.Errors++;
+                return;
+            }
+            if(full.Length<=3||profileRoots.Any(root=>ProtectedPaths.IsUnderRoot(root,full))||
+               ProtectedPaths.IsInProtectedVirtualDiskRoot(full,protectedRoots)||!FileGuard.SafeDirectory(full)){
+                result.Skipped++;
+                return;
+            }
+            var target=new CacheTarget(full,category,platform,name,reasonCode,forceReadOnly,excludeFromTotal);
+            if(cacheIndices.TryGetValue(full,out int index)){
+                var previous=cacheTargets[index];
+                // An explicit read-only reference takes priority over an alias from a tool setting.
+                var preferred=excludeFromTotal&&!previous.ExcludeFromTotal?target:previous;
+                cacheTargets[index]=preferred with{
+                    ForceReadOnly=forceReadOnly||previous.ForceReadOnly,
+                    ExcludeFromTotal=excludeFromTotal||previous.ExcludeFromTotal
+                };
+                return;
+            }
+            cacheIndices.Add(full,cacheTargets.Count);
+            cacheTargets.Add(target);
         }
 
         static (DeveloperStorageItem Item,long Skipped,long Errors,bool ExcludeFromTotal) ScanOneCache(
-            (string Full,string Category,string Platform,string Name,string ReasonCode,bool ForceReadOnly,bool ExcludeFromTotal) target,
-            FileGuard.IdentityReader identityReader,
-            CancellationToken ct){
+            CacheTarget target,FileGuard.IdentityReader identityReader,CancellationToken ct){
             ct.ThrowIfCancellationRequested();
             var totals=new ScanTotals();
             long bytes=0;
             int files=0;
-            bool hasProtected=target.ForceReadOnly;
+            bool hasProtected=target.ForceReadOnly||target.OverlapsOther;
             var samples=new List<string>(8);
             foreach(var entry in FastScanner.Walk(target.Full,totals,ct,false,false,DateTime.MinValue,true)){
                 if(entry.Directory){
@@ -278,7 +306,7 @@ internal static class DeveloperStorageInspector {
                 FileCount=files,
                 ReadOnly=hasProtected,
                 CanQuarantine=!hasProtected,
-                ReasonCode=target.ReasonCode,
+                ReasonCode=target.OverlapsOther&&!target.ExcludeFromTotal?"overlapping-cache":target.ReasonCode,
                 SampleFiles=samples.ToArray(),
                 Expected=rootEntry
             };
@@ -288,7 +316,7 @@ internal static class DeveloperStorageInspector {
         if(!string.IsNullOrWhiteSpace(options.CargoHomeEnv))
             ScanCache(Path.Combine(options.CargoHomeEnv,"registry","cache"),"developer","Cargo","Cargo Registry Cache","build-cache");
         if(!string.IsNullOrWhiteSpace(options.NuGetPackagesEnv))
-            ScanCache(options.NuGetPackagesEnv,"developer","NuGet","NuGet Packages","build-cache");
+            ScanCache(options.NuGetPackagesEnv,"developer","NuGet","NuGet Packages","build-cache",forceReadOnly:true);
         if(!string.IsNullOrWhiteSpace(options.GradleUserHomeEnv))
             ScanCache(Path.Combine(options.GradleUserHomeEnv,"caches"),"developer","Gradle","Gradle Caches","build-cache");
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
@@ -310,13 +338,13 @@ internal static class DeveloperStorageInspector {
             ScanCache(Path.Combine(options.UserProfile,".bun","install","cache"),"developer","Bun","Bun Install Cache","build-cache",forceReadOnly:true);
 
         if(!string.IsNullOrWhiteSpace(options.PlaywrightBrowsersEnv))
-            ScanCache(options.PlaywrightBrowsersEnv,"developer","Playwright","Playwright Browsers","build-cache");
+            ScanCache(options.PlaywrightBrowsersEnv,"developer","Playwright","Playwright Browsers","build-cache",forceReadOnly:true);
         if(!string.IsNullOrWhiteSpace(options.VcpkgBinaryCacheEnv))
-            ScanCache(options.VcpkgBinaryCacheEnv,"developer","vcpkg","vcpkg Binary Cache","build-cache");
+            ScanCache(options.VcpkgBinaryCacheEnv,"developer","vcpkg","vcpkg Binary Cache","build-cache",forceReadOnly:true);
         if(!string.IsNullOrWhiteSpace(options.DenoDirEnv))
-            ScanCache(options.DenoDirEnv,"developer","Deno","Deno Cache","build-cache");
+            ScanCache(options.DenoDirEnv,"developer","Deno","Deno Cache","build-cache",forceReadOnly:true);
         if(!string.IsNullOrWhiteSpace(options.ZigCacheEnv))
-            ScanCache(options.ZigCacheEnv,"developer","Zig","Zig Global Cache","build-cache");
+            ScanCache(options.ZigCacheEnv,"developer","Zig","Zig Global Cache","build-cache",forceReadOnly:true);
         if(!string.IsNullOrWhiteSpace(options.PubCacheEnv))
             ScanCache(options.PubCacheEnv,"developer","Flutter / Dart","Dart Pub Cache","build-cache",forceReadOnly:true);
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
@@ -328,7 +356,7 @@ internal static class DeveloperStorageInspector {
             ScanCache(Path.Combine(options.UserProfile,".cache","pre-commit"),"developer","pre-commit","pre-commit Cache","build-cache");
         }
         if(!string.IsNullOrWhiteSpace(options.SccacheDirEnv))
-            ScanCache(options.SccacheDirEnv,"developer","sccache","sccache Build Cache","build-cache");
+            ScanCache(options.SccacheDirEnv,"developer","sccache","sccache Build Cache","build-cache",forceReadOnly:true);
         if(!string.IsNullOrWhiteSpace(options.AppData)){
             // Only V8 bytecode cache (CachedData); never touch User/ or workspaceStorage.
             ScanCache(Path.Combine(options.AppData,"Cursor","CachedData"),"developer","Cursor","Cursor CachedData","build-cache");
@@ -376,6 +404,17 @@ internal static class DeveloperStorageInspector {
         if(!string.IsNullOrWhiteSpace(hfHub))
             ScanCache(hfHub,"developer","Hugging Face","HuggingFace Hub (see AI Radar)","ai-radar-ref",forceReadOnly:true,excludeFromTotal:true);
 
+        // A parent and its separately discovered children cannot be moved independently.
+        for(int i=0;i<cacheTargets.Count;i++)
+        for(int j=i+1;j<cacheTargets.Count;j++){
+            var first=cacheTargets[i];
+            var second=cacheTargets[j];
+            if(Overlaps(first.Full,second.Full)){
+                first.OverlapsOther=true;
+                second.OverlapsOther=true;
+            }
+        }
+
         if(cacheTargets.Count>0){
             var scanned=new (DeveloperStorageItem Item,long Skipped,long Errors,bool ExcludeFromTotal)[cacheTargets.Count];
             if(cacheTargets.Count==1){
@@ -391,14 +430,19 @@ internal static class DeveloperStorageInspector {
                     },
                     reader=>reader.Dispose());
             }
-            for(int i=0;i<scanned.Length;i++){
-                var s=scanned[i];
-                result.Skipped+=s.Skipped;
-                result.Errors+=s.Errors;
-                if(s.Item!=null){
-                    result.Items.Add(s.Item);
-                    if(!s.ExcludeFromTotal)result.TotalCacheBytes+=s.Item.SizeBytes;
-                }
+            var references=cacheTargets.Where(t=>t.ExcludeFromTotal).Select(t=>t.Full).ToArray();
+            var included=new List<DeveloperStorageItem>();
+            foreach(var entry in scanned){
+                result.Skipped+=entry.Skipped;
+                result.Errors+=entry.Errors;
+                if(entry.Item is not {} item)continue;
+                result.Items.Add(item);
+                // Leave AI Radar references out of both enclosing and nested cache totals.
+                if(!entry.ExcludeFromTotal&&!references.Any(path=>Overlaps(path,item.Path)))included.Add(item);
+            }
+            foreach(var item in included){
+                if(!included.Any(parent=>parent.Path.Length<item.Path.Length&&ProtectedPaths.IsUnderRoot(item.Path,parent.Path)))
+                    result.TotalCacheBytes+=item.SizeBytes;
             }
         }
 
