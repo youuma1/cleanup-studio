@@ -54,15 +54,24 @@ function move(items:Item[],ids:string[],kind:string){
  }
  return {bytes:sum(selected),quarantined:selected.length,skipped:0,seconds:.4,failed:0,delta:0}
 }
+// These are the two known content matches in the synthetic catalog.
+// The Orbit manifests share one physical layer and are not independent copies.
+const duplicatePairs=[['model0','model1'],['model2','model3']]
+const orbitIds=['model4','model5']
 function radar(){
  const active=models.filter(available)
- const pairs=active.filter(r=>!r.blocked&&active.some(x=>x!==r&&!x.blocked&&x.bytes===r.bytes))
- const rows=active.map(r=>({...r,duplicateGroup:pairs.includes(r)?(r.bytes>=28*GB?'a1f4c2':'b8e3d1'):null,crossEcosystem:pairs.includes(r)}))
- const sharedIds=['model4','model5'].filter(id=>rows.some(r=>r.id===id))
+ const pairs=duplicatePairs.filter(pair=>pair.every(id=>!removed.has(id)))
+ const sharedIds=orbitIds.filter(id=>!removed.has(id))
+ const rows=active.map(r=>{
+   const duplicateGroup=pairs.find(pair=>pair.includes(r.id))?.[0]??null
+   return {...r,duplicateGroup,crossEcosystem:!!duplicateGroup}
+ })
  const blobGraph=sharedIds.length?[{k:'b0',b:20*GB,ext:0,m:sharedIds}]:[]
+ const duplicateBytes=rows.reduce((total,row)=>total+(row.duplicateGroup===row.id?row.bytes:0),0)
  return {rows,blobGraph,scanId:'ai',activeProcesses:[],totalModels:rows.length,logicalBytes:sum(rows),
-   totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0)+20*GB,sharedBytes:20*GB,duplicateBytes:sum(pairs)/2,
-   duplicateGroupCount:pairs.length/2,crossEcosystemDuplicateGroups:pairs.length/2,skipped:0,errors:0,errorDetails:[],
+   totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0)+(sharedIds.length?20*GB:0),
+   sharedBytes:sharedIds.length>1?20*GB:0,duplicateBytes,
+   duplicateGroupCount:pairs.length,crossEcosystemDuplicateGroups:pairs.length,skipped:0,errors:0,errorDetails:[],
    locations:['Ollama','LM Studio','Hugging Face','ComfyUI','TorchHub'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:'C:\\Models\\'+platform}))}
 }
 const caches=([
@@ -162,14 +171,23 @@ async function dispatch(method:string,p:Params){
  case 'cleanup.prepare':case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
    plan=p.ids??[];return {planId:method}
  case 'ai.execute':{
-   const picked=models.filter(x=>!x.blocked&&plan.includes(x.id))
-   const direct=aiDirect;aiDirect=false
-   if(direct!==(p.confirmed===true))throw -32602
+   const selected=new Set(plan)
+   const direct=aiDirect
+   aiDirect=false
+   plan=[]
+   if(!selected.size||direct!==(p.confirmed===true))throw -32602
+   const active=orbitIds.filter(id=>!removed.has(id))
+   const remaining=active.filter(id=>!selected.has(id))
+   const preservedSharedBlobs=remaining.length>0&&remaining.length<active.length?1:0
+   const layerOwner=remaining.length?undefined:active[0]
+   const picked=models.filter(x=>available(x)&&!x.blocked&&selected.has(x.id))
+     .map(x=>({...x,bytes:x.exclusiveBytes+(x.id===layerOwner?20*GB:0)}))
+   if(picked.length!==selected.size)throw -32602
    if(direct){
      for(const item of picked)removed.add(item.id)
-     return {declined:false,direct:true,bytes:sum(picked),quarantined:picked.length,preservedSharedBlobs:1,skipped:0,seconds:.2}
+     return {declined:false,direct:true,bytes:sum(picked),quarantined:picked.length,preservedSharedBlobs,skipped:0,seconds:.2}
    }
-   return {...move(models.filter(x=>!x.blocked),plan,'Duplicate'),direct:false,preservedSharedBlobs:1}
+   return {...move(picked,[...selected],'Duplicate'),direct:false,preservedSharedBlobs}
  }
  case 'vault.count':return Array.from(vault.values()).reduce((n,x)=>n+x.count,0)
  case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
