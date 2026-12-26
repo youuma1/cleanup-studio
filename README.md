@@ -11,7 +11,7 @@ Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, 
 [![Lite x64 ~942 KB](https://img.shields.io/badge/Lite%20x64-~942%20KB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Interactive Demo](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
-Start **Disk X-Ray** in one click, inspect sparse/compressed physical disk usage, compare folder snapshots over time, review local AI model bundles in **AI Radar 3.1**, and preview 14 per-user Windows tweaks with **Exact Snapshot Undo** — all offline, without UAC, and with reversible **Quarantine**.
+Start **Disk X-Ray** in one click, inspect sparse/compressed physical disk usage, compare folder snapshots over time, review local AI model bundles in **AI Radar 3.1**, and preview 50 per-user Windows tweaks with **Exact Snapshot Undo** — all offline, without UAC, and with reversible **Quarantine**.
 
 ![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
 
@@ -98,11 +98,11 @@ See [CHANGELOG.md](CHANGELOG.md) for earlier releases (`v1.7.0`, `v1.6.0`, `v1.5
 | Area | Capabilities |
 | --- | --- |
 | **Disk Map, PhysicalBytes & Forecast** | HiDPI Canvas Treemap, zero-syscall `PhysicalBytes` for sparse/compressed NTFS files, cloud-only placeholder awareness (no accidental OneDrive hydration), **"Where did my space go?"** multi-window snapshot diffs (since last run / 7d / 30d), and linear Storage Forecast (≥ 3 daily snapshots). |
-| **AI Radar 3.1** | Unified radar for **Ollama**, **LM Studio 0.4+**, **`llama.cpp`**, **Foundry Local**, **ModelScope**, **HuggingFace Hub & Xet**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only OCI), **ComfyUI** (`output` strictly excluded, `temp` separate), **Stability Matrix / InvokeAI / SwarmUI**, **Jan**, **KoboldCpp**, and **vLLM / PyTorch / Triton / CUDA / AI IDE** caches with shared-blob dependency graph (`AiBlobGraph`) and atomic multi-file bundles. |
+| **AI Radar 3.1** | Unified radar for **Ollama**, **LM Studio 0.4+**, **`llama.cpp`**, **Foundry Local**, **ModelScope**, **HuggingFace Hub & Xet**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only OCI), **ComfyUI** (`output` strictly excluded, `temp` separate), **Stability Matrix / InvokeAI / SwarmUI**, **Jan**, **KoboldCpp**, and **vLLM / PyTorch / Triton / CUDA / AI IDE** caches with shared-blob dependency graph (`AiBlobGraph`) and grouped multi-file bundles. |
 | **Developer Storage Inspector 2.0** | On-demand inspector in `Dev Space`: Docker Desktop & WSL2 `.vhdx` virtual disks are **strictly read-only** with copyable maintenance commands. Safe preview & Quarantine for Gradle, Android SDK, Unity, Unreal DDC, Conda/Mamba, Poetry, Ruff, Triton, pre-commit, Composer, sccache, JetBrains Toolbox, Playwright, vcpkg, Deno, Zig, Godot, Electron, Cypress, Puppeteer, Cursor/Windsurf/VS Code `CachedData`, and DirectX/NVIDIA/Optix/AMD/Intel shader caches (`PyTorch Hub` tracked as read-only `ai-radar-ref`). |
 | **Cleanup, Smart Downloads & Dev Space** | Profile-scoped cache scans (`Basic`, `GamerMedia`, `Developer`, `All` — 56 rules including LibreWolf, Notion, Figma, Obsidian, Claude Desktop, Discord Canary, Windsurf, VS Code Insiders, Ruff, Poetry), Smart Downloads Sweeper (`.exe`, `.msi`, `.msix`/`.msixbundle`, `.appx`/`.appxbundle`, `.iso`, `.img`, `.zip`, `.7z`, `.rar`, `.tar`/`.gz`/`.tgz`/`.xz`/`.bz2`/`.zst`), and manifest-verified Dev Space build artifact cleanup (`.sln`/`.slnx`, `Cargo.toml`, `package.json`, `pyproject.toml` + `.nox`/`.tox`, `build.zig`). |
 | **Duplicates, Quarantine & Undo Center** | SSD/HDD-adaptive 3-point + full SHA-256 Duplicate Finder with explicit keeper selection, crash-safe journaled Quarantine (`Prepared → Moved → Committed`), in-place SHA-256 integrity checks, and one unified Undo timeline for Quarantine, Startup toggles, and HKCU tweaks. |
-| **Games Inventory & Windows Tools** | Read-only Steam/Epic inventory, Startup manager with Fluent toggles and local `CompanyName` metadata, WinGet updates/pins/history, safe AppX packages, 14 reversible HKCU tweaks with Drift Detection, `Ctrl+B` sidebar toggle, `Ctrl+K` command palette (including instant X-Ray, folder analysis, updates & sidebar actions), and `?` keyboard shortcuts modal. |
+| **Games Inventory & Windows Tools** | Read-only Steam/Epic inventory, Startup manager with Fluent toggles and local `CompanyName` metadata, WinGet updates/pins/history, safe AppX packages, 50 reversible HKCU tweaks with Drift Detection, `Ctrl+B` sidebar toggle, `Ctrl+K` command palette (including instant X-Ray, folder analysis, updates & sidebar actions), and `?` keyboard shortcuts modal. |
 | **Trust Center, Reports & 9 Languages** | Runtime checks for FileGuard ACL, process privileges, and WebView2 request filter; schema v2 HTML/JSON reports with `Privacy Mode`; 9 embedded Brotli locales (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS`, see [docs/TRANSLATING.md](docs/TRANSLATING.md)); and opt-in GitHub release checks. |
 
 ---
@@ -116,6 +116,8 @@ Disk X-Ray totals are logical sizes, including cloud placeholders. Sparse and co
 Storage Changes compares a limited set of folders from each snapshot. A path seen in just one snapshot says only where it was recorded. Its estimated size is excluded from the explanation of the measured change. The Games inventory shows up to 100 games or findings per page.
 
 Quarantine displays 100 groups per page. Page changes preserve checked groups. Changing the search or type clears them. Review the item count, file count and exact bytes before confirming permanent deletion. A batch can include up to 10,000 groups.
+
+AI Radar accepts up to 1,000 items per operation. Choose **Move to Quarantine** for reversible cleanup. **Delete permanently** opens a review of every selected item before Windows asks for final confirmation. The byte estimate accounts for shared model layers. File sizes can differ from the actual change in disk free space. A failed operation can leave a partly removed model, so rescan before retrying.
 
 Changing the search in Apps or AI Radar clears checked rows. In AI Radar, choosing a copy to keep or preparing the duplicate plan clears restrictive filters so you can review copies across platforms.
 

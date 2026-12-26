@@ -104,7 +104,7 @@ let plan:string[]=[],aiDirect=false
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
-type Params={direct?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={confirmed?:boolean,direct?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -164,6 +164,7 @@ async function dispatch(method:string,p:Params){
  case 'ai.execute':{
    const picked=models.filter(x=>!x.blocked&&plan.includes(x.id))
    const direct=aiDirect;aiDirect=false
+   if(direct!==(p.confirmed===true))throw -32602
    if(direct){
      for(const item of picked)removed.add(item.id)
      return {declined:false,direct:true,bytes:sum(picked),quarantined:picked.length,preservedSharedBlobs:1,skipped:0,seconds:.2}

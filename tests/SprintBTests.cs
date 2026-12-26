@@ -451,6 +451,11 @@ internal static class SprintBTests {
         check(Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="updates.check",@params=new{}})).Method=="updates.check","RPC updates.check");
         check(Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="sweeper.scan",@params=new{minDays=30,minMb=50}})).Method=="sweeper.scan","RPC sweeper.scan");
         reject(()=>Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="sweeper.scan",@params=new{minDays=-1,minMb=50}})),"RPC rejects negative minDays");
+        var repeatedId=Guid.NewGuid();
+        reject(()=>Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="ai.prepare",
+            @params=new{scanId=Guid.NewGuid(),ids=new[]{repeatedId,repeatedId},direct=true}})),"RPC rejects duplicate AI deletion IDs");
+        reject(()=>Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="ai.execute",
+            @params=new{planId=Guid.NewGuid(),confirmed=false}})),"RPC rejects false AI deletion confirmation");
         reject(()=>Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="ai.prepare",@params=new{scanId=Guid.Empty,ids=new[]{Guid.NewGuid()}}})),"RPC rejects empty ai scanId");
     }
 }

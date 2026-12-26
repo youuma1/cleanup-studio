@@ -3,6 +3,7 @@
  import {BrainCircuit,FolderPlus,RefreshCw,ShieldCheck,AlertTriangle,Trash2,X,ChevronDown,ChevronUp} from '@lucide/svelte'
  import {call} from './rpc'
  import Share from './Share.svelte'
+ import {confirmationKeys} from './confirmation'
 
  type BlobNode={k:string,b:number,ext:number,m:string[]}
  type Row={inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean}
@@ -122,13 +123,32 @@
    }finally{busy=''}
  }
 
+ const batchLimit=1000
+ const overLimit=$derived(selected.length>batchLimit)
+ let review=$state<HTMLDialogElement>()
+ let reviewing=$state(false)
+
+ function reviewDeletion(){
+   if(!review||!scan||busy||disabled||overLimit||!selected.length||selectedRows.length!==selected.length)return
+   reviewing=true
+   review.returnValue=''
+   review.showModal()
+   review.querySelector<HTMLButtonElement>('button[value=cancel]')?.focus()
+ }
+
+ function finishReview(){
+   if(review?.open)return
+   reviewing=false
+   if(review?.returnValue==='delete')void execute(true)
+ }
+
  async function execute(direct:boolean){
-   if(busy||disabled||!scan||!selected.length||selectedRows.length!==selected.length)return
+   if(busy||disabled||!scan||overLimit||!selected.length||selectedRows.length!==selected.length)return
    if(!direct&&!canQuarantineSelected)return
    busy='ai';message='';outcome=undefined
    try{
      const plan=await call<{planId:string}>('ai.prepare',{scanId:scan.scanId,ids:selectedRows.map(r=>r.id),...(direct?{direct:true}:{})})
-     const res=await call<Outcome>('ai.execute',{planId:plan.planId})
+     const res=await call<Outcome>('ai.execute',{planId:plan.planId,...(direct?{confirmed:true}:{})})
      if(res.declined){
        message=t('Cancelled')
        return
@@ -162,7 +182,7 @@
 
 {#if outcome&&!outcome.declined}
  <article class="result" role="status">
- <p>{outcome.direct?t('Deleted permanently · space freed immediately'):t('Quarantined · space is freed after permanent deletion')}</p>
+ <p>{outcome.direct?t('Deleted file sizes · change in free space unknown'):t('Quarantined · space is freed after permanent deletion')}</p>
   <ShieldCheck/>
   <div>
    <h2>{(outcome.direct?t('Deleted '):t('Quarantined '))+size(outcome.bytes)}</h2>
@@ -304,6 +324,28 @@
  {/if}
 
  {#if visible.length}
+  {#if overLimit}<p role="alert">{t('Select at most {0} items at a time.',batchLimit)}</p>{/if}
+  <dialog {@attach confirmationKeys} bind:this={review} onclose={finishReview} aria-label={t('Delete permanently?')}>
+   <form method="dialog">
+    <h2>{t('Delete permanently?')}</h2>
+    <p>{t('Permanent deletion cannot be undone.')}</p>
+    <b>{t('Selected')} · {selectedRows.length} · {t('Estimated bytes')} · {selectedBytes.toLocaleString(document.documentElement.lang)}</b>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling inside the bounded review list) -->
+    <ul tabindex="0" aria-label={t('Selected')}>
+     {#if reviewing}
+      {#each selectedRows as row,index (row.id)}
+       <li>{row.platform} · {privacy?t('Selected')+' '+(index+1):row.label??row.name} · {size(row.bytes)}
+        {#if !privacy}<small>{row.path}</small>{/if}
+       </li>
+      {/each}
+     {/if}
+    </ul>
+    <footer>
+     <button value="cancel">{t('Cancel')}</button>
+     <button value="delete" class="danger-cta">{t('Delete permanently')}</button>
+    </footer>
+   </form>
+  </dialog>
   <div class="action-dock">
    <div class="dock-start">
     <b>{selected.length} · {size(selectedBytes)}</b>
@@ -312,10 +354,10 @@
     </button>
    </div>
    <div class="dock-center">
-    <button class="primary hero" disabled={!selected.length||selectedRows.length!==selected.length||!canQuarantineSelected||!!busy} onclick={()=>execute(false)} title={!canQuarantineSelected&&selected.length?t('Direct delete only'):''}>
+    <button class="primary hero" disabled={overLimit||!selected.length||selectedRows.length!==selected.length||!canQuarantineSelected||!!busy} onclick={()=>execute(false)} title={!canQuarantineSelected&&selected.length?t('Direct delete only'):''}>
      <ShieldCheck/>{t('Move to Quarantine')}
     </button>
-    <button class="danger-cta" disabled={!selected.length||selectedRows.length!==selected.length||!!busy} onclick={()=>execute(true)}>
+    <button class="danger-cta" disabled={overLimit||!selected.length||selectedRows.length!==selected.length||!!busy} onclick={reviewDeletion}>
      <Trash2/>{t('Delete permanently')}
     </button>
    </div>
@@ -324,6 +366,13 @@
 {/if}
 
 <style>
+ dialog form{overflow-wrap:anywhere}
+ dialog h2{margin:0}
+ dialog ul{list-style:none;padding:0;max-height:30vh;overflow:auto}
+ dialog li{padding:8px 0;border-top:1px solid var(--hairline)}
+ dialog small{display:block;overflow-wrap:anywhere}
+ dialog footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:0}
+ dialog button{width:auto;white-space:normal}
  .actions,.bar,.title,.stats-right,.toolbar-end,.row-end{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .toolbar-end{margin-left:auto;gap:12px}
  .model-row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hairline);padding:10px 0;flex-wrap:wrap}

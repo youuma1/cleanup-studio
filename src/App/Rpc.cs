@@ -125,12 +125,20 @@ internal static class Rpc {
                 Require((count==1||count==2&&p.GetProperty("confirmed").GetBoolean())&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
             case "tweaks.execute":
                 Require(count==2&&p.GetProperty("confirmed").GetBoolean()&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
-            case "tools.execute":case "ai.execute":case "sweeper.execute":case "dev.inspect.execute":
+            case "ai.execute":
+                Require((count==1||count==2&&p.GetProperty("confirmed").GetBoolean())&&p.GetProperty("planId").GetGuid()!=Guid.Empty);
+                break;
+            case "tools.execute":case "sweeper.execute":case "dev.inspect.execute":
                 Require(count==1&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
             case "ai.prepare":
                 Require((count is >=2 and <=4)&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);
                 var aiBatch=p.GetProperty("ids");
-                Require(aiBatch.GetArrayLength() is >0 and <=1000&&aiBatch.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
+                Require(aiBatch.GetArrayLength() is >0 and <=1000);
+                var aiIds=new System.Collections.Generic.HashSet<Guid>();
+                foreach(var element in aiBatch.EnumerateArray()){
+                    var modelId=element.GetGuid();
+                    Require(modelId!=Guid.Empty&&aiIds.Add(modelId));
+                }
                 foreach(var prop in p.EnumerateObject()){
                     Require(prop.Name is "scanId" or "ids" or "confirmAllCopies" or "direct");
                     if(prop.Name is "confirmAllCopies" or "direct")prop.Value.GetBoolean();

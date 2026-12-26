@@ -146,7 +146,7 @@ internal sealed partial class Shell {
                 aiDirect=false;
                 if(aiScanId==Guid.Empty||p.GetProperty("scanId").GetGuid()!=aiScanId||Environment.TickCount64>=aiScanExpiry)
                     throw new InvalidOperationException();
-                var wanted=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).Distinct().ToArray();
+                var wanted=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).ToArray();
                 if(wanted.Length==0||wanted.Any(id=>!aiItems.ContainsKey(id)))throw new InvalidOperationException();
                 var chosen=wanted.Select(id=>aiItems[id]).ToArray();
                 bool direct=p.TryGetProperty("direct",out var directProp)&&directProp.GetBoolean();
@@ -170,10 +170,13 @@ internal sealed partial class Shell {
                 aiPlanId=Guid.Empty;
                 aiSelected=[];
                 aiDirect=false;
+                bool reviewed=p.TryGetProperty("confirmed",out var confirmed)&&confirmed.GetBoolean();
+                if(direct!=reviewed)throw new InvalidOperationException();
                 long estBytes=aiBlobGraph.EstimateReclaimable(chosen.Select(x=>x.Id));
                 string title=direct
                     ?L.T("Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes))
                     :L.T("Move selected AI models/caches to reversible Quarantine? ({0} · {1}) Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes));
+                if(direct)title+=$"\n{L.T("Estimated bytes")} {estBytes:N0}";
                 if(allCopies)title=L.T(direct?"Delete all copies permanently?":"Move all copies to Quarantine?")+"\n"+title;
                 var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
                 if(!Ask(title+"\n\n"+preview)){
