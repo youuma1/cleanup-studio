@@ -831,5 +831,20 @@
   "Not processed": "未処理",
   "This cannot be undone.": "この操作は元に戻せません。",
   "Files will be permanently removed from the quarantine vault.": "ファイルは隔離庫から完全に削除されます。",
-  "Clear selection": "選択を解除"
+  "Clear selection": "選択を解除",
+  "Available updates: {0}": "利用可能な更新: {0}",
+  "Update all": "すべて更新",
+  "Update available": "更新あり",
+  "Source": "ソース",
+  "WinGet is not installed": "WinGet がインストールされていません",
+  "Install or repair App Installer (winget) and check again.": "App Installer (winget) をインストールまたは修復してから、もう一度確認してください。",
+  "WinGet check failed": "WinGet の確認に失敗しました",
+  "Check App Installer and available sources, then try again.": "App Installer と利用可能なソースを確認してから、再試行してください。",
+  "All apps are up to date": "すべてのアプリは最新です",
+  "No updates were found. Check again later or include unknown versions.": "更新が見つかりませんでした。後でもう一度確認するか、不明なバージョンを含めてください。",
+  "Partial list: some rows could not be read.": "リストが不完全です: 一部の行を読み取れませんでした。",
+  "Update selected": "選択したものを更新",
+  "Retry": "再試行",
+  "Not pinned": "固定なし",
+  "Update failed": "更新に失敗しました"
 }

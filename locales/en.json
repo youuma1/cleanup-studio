@@ -831,5 +831,20 @@
   "Not processed": "Not processed",
   "This cannot be undone.": "This cannot be undone.",
   "Files will be permanently removed from the quarantine vault.": "Files will be permanently removed from the quarantine vault.",
-  "Clear selection": "Clear selection"
+  "Clear selection": "Clear selection",
+  "Available updates: {0}": "Available updates: {0}",
+  "Update all": "Update all",
+  "Update available": "Update available",
+  "Source": "Source",
+  "WinGet is not installed": "WinGet is not installed",
+  "Install or repair App Installer (winget) and check again.": "Install or repair App Installer (winget) and check again.",
+  "WinGet check failed": "WinGet check failed",
+  "Check App Installer and available sources, then try again.": "Check App Installer and available sources, then try again.",
+  "All apps are up to date": "All apps are up to date",
+  "No updates were found. Check again later or include unknown versions.": "No updates were found. Check again later or include unknown versions.",
+  "Partial list: some rows could not be read.": "Partial list: some rows could not be read.",
+  "Update selected": "Update selected",
+  "Retry": "Retry",
+  "Not pinned": "Not pinned",
+  "Update failed": "Update failed"
 }

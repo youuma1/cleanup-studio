@@ -831,5 +831,20 @@
   "Not processed": "Non traité",
   "This cannot be undone.": "Cette action est irréversible.",
   "Files will be permanently removed from the quarantine vault.": "Les fichiers seront supprimés définitivement de la quarantaine.",
-  "Clear selection": "Effacer la sélection"
+  "Clear selection": "Effacer la sélection",
+  "Available updates: {0}": "Mises à jour disponibles : {0}",
+  "Update all": "Tout mettre à jour",
+  "Update available": "Mise à jour disponible",
+  "Source": "Source",
+  "WinGet is not installed": "WinGet n'est pas installé",
+  "Install or repair App Installer (winget) and check again.": "Installez ou réparez App Installer (winget), puis vérifiez à nouveau.",
+  "WinGet check failed": "La vérification WinGet a échoué",
+  "Check App Installer and available sources, then try again.": "Vérifiez App Installer et les sources disponibles, puis réessayez.",
+  "All apps are up to date": "Toutes les applications sont à jour",
+  "No updates were found. Check again later or include unknown versions.": "Aucune mise à jour trouvée. Vérifiez plus tard ou incluez les versions inconnues.",
+  "Partial list: some rows could not be read.": "Liste partielle : certaines lignes n'ont pas pu être lues.",
+  "Update selected": "Mettre à jour la sélection",
+  "Retry": "Réessayer",
+  "Not pinned": "Non épinglé",
+  "Update failed": "Échec de la mise à jour"
 }

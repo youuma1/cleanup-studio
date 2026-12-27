@@ -88,9 +88,14 @@ internal sealed partial class Shell {
         return pins.Pins.Select(x=>new {id=AddRow(items,x),name=x.Name,info=x.Id+" · "+x.Version}).ToArray();
     }
     static async Task<object> ListWinGet(Dictionary<Guid,object> items,bool showUnknown,CancellationToken token){
+        if(WinGet.PathToExe==null)
+            return new {worker=AddRow(items,"export"),rows=Array.Empty<object>(),state="missing",status="",partial=false};
         var scan=await WinGet.Check(token,showUnknown);
-        return new {worker=AddRow(items,"export"),rows=scan.Packages.Select(x=>new {id=AddRow(items,x),name=x.Id,
-            info=x.Installed+" → "+x.Available,key=x.Id,on=x.Pinned}).ToArray()};
+        string state=scan.Failed?"error":scan.Packages.Count>0?"updates":"current";
+        return new {worker=AddRow(items,"export"),state,status=scan.Status??"",partial=scan.Partial,
+            rows=scan.Packages.Select(x=>new {id=AddRow(items,x),name=x.Name,key=x.Id,idText=x.Id,
+                info=x.Installed+" → "+x.Available,installed=x.Installed,available=x.Available,
+                source=x.Source,scope=x.Scope,pinned=x.Pinned,on=x.Pinned}).ToArray()};
     }
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
@@ -166,8 +171,8 @@ internal sealed partial class Shell {
                 System.Diagnostics.Debug.WriteLine(error.GetType().Name);
             }
             return new {historySaved,done=entries.Count(x=>x.Success),results=rows.Cast<Package>().Select((pkg,i)=>new {
-                name=prefs.Privacy?"••••":pkg.Name,state=updates.ElementAtOrDefault(i)?.State.ToString()??"Skipped",
-                code=updates.ElementAtOrDefault(i)?.ErrorCode}).ToArray()};
+                id=pkg.Id,key=pkg.Id,name=prefs.Privacy?"••••":pkg.Name,state=updates.ElementAtOrDefault(i)?.State.ToString()??"Skipped",
+                code=updates.ElementAtOrDefault(i)?.ErrorCode,success=i<entries.Length&&entries[i].Success}).ToArray()};
         }
         string title=action switch {
             HubAction.Uninstall=>L.T("Run uninstaller?"),

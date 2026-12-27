@@ -831,5 +831,20 @@
   "Not processed": "Nezpracováno",
   "This cannot be undone.": "Tuto akci nelze vrátit zpět.",
   "Files will be permanently removed from the quarantine vault.": "Soubory budou trvale odstraněny z karantény.",
-  "Clear selection": "Zrušit výběr"
+  "Clear selection": "Zrušit výběr",
+  "Available updates: {0}": "Dostupné aktualizace: {0}",
+  "Update all": "Aktualizovat vše",
+  "Update available": "Dostupná aktualizace",
+  "Source": "Zdroj",
+  "WinGet is not installed": "WinGet není nainstalován",
+  "Install or repair App Installer (winget) and check again.": "Nainstalujte nebo opravte App Installer (winget) a zkuste to znovu zkontrolovat.",
+  "WinGet check failed": "Kontrola WinGet selhala",
+  "Check App Installer and available sources, then try again.": "Zkontrolujte App Installer a dostupné zdroje a poté to zkuste znovu.",
+  "All apps are up to date": "Všechny aplikace jsou aktuální",
+  "No updates were found. Check again later or include unknown versions.": "Nebyly nalezeny žádné aktualizace. Zkuste to později znovu nebo zahrňte neznámé verze.",
+  "Partial list: some rows could not be read.": "Neúplný seznam: některé řádky se nepodařilo přečíst.",
+  "Update selected": "Aktualizovat vybrané",
+  "Retry": "Zkusit znovu",
+  "Not pinned": "Nepřipnuto",
+  "Update failed": "Aktualizace se nezdařila"
 }

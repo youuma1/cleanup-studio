@@ -831,5 +831,20 @@
   "Not processed": "Не обработано",
   "This cannot be undone.": "Это действие нельзя отменить.",
   "Files will be permanently removed from the quarantine vault.": "Файлы будут безвозвратно удалены из карантина.",
-  "Clear selection": "Снять выбор"
+  "Clear selection": "Снять выбор",
+  "Available updates: {0}": "Доступно обновлений: {0}",
+  "Update all": "Обновить все",
+  "Update available": "Доступно обновление",
+  "Source": "Источник",
+  "WinGet is not installed": "WinGet не установлен",
+  "Install or repair App Installer (winget) and check again.": "Установите или восстановите App Installer (winget) и проверьте снова.",
+  "WinGet check failed": "Не удалось проверить обновления через WinGet",
+  "Check App Installer and available sources, then try again.": "Проверьте App Installer и доступность источников, затем повторите.",
+  "All apps are up to date": "Все программы актуальны",
+  "No updates were found. Check again later or include unknown versions.": "Обновлений не найдено. Проверьте позже или включите неизвестные версии.",
+  "Partial list: some rows could not be read.": "Список неполный: часть строк не удалось прочитать.",
+  "Update selected": "Обновить выбранные",
+  "Retry": "Повторить",
+  "Not pinned": "Без закрепления",
+  "Update failed": "Не удалось обновить"
 }
