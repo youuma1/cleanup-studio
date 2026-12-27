@@ -71,7 +71,7 @@ try {
             try {
                 foreach($file in $keys){
                     # Keep the default CompressionLevel: Windows PowerShell 5.1 (used by CI/release) produces smaller
-                    # DEFLATE output (~942 KB Lite) than pwsh 7 Optimal (~957 KB); changing it would break size parity.
+                    # DEFLATE output (~1.02 MB Lite) than pwsh 7 Optimal (~1.04 MB); changing it would break size parity.
                     $entry=$zip.CreateEntry($file)
                     $entry.LastWriteTime=$epoch
                     $sourceStream=[IO.File]::OpenRead($files[$file])

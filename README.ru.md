@@ -2,22 +2,20 @@
 
 # Cleanup Studio — анализатор диска и AI-моделей для Windows
 
-Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.8.1**.
+Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.9.0**.
 
 [![Последний релиз](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release)](https://github.com/youuma1/cleanup-studio/releases/latest)
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11%20(x64%20%7C%20ARM64)-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64 ~942 КБ](https://img.shields.io/badge/Lite%20x64-~942%20KB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
+[![Lite x64 ~1.02 МБ](https://img.shields.io/badge/Lite%20x64-~1.02%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Интерактивное демо](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
 Узнайте, что занимает место на диске. Найдите самые большие папки, сравните снимки диска и проверьте копии локальных ИИ-моделей. Перед очисткой просмотрите файлы и переместите нужные в **карантин**, откуда их можно восстановить.
 
 Попробуйте на демонстрационных данных. [Проверить план очистки](https://youuma1.github.io/cleanup-studio/demo/#smart-scan) · [Исследовать диск](https://youuma1.github.io/cleanup-studio/demo/#disk-x-ray) · [Найти копии ИИ-моделей](https://youuma1.github.io/cleanup-studio/demo/#ai-radar) · [Посмотреть настройки Windows](https://youuma1.github.io/cleanup-studio/demo/#windows-tweaks)
 
-![Превью главной панели Disk X-Ray на демонстрационных данных (ветка разработки)](docs/screenshots/dashboard.png)
-
-> **Опубликованный релиз и превью ветки:** Ссылки на скачивание, контрольные суммы и бейдж `~942 КБ` (`941 779` Б) ниже относятся к **опубликованному неизменяемому релизу `v1.8.1`**. Скриншоты и офлайн-демо в этой ветке показывают превью обновлений интерфейса и защитных механизмов для следующего релиза (кандидат `v1.9.0`).
+![Главная панель Disk X-Ray на демонстрационных данных](docs/screenshots/dashboard.png)
 
 [Светлая тема](docs/screenshots/light-theme.png) · [Карточка результата без имён и путей](docs/screenshots/share-card.png) · [Открыть браузерное демо](https://youuma1.github.io/cleanup-studio/demo/)
 
@@ -28,16 +26,16 @@
 Выберите **Standalone** для вашей архитектуры Windows, распакуйте ZIP и откройте **Cleanup Studio.exe**. Всем сборкам нужен WebView2. Выберите **Lite**, если у вас уже установлен .NET 10 Desktop Runtime нужной архитектуры.
 Архитектура указана в разделе **Параметры → Система → О системе → Тип системы**.
 
-| Сборка / канал | Архитектура | Размер (`v1.8.1`) | Требования и особенности |
+| Сборка / канал | Архитектура | Размер (`v1.9.0`) | Требования и особенности |
 | --- | --- | ---: | --- |
-| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~44,7 МиБ | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~42,9 МиБ | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~942 КБ** (`941 779` Б) | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~915 КБ** (`914 754` Б) | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
+| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~44,9 МиБ | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
+| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~43,1 МиБ | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
+| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~1,02 МБ** (`~997 KiB`) | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
+| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~1,01 МБ** (`~986 KiB`) | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(на рассмотрении)* | x64 / ARM64 | Standalone | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/); заявка на рассмотрении в [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663). |
 
-> **Подпись и SmartScreen:** Бинарники `v1.8.1` **не подписаны Authenticode**, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Приложение не собирает телеметрию и не делает фоновых сетевых запросов по умолчанию. Подробнее — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
+> **Подпись и SmartScreen:** Бинарники `v1.9.0` **не подписаны Authenticode**, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Приложение не собирает телеметрию и не делает фоновых сетевых запросов по умолчанию. Подробнее — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
 
 ### Проверка контрольных сумм и происхождения сборки
 
@@ -48,7 +46,7 @@ Get-FileHash -Algorithm SHA256 .\Standalone-x64.zip
 gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
 ```
 
-**VirusTotal (`v1.8.1`, проверка 2026-12-24):** [Standalone-x64 (`0/66`)](https://www.virustotal.com/gui/file/5c3497e690dcb2443ddac4655991ac2ec0665c447985b1e5fe827fc984318ba3) · [Standalone-arm64 (`0/63`)](https://www.virustotal.com/gui/file/0e6308a8df381ec45f6f3f43be951db543116b86efe1cc651980387709ee8cbb) · [Lite-x64 (`1/66` — `Bkav Pro`: `W32.Malware.29C00D90`, 65 без детектов, 1 таймаут `Zillya`)](https://www.virustotal.com/gui/file/a55c8d2c66d99bf1a05f5c2388e67f4d93a4bff53c8925b6f253422e5b4e4a4d) · [Lite-arm64 (`0/66`)](https://www.virustotal.com/gui/file/63bae96da53f87252818dc3f4fe474a900baeece558c9accb5f64c1c4eb0b697).
+**VirusTotal (предыдущий `v1.8.1`, проверка 2026-12-24):** [Standalone-x64 (`0/66`)](https://www.virustotal.com/gui/file/5c3497e690dcb2443ddac4655991ac2ec0665c447985b1e5fe827fc984318ba3) · [Standalone-arm64 (`0/63`)](https://www.virustotal.com/gui/file/0e6308a8df381ec45f6f3f43be951db543116b86efe1cc651980387709ee8cbb) · [Lite-x64 (`1/66` — `Bkav Pro`: `W32.Malware.29C00D90`, 65 без детектов, 1 таймаут `Zillya`)](https://www.virustotal.com/gui/file/a55c8d2c66d99bf1a05f5c2388e67f4d93a4bff53c8925b6f253422e5b4e4a4d) · [Lite-arm64 (`0/66`)](https://www.virustotal.com/gui/file/63bae96da53f87252818dc3f4fe474a900baeece558c9accb5f64c1c4eb0b697). (Отчёты для `v1.9.0` будут добавлены после проверки опубликованных архивов.)
 
 ---
 
@@ -61,11 +59,18 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 | Локальный AI Radar (`Ollama`, `LM Studio`, `ComfyUI`, `HF`) + граф общих блобов | Да | — | — | — | — |
 | Устойчивая «Корзина» и Exact HKCU Snapshot Undo | Да | — | — | Удаление / шредер | Ограниченно |
 | Защита Docker / WSL2 `.vhdx` (read-only) + кэши разработчика 2026 | Да | — | — | Частично | — |
-| Portable ~942 КБ Lite + CycloneDX SBOM + GitHub Attestations + онлайн-демо | Да | Portable | Portable | Portable | — |
+| Portable ~1,02 МБ Lite + CycloneDX SBOM + GitHub Attestations + онлайн-демо | Да | Portable | Portable | Portable | — |
 
 > **Честное сравнение:** **WizTree** всё ещё быстрее при прямом чтении NTFS MFT, но для этого требуются права администратора (UAC). Cleanup Studio осознанно работает с правами `asInvoker` и объединяет визуальный анализ диска (`PhysicalBytes`, Treemap 2.0, сравнение снимков) с AI Radar, безопасными кэшами разработчика/шейдеров и обратимым откатом.
 
 ---
+
+## Новое в 1.9.0
+
+- **Design System 2.0 и упрощение UI (PR #34):** 6 тем с точным совпадением цветов заголовков Windows DWM, режим высокой контрастности (`forced-colors: active`), карточка `ImpactCard` и AI Radar на первом месте на Dashboard, интерактивный **Sunburst** в Disk X-Ray (единый знаменатель, хвост `Other`, клавиатурный `Explore`), 16 векторных предпросмотров «До → После» в твиках, 6 мини-карточек тем, 4 пресета Share Card, общий переключатель `Карантин ↔ Центр отката`, обновлённый лендинг без `innerHTML` с прямыми ссылками на сценарии демо.
+- **Массовое удаление в карантине и центр обновлений WinGet (PR #34):** разделение `Выбрать страницу` и `Выбрать все N` по фильтру, `Снять выбор`, живой счётчик, `PurgeSelected` с прогрессом, отменой и честным частичным итогом; новый центр обновлений с поиском, фильтром `Все / Закреплённые / Незакреплённые`, кнопкой `Обновить` на строке, `Обновить выбранные`, повтором ошибок и защитой `Pinned` в `Обновить все`.
+- **Прямое удаление и карантин в AI Radar (PR #34):** удаление и карантин прямо из приложения для локальных моделей с безопасным режимом модала общих слоёв (по умолчанию соседние модели сохраняются), снятием `ReadOnly` по проверенному handle, безопасным удалением внутренних симлинков HF, конкретным путём занятого файла + `Повторить` и `deferScan` при перетаскивании модели.
+- **Аудит, анализаторы и CI (PR #33, #34):** реальный UTC `LastWriteUtc` в поиске дубликатов (блокировка `Самые новые`/`Самые старые` при отсутствии даты), fail-closed обнаружение корней WSL/Docker, 0 пустых `catch {}` (`AuditLogStore.LastWriteFailed`), таймаут 5 с на восстановление WebView2, типизированные планы `ToolPlan`/`HubPlan` (`0 CA*`, `0 CS8602` в `Core`/`App`), 15-цикловый soak-тест рендерера, `EdgeCaseFuzzTests`, проверки Playwright в Windows CI, **862** ключа в 9 локалях и **`1 186 passed`** в CI.
 
 ## Новое в 1.8.1
 
@@ -156,7 +161,7 @@ Read-only сканирование, снимки, проверка целост�
 | [src/App](src/App/) | Оболочка Windows, CLI, обновлятор и мост WebView2 |
 | [src/Core](src/Core/) | Zero-dependency анализ диска, AI Radar, FileGuard и защитные механизмы |
 | [ui](ui/) | Интерфейс Svelte 5 и синтетическое браузерное демо |
-| [locales](locales/) | 9 словарей локализации (824 синхронизированных ключа в ветке разработки) |
-| [tests](tests/) | Набор тестов .NET (1 163 консольных проверки в ветке разработки; 977 в теге `v1.8.1`), проверки упаковки и демо |
+| [locales](locales/) | 9 словарей локализации (862 синхронизированных ключа) |
+| [tests](tests/) | Набор тестов .NET (1 186 консольных проверок в CI), проверки упаковки и демо |
 | [packaging](packaging/) | Манифесты WinGet и Scoop, лицензии сторонних компонентов |
 | [docs](docs/) | Сайт, офлайн-демо, архитектура и справочник CLI |

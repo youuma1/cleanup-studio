@@ -2,22 +2,20 @@
 
 # Cleanup Studio — Windows Disk & AI Model Analyzer
 
-Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.8.1**.
+Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v1.9.0**.
 
 [![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release)](https://github.com/youuma1/cleanup-studio/releases/latest)
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Platform Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11%20(x64%20%7C%20ARM64)-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64 ~942 KB](https://img.shields.io/badge/Lite%20x64-~942%20KB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
+[![Lite x64 ~1.02 MB](https://img.shields.io/badge/Lite%20x64-~1.02%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Interactive Demo](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
 See what’s filling your Windows drive. Map large folders, compare snapshots over time, and find duplicate local AI models. Review files before moving them to **Quarantine**, where you can restore them.
 
 Try a workflow with sample data. [Review a cleanup](https://youuma1.github.io/cleanup-studio/demo/#smart-scan) · [Map disk usage](https://youuma1.github.io/cleanup-studio/demo/#disk-x-ray) · [Review AI model copies](https://youuma1.github.io/cleanup-studio/demo/#ai-radar) · [Preview a Windows tweak](https://youuma1.github.io/cleanup-studio/demo/#windows-tweaks)
 
-![Disk X-Ray dashboard preview with demo data (development branch)](docs/screenshots/dashboard.png)
-
-> **Published release vs. branch preview:** The download links, checksums, and `~942 KB` (`941,779` B) Lite badge below refer to the **published immutable `v1.8.1` release**. The screenshots and offline browser demo in this branch preview the upcoming UI and hardening changes for the next release (`v1.9.0` candidate).
+![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
 
 [Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png) · [Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/)
 
@@ -28,16 +26,16 @@ Try a workflow with sample data. [Review a cleanup](https://youuma1.github.io/cl
 Choose **Standalone** for your Windows architecture, extract the ZIP, and open **Cleanup Studio.exe**. All builds require WebView2. Choose **Lite** if you already have the matching .NET 10 Desktop Runtime.
 Check your architecture in **Settings → System → About → System type**.
 
-| Build / Channel | Arch | Size (`v1.8.1`) | Requirements & notes |
+| Build / Channel | Arch | Size (`v1.9.0`) | Requirements & notes |
 | --- | --- | ---: | --- |
-| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Recommended)* | x64 | ~44.7 MiB | Self-contained (.NET 10 bundled). Requires WebView2 Runtime. |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~42.9 MiB | Self-contained for Windows ARM64 (CI-built & layout-verified; not yet tested on physical ARM64 hardware). |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~942 KB** (`941,779` B) | Requires installed .NET 10 Desktop Runtime (x64) + WebView2. |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~915 KB** (`914,754` B) | Requires installed .NET 10 Desktop Runtime (ARM64) + WebView2. |
+| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Recommended)* | x64 | ~44.9 MiB | Self-contained (.NET 10 bundled). Requires WebView2 Runtime. |
+| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~43.1 MiB | Self-contained for Windows ARM64 (CI-built & layout-verified; not yet tested on physical ARM64 hardware). |
+| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~1.02 MB** (`~997 KiB`) | Requires installed .NET 10 Desktop Runtime (x64) + WebView2. |
+| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~1.01 MB** (`~986 KiB`) | Requires installed .NET 10 Desktop Runtime (ARM64) + WebView2. |
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(pending review)* | x64 / ARM64 | Standalone | Validated manifests live in [`packaging/winget/`](packaging/winget/); submission under review in [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663). |
 
-> **Signing & SmartScreen:** The `v1.8.1` binaries are **not Authenticode-signed**, so Windows SmartScreen may warn on first run. Zero telemetry and no background network requests run by default. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
+> **Signing & SmartScreen:** The `v1.9.0` binaries are **not Authenticode-signed**, so Windows SmartScreen may warn on first run. Zero telemetry and no background network requests run by default. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
 
 ### Verify checksums & build provenance
 
@@ -48,7 +46,7 @@ Get-FileHash -Algorithm SHA256 .\Standalone-x64.zip
 gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
 ```
 
-**VirusTotal (`v1.8.1`, checked 2026-12-24):** [Standalone-x64 (`0/66`)](https://www.virustotal.com/gui/file/5c3497e690dcb2443ddac4655991ac2ec0665c447985b1e5fe827fc984318ba3) · [Standalone-arm64 (`0/63`)](https://www.virustotal.com/gui/file/0e6308a8df381ec45f6f3f43be951db543116b86efe1cc651980387709ee8cbb) · [Lite-x64 (`1/66` — `Bkav Pro`: `W32.Malware.29C00D90`, 65 undetected, 1 timeout `Zillya`)](https://www.virustotal.com/gui/file/a55c8d2c66d99bf1a05f5c2388e67f4d93a4bff53c8925b6f253422e5b4e4a4d) · [Lite-arm64 (`0/66`)](https://www.virustotal.com/gui/file/63bae96da53f87252818dc3f4fe474a900baeece558c9accb5f64c1c4eb0b697).
+**VirusTotal (previous `v1.8.1`, checked 2026-12-24):** [Standalone-x64 (`0/66`)](https://www.virustotal.com/gui/file/5c3497e690dcb2443ddac4655991ac2ec0665c447985b1e5fe827fc984318ba3) · [Standalone-arm64 (`0/63`)](https://www.virustotal.com/gui/file/0e6308a8df381ec45f6f3f43be951db543116b86efe1cc651980387709ee8cbb) · [Lite-x64 (`1/66` — `Bkav Pro`: `W32.Malware.29C00D90`, 65 undetected, 1 timeout `Zillya`)](https://www.virustotal.com/gui/file/a55c8d2c66d99bf1a05f5c2388e67f4d93a4bff53c8925b6f253422e5b4e4a4d) · [Lite-arm64 (`0/66`)](https://www.virustotal.com/gui/file/63bae96da53f87252818dc3f4fe474a900baeece558c9accb5f64c1c4eb0b697). (`v1.9.0` reports will be added after scanning the published archives.)
 
 ---
 
@@ -61,11 +59,18 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 | Local AI Model Radar (`Ollama`, `LM Studio`, `ComfyUI`, `HF`) + shared-blob graph | Yes | — | — | — | — |
 | Crash-safe Quarantine & Exact HKCU Snapshot Undo | Yes | — | — | Delete / shred | Limited |
 | Docker / WSL2 `.vhdx` read-only guard + 2026 dev caches | Yes | — | — | Partial | — |
-| Portable ~942 KB Lite + CycloneDX SBOM + GitHub Attestations + Live browser demo | Yes | Portable | Portable | Portable | — |
+| Portable ~1.02 MB Lite + CycloneDX SBOM + GitHub Attestations + Live browser demo | Yes | Portable | Portable | Portable | — |
 
 > **Honest note:** **WizTree** is still faster for raw NTFS MFT scanning because it reads the MFT directly with administrator privileges. Cleanup Studio intentionally stays `asInvoker` (zero UAC) and combines visual disk analysis (`PhysicalBytes`, Treemap 2.0, snapshot diffs) with local AI Radar, safe developer/shader caches, and reversible Quarantine & Undo.
 
 ---
+
+## New in 1.9.0
+
+- **Design System 2.0 & UI streamlining (PR #34):** Six themes aligned with native Windows DWM caption colors, Windows High Contrast (`forced-colors: active`), Dashboard `ImpactCard` and AI Radar promoted first, interactive Disk X-Ray **Sunburst** (unified denominator, `Other` tail, keyboard `Explore`), 16 Before→After vector tweak previews, 6 miniature theme cards, 4 Share Card presets, unified `Quarantine ↔ Undo Center` switcher, and a zero-`innerHTML` bilingual landing page with shareable demo routes.
+- **Quarantine batch purge & WinGet Update Center (PR #34):** Explicit `Select page` vs. filter-scoped `Select all N`, `Clear`, live counters, `PurgeSelected` with progress/cancel and honest partial-failure summaries; redesigned Updates tab with summary header, `All / Pinned / Not pinned` filter, per-row `Update` CTA, checkboxes + `Update selected`, retry states, and `Pinned` protection in `Update all`.
+- **AI Radar in-app Quarantine & Direct Delete (PR #34):** Direct in-app Quarantine and permanent deletion across local model formats with shared-layer confirmation defaulting to safe single-model removal, `ReadOnly` clearing on verified open handles, safe internal Hugging Face symlink unlinking, concrete busy-file paths + `Retry`, and `deferScan` on single-model drop.
+- **Audit hardening, analyzers & CI (PR #33, #34):** Real UTC `LastWriteUtc` duplicate selection (`Keep newest` / `Keep oldest` disabled when dates are missing), fail-closed WSL/Docker protected root discovery, zero empty `catch {}` blocks (`AuditLogStore.LastWriteFailed`), 5s WebView2 recovery drain timeout, typed `ToolPlan`/`HubPlan` records (`0 CA*`, `0 CS8602` in `Core`/`App`), 15-cycle renderer soak test, `EdgeCaseFuzzTests`, Playwright demo CI checks, **862** synced locale keys, and **`1,186 passed`** console checks in CI.
 
 ## New in 1.8.1
 
@@ -166,7 +171,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-
 | [src/App](src/App/) | Windows shell, CLI entry points, updater and WebView2 bridge |
 | [src/Core](src/Core/) | Zero-dependency disk analysis, AI Radar, FileGuard and cleanup safeguards |
 | [ui](ui/) | Svelte 5 interface and synthetic browser demo |
-| [locales](locales/) | 9 translation dictionaries (824 synced keys on development branch) |
-| [tests](tests/) | .NET regression suite (1,163 console checks on development branch; 977 at `v1.8.1`), layout & browser demo checks |
+| [locales](locales/) | 9 translation dictionaries (862 synced keys) |
+| [tests](tests/) | .NET regression suite (1,186 console checks in CI), layout & browser demo checks |
 | [packaging](packaging/) | WinGet and Scoop manifests, third-party licenses |
 | [docs](docs/) | Website, offline demo, architecture and CLI guides |
