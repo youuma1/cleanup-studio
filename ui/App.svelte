@@ -21,6 +21,16 @@
  }
  import ForecastCard from './ForecastCard.svelte'
  import ImpactCard from './ImpactCard.svelte'
+ import Illustration from './Illustration.svelte'
+ let welcomed=$state(false)
+ try{welcomed=localStorage.getItem('cleanup-studio-welcomed')==='1'}catch{}
+ function dismissWelcome(){welcomed=true;try{localStorage.setItem('cleanup-studio-welcomed','1')}catch{}}
+ let inspectedRow=$state<Row>()
+ function safetyBadge(r:Row){
+  if(r.id==='bin'||r.id==='app-crash-dumps')return {label:t('Review'),tone:'var(--c-amber)'}
+  if(direct)return {label:t('Caution'),tone:'var(--c-coral)'}
+  return {label:t('Safe'),tone:'var(--c-emerald)'}
+ }
  let viewport=$state(window.innerWidth),manual=$state<boolean>(),settingsTab=$state<'general'|'trust'>('general')
  let compact=$derived(manual??viewport<970)
  import {History,PanelLeft,Search,LayoutDashboard,Brush,Copy,CodeXml,LockOpen,PanelsTopLeft,Rocket,SlidersHorizontal,Gamepad2,Settings2,EyeOff,Eye,Sun,Moon,Cpu,MemoryStick,ScanLine,HardDrive,CheckCircle2,ShieldCheck,ArrowRight,RefreshCw,BrainCircuit,X} from '@lucide/svelte'
@@ -159,6 +169,7 @@
   startingDisk=true;space='disk';await tick();explorer?.scan(system,dropId);startingDisk=false
  }
  let rows=$derived(plan?.rows.filter(r=>(r.bytes>0||r.count>0||r.status==='partial'||r.status==='busy')&&(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group))??[])
+ const detectedTotal=$derived(rows.reduce((n,r)=>n+r.bytes,0))
  let selected=$derived(rows.filter(r=>r.selected&&r.enabled&&(direct?r.direct:r.id!=='bin')))
  let sum=$derived(selected.reduce((n,r)=>n+r.bytes,0))
  import {t,install} from './locale.svelte'
@@ -436,11 +447,34 @@
  </article>
  {/if}
  {#if home}
+ {#if !prefs.probe&&!welcomed}
+ <article class="welcome">
+  <Illustration kind="welcome"/>
+  <div class="welcome-body">
+   <strong>{t('Welcome to Cleanup Studio')}</strong>
+   <div class="welcome-pills">
+    <span class="pill-badge" style:--tone="var(--c-emerald)">{t('No admin required')}</span>
+    <span class="pill-badge" style:--tone="var(--c-sky)">{t('Offline & zero telemetry')}</span>
+    <span class="pill-badge" style:--tone="var(--c-violet)">{t('Reversible Quarantine')}</span>
+   </div>
+  </div>
+  <div class="welcome-actions">
+   <button class="primary" disabled={!!busy} onclick={()=>{dismissWelcome();void startDisk(true)}}><ScanLine/>{t('Run first scan')}</button>
+   <button type="button" onclick={dismissWelcome}>{t('Skip')}</button>
+  </div>
+ </article>
+ {/if}
  <article class="xray">
   <div class="volume"><HardDrive/>{t('Disk')} {disk?.label??''}</div>
   {#if disk}
    <div class="amount"><strong>{size(disk.free)}</strong> {t('free of')} {size(disk.total)}</div>
-   <div class="dial" style:--usage={usagePct+'%'} style:--ring={ringColor}><div><b>{usagePct.toLocaleString(prefs.lang,{maximumFractionDigits:1})}%</b>{t('Used')}</div></div>
+   <div class="dial-svg" style:--ring={ringColor}>
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+     <circle class="dial-track" cx="60" cy="60" r="50"/>
+     <circle class="dial-arc" cx="60" cy="60" r="50" stroke-dasharray={314.16} stroke-dashoffset={314.16*(1-Math.min(100,Math.max(0,usagePct))/100)}/>
+    </svg>
+    <div class="dial-center"><b>{usagePct.toLocaleString(prefs.lang,{maximumFractionDigits:1})}%</b>{t('Used')}</div>
+   </div>
    <StorageSpectrum {size} volume={disk}/>
   {:else}<div class="skeleton"></div>
   {/if}
@@ -456,6 +490,28 @@
   <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><span class="sc-icon"><Copy/></span><span class="sc-text"><strong>{t('Duplicates')}</strong><small>{t('Exact SHA-256 copy finder')}</small></span></button>
   <button disabled={!!busy||prefs.probe} onclick={()=>space='tweaks'}><span class="sc-icon"><SlidersHorizontal/></span><span class="sc-text"><strong>{t('Tweaks')}</strong><small>{t('Reversible Windows settings')}</small></span></button>
  </div>
+ {#if !prefs.probe}
+ <article class="insights">
+  <div class="insights-head"><strong>{t('Quick insights')}</strong></div>
+  <div class="insights-grid">
+   <button type="button" class="insight-tile" style:--cap="var(--c-violet)" disabled={!!busy} onclick={()=>space='ai'}>
+    <span class="icon-cap"><BrainCircuit/></span>
+    <span class="it-copy"><strong>{t('AI Radar')}</strong><small>{t('Local LLM weights and caches')}</small></span>
+    <ArrowRight/>
+   </button>
+   <button type="button" class="insight-tile" style:--cap="var(--c-cyan)" disabled={!!busy} onclick={()=>{focus='developer';space='dev'}}>
+    <span class="icon-cap"><CodeXml/></span>
+    <span class="it-copy"><strong>{t('Dev Space')} · Docker / WSL2</strong><small>{t('Rebuildable caches')}</small></span>
+    <ArrowRight/>
+   </button>
+   <button type="button" class="insight-tile" style:--cap="var(--c-amber)" disabled={!!busy} onclick={()=>space='sweeper'}>
+    <span class="icon-cap"><Brush/></span>
+    <span class="it-copy"><strong>{t('Smart Downloads')}</strong><small>{t('Old installers')}</small></span>
+    <ArrowRight/>
+   </button>
+  </div>
+ </article>
+ {/if}
  <details class="diagnostics"><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
  <div class="overview">
  {#each history as data,i}
@@ -492,31 +548,67 @@
  </article>
  {/if}
  {#if !home}
- <div class="filters"><select value={profile} onchange={e=>{const next=Number(e.currentTarget.value);if(plan&&plan.profile!==undefined&&plan.profile!==next&&plan.profile!==3)plan=undefined;save({profile:next})}} aria-label={t('Profile')}>
- {#each [t('Basic'),t('Gaming and media'),t('Developer'),t('All safe')] as p,i}<option value={i}>{p}</option>{/each}</select>
- <select bind:value={group} aria-label={t('Group')}>
- {#each [t('All groups'),t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development')] as g,i}<option value={i-1}>{g}</option>{/each}</select>
- {#if plan&&!plan.preview}
-  {const eligible=$derived(rows.filter(r=>r.enabled&&(direct?r.direct:r.id!=='bin')))}
-  <button disabled={!!busy||!eligible.length} onclick={()=>{const on=selected.length<eligible.length;for(const r of eligible)r.selected=on}}>{selected.length&&selected.length>=eligible.length?t('Clear'):t('Select all')}</button>
- {/if}</div>
+ <div class="filters">
+  <div class="segmented" role="group" aria-label={t('Profile')}>
+   {#each [t('Basic'),t('Gaming and media'),t('Developer'),t('All safe')] as p,i}
+    <button type="button" class={{ active: profile===i }} aria-pressed={profile===i} disabled={!!busy} onclick={()=>{if(plan&&plan.profile!==undefined&&plan.profile!==i&&plan.profile!==3)plan=undefined;save({profile:i})}}>{p}</button>
+   {/each}
+  </div>
+  <select bind:value={group} aria-label={t('Group')}>
+  {#each [t('All groups'),t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development')] as g,i}<option value={i-1}>{g}</option>{/each}</select>
+  {#if plan&&!plan.preview}
+   {const eligible=$derived(rows.filter(r=>r.enabled&&(direct?r.direct:r.id!=='bin')))}
+   <button disabled={!!busy||!eligible.length} onclick={()=>{const on=selected.length<eligible.length;for(const r of eligible)r.selected=on}}>{selected.length&&selected.length>=eligible.length?t('Clear'):t('Select all')}</button>
+  {/if}
+ </div>
  {/if}
  {#if !home && plan}
   {#if plan.preview}<p role='alert'>{t('Preview only. Exclusions unavailable. Estimates include excluded files. Deletion disabled.')}</p>{:else}
   <p>{direct?t('Permanent deletion after confirmation. Selection expires in 5 minutes.'):t('Quarantined · space is freed after permanent deletion')}</p>{/if}
-  <article class="list">
-   {#each [t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development'),t('Recycle Bin')] as caption,index}
-    {const entries=$derived(rows.filter(r=>r.group===index||(index===5&&r.group<0)))}
-    {#if entries.length}<h3 class="category">{caption}<span>{size(entries.reduce((n,r)=>n+r.bytes,0))}</span></h3>{/if}
-   {#each entries as row}
-    <label><input type="checkbox" disabled={!row.enabled||!!busy||(direct?!row.direct:row.id==='bin')} bind:checked={row.selected}/>{label(row.id)}
-    <small>{row.status==='busy'?t('In use'):row.status==='partial'?t('Incomplete'):items(row.count)}</small>
-    <b title={row.bytes.toLocaleString(prefs.lang)+" "+t("B")}>{size(row.bytes)}</b></label>
-    {#if row.files.length&&!prefs.privacy}<details><summary>{t('Preview')} · {row.files.length}</summary>{#each row.files as path}<p>{path}</p>{/each}</details>{/if}
-   {/each}
-   {/each}
-   {#if !rows.length}<p>{t("No results")}</p>{/if}
-  </article>
+  <div class={['cleanup-split', { single: !inspectedRow||!rows.some(r=>r.id===inspectedRow?.id) }]}>
+   <article class="list">
+    {#each [t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development'),t('Recycle Bin')] as caption,index}
+     {const entries=$derived(rows.filter(r=>r.group===index||(index===5&&r.group<0)))}
+     {#if entries.length}<h3 class="category">{caption}<span>{size(entries.reduce((n,r)=>n+r.bytes,0))}</span></h3>{/if}
+    {#each entries as row}
+     {const badgeInfo=$derived(safetyBadge(row))}
+     <div class="cleanup-row">
+      <label><input type="checkbox" disabled={!row.enabled||!!busy||(direct?!row.direct:row.id==='bin')} bind:checked={row.selected}/>
+       <span>{label(row.id)}</span>
+       <span class="pill-badge" style:--tone={badgeInfo.tone}>{badgeInfo.label}</span>
+       <small>{row.status==='busy'?t('In use'):row.status==='partial'?t('Incomplete'):items(row.count)}</small>
+       {#if detectedTotal>0}<span class="cleanup-bar" aria-hidden="true"><i style:width={Math.max(4,Math.round(100*row.bytes/detectedTotal))+'%'}></i></span>{/if}
+       <b title={row.bytes.toLocaleString(prefs.lang)+" "+t("B")}>{size(row.bytes)}</b>
+      </label>
+      {#if row.files.length&&!prefs.privacy}
+       <button type="button" class={{ active: inspectedRow?.id===row.id }} onclick={()=>inspectedRow=inspectedRow?.id===row.id?undefined:row}>{t('Details')}</button>
+      {/if}
+     </div>
+    {/each}
+    {/each}
+    {#if !rows.length}<p>{t("No results")}</p>{/if}
+   </article>
+   {#if inspectedRow&&rows.some(r=>r.id===inspectedRow?.id)}
+    <article class="inspector-pane" aria-label={t('Inspector')}>
+     <div class="row" style="justify-content:space-between">
+      <strong>{t('Inspector')}</strong>
+      <button type="button" class="dismiss" aria-label={t('Close')} onclick={()=>inspectedRow=undefined}><X/></button>
+     </div>
+     <h3>{label(inspectedRow.id)}</h3>
+     <div class="row" style="flex-wrap:wrap">
+      <span class="pill-badge" style:--tone={safetyBadge(inspectedRow).tone}>{safetyBadge(inspectedRow).label}</span>
+      <b>{size(inspectedRow.bytes)}</b>
+      <small>{items(inspectedRow.count)}</small>
+     </div>
+     <small>{direct?t('Permanent deletion after confirmation. Selection expires in 5 minutes.'):t('Quarantined · space is freed after permanent deletion')}</small>
+     {#if inspectedRow.files.length&&!prefs.privacy}
+      <div class="inspector-paths">
+       {#each inspectedRow.files as path}<code>{path}</code>{/each}
+      </div>
+     {/if}
+    </article>
+   {/if}
+  </div>
  {/if}
  {/if}
  <footer><ShieldCheck/>{t('Local processing')}{#if prefs.probe}<small>{'PROBE'}</small>{:else}<button type="button" class="footer-keys" disabled={!!busy} onclick={()=>help.show()}><kbd>?</kbd><span>{t('Shortcuts')}</span></button>{/if}</footer>

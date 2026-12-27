@@ -5,6 +5,7 @@
  import {t} from './locale.svelte'
  import {labelsFor,tweakIds} from './labels'
  import {searchMatcher} from './command-search'
+ import TweakPreview from './TweakPreview.svelte'
  type Change={path:string,kind:string,now:string,next:string,before:string}
  type Preview={id:string,conflict?:boolean,diff:Change[]|null}
  type Row=Preview & {category:string,scope:string,refresh:string,user:string,machine:string,on:boolean,saved:boolean,
@@ -232,6 +233,7 @@
       <div class="tweak-info">
        <label for={'tw-'+x.id}>{labels[x.id]}</label>
        <p class="effect">{tweakEffect(x)}</p>
+       <TweakPreview id={x.id}/>
       </div>
       <div class="tweak-ctrl">
        <span class={['status-pill', { positive: x.on, warning: x.conflict||x.drift }]}>{t(statusKey(x))}</span>

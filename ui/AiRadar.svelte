@@ -15,9 +15,25 @@
 
  let {previewOnly=false,ru,privacy,size,badge,busy=$bindable(),disabled}:{previewOnly?:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
  import QuickActions from './QuickActions.svelte'
+ import Illustration from './Illustration.svelte'
  import {t} from './locale.svelte'
 
+ function platformTone(p:string){
+  const k=p.toLowerCase()
+  if(k.includes('ollama'))return 'var(--c-emerald)'
+  if(k.includes('lm studio'))return 'var(--c-sky)'
+  if(k.includes('hugging'))return 'var(--c-amber)'
+  if(k.includes('comfy')||k.includes('stability'))return 'var(--c-violet)'
+  if(k.includes('llama'))return 'var(--c-cyan)'
+  return 'var(--c-indigo)'
+ }
+ function detectQuant(name:string){
+  const m=/(?:^|[._\-:\s])(IQ[1-4]_(?:XXS|XS|S|M|NL)|Q[2-8]_(?:K_(?:S|M|L)|[01K])|Q[2-8]|FP16|BF16|FP8|F16|F32|INT[48])(?=$|[._\-:\s])/i.exec(name)
+  return m?m[1].toUpperCase():''
+ }
+
  let scan=$state<Scan>()
+ const sharedNodes=$derived((scan?.blobGraph??[]).filter(n=>n.m.length>1&&n.b>0))
  let selected=$state<string[]>([])
  let filter=$state<'all'|'model'|'incomplete'|'cache'|'dup'>('all')
  let platformFilter=$state('')
@@ -282,18 +298,43 @@
   {/if}
  </div>
 
+ {#if sharedNodes.length}
+  <article class="blob-card">
+   <div class="blob-head">
+    <strong>{t('Shared layer graph')} · {size(scan.sharedBytes)}</strong>
+    <small>{t('Removing one alias frees 0 B; removing the whole group frees the shared layer.')}</small>
+   </div>
+   <div class="blob-list">
+    {#each sharedNodes as node}
+     <div class="blob-row">
+      <div class="blob-models">
+       {#each node.m as id}
+        {const item=$derived(scan.rows.find(r=>r.id===id))}
+        {#if item}<span class="pill-badge" style:--tone={platformTone(item.platform)}>{privacy?'••••':(item.label??item.name)}</span>{/if}
+       {/each}
+      </div>
+      <span class="blob-link" aria-hidden="true">━━</span>
+      <span class="pill-badge" style:--tone="var(--c-violet)">{t('Shared or linked data')} · {size(node.b)}</span>
+     </div>
+    {/each}
+   </div>
+  </article>
+ {/if}
+
  <article class="list">
   {#each visible.length?['model','component','cache']:[] as kind}
    {const group=$derived(visible.filter(r=>r.kind===kind||(kind==='model'&&r.kind==='incomplete')))}
    {#if group.length}<h3>{kind==='cache'?t('Tool and GPU caches'):kind==='component'?t('Model components'):t('Local AI models')} · {group.length}</h3>{/if}
    {#each group as r (r.id)}
+   {const quant=$derived(privacy?'':detectQuant(r.label??r.name))}
    <div class={['model-row', { busyrow: r.busy }]}>
     <label>
      <input type="checkbox" disabled={!!busy||!canDeleteRow(r)||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
      <div class="meta">
       <div class="title">
        <strong>{r.label??r.name}</strong>
-       <span class="tag">{r.platform}</span>
+       <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
+       {#if quant}<span class="pill-badge" style:--tone="var(--c-violet)">{quant}</span>{/if}
        <span class="tag muted">{r.format}</span>
        {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
        {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
@@ -318,9 +359,9 @@
    {/each}
   {:else}
    {#if scan.rows.length>0&&(query.trim()||platformFilter||filter!=='all')}
-    <div class="empty-filter"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{clearSelection();revealCopies()}}>{t('Reset')}</button></div>
+    <div class="empty-filter"><Illustration kind="search"/><div><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{clearSelection();revealCopies()}}>{t('Reset')}</button></div></div>
    {:else}
-    <p class="empty">{t('No AI models or ML caches found in scanned locations. Add a custom folder if your models live elsewhere.')}</p>
+    <div class="empty-filter"><Illustration kind="ai"/><p class="empty">{t('No AI models or ML caches found in scanned locations. Add a custom folder if your models live elsewhere.')}</p></div>
    {/if}
   {/each}
  </article>
@@ -413,6 +454,12 @@
  .tag.warn-tag{background:var(--hover);color:var(--ink)}
  .busyrow{opacity:.68}
  .empty{padding:18px 0}
- .empty-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 0}
+ .empty-filter{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:18px 6px}
+ .blob-card{margin:10px 0;padding:14px 18px;border-color:color-mix(in srgb,var(--c-violet) 32%,var(--hairline));background:linear-gradient(120deg,color-mix(in srgb,var(--c-violet) 8%,var(--panel)),var(--panel))}
+ .blob-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+ .blob-list{display:flex;flex-direction:column;gap:8px}
+ .blob-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--surface-recessed);border:1px solid var(--hairline)}
+ .blob-models{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ .blob-link{color:var(--muted);font-size:12px}
  .sub{display:block;font-weight:400;font-size:11px}
 </style>

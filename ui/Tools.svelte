@@ -1,6 +1,7 @@
 <script lang="ts">
  import {ChevronLeft,ChevronRight,Copy as CopyIcon,FolderOpen,RefreshCw,LockOpen,ShieldCheck,RotateCcw,Trash2} from '@lucide/svelte'
  import FolderPreview from './FolderPreview.svelte'
+ import Illustration from './Illustration.svelte'
  import {onMount,tick} from 'svelte'
  import {call,events,perform} from './rpc'
  import {searchMatcher} from './command-search'
@@ -161,6 +162,21 @@
   if(action!=='show'&&action!=='close')await refresh()
  })}
  function selectCopies(){ids=groups?.filter(g=>!g.rows.some(r=>r.blocked)).flatMap(g=>g.rows.filter(r=>!r.keep&&!r.blocked).map(r=>r.id))??[]}
+ function autoPick(strategy:'first'|'last'|'shortest'){
+  if(!groups?.length)return
+  const next:string[]=[]
+  for(const g of groups){
+   if(g.rows.some(r=>r.blocked)||g.rows.length<2)continue
+   let keeper=g.rows[0]
+   if(strategy==='last')keeper=g.rows[g.rows.length-1]
+   else if(strategy==='shortest')keeper=g.rows.reduce((a,b)=>(a.name.length<=b.name.length?a:b))
+   for(const r of g.rows){
+    r.keep=r.id===keeper.id
+    if(!r.keep&&!r.blocked)next.push(r.id)
+   }
+  }
+  ids=next
+ }
  const dupStats=$derived.by(()=>{
   if(!groups?.length)return {groups:0,copies:0,bytes:0,selectedBytes:0}
   let copies=0,bytes=0,selectedBytes=0
@@ -274,7 +290,7 @@
  {:else}
   {#if busy}<article class="empty-card"><p role="status">{t('Working…')}</p></article>
   {:else if !error&&!unresolved}
-   <article class="empty-card"><ShieldCheck/><p role="status">{entries.length?t('No matches'):t('No entries')}</p>
+   <article class="empty-card"><Illustration kind={entries.length?'search':'vault'}/><p role="status">{entries.length?t('No matches'):t('No entries')}</p>
     {#if entries.length&&(query.trim()||kind)}<button type="button" onclick={()=>{query='';kind='';resetSelection()}}>{t('Reset')}</button>{/if}
    </article>
   {/if}
@@ -327,11 +343,14 @@
   <div class="dock-start">
    <strong aria-live="polite">{t('Selected')} {ids.length} · {size(dupStats.selectedBytes)}</strong>
    <button onclick={selectCopies}>{t('Keep one per group')}</button>
+   <button type="button" onclick={()=>autoPick('shortest')}>{t('Keep shortest path')}</button>
+   <button type="button" onclick={()=>autoPick('first')}>{t('Keep newest')}</button>
+   <button type="button" onclick={()=>autoPick('last')}>{t('Keep oldest')}</button>
    {#if ids.length}<button onclick={()=>ids=[]}>{t('Clear')}</button>{/if}
   </div>
   <div class="dock-center"><button class="primary hero" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>
  </div>
- {:else if groups}<p>{t('No duplicates')}</p>{/if}
+ {:else if groups}<article class="empty-card"><Illustration kind="dups"/><p>{t('No duplicates')}</p></article>{/if}
  {:else if file}
  <article class="unlock-card">
   <div class="line"><span>{mask(file.name)}</span><button onclick={()=>pick('unlock.refresh')}><RefreshCw/>{t('Check again')}</button></div>

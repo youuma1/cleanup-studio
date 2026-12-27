@@ -2,6 +2,7 @@
  import FolderPreview from './FolderPreview.svelte'
  import Share from "./Share.svelte"
  import Treemap from './Treemap.svelte'
+ import Sunburst from './Sunburst.svelte'
  import StorageSpectrum from './StorageSpectrum.svelte'
  import ForecastCard from './ForecastCard.svelte'
  import StorageChangesCard from './StorageChangesCard.svelte'
@@ -40,13 +41,13 @@
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
  let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),diff=$state<Diff>()
  let drivesFailed=$state(false),driveRetry=$state(0)
- let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state('')
+ let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state(''),minSize=$state(0),viewMode=$state<'treemap'|'sunburst'|'list'>('treemap')
  let sortBy=$state<'size'|'name'|'kind'|'date'>('size'),sortDir=$state<'asc'|'desc'>('desc')
  let fileKinds=$derived({video:t('Video'),model:t('AI models'),archive:t('Archives'),image:t('Disk images'),other:t('Other')})
  let rows=$derived.by(()=>{
    if(tab!==2)return page.rows
    const matches=searchMatcher(query)
-   const filtered=page.rows.filter(r=>(!kind||r.kind===kind)&&matches(title(r)))
+   const filtered=page.rows.filter(r=>(!kind||r.kind===kind)&&(!minSize||r.bytes>=minSize)&&matches(title(r)))
    const dir=sortDir==='asc'?1:-1
    return [...filtered].sort((x,y)=>{
      if(sortBy==='size')return ((Number(x.bytes)||0)-(Number(y.bytes)||0))*dir
@@ -235,14 +236,19 @@
   </div>
   {#each [2,3] as i}<button class={{ active: tab===i }} aria-pressed={tab===i} onclick={()=>show(i)}>{tabs[i]}</button>{/each}
   <div class="toolbar-right">
+   <div class="segmented" role="group" aria-label={t('Preview')}>
+    <button type="button" class={{ active: viewMode==='treemap' }} aria-pressed={viewMode==='treemap'} onclick={()=>viewMode='treemap'}>Treemap</button>
+    <button type="button" class={{ active: viewMode==='sunburst' }} aria-pressed={viewMode==='sunburst'} onclick={()=>viewMode='sunburst'}>{t('Sunburst')}</button>
+    <button type="button" class={{ active: viewMode==='list' }} aria-pressed={viewMode==='list'} onclick={()=>viewMode='list'}>{t('List')}</button>
+   </div>
    <Share mode="disk" bytes={disk.branch.node.bytes} count={disk.branch.node.files} groups={disk.categories.map(c=>({group:Object.keys(categories).indexOf(c.code),bytes:c.bytes}))}/>
   </div>
  </div>
  <article>
  {#if tab===0}
-  <div class="bar">
+  <div class="bar breadcrumbs">
    <button disabled={trail.length<2} title={t('Back')+' (Backspace)'} onclick={()=>show(0,0,trail.slice(0,-1))}><ChevronLeft/>{t('Back')}</button>
-   {#each trail as n,i}<button onclick={()=>show(0,0,trail.slice(0,i+1))}>/ {title(n)}</button>{/each}
+   {#each trail as n,i}<button class={{ crumb: true, current: i===trail.length-1 }} onclick={()=>show(0,0,trail.slice(0,i+1))}>/ {title(n)}</button>{/each}
    <b>{size(current.bytes)}</b>
   </div>
   <p>{t('Direct files')} · {size(current.self??0)}</p>
@@ -257,6 +263,11 @@
      <button class={{ active: key===kind }} aria-pressed={key===kind} onclick={()=>kind=key}>{text}</button>
     {/each}
    </div>
+   <div class="segmented">
+    {#each [[0,t('All sizes')],[100_000_000,'> 100 MB'],[1_000_000_000,'> 1 GB']] as [limit,lbl]}
+     <button type="button" class={{ active: minSize===limit }} aria-pressed={minSize===limit} onclick={()=>minSize=Number(limit)}>{lbl}</button>
+    {/each}
+   </div>
    <select bind:value={sortBy} aria-label={t('Sort')}>
     <option value="size">{t('Size')}</option>
     <option value="name">{t('Name')}</option>
@@ -265,7 +276,7 @@
    </select>
    <button onclick={()=>sortDir=sortDir==='desc'?'asc':'desc'} title={t('Sort')} aria-label={t('Sort')}>{sortDir==='desc'?'↓':'↑'}</button>
    <b role="status">{rows.length} / {page.total}</b>
-   {#if query||kind}<button onclick={()=>{query='';kind=''}}>{t('Clear')}</button>{/if}
+   {#if query||kind||minSize}<button onclick={()=>{query='';kind='';minSize=0}}>{t('Clear')}</button>{/if}
   </div>
  {:else if tab===5}
  <div class="bar"><div class="segmented">{#each [t('24 hours'),t('7 days'),t('30 days')] as label,i}
@@ -277,17 +288,19 @@
   <p>{disk.previous?t('Growth since ')+new Date(disk.previous).toLocaleString(document.documentElement.lang):t('First snapshot. Scan this folder again to compare.')}</p>
   <p>{t('Parent totals include subfolders. New means absent from the previous top 200 (10 MiB minimum).')}</p>
  {/if}
-  {#if tiles.some(r=>r.bytes>0)}
-   {#key tab+":"+tiles[0]?.id}
-   <Treemap items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
-     choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(tiles.find(r=>r.id===id)!)}/>
+  {#if viewMode!=='list'&&tiles.some(r=>r.bytes>0)}
+   {#key viewMode+':'+tab+':'+tiles[0]?.id}
+   {#if viewMode==='sunburst'}
+    <Sunburst items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
+      choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(tiles.find(r=>r.id===id)!)}/>
+   {:else}
+    <Treemap items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
+      choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(tiles.find(r=>r.id===id)!)}/>
+   {/if}
    {/key}
   {/if}
  <h3>{title(current)}</h3>
- {#if choice}<div class="bar" style="position:sticky;top:0;background:var(--panel);z-index:1">
-  <span>{t('Select')} · {title(choice)}</span>{size(choice.bytes)} {#if choice.delta} ({signed(choice.delta)}){/if}
-  {#if choice.category||choice.folder}<button onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
- </div>{/if}
+ <div class={['xray-grid', { split: !!choice }]}>
  <div class="list">
  {#each rows as r}
   <div class={['entry', { chosen: selected===r.id }]}>
@@ -308,13 +321,33 @@
    {/if}
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>
- {:else}<p>{t(tab===2&&(query.trim()||kind)?'No matches':'No entries')}</p>{/each}
+ {:else}<p>{t(tab===2&&(query.trim()||kind||minSize)?'No matches':'No entries')}</p>{/each}
  </div>
- {#if choice&&!privacy&&!choice.category&&!choice.locked&&tab!==4}
-  <div class="bar"><button onclick={()=>action('shell.openApprovedLocation')}>{t('Show in Explorer')}</button>
-   <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
-   <button onclick={()=>action('disk.exclude')}>{t('Exclude')}</button></div>
+ {#if choice}
+  <aside class="xray-inspector" aria-label={t('Inspector')}>
+   <div class="row" style="justify-content:space-between">
+    <strong>{t('Inspector')}</strong>
+    <button type="button" class="dismiss" aria-label={t('Close')} onclick={()=>selected=''}><X/></button>
+   </div>
+   <div class="xi-name">{title(choice)}</div>
+   <div class="xi-grid">
+    <div><small>{t('Logical size')}</small><b>{size(choice.bytes)}</b></div>
+    <div><small>{t('Share of parent')}</small><b>{(100*choice.bytes/(current.bytes||1)).toFixed(1)}%</b></div>
+    {#if choice.physical!=null}<div><small>{t('On disk')}</small><b>{size(choice.physical)}</b></div>{/if}
+    {#if choice.delta}<div><small>Δ</small><b>{signed(choice.delta)}</b></div>{/if}
+    {#if choice.date}<div><small>{t('Date')}</small><b>{new Date(choice.date).toLocaleDateString(document.documentElement.lang)}</b></div>{/if}
+   </div>
+   <div class="xi-actions">
+    {#if choice.category||choice.folder}<button class="primary" onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
+    {#if !privacy&&!choice.category&&!choice.locked&&tab!==4}
+     <button onclick={()=>action('shell.openApprovedLocation')}>{t('Show in Explorer')}</button>
+     <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
+     <button onclick={()=>action('disk.exclude')}>{t('Exclude')}</button>
+    {/if}
+   </div>
+  </aside>
  {/if}
+ </div>
  </article>
  <details class="breakdown">
   <summary>{t('Why disk properties differ')} · {t('Access denied')} {disk.breakdown.accessDenied} · {t('Skipped reparse points')} {disk.breakdown.reparseSkipped} · {t('Cloud-only')} {disk.breakdown.cloudOnly}</summary>
@@ -446,5 +479,15 @@
  label b{width:auto}
  .item b{width:110px;text-align:right}
  svg{color:var(--blue)}
-
+ .breadcrumbs .crumb.current{background:var(--tint);color:var(--mint);font-weight:620}
+ .xray-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+ .xray-grid.split{grid-template-columns:minmax(0,1fr) 290px}
+ .xray-inspector{padding:16px;border-radius:14px;background:var(--surface-recessed);border:1px solid var(--hairline);display:flex;flex-direction:column;gap:10px;margin-top:16px}
+ .xi-name{font-weight:650;font-size:15px;color:var(--ink);overflow-wrap:anywhere}
+ .xi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .xi-grid div{padding:8px 10px;border-radius:10px;background:var(--panel);border:1px solid var(--hairline)}
+ .xi-grid small{display:block;font-size:11.5px;margin-bottom:2px}
+ .xi-grid b{font-size:13.5px;color:var(--ink)}
+ .xi-actions{display:flex;flex-wrap:wrap;gap:6px}
+ @media(max-width:960px){.xray-grid.split{grid-template-columns:minmax(0,1fr)}}
 </style>

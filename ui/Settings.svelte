@@ -10,6 +10,14 @@
  $effect(()=>{if(prefs.privacy)redact=true})
  let s=$state<Settings>(),message=$state(''),path=$state(''),index=$state(-1),kind=$state('Directory'),redact=$state(true)
  const kindLabel=(value:string)=>value==='Directory'?t('Folder'):value==='File'?t('File'):t('Mask')
+ const themeSwatches:Record<string,{bg:string,side:string,card:string,accent:string}>={
+  System:{bg:'linear-gradient(135deg,#0b0f17 50%,#f3f6fb 50%)',side:'#161c28',card:'#232d40',accent:'#5de4c7'},
+  Light:{bg:'#f3f6fb',side:'#e8eef6',card:'#ffffff',accent:'#007d68'},
+  Dark:{bg:'#0b0f17',side:'#121824',card:'#182030',accent:'#5de4c7'},
+  Midnight:{bg:'#0a0d22',side:'#131736',card:'#1d234d',accent:'#b9a4ff'},
+  Graphite:{bg:'#141518',side:'#1e2024',card:'#282b30',accent:'#9fd2ff'},
+  AMOLED:{bg:'#000000',side:'#080a0d',card:'#12161b',accent:'#54f0d4'}
+ }
  function reset(){path='';index=-1;kind='Directory'}
  async function edit(method='settings',params={},files?:File[]){
   if(busy)return
@@ -52,6 +60,21 @@
  <strong>{t('Saved immediately')}</strong>
  <label class="s-row"><span>{t('Language')}</span><select class="lang-select" value={prefs.choice} onchange={e=>save({lang:e.currentTarget.value})}><option value="auto">{t('Same as Windows')}</option>{#each Object.entries(prefs.languages) as [id,name]}<option value={id}>{name}</option>{/each}</select></label>
  <label class="s-row"><span>{t('Theme')}</span><select class="theme-select" value={prefs.theme} onchange={e=>save({theme:e.currentTarget.value})}>{#each themes as theme}<option value={theme}>{t(theme)}</option>{/each}</select></label>
+ <div class="theme-grid" role="group" aria-label={t('Theme')}>
+  {#each themes as theme}
+   {const sw=$derived(themeSwatches[theme]??themeSwatches.Dark)}
+   <button type="button" class={['theme-tile', { active: prefs.theme===theme }]} aria-pressed={prefs.theme===theme} onclick={()=>save({theme})}>
+    <span class="theme-mini" style:background={sw.bg} aria-hidden="true">
+     <i class="tm-side" style:background={sw.side}></i>
+     <i class="tm-body">
+      <b class="tm-card" style:background={sw.card}></b>
+      <b class="tm-pill" style:background={sw.accent}></b>
+     </i>
+    </span>
+    <span class="theme-label">{t(theme)}</span>
+   </button>
+  {/each}
+ </div>
  <label class="s-row"><span>{t('Privacy Mode')}</span><input type="checkbox" role="switch" class="switch" data-privacy checked={prefs.privacy} disabled={!!busy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/></label>
 </article>
 <article class="settings-group">
@@ -143,4 +166,14 @@
  .path-field{flex:1 1 220px;width:auto}
  .rule-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--hairline);flex-wrap:wrap}
  .rule-row button{max-width:100%;text-align:left;overflow-wrap:anywhere}
+ .theme-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:10px;padding:6px 0 12px}
+ .theme-tile{display:flex;flex-direction:column;align-items:stretch;gap:7px;padding:8px;border-radius:13px;background:var(--surface-recessed);border:1px solid var(--hairline);text-align:center}
+ .theme-tile:hover:not(:disabled){background:var(--hover)}
+ .theme-tile.active{border-color:var(--mint);box-shadow:0 0 0 2px color-mix(in srgb,var(--mint) 24%,transparent)}
+ .theme-mini{display:grid;grid-template-columns:22px 1fr;gap:5px;height:46px;padding:5px;border-radius:8px;border:1px solid var(--hairline);overflow:hidden}
+ .tm-side{display:block;border-radius:4px}
+ .tm-body{display:flex;flex-direction:column;gap:4px}
+ .tm-card{display:block;flex:1;border-radius:4px}
+ .tm-pill{display:block;height:7px;width:54%;border-radius:99px}
+ .theme-label{font-size:12px;font-weight:600;color:var(--ink)}
 </style>

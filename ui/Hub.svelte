@@ -1,6 +1,7 @@
 <script lang="ts">
  import {confirmationKeys} from './confirmation'
  import {searchMatcher} from './command-search'
+ import Illustration from './Illustration.svelte'
  import {Download,ExternalLink,PinOff,FileOutput,Info,RefreshCw,Trash2} from '@lucide/svelte'
  import Tweaks from './Tweaks.svelte'
  import {onMount} from 'svelte'
@@ -16,6 +17,17 @@
   return ()=>events.removeEventListener('package',update)
  })
  const mask=(s:string)=>privacy?'••••••':s
+ const avatarTones=['var(--c-emerald)','var(--c-sky)','var(--c-violet)','var(--c-cyan)','var(--c-indigo)','var(--c-amber)']
+ function avatarTone(name:string){
+  let h=0;for(let i=0;i<name.length;i++)h=(h*31+name.charCodeAt(i))>>>0
+  return avatarTones[h%avatarTones.length]
+ }
+ function monogram(name:string){
+  const clean=name.replace(/[^a-zA-Z0-9\u0400-\u04FF]+/g,' ').trim()
+  const parts=clean.split(/\s+/).filter(Boolean)
+  if(parts.length>=2)return (parts[0][0]+parts[1][0]).toUpperCase()
+  return (clean.slice(0,2)||'••').toUpperCase()
+ }
  let tab=$state(''),rows=$state<Row[]>([]),data=$state<Listing>(),unknown=$state(false),query=$state(''),filter=$state('all'),order=$state('name')
  let picked=$state<string[]>([]),note=$state(''),refreshError=$state(false),details=$state(''),loading=$state(false)
  import {labelsFor} from './labels'
@@ -185,6 +197,9 @@
    {#if eligible(x)}
     <input type="checkbox" aria-label={t('Select')} value={x.id} bind:group={picked}/>
    {/if}
+   {#if tab!=='storage'}
+    <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
+   {/if}
     <div class="text"><b>{tab==='storage'?x.name:mask(x.name)}</b>
      {#if x.info}<p>{mask(x.info)}</p>{/if}
     {#if x.reason}<p>{t(x.reason)}</p>{:else if x.refresh}<p>{t(x.refresh)}</p>{/if}
@@ -218,6 +233,7 @@
  {/each}
  </article>{:else if !busy&&!note&&tab!=='storage'}
  <article class="empty-card">
+  <Illustration kind="search"/>
   {#if rows.length>0&&(query.trim()||filter!=='all')}
    <p role="status">{t('No matches')}</p>
    <button type="button" onclick={()=>{picked=[];query='';filter='all'}}>{t('Reset')}</button>
@@ -255,6 +271,7 @@
  .row-btn.danger-subtle:hover:not(:disabled){background:color-mix(in srgb,#e58268 18%,var(--panel));color:#e58268}
  .empty-card{padding:32px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
  .empty-card p{margin:0;font-size:14px}
+ .app-avatar{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--tone,var(--mint)) 16%,var(--surface-recessed));color:var(--tone,var(--mint));border:1px solid color-mix(in srgb,var(--tone,var(--mint)) 28%,transparent)}
  .packages{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
  .packages label{font-size:13px}
  .packages .subtle-action{margin-left:auto;background:var(--surface-recessed);color:var(--muted);font-size:12.5px;padding:6px 12px}

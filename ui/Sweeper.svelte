@@ -3,6 +3,7 @@
  import {Download,RefreshCw,ShieldCheck,X} from '@lucide/svelte'
  import {call} from './rpc'
  import {searchMatcher} from './command-search'
+ import Illustration from './Illustration.svelte'
 
  type Row={id:string,name:string,ext:string,category:'installer'|'image'|'archive',bytes:number,ageDays:number,date:string}
  type Scan={scanId:string,folder:string,inspectedBytes?:number,totalBytes:number,skipped:number,errors:number,rows:Row[]}
@@ -124,6 +125,9 @@
   <option value="image">{t('Disc images')}</option>
   <option value="archive">{t('Archives')}</option>
  </select>
+ {#if scan?.rows.some(r=>r.category==='installer')}
+  <button type="button" disabled={!!busy} onclick={()=>{category='installer';selected=(scan?.rows??[]).filter(r=>r.category==='installer').map(r=>r.id)}}>{t('Old installers')}</button>
+ {/if}
  {#if scan}<small>{t('Scanned')} · {size(scan.inspectedBytes??scan.totalBytes)} → {t('After filters')} · {visible.length.toLocaleString()} · {size(shown)}</small>{/if}
 </div>
 
@@ -134,14 +138,18 @@
    <label class={{ similar: tags.has(r.id) }}>
     <input type="checkbox" disabled={!!busy} bind:group={selected} value={r.id}/>
     <div class="meta">
-     <strong>{r.name}</strong>{#if tags.has(r.id)}<em>{tags.get(r.id)}</em>{/if}
-     <small>{r.ext} · {r.ageDays} {t('days old')} · {new Date(r.date).toLocaleDateString(document.documentElement.lang)}</small>
+     <div class="row" style="gap:6px;flex-wrap:wrap">
+      <strong>{r.name}</strong>
+      <span class="pill-badge" style:--tone={r.category==='installer'?'var(--c-amber)':r.category==='image'?'var(--c-violet)':'var(--c-sky)'}>{r.ext}</span>
+      {#if tags.has(r.id)}<em>{tags.get(r.id)}</em>{/if}
+     </div>
+     <small>{r.ageDays} {t('days old')} · {new Date(r.date).toLocaleDateString(document.documentElement.lang)}</small>
     </div>
     <b>{size(r.bytes)}</b>
    </label>
   {:else}
    {#if scan.rows.length>0&&(query.trim()||category!=='all')}
-    <div class="empty-filter"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{selected=[];query='';category='all'}}>{t('Reset')}</button></div>
+    <div class="empty-filter"><Illustration kind="search"/><div><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{selected=[];query='';category='all'}}>{t('Reset')}</button></div></div>
    {:else}
     <p class="empty">{t('No forgotten installers, images, or heavy archives matching the current filter.')}</p>
    {/if}

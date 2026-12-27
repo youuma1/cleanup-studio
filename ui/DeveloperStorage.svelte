@@ -50,6 +50,12 @@
  let vhdxRows=$derived((data?.rows??[]).filter(r=>r.category==='vhdx'&&(!focus||focus==='virtual')))
  let cacheRows=$derived((data?.rows??[]).filter(r=>r.category!=='vhdx'&&(!focus||r.category===focus)))
  let selectedBytes=$derived(cacheRows.filter(r=>selected.includes(r.id)).reduce((s,r)=>s+r.bytes,0))
+ function devTone(cat:string){
+  if(cat==='vhdx')return 'var(--c-cyan)'
+  if(cat==='shader')return 'var(--c-amber)'
+  if(cat==='engine')return 'var(--c-violet)'
+  return 'var(--c-emerald)'
+ }
 
  function reasonText(code:string){
   if(code==='vhdx-growth')return t('Virtual disks expand dynamically and do not shrink automatically after deleting files inside Linux or Docker.')
@@ -131,18 +137,18 @@
   <h3><HardDrive/>Docker & WSL2 · {t('Read only')}</h3>
   <p class="note">{t('Virtual disks (.vhdx) are never included in cleanup, deletion, move, or auto-compaction plans. Use the maintenance commands below manually.')}</p>
   {#each vhdxRows as item (item.id)}
+   {const allocPct=$derived(item.allocatedBytes!=null&&item.bytes>0?Math.min(100,Math.max(4,Math.round(100*item.allocatedBytes/item.bytes))):0)}
    <div class="vhdx-card">
     <div class="row-top">
-     <span class="tag">{item.platform}</span>
+     <span class="pill-badge" style:--tone="var(--c-cyan)">{item.platform}</span>
      <span class="tag ro">{t('Read only')}</span>
      <strong>{privacy?'••••':(item.label??item.name)}</strong>
      {#if !privacy}<QuickActions id={item.id}/>{/if}
      <b>{size(item.bytes)}</b>
     </div>
     <small>{privacy?'••••':item.path}</small>
-    <p class="reason">{reasonText(item.reasonCode)}</p>
+    {#if allocPct>0}<div class="alloc-bar" aria-hidden="true"><i style:width={allocPct+'%'}></i></div>{/if}
     <small>{t('Size on disk')}: {item.allocatedBytes==null?'—':size(item.allocatedBytes)} · {item.availability==='available'?t('Disk available'):item.availability==='busy'?t('Disk busy'):t('Status unknown')}</small>
-    <small>{t('Save your work first. wsl --shutdown stops all running WSL distributions.')}</small>
     <div class="cmds">
      {#each item.commands as cmd}
       <button onclick={()=>copyCommand(cmd)} title={t('Copy command')}>
@@ -173,7 +179,7 @@
         <div class="meta">
          <div class="row-top">
           <strong>{item.label??item.name}</strong>
-          <span class="tag">{item.platform}</span>
+          <span class="pill-badge" style:--tone={devTone(item.category)}>{item.platform}</span>
           {#if item.category==='shader'}<span class="tag warn-tag"><AlertTriangle/>{t('Shader recompile warning')}</span>{/if}
           {#if item.readOnly}<span class="tag ro">{t('Read only')}</span>{/if}
          </div>
@@ -224,7 +230,9 @@
  article{margin:12px 0;padding:20px}
  h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:var(--mint);font-size:15px}
  .note,.reason{font-size:13px;color:var(--muted);margin:4px 0 8px}
- .vhdx-card{padding:12px 14px;border:1px solid var(--hairline);border-radius:14px;margin:10px 0;background:var(--surface-recessed)}
+ .vhdx-card{padding:14px 16px;border:1px solid var(--hairline);border-radius:14px;margin:10px 0;background:var(--surface-recessed)}
+ .alloc-bar{height:5px;border-radius:99px;background:var(--panel);overflow:hidden;margin:8px 0 4px}
+ .alloc-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--c-cyan),var(--blue))}
  .vhdx-card small{display:block;margin-top:4px;overflow-wrap:anywhere}
  .row-top strong{font-size:15px;overflow-wrap:anywhere}
  .row-top b{margin-left:auto}
