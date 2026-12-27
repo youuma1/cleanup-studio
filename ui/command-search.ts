@@ -4,7 +4,7 @@ function foldText(text: string) {
   .replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC')
 }
 
-export function normalizeSearch(text: string) {
+function normalizeSearch(text: string) {
  return foldText(text).replace(/[\s/_·\p{Pd}]+/gu, ' ').trim()
 }
 

@@ -4,7 +4,7 @@
  import {call} from './rpc'
  import {searchMatcher} from './command-search'
  import Illustration from './Illustration.svelte'
- let {ru,privacy,badge,busy=$bindable()}:{ru:boolean,privacy:boolean,badge:()=>Promise<void>,busy:string}=$props()
+ let {ru,privacy,badge,busy=$bindable(),onNavigate}:{ru:boolean,privacy:boolean,badge:()=>Promise<void>,busy:string,onNavigate?:(next:string)=>void}=$props()
  type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak',enabled?:boolean,conflict?:boolean}
  let loaded=$state(false)
  let rows=$state<Entry[]>([]),filter=$state(''),query=$state(''),status=$state(''),refreshError=$state(false)
@@ -41,6 +41,12 @@
  onMount(()=>{void refresh()})
 </script>
 <div class="heading"><h1><History/>{t('Undo Center')}{#if rows.length}<span class="count">{visible.length}</span>{/if}</h1>
+{#if onNavigate}
+ <div class="segmented" role="tablist" aria-label={t('Undo Center')}>
+  <button type="button" role="tab" aria-selected="false" disabled={!!busy} onclick={()=>onNavigate('vault')}>{t('Quarantine')}</button>
+  <button type="button" role="tab" aria-selected="true" class="active">{t('Undo Center')}</button>
+ </div>
+{/if}
 <div class="controls">
  {#if !privacy}<input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>{/if}
  <button type="button" class="refresh" disabled={!!busy} onclick={()=>refresh()}><RefreshCw/>{t('Refresh')}</button>

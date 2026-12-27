@@ -324,12 +324,12 @@
   <button title={t('AI Radar')} aria-label={t('AI Radar')} disabled={!!busy||prefs.probe} class={{ active: space==='ai' }} aria-current={space==='ai'?'page':undefined} onclick={()=>space='ai'}><BrainCircuit/><span>{t('AI Radar')}</span></button>
   <button title={t('Duplicates')} aria-label={t('Duplicates')} disabled={!!busy||prefs.probe} class={{ active: space==='dup' }} aria-current={space==='dup'?'page':undefined} onclick={()=>space='dup'}><Copy/><span>{t('Duplicates')}</span></button>
   <button title={t('Dev Space')} aria-label={t('Dev Space')} disabled={!!busy} class={{ active: space==='dev' }} aria-current={space==='dev'?'page':undefined} onclick={()=>{focus='';space='dev'}}><CodeXml/><span>{t('Dev Space')}</span></button>
-  <button title={t('Unlocker')} aria-label={t('Unlocker')} disabled={!!busy||prefs.probe} class={{ active: space==='unlock' }} aria-current={space==='unlock'?'page':undefined} onclick={()=>space='unlock'}><LockOpen/><span>{t('Unlocker')}</span></button>
+  <button title={t('Unlocker')} aria-label={t('Unlocker')} disabled={!!busy||prefs.probe} class={['nav-sep', { active: space==='unlock' }]} aria-current={space==='unlock'?'page':undefined} onclick={()=>space='unlock'}><LockOpen/><span>{t('Unlocker')}</span></button>
   <button title={t('Apps')} aria-label={t('Apps')} disabled={!!busy||prefs.probe} class={{ active: space==='apps' }} aria-current={space==='apps'?'page':undefined} onclick={()=>space='apps'}><PanelsTopLeft/><span>{t('Apps')}</span></button>
   <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class={{ active: space==='startup' }} aria-current={space==='startup'?'page':undefined} onclick={()=>space='startup'}><Rocket/><span>{t('Startup')}</span></button>
   <button title={t('Tweaks')} aria-label={t('Tweaks')} disabled={!!busy||prefs.probe} class={{ active: space==='tweaks' }} aria-current={space==='tweaks'?'page':undefined} onclick={()=>space='tweaks'}><SlidersHorizontal/><span>{t('Tweaks')}</span></button>
   <button title={t('Games')} aria-label={t('Games')} disabled={!!busy||prefs.probe} class={{ active: space==='games' }} aria-current={space==='games'?'page':undefined} onclick={()=>space='games'}><Gamepad2/><span>{t('Games')}</span></button>
-  <button title={t('Undo Center')} aria-label={t('Undo Center')} disabled={!!busy||prefs.probe} class={{ active: space==='undo' }} aria-current={space==='undo'?'page':undefined} onclick={()=>space='undo'}><History/><span>{t('Undo Center')}</span></button>
+  <button title={t('Undo Center')} aria-label={t('Undo Center')} disabled={!!busy||prefs.probe} class={['nav-sep', { active: space==='undo' }]} aria-current={space==='undo'?'page':undefined} onclick={()=>space='undo'}><History/><span>{t('Undo Center')}</span></button>
  </nav>
  <button title={t('Quarantine')} aria-label={t('Quarantine')} class={['vault', { active: space==='vault' }]} disabled={!!busy||prefs.probe} aria-current={space==='vault'?'page':undefined} onclick={()=>space='vault'}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count??'—'}</b></button>
  <button data-settings title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class={{ active: space==='settings' }} aria-current={space==='settings'?'page':undefined} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
@@ -407,7 +407,7 @@
  </article>
  {/if}
  {#if space==='undo'}
-  <Undo bind:busy {badge} privacy={prefs.privacy} ru={prefs.lang==='ru'}/>
+  <Undo bind:busy {badge} privacy={prefs.privacy} ru={prefs.lang==='ru'} onNavigate={next=>{space=next;home=false}}/>
  {:else if space==='ai'}
   <AiRadar previewOnly={previews.some(x=>x.kind==='model')} {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='sweeper'}
@@ -419,7 +419,7 @@
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
   {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy {badge}/>{/key}
  {:else if ['vault','dup','unlock'].includes(space)}
-  {#key space}<Tools bind:this={tools} mode={space} lang={prefs.lang} privacy={prefs.privacy} {size} bind:busy bind:count {badge}/>{/key}
+  {#key space}<Tools bind:this={tools} mode={space} lang={prefs.lang} privacy={prefs.privacy} {size} bind:busy bind:count {badge} onNavigate={next=>{space=next;home=false}}/>{/key}
  {:else if space}
   {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions}/>{/key}
  {:else}
@@ -485,33 +485,11 @@
   <p class="scan-hint">{t('See what takes up space. Scanning leaves your files in place.')}</p>
  </article>
  <div class="shortcuts">
-  <button disabled={!!busy||prefs.probe} onclick={()=>plan?home=false:run()}><span class="sc-icon"><Brush/></span><span class="sc-text"><strong>{plan?t('Review'):t('Smart Scan')}</strong><small>{t('Caches, temp files and Recycle Bin')}</small></span></button>
   <button disabled={!!busy||prefs.probe} onclick={()=>space='ai'}><span class="sc-icon"><BrainCircuit/></span><span class="sc-text"><strong>{t('AI Radar')}</strong><small>{t('Local LLM weights and caches')}</small></span></button>
+  <button disabled={!!busy||prefs.probe} onclick={()=>plan?home=false:run()}><span class="sc-icon"><Brush/></span><span class="sc-text"><strong>{plan?t('Review'):t('Smart Scan')}</strong><small>{t('Caches, temp files and Recycle Bin')}</small></span></button>
+  <button disabled={!!busy||prefs.probe} onclick={()=>{focus='developer';space='dev'}}><span class="sc-icon"><CodeXml/></span><span class="sc-text"><strong>{t('Dev Space')} · Docker / WSL2</strong><small>{t('Rebuildable caches')}</small></span></button>
   <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><span class="sc-icon"><Copy/></span><span class="sc-text"><strong>{t('Duplicates')}</strong><small>{t('Exact SHA-256 copy finder')}</small></span></button>
-  <button disabled={!!busy||prefs.probe} onclick={()=>space='tweaks'}><span class="sc-icon"><SlidersHorizontal/></span><span class="sc-text"><strong>{t('Tweaks')}</strong><small>{t('Reversible Windows settings')}</small></span></button>
  </div>
- {#if !prefs.probe}
- <article class="insights">
-  <div class="insights-head"><strong>{t('Quick insights')}</strong></div>
-  <div class="insights-grid">
-   <button type="button" class="insight-tile" style:--cap="var(--c-emerald)" disabled={!!busy} onclick={()=>space='games'}>
-    <span class="icon-cap"><Gamepad2/></span>
-    <span class="it-copy"><strong>{t('Games')}</strong><small>{t('Unplayed > 90 days')} · {t('Shaders')}</small></span>
-    <ArrowRight/>
-   </button>
-   <button type="button" class="insight-tile" style:--cap="var(--c-cyan)" disabled={!!busy} onclick={()=>{focus='developer';space='dev'}}>
-    <span class="icon-cap"><CodeXml/></span>
-    <span class="it-copy"><strong>{t('Dev Space')} · Docker / WSL2</strong><small>{t('Rebuildable caches')}</small></span>
-    <ArrowRight/>
-   </button>
-   <button type="button" class="insight-tile" style:--cap="var(--c-amber)" disabled={!!busy} onclick={()=>space='sweeper'}>
-    <span class="icon-cap"><Brush/></span>
-    <span class="it-copy"><strong>{t('Smart Downloads')}</strong><small>{t('Old installers')}</small></span>
-    <ArrowRight/>
-   </button>
-  </div>
- </article>
- {/if}
  <details class="diagnostics"><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
  <div class="overview">
  {#each history as data,i}

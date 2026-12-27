@@ -11,7 +11,7 @@
  type Entry={count:number,files:number,old14:boolean,old30:boolean,grouped:boolean,id:string,name:string,kind:string,bytes:number,date:string,expired:boolean}
  type Group=DuplicateGroup
  type Target={id:string,name:string,rows:{id:string,name:string,pid:number,path:string,allowed:boolean}[]}
- let {mode,privacy,lang,size,busy=$bindable(),count=$bindable(),badge}:{mode:string,privacy:boolean,lang:string,size:(n:number)=>string,busy:string,count:number|null,badge:()=>Promise<void>}=$props()
+ let {mode,privacy,lang,size,busy=$bindable(),count=$bindable(),badge,onNavigate}:{mode:string,privacy:boolean,lang:string,size:(n:number)=>string,busy:string,count:number|null,badge:()=>Promise<void>,onNavigate?:(next:string)=>void}=$props()
  import {t} from './locale.svelte'
  const mask=(s:string)=>privacy?'••••••':s
  let entries=$state.raw<Entry[]>([]),query=$state(''),kind=$state(''),ids=$state<string[]>([])
@@ -201,7 +201,13 @@
  })
 </script>
 <svelte:window ondrop={drop} onkeydown={e=>{if(review&&e.key==='Escape'){e.preventDefault();void cancelReview()}}}/>
-<div class="heading"><h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates'):mode==='vault'?t('Quarantine'):t('Unlocker')}</h1></div>
+<div class="heading"><h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates'):mode==='vault'?t('Quarantine'):t('Unlocker')}</h1>
+{#if mode==='vault'&&onNavigate}
+ <div class="segmented" role="tablist" aria-label={t('Quarantine')}>
+  <button type="button" role="tab" aria-selected="true" class="active">{t('Quarantine')}</button>
+  <button type="button" role="tab" aria-selected="false" disabled={!!busy} onclick={()=>onNavigate('undo')}>{t('Undo Center')}</button>
+ </div>
+{/if}</div>
 {#if error}<p role="alert">{error}</p>{/if}
 {#if feedback}<p role="status">{feedback}</p>{/if}
 {#if busy==='verifyVault'}
