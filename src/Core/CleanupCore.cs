@@ -305,7 +305,7 @@ namespace CleanupStudio {
             bool protectedIncomplete=protectedSnapshot!=null && !protectedSnapshot.Complete;
             if(protectedIncomplete) {
                 errors++;
-                details.Add("Protected WSL/Docker root discovery incomplete ("+(protectedSnapshot.FailureReason??"unknown")+").");
+                details.Add("Protected WSL/Docker root discovery incomplete ("+(protectedSnapshot?.FailureReason??"unknown")+").");
                 skipped.AddRange(roots);
             }
             string[] protectedRoots=protectedSnapshot?.Roots;
