@@ -860,5 +860,7 @@
   "Exclusive data": "専用データ",
   "Shared layers with other models": "他のモデルと共有しているレイヤー",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "このモデルだけを削除しても共有レイヤーの容量は解放されません。共有レイヤーは、それを使うすべてのモデルを削除すると解放されます。",
-  "Also delete {0} sharing model(s)": "共有レイヤーを使うモデル {0} 個も削除"
+  "Also delete {0} sharing model(s)": "共有レイヤーを使うモデル {0} 個も削除",
+  "Building disk map": "ディスクマップを作成中",
+  "Comparing snapshots": "スナップショットを比較中"
 }

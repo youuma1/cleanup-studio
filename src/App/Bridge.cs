@@ -2,6 +2,7 @@ using System.Collections.Generic;
 
 namespace CleanupStudio;
 internal sealed partial class Shell {
+    internal object LiveDiskSlice {get;set;}
     readonly DropInspector drops=new();
     internal const string Policy="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     bool resourceFilterInstalled;
@@ -260,6 +261,7 @@ internal sealed partial class Shell {
                         .ToDictionary(key=>key,key=>FolderPreview(KnownFolder(key))));break;
                 case "settings" when probe:
                     result=new {watch="Unavailable",rules=Array.Empty<object>(),ttl=30,threshold=10,schedule="Off",time="09:00",profile="Basic"};break;
+                case "disk.analyze" when probe&&LiveDiskSlice!=null:result=LiveDiskSlice;break;
                 case "disk.analyze" when probe:{
                     var page=new {total=0,rows=Array.Empty<object>()};
                     var node=new {id="root",name="Test",bytes=123,files=1,self=123};

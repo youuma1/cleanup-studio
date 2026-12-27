@@ -860,5 +860,7 @@
   "Exclusive data": "Exkluzivní data",
   "Shared layers with other models": "Sdílené vrstvy s jinými modely",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Odstraněním pouze tohoto modelu se neuvolní žádné sdílené vrstvy; sdílené vrstvy se uvolní až po odstranění všech modelů, které je používají.",
-  "Also delete {0} sharing model(s)": "Smazat také {0} model(ů) sdílejících vrstvy"
+  "Also delete {0} sharing model(s)": "Smazat také {0} model(ů) sdílejících vrstvy",
+  "Building disk map": "Vytváření mapy disku",
+  "Comparing snapshots": "Porovnávání snímků"
 }

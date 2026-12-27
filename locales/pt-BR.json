@@ -860,5 +860,7 @@
   "Exclusive data": "Dados exclusivos",
   "Shared layers with other models": "Camadas compartilhadas com outros modelos",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Remover apenas este modelo não libera bytes de camadas compartilhadas; as camadas compartilhadas são liberadas ao excluir todos os modelos que as usam.",
-  "Also delete {0} sharing model(s)": "Excluir também {0} modelo(s) que compartilham camadas"
+  "Also delete {0} sharing model(s)": "Excluir também {0} modelo(s) que compartilham camadas",
+  "Building disk map": "Criando mapa do disco",
+  "Comparing snapshots": "Comparando instantâneos"
 }

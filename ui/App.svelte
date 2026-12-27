@@ -127,7 +127,7 @@
  }
  import Tools from './Tools.svelte'
  let count=$state<number|null>(null),profile=$state(0),group=$state(-1)
- type Meter={directories?:number,top?:{name:string,bytes:number}[],files:number,bytes:number,totalFiles?:number,totalBytes?:number,item?:string,action?:string}
+ type Meter={phase?:string,directories?:number,top?:{name:string,bytes:number}[],files:number,bytes:number,totalFiles?:number,totalBytes?:number,item?:string,action?:string}
  let meter=$state<Meter>({files:0,bytes:0})
  function theme(e:Event){if(prefs)apply({...prefs,dark:(e as CustomEvent).detail})}
  async function badge(){
@@ -359,7 +359,7 @@
      {t('Moving to quarantine…')}
     {/if}
    {:else if meter.directories||meter.files>0||meter.bytes>0}
-    {busy==='sweeper'?t('Scanned'):t('Scanning')} · {t('Files')} {meter.files.toLocaleString(prefs.lang)}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories.toLocaleString(prefs.lang):''} · {size(meter.bytes)}{meter.item&&!prefs.privacy?' · '+meter.item:''}
+    {meter.phase==='map'?t('Building disk map'):meter.phase==='snapshot'?t('Comparing snapshots'):meter.phase==='verify'?t('Checking…'):busy==='sweeper'?t('Scanned'):t('Scanning')} · {t('Files')} {meter.files.toLocaleString(prefs.lang)}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories.toLocaleString(prefs.lang):''} · {size(meter.bytes)}{meter.item&&!prefs.privacy?' · '+meter.item:''}
    {:else}
     {t('Preparing…')}
    {/if}

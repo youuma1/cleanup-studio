@@ -860,5 +860,7 @@
   "Exclusive data": "Exklusive Daten",
   "Shared layers with other models": "Gemeinsame Ebenen mit anderen Modellen",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Das Entfernen nur dieses Modells gibt keine Bytes gemeinsamer Ebenen frei; erst das Löschen aller Modelle, die sie nutzen, gibt die gemeinsamen Ebenen frei.",
-  "Also delete {0} sharing model(s)": "Auch {0} Modell(e) mit gemeinsamen Ebenen löschen"
+  "Also delete {0} sharing model(s)": "Auch {0} Modell(e) mit gemeinsamen Ebenen löschen",
+  "Building disk map": "Datenträgerkarte wird erstellt",
+  "Comparing snapshots": "Momentaufnahmen werden verglichen"
 }

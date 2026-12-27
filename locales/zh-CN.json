@@ -860,5 +860,7 @@
   "Exclusive data": "独占数据",
   "Shared layers with other models": "与其他模型共享的层",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "仅删除此模型不会释放共享层字节；删除使用共享层的所有模型才会释放这些共享层。",
-  "Also delete {0} sharing model(s)": "同时删除 {0} 个共享层的模型"
+  "Also delete {0} sharing model(s)": "同时删除 {0} 个共享层的模型",
+  "Building disk map": "正在生成磁盘图",
+  "Comparing snapshots": "正在比较快照"
 }

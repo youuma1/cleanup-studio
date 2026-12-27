@@ -860,5 +860,7 @@
   "Exclusive data": "Exclusive data",
   "Shared layers with other models": "Shared layers with other models",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.",
-  "Also delete {0} sharing model(s)": "Also delete {0} sharing model(s)"
+  "Also delete {0} sharing model(s)": "Also delete {0} sharing model(s)",
+  "Building disk map": "Building disk map",
+  "Comparing snapshots": "Comparing snapshots"
 }

@@ -235,7 +235,10 @@ internal static class Live {
                 var shell=new Shell(true,Path.Combine(sandbox,"live-data"));
                 shell.LiveTest=async web=>{
                     try{
-                        if(!crashOnly)await Verify(shell.Handle,web);
+                        if(!crashOnly){
+                            shell.LiveDiskSlice=await MeasureSlice(sandbox);
+                            await Verify(shell.Handle,web);
+                        }
                         await CrashRenderer(shell,web,Path.Combine(sandbox,"live-data"));
                         complete=true;
                     }
@@ -249,6 +252,24 @@ internal static class Live {
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         if(!thread.Join(600000)||!complete)throw new Exception("WebView2 QA incomplete",failure);
+    }
+    // Feed the real bounded DTO through the normal serializer, WebView2 host and Svelte view.
+    static async Task<object> MeasureSlice(string sandbox){
+        var root=Directory.CreateDirectory(Path.Combine(sandbox,"slice-data")).FullName;
+        var local=Directory.CreateDirectory(Path.Combine(sandbox,"slice-profile")).FullName;
+        for(int i=0;i<100;i++){
+            string folder=Directory.CreateDirectory(Path.Combine(root,"project-"+(i%50))).FullName;
+            File.WriteAllBytes(Path.Combine(folder,"sample-"+i+".dat"),new byte[i+1]);
+        }
+        using var workflow=new SpaceWorkflow(local,sandbox,()=>0,()=>root,()=>[]);
+        var req=Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":1,"method":"disk.analyze","params":{"system":true}}""");
+        var slice=await workflow.Dispatch(req,()=>throw new Exception(),(_,_)=>false);
+        for(int i=0;i<3;i++){
+            var elapsed=System.Diagnostics.Stopwatch.StartNew();
+            int bytes=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(slice).Length;
+            Console.WriteLine($"Disk DTO {bytes} bytes, JSON {elapsed.Elapsed.TotalMilliseconds:F3} ms");
+        }
+        return slice;
     }
     static async Task Verify(nint h,CoreWebView2 web){
         bool active=true;
@@ -346,10 +367,32 @@ internal static class Live {
                 await Task.Delay(200);
                 if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth")!="true")
                     throw new Exception("Disk Space overflow "+locale);
-                await web.ExecuteScriptAsync("(()=>{const b=document.querySelector('section .heading button.primary');b.disabled=false;b.click()})()");
+                await web.ExecuteScriptAsync("""
+                    (()=>{
+                      const start=performance.now(), host=window.chrome.webview;
+                      window.diskTiming=null;
+                      const measure=e=>{
+                        const d=e.data.result;
+                        if(!d?.branch)return;
+                        host.removeEventListener('message',measure);
+                        const received=performance.now();
+                        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+                          window.diskTiming={rpc:received-start,paint:performance.now()-received,
+                            files:d.largest.length,folders:d.branch.page.rows.length};
+                        }));
+                      };
+                      host.addEventListener('message',measure);
+                      const b=document.querySelector('section .heading button.primary');
+                      b.disabled=false;b.click();
+                    })()
+                    """);
                 for(int tick=0;tick<100&&await web.ExecuteScriptAsync("!!document.querySelector('.mapModes')")!="true";tick++)await Task.Delay(50);
                 if(await web.ExecuteScriptAsync("document.querySelector('.breakdown')!==null&&document.querySelectorAll('.mapModes button').length===4&&[...document.querySelectorAll('.mapModes button')].every(b=>b.offsetHeight>0&&b.offsetWidth>0)&&document.documentElement.scrollWidth<=innerWidth")!="true")
                     throw new Exception("Map modes "+locale);
+                for(int tick=0;tick<100&&await web.ExecuteScriptAsync("!!window.diskTiming")!="true";tick++)await Task.Delay(20);
+                if(await web.ExecuteScriptAsync("window.diskTiming?.files===100 && window.diskTiming?.folders===50")!="true")
+                    throw new Exception("Disk slice did not reach WebView2");
+                Console.WriteLine("Disk slice (ms) "+await web.ExecuteScriptAsync("window.diskTiming"));
                 Console.WriteLine("Presets and treemap PASS "+locale);
                 await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[5].click()");
                 await Task.Delay(200);

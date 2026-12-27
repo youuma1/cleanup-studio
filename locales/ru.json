@@ -860,5 +860,7 @@
   "Exclusive data": "Уникальные данные",
   "Shared layers with other models": "Общие слои с другими моделями",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Удаление только этой модели не освободит общие слои; общие слои освободятся только после удаления всех использующих их моделей.",
-  "Also delete {0} sharing model(s)": "Также удалить общие модели: {0}"
+  "Also delete {0} sharing model(s)": "Также удалить общие модели: {0}",
+  "Building disk map": "Строим карту диска",
+  "Comparing snapshots": "Сравниваем снимки"
 }
