@@ -186,7 +186,7 @@
  </div>
 {/if}
 {#if !dev&&drives.length}
- <strong>{t('Multi-Drive Overview')}</strong>
+ <details open={!disk}><summary>{t('Multi-Drive Overview')}</summary>
  <div class="drives">
  {#each drives as d}
   <button disabled={disabled||!!busy} onclick={()=>scan(false,undefined,d.Letter)}>
@@ -197,9 +197,9 @@
    <small>{d.LastSnapshotUtc?t('Last snapshot')+': '+new Date(d.LastSnapshotUtc).toLocaleDateString(document.documentElement.lang)+' ('+(d.SnapshotCount??1)+')':t('No snapshot yet')}</small>
   </button>
  {/each}
- </div>
+ </div></details>
 {/if}
-{#if !dev}{#key refreshKey}<ForecastCard {ru} {privacy} {size} {disabled}/>{/key}{/if}
+{#if !dev&&!disk}{#key refreshKey}<ForecastCard {ru} {privacy} {size} {disabled}/>{/key}{/if}
 {#if !dev&&!disk&&!startingDisk&&!busy}<StorageChangesCard {privacy} {size} {disabled} {refreshKey} {onSafeActions}/>{/if}
 {#if result&&!result.declined}
  <article class="summary" role="status">
@@ -229,7 +229,7 @@
   }}/>
  <div class="bar disk-toolbar">
   <div class="bar mapModes segmented" role="group" aria-label={tabs[0]}>
-   <strong>{tabs[0]} 2.0</strong>
+   <strong>{tabs[0]}</strong>
    {#each [{i:0,label:'Size'},{i:4,label:'Growth'},{i:5,label:'Recent'},{i:1,label:'Categories'}] as {i,label}}
     <button class={{ active: tab===i }} aria-pressed={tab===i} title={tabs[i]} onclick={()=>show(i)}>{t(label)}</button>
    {/each}
@@ -429,7 +429,7 @@
     </label>
    {/each}
   {:else}<p>{t('No matching projects on this page')}</p>{/each}
-  <div class="action-dock">
+  {#if ids.length}<div class="action-dock">
    <div class="dock-start">
     <b>{ids.length} · {size(sum)}</b>
     <button disabled={!ids.length||!!busy} onclick={()=>execute(true)}>{t('Dry run')}</button>
@@ -437,7 +437,7 @@
    <div class="dock-center">
     <button class="primary hero" disabled={!ids.length||!!busy} onclick={()=>execute(false)}>{t('Move to Quarantine')}</button>
    </div>
-  </div>
+  </div>{/if}
  </article>
  <article><strong>WSL2 · {size(projects.containers.disks.reduce((s,n)=>s+n,0))} / Docker · {t('Read only')}</strong>
   {#if !privacy}<pre>{projects.containers.docker&&projects.containers.docker!=='unavailable'?projects.containers.docker:t('Docker unavailable')}</pre>{/if}

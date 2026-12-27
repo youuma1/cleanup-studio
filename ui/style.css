@@ -327,8 +327,8 @@ dialog{
 dialog::backdrop{background:rgba(4,7,14,.62);backdrop-filter:blur(8px)}
 dialog .keys{justify-content:flex-end;padding:0 4px 10px;font-size:12px}
 dialog .field{font-size:15.5px;height:46px;border-radius:12px}
-dialog div{max-height:52vh;overflow:auto;margin-top:10px;display:flex;flex-direction:column;gap:3px}
-dialog button{width:100%;text-align:left;padding:10px 12px;background:transparent;border-radius:11px;gap:10px}
+.command-dialog div{max-height:52vh;overflow:auto;margin-top:10px;display:flex;flex-direction:column;gap:3px}
+.command-dialog button{width:100%;text-align:left;padding:10px 12px;background:transparent;border-radius:11px;gap:10px}
 dialog button:hover,dialog button.active{background:var(--tint);color:var(--mint)}
 dialog button svg{color:var(--mint)}
 dialog kbd{margin-left:auto}
@@ -530,4 +530,27 @@ summary{cursor:pointer;color:var(--ink)}
  .action{padding:12px}.action>div{flex:1 1 100%}
  .xray .bar button{flex:1 1 auto}
  .heading small{margin-left:0}
+}
+
+header nav{gap:5px;border-bottom:0}
+header nav .parent-active{color:var(--ink);font-weight:650}
+.subnav{display:grid;gap:3px;padding-left:16px;margin-left:19px;border-left:1px solid var(--hairline)}
+.subnav button{font-size:13px;min-height:32px}
+header.compact .subnav{margin:0;padding:0;border:0}
+section .heading{margin:16px 0 12px;gap:10px;align-items:center}
+.heading h1{font-size:25px;line-height:1.24;letter-spacing:-.03em}
+section .action-dock{position:sticky;bottom:8px;z-index:4;margin-block:12px;padding:10px 12px;border-radius:16px}
+section:has(.action-dock){padding-bottom:32px;scroll-padding-bottom:104px}
+html:has(.action-dock){scroll-padding-bottom:110px}
+dialog:not(.command-dialog){margin:auto;width:min(510px,90vw);padding:18px;border-radius:18px}
+dialog .confirm-actions,dialog .actions,dialog .bar{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:8px}
+dialog:not(.command-dialog) button{width:auto;min-height:36px;justify-content:center}
+@media(max-height:600px){
+ section .heading{margin:8px 0}
+ .heading h1{font-size:21px}
+ .subnav{padding-left:0;margin-left:0}
+}
+@media(forced-colors:active){
+ button:focus-visible{outline:2px solid Highlight}
+ .subnav{border-color:CanvasText}
 }

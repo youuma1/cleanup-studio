@@ -55,11 +55,18 @@ with sync_playwright() as pw:
             return page.get_by_role('button', name=t[key], exact=True)
 
         def visit(key):
+            parent={'Games':'Dev Space','Duplicates':'Cleanup','Unlocker':'Apps','Startup':'Apps','Undo Center':'Quarantine'}.get(key)
+            if parent:
+                button(parent).first.press('Enter')
             target = button(key).first
             target.focus()
             page.keyboard.press('Enter')
-            expect(target).to_have_class(re.compile('active'))
-            expect(target).to_have_attribute('aria-current', 'page')
+            if key=='Undo Center':
+                expect(page.get_by_role('heading',name=t[key],exact=True)).to_be_visible()
+                expect(page.locator('.vault')).to_have_class(re.compile('active'))
+            else:
+                expect(target).to_have_class(re.compile('active'))
+                expect(target).to_have_attribute('aria-current', 'page')
             layout(page, path.stem+' '+key)
 
         rail = page.locator('header button:enabled, header select:enabled')
@@ -86,7 +93,7 @@ with sync_playwright() as pw:
                 expect(overlap.locator('input:checked')).to_have_count(0)
                 button('Rescan').press('Enter')
                 expect(overlap).to_have_count(2)
-                expect(button('Move to Quarantine')).to_be_disabled()
+                expect(button('Move to Quarantine')).to_have_count(0)
                 layout(page,path.stem+' cache inspector')
             if key == 'AI Radar':
                 search = page.get_by_role('searchbox', name=t['Search'])
@@ -109,7 +116,7 @@ with sync_playwright() as pw:
                 expect(trigger).to_be_focused()
                 search.fill('__no_matches__')
                 search.fill('')
-                expect(button('Move to Quarantine')).to_be_disabled()
+                expect(page.locator('.action-dock')).to_have_count(0)
                 expect(page.locator('input[type=checkbox]:checked')).to_have_count(0)
         visit('Tweaks')
         expect(page.locator('html')).to_have_attribute('lang',path.stem)
@@ -122,7 +129,7 @@ with sync_playwright() as pw:
         page.get_by_role('checkbox', name=t['Select']).first.press('Space')
         search = page.get_by_role('searchbox', name=t['Search'])
         search.fill('__no_matches__')
-        expect(page.locator('button.active').filter(has_text=t['Update selected']+' ·')).to_be_disabled()
+        expect(page.locator('button.active').filter(has_text=t['Update selected']+' ·')).to_have_count(0)
         search.fill('')
         choice = page.get_by_role('checkbox', name=t['Select']).first
         expect(choice).not_to_be_checked()
@@ -374,6 +381,7 @@ with sync_playwright() as pw:
       }
     """)
     page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    page.locator('header').get_by_role('button',name='Dev Space',exact=True).click()
     page.get_by_role('button',name='Games',exact=True).first.press('Enter')
     game_rows=page.locator('.game-search ~ .game')
     expect(game_rows).to_have_count(100)
@@ -411,6 +419,7 @@ with sync_playwright() as pw:
       }
     """)
     page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    page.locator('header').get_by_role('button',name='Dev Space',exact=True).click()
     page.get_by_role('button',name='Games',exact=True).first.press('Enter')
     page.locator('details summary').filter(has_text='Folders').press('Enter')
     page.get_by_role('button',name='Move to Quarantine',exact=True).press('Enter')
@@ -436,6 +445,7 @@ with sync_playwright() as pw:
       }
     """)
     page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
+    page.locator('header').get_by_role('button',name='Quarantine',exact=True).click()
     page.get_by_role('button',name='Undo Center',exact=True).first.press('Enter')
     undo_row = page.locator('article').filter(has_text='Archive-19.zip')
     expect(undo_row).to_be_visible()
@@ -587,6 +597,7 @@ with sync_playwright() as pw:
     page.get_by_role('button', name='Quarantine', exact=True).click()
     page.get_by_role('searchbox', name='Search path').fill('19 archive')
     expect(page.get_by_text('Archive-19.zip')).to_be_visible()
+    page.locator('header').get_by_role('button',name='Cleanup',exact=True).click()
     page.locator('header nav').get_by_role('button', name='Duplicates', exact=True).click()
     page.get_by_role('button', name='Choose folder', exact=True).click()
     expect(page.locator('.dup-summary')).to_be_visible()
@@ -682,11 +693,13 @@ with sync_playwright() as pw:
     expect(page.get_by_text('No matches', exact=True)).to_be_visible()
     page.get_by_role('button', name='Reset', exact=True).click()
     expect(page.locator('.model-row')).not_to_have_count(0)
+    page.locator('header').get_by_role('button',name='Dev Space',exact=True).click()
     page.get_by_role('button', name='Games', exact=True).click()
     page.get_by_role('searchbox', name='Find a game or launcher').fill('__nomatch_game__')
     expect(page.get_by_text('No matches', exact=True)).to_be_visible()
     page.get_by_role('button', name='Reset', exact=True).click()
     expect(page.locator('.game')).not_to_have_count(0)
+    page.locator('header').get_by_role('button',name='Quarantine',exact=True).click()
     page.get_by_role('button', name='Undo Center', exact=True).click()
     page.get_by_role('searchbox', name='Search').fill('__nomatch_undo__')
     expect(page.get_by_text('No matches', exact=True)).to_be_visible()
@@ -775,6 +788,7 @@ with sync_playwright() as pw:
     page.goto(f'{demo}#ai-radar')
     expect(page.get_by_text('Shared layer graph')).to_be_visible()
     expect(page.locator('.pill-badge', has_text='Q6').first).to_be_visible()
+    page.locator('header').get_by_role('button',name='Cleanup',exact=True).click()
     page.locator('header nav').get_by_role('button', name='Duplicates', exact=True).click()
     page.get_by_role('button', name='Choose folder', exact=True).click()
     # Demo has C:\Archive\Replay.mp4 (14d ago, 21 chars) and C:\Backup\Replay.mp4 (2d ago, 20 chars)
@@ -809,6 +823,7 @@ with sync_playwright() as pw:
         Date.parse = value => window.__invalidateDupDates ? NaN : origParse(value)
     """)
     page.goto(demo)
+    page.locator('header').get_by_role('button',name='Cleanup',exact=True).click()
     page.locator('header nav').get_by_role('button', name='Duplicates', exact=True).click()
     page.evaluate('window.__invalidateDupDates = true')
     page.get_by_role('button', name='Choose folder', exact=True).click()

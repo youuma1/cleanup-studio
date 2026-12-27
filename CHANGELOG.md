@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.0] - Unreleased
+
+- Disk X-Ray now reports separate scan, map and snapshot phases. Snapshot comparison reuses indexed paths. File identity comes from the directory scan and is checked again on demand before quarantine.
+- Quarantine and undo history share one navigation entry. Search results can span pages. Review the count and size once, then purge in cancellable batches. A stop leaves completed deletions in place. The progress meter counts removed payloads separately from measured free space.
+- The apps view groups installed apps, updates and leftovers. WinGet excludes identical versions, reports progress on the active row and skips pinned apps in Update all. A single known, unpinned update starts immediately. Bulk and pinned updates ask once.
+- Seven main destinations, compact AI model rows, contextual selection controls and theme tiles replace redundant controls. General settings save on change. Host-only prompts also work if the web renderer is unavailable.
+- The browser demo and screenshots preview this work with sample data. The downloadable Windows release remains v1.9.0.
+
 ## [1.9.0] - 2026-12-27
 
 - **Design System 2.0 & UI streamlining (PR #34):**

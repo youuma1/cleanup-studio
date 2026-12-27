@@ -112,14 +112,14 @@
 </article>
 {/if}
 {#if data}
-<article data-summary>
+<details data-summary><summary>{t("Games")} + GPU · {size(total+data.gpu)} · {quantity(games.length,'game',lang,t)}</summary>
  <div class="legend">{#each summary as [key,value]}<div>{t(key)}<strong>{data.skipped?'≥ ':''}{size(value)}</strong></div>{/each}</div>
  <div class="row"><strong>{t("Games")} + GPU · {size(total+data.gpu)}</strong> · {quantity(games.length,'game',lang,t)} <small>{t('Skipped')} · {data.skipped}</small></div>
  <div class="bar"><div style:flex={data.gpu} style:background="var(--blue)"></div>{#each groups as g,i}<div style:flex={g.n} style:background={colors[i%7]}></div>{/each}</div>
  <div class="legend"><span><i style:background="var(--blue)"></i>GPU · {size(data.gpu)}</span>{#each groups as g,i}<span><i style:background={colors[i%7]}></i>{g.name} · {size(g.n)}</span>{/each}</div>
  <p>{t("Shader caches")} · GPU + {t("Games")} — {t('Clearing shader caches forces recompilation. Uninstall games in the launcher.')}</p>
  {#if !privacy}{#each data.folders as path,index}<div class="row">{path}<button disabled={!!busy} onclick={()=>load('games.remove',{index})}>{t('Forget folder')}</button></div>{/each}{/if}
-</article>
+</details>
 {#if data.findings.length}
  <details bind:open={findingsOpen}><summary>{t('Folders')} · {data.findings.length}</summary>
  {#if findingsOpen}
@@ -142,7 +142,7 @@
 <select aria-label={t('Sort by')} bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest played first')}</option></select></div>
 {@render pages(t('Games'),visible.length,gameOffset,n=>gameOffset=n)}
 {#each visible.slice(gameOffset,gameOffset+pageSize) as g (g.id)}
- {const sharePct=$derived(total>0?Math.max(2,Math.min(100,Math.round(100*weight(g)/total))):0)}
+ {const sharePct=$derived(total>0?Math.max(0,Math.min(100,Math.round(100*weight(g)/total))):0)}
  <article class="game">
   <span class="game-badge" style:--tone={launcherTone(g.source)} aria-hidden="true">{g.source.slice(0,2).toUpperCase()}</span>
   <div class="game-main">
@@ -168,11 +168,11 @@
 <style>
  .pages{display:flex;align-items:center;gap:12px;margin:12px 0}.pages button{display:inline-grid;place-items:center;min-width:40px}
  .game-search .field{flex:1 1 200px;width:auto}.legend:first-child{align-items:stretch}.game-search select{margin:0}
- details{margin-top:16px}summary{font-weight:600;padding:8px}.legend>div{padding:10px 12px;border-radius:12px;background:var(--surface-recessed);border:1px solid var(--hairline)}.row{margin-top:12px}
+ details{margin-top:6px}summary{font-weight:600;padding:4px 8px}.legend>div{padding:10px 12px;border-radius:12px;background:var(--surface-recessed);border:1px solid var(--hairline)}.row{margin-top:12px}
  .bar,.legend,.legend span,.game{display:flex;align-items:center;gap:12px}
  .bar{margin:16px 0;border-radius:999px;overflow:hidden;gap:2px;background:var(--surface-recessed);padding:2px}.bar div{height:14px;border-radius:3px}
  .bar div:first-child{border-radius:999px 3px 3px 999px}.bar div:last-child{border-radius:3px 999px 999px 3px}.bar div:only-child{border-radius:999px}
- .legend{flex-wrap:wrap;font-weight:600}.legend>div{flex:1 1 130px;overflow-wrap:anywhere}.game{flex-wrap:wrap;justify-content:space-between;margin-bottom:8px;padding:15px 20px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+ .legend{flex-wrap:wrap;font-weight:600}.legend>div{flex:1 1 130px;overflow-wrap:anywhere}.game{flex-wrap:wrap;justify-content:space-between;margin-bottom:4px;padding:9px 16px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
  .game strong{color:var(--ink);margin-bottom:2px}.game p{margin:3px 0 0;font-size:12.5px}.game button{color:var(--mint);background:var(--tint);padding:7px 13px;border-radius:999px;font-size:12.5px;font-weight:600}
  .game-main{flex:1 1 260px;min-width:0}
  .game-badge{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--tone,var(--mint)) 16%,var(--surface-recessed));color:var(--tone,var(--mint));border:1px solid color-mix(in srgb,var(--tone,var(--mint)) 28%,transparent)}

@@ -170,6 +170,7 @@
  <article>
   <h3><Cpu/>{t('Developer, Engine & Shader Caches')}</h3>
   {#if cacheRows.length}
+   {#if !selected.length}<button disabled={!!busy} onclick={()=>selected=cacheRows.filter(r=>r.canQuarantine).map(r=>r.id)}>{t('Select all')}</button>{/if}
    <div class="cache-list">
     {#each cacheRows as item (item.id)}
      <div class="cache-row">
@@ -201,19 +202,17 @@
      </div>
     {/each}
    </div>
-   <div class="action-dock">
+   {#if selected.length}<div class="action-dock">
     <div class="dock-start">
      <b>{selected.length} · {size(selectedBytes)}</b>
-     <button disabled={!!busy} onclick={()=>selected=selected.length?[]:cacheRows.filter(r=>r.canQuarantine).map(r=>r.id)}>
-      {selected.length?t('Clear'):t('Select all')}
-     </button>
+     <button disabled={!!busy} onclick={()=>selected=[]}>{t('Clear')}</button>
     </div>
     <div class="dock-center">
      <button class="primary hero" disabled={!selected.length||!!busy} onclick={quarantine}>
       <ShieldCheck/>{t('Move to Quarantine')}
      </button>
     </div>
-   </div>
+   </div>{/if}
   {:else}
    <p>{t('No rebuildable developer, engine, or shader caches found.')}</p>
   {/if}

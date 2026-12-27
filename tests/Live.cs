@@ -77,7 +77,13 @@ internal static class Live {
                     await Snap("home");
                     foreach(var (panel,index,selector) in new[]{("disk",2,".drives"),("ai",3,".summary-grid"),("games",10,"[data-summary]"),("dev",5,".intro"),("games-return",10,"[data-summary]"),("dup",4,".drop"),("unlock",6,".drop"),("apps",7,".searchbar"),("tweaks",9,"fieldset"),("cleanup",1,".action")}){
                         await Wait("!document.querySelector('header .trigger').disabled");
-                        await web.ExecuteScriptAsync($"document.querySelectorAll('nav button')[{index}].click()");
+                        string parent=index switch {10=>"Dev Space",4=>"Cleanup",6=>"Apps",_=>null};
+                        if(parent!=null){
+                            await web.ExecuteScriptAsync($"document.querySelector('header nav button[title=\"{parent}\"]').click()");
+                            await Wait("document.querySelector('.subnav button:not(:disabled)')");
+                        }
+                        string target=index switch {2=>"Disk Space",3=>"AI Radar",10=>"Games",5=>"Dev Space",4=>"Duplicates",6=>"Unlocker",7=>"Apps",9=>"Tweaks",_=>"Cleanup"};
+                        await web.ExecuteScriptAsync($"document.querySelector('header nav button[title=\"{target}\"]').click()");
                         await Wait($"document.querySelector('{selector}')");
                         await Snap(panel);
                         if(panel=="games")await web.ExecuteScriptAsync("(()=>{const q=document.querySelector('.game-search input');q.value='probe';q.dispatchEvent(new Event('input',{bubbles:true}))})()");
@@ -92,7 +98,7 @@ internal static class Live {
                     await web.ExecuteScriptAsync("document.querySelector('header > button:last-child').click()");
                     await Wait("document.querySelector('.rules')");
                     await Snap("settings");
-                    await web.ExecuteScriptAsync("(()=>{const s=document.querySelector('.theme-select');s.value='Light';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+                    await web.ExecuteScriptAsync("document.querySelector('[data-theme-option=Light]').click()");
                     await Wait("document.documentElement.dataset.theme==='Light'");
                     await Snap("settings-light");
                     await web.ExecuteScriptAsync("document.querySelector('header .trigger').click()");
@@ -394,7 +400,7 @@ internal static class Live {
                     throw new Exception("Disk slice did not reach WebView2");
                 Console.WriteLine("Disk slice (ms) "+await web.ExecuteScriptAsync("window.diskTiming"));
                 Console.WriteLine("Presets and treemap PASS "+locale);
-                await web.ExecuteScriptAsync("document.querySelectorAll('nav button')[5].click()");
+                await web.ExecuteScriptAsync("document.querySelector('header nav>button:nth-of-type(5)').click()");
                 await Task.Delay(200);
                 await web.ExecuteScriptAsync("document.querySelectorAll('section .heading .bar button')[1]?.click()");
                 await Task.Delay(200);
@@ -456,10 +462,12 @@ internal static class Live {
                             await Task.Delay(400);
                             await web.ExecuteScriptAsync("document.querySelector('[data-settings]').click()");
                             for(int i=0;i<80&&await web.ExecuteScriptAsync("!!document.querySelector('.lang-select')")!="true";i++)await Task.Delay(50);
-                            foreach(var (selector,value) in new[]{(".lang-select","en"),(".theme-select","Dark")}){
+                            foreach(var (selector,value) in new[]{(".lang-select","en")}){
                                 await web.ExecuteScriptAsync($"(()=>{{const s=document.querySelector('{selector}');s.value='{value}';s.dispatchEvent(new Event('change',{{bubbles:true}}))}})()");
                                 await Task.Delay(250);
                             }
+                            await web.ExecuteScriptAsync("document.querySelector('[data-theme-option=Dark]').click()");
+                            await Task.Delay(250);
                             await web.ExecuteScriptAsync("const p=document.querySelector('[data-privacy]');if(!p.checked)p.click()");
                             await Task.Delay(300);
                             await web.ExecuteScriptAsync("document.querySelector('nav button').click()");
