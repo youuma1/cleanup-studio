@@ -1,0 +1,12 @@
+CleanupE2E-*/
+artifacts/
+.local/
+release/
+docs/demo/index.html
+*.log
+*.exe
+*.zip
+*.dll
+*.dat
+*.mp4
+*.sqlite*
