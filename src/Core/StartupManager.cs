@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -290,7 +291,7 @@ namespace CleanupStudio {
                         resolvedPath=candidate+".exe";
                         return true;
                     }
-                } catch(ArgumentException) {}
+                } catch(ArgumentException ex){Debug.WriteLine(ex.GetType().Name);}
             }
             resolvedPath=cleaned;
             return false;
@@ -461,7 +462,7 @@ namespace CleanupStudio {
                     var info=System.Diagnostics.FileVersionInfo.GetVersionInfo(resolvedPath.Length>=248?nativePath:resolvedPath);
                     if(!String.IsNullOrWhiteSpace(info.CompanyName))return info.CompanyName.Trim();
                 }
-            } catch {}
+            } catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
             return "";
         }
 
@@ -486,7 +487,7 @@ namespace CleanupStudio {
                         }
                     }
                 }
-            } catch {}
+            } catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
             if(cache!=null)cache[resolvedPath]=publisher;
             return publisher;
         }
@@ -534,10 +535,7 @@ namespace CleanupStudio {
                         });
                     }
                 }
-            } catch(SecurityException) {
-            } catch(UnauthorizedAccessException) {
-            } catch(IOException) {
-            }
+            } catch(SecurityException ex){Debug.WriteLine(ex.GetType().Name);} catch(UnauthorizedAccessException ex){Debug.WriteLine(ex.GetType().Name);} catch(IOException ex){Debug.WriteLine(ex.GetType().Name);}
         }
 
         static void LoadFolderSource(StartupSourceConfig cfg,List<StartupItem> target) {
@@ -585,10 +583,7 @@ namespace CleanupStudio {
                         CriticalReason=critReason
                     });
                 }
-            } catch(SecurityException) {
-            } catch(UnauthorizedAccessException) {
-            } catch(IOException) {
-            }
+            } catch(SecurityException ex){Debug.WriteLine(ex.GetType().Name);} catch(UnauthorizedAccessException ex){Debug.WriteLine(ex.GetType().Name);} catch(IOException ex){Debug.WriteLine(ex.GetType().Name);}
         }
 
         static Dictionary<string,byte[]> ReadApprovedMap(RegistryHive hive,RegistryView view,string subKeyPath) {
@@ -603,10 +598,7 @@ namespace CleanupStudio {
                         if(bytes!=null)map[name]=bytes;
                     }
                 }
-            } catch(SecurityException) {
-            } catch(UnauthorizedAccessException) {
-            } catch(IOException) {
-            }
+            } catch(SecurityException ex){Debug.WriteLine(ex.GetType().Name);} catch(UnauthorizedAccessException ex){Debug.WriteLine(ex.GetType().Name);} catch(IOException ex){Debug.WriteLine(ex.GetType().Name);}
             return map;
         }
 

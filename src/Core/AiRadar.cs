@@ -131,9 +131,9 @@ internal static partial class AiRadar {
                            name.Contains(marker,StringComparison.OrdinalIgnoreCase))
                             active.Add(name.ToLowerInvariant());
                     }
-                }catch{}finally{proc.Dispose();}
+                }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}finally{proc.Dispose();}
             }
-        }catch{}
+        }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
         return active.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
@@ -212,7 +212,7 @@ internal static partial class AiRadar {
                 if(string.IsNullOrEmpty(trimmed))continue;
                 return FileGuard.IsAbsoluteDrivePath(trimmed)?trimmed:null;
             }
-        }catch{}
+        }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
         return null;
     }
 
@@ -239,7 +239,7 @@ internal static partial class AiRadar {
                 }
             }
             Visit(doc.RootElement,0);
-        }catch{}
+        }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
         return found.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
@@ -262,7 +262,7 @@ internal static partial class AiRadar {
                 string resolved=Path.IsPathRooted(value)?value:Path.GetFullPath(Path.Combine(baseDir,value));
                 return FileGuard.IsAbsoluteDrivePath(resolved)?resolved:null;
             }
-        }catch{}
+        }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
         return null;
     }
 
@@ -274,7 +274,7 @@ internal static partial class AiRadar {
             int n=file.Stream.Read(head);
             if(n>=4&&head[0]=='G'&&head[1]=='G'&&head[2]=='U'&&head[3]=='F')return "gguf";
             if(n>=8&&head[0]=='L'&&head[1]=='I'&&head[2]=='T'&&head[3]=='E'&&head[4]=='R'&&head[5]=='T'&&head[6]=='L'&&head[7]=='M')return "litertlm";
-        }catch{}
+        }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
         return null;
     }
 

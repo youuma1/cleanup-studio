@@ -426,7 +426,7 @@ internal static partial class AiRadar {
                     }
                     if(FileGuard.IsAbsoluteDrivePath(normalized)&&!IsProtectedComfyOutput(normalized,protectedComfyOutputs)&&!paths.Contains(normalized,StringComparer.OrdinalIgnoreCase))
                         paths.Add(normalized);
-                }catch{}
+                }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
             }
             for(int i=0;i<lines.Count;i++){
                 string stripped=StripComment(lines[i]);
@@ -489,7 +489,7 @@ internal static partial class AiRadar {
                     AddCandidate(candidate,baseAtParse,relative);
                 }
             }
-        }catch{}
+        }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
         return paths.ToArray();
     }
 
