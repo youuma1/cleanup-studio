@@ -247,6 +247,12 @@ internal static class HardeningTests {
             "previously blocked group restores cleanly once occupant is removed");
 
         // Batch quarantine purge: partial failures stay honest and cancellation preserves remaining payloads
+        const string versions="Name           Id               Version    Available  Source\n---------------------------------------------------------------\n"+
+            "Ollama         Ollama.Ollama    0.40.25    0.40.25    winget\n"+
+            "Example        Test.Example     1.0        1.1        winget\n";
+        var upgrades=WinGet.Parse(versions,0);
+        check(upgrades.Packages.Count==1&&upgrades.Packages[0].Id=="Test.Example","WinGet excludes equal versions");
+
         if(Environment.GetEnvironmentVariable("CLEANUP_STRESS_VAULT")=="1")StressVault(dir,check);
         var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));
         FileGuard.CreateSettingsDirectory(batchVault.RootDirectory);

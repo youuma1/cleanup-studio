@@ -291,8 +291,10 @@ async function dispatch(method:string,p:Params){
      for(let i=0;i<ids.length;i++){
       const row=wingetBase.find(x=>x.id===tokens[i])
       const key=row?.key??tokens[i],name=row?.name??key
-      emit('package',{step:i+1,total:ids.length,name})
-      await new Promise(resolve=>setTimeout(resolve,35))
+      emit('package',{step:i+1,total:ids.length,name,key})
+      const started=generation
+      await new Promise(resolve=>setTimeout(resolve,hook.delay??350))
+      if(started!==generation)break
       if(fail.has(key)){
        results.push({id:key,key,name,state:'Failed',code:1603,success:false})
       }else{

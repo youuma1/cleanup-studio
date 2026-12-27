@@ -69,7 +69,7 @@ internal sealed partial class Shell {
                     reason=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
             }).ToArray(),
             "left"=>Leftovers(items,token),
-            "startup"=>new StartupManager().LoadAll().Select(x=>new {id=AddRow(items,x),name=x.Name,
+            "startup"=>new StartupManager().LoadAll().Select(x=>new {id=AddRow(items,x),name=x.Name,publisher=x.Publisher,
                 info=string.IsNullOrWhiteSpace(x.Publisher)?x.Source.ToString()+" · "+x.Command:x.Source.ToString()+" · "+x.Publisher+" · "+x.Command,
                 on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray(),
             "appx"=>(await StoreApp.Query(token)).Select(x=>new {id=AddRow(items,x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray(),
@@ -95,7 +95,7 @@ internal sealed partial class Shell {
         return new {worker=AddRow(items,"export"),state,status=scan.Status??"",partial=scan.Partial,
             rows=scan.Packages.Select(x=>new {id=AddRow(items,x),name=x.Name,key=x.Id,idText=x.Id,
                 info=x.Installed+" → "+x.Available,installed=x.Installed,available=x.Available,
-                source=x.Source,scope=x.Scope,pinned=x.Pinned,on=x.Pinned}).ToArray()};
+                source=x.Source,scope=x.Scope=="Неизвестно"?null:x.Scope,pinned=x.Pinned,on=x.Pinned}).ToArray()};
     }
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
@@ -143,9 +143,6 @@ internal sealed partial class Shell {
         if(action==HubAction.Update){
             if(!p.TryGetProperty("confirmed",out var ok)||!ok.GetBoolean())throw new OperationCanceledException();
             var packages=rows.Cast<Package>().ToArray();
-            string preview=prefs.Privacy?"":string.Join("\n",packages.Take(12).Select(x=>x.Id));
-            if(!Ask("WinGet · "+L.T("Update")+" × "+packages.Length+"?\n"+preview)||plan.IsExpired(Environment.TickCount64))
-                throw new OperationCanceledException();
             token.ThrowIfCancellationRequested();
             hubItems=new();
             post=false;
@@ -155,7 +152,7 @@ internal sealed partial class Shell {
                 if(!operations.Active(req.Id))return;
                 try {
                     bar?.Report($"{p.step-1}/{p.total}");
-                    Notify("package",new{p.step,p.total,name=prefs.Privacy?"••••":p.name},req.Id);
+                    Notify("package",new{p.step,p.total,key=packages[p.step-1].Id,name=prefs.Privacy?"••••":p.name},req.Id);
                 } catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
             }),includeUnknown:includeUnknown);
             var session=Guid.NewGuid().ToString();
@@ -184,7 +181,7 @@ internal sealed partial class Shell {
         };
         var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,
             StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
-        if(!Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
+        if(action is not (HubAction.Move or HubAction.Toggle)&&!Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
         if(plan.IsExpired(Environment.TickCount64))throw new OperationCanceledException();
         bool allowRecent=post;
         hubItems=new();

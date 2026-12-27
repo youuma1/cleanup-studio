@@ -124,11 +124,10 @@ internal sealed partial class Shell {
         var owner=web;
         asking=true;
         try{
-            var answer=MessageBox.Show(this,text,Program.Brand,MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2);
+            bool answer=Prompt.Show(text,this,true,Dark);
             if(closing||owner!=web||toolCancel?.IsCancellationRequested==true)return false;
             controller?.MoveFocus(Microsoft.Web.WebView2.Core.CoreWebView2MoveFocusReason.Programmatic);
-            return answer==DialogResult.Yes;
+            return answer;
         }finally{asking=false;}
     }
     static readonly string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

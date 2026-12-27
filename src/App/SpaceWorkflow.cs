@@ -216,7 +216,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     if(plan!=Id("planId")||clock()>=planExpiry)throw new InvalidOperationException();
                     plan=Guid.Empty;
                     var question=(direct?(L.T("Delete permanently?")):(L.T("Quarantine?")))+"\n"+selected.Length+" • "+selected.Sum(a=>a.Recoverable)+" B\nnpm ci / cargo build / dotnet build / python -m venv .venv";
-                    if(!dry&&!(devConfirm?.Invoke(question)??confirm(selected.Sum(a=>a.Files.Count),selected.Sum(a=>a.Recoverable))))return new {declined=true};
+                    if(!dry&&(direct||selected.Length>1)&&!(devConfirm?.Invoke(question)??confirm(selected.Sum(a=>a.Files.Count),selected.Sum(a=>a.Recoverable))))return new {declined=true};
                     if(clock()>=planExpiry)throw new InvalidOperationException();
                     if(!dry)scan=Guid.Empty;
                     var watch=Stopwatch.StartNew();
@@ -268,8 +268,7 @@ internal sealed partial class Shell {
             Process.Start(Reveal(path))?.Dispose();
             return true;
         }
-        if(MessageBox.Show(this,(L.T("Exclude this location?"))+"\n"+(prefs.Privacy?"":path),
-            Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return false;
+        if(!Ask((L.T("Exclude this location?"))+"\n"+(prefs.Privacy?"":path)))return false;
         var rules=new Exclusions(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
         rules.SaveRules(rules.TypedRules.Append(rules.CreateRule(path,dir?ExclusionKind.Directory:ExclusionKind.File)));

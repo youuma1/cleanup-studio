@@ -86,12 +86,12 @@ internal sealed partial class Shell {
         if(closing)return;
         if(!drained){
             System.Diagnostics.Trace.TraceWarning("WebView2 recovery drain timed out with {0} active request(s).",System.Threading.Volatile.Read(ref receiving));
-            if(!probe&&!Program.Timing&&LiveTest==null)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
+            if(!probe&&!Program.Timing&&LiveTest==null)Prompt.Show(L.T("Check the WebView2 Runtime."),this,dark:Dark);
             DestroyHandle();
             return;
         }
         if(restarts>=MaxRestarts||(probe&&LiveTest==null)||Program.Timing){
-            if(!probe&&!Program.Timing)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
+            if(!probe&&!Program.Timing)Prompt.Show(L.T("Check the WebView2 Runtime."),this,dark:Dark);
             DestroyHandle();
             return;
         }
@@ -174,8 +174,7 @@ internal sealed partial class Shell {
     object initialPreferences;
     object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=L.Code,choice=prefs.Language??"auto",languages=L.Languages,dict=L.Dict,
         accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakCatalog.All.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe,version=Program.BuildVersion};
-    bool Confirm(int count,long bytes)=>MessageBox.Show(this,L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes),
-        Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+    bool Confirm(int count,long bytes)=>Ask(L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes));
 
     internal static int ErrorCode(Exception ex,bool parsed,int? requestId)=>!parsed?(requestId.HasValue?-32602:-32600):
         ex is OperationCanceledException?-32800:ex.Message switch {
@@ -309,7 +308,7 @@ internal sealed partial class Shell {
                     if(closing)return;
                     if(!operations.Active(req.Id))throw new OperationCanceledException();
                     if(space.Busy)throw new InvalidOperationException();
-                    result=await workflow.Dispatch(req,(n,b)=>workflow.Direct?Confirm(n,b):Ask((L.T("Quarantine without freeing space? "))+n+" · "+b+" B"),progress.Report);break;
+                    result=await workflow.Dispatch(req,(n,b)=>!workflow.Direct||Confirm(n,b),progress.Report);break;
                 default:Send(new {jsonrpc="2.0",id=req.Id,error=new {code=-32601,message="Method not found"}});return;
             }
             Send(new {jsonrpc="2.0",id=req.Id,result});

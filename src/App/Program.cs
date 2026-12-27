@@ -44,9 +44,8 @@ internal static class Program {
             if(exit==5&&ShouldShowElevatedNotice(args,Environment.UserInteractive,Environment.UserName)) {
                 try {
                     L.Use("auto");
-                    MessageBox.Show(
-                        L.T("Cleanup Studio intentionally does not run as Administrator for security (WebView2 isolation and system protection). Please launch it normally without \"Run as administrator\"."),
-                        Brand,MessageBoxButtons.OK,MessageBoxIcon.Information);
+                    Prompt.Show(
+                        L.T("Cleanup Studio intentionally does not run as Administrator for security (WebView2 isolation and system protection). Please launch it normally without \"Run as administrator\"."));
                 } catch(Exception ex) when(ex is InvalidOperationException or System.ComponentModel.Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
             }
             return exit;
@@ -76,7 +75,7 @@ internal static class Program {
             GC.KeepAlive(shell);
             return 0;
         }catch(Exception){
-            MessageBox.Show(Brand,Brand,MessageBoxButtons.OK,MessageBoxIcon.Error);
+            Prompt.Show(Brand);
             return 1;
         }
     }
@@ -180,7 +179,7 @@ internal sealed partial class Shell:NativeWindow {
         } catch(Exception e){
             if(Program.Timing){Console.WriteLine(e.GetType().Name);DestroyHandle();return;}
             if(closing)return;
-            MessageBox.Show((L.T("Check the WebView2 Runtime.")),Program.Brand);
+            Prompt.Show(L.T("Check the WebView2 Runtime."));
             DestroyHandle();
         }
     }
@@ -296,8 +295,8 @@ internal sealed partial class Shell:NativeWindow {
                 string rb=rolledBackUpdateId;
                 SynchronizationContext.Current?.Post(_=>{
                     if(!closing&&Handle!=0)
-                        MessageBox.Show(this,L.T("Update failed to start and was rolled back to the previous version.")+"\nupdate-"+rb+".txt",
-                            Program.Brand,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+                        Prompt.Show(L.T("Update failed to start and was rolled back to the previous version.")+"\nupdate-"+rb+".txt",
+                            this,dark:Dark);
                 },null);
             }
             if(LiveTest!=null){try{await LiveTest(web);}finally{DestroyHandle();}}

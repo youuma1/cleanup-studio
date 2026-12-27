@@ -259,6 +259,8 @@ namespace CleanupStudio {
                 }
                 break;
             }
+            // Resolve conflicting duplicate IDs first, even when one row reports no change.
+            scan.Packages.RemoveAll(x=>string.Equals(x.Installed.Trim(),x.Available.Trim(),StringComparison.OrdinalIgnoreCase));
             scan.Partial=invalidRows;
             scan.Status = (scan.Packages.Count == 0 ? "Список обновлений недоступен или пуст. Проверьте App Installer." :
                 "Доступно обновлений: "+scan.Packages.Count+".")+(invalidRows?" Часть списка не прочитана.":"");

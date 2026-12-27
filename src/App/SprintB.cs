@@ -216,16 +216,6 @@ internal sealed partial class Shell {
                 bool reviewed=p.TryGetProperty("confirmed",out var confirmed)&&confirmed.GetBoolean();
                 if(direct!=reviewed)throw new InvalidOperationException();
                 long estBytes=aiBlobGraph.EstimateReclaimable(chosen.Select(x=>x.Id));
-                string title=direct
-                    ?L.T("Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes))
-                    :L.T("Move selected AI models/caches to reversible Quarantine? ({0} · {1}) Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes));
-                if(direct)title+=$"\n{L.T("Estimated bytes")} {estBytes:N0}";
-                if(allCopies)title=L.T(direct?"Delete all copies permanently?":"Move all copies to Quarantine?")+"\n"+title;
-                var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
-                if(!Ask(title+"\n\n"+preview)){
-                    auditLog.Append("ai",chosen.Length,0,"declined",!direct,"User declined");
-                    return new {declined=true};
-                }
                 if(Environment.TickCount64>=aiPlanExpiry)throw new InvalidOperationException();
                 var sw=Stopwatch.StartNew();
                 var meterUi=new Progress<object>(v=>Notify("meter",v,req.Id));
@@ -332,12 +322,6 @@ internal sealed partial class Shell {
                 sweeperPlanId=Guid.Empty;
                 sweeperSelected=[];
                 long estBytes=chosen.Sum(x=>x.SizeBytes);
-                string title=L.T("Move selected Downloads items to reversible Quarantine? ({0} · {1})",chosen.Length,Engine.Size(estBytes));
-                var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>x.Name));
-                if(!Ask(title+"\n\n"+preview)){
-                    auditLog.Append("sweeper",chosen.Length,0,"declined",true,"User declined");
-                    return new {declined=true};
-                }
                 if(Environment.TickCount64>=sweeperPlanExpiry)throw new InvalidOperationException();
                 sweeperScanId=Guid.Empty;
                 var sw=Stopwatch.StartNew();
@@ -441,13 +425,6 @@ internal sealed partial class Shell {
                 devInspectPlanId=Guid.Empty;
                 devInspectSelected=[];
                 if(chosen.Any(x=>!DeveloperStorageInspector.IsQuarantineAllowed(x)))throw new InvalidOperationException("vhdxForbidden");
-                long estBytes=chosen.Sum(x=>x.SizeBytes);
-                string title=L.T("Move selected developer and shader caches to reversible Quarantine? ({0} · {1})",chosen.Length,Engine.Size(estBytes));
-                var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
-                if(!Ask(title+"\n\n"+preview)){
-                    auditLog.Append("dev",chosen.Length,0,"declined",true,"User declined");
-                    return new {declined=true};
-                }
                 if(Environment.TickCount64>=devInspectPlanExpiry)throw new InvalidOperationException();
                 devInspectScanId=Guid.Empty;
                 var sw=Stopwatch.StartNew();
