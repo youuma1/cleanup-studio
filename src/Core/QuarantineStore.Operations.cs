@@ -367,6 +367,96 @@ namespace CleanupStudio {
             }
         }
 
+        internal sealed record PurgeBatchItem(int Index,string Status,string Reason,int Entries);
+        internal sealed record PurgeBatchResult(int Deleted,int Locked,int Unverified,int Failed,int NotProcessed,int EntriesDeleted,PurgeBatchItem[] Items);
+
+        static bool IsLockedFailure(Exception error){
+            if(error is UnauthorizedAccessException)return true;
+            if(error is Win32Exception w32)return w32.NativeErrorCode is 5 or 32 or 33 or 64 or 65;
+            return error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021) or unchecked((int)0x80070005);
+        }
+        static bool IsUnverifiedFailure(Exception error){
+            string message=error.Message;
+            return message.Contains("quarantineContentChanged",StringComparison.OrdinalIgnoreCase)||
+                message.Contains("unexpectedStreams",StringComparison.OrdinalIgnoreCase)||
+                message.Contains("unsafeQuarantine",StringComparison.OrdinalIgnoreCase)||
+                message.Contains("quarantineTreeChanged",StringComparison.OrdinalIgnoreCase)||
+                message.Contains("Verification",StringComparison.OrdinalIgnoreCase)||
+                message.Contains("too recent",StringComparison.OrdinalIgnoreCase)||
+                message.Contains("Unverified",StringComparison.OrdinalIgnoreCase)&&error is IOException;
+        }
+
+        internal PurgeBatchResult PurgeSelected(QuarantineEntry[][] selected,int days,CancellationToken cancel,
+            Action<QuarantineEntry> onDeleted=null,Action<int,int> progress=null) {
+            using var storeLock=FileGuard.LockSettings(RootDirectory);
+            EnsureStoreLocked();
+            var entries=ReadManifestLocked(out var existing);
+            using var manifest=existing;
+            RequireResolvedJournal();
+            var current=entries.ToLookup(GroupKey);
+            var handled=new HashSet<(bool,string)>();
+            var removed=new HashSet<string>();
+            var items=new List<PurgeBatchItem>(selected.Length);
+            int deleted=0,locked=0,unverified=0,failed=0,done=0;
+            static int EntryCount(QuarantineEntry[] group)=>group==null?0:(int)Math.Min(int.MaxValue,group.Sum(e=>(long)e.FileCount));
+            try{
+                for(int index=0;index<selected.Length;index++){
+                    if(cancel.IsCancellationRequested){
+                        for(int rest=index;rest<selected.Length;rest++)
+                            items.Add(new(rest,"notProcessed","cancelled",EntryCount(selected[rest])));
+                        break;
+                    }
+                    var expected=selected[index];
+                    if(expected==null||expected.Length==0){
+                        failed++;items.Add(new(index,"failed","empty",0));done++;progress?.Invoke(done,selected.Length);continue;
+                    }
+                    var key=GroupKey(expected[0]);
+                    var group=current[key].ToArray();
+                    int entryFiles=EntryCount(group);
+                    try{
+                        if(!handled.Add(key))throw new IOException("Duplicate quarantine group");
+                        ValidateSelection(group,expected);
+                        if(days>0&&!Summarize(group).OlderThan(days,DateTime.UtcNow))
+                            throw new IOException("Quarantine selection is too recent");
+                        // Validate every member before deleting any payload in a group.
+                        var purgeLog=ReadPurgeJournalLocked();
+                        foreach(var member in group){
+                            var path=Path.Combine(ItemsDirectory,member.Id);
+                            if(member.IsDirectory&&purgeLog.TryGetValue(member.Id,out var record))
+                                ReadPurgeRemainder(path,member,record,cancel);
+                            else if(!VerifyStored(member,cancel))throw new IOException("Unverified quarantine payload");
+                        }
+                        foreach(var member in group){
+                            cancel.ThrowIfCancellationRequested();
+                            PurgePayloadSafe(Path.Combine(ItemsDirectory,member.Id),member,cancel);
+                            removed.Add(member.Id);
+                            onDeleted?.Invoke(member);
+                        }
+                        deleted++;
+                        items.Add(new(index,"deleted","",entryFiles));
+                    }catch(OperationCanceledException) when(cancel.IsCancellationRequested){
+                        bool partial=group.Any(m=>removed.Contains(m.Id));
+                        if(partial){failed++;items.Add(new(index,"failed","cancelled",entryFiles));}
+                        else items.Add(new(index,"notProcessed","cancelled",entryFiles));
+                        for(int rest=index+1;rest<selected.Length;rest++)
+                            items.Add(new(rest,"notProcessed","cancelled",EntryCount(selected[rest])));
+                        break;
+                    }catch(Exception error) when(error is IOException or UnauthorizedAccessException or Win32Exception or ArgumentException or InvalidOperationException){
+                        Debug.WriteLine(error.GetType().Name);
+                        if(IsLockedFailure(error)){locked++;items.Add(new(index,"locked","inUse",entryFiles));}
+                        else if(IsUnverifiedFailure(error)){unverified++;items.Add(new(index,"unverified",error.Message,entryFiles));}
+                        else{failed++;items.Add(new(index,"failed",error.Message,entryFiles));}
+                    }
+                    done++;
+                    progress?.Invoke(done,selected.Length);
+                }
+            }finally{
+                entries.RemoveAll(e=>removed.Contains(e.Id));
+                if(removed.Count>0)SaveManifestLocked(entries,existing);
+            }
+            return new(deleted,locked,unverified,failed,items.Count(i=>i.Status=="notProcessed"),removed.Count,items.ToArray());
+        }
+
         internal int PurgeAll(CancellationToken cancel,Action<string> onBeforeEntry=null) {
             if(!Directory.Exists(RootDirectory))return 0;
             using(FileGuard.LockSettings(RootDirectory)) {

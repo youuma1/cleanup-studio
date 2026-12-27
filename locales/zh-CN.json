@@ -822,5 +822,14 @@
   "After": "修改后",
   "Card style": "卡片样式",
   "Emerald": "祖母绿",
-  "Sunset": "暮光"
+  "Sunset": "暮光",
+  "Item is in use. Close apps using these files and try again.": "文件正在使用中。请关闭正在使用这些文件的应用，然后重试。",
+  "Some items could not be deleted.": "部分项目无法删除。",
+  "Deleted": "已删除",
+  "Locked": "已锁定",
+  "Unverified": "未验证",
+  "Not processed": "未处理",
+  "This cannot be undone.": "此操作无法撤销。",
+  "Files will be permanently removed from the quarantine vault.": "文件将从隔离区永久删除。",
+  "Clear selection": "取消选择"
 }

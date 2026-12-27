@@ -822,5 +822,14 @@
   "After": "Po",
   "Card style": "Styl karty",
   "Emerald": "Smaragd",
-  "Sunset": "Západ slunce"
+  "Sunset": "Západ slunce",
+  "Item is in use. Close apps using these files and try again.": "Soubor se právě používá. Zavřete aplikace, které tyto soubory používají, a zkuste to znovu.",
+  "Some items could not be deleted.": "Některé položky se nepodařilo odstranit.",
+  "Deleted": "Odstraněno",
+  "Locked": "Uzamčeno",
+  "Unverified": "Neověřeno",
+  "Not processed": "Nezpracováno",
+  "This cannot be undone.": "Tuto akci nelze vrátit zpět.",
+  "Files will be permanently removed from the quarantine vault.": "Soubory budou trvale odstraněny z karantény.",
+  "Clear selection": "Zrušit výběr"
 }

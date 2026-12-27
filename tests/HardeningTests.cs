@@ -246,6 +246,60 @@ internal static class HardeningTests {
         check(File.ReadAllText(qMultiA)=="alpha"&&vault.ListEntries().Length==0,
             "previously blocked group restores cleanly once occupant is removed");
 
+        // Batch quarantine purge: partial failures stay honest and cancellation preserves remaining payloads
+        var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));
+        FileGuard.CreateSettingsDirectory(batchVault.RootDirectory);
+        string batchSource=Path.Combine(dir,"batch-src");
+        Directory.CreateDirectory(batchSource);
+        QuarantineEntry MakeBatch(string name){
+            string p=Path.Combine(batchSource,name);
+            File.WriteAllText(p,"batch-"+name);
+            return batchVault.QuarantineFile(p,QuarantineKind.DiskAnalyzer,default,resolveLockOwner:false);
+        }
+        var b1=MakeBatch("b1.txt"); var bLocked=MakeBatch("blocked.txt");
+        var bCorrupt=MakeBatch("corrupt.txt"); var b4=MakeBatch("b4.txt");
+        string lockedPayload=Path.Combine(batchVault.ItemsDirectory,bLocked.Id);
+        string corruptPayload=Path.Combine(batchVault.ItemsDirectory,bCorrupt.Id);
+        File.SetAttributes(corruptPayload,FileAttributes.Normal);
+        File.WriteAllText(corruptPayload,"tampered");
+        long auditedBytes=0; int progressCalls=0;
+        QuarantineStore.PurgeBatchResult batchResult;
+        using(var hold=File.Open(lockedPayload,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            batchResult=batchVault.PurgeSelected([[b1],[bLocked],[bCorrupt],[b4]],0,default,
+                e=>auditedBytes+=e.SizeBytes,(done,total)=>progressCalls=done);
+        }
+        check(batchResult.Deleted==2&&batchResult.Locked==1&&batchResult.Unverified==1&&batchResult.Failed==0&&
+              batchResult.NotProcessed==0&&batchResult.EntriesDeleted==2&&batchResult.Items.Length==4&&
+              batchResult.Items[0].Status=="deleted"&&batchResult.Items[1].Status=="locked"&&
+              batchResult.Items[2].Status=="unverified"&&batchResult.Items[3].Status=="deleted",
+            "batch purge reports deleted, locked and unverified results honestly");
+        check(auditedBytes>0&&progressCalls==4,"batch purge reports deleted bytes and progress");
+        var remainingIds=batchVault.ListEntries().Select(e=>e.Id).OrderBy(x=>x).ToArray();
+        check(remainingIds.SequenceEqual(new[]{bLocked.Id,bCorrupt.Id}.OrderBy(x=>x))&&
+              !File.Exists(Path.Combine(batchVault.ItemsDirectory,b1.Id))&&
+              !File.Exists(Path.Combine(batchVault.ItemsDirectory,b4.Id))&&
+              File.Exists(lockedPayload)&&File.Exists(corruptPayload),
+            "batch purge keeps failed payloads and removes only deleted ones");
+        using(var cancelled=new System.Threading.CancellationTokenSource()){
+            cancelled.Cancel();
+            var cancelledGroups=batchVault.ListEntries().Select(e=>new[]{e}).ToArray();
+            var stopped=batchVault.PurgeSelected(cancelledGroups,0,cancelled.Token);
+            check(stopped.Deleted==0&&stopped.NotProcessed==2&&stopped.Items.All(i=>i.Status=="notProcessed")&&
+                  batchVault.ListEntries().Length==2,
+                "cancelled batch purge processes nothing and keeps payloads");
+        }
+        var final=batchVault.ListEntries().Select(e=>new[]{e}).ToArray();
+        var finished=batchVault.PurgeSelected(final,0,default);
+        check(finished.Deleted==1&&finished.Unverified==1&&finished.EntriesDeleted==1&&
+              batchVault.ListEntries().Single().Id==bCorrupt.Id&&File.Exists(corruptPayload),
+            "batch purge deletes the unlocked entry while tampered payload remains blocked");
+        var fresh=MakeBatch("dup.txt");
+        var dupGroup=new[]{fresh};
+        var dupResult=batchVault.PurgeSelected([dupGroup,dupGroup],0,default);
+        check(dupResult.Deleted==1&&dupResult.Failed==1&&dupResult.Items[1].Reason=="Duplicate quarantine group"&&
+              batchVault.ListEntries().Length==1&&batchVault.ListEntries().Single().Id==bCorrupt.Id,
+            "batch purge rejects duplicate groups without double deleting");
+
         // WebView2 recovery drain timeout prevents hang when an in-flight RPC does not finish
         int activeCalls=1;
         bool timedOut=!Shell.DrainActiveRequestsAsync(()=>false,()=>activeCalls,timeoutMs:80,pollMs:15).GetAwaiter().GetResult();

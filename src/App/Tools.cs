@@ -306,6 +306,8 @@ internal sealed partial class Shell {
             catch(IOException){return null;}
         }
         var before=verb==ToolVerb.Purge?Free():null;
+        QuarantineStore.PurgeBatchResult purgeResult=null;
+        var purgeIds=idsToUse;
         using var audit=auditLog.Begin(plan.AuditKind,token,verb is not (ToolVerb.Purge or ToolVerb.CloseOwner),plan.AuditDetail);
         await Task.Run(()=>{
             if(verb==ToolVerb.CloseOwner){
@@ -334,6 +336,21 @@ internal sealed partial class Shell {
                 return;
             }
             DuplicateQuarantineService.Locked(()=>{
+                if(verb==ToolVerb.Purge){
+                    var groups=idsToUse.Select(id=>vaultSnapshot?[id]??throw new InvalidOperationException()).ToArray();
+                    long lastPurgeTick=-1000;
+                    void EmitPurge(int done,int total,bool force=false){
+                        long nowTick=Environment.TickCount64;
+                        if(!force&&nowTick-lastPurgeTick<100)return;
+                        lastPurgeTick=nowTick;
+                        EmitTransfer(done,total,0,0,"");
+                        Notify("vault.purge",new {done,total,deleted=purgeResult?.Deleted??0,locked=purgeResult?.Locked??0,unverified=purgeResult?.Unverified??0,failed=purgeResult?.Failed??0},request.Id);
+                    }
+                    EmitPurge(0,groups.Length,true);
+                    purgeResult=store.PurgeSelected(groups,days,token,entry=>audit.Record(entry.SizeBytes),(done,total)=>EmitPurge(done,total,done>=total));
+                    EmitPurge(groups.Length,groups.Length,true);
+                    return;
+                }
                 using var batch=verb is ToolVerb.QuarantineDisk or ToolVerb.QuarantineFile?store.BeginBatch():null;
                 int doneCount=0;
                 foreach(var id in idsToUse){
@@ -351,13 +368,6 @@ internal sealed partial class Shell {
                             var destFolder=folder??throw new InvalidOperationException();
                             EmitTransfer(doneCount,idsToUse.Length,0,0,"");
                             store.RestoreEntryTo(entries[0].Id,destFolder,token,entries);
-                            audit.Record(entries.Sum(e=>e.SizeBytes));
-                            break;
-                        }
-                        case ToolVerb.Purge:{
-                            var entries=vaultSnapshot?[id]??throw new InvalidOperationException();
-                            EmitTransfer(doneCount,idsToUse.Length,0,0,"");
-                            store.PurgeEntry(entries[0].Id,token,entries,days);
                             audit.Record(entries.Sum(e=>e.SizeBytes));
                             break;
                         }
@@ -395,6 +405,25 @@ internal sealed partial class Shell {
         },token);
         if(verb==ToolVerb.QuarantineCopies)foreach(var id in idsToUse)matches.Remove(id);
         audit.Complete();
-        return new {delta=before.HasValue?Free()-before:null};
+        long? delta=before.HasValue?Free()-before:null;
+        if(verb==ToolVerb.Purge&&purgeResult!=null){
+            var mapped=purgeResult.Items.Select(i=>new {
+                id=purgeIds[i.Index],
+                status=i.Status,
+                reason=i.Reason,
+                entries=i.Entries
+            }).ToArray();
+            return new {
+                delta,
+                purged=purgeResult.Deleted,
+                entriesDeleted=purgeResult.EntriesDeleted,
+                locked=purgeResult.Locked,
+                unverified=purgeResult.Unverified,
+                failed=purgeResult.Failed,
+                notProcessed=purgeResult.NotProcessed,
+                results=mapped
+            };
+        }
+        return new {delta};
     }
 }

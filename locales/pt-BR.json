@@ -822,5 +822,14 @@
   "After": "Depois",
   "Card style": "Estilo do cartão",
   "Emerald": "Esmeralda",
-  "Sunset": "Pôr do sol"
+  "Sunset": "Pôr do sol",
+  "Item is in use. Close apps using these files and try again.": "O arquivo está em uso. Feche os aplicativos que usam esses arquivos e tente novamente.",
+  "Some items could not be deleted.": "Alguns itens não puderam ser excluídos.",
+  "Deleted": "Excluídos",
+  "Locked": "Bloqueado",
+  "Unverified": "Não verificado",
+  "Not processed": "Não processado",
+  "This cannot be undone.": "Isso não pode ser desfeito.",
+  "Files will be permanently removed from the quarantine vault.": "Os arquivos serão removidos permanentemente da quarentena.",
+  "Clear selection": "Limpar seleção"
 }

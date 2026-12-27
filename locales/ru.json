@@ -822,5 +822,14 @@
   "After": "Станет",
   "Card style": "Стиль карточки",
   "Emerald": "Изумруд",
-  "Sunset": "Закат"
+  "Sunset": "Закат",
+  "Item is in use. Close apps using these files and try again.": "Файл занят. Закройте программы, использующие эти файлы, и повторите.",
+  "Some items could not be deleted.": "Часть элементов не удалена.",
+  "Deleted": "Удалено",
+  "Locked": "Занято",
+  "Unverified": "Не проверено",
+  "Not processed": "Не обработано",
+  "This cannot be undone.": "Это действие нельзя отменить.",
+  "Files will be permanently removed from the quarantine vault.": "Файлы будут безвозвратно удалены из карантина.",
+  "Clear selection": "Снять выбор"
 }

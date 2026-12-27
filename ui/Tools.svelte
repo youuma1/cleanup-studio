@@ -3,7 +3,7 @@
  import FolderPreview from './FolderPreview.svelte'
  import Illustration from './Illustration.svelte'
  import {onMount,tick} from 'svelte'
- import {call,events,perform} from './rpc'
+ import {call,events,perform,type PerformResult} from './rpc'
  import {searchMatcher} from './command-search'
  import {canAutoPickByDate,chooseDuplicateKeeper,parseDuplicateTimestamp,type DuplicateGroup,type DuplicateStrategy} from './duplicate-selection'
  let unresolved=$state(false)
@@ -17,6 +17,10 @@
  let entries=$state.raw<Entry[]>([]),query=$state(''),kind=$state(''),ids=$state<string[]>([])
  let order=$state('date')
  let review=$state.raw<{action:string,rows:Entry[],days:number}>()
+ type PurgeResult={delta:number|null,purged:number,entriesDeleted:number,locked:number,unverified:number,failed:number,notProcessed:number,results:{id:string,status:string,reason:string,entries:number}[],labels:Record<string,string>}
+ let purgeProgress=$state.raw<{done:number,total:number,deleted:number,locked:number,unverified:number,failed:number}>()
+ let purgeResult=$state.raw<PurgeResult>()
+ let purgeFailedRows=$derived(purgeResult?purgeResult.results.filter(r=>r.status!=='deleted'):[])
  let oldest=$derived(entries.reduce((first,e)=>Math.min(first,Date.parse(e.date)),Infinity))
  const total=(rows:Entry[],key:'count'|'files'|'bytes')=>rows.reduce((n,e)=>n+e[key],0)
  const relative=$derived(new Intl.RelativeTimeFormat(lang,{numeric:'auto'}))
@@ -50,6 +54,16 @@
   ids=checked?[...ids,id]:ids.filter(value=>value!==id)
  }
  function resetSelection(){ids=[];review=undefined;offset=0}
+ function selectPage(){
+  const keep=visible.filter(e=>chosen.has(e.id)).map(e=>e.id)
+  ids=[...new Set([...keep,...page.map(e=>e.id)])].slice(0,limit)
+ }
+ function reasonText(status:string,reason:string){
+  if(status==='locked')return t('Item is in use. Close apps using these files and try again.')
+  if(status==='unverified')return t('Could not verify')
+  if(status==='notProcessed')return t('Cancelled')
+  return t('Operation incomplete. Check permissions and rescan.')
+ }
  let cancelButton=$state<HTMLButtonElement>()
  let reviewTrigger:HTMLElement|null=null
  async function cancelReview(){
@@ -141,6 +155,7 @@
   if(e.dataTransfer?.files.length===1)pick(dup?'duplicates.drop':'unlock.drop',[e.dataTransfer.files[0]])
  }
  function act(action:string,list:string[]){void run(async()=>{
+  const isPurge=action.startsWith('purge')
   try{
    const targets=new Set(list)
    const originals=action==='copies'?groups?.filter(g=>g.rows.some(r=>targets.has(r.id))).map(g=>{
@@ -148,8 +163,27 @@
     if(keepers.length!==1||targets.has(keepers[0].id))throw -32602
     return keepers[0].id
    }):undefined
+   if(isPurge){
+    purgeResult=undefined
+    const labels:Record<string,string>={}
+    for(const e of entries)if(targets.has(e.id))labels[e.id]=e.name
+    purgeProgress={done:0,total:list.length,deleted:0,locked:0,unverified:0,failed:0}
+    busy='purgeVault'
+    const onProgress=(event:Event)=>purgeProgress=(event as CustomEvent).detail
+    events.addEventListener('vault.purge',onProgress)
+    let result:PerformResult
+    try{result=await perform(action,list)}
+    finally{events.removeEventListener('vault.purge',onProgress);purgeProgress=undefined;busy='vault'}
+    review=undefined
+    const errors=(result.locked??0)+(result.unverified??0)+(result.failed??0)+(result.notProcessed??0)
+    purgeResult={delta:result.delta,purged:result.purged??0,entriesDeleted:result.entriesDeleted??0,locked:result.locked??0,unverified:result.unverified??0,failed:result.failed??0,notProcessed:result.notProcessed??0,results:result.results??[],labels}
+    feedback=errors?t('Some items could not be deleted.')+' '+(result.purged??0)+' / '+list.length
+     :result.delta==null?t('Space change unknown'):t('Freed on quarantine volume (measured)')+' · '+size(Math.max(0,result.delta))
+    await refresh()
+    return
+   }
    const result=await perform(action,list,originals)
-   feedback=action.startsWith('purge')?(result?.delta==null?t('Space change unknown'):t('Freed on quarantine volume (measured)')+' · '+size(Math.max(0,result.delta))):['copies','file'].includes(action)?t('Quarantined · space not freed'):''
+   feedback=['copies','file'].includes(action)?t('Quarantined · space not freed'):''
    if(action==='copies')groups=groups?.map(g=>({...g,rows:g.rows.filter(r=>!targets.has(r.id))})).filter(g=>g.rows.length>1)
    if(action==='file')file=undefined
    if(action==='close')file=await call<Target>('unlock.refresh')
@@ -158,7 +192,7 @@
    if(action==='file')file=undefined
    if(action!=='show'&&action!=='close')await refresh().catch(()=>{feedback=t('Operation unavailable or failed')})
    throw e
-  }
+  }finally{if(isPurge)purgeProgress=undefined}
   if(action!=='show'&&action!=='close')await refresh()
  })}
  function selectCopies(){ids=groups?.filter(g=>!g.rows.some(r=>r.blocked)).flatMap(g=>g.rows.filter(r=>!r.keep&&!r.blocked).map(r=>r.id))??[]}
@@ -216,6 +250,26 @@
   <progress aria-label={t('Check selected')} value={inspected} max={selection.length}></progress>
   <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
  </div>
+{:else if busy==='purgeVault'&&purgeProgress}
+ <div class="actions purge-progress" data-purge-progress>
+  <strong role="status">{t('Working…')} {purgeProgress.done} / {purgeProgress.total}</strong>
+  <progress aria-label={t('Delete permanently')} value={purgeProgress.done} max={Math.max(1,purgeProgress.total)}></progress>
+  <button type="button" onclick={()=>call('cancel')}>{t('Cancel')}</button>
+ </div>
+{/if}
+{#if purgeResult&&!purgeProgress}
+ <div class="review purge-result" role="status" data-purge-result>
+  <strong>{t('Deleted')}: {purgeResult.purged} / {purgeResult.results.length} · {t('Errors')}: {purgeFailedRows.length}</strong>
+  <p>{t('Locked')}: {purgeResult.locked} · {t('Unverified')}: {purgeResult.unverified} · {t('Failed')}: {purgeResult.failed}{#if purgeResult.notProcessed} · {t('Not processed')}: {purgeResult.notProcessed}{/if}</p>
+  {#if purgeFailedRows.length}
+   <ul class="purge-errors">
+    {#each purgeFailedRows as row (row.id)}
+     <li><strong>{mask(purgeResult.labels[row.id]||t('Unknown'))}</strong> — {reasonText(row.status,row.reason)}</li>
+    {/each}
+   </ul>
+  {/if}
+  <div class="actions"><button type="button" onclick={()=>purgeResult=undefined}>{t('Close')}</button></div>
+ </div>
 {/if}
 <fieldset disabled={!!busy}>
 {#if mode==='vault'}
@@ -226,12 +280,13 @@
   <div>{t('Oldest')}<strong>{Number.isFinite(oldest)?new Date(oldest).toLocaleDateString(lang):'—'}</strong></div>
  </div>
  {#if review}
-  <div class="review" data-preview>
-   <strong>{t('Delete permanently?')} · {review.days?t('Purge older than')+' '+days(review.days):t('Selected')}</strong>
-   <p role="status">{t('Items')} {total(review.rows,'count')} · {t('Files')} {total(review.rows,'files')} · {t('Total bytes')} {total(review.rows,'bytes').toLocaleString(lang)} ({size(total(review.rows,'bytes'))})</p>
+  <div class="review purge-modal" data-preview role="dialog" aria-modal="true" aria-labelledby="purge-title">
+   <strong id="purge-title">{t('Delete permanently?')} · {review.days?t('Purge older than')+' '+days(review.days):t('Selected')}</strong>
+   <p role="status">{t('Items')} {total(review.rows,'count').toLocaleString(lang)} · {t('Files')} {total(review.rows,'files').toLocaleString(lang)} · {t('Total bytes')} {total(review.rows,'bytes').toLocaleString(lang)} ({size(total(review.rows,'bytes'))})</p>
+   <p class="danger-note">{t('This cannot be undone.')} {t('Files will be permanently removed from the quarantine vault.')}</p>
    <div class="actions">
     <button bind:this={cancelButton} onclick={cancelReview}>{t('Cancel')}</button>
-    <button class="danger" data-confirm onclick={confirmPurge}>{t('Delete permanently')}</button>
+    <button class="danger" data-confirm onclick={confirmPurge}>{t('Delete permanently')} · {review.rows.length.toLocaleString(lang)}</button>
    </div>
   </div>
  {/if}
@@ -244,13 +299,15 @@
    <select aria-label={t('Sort by')} bind:value={order} onchange={()=>offset=0}><option value="date">{t('Date')} ↓</option><option value="bytes">{t('Largest first')}</option></select>
    <button onclick={()=>run(refresh)}><RefreshCw/>{unresolved?t('Retry recovery'):t('Refresh')}</button>
   </div>
-  <div class="actions">
-   {#if visible.length>limit}
-    <button onclick={()=>ids=page.map(e=>e.id)}>{t('Select page')} · {page.length}</button>
-    <button disabled={!selection.length} onclick={()=>ids=[]}>{t('Clear')}</button>
+  <div class="actions selection-bar">
+   {#if visible.length>pageSize}
+    <button type="button" data-select-page disabled={!page.length||selection.length>=limit} onclick={selectPage}>{t('Select page')} · {page.length}</button>
+    <button type="button" data-select-all disabled={!visible.length||visible.length>limit||selection.length===visible.length} onclick={()=>ids=visible.map(e=>e.id)}>{t('Select all')} · {visible.length}</button>
    {:else}
-    <button disabled={!visible.length} onclick={()=>ids=selection.length===visible.length?[]:visible.map(e=>e.id)}>{visible.length&&selection.length===visible.length?t('Clear'):t('Select all')} · {visible.length}</button>
+    <button type="button" data-select-all disabled={!visible.length} onclick={()=>ids=selection.length===visible.length?[]:visible.map(e=>e.id)}>{visible.length&&selection.length===visible.length?t('Clear'):t('Select all')} · {visible.length}</button>
    {/if}
+   {#if ids.length}<button type="button" data-clear-selection onclick={()=>resetSelection()}>{t('Clear selection')}</button>{/if}
+   <span class="selected-live" aria-live="polite">{t('Selected')}: {selection.length.toLocaleString(lang)} · {size(total(selection,'bytes'))}</span>
    {#each [14,30] as n}
     {const candidates=$derived(visible.filter(e=>eligible(e,n)).length)}
     <button data-days={n} disabled={unresolved||!candidates||candidates>limit} onclick={event=>previewPurge(event.currentTarget,n)}>{t('Purge older than')} {days(n)}</button>
@@ -394,6 +451,14 @@
  .filters input{flex:1;min-width:120px}
  .filters select{margin:0}
  .review{margin-top:16px;border-inline-start:4px solid #e58268}
+ .purge-modal{position:relative;box-shadow:0 18px 50px rgb(0 0 0 / .28),var(--shadow);border-color:#e58268}
+ .danger-note{color:#e58268;font-weight:600;margin:8px 0 0}
+ .purge-errors{margin:8px 0;padding-inline-start:20px;font-size:13px}
+ .purge-errors li{margin:4px 0}
+ .selected-live{margin-left:auto;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+ .purge-progress{background:var(--panel);border:1px solid var(--hairline);border-radius:14px;padding:12px 16px;margin:10px 0}
+ .purge-progress progress{flex:1;min-width:140px}
+ @media (max-width:720px){.selected-live{margin-left:0;white-space:normal}}
  .review .actions{padding-bottom:0}
  .check-results{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;background:var(--panel);border-radius:12px;font-size:13px}
  .check-results button{padding:6px 10px;font-size:13px;font-weight:600;border-radius:9px}

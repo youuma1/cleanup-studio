@@ -822,5 +822,14 @@
   "After": "After",
   "Card style": "Card style",
   "Emerald": "Emerald",
-  "Sunset": "Sunset"
+  "Sunset": "Sunset",
+  "Item is in use. Close apps using these files and try again.": "Item is in use. Close apps using these files and try again.",
+  "Some items could not be deleted.": "Some items could not be deleted.",
+  "Deleted": "Deleted",
+  "Locked": "Locked",
+  "Unverified": "Unverified",
+  "Not processed": "Not processed",
+  "This cannot be undone.": "This cannot be undone.",
+  "Files will be permanently removed from the quarantine vault.": "Files will be permanently removed from the quarantine vault.",
+  "Clear selection": "Clear selection"
 }
