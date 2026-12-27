@@ -292,7 +292,9 @@
    {#key viewMode+':'+tab+':'+tiles[0]?.id}
    {#if viewMode==='sunburst'}
     <Sunburst items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
-      choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(tiles.find(r=>r.id===id)!)}/>
+      choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}}
+      canOpen={id=>{const row=tiles.find(r=>r.id===id);return !!(row&&(row.category||row.folder))}}
+      open={id=>open(tiles.find(r=>r.id===id)!)}/>
    {:else}
     <Treemap items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
       choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(tiles.find(r=>r.id===id)!)}/>

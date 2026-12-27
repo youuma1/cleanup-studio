@@ -90,3 +90,37 @@ import {canAutoPickByDate,chooseDuplicateKeeper,selectDuplicatesByStrategy} from
  assert.deepEqual(selectDuplicatesByStrategy([missingDate],'newest').ids,[])
  assert.equal(chooseDuplicateKeeper(missingDate.rows,'shortest')?.id,'a')
 }
+
+import {buildSunburstSlices,sunburstArcPath} from '../ui/sunburst-math.ts'
+{
+ for(const count of [1, 8, 12, 13]){
+  const items=Array.from({length:count},(_,i)=>({id:'n'+i,name:'Dir '+i,bytes:(count-i)*100}))
+  const total=items.reduce((s,x)=>s+x.bytes,0)
+  const {slices,denominator}=buildSunburstSlices(items,total,'Other',8)
+  assert.equal(denominator,total)
+  assert.ok(slices.length<=8,`expected <= 8 slices for ${count}, got ${slices.length}`)
+  const fracSum=slices.reduce((s,x)=>s+x.frac,0)
+  const angleSum=slices.reduce((s,x)=>s+(x.end-x.start),0)
+  assert.ok(Math.abs(fracSum-1)<1e-9,`frac sum for ${count}: ${fracSum}`)
+  assert.ok(Math.abs(angleSum-Math.PI*2)<1e-9,`angle sum for ${count}: ${angleSum}`)
+  for(const s of slices){
+   assert.ok(Math.abs((s.end-s.start)/(Math.PI*2)-s.frac)<1e-9,`angle/frac mismatch on ${s.item.id}`)
+  }
+  if(count===1){
+   const d=sunburstArcPath(130,130,68,114,slices[0].start,slices[0].end,true)
+   assert.equal((d.match(/A/g)??[]).length,4,'single full ring uses two outer + two inner 180-deg arcs')
+  }
+  if(count>8){
+   const other=slices.find(s=>s.item.id==='other')
+   assert.ok(other,'tail > 8 collapsed into explicit Other slice')
+   const expectedTail=items.slice(7).reduce((s,x)=>s+x.bytes,0)
+   assert.equal(other.item.bytes,expectedTail)
+  }
+ }
+ // Residual when total > sum(items) also becomes explicit Other slice with unified denominator
+ const partial=buildSunburstSlices([{id:'a',name:'A',bytes:300}],1000,'Other',8)
+ assert.equal(partial.denominator,1000)
+ assert.equal(partial.slices.length,2)
+ assert.ok(Math.abs(partial.slices[0].frac-0.3)<1e-9)
+ assert.ok(Math.abs(partial.slices[1].frac-0.7)<1e-9)
+}

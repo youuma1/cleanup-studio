@@ -663,9 +663,19 @@ with sync_playwright() as pw:
     page.goto(f'{demo}#disk-x-ray')
     expect(page.get_by_role('button', name='Sunburst', exact=True)).to_be_visible()
     page.get_by_role('button', name='Sunburst', exact=True).click()
-    expect(page.locator('.sunburst svg')).to_be_visible()
-    page.locator('.sb-legend button').first.click()
+    expect(page.locator('.sunburst > svg')).to_be_visible()
+    # Verify ring slices == legend rows and percentages sum to 100% (within rounding tolerance)
+    ring_count = page.locator('.sunburst > svg path').count()
+    legend_rows = page.locator('.sunburst .sb-row')
+    assert ring_count == legend_rows.count() and 1 <= ring_count <= 8
+    pct_sum = sum(float(legend_rows.nth(i).locator('small').inner_text().rstrip('%')) for i in range(ring_count))
+    assert 99.5 <= pct_sum <= 100.5, f'Sunburst percentages drifted: {pct_sum}'
+    # Keyboard-only select + drill-down without mouse double-click
+    legend_rows.first.locator('button').first.press('Enter')
     expect(page.locator('.xray-inspector')).to_be_visible()
+    page.locator('.sunburst .sb-open').first.press('Enter')
+    expect(page.locator('.breadcrumbs button')).to_have_count(3)
+    page.get_by_role('button', name='Back', exact=True).click()
     page.get_by_role('button', name='Largest Files', exact=True).click()
     page.get_by_role('button', name='> 1 GB', exact=True).click()
     expect(page.get_by_role('button', name='> 1 GB', exact=True)).to_have_attribute('aria-pressed', 'true')
