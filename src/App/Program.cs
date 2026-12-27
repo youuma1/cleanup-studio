@@ -138,7 +138,7 @@ internal sealed partial class Shell:NativeWindow {
         Theme();
         timer.Tick+=async (_,_)=>await Sample();
     }
-    double shown,created,mounted,html,script,content;
+    double shown,envCreated,created,mounted,html,script,content;
     bool Dark=>prefs.ThemeMode is "Dark" or "Midnight" or "Graphite" or "AMOLED"||prefs.ThemeMode=="System"&&
         Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0;
     Color Background=>prefs.ThemeMode switch {
@@ -162,6 +162,7 @@ internal sealed partial class Shell:NativeWindow {
         try {
             var env=webEnv??await CoreWebView2Environment.CreateAsync(null,WebFolder());
             webEnv=env;
+            envCreated=Program.Age;
             if(closing)return;
             var creation=env.CreateCoreWebView2ControllerAsync(Handle);
             // Load translations and prepare the initial RPC payload while Chromium starts.
@@ -277,7 +278,7 @@ internal sealed partial class Shell:NativeWindow {
                     visible=DwmFlush()==0&&IsWindowVisible(Handle)&&controller.IsVisible&&!minimized;
                 }catch(Exception ex) when(ex is COMException or InvalidOperationException or ObjectDisposedException){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
             }
-            Console.WriteLine(JsonSerializer.Serialize(new {visible,readyAt,init=Program.Init,shell=shown-Program.Init,webview=created-shown,html=html-created,content=content-created,script=script-created,document=mounted-created,mount=readyAt-mounted,total=Program.Age}));
+            Console.WriteLine(JsonSerializer.Serialize(new {visible,readyAt,init=Program.Init,shell=shown-Program.Init,webview=created-shown,webviewEnv=envCreated-shown,webviewController=created-envCreated,html=html-created,content=content-created,script=script-created,document=mounted-created,mount=readyAt-mounted,total=Program.Age}));
             SynchronizationContext.Current?.Post(_=>DestroyHandle(),null);return;
         }
         controller.IsVisible=!minimized;

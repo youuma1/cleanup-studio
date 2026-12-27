@@ -245,5 +245,24 @@ internal static class HardeningTests {
         vault.RestoreEntry(entryA.Id,default);
         check(File.ReadAllText(qMultiA)=="alpha"&&vault.ListEntries().Length==0,
             "previously blocked group restores cleanly once occupant is removed");
+
+        // WebView2 recovery drain timeout prevents hang when an in-flight RPC does not finish
+        int activeCalls=1;
+        bool timedOut=!Shell.DrainActiveRequestsAsync(()=>false,()=>activeCalls,timeoutMs:80,pollMs:15).GetAwaiter().GetResult();
+        check(timedOut,"WebView2 recovery drain times out cleanly on hung RPC instead of hanging forever");
+        int transientCalls=2;
+        bool drainedOk=Shell.DrainActiveRequestsAsync(()=>false,()=>transientCalls>0?--transientCalls:0,timeoutMs:500,pollMs:10).GetAwaiter().GetResult();
+        check(drainedOk,"WebView2 recovery drain succeeds when active RPC completes within deadline");
+
+        // Typed ToolPlan & HubPlan validation
+        check(Shell.ToolPlan.TryParseVerb("purge14",out var pv,out int pd)&&pv==Shell.ToolVerb.Purge&&pd==14&&
+              Shell.ToolPlan.TryParseVerb("copies",out var cv,out _)&&cv==Shell.ToolVerb.QuarantineCopies&&
+              !Shell.ToolPlan.TryParseVerb("unknown",out _,out _)&&!Shell.ToolPlan.TryParseVerb(null,out _,out _),
+            "Typed ToolPlan rejects unknown verbs and parses valid actions");
+        check(Shell.HubPlan.TryParseAction("rollback",out var ha)&&ha==Shell.HubAction.Rollback&&
+              !Shell.HubPlan.TryParseAction("bogus",out _)&&
+              !Shell.HubPlan.ValidRows(Shell.HubAction.Move,["not-a-scan-entry"])&&
+              Shell.HubPlan.ValidRows(Shell.HubAction.Export,["export"]),
+            "Typed HubPlan rejects unknown actions and mismatched row contracts");
     }
 }

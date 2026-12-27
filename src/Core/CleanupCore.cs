@@ -248,7 +248,7 @@ namespace CleanupStudio {
             void ScanOne(int idx) {
                 cancel.ThrowIfCancellationRequested();
                 var category=eligible[idx];
-                if(progressGate!=null)lock(progressGate)progress(category.Id);
+                if(progress!=null&&progressGate!=null)lock(progressGate)progress(category.Id);
                 var plan=CreatePlanCore(category.Name,category.Roots,category.Processes,category.Extensions,category.Mode,category.Recommended,
                     nowUtc.AddDays(-category.Days),50000,protectedPath,cancel,ignoreProcesses,activeProcesses,sharedProtected);
                 plan.Id=category.Id;

@@ -57,6 +57,16 @@ internal sealed partial class Shell {
                 $"Content-Type: {type}; charset=utf-8\r\nContent-Security-Policy: {Policy}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store");
         else if(env!=null)e.Response=env.CreateWebResourceResponse(null,403,"Forbidden","");
     }
+    internal static int RecoveryDrainTimeoutMs=5000;
+    internal static async Task<bool> DrainActiveRequestsAsync(Func<bool> isClosing,Func<int> activeCount,int timeoutMs,int pollMs=50){
+        long deadline=Environment.TickCount64+Math.Max(0,timeoutMs);
+        await Task.Yield();
+        while(!isClosing()&&activeCount()!=0){
+            if(Environment.TickCount64>=deadline)return false;
+            await Task.Delay(pollMs);
+        }
+        return !isClosing();
+    }
     async void ProcessFailed(object sender,CoreWebView2ProcessFailedEventArgs failure){
         if(closing||recovering||sender!=web||failure.ProcessFailedKind is not
            (CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.BrowserProcessExited))return;
@@ -70,10 +80,15 @@ internal sealed partial class Shell {
         bool browserExited=failure.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited;
         activity?.Dispose();activity=null;
         toolCancel?.Cancel();workflow.Cancel();space.Cancel();
-        // Drain requests before the replacement document can reuse numeric IDs.
-        await Task.Yield();
-        while(!closing&&receiving!=0)await Task.Delay(50);
+        // Drain requests before the replacement document can reuse numeric IDs, bounded by RecoveryDrainTimeoutMs.
+        bool drained=await DrainActiveRequestsAsync(()=>closing,()=>System.Threading.Volatile.Read(ref receiving),RecoveryDrainTimeoutMs);
         if(closing)return;
+        if(!drained){
+            System.Diagnostics.Trace.TraceWarning("WebView2 recovery drain timed out with {0} active request(s).",System.Threading.Volatile.Read(ref receiving));
+            if(!probe&&!Program.Timing&&LiveTest==null)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
+            DestroyHandle();
+            return;
+        }
         if(restarts>=MaxRestarts||(probe&&LiveTest==null)||Program.Timing){
             if(!probe&&!Program.Timing)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
             DestroyHandle();

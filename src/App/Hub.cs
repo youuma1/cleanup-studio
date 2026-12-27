@@ -2,9 +2,42 @@ using System.Collections.Generic;
 using System.Threading;
 namespace CleanupStudio;
 internal sealed partial class Shell {
+    internal enum HubAction { Rollback, Show, Export, Update, Uninstall, Move, Toggle, Pin, Unpin, Remove }
+    internal sealed record HubPlan(Guid Id,long ExpiresAtMs,HubAction Action,object[] Rows){
+        internal bool IsExpired(long nowMs)=>ExpiresAtMs<=nowMs;
+        internal static bool TryParseAction(string raw,out HubAction action){
+            switch(raw){
+                case "rollback":action=HubAction.Rollback;return true;
+                case "show":action=HubAction.Show;return true;
+                case "export":action=HubAction.Export;return true;
+                case "update":action=HubAction.Update;return true;
+                case "uninstall":action=HubAction.Uninstall;return true;
+                case "move":action=HubAction.Move;return true;
+                case "toggle":action=HubAction.Toggle;return true;
+                case "pin":action=HubAction.Pin;return true;
+                case "unpin":action=HubAction.Unpin;return true;
+                case "remove":action=HubAction.Remove;return true;
+                default:action=default;return false;
+            }
+        }
+        internal static bool ValidRows(HubAction action,object[] rows)=>rows.Length>0 && action switch {
+            HubAction.Rollback=>rows.Length==1&&rows[0] is UndoRow,
+            HubAction.Show=>rows.Length==1&&rows[0] is Package,
+            HubAction.Export=>rows.Length==1&&rows[0] is "export",
+            HubAction.Update=>rows.All(r=>r is Package),
+            HubAction.Uninstall=>rows.Length==1&&rows[0] is InstalledAppEntry,
+            HubAction.Move=>rows.All(r=>r is ScanEntry),
+            HubAction.Toggle=>rows.Length==1&&rows[0] is StartupItem,
+            HubAction.Pin=>rows.Length==1&&rows[0] is Package,
+            HubAction.Unpin=>rows.Length==1&&rows[0] is PinnedPackage,
+            HubAction.Remove=>rows.All(r=>r is StoreApp),
+            _=>false
+        };
+    }
+
     Dictionary<Guid,object> hubItems=new();
     readonly TweakHistoryStore tweaks=new(Workflow.Local);
-    (Guid Id,long Until,string Action,object[] Rows) hubPlan;
+    HubPlan hubPlan;
     bool includeUnknown,post;
     static Guid AddRow(Dictionary<Guid,object> items,object row){
         var id=Guid.NewGuid();
@@ -62,7 +95,7 @@ internal sealed partial class Shell {
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
         var plan=hubPlan;
-        hubPlan=default;
+        hubPlan=null;
         if(req.Method=="hub.list"){
             hubItems=new();
             post=false;
@@ -78,33 +111,35 @@ internal sealed partial class Shell {
             var ids=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().ToArray();
             if(ids.Length==0||ids.Any(id=>!hubItems.ContainsKey(id)))throw new InvalidOperationException();
             var items=ids.Select(id=>hubItems[id]).ToArray();
-            hubPlan=(Guid.NewGuid(),Environment.TickCount64+60000,p.GetProperty("action").GetString(),items);
+            if(!HubPlan.TryParseAction(p.GetProperty("action").GetString(),out var parsedAction))throw new FormatException();
+            if(!HubPlan.ValidRows(parsedAction,items))throw new InvalidOperationException();
+            hubPlan=new HubPlan(Guid.NewGuid(),Environment.TickCount64+60000,parsedAction,items);
             return new {planId=hubPlan.Id};
         }
-        if(plan.Id==Guid.Empty||p.GetProperty("planId").GetGuid()!=plan.Id||Environment.TickCount64>plan.Until)throw new InvalidOperationException();
+        if(plan==null||plan.Id==Guid.Empty||p.GetProperty("planId").GetGuid()!=plan.Id||plan.IsExpired(Environment.TickCount64))throw new InvalidOperationException();
         var rows=plan.Rows;
         var action=plan.Action;
-        if(action=="rollback"){
+        if(action==HubAction.Rollback){
             hubItems=new();
             post=false;
             return await Rollback((UndoRow)rows.Single(),token);
         }
-        if(action=="show"){
+        if(action==HubAction.Show){
             var d=await WinGet.ShowPackageAsync(((Package)rows.Single()).Id,token);
             if(!d.Success)throw new IOException();
             return new {details=string.Join("\n",d.Publisher,d.Version,d.License,d.Homepage,d.Description)};
         }
-        if(action=="export"&&rows.Single() is "export"){
+        if(action==HubAction.Export&&rows.Single() is "export"){
             using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName="packages.json",DereferenceLinks=false};
             if(dialog.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
             if(await WinGet.ExportPackagesAsync(dialog.FileName,token)!=null)throw new IOException();
             return true;
         }
-        if(action=="update"){
+        if(action==HubAction.Update){
             if(!p.TryGetProperty("confirmed",out var ok)||!ok.GetBoolean())throw new OperationCanceledException();
             var packages=rows.Cast<Package>().ToArray();
             string preview=prefs.Privacy?"":string.Join("\n",packages.Take(12).Select(x=>x.Id));
-            if(!Ask("WinGet · "+L.T("Update")+" × "+packages.Length+"?\n"+preview)||Environment.TickCount64>=plan.Until)
+            if(!Ask("WinGet · "+L.T("Update")+" × "+packages.Length+"?\n"+preview)||plan.IsExpired(Environment.TickCount64))
                 throw new OperationCanceledException();
             token.ThrowIfCancellationRequested();
             hubItems=new();
@@ -135,22 +170,22 @@ internal sealed partial class Shell {
                 code=updates.ElementAtOrDefault(i)?.ErrorCode}).ToArray()};
         }
         string title=action switch {
-            "uninstall"=>L.T("Run uninstaller?"),
-            "move"=>L.T("Move to quarantine?"),
-            "toggle"=>L.T("Change startup state?"),
-            "pin" or "unpin"=>"WinGet "+L.T(action switch{"pin"=>"Pin","unpin"=>"Unpin",_=>"Update"})+"?",
-            "remove"=>L.T("Remove for this user? Reinstall via Store or WinGet."),
+            HubAction.Uninstall=>L.T("Run uninstaller?"),
+            HubAction.Move=>L.T("Move to quarantine?"),
+            HubAction.Toggle=>L.T("Change startup state?"),
+            HubAction.Pin or HubAction.Unpin=>"WinGet "+L.T(action switch{HubAction.Pin=>"Pin",HubAction.Unpin=>"Unpin",_=>"Update"})+"?",
+            HubAction.Remove=>L.T("Remove for this user? Reinstall via Store or WinGet."),
             _=>throw new FormatException()
         };
         var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,
             StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
         if(!Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
-        if(Environment.TickCount64>=plan.Until)throw new OperationCanceledException();
+        if(plan.IsExpired(Environment.TickCount64))throw new OperationCanceledException();
         bool allowRecent=post;
         hubItems=new();
         post=false;
-        if(action=="toggle")return await Toggle((StartupItem)rows.Single(),null);
-        if(action=="uninstall"){
+        if(action==HubAction.Toggle)return await Toggle((StartupItem)rows.Single(),null);
+        if(action==HubAction.Uninstall){
             var app=(InstalledAppEntry)rows.Single();
             var (snapshot,leftovers,scanFailed)=await Task.Run(async ()=>{
                 var live=InstalledAppsManager.LoadAll(token).Single(x=>x.RegistryKeyName==app.RegistryKeyName&&x.Scope==app.Scope&&
@@ -172,7 +207,7 @@ internal sealed partial class Shell {
 
         return await Task.Run<object>(async ()=>{
             switch(action){
-                case "move":{
+                case HubAction.Move:{
                     var rules=new Exclusions(Workflow.Local,home);
                     if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
                     var batch=rows.Cast<ScanEntry>().ToArray();
@@ -181,9 +216,9 @@ internal sealed partial class Shell {
                     auditLog.Append("leftovers",res.Moved.Count,summary.Bytes,summary.Status,true,"leftovers");
                     return new {done=res.Moved.Count};
                 }
-                case "remove":foreach(var app in rows.Cast<StoreApp>())await StoreApp.Query(token,app);break;
-                case "pin":if(await WinGet.PinPackageAsync(((Package)rows.Single()).Id,token)!=null)throw new IOException();break;
-                case "unpin":if(await WinGet.UnpinPackageAsync(((PinnedPackage)rows.Single()).Id,token)!=null)throw new IOException();break;
+                case HubAction.Remove:foreach(var app in rows.Cast<StoreApp>())await StoreApp.Query(token,app);break;
+                case HubAction.Pin:if(await WinGet.PinPackageAsync(((Package)rows.Single()).Id,token)!=null)throw new IOException();break;
+                case HubAction.Unpin:if(await WinGet.UnpinPackageAsync(((PinnedPackage)rows.Single()).Id,token)!=null)throw new IOException();break;
                 default:throw new FormatException();
             }
             return true;
