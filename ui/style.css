@@ -4,11 +4,10 @@
  color-scheme:dark;
  --side:224px;
  --ease:cubic-bezier(.22,1,.36,1);
- --bg:#0b0f17;
- --bg-glow:radial-gradient(ellipse 75% 48% at 50% -10%,rgba(62,217,184,.09),transparent 70%);
- --panel:#121824;
- --panel-hi:#182030;
- --surface-recessed:#0e131d;
+ --bg:#0e1218;
+ --panel:#151c27;
+ --panel-hi:#1c2535;
+ --surface-recessed:#0b0f15;
  --line:#273246;
  --hairline:color-mix(in srgb,var(--line) 66%,transparent);
  --spec:rgba(255,255,255,.075);
@@ -34,11 +33,10 @@
 }
 :root[data-theme=Light]{
  color-scheme:light;
- --bg:#f3f6fb;
- --bg-glow:radial-gradient(ellipse 75% 48% at 50% -12%,rgba(0,145,122,.07),transparent 70%);
+ --bg:#f5f8fa;
  --panel:#ffffff;
  --panel-hi:#f8fafd;
- --surface-recessed:#e8eef6;
+ --surface-recessed:#e8eff6;
  --line:#cfd9e6;
  --hairline:color-mix(in srgb,var(--line) 74%,transparent);
  --spec:rgba(255,255,255,.92);
@@ -59,11 +57,10 @@
  --c-coral:#be123c;
 }
 :root[data-theme=Midnight]{
- --bg:#0a0d22;
- --bg-glow:radial-gradient(ellipse 75% 48% at 50% -10%,rgba(167,139,250,.12),transparent 70%);
- --panel:#131736;
- --panel-hi:#1a2048;
- --surface-recessed:#0e122b;
+ --bg:#0d1026;
+ --panel:#151a3a;
+ --panel-hi:#1d244e;
+ --surface-recessed:#0a0d20;
  --line:#2f3664;
  --ink:#f3f4ff;
  --muted:#adb5dd;
@@ -73,11 +70,10 @@
  --tint:color-mix(in srgb,var(--mint) 16%,var(--panel));
 }
 :root[data-theme=Graphite]{
- --bg:#141518;
- --bg-glow:radial-gradient(ellipse 75% 48% at 50% -10%,rgba(165,212,255,.07),transparent 70%);
- --panel:#1e2024;
- --panel-hi:#26292e;
- --surface-recessed:#17181b;
+ --bg:#18191b;
+ --panel:#202226;
+ --panel-hi:#282b30;
+ --surface-recessed:#141517;
  --line:#393c42;
  --ink:#fafafa;
  --muted:#b8bec9;
@@ -88,7 +84,6 @@
 }
 :root[data-theme=AMOLED]{
  --bg:#000000;
- --bg-glow:none;
  --panel:#080a0d;
  --panel-hi:#101419;
  --surface-recessed:#0e1115;
@@ -104,7 +99,7 @@
 
 html{scrollbar-color:var(--line) transparent;scrollbar-width:thin}
 html,body,main{background:var(--bg);width:100%;min-height:100vh}
-body{margin:0;display:flex;flex-direction:column;background-image:var(--bg-glow);background-attachment:fixed}
+body{margin:0;display:flex;flex-direction:column}
 main{padding-left:var(--side)}
 h1,h2,h3{font-family:'Segoe UI Variable Display','Segoe UI Variable','Segoe UI',system-ui,sans-serif}
 h1{margin:0;font-size:clamp(24px,2.5vw,30px);font-weight:680;letter-spacing:-.032em;line-height:1.18}
