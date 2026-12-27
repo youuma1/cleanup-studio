@@ -28,10 +28,10 @@
 
 | Сборка / канал | Архитектура | Размер (`v1.9.0`) | Требования и особенности |
 | --- | --- | ---: | --- |
-| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~44,9 МиБ | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~43,1 МиБ | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~1,02 МБ** (`~997 KiB`) | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~1,01 МБ** (`~986 KiB`) | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
+| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~44,8 МиБ | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
+| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~43,0 МиБ | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
+| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~1,02 МБ** (`1 021 219` Б) | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
+| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~995 КБ** (`995 165` Б) | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(на рассмотрении)* | x64 / ARM64 | Standalone | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/); заявка на рассмотрении в [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663). |
 
