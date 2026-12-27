@@ -16,11 +16,11 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     bool dry,direct;
     CancellationTokenSource active;
     internal bool Busy=>Volatile.Read(ref active)!=null;
-    internal void Cancel(){try{Volatile.Read(ref active)?.Cancel();}catch(ObjectDisposedException){}}
+    internal void Cancel(){try{Volatile.Read(ref active)?.Cancel();}catch(ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }}
     public void Dispose(){
         var cts=Interlocked.Exchange(ref active,null);
         if(cts==null)return;
-        try{cts.Cancel();}catch(ObjectDisposedException){}
+        try{cts.Cancel();}catch(ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
         cts.Dispose();
     }
     readonly Dictionary<string,int> labels=new(StringComparer.OrdinalIgnoreCase);
@@ -53,7 +53,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     };
     object Node(DiskNode n)=>new {id=Register(n),alias=Label(n.FullPath),name=n.Name,bytes=n.TotalBytes,files=n.FileCount,
         delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
-    string[] protectedRoots;
+    ProtectedPaths.ProtectedRootsSnapshot protectedSnapshot;
     Dictionary<string,ScanEntry> identities=new(StringComparer.OrdinalIgnoreCase);
     internal ScanEntry Capture(Guid id){
         var location=Location(id);
@@ -70,7 +70,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     }
     object FileRow(DiskFileItem f)=>new {kind=LargestFiles.Kind(f.FullPath),
         locked=identities.TryGetValue(f.FullPath,out var entry)&&entry==null||ProtectedPaths.IsVirtualDiskPath(f.FullPath)||
-        ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedRoots),id=Register(f),alias=Label(f.FullPath,false),name=f.Name,bytes=f.SizeBytes,
+        !(protectedSnapshot?.Complete??true)||ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedSnapshot?.Roots),id=Register(f),alias=Label(f.FullPath,false),name=f.Name,bytes=f.SizeBytes,
         physical=f.PhysicalBytes>=0&&f.PhysicalBytes<f.SizeBytes?(long?)f.PhysicalBytes:null,date=f.LastWriteUtc};
     object Branch(DiskNode n,int offset)=>new {node=Node(n),trail=Trail(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
@@ -145,7 +145,9 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                         return scan;
                     },token);
                     token.ThrowIfCancellationRequested();
-                    protectedRoots=(readProtectedRoots??ProtectedPaths.ProtectedVirtualDiskRoots)();
+                    protectedSnapshot=readProtectedRoots!=null
+                        ?new ProtectedPaths.ProtectedRootsSnapshot(readProtectedRoots(),true,null)
+                        :ProtectedPaths.DiscoverVirtualDiskRoots();
                     disk=result;identities=captured;Diff=null;
                     objects.Clear();ids.Clear();labels.Clear();
                     goto case "disk.current";

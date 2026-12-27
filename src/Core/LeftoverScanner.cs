@@ -135,7 +135,7 @@ namespace CleanupStudio {
                     if(norm.Length>=3)inventory.Names.Add(norm);
                     var file=TryReadProcessImagePath(process.Id);
                     if(!String.IsNullOrEmpty(file))inventory.Paths.Add(PathKey(file));
-                } catch(Exception e) when(e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { }
+                } catch(Exception e) when(e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
             }
             var options=new EnumerationOptions{RecurseSubdirectories=true,IgnoreInaccessible=true,AttributesToSkip=FileAttributes.ReparsePoint};
             foreach(var folder in new[]{Environment.SpecialFolder.DesktopDirectory,Environment.SpecialFolder.CommonDesktopDirectory,

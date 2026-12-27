@@ -112,8 +112,8 @@ namespace CleanupStudio {
                 try {
                     if(process.SessionId==sessionId && !String.IsNullOrEmpty(process.ProcessName))
                         active.Add(process.ProcessName);
-                } catch(Win32Exception) {}
-                catch(InvalidOperationException) {}
+                } catch(Win32Exception ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
+                catch(InvalidOperationException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                 finally {process.Dispose();}
             }
             return active;
@@ -140,8 +140,8 @@ namespace CleanupStudio {
                     foreach(var process in processes) {
                         try {
                             if(process.SessionId==sessionId) {result.Add(name);break;}
-                        } catch(Win32Exception) {}
-                        catch(InvalidOperationException) {}
+                        } catch(Win32Exception ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
+                        catch(InvalidOperationException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                     }
                 } finally {foreach(var process in processes)process.Dispose();}
             }
@@ -241,7 +241,7 @@ namespace CleanupStudio {
             }
             if(eligible.Count==0)return [];
             var activeProcesses=ignoreProcesses?null:CaptureSessionProcessNames();
-            string[] sharedProtectedRoots=eligible.Any(c=>c.Mode=="OldFolders")?ProtectedPaths.ProtectedVirtualDiskRoots():null;
+            var sharedProtected=eligible.Any(c=>c.Mode=="OldFolders")?ProtectedPaths.DiscoverVirtualDiskRoots():null;
             var nowUtc=DateTime.UtcNow;
             var plans=new CleanupPlan[eligible.Count];
             object progressGate=progress==null?null:new object();
@@ -250,7 +250,7 @@ namespace CleanupStudio {
                 var category=eligible[idx];
                 if(progressGate!=null)lock(progressGate)progress(category.Id);
                 var plan=CreatePlanCore(category.Name,category.Roots,category.Processes,category.Extensions,category.Mode,category.Recommended,
-                    nowUtc.AddDays(-category.Days),50000,protectedPath,cancel,ignoreProcesses,activeProcesses,sharedProtectedRoots);
+                    nowUtc.AddDays(-category.Days),50000,protectedPath,cancel,ignoreProcesses,activeProcesses,sharedProtected);
                 plan.Id=category.Id;
                 plan.Group=category.Group;
                 plan.Profile=category.Profile;
@@ -293,7 +293,7 @@ namespace CleanupStudio {
         }
         static CleanupPlan CreatePlanCore(string name,string[] roots,string[] processes,string[] extensions,string mode,bool recommended,
             DateTime cutoff,int limit,Func<string,bool> protectedPath,CancellationToken token,bool ignoreProcesses,
-            HashSet<string> activeProcesses,string[] sharedProtectedRoots) {
+            HashSet<string> activeProcesses,ProtectedPaths.ProtectedRootsSnapshot sharedProtected) {
             var blockers=ignoreProcesses?NoNames:(activeProcesses!=null?MatchBlockingNames(processes,activeProcesses):BlockingNames(processes));
             var files=new List<ScanEntry>();
             var directories=new List<ScanEntry>();
@@ -301,8 +301,15 @@ namespace CleanupStudio {
             var details=new List<string>();
             long bytes=0,errors=0;
             bool limited=false;
-            string[] protectedRoots=mode=="OldFolders"?(sharedProtectedRoots??ProtectedPaths.ProtectedVirtualDiskRoots()):null;
-            if(blockers.Length==0)foreach(var root in roots) {
+            var protectedSnapshot=mode=="OldFolders"?(sharedProtected??ProtectedPaths.DiscoverVirtualDiskRoots()):null;
+            bool protectedIncomplete=protectedSnapshot!=null && !protectedSnapshot.Complete;
+            if(protectedIncomplete) {
+                errors++;
+                details.Add("Protected WSL/Docker root discovery incomplete ("+(protectedSnapshot.FailureReason??"unknown")+").");
+                skipped.AddRange(roots);
+            }
+            string[] protectedRoots=protectedSnapshot?.Roots;
+            if(blockers.Length==0 && !protectedIncomplete)foreach(var root in roots) {
                 token.ThrowIfCancellationRequested();
                 var totals=new ScanTotals();
                 int candidates=0;
@@ -395,7 +402,8 @@ namespace CleanupStudio {
                     rulesSnapshot=liveRules==null?null:liveRules.CaptureSnapshot();
                     rulesUnavailable=liveRules!=null && liveRules.State==ExclusionStorageState.Recovery;
                     using var batch=quarantine?.BeginBatch();
-                    string[] protectedRoots=ProtectedPaths.ProtectedVirtualDiskRoots();
+                    var protectedSnapshot=ProtectedPaths.DiscoverVirtualDiskRoots();
+                    string[] protectedRoots=protectedSnapshot.Roots;
                     long freeBefore=0;
                     bool hasBefore=TryReadSystemFreeSpace(out freeBefore);
                     int lockLookups=0;
@@ -415,6 +423,14 @@ namespace CleanupStudio {
                         }
                         var movedDirs=new List<string>();
                         bool isOldFolders=String.Equals(plan.Mode,"OldFolders",StringComparison.Ordinal);
+                        if(isOldFolders && !protectedSnapshot.Complete) {
+                            category.Skipped+=plan.Items.Length;
+                            category.IncompleteScan=true;
+                            category.FirstError??="Protected WSL/Docker root discovery incomplete ("+(protectedSnapshot.FailureReason??"unknown")+").";
+                            processedPlans++;
+                            if(onProgress!=null)onProgress(processedPlans,plans.Length);
+                            continue;
+                        }
                         var ordered=quarantine==null || isOldFolders
                             ?plan.Items
                             :plan.Items.OrderBy(x=>x.Directory?0:1).ThenBy(x=>x.Directory?x.Path.Length:0).ToArray();

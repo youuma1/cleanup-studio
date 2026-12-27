@@ -572,7 +572,7 @@ namespace CleanupStudio {
                         FileGuard.WriteNewExport(fullPath,".json",stream=>input.Stream.CopyTo(stream));
                     return null;
                 } finally {
-                    if(FileGuard.PathExists(staging))try {FileGuard.RemoveFileSafe(staging);} catch {}
+                    if(FileGuard.PathExists(staging))try {FileGuard.RemoveFileSafe(staging);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Win32Exception) { Debug.WriteLine(ex.GetType().Name); }
                 }
             },token);
         }
@@ -688,7 +688,7 @@ namespace CleanupStudio {
                             FileGuard.PublishSettingsFile(temp,path,existing);
                         } finally {
                             if(File.Exists(temp)) {
-                                try {FileGuard.RemoveFileSafe(temp);} catch {}
+                                try {FileGuard.RemoveFileSafe(temp);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Win32Exception) { Debug.WriteLine(ex.GetType().Name); }
                             }
                         }
                     }

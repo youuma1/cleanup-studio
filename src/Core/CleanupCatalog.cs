@@ -1010,9 +1010,9 @@ namespace CleanupStudio {
             try {using(FileGuard.HoldDirectory(path))return true;}
             catch(Win32Exception error) {
                 if(allowMissing && (error.NativeErrorCode==2 || error.NativeErrorCode==3))return false;
-            } catch(ArgumentException) {}
-            catch(IOException) {}
-            catch(UnauthorizedAccessException) {}
+            } catch(ArgumentException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
+            catch(IOException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
+            catch(UnauthorizedAccessException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
             if(skipped!=null)skipped.Add(path);
             return false;
         }

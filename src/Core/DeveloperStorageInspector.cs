@@ -186,7 +186,10 @@ internal static class DeveloperStorageInspector {
                         );
                     }
                 }
-            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException){}
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException){
+                System.Diagnostics.Debug.WriteLine("LxssInspect: "+e.GetType().Name);
+                result.Errors++;
+            }
         }
 
         if(!string.IsNullOrWhiteSpace(options.LocalAppData)){
@@ -478,7 +481,7 @@ internal static class DeveloperStorageInspector {
             var text=await stdout;
             return p.ExitCode==0&&text.Length<=4096?text.Trim():"unavailable";
         }catch(OperationCanceledException){
-            if(!p.HasExited)try{p.Kill();}catch{}
+            if(!p.HasExited)try{p.Kill();}catch(Exception ex) when(ex is InvalidOperationException or System.ComponentModel.Win32Exception){ System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
             token.ThrowIfCancellationRequested();
             return "unavailable";
         }catch(Exception e) when(e is IOException or System.ComponentModel.Win32Exception){

@@ -47,7 +47,7 @@ internal static class Program {
                     MessageBox.Show(
                         L.T("Cleanup Studio intentionally does not run as Administrator for security (WebView2 isolation and system protection). Please launch it normally without \"Run as administrator\"."),
                         Brand,MessageBoxButtons.OK,MessageBoxIcon.Information);
-                } catch {}
+                } catch(Exception ex) when(ex is InvalidOperationException or System.ComponentModel.Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
             }
             return exit;
         }
@@ -109,7 +109,7 @@ internal sealed partial class Shell:NativeWindow {
     void CancelStartTimeout(){
         var cts=Interlocked.Exchange(ref startTimeout,null);
         if(cts==null)return;
-        try{cts.Cancel();}catch(ObjectDisposedException){}
+        try{cts.Cancel();}catch(ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
         cts.Dispose();
     }
     static bool Ru=>L.Code=="ru";
@@ -275,7 +275,7 @@ internal sealed partial class Shell:NativeWindow {
                     await web.ExecuteScriptAsync("document.body.offsetHeight");
                     await Task.Delay(50);
                     visible=DwmFlush()==0&&IsWindowVisible(Handle)&&controller.IsVisible&&!minimized;
-                }catch{}
+                }catch(Exception ex) when(ex is COMException or InvalidOperationException or ObjectDisposedException){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
             }
             Console.WriteLine(JsonSerializer.Serialize(new {visible,readyAt,init=Program.Init,shell=shown-Program.Init,webview=created-shown,html=html-created,content=content-created,script=script-created,document=mounted-created,mount=readyAt-mounted,total=Program.Age}));
             SynchronizationContext.Current?.Post(_=>DestroyHandle(),null);return;

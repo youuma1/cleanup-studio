@@ -33,11 +33,11 @@ internal sealed class Workflow:IDisposable {
     long expiry;
     internal bool Busy { get; private set; }
     CancellationTokenSource operation;
-    internal void Cancel(){try{Volatile.Read(ref operation)?.Cancel();}catch(ObjectDisposedException){}}
+    internal void Cancel(){try{Volatile.Read(ref operation)?.Cancel();}catch(ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }}
     public void Dispose(){
         var cts=Interlocked.Exchange(ref operation,null);
         if(cts==null)return;
-        try{cts.Cancel();}catch(ObjectDisposedException){}
+        try{cts.Cancel();}catch(ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
         cts.Dispose();
     }
     internal static bool Eligible(CleanupPlan p)=> !p.SystemCache && !p.Busy && !p.Limited &&

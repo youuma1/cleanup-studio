@@ -139,7 +139,9 @@ internal static class StorageForecast {
                     latestSnap=captured;
                     bestFolder=candidate;
                     bestBytes=candidateBytes;
-                }catch{}
+                }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or System.ComponentModel.Win32Exception){
+                    System.Diagnostics.Debug.WriteLine("StorageForecast.Snapshot: "+ex.GetType().Name);
+                }
             }
             return bestBytes>0?bestFolder:null;
         }catch{return null;}

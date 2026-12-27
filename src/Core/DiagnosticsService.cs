@@ -116,12 +116,14 @@ namespace CleanupStudio {
                 bool ciOk=NtQuerySystemInformation(0x67,ref ci,ciSize,out uint ciLen)==0 && ciLen>=ciSize && ci.Length>=ciSize;
                 object vbsConfig=null;
                 if(iumOk&&(iumFlags&0x01)==0){
-                    try{vbsConfig=Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\DeviceGuard","EnableVirtualizationBasedSecurity",null);}catch{}
+                    try{vbsConfig=Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\DeviceGuard","EnableVirtualizationBasedSecurity",null);}
+                    catch(Exception ex) when(ex is UnauthorizedAccessException or System.Security.SecurityException or IOException){ System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                 }
                 (vbs,integrity)=SecurityFromKernel(iumOk,iumFlags,ciOk,ci.CodeIntegrityOptions,vbsConfig);
-            }catch(Exception e) when(e is COMException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException or DllNotFoundException or EntryPointNotFoundException){}
+            }catch(Exception e) when(e is COMException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException or DllNotFoundException or EntryPointNotFoundException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
             int? count=null;
-            try{count=new StartupManager().LoadAll().Count(x=>x.Enabled);}catch{}
+            try{count=new StartupManager().LoadAll().Count(x=>x.Enabled);}
+            catch(Exception ex) when(ex is UnauthorizedAccessException or System.Security.SecurityException or IOException or InvalidOperationException){ System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
             return [new("mode","Game Mode",mode),new("gpu","HAGS",gpu),new("power","Power plan",Probe(Power)),
                 new("security","VBS",vbs),new("security","Memory integrity",integrity),new("startup","Startup","Unknown",count)];
         }
@@ -171,7 +173,7 @@ namespace CleanupStudio {
                     DateTimeStyles.None,out var date) || date>today.Date.AddDays(-30) || name!=SpaceFileName(date,volume))continue;
                 try {
                     if(ReadSpaceFile(file,null,true,out _)==true)FileGuard.RemoveFileSafe(file);
-                } catch(Exception ex) when(Recoverable(ex)) {}
+                } catch(Exception ex) when(Recoverable(ex)) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
             }
         }
         internal static bool SaveSpaceSnapshot(string local,string volume,long free,long capacity,DateTime when) {
@@ -205,7 +207,7 @@ namespace CleanupStudio {
                             }
                             return true;
                         } finally {
-                            if(FileGuard.PathExists(temporary))try {FileGuard.RemoveFileSafe(temporary);} catch {}
+                            if(FileGuard.PathExists(temporary))try {FileGuard.RemoveFileSafe(temporary);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                         }
                     }
                 }

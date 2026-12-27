@@ -92,10 +92,10 @@ internal sealed class TaskbarProgress:IDisposable {
             try{list.SetProgressState(hwnd,2);list.SetProgressValue(hwnd,n,total);}catch{Dispose();}
     }
     public void Dispose(){
-        try{list?.SetProgressState(hwnd,0);}catch{}
+        try{list?.SetProgressState(hwnd,0);}catch(Exception ex) when(ex is COMException or InvalidOperationException){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
         finally{
             list=null;
-            if(instance!=null){try{Marshal.ReleaseComObject(instance);}catch{}instance=null;}
+            if(instance!=null){try{Marshal.ReleaseComObject(instance);}catch(Exception ex) when(ex is COMException or InvalidOperationException or ArgumentException){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}instance=null;}
         }
     }
 }

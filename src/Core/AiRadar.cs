@@ -338,7 +338,7 @@ internal static partial class AiRadar {
             }catch(UnauthorizedAccessException){status="Access denied";}
             catch(FileNotFoundException){status="Path not found";}
             catch(DirectoryNotFoundException){status="Path not found";}
-            catch(Exception e) when(e is IOException or ArgumentException or NotSupportedException){}
+            catch(Exception e) when(e is IOException or ArgumentException or NotSupportedException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
             result.Locations.Add(new(platform,source,full,status,index));
             if(status!="Active"){
                 if(status!="Covered by another folder"&&(source!="Default"||status!="Path not found"))result.Skipped++;

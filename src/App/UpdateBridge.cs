@@ -16,7 +16,9 @@ internal sealed partial class Shell {
         try{
             await CheckRelease(default);
             if(!closing)Notify("updates.result",updateInfo);
-        }catch{}
+        }catch(Exception ex) when(ex is not OutOfMemoryException){
+            System.Diagnostics.Debug.WriteLine("StartupUpdate: "+ex.GetType().Name);
+        }
     }
 
     async Task<object> CheckRelease(CancellationToken token){

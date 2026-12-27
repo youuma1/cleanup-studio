@@ -23,7 +23,7 @@ internal static class Containers {
             }
             foreach(string suffix in new[]{@"data\ext4.vhdx",@"disk\docker_data.vhdx",@"distro\ext4.vhdx"})
                 Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Docker\wsl",suffix));
-        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException){}
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
         string docker=null;
         string exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"Docker\Docker\resources\bin\docker.exe");
         if(Path.IsPathFullyQualified(exe)&&File.Exists(exe)&&FileGuard.SafeDirectory(Path.GetDirectoryName(exe))&&
@@ -45,7 +45,7 @@ internal static class Containers {
                 var text=await stdout;
                 if(p.ExitCode==0&&text.Length<=4096)docker=text.Trim();
             }catch(OperationCanceledException){if(!p.HasExited)p.Kill();token.ThrowIfCancellationRequested();}
-            catch(Exception e) when(e is IOException or System.ComponentModel.Win32Exception){}
+            catch(Exception e) when(e is IOException or System.ComponentModel.Win32Exception){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
         }
         return new {disks=disks.Values,docker};
     }

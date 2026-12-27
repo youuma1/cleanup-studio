@@ -145,7 +145,9 @@ namespace CleanupStudio {
             try{
                 foreach(var bin in RecycleBin.QueryByDrive(token))
                     rows.Add(new("Recycle Bin","Deleted files",bin.Error==null?"Measured":"Unavailable",bin.Error==null?bin.Bytes:null,bin.RootPath));
-            }catch(Exception e) when(e is not OperationCanceledException){}
+            }catch(Exception e) when(e is not OperationCanceledException){
+                Debug.WriteLine("SystemStorage.RecycleBin: "+e.GetType().Name);
+            }
             if(rows.Count==before)rows.Add(new("Recycle Bin","Deleted files","Unavailable"));
             return rows;
         }
@@ -487,7 +489,9 @@ namespace CleanupStudio {
                         if(++seen>=20000)break;
                     }
                 } catch(OperationCanceledException) {throw;}
-                catch {}
+                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Win32Exception or ArgumentException) {
+                    Debug.WriteLine("SystemStorage.Wer: "+ex.GetType().Name);
+                }
             }
             snapshot.WerBytes=totalBytes;
             snapshot.WerFiles=totalFiles;
@@ -787,7 +791,9 @@ namespace CleanupStudio {
                 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
                 int cp=(int)GetOEMCP();
                 if(cp>0)return Encoding.GetEncoding(cp);
-            } catch {}
+            } catch(Exception ex) when(ex is ArgumentException or NotSupportedException or DllNotFoundException or EntryPointNotFoundException) {
+                Debug.WriteLine("SystemStorage.OemCp: "+ex.GetType().Name);
+            }
             try {
                 return Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
             } catch {
@@ -845,8 +851,8 @@ namespace CleanupStudio {
                                     process.Kill();
                                     process.WaitForExit(1000);
                                 }
-                            } catch(InvalidOperationException) {}
-                            catch(Win32Exception) {}
+                            } catch(InvalidOperationException ex) { Debug.WriteLine(ex.GetType().Name); }
+                            catch(Win32Exception ex) { Debug.WriteLine(ex.GetType().Name); }
                         }
                     }
                 }
@@ -859,7 +865,7 @@ namespace CleanupStudio {
                 string line;
                 while((line=await reader.ReadLineAsync().ConfigureAwait(false))!=null) {
                     if(onLine!=null) {
-                        try {onLine(line);} catch {}
+                        try {onLine(line);} catch(Exception ex) when(ex is not OutOfMemoryException) { Debug.WriteLine(ex.GetType().Name); }
                     }
                     if(sb.Length<maxChars) {
                         int take=Math.Min(line.Length,maxChars-sb.Length);

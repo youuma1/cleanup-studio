@@ -43,7 +43,7 @@ internal record StoreApp(string Name,string Full,string Family,bool Locked){
             if(child.ExitCode!=0)throw new IOException();
             return JsonSerializer.Deserialize<StoreApp[]>(json);
         }catch{
-            try{if(!child.HasExited)child.Kill(entireProcessTree:true);}catch{}
+            try{if(!child.HasExited)child.Kill(entireProcessTree:true);}catch(Exception ex) when(ex is InvalidOperationException or System.ComponentModel.Win32Exception){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
             throw;
         }
     }

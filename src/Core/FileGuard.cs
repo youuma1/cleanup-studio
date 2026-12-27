@@ -222,7 +222,7 @@ namespace CleanupStudio {
                 mutex=NamedMutex.Create(NameFor(directory));
                 try {
                     try {if(!mutex.WaitOne(10000))throw new IOException("Хранилище настроек занято.");}
-                    catch(AbandonedMutexException) {}
+                    catch(AbandonedMutexException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                 } catch {mutex.Dispose();throw;}
             }
             public void Dispose() {try {mutex.ReleaseMutex();}finally {mutex.Dispose();}}
@@ -353,7 +353,7 @@ namespace CleanupStudio {
                     throw new IOException("Созданный файл перенаправлен или недоступен: "+normalized);
                 return handle;
             } catch {
-                try {DeleteOpenHandle(handle);} catch {}
+                try {DeleteOpenHandle(handle);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                 handle.Dispose();
                 throw;
             }
@@ -374,7 +374,7 @@ namespace CleanupStudio {
                 stream.Flush(true);
                 RenameOpenFile(handle,full,null);
             } catch {
-                try {DeleteOpenHandle(handle);} catch(Win32Exception) {}
+                try {DeleteOpenHandle(handle);} catch(Win32Exception ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                 throw;
             }
         }

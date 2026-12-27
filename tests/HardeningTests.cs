@@ -155,5 +155,95 @@ internal static class HardeningTests {
               DuplicateSelectionPolicy.ChooseByStrategy(missingSet,"oldest")==null&&
               DuplicateSelectionPolicy.ChooseByStrategy(missingSet,"shortest")?.Name=="m1.bin",
             "Missing dates refuse newest/oldest without falling back to list position while shortest still works");
+
+        // P0: ProtectedPaths fail-closed on inaccessible Lxss, malformed/volume root, and custom WSL roots
+        try{
+            string customWsl=Path.Combine(dir,"CustomWslDistro");
+            string customWslFile=Path.Combine(customWsl,"rootfs","etc","hosts");
+            string normalFile=Path.Combine(dir,"safe-outside-wsl.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(customWslFile));
+            File.WriteAllText(customWslFile,"127.0.0.1 localhost");
+            File.WriteAllText(normalFile,"ok");
+            ProtectedPaths.LocalAppDataProvider=()=>Path.Combine(dir,"fake-local");
+            ProtectedPaths.LxssBasePathsProvider=()=>[$@"\\?\{customWsl}"];
+            var okSnap=ProtectedPaths.DiscoverVirtualDiskRoots();
+            check(okSnap.Complete&&okSnap.FailureReason==null,"custom WSL root discovery completes cleanly");
+            reject(()=>ProtectedPaths.EnsureFileAllowed(customWslFile),"custom non-standard WSL root file is blocked");
+            reject(()=>ProtectedPaths.EnsureDirectoryAllowed(customWsl),"custom non-standard WSL root directory is blocked");
+            ProtectedPaths.EnsureFileAllowed(normalFile);
+            check(true,"file outside WSL/Docker roots remains allowed when discovery is complete");
+
+            // Inaccessible Lxss registry -> fail-closed across Ensure*, CreatePlan(OldFolders), and Clean(OldFolders)
+            ProtectedPaths.LxssBasePathsProvider=()=>throw new UnauthorizedAccessException("simulated Lxss ACL deny");
+            var failSnap=ProtectedPaths.DiscoverVirtualDiskRoots();
+            check(!failSnap.Complete&&failSnap.FailureReason=="lxssDiscoveryIncomplete",
+                "inaccessible Lxss reports incomplete protected roots snapshot");
+            reject(()=>ProtectedPaths.EnsureFileAllowed(normalFile),
+                "EnsureFileAllowed fails closed when Lxss discovery is incomplete");
+            reject(()=>ProtectedPaths.EnsureDirectoryAllowed(dir),
+                "EnsureDirectoryAllowed fails closed when Lxss discovery is incomplete");
+            string oldLocal=Path.Combine(dir,"old-local"), oldRoaming=Path.Combine(dir,"old-roaming");
+            string oldFoldersRoot=Path.Combine(oldLocal,"old-folders-test");
+            string staleSub=Path.Combine(oldFoldersRoot,"stale-sub");
+            Directory.CreateDirectory(staleSub);
+            Directory.CreateDirectory(oldRoaming);
+            string staleFile=Path.Combine(staleSub,"old.dat");
+            File.WriteAllText(staleFile,"keep-me");
+            var oldTime=DateTime.UtcNow.AddDays(-60);
+            File.SetCreationTimeUtc(staleFile,oldTime); File.SetLastWriteTimeUtc(staleFile,oldTime);
+            Directory.SetCreationTimeUtc(staleSub,oldTime); Directory.SetLastWriteTimeUtc(staleSub,oldTime);
+            var blockedPlan=CleanupCore.CreatePlan("OldTest",[oldFoldersRoot],[],[],"OldFolders",false,
+                DateTime.UtcNow.AddDays(-7),100,_=>false,default,ignoreProcesses:true);
+            check(blockedPlan.Items.Length==0&&blockedPlan.Errors>0,
+                "OldFolders plan fails closed with error when Lxss discovery is incomplete");
+            // Even a pre-built stale OldFolders plan must refuse deletion during Clean when Lxss becomes unreadable
+            ProtectedPaths.LxssBasePathsProvider=()=>Array.Empty<string>();
+            var stalePlan=CleanupCore.CreatePlan("OldTest",[oldFoldersRoot],[],[],"OldFolders",false,
+                DateTime.UtcNow.AddDays(-7),100,_=>false,default,ignoreProcesses:true);
+            check(stalePlan.Items.Length>0,"OldFolders plan populates when Lxss discovery succeeds");
+            ProtectedPaths.LxssBasePathsProvider=()=>throw new UnauthorizedAccessException("Lxss denied at Clean time");
+            var cleaner=new CleanupCore(oldLocal,oldRoaming,userProfile:dir);
+            var cleanOut=cleaner.Clean([stalePlan],default,quarantine:vault);
+            check(File.Exists(staleFile)&&cleanOut.Categories.Single().Skipped>=stalePlan.Items.Length&&cleanOut.Categories.Single().IncompleteScan,
+                "Clean(OldFolders) refuses mutation and preserves files when Lxss fails closed");
+
+            // Malformed / volume GUID WSL path -> fail-closed
+            ProtectedPaths.LxssBasePathsProvider=()=>[@"\\?\Volume{11111111-2222-3333-4444-555555555555}\wsl"];
+            var volSnap=ProtectedPaths.DiscoverVirtualDiskRoots();
+            check(!volSnap.Complete&&volSnap.FailureReason=="volumeGuidProtectedRoot",
+                "unresolvable Volume GUID WSL BasePath fails closed");
+        }finally{
+            ProtectedPaths.LocalAppDataProvider=null;
+            ProtectedPaths.LxssBasePathsProvider=null;
+        }
+
+        // AuditLogStore write failure is observable via LastWriteFailed instead of silent success
+        string auditLocal=Path.Combine(dir,"audit-fail");
+        Directory.CreateDirectory(auditLocal);
+        var audit=new AuditLogStore(auditLocal);
+        audit.Append("cleanup",1,100,"ok",true,"baseline");
+        check(!audit.LastWriteFailed,"AuditLogStore normal append succeeds");
+        string auditFile=Path.Combine(AppSettings.AppDataDirectory(auditLocal),"audit-log.json");
+        using(var lockAudit=File.Open(auditFile,FileMode.Open,FileAccess.Read,FileShare.None)){
+            audit.Append("cleanup",1,200,"ok",true,"locked");
+            check(audit.LastWriteFailed,"AuditLogStore exposes LastWriteFailed when audit-log.json is locked");
+        }
+
+        // Multi-group quarantine restore failure on occupied destination preserves payload and sibling groups
+        string qMultiA=Path.Combine(dir,"multi-a.txt"), qMultiB=Path.Combine(dir,"multi-b.txt");
+        File.WriteAllText(qMultiA,"alpha"); File.WriteAllText(qMultiB,"beta");
+        var entryA=vault.QuarantineFile(qMultiA,QuarantineKind.DiskAnalyzer,default,resolveLockOwner:false);
+        var entryB=vault.QuarantineFile(qMultiB,QuarantineKind.DiskAnalyzer,default,resolveLockOwner:false);
+        File.WriteAllText(qMultiA,"occupant");
+        reject(()=>vault.RestoreEntry(entryA.Id,default),"occupied target rejects restore");
+        check(File.ReadAllText(qMultiA)=="occupant"&&File.Exists(Path.Combine(vault.ItemsDirectory,entryA.Id)),
+            "failed restore preserves occupant and quarantined payload");
+        vault.RestoreEntry(entryB.Id,default);
+        check(File.ReadAllText(qMultiB)=="beta"&&vault.ListEntries().Single().Id==entryA.Id,
+            "sibling quarantine group restores cleanly after occupied restore failure");
+        File.Delete(qMultiA);
+        vault.RestoreEntry(entryA.Id,default);
+        check(File.ReadAllText(qMultiA)=="alpha"&&vault.ListEntries().Length==0,
+            "previously blocked group restores cleanly once occupant is removed");
     }
 }

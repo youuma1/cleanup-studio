@@ -231,7 +231,9 @@ internal static class StorageChanges {
         long? quarantineCount=null;
         try{
             (quarantineCount,quarantineBytes)=(quarantineOverride??QuarantineStore.Default()).ReadTotals();
-        }catch{}
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception or JsonException or ArgumentException){
+            System.Diagnostics.Debug.WriteLine("StorageChanges.Quarantine: "+ex.GetType().Name);
+        }
 
         string dir=snapshotDirOverride??Path.Combine(AppSettings.AppDataDirectory(local),"disk-snapshots");
         if(string.IsNullOrWhiteSpace(dir)||!Directory.Exists(dir)||!FileGuard.SafeDirectory(dir))
@@ -256,7 +258,9 @@ internal static class StorageChanges {
                 if(read.Stream.Length<=0||read.Stream.Length>MaxHistoryBytes)continue;
                 var items=JsonSerializer.Deserialize<DiskAnalyzer.DiskSnapshot[]>(read.Stream,LegacyJson.Options);
                 if(items!=null)foreach(var s in items)AddSnap(s);
-            }catch{}
+            }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception or JsonException){
+                System.Diagnostics.Debug.WriteLine("StorageChanges.History: "+ex.GetType().Name);
+            }
         }
 
         foreach(var file in Directory.GetFiles(dir,"snap-*.json")){
@@ -268,7 +272,9 @@ internal static class StorageChanges {
                 if(snap==null||string.IsNullOrWhiteSpace(snap.RootPath))continue;
                 string key=DiskAnalyzer.NormalizeDirKey(snap.RootPath);
                 if(!seriesByRoot.ContainsKey(key))AddSnap(snap);
-            }catch{}
+            }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception or JsonException){
+                System.Diagnostics.Debug.WriteLine("StorageChanges.Snapshot: "+ex.GetType().Name);
+            }
         }
 
         if(seriesByRoot.Count==0)
@@ -295,7 +301,9 @@ internal static class StorageChanges {
             bool missing=false;
             try{missing=!File.GetAttributes(sourcePath).HasFlag(FileAttributes.Directory);}
             catch(IOException e) when(e is DirectoryNotFoundException or FileNotFoundException){missing=true;}
-            catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException){}
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException){
+                System.Diagnostics.Debug.WriteLine("StorageChanges.SourceCheck: "+e.GetType().Name);
+            }
             if(missing)return new("missing",mode,[],DiskAnalyzer.NormalizeDirKey(sourcePath),ParseUtc(newest.CapturedAtUtc),null,newest.TotalBytes,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
         }
         if(ordered.Count<2){
@@ -329,7 +337,9 @@ internal static class StorageChanges {
                         }
                     }
                 }
-            }catch{}
+            }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception){
+                System.Diagnostics.Debug.WriteLine("StorageChanges.VolumeFree: "+ex.GetType().Name);
+            }
         }
 
         return Compare(baseline,latest,mode,available,quarantineBytes,quarantineCount,freeDelta);

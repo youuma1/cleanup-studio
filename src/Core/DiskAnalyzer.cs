@@ -392,7 +392,7 @@ namespace CleanupStudio {
             string plain=FileGuard.StripExtendedPrefix(path);
             if(plain.Length<248) {
                 try {return FileGuard.StripExtendedPrefix(Path.GetFullPath(plain));}
-                catch(PathTooLongException) {}
+                catch(PathTooLongException ex) { Debug.WriteLine(ex.GetType().Name); }
             }
             return plain.Replace('/','\\');
         }
@@ -796,7 +796,7 @@ namespace CleanupStudio {
                                 var di=new DriveInfo(volRoot);
                                 if(di.IsReady){volFree=di.AvailableFreeSpace;volTotal=di.TotalSize;}
                             }
-                        } catch(Exception error) when(SnapshotError(error)) {}
+                        } catch(Exception error) when(SnapshotError(error)) { System.Diagnostics.Debug.WriteLine(error.GetType().Name); }
 
                         var current=new DiskSnapshot {
                             Version=1,
@@ -821,7 +821,7 @@ namespace CleanupStudio {
                             FileGuard.PublishSettingsFile(temp,snapPath,existing,validateExistingAcl:existing!=null);
                         } finally {
                             if(FileGuard.PathExists(temp)) {
-                                try {FileGuard.RemoveFileSafe(temp);} catch(Exception error) when(SnapshotError(error)) {}
+                                try {FileGuard.RemoveFileSafe(temp);} catch(Exception error) when(SnapshotError(error)) { System.Diagnostics.Debug.WriteLine(error.GetType().Name); }
                             }
                         }
                         SaveSnapshotHistoryLocked(dir,result.RootPath,previous,current);
@@ -853,7 +853,7 @@ namespace CleanupStudio {
                         try {
                             var loaded=JsonSerializer.Deserialize<DiskSnapshot[]>(existingHist.Stream,LegacyJson.Options);
                             if(loaded!=null)list.AddRange(loaded.Where(s=>ValidSnapshot(s)&&String.Equals(s.RootPath,rootPath,StringComparison.OrdinalIgnoreCase)));
-                        } catch(Exception error) when(SnapshotError(error)) {}
+                        } catch(Exception error) when(SnapshotError(error)) { System.Diagnostics.Debug.WriteLine(error.GetType().Name); }
                     }
                 }
                 if(list.Count==0 && previous!=null && previous.Folders!=null)list.Add(previous);
@@ -896,10 +896,10 @@ namespace CleanupStudio {
                     FileGuard.PublishSettingsFile(temp,histPath,existingHist,validateExistingAcl:existingHist!=null);
                 } finally {
                     if(FileGuard.PathExists(temp)) {
-                        try {FileGuard.RemoveFileSafe(temp);} catch(Exception error) when(SnapshotError(error)) {}
+                        try {FileGuard.RemoveFileSafe(temp);} catch(Exception error) when(SnapshotError(error)) { System.Diagnostics.Debug.WriteLine(error.GetType().Name); }
                     }
                 }
-            } catch(Exception error) when(SnapshotError(error)) {}
+            } catch(Exception error) when(SnapshotError(error)) { System.Diagnostics.Debug.WriteLine(error.GetType().Name); }
             finally {
                 existingHist?.Dispose();
             }
@@ -916,9 +916,9 @@ namespace CleanupStudio {
                     .ToList();
                 int toDelete=files.Length-maxSnapshots;
                 for(int i=0;i<toDelete && i<ordered.Count;i++) {
-                    try {FileGuard.RemoveFileSafe(ordered[i].FullName);} catch {}
+                    try {FileGuard.RemoveFileSafe(ordered[i].FullName);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                 }
-            } catch {}
+            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
         }
 
         sealed class TopFileHeap {

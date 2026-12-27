@@ -176,9 +176,9 @@ internal static class UpdateSwap {
                     using var lease=FileGuard.HoldDirectory(dir,pinnedParent:parent);
                     if(FileGuard.PathExists(Path.Combine(dir,RecoveryMarker))&&
                        FileGuard.PathExists(Path.Combine(dir,"previous.exe")))return true;
-                }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+                }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
             }
-        }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+        }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
         return false;
     }
 
@@ -204,9 +204,9 @@ internal static class UpdateSwap {
                     }
                     Retry(()=>{FileGuard.RemoveEmptyDirectorySafe(dir);return true;});
                     removed++;
-                }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+                }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
             }
-        }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+        }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
         return removed;
     }
 
