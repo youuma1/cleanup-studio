@@ -107,7 +107,7 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 | **Developer Storage Inspector 2.0** | Диагностика по запросу в `Dev Space`: виртуальные диски Docker Desktop и WSL2 `.vhdx` открываются **строго только для чтения** с готовыми командами обслуживания. Безопасный предпросмотр и «Корзина» для Gradle, Android SDK, Unity, Unreal DDC, Conda/Mamba, Poetry, Ruff, Triton, pre-commit, Composer, sccache, JetBrains Toolbox, Playwright, vcpkg, Deno, Zig, Godot, Electron, Cypress, Puppeteer, `CachedData` у Cursor/Windsurf/VS Code и шейдерных кэшей DirectX/NVIDIA/Optix/AMD/Intel (`PyTorch Hub` отражается read-only как `ai-radar-ref`). |
 | **Очистка, «Умные загрузки» и Проекты** | Профильное сканирование кэшей (`Basic`, `GamerMedia`, `Developer`, `All` — 56 правил, включая LibreWolf, Notion, Figma, Obsidian, Claude Desktop, Discord Canary, Windsurf, VS Code Insiders, Ruff, Poetry), «Умные загрузки» (`.exe`, `.msi`, `.msix`/`.msixbundle`, `.appx`/`.appxbundle`, `.iso`, `.img`, `.zip`, `.7z`, `.rar`, `.tar`/`.gz`/`.tgz`/`.xz`/`.bz2`/`.zst`) и очистка артефактов сборки по манифестам (`.sln`/`.slnx`, `Cargo.toml`, `package.json`, `pyproject.toml` + `.nox`/`.tox`, `build.zig`). |
 | **Дубликаты, «Корзина» и «Центр отката»** | SSD/HDD-адаптивный 3-точечный + полный SHA-256 поиск дубликатов с выбором оставляемой копии, журналируемая «Корзина» (`Prepared → Moved → Committed`), проверка целостности выбранных объектов и единая лента отката для «Корзины», автозагрузки и твиков реестра. |
-| **Игры и Инструменты Windows** | Инвентаризация Steam/Epic только для чтения, «Автозагрузка» с Fluent-тумблерами и полем `CompanyName` из метаданных файла без проверки подписи, WinGet (обновления, закрепления, история), безопасные AppX-пакеты, 14 обратимых HKCU-твиков с Drift Detection, `Ctrl+B` (сайдбар), палитра `Ctrl+K` (мгновенные X-Ray, анализ папки, обновления, сайдбар) и справка по шорткатам (`?`). |
+| **Игры и Инструменты Windows** | Инвентаризация Steam/Epic только для чтения, «Автозагрузка» с Fluent-тумблерами и полем `CompanyName` из метаданных файла без проверки подписи, WinGet (обновления, закрепления, история), безопасные AppX-пакеты, 50 обратимых HKCU-твиков с Drift Detection, `Ctrl+B` (сайдбар), палитра `Ctrl+K` (мгновенные X-Ray, анализ папки, обновления, сайдбар) и справка по шорткатам (`?`). |
 | **Центр доверия, отчёты и 9 языков** | Проверка ACL FileGuard, прав процесса и фильтра запросов WebView2; отчёты HTML/JSON schema v2 с `Privacy Mode`; 9 встроенных Brotli-локалей (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS`, см. [docs/TRANSLATING.md](docs/TRANSLATING.md)); ручная или опциональная проверка релизов GitHub. |
 
 ---
@@ -154,7 +154,7 @@ Read-only сканирование, снимки, проверка целост�
 | [src/App](src/App/) | Оболочка Windows, CLI, обновлятор и мост WebView2 |
 | [src/Core](src/Core/) | Zero-dependency анализ диска, AI Radar, FileGuard и защитные механизмы |
 | [ui](ui/) | Интерфейс Svelte 5 и синтетическое браузерное демо |
-| [locales](locales/) | 9 словарей локализации (801 синхронизированный ключей) |
+| [locales](locales/) | 9 словарей локализации (825 синхронизированных ключей) |
 | [tests](tests/) | Набор тестов .NET (1 130 проверок), проверки упаковки и демо |
 | [packaging](packaging/) | Манифесты WinGet и Scoop, лицензии сторонних компонентов |
 | [docs](docs/) | Сайт, офлайн-демо, архитектура и справочник CLI |

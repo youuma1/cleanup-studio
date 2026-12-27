@@ -58,21 +58,25 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0e1218;
-      --panel: #161c25;
-      --recessed: #121720;
-      --hairline: rgba(148, 163, 184, 0.16);
-      --ink: #eef4fc;
-      --muted: #9fb0c4;
-      --mint: #63e1c4;
-      --blue: #85aeff;
-      --hover: #202936;
-      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 18px 48px rgba(0, 0, 0, 0.32);
+      --bg: #0b0f17;
+      --panel: #121824;
+      --recessed: #0e131d;
+      --hairline: rgba(148, 163, 184, 0.17);
+      --spec: rgba(255, 255, 255, 0.08);
+      --ink: #f0f5fc;
+      --muted: #98a9c0;
+      --mint: #5de4c7;
+      --blue: #7ba8ff;
+      --violet: #a78bfa;
+      --hover: #1c2536;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.42), 0 20px 54px rgba(0, 0, 0, 0.36);
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       background: var(--bg);
+      background-image: radial-gradient(ellipse 80% 42% at 50% -8%, rgba(93, 228, 199, 0.14), transparent 68%), radial-gradient(ellipse 50% 30% at 85% 15%, rgba(123, 168, 255, 0.09), transparent 64%);
+      background-repeat: no-repeat;
       color: var(--ink);
       font: 15.5px/1.6 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
       -webkit-font-smoothing: antialiased;
@@ -139,25 +143,43 @@
     .trust-strip span { display: inline-flex; align-items: center; gap: 7px; }
     .trust-strip b { color: var(--ink); font-weight: 600; }
 
+    .hero-tabs {
+      display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px;
+      padding: 4px; margin: 0 auto 14px; border-radius: 13px;
+      background: var(--recessed); border: 1px solid var(--hairline);
+    }
+    .hero-tabs button {
+      cursor: pointer; font: inherit; font-size: 13px; font-weight: 560;
+      padding: 6px 13px; border: 0; border-radius: 9px;
+      background: transparent; color: var(--muted); transition: background 0.15s, color 0.15s;
+    }
+    .hero-tabs button:hover { color: var(--ink); background: rgba(255, 255, 255, 0.04); }
+    .hero-tabs button.active {
+      background: var(--panel); color: var(--mint); font-weight: 640;
+      box-shadow: inset 0 1px 0 var(--spec), 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
     .frame {
-      max-width: 1040px; margin: 0 auto;
-      border-radius: 20px; overflow: hidden;
-      border: 1px solid var(--hairline);
+      max-width: 1060px; margin: 0 auto;
+      border-radius: 22px; overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.12);
       background: var(--panel);
-      box-shadow: var(--shadow);
+      box-shadow: 0 0 0 1px rgba(93, 228, 199, 0.08), 0 28px 80px rgba(0, 0, 0, 0.56);
     }
     .frame img { display: block; width: 100%; height: auto; }
 
     section { padding: 64px 0; border-top: 1px solid var(--hairline); scroll-margin-top: 76px; }
-    h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 650; letter-spacing: -0.028em; margin: 0 0 12px; }
+    h2 { font-size: clamp(24px, 3vw, 32px); font-weight: 680; letter-spacing: -0.028em; margin: 0 0 12px; }
     .sec-lead { color: var(--muted); margin: 0 0 28px; max-width: 68ch; font-size: 15.5px; }
 
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
     .card {
       background: var(--panel); border: 1px solid var(--hairline);
-      border-radius: 18px; padding: 22px; box-shadow: var(--shadow);
+      border-radius: 20px; padding: 22px;
+      box-shadow: inset 0 1px 0 var(--spec), var(--shadow);
+      transition: border-color 0.18s, transform 0.18s;
     }
+    .card:hover { border-color: rgba(93, 228, 199, 0.3); }
     .card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 640; color: var(--ink); letter-spacing: -0.015em; }
     .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
     .card img { display: block; width: 100%; height: auto; border-radius: 12px; margin-top: 16px; border: 1px solid var(--hairline); }
@@ -267,8 +289,15 @@
           <span data-i18n="trust3"><b>9</b> embedded languages</span>
           <span data-i18n="trust4"><b>73</b> locked SBOM components</span>
         </div>
+        <div class="hero-tabs" role="tablist" aria-label="Interface preview">
+          <button type="button" class="active" role="tab" aria-selected="true" onclick="pickHeroShot(this,'screenshots/dashboard.png')" data-i18n="heroTab1">Dashboard</button>
+          <button type="button" role="tab" aria-selected="false" onclick="pickHeroShot(this,'screenshots/disk-treemap.png')" data-i18n="heroTab2">Disk X-Ray</button>
+          <button type="button" role="tab" aria-selected="false" onclick="pickHeroShot(this,'screenshots/ai-radar.png')" data-i18n="heroTab3">AI Radar</button>
+          <button type="button" role="tab" aria-selected="false" onclick="pickHeroShot(this,'screenshots/tweaks-undo.png')" data-i18n="heroTab4">Tweaks 2.0</button>
+          <button type="button" role="tab" aria-selected="false" onclick="pickHeroShot(this,'screenshots/light-theme.png')" data-i18n="heroTab5">Light Theme</button>
+        </div>
         <div class="frame">
-          <img src="screenshots/dashboard.png" width="1440" height="900" alt="Cleanup Studio dashboard showing disk capacity, quick actions and storage changes" />
+          <img id="hero-img" src="screenshots/dashboard.png" width="1440" height="900" alt="Cleanup Studio dashboard showing disk capacity, quick actions and storage changes" />
         </div>
       </div>
 
@@ -319,10 +348,12 @@
           <div class="card">
             <h3 data-i18n="titleDev">Developer &amp; Shader Inspector</h3>
             <p data-i18n="feat6">Strictly read-only WSL2/Docker <code>.vhdx</code> overview with copyable maintenance commands. Inspect and quarantine Gradle, Cargo, NuGet, uv, Playwright, Unity, Unreal DDC, and GPU shader caches.</p>
+            <a href="screenshots/dev-inspector.png"><img src="screenshots/dev-inspector.png" width="1440" height="900" loading="lazy" alt="Developer Storage Inspector for Docker, WSL2 virtual disks and caches" /></a>
           </div>
           <div class="card">
-            <h3 data-i18n="titleVault">Journaled Quarantine &amp; FileGuard</h3>
-            <p data-i18n="feat7">Handle-pinned ACL verification, reparse/junction/ADS guards, recoverable pending/restore/purge journals, and automatic cleanup of superseded update backups.</p>
+            <h3 data-i18n="titleVault">Journaled Quarantine &amp; Share Card</h3>
+            <p data-i18n="feat7">Handle-pinned ACL verification, reparse/junction/ADS guards, recoverable pending/restore/purge journals, and aggregate-only PNG share cards without personal paths.</p>
+            <a href="screenshots/share-card.png"><img src="screenshots/share-card.png" width="1200" height="630" loading="lazy" alt="Aggregate-only PNG share card without file names or paths" /></a>
           </div>
           <div class="card">
             <h3 data-i18n="titleCli">Read-Only CLI &amp; Privacy Mode</h3>
@@ -460,6 +491,11 @@ scoop install cleanup-studio</pre>
   <script>
     const ruDict = {
       titleXray: "Disk X-Ray и карта диска",
+      heroTab1: "Обзор",
+      heroTab2: "Disk X-Ray",
+      heroTab3: "AI Radar",
+      heroTab4: "Tweaks 2.0",
+      heroTab5: "Светлая тема",
       titleTweaks: "Tweaks 2.0 и точный откат",
       titleGames: "Анализ библиотеки игр",
       titleThemes: "Темы и диагностика системы",
@@ -569,6 +605,15 @@ scoop install cleanup-studio</pre>
       } catch {
         // The offline file still switches languages when browser storage is unavailable.
       }
+    }
+    function pickHeroShot(btn, src) {
+      const img = document.getElementById('hero-img');
+      if (img) img.src = src;
+      document.querySelectorAll('.hero-tabs button').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
     }
     const requestedLanguage = new URLSearchParams(location.search).get('lang');
     let savedLanguage;
