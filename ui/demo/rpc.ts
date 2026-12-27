@@ -85,7 +85,10 @@ const downloads=['Setup.exe','Studio.msi','Tools.exe'].map((name,i)=>({name,id:'
  category:'installer',ageDays:38+i,date:ago(38+i),bytes:(i+1)*GB}))
 const projects=['node_modules','target','bin'].map((name,i)=>({name,id:'dev'+i,kind:name,path:'C:\\Build\\'+name,
  restore:['npm ci','cargo build','dotnet build'][i],bytes:(3+i)*GB,eligible:GB,days:50,partial:false}))
-const copies=['Archive','Backup'].map((folder,i)=>({name:'C:\\'+folder+'\\Replay.mp4',id:'dup'+i,bytes:4*GB,keep:!i,blocked:false}))
+const copies=[
+ {name:'C:\\Archive\\Replay.mp4',id:'dup0',bytes:4*GB,keep:true,blocked:false,lastWriteUtc:ago(14),hasDate:true},
+ {name:'C:\\Backup\\Replay.mp4',id:'dup1',bytes:4*GB,keep:false,blocked:false,lastWriteUtc:ago(2),hasDate:true}
+]
 let timer:number
 function simulated(message='Simulation only · No system access'){
  const out=document.querySelector('output')!

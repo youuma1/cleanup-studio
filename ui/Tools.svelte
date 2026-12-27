@@ -5,11 +5,11 @@
  import {onMount,tick} from 'svelte'
  import {call,events,perform} from './rpc'
  import {searchMatcher} from './command-search'
+ import {canAutoPickByDate,chooseDuplicateKeeper,parseDuplicateTimestamp,type DuplicateGroup,type DuplicateStrategy} from './duplicate-selection'
  let unresolved=$state(false)
  let feedback=$state('')
  type Entry={count:number,files:number,old14:boolean,old30:boolean,grouped:boolean,id:string,name:string,kind:string,bytes:number,date:string,expired:boolean}
- type Copy={id:string,name:string,bytes:number,keep:boolean,blocked:boolean}
- type Group={hash:string,rows:Copy[]}
+ type Group=DuplicateGroup
  type Target={id:string,name:string,rows:{id:string,name:string,pid:number,path:string,allowed:boolean}[]}
  let {mode,privacy,lang,size,busy=$bindable(),count=$bindable(),badge}:{mode:string,privacy:boolean,lang:string,size:(n:number)=>string,busy:string,count:number|null,badge:()=>Promise<void>}=$props()
  import {t} from './locale.svelte'
@@ -162,19 +162,29 @@
   if(action!=='show'&&action!=='close')await refresh()
  })}
  function selectCopies(){ids=groups?.filter(g=>!g.rows.some(r=>r.blocked)).flatMap(g=>g.rows.filter(r=>!r.keep&&!r.blocked).map(r=>r.id))??[]}
- function autoPick(strategy:'first'|'last'|'shortest'){
+ const canPickByDate=$derived(canAutoPickByDate(groups))
+ const hasEligibleDupGroups=$derived(!!groups?.some(g=>!g.rows.some(r=>r.blocked)&&g.rows.length>=2))
+ function dupDateLabel(r:{lastWriteUtc?:string|null,hasDate?:boolean}){
+  const ms=parseDuplicateTimestamp(r)
+  return ms===null?t('Unknown'):dateTime.format(ms)
+ }
+ function autoPick(strategy:DuplicateStrategy){
   if(!groups?.length)return
+  if((strategy==='newest'||strategy==='oldest')&&!canPickByDate){
+   feedback=t('Date')+': '+t('Unknown')
+   return
+  }
   const next:string[]=[]
   for(const g of groups){
    if(g.rows.some(r=>r.blocked)||g.rows.length<2)continue
-   let keeper=g.rows[0]
-   if(strategy==='last')keeper=g.rows[g.rows.length-1]
-   else if(strategy==='shortest')keeper=g.rows.reduce((a,b)=>(a.name.length<=b.name.length?a:b))
+   const keeper=chooseDuplicateKeeper(g.rows,strategy)
+   if(!keeper)continue
    for(const r of g.rows){
     r.keep=r.id===keeper.id
     if(!r.keep&&!r.blocked)next.push(r.id)
    }
   }
+  feedback=''
   ids=next
  }
  const dupStats=$derived.by(()=>{
@@ -329,6 +339,7 @@
  <div class="line"><input type="checkbox" aria-label={t('Select copy')+' · '+mask(r.name)} disabled={r.keep||blocked} checked={chosen.has(r.id)} onchange={event=>chooseId(r.id,event.currentTarget.checked)}/>
  <button aria-pressed={r.keep} class={{ active: r.keep }} disabled={blocked} onclick={()=>{g.rows.forEach(x=>x.keep=x.id===r.id);ids=ids.filter(id=>id!==r.id)}}>{r.keep?t('Original'):t('Copy')}</button>
  <span>{mask(r.name)}
+ <small class="dup-date">{t('Date')}: {dupDateLabel(r)}</small>
  {#if !privacy&&photo?.id===r.id}
   {#if photo.thumb}
    {const thumb=$derived(photo.thumb)}
@@ -344,8 +355,9 @@
    <strong aria-live="polite">{t('Selected')} {ids.length} · {size(dupStats.selectedBytes)}</strong>
    <button onclick={selectCopies}>{t('Keep one per group')}</button>
    <button type="button" onclick={()=>autoPick('shortest')}>{t('Keep shortest path')}</button>
-   <button type="button" onclick={()=>autoPick('first')}>{t('Keep newest')}</button>
-   <button type="button" onclick={()=>autoPick('last')}>{t('Keep oldest')}</button>
+   <button type="button" disabled={!canPickByDate} title={!canPickByDate?t('Date')+': '+t('Unknown'):undefined} onclick={()=>autoPick('newest')}>{t('Keep newest')}</button>
+   <button type="button" disabled={!canPickByDate} title={!canPickByDate?t('Date')+': '+t('Unknown'):undefined} onclick={()=>autoPick('oldest')}>{t('Keep oldest')}</button>
+   {#if hasEligibleDupGroups&&!canPickByDate}<small role="status">{t('Date')}: {t('Unknown')}</small>{/if}
    {#if ids.length}<button onclick={()=>ids=[]}>{t('Clear')}</button>{/if}
   </div>
   <div class="dock-center"><button class="primary hero" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>

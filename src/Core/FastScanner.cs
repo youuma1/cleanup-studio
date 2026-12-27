@@ -209,10 +209,11 @@ namespace CleanupStudio {
                                     Interlocked.Add(ref stats.SparseCompressedPhysical,allocated);
                                 }
                                 if(!isDirectory)Meter.Value?.Invoke(local);
+                                var written=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+24));
                                 yield return new ScanEntry {Path=prefix+name,Name=name,Directory=isDirectory,
                                     Length=local,LogicalBytes=logical,AllocatedBytes=allocated,
                                     Created=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+8)),
-                                    Written=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+24)),
+                                    Written=written,LastWriteUtc=written,
                                     Id=id,HasIdentity=id.Valid,Attributes=attributes};
                             }
                         }

@@ -44,3 +44,49 @@ for(const next of [{files:8},{files:12,top:[]},{files:11}]){
 assert.equal(meter.files,12)
 assert.deepEqual(diskProgress(meter,{files:15,top:[top[1]]}).top,[top[1]])
 assert.equal(diskProgress({files:0},{files:1}).top,undefined)
+
+import {canAutoPickByDate,chooseDuplicateKeeper,selectDuplicatesByStrategy} from '../ui/duplicate-selection.ts'
+{
+ // Newest alphabetically LAST (path order != chronological order)
+ const groupLastNewer={hash:'h1',rows:[
+  {id:'a',name:'C:\\Alpha\\clip.mp4',bytes:100,keep:true,blocked:false,lastWriteUtc:'2024-01-10T00:00:00.000Z',hasDate:true},
+  {id:'z',name:'C:\\Zeta\\clip.mp4',bytes:100,keep:false,blocked:false,lastWriteUtc:'2026-06-15T12:00:00.000Z',hasDate:true}
+ ]}
+ assert.equal(canAutoPickByDate([groupLastNewer]),true)
+ assert.equal(chooseDuplicateKeeper(groupLastNewer.rows,'newest')?.id,'z')
+ assert.equal(chooseDuplicateKeeper(groupLastNewer.rows,'oldest')?.id,'a')
+ assert.deepEqual(selectDuplicatesByStrategy([groupLastNewer],'newest').ids,['a'])
+ assert.deepEqual(selectDuplicatesByStrategy([groupLastNewer],'oldest').ids,['z'])
+
+ // Newest alphabetically FIRST
+ const groupFirstNewer={hash:'h2',rows:[
+  {id:'a',name:'C:\\Alpha\\long-dir\\clip.mp4',bytes:100,keep:false,blocked:false,lastWriteUtc:'2026-07-01T00:00:00.000Z',hasDate:true},
+  {id:'z',name:'C:\\Z\\clip.mp4',bytes:100,keep:true,blocked:false,lastWriteUtc:'2023-02-01T00:00:00.000Z',hasDate:true}
+ ]}
+ assert.equal(chooseDuplicateKeeper(groupFirstNewer.rows,'newest')?.id,'a')
+ assert.equal(chooseDuplicateKeeper(groupFirstNewer.rows,'oldest')?.id,'z')
+ assert.equal(chooseDuplicateKeeper(groupFirstNewer.rows,'shortest')?.id,'z')
+
+ // Equal timestamps break ties deterministically by path regardless of array order
+ const equalForward=[
+  {id:'a',name:'C:\\A\\x.bin',bytes:100,keep:false,blocked:false,lastWriteUtc:'2026-05-05T00:00:00.000Z',hasDate:true},
+  {id:'b',name:'C:\\B\\x.bin',bytes:100,keep:false,blocked:false,lastWriteUtc:'2026-05-05T00:00:00.000Z',hasDate:true}
+ ]
+ const equalReversed=[equalForward[1],equalForward[0]]
+ assert.equal(chooseDuplicateKeeper(equalForward,'newest')?.id,'a')
+ assert.equal(chooseDuplicateKeeper(equalReversed,'newest')?.id,'a')
+ assert.equal(chooseDuplicateKeeper(equalForward,'oldest')?.id,'a')
+ assert.equal(chooseDuplicateKeeper(equalReversed,'oldest')?.id,'a')
+
+ // Missing or unreadable date MUST refuse date strategies instead of falling back to list position
+ const missingDate={hash:'h3',rows:[
+  {id:'a',name:'C:\\A\\x.bin',bytes:100,keep:true,blocked:false,lastWriteUtc:'2026-05-05T00:00:00.000Z',hasDate:true},
+  {id:'b',name:'C:\\B\\x.bin',bytes:100,keep:false,blocked:false,lastWriteUtc:null,hasDate:false}
+ ]}
+ assert.equal(canAutoPickByDate([missingDate]),false)
+ assert.equal(chooseDuplicateKeeper(missingDate.rows,'newest'),null)
+ assert.equal(chooseDuplicateKeeper(missingDate.rows,'oldest'),null)
+ assert.equal(selectDuplicatesByStrategy([missingDate],'newest').incompleteDates,true)
+ assert.deepEqual(selectDuplicatesByStrategy([missingDate],'newest').ids,[])
+ assert.equal(chooseDuplicateKeeper(missingDate.rows,'shortest')?.id,'a')
+}

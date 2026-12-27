@@ -91,5 +91,69 @@ internal static class HardeningTests {
         File.Delete(purge);
         vault.RestoreEntry(item.Id,default);
         check(File.ReadAllText(file)=="☃"&&vault.ListEntries().Length==0,"long Unicode restore");
+
+        // Semantic Duplicate Selection: real LastWriteTimeUtc propagation, ordering, ties, missing dates & keeper guard
+        string dupRoot=Path.Combine(dir,"dup-semantic");
+        Directory.CreateDirectory(dupRoot);
+        byte[] payloadA=new byte[1048577]; Array.Fill(payloadA,(byte)0x41);
+        byte[] payloadB=new byte[1048577]; Array.Fill(payloadB,(byte)0x42);
+        byte[] payloadC=new byte[1048577]; Array.Fill(payloadC,(byte)0x43);
+        string aOlder=Path.Combine(dupRoot,"a_older.bin"), zNewer=Path.Combine(dupRoot,"z_newer.bin");
+        string aNewer=Path.Combine(dupRoot,"a_newer.bin"), zOlder=Path.Combine(dupRoot,"z_older.bin");
+        string aSame=Path.Combine(dupRoot,"a_same.bin"), bSame=Path.Combine(dupRoot,"b_same.bin");
+        File.WriteAllBytes(aOlder,payloadA); File.WriteAllBytes(zNewer,payloadA);
+        File.WriteAllBytes(aNewer,payloadB); File.WriteAllBytes(zOlder,payloadB);
+        File.WriteAllBytes(aSame,payloadC); File.WriteAllBytes(bSame,payloadC);
+        var tOld=new DateTime(2024,3,1,10,0,0,DateTimeKind.Utc);
+        var tMid=new DateTime(2025,5,5,12,0,0,DateTimeKind.Utc);
+        var tNew=new DateTime(2026,6,20,15,30,0,DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(aOlder,tOld); File.SetLastWriteTimeUtc(zNewer,tNew);
+        File.SetLastWriteTimeUtc(aNewer,tNew); File.SetLastWriteTimeUtc(zOlder,tOld);
+        File.SetLastWriteTimeUtc(aSame,tMid); File.SetLastWriteTimeUtc(bSame,tMid);
+        var dupScan=DuplicateFinder.Find(dupRoot,default,null);
+        check(dupScan.Groups.Count==3,"duplicate semantic scan finds 3 groups");
+        var dupMap=new System.Collections.Generic.Dictionary<Guid,(DuplicateSet group,ScanEntry file)>();
+        var dtos=Shell.FormatDuplicateGroups(dupScan.Groups,dupMap);
+        check(dtos.Length==3&&dtos.All(g=>g.rows.All(r=>r.hasDate&&!string.IsNullOrEmpty(r.lastWriteUtc))),
+            "native duplicate DTO propagates real lastWriteUtc and hasDate");
+        var grpA=dupScan.Groups.Single(g=>g.Files.Any(f=>f.Name=="a_older.bin"));
+        var grpB=dupScan.Groups.Single(g=>g.Files.Any(f=>f.Name=="a_newer.bin"));
+        var grpC=dupScan.Groups.Single(g=>g.Files.Any(f=>f.Name=="a_same.bin"));
+        check(DuplicateSelectionPolicy.ChooseByStrategy(grpA,"newest")?.Name=="z_newer.bin",
+            "Keep newest selects alphabetically-last file when newer");
+        check(DuplicateSelectionPolicy.ChooseByStrategy(grpA,"oldest")?.Name=="a_older.bin",
+            "Keep oldest selects alphabetically-first file when older");
+        check(DuplicateSelectionPolicy.ChooseByStrategy(grpB,"newest")?.Name=="a_newer.bin",
+            "Keep newest selects alphabetically-first file when newer");
+        check(DuplicateSelectionPolicy.ChooseByStrategy(grpB,"oldest")?.Name=="z_older.bin",
+            "Keep oldest selects alphabetically-last file when older");
+        check(DuplicateSelectionPolicy.ChooseByStrategy(grpC,"newest")?.Name=="a_same.bin"&&
+              DuplicateSelectionPolicy.ChooseByStrategy(grpC,"oldest")?.Name=="a_same.bin",
+            "Equal duplicate timestamps break ties deterministically by path");
+        var dtoA=dtos.Single(d=>d.rows.Any(r=>r.name==aOlder));
+        var rowAOlder=dtoA.rows.Single(r=>r.name==aOlder);
+        var rowZNewer=dtoA.rows.Single(r=>r.name==zNewer);
+        check(DateTime.Parse(rowZNewer.lastWriteUtc,null,System.Globalization.DateTimeStyles.RoundtripKind)>
+              DateTime.Parse(rowAOlder.lastWriteUtc,null,System.Globalization.DateTimeStyles.RoundtripKind),
+            "DTO lastWriteUtc preserves real chronological order");
+        var kept=Shell.ValidateKeepers(dupMap,[rowAOlder.id],[rowZNewer.id]);
+        check(kept[grpA].Path==zNewer,"ValidateKeepers keeps z_newer.bin and marks a_older.bin for quarantine");
+        reject(()=>Shell.ValidateKeepers(dupMap,[rowAOlder.id,rowZNewer.id],[]),
+            "ValidateKeepers blocks deleting last remaining duplicate copy");
+        var missingSet=new DuplicateSet{
+            Hash="missing",
+            Files=[
+                new ScanEntry{Path=Path.Combine(dupRoot,"m1.bin"),Name="m1.bin",Length=1048577,Written=DateTime.MinValue},
+                new ScanEntry{Path=Path.Combine(dupRoot,"m2.bin"),Name="m2.bin",Length=1048577,Written=new DateTime(1601,1,1,0,0,0,DateTimeKind.Utc)},
+                new ScanEntry{Path=Path.Combine(dupRoot,"m3.bin"),Name="m3.bin",Length=1048577,Written=new DateTime(DateTime.MaxValue.Ticks,DateTimeKind.Utc)}
+            ]
+        };
+        var missingDto=Shell.FormatDuplicateGroups([missingSet],new System.Collections.Generic.Dictionary<Guid,(DuplicateSet,ScanEntry)>()).Single();
+        check(missingDto.rows.All(r=>!r.hasDate&&r.lastWriteUtc==null),
+            "Invalid/missing FILETIME emits hasDate=false and null lastWriteUtc");
+        check(DuplicateSelectionPolicy.ChooseByStrategy(missingSet,"newest")==null&&
+              DuplicateSelectionPolicy.ChooseByStrategy(missingSet,"oldest")==null&&
+              DuplicateSelectionPolicy.ChooseByStrategy(missingSet,"shortest")?.Name=="m1.bin",
+            "Missing dates refuse newest/oldest without falling back to list position while shortest still works");
     }
 }

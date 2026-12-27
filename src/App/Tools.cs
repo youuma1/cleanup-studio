@@ -3,6 +3,23 @@ using System.Threading;
 using System.Diagnostics;
 namespace CleanupStudio;
 internal sealed partial class Shell {
+    internal sealed record DuplicateRowDto(Guid id,string name,long bytes,bool keep,bool blocked,string lastWriteUtc,bool hasDate);
+    internal sealed record DuplicateGroupDto(string hash,DuplicateRowDto[] rows);
+    internal static DuplicateGroupDto[] FormatDuplicateGroups(
+        IEnumerable<DuplicateSet> groups,
+        IDictionary<Guid,(DuplicateSet group,ScanEntry file)> map){
+        return groups.Select(g=>{
+            var keeper=DuplicateSelectionPolicy.ChooseKeeper(g,[]);
+            return new DuplicateGroupDto(g.Hash,g.Files.Select(f=>{
+                var id=Guid.NewGuid();map[id]=(g,f);
+                var lastWriteUtc=DuplicateSelectionPolicy.FormatLastWriteUtc(f);
+                return new DuplicateRowDto(id,f.Path,f.Length,f==keeper,
+                    DuplicateSelectionPolicy.ProtectedDuplicatePath(f.Path),
+                    lastWriteUtc,lastWriteUtc!=null);
+            }).ToArray());
+        }).ToArray();
+    }
+
     internal static Dictionary<DuplicateSet,ScanEntry> ValidateKeepers(
         IReadOnlyDictionary<Guid,(DuplicateSet group,ScanEntry file)> matches,Guid[] ids,Guid[] keepers){
         var selected=ids.ToHashSet();
@@ -174,13 +191,7 @@ internal sealed partial class Shell {
             if(!FileGuard.SafeDirectory(path)||DevSpace.Protected(path))throw new IOException();
             IProgress<(long Files,long Bytes)> hashMeter=new Progress<(long Files,long Bytes)>(m=>Notify("meter",new {files=m.Files,bytes=m.Bytes},request.Id));
             var scan=await Task.Run(()=>DuplicateFinder.Find(path,token,null,(f,b)=>hashMeter.Report((f,b))),token);
-            return scan.Groups.Select(g=>{
-                var keeper=DuplicateSelectionPolicy.ChooseKeeper(g,[]);
-                return new {hash=g.Hash,rows=g.Files.Select(f=>{
-                    var id=Guid.NewGuid();matches[id]=(g,f);
-                    return new {id,name=f.Path,bytes=f.Length,keep=f==keeper,blocked=DuplicateSelectionPolicy.ProtectedDuplicatePath(f.Path)};
-                }).ToArray()};
-            }).ToArray();
+            return FormatDuplicateGroups(scan.Groups,matches);
         }
         if(plan.id==Guid.Empty||plan.id!=p.GetProperty("planId").GetGuid()||plan.expires<=Environment.TickCount64)throw new IOException();
         var idsToUse=plan.ids;
