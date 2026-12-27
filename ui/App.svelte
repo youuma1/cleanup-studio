@@ -494,9 +494,9 @@
  <article class="insights">
   <div class="insights-head"><strong>{t('Quick insights')}</strong></div>
   <div class="insights-grid">
-   <button type="button" class="insight-tile" style:--cap="var(--c-violet)" disabled={!!busy} onclick={()=>space='ai'}>
-    <span class="icon-cap"><BrainCircuit/></span>
-    <span class="it-copy"><strong>{t('AI Radar')}</strong><small>{t('Local LLM weights and caches')}</small></span>
+   <button type="button" class="insight-tile" style:--cap="var(--c-emerald)" disabled={!!busy} onclick={()=>space='games'}>
+    <span class="icon-cap"><Gamepad2/></span>
+    <span class="it-copy"><strong>{t('Games')}</strong><small>{t('Unplayed > 90 days')} · {t('Shaders')}</small></span>
     <ArrowRight/>
    </button>
    <button type="button" class="insight-tile" style:--cap="var(--c-cyan)" disabled={!!busy} onclick={()=>{focus='developer';space='dev'}}>

@@ -19,7 +19,7 @@
      <text x="30" y="25" fill="var(--ink)" font-size="10" font-family="system-ui">report</text>
     {:else if id==='hidden'}
      <rect x="12" y="13" width="24" height="18" rx="4" fill="var(--panel)" stroke="var(--muted)"/>
-     <rect x="44" y="13" width="24" height="18" rx="4" fill="var(--panel)" stroke="var(--hairline)" stroke-dasharray="2 2" opacity=".4"/>
+     <rect x="44" y="13" width="24" height="18" rx="4" fill="var(--panel)" stroke="var(--muted)" stroke-dasharray="2 2" opacity=".55"/>
     {:else if id==='explorer.classicMenu'}
      <rect x="16" y="7" width="80" height="32" rx="5" fill="var(--panel)" stroke="var(--hairline)"/>
      <rect x="22" y="12" width="14" height="8" rx="2" fill="var(--hover)"/>

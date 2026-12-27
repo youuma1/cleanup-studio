@@ -140,7 +140,7 @@ header strong svg{color:var(--mint);width:24px;height:26px;filter:drop-shadow(0 
 }
 .trigger:hover:not(:disabled){background:var(--hover);color:var(--ink);border-color:color-mix(in srgb,var(--mint) 32%,var(--hairline))}
 kbd{font:11px 'Segoe UI Variable Text','Segoe UI',sans-serif;color:var(--muted);background:var(--panel);padding:2px 6px;border-radius:6px;border:1px solid var(--hairline);box-shadow:0 1px 0 var(--hairline)}
-header nav{flex:1 1 auto;min-height:110px;flex-direction:column;align-items:stretch;gap:2px;overflow-y:auto;scrollbar-width:thin;padding:2px 0}
+header nav{flex:1 1 0;min-height:0;flex-direction:column;align-items:stretch;gap:2px;overflow-y:auto;scrollbar-width:thin;padding:2px 0 6px;border-bottom:1px solid var(--hairline);margin-bottom:2px}
 header nav button,header>button.vault,header>button[data-settings]{
  position:relative;flex-shrink:0;padding:clamp(5px,.95vh,9px) 11px;min-height:35px;
  text-align:left;background:transparent;color:var(--muted);
@@ -165,7 +165,7 @@ header nav button:nth-child(7),header nav button:nth-child(12){margin-top:11px}
 header nav button:nth-child(7)::before,header nav button:nth-child(12)::before{
  content:'';position:absolute;top:-6px;left:10px;right:10px;height:1px;background:var(--hairline);pointer-events:none;
 }
-.vault{margin-top:auto;justify-content:space-between}
+.vault{justify-content:space-between}
 .vault b{margin-left:auto;background:var(--surface-recessed);color:var(--ink);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:630;border:1px solid var(--hairline)}
 .vault.active b{background:color-mix(in srgb,var(--mint) 20%,transparent);color:var(--mint);border-color:color-mix(in srgb,var(--mint) 30%,transparent)}
 
@@ -228,20 +228,22 @@ button,select{
  border:1px solid transparent;border-radius:10px;padding:8px 14px;
  transition:background .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease),transform .14s var(--ease),box-shadow .16s var(--ease);
 }
-button:hover:not(:disabled){background:var(--hover)}
+button:where(:hover:not(:disabled)){background:var(--hover)}
 button:active:not(:disabled){transform:scale(.98)}
 button.active{background:var(--tint);color:var(--mint);border-color:color-mix(in srgb,var(--mint) 28%,transparent)}
+button.active:hover:not(:disabled){background:color-mix(in srgb,var(--mint) 20%,var(--panel))}
 button:disabled{opacity:.46;cursor:default}
 section button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 
 button.primary{
- background:linear-gradient(180deg,color-mix(in srgb,var(--mint) 92%,#fff),var(--mint));
+ --primary-bg:linear-gradient(180deg,color-mix(in srgb,var(--mint) 92%,#fff),var(--mint));
+ background:var(--primary-bg);
  color:#041214;border:none;border-radius:999px;
  min-height:40px;padding:9px 22px;font-weight:660;gap:9px;white-space:nowrap;
  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 20px color-mix(in srgb,var(--mint) 28%,transparent);
 }
-:root[data-theme=Light] button.primary{color:#ffffff;background:linear-gradient(180deg,color-mix(in srgb,var(--mint) 88%,#2ad9b6),var(--mint))}
-button.primary:hover:not(:disabled){filter:brightness(1.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 24px color-mix(in srgb,var(--mint) 36%,transparent)}
+:root[data-theme=Light] button.primary{--primary-bg:linear-gradient(180deg,color-mix(in srgb,var(--mint) 88%,#2ad9b6),var(--mint));color:#ffffff}
+button.primary:hover:not(:disabled){background:var(--primary-bg);filter:brightness(1.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 24px color-mix(in srgb,var(--mint) 36%,transparent)}
 button.primary.hero{
  min-height:42px;padding:9px 24px;font-size:14.5px;font-weight:680;
  min-width:176px;justify-content:center;letter-spacing:-.01em;
@@ -385,7 +387,7 @@ dialog kbd{margin-left:auto}
 .xray meter{display:none}
 
 /* Quick action tiles — 4 distinct semantic color capsules */
-.shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}
+.shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
 .shortcuts button{
  justify-content:flex-start;align-items:center;gap:13px;padding:15px 16px;border-radius:16px;
  background:var(--panel);border:1px solid var(--hairline);color:var(--ink);
@@ -413,8 +415,8 @@ dialog kbd{margin-left:auto}
 @media(max-width:1080px){.shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Smart Insights strip on Dashboard */
-.insights{margin:12px 0;padding:16px 20px}
-.insights-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.insights{margin:10px 0;padding:14px 18px}
+.insights-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .insights-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .insight-tile{
  display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;
@@ -453,6 +455,7 @@ dialog kbd{margin-left:auto}
 .result strong{margin-left:auto;font-size:13.5px}
 .result .result-footer{flex:1 0 100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--hairline)}
 .result .result-footer button:first-child{background:var(--mint);color:#041214;border-radius:999px}
+.result .result-footer button:first-child:hover:not(:disabled){background:var(--mint);filter:brightness(1.06)}
 :root[data-theme=Light] .result .result-footer button:first-child{color:#ffffff}
 
 .filters,.meter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}
@@ -512,6 +515,7 @@ summary{cursor:pointer;color:var(--ink)}
 
 /* Windows High Contrast / Forced Colors support */
 @media(forced-colors:active){
+ :root,:root[data-theme=Light]{--bg:Canvas;--panel:Canvas;--panel-hi:Canvas;--surface-recessed:Canvas;--ink:CanvasText;--muted:GrayText;--hairline:ButtonText;--mint:Highlight;--blue:LinkText}
  article,.segmented,dialog,.action-dock,.welcome,.shortcuts button,button.primary{border:1px solid ButtonText!important;box-shadow:none!important}
  header nav button.active::after{background:Highlight}
 }
@@ -520,6 +524,11 @@ summary{cursor:pointer;color:var(--ink)}
 @media(min-width:1650px){section{max-width:1860px}}
 @media(max-height:700px){header{gap:3px}.trigger{margin:4px 0}}
 @media(max-height:650px){.heading{margin:12px 0}.xray{padding-top:18px;padding-bottom:18px}.action{margin:10px 0}}
+@media(max-height:600px){
+ header{padding:10px 6px;gap:2px}
+ header nav button,header>button.vault,header>button[data-settings]{min-height:30px;padding:4px 10px}
+ header.compact button{padding:5px 0}
+}
 @media(max-width:840px){header strong{display:none}}
 @media(max-width:620px){
  .shortcuts{grid-template-columns:minmax(0,1fr);gap:8px}

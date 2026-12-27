@@ -57,9 +57,8 @@
  {const tone=$derived(x.kind==='vault'?'var(--c-emerald)':x.kind==='tweak'?'var(--c-violet)':'var(--c-sky)')}
  <div class="tl-item">
   <span class="tl-dot" style:--tone={tone} aria-hidden="true"></span>
-  <article><div><small><span class="pill-badge" style:--tone={tone}>{labels[x.kind]}</span> · {new Date(x.utc).toLocaleString(document.documentElement.lang)}{#if x.conflict} · {t('Modified externally')}{/if}</small>
-  <b>{privacy&&x.kind!=='tweak'?'••••':x.name}</b>
-  {#if x.kind==='startup'} · {x.enabled?t('Enabled'):t('Disabled')}{/if}</div>
+  <article><div><small><span class="pill-badge" style:--tone={tone}>{labels[x.kind]}</span> · {new Date(x.utc).toLocaleString(document.documentElement.lang)}{#if x.kind==='startup'} · {x.enabled?t('Enabled'):t('Disabled')}{/if}{#if x.conflict} · {t('Modified externally')}{/if}</small>
+  <b>{privacy&&x.kind!=='tweak'?'••••':x.name}</b></div>
   <button disabled={!!busy} onclick={()=>refresh(x.id)}><Undo2/>{t('Undo')}</button></article>
  </div>
 {/each}
