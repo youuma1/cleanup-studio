@@ -846,5 +846,19 @@
   "Update selected": "更新所选",
   "Retry": "重试",
   "Not pinned": "未固定",
-  "Update failed": "更新失败"
+  "Update failed": "更新失败",
+  "External link target · protected": "外部链接目标 · 受保护",
+  "Could not verify safely": "无法安全验证",
+  "Docker Desktop store · protected": "Docker Desktop 存储 · 受保护",
+  "Protected system path": "受保护的系统路径",
+  "File in use: {0}. Close the app using it and try again.": "文件正在使用中：{0}。请关闭占用它的应用后重试。",
+  "File in use. Close the app using it and try again.": "文件正在使用中。请关闭占用它的应用后重试。",
+  "Close running AI servers, then press Retry.": "请关闭正在运行的 AI 服务器，然后按“重试”。",
+  "Protected system path. Choose another item.": "受保护的系统路径。请选择其他项目。",
+  "Files changed since the scan. Rescan and try again.": "文件在扫描后发生了变化。请重新扫描后再试。",
+  "Keep at least one copy in each duplicate group.": "每个重复组至少保留一份副本。",
+  "Exclusive data": "独占数据",
+  "Shared layers with other models": "与其他模型共享的层",
+  "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "仅删除此模型不会释放共享层字节；删除使用共享层的所有模型才会释放这些共享层。",
+  "Also delete {0} sharing model(s)": "同时删除 {0} 个共享层的模型"
 }

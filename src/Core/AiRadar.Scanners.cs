@@ -249,12 +249,14 @@ internal static partial class AiRadar {
             if(modelBytes>0){
                 bool directOnly=!downloading&&innerTotals.Skipped!=0&&innerTotals.Errors==0&&innerTotals.CloudOnly==0&&
                     HasOnlyInternalHfSymlinks(dir.Path,token,out _,out _);
+                bool externalLink=!downloading&&innerTotals.Skipped!=0&&innerTotals.Errors==0&&innerTotals.CloudOnly==0&&!directOnly;
                 result.Items.Add(new AiRadarItem{
                     Platform="HuggingFace",
                     Kind="model",
                     Format="hf-model",
                     InventoryOnly=downloading||innerTotals.Skipped!=0||innerTotals.Errors!=0||innerTotals.CloudOnly!=0,
                     DirectOnly=directOnly,
+                    ExternalLink=externalLink,
                     Name=dir.Name.Substring(8).Replace("--","/"),
                     Expected=dir,Path=dir.Path,
                     SizeBytes=modelBytes,
@@ -704,7 +706,7 @@ internal static partial class AiRadar {
                 result.Items.Add(new AiRadarItem{
                     Platform=platform,
                     Kind=isComponent?"component":"model",
-                    InventoryOnly=inventoryOnly||forceReadOnly||format=="basalt",
+                    InventoryOnly=inventoryOnly,
                     Format=format,
                     Name=displayName,
                     Expected=primary,Path=primary.Path,

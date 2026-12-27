@@ -14,9 +14,9 @@ using System.Threading.Tasks;
 
 namespace CleanupStudio {
     internal sealed partial class QuarantineStore {
-        internal QuarantineEntry QuarantineFile(ScanEntry entry,string expectedHash,string kind,CancellationToken cancel,bool resolveLockOwner=true,Action<long,long> onBytesProgress=null,string groupId=null,bool isManifest=false,Action verifyReferences=null) {
+        internal QuarantineEntry QuarantineFile(ScanEntry entry,string expectedHash,string kind,CancellationToken cancel,bool resolveLockOwner=true,Action<long,long> onBytesProgress=null,string groupId=null,bool isManifest=false,Action verifyReferences=null,bool allowReadOnly=false,bool allowHardLinks=false) {
             if(entry==null || entry.Directory)throw new ArgumentException("Ожидался файл.");
-            return QuarantineFileCore(entry.Path,entry,expectedHash,kind,false,false,resolveLockOwner,cancel,onBytesProgress,groupId,isManifest,verifyReferences);
+            return QuarantineFileCore(entry.Path,entry,expectedHash,kind,allowReadOnly,false,resolveLockOwner,cancel,onBytesProgress,groupId,isManifest,verifyReferences,allowHardLinks);
         }
 
         internal QuarantineEntry QuarantineFile(string path,string kind,CancellationToken cancel,bool forceCrossVolume=false,bool resolveLockOwner=true,Action<long,long> onBytesProgress=null) {
@@ -24,7 +24,7 @@ namespace CleanupStudio {
         }
 
         QuarantineEntry QuarantineFileCore(string path,ScanEntry expected,string expectedHash,string kind,
-            bool allowReadOnly,bool forceCrossVolume,bool resolveLockOwner,CancellationToken cancel,Action<long,long> onBytesProgress=null,string groupId=null,bool isManifest=false,Action verifyReferences=null) {
+            bool allowReadOnly,bool forceCrossVolume,bool resolveLockOwner,CancellationToken cancel,Action<long,long> onBytesProgress=null,string groupId=null,bool isManifest=false,Action verifyReferences=null,bool allowHardLinks=false) {
             cancel.ThrowIfCancellationRequested();
             string normalized=FileGuard.NormalizePath(path);
             ProtectedPaths.EnsureFileAllowed(normalized);
@@ -38,7 +38,8 @@ namespace CleanupStudio {
                 var activeBatch=batch??throw new InvalidOperationException("Quarantine batch unavailable.");
                 int lockLookups=0;
                 try {
-                    using(var source=FileGuard.OpenForQuarantine(normalized,expected,allowReadOnly)) {
+                    using(var source=FileGuard.OpenForQuarantine(normalized,expected,allowReadOnly,allowHardLinks)) {
+                        if((source.Attributes&1u)!=0)FileGuard.ClearReadOnlyOnHandle(source.Handle,source.Attributes,normalized);
                         record=new QuarantineEntry {
                             Id=id,
                             Kind=String.IsNullOrEmpty(kind)?QuarantineKind.Duplicate:kind,
@@ -66,7 +67,7 @@ namespace CleanupStudio {
             }
         }
 
-        internal QuarantineEntry QuarantineDirectory(ScanEntry rootEntry,Action<ScanEntry> validateItem,CancellationToken cancel,string kind=QuarantineKind.Leftover) {
+        internal QuarantineEntry QuarantineDirectory(ScanEntry rootEntry,Action<ScanEntry> validateItem,CancellationToken cancel,string kind=QuarantineKind.Leftover,bool allowReadOnly=false,bool allowHardLinks=false) {
             if(rootEntry==null || !rootEntry.Directory)throw new ArgumentException("Ожидался каталог.");
             cancel.ThrowIfCancellationRequested();
             string rootPath=FileGuard.NormalizePath(rootEntry.Path);
@@ -140,7 +141,8 @@ namespace CleanupStudio {
                         EnsureParentChain(targetFile);
                         string fileHash;
                         try {
-                            using(var open=FileGuard.OpenForQuarantine(file.Path,file,true)) {
+                            using(var open=FileGuard.OpenForQuarantine(file.Path,file,true,allowHardLinks)) {
+                                if(allowReadOnly&&(open.Attributes&1u)!=0)FileGuard.ClearReadOnlyOnHandle(open.Handle,open.Attributes,file.Path);
                                 MoveOpenFileToDestination(open,targetFile,null,false,cancel,out fileHash);
                             }
                         } catch(Exception error) {

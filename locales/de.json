@@ -846,5 +846,19 @@
   "Update selected": "Ausgewählte aktualisieren",
   "Retry": "Erneut versuchen",
   "Not pinned": "Nicht angeheftet",
-  "Update failed": "Aktualisierung fehlgeschlagen"
+  "Update failed": "Aktualisierung fehlgeschlagen",
+  "External link target · protected": "Externes Linkziel · geschützt",
+  "Could not verify safely": "Sicherheitsprüfung nicht möglich",
+  "Docker Desktop store · protected": "Docker-Desktop-Speicher · geschützt",
+  "Protected system path": "Geschützter Systempfad",
+  "File in use: {0}. Close the app using it and try again.": "Datei wird verwendet: {0}. Schließen Sie die verwendende App und versuchen Sie es erneut.",
+  "File in use. Close the app using it and try again.": "Datei wird verwendet. Schließen Sie die verwendende App und versuchen Sie es erneut.",
+  "Close running AI servers, then press Retry.": "Schließen Sie laufende KI-Server und drücken Sie dann Wiederholen.",
+  "Protected system path. Choose another item.": "Geschützter Systempfad. Wählen Sie ein anderes Element.",
+  "Files changed since the scan. Rescan and try again.": "Dateien haben sich seit dem Scan geändert. Erneut scannen und wiederholen.",
+  "Keep at least one copy in each duplicate group.": "Behalten Sie mindestens eine Kopie pro Duplikatgruppe.",
+  "Exclusive data": "Exklusive Daten",
+  "Shared layers with other models": "Gemeinsame Ebenen mit anderen Modellen",
+  "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Das Entfernen nur dieses Modells gibt keine Bytes gemeinsamer Ebenen frei; erst das Löschen aller Modelle, die sie nutzen, gibt die gemeinsamen Ebenen frei.",
+  "Also delete {0} sharing model(s)": "Auch {0} Modell(e) mit gemeinsamen Ebenen löschen"
 }

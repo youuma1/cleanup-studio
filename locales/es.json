@@ -846,5 +846,19 @@
   "Update selected": "Actualizar seleccionados",
   "Retry": "Reintentar",
   "Not pinned": "Sin anclar",
-  "Update failed": "Error al actualizar"
+  "Update failed": "Error al actualizar",
+  "External link target · protected": "Destino de enlace externo · protegido",
+  "Could not verify safely": "No se pudo verificar de forma segura",
+  "Docker Desktop store · protected": "Almacén de Docker Desktop · protegido",
+  "Protected system path": "Ruta de sistema protegida",
+  "File in use: {0}. Close the app using it and try again.": "Archivo en uso: {0}. Cierra la aplicación que lo usa e inténtalo de nuevo.",
+  "File in use. Close the app using it and try again.": "Archivo en uso. Cierra la aplicación que lo usa e inténtalo de nuevo.",
+  "Close running AI servers, then press Retry.": "Cierra los servidores de IA en ejecución y pulsa Reintentar.",
+  "Protected system path. Choose another item.": "Ruta de sistema protegida. Elige otro elemento.",
+  "Files changed since the scan. Rescan and try again.": "Los archivos cambiaron desde el análisis. Vuelve a analizar e inténtalo de nuevo.",
+  "Keep at least one copy in each duplicate group.": "Conserva al menos una copia en cada grupo de duplicados.",
+  "Exclusive data": "Datos exclusivos",
+  "Shared layers with other models": "Capas compartidas con otros modelos",
+  "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Eliminar solo este modelo no libera bytes de capas compartidas; las capas compartidas se liberan al eliminar todos los modelos que las usan.",
+  "Also delete {0} sharing model(s)": "Eliminar también {0} modelo(s) que comparten capas"
 }

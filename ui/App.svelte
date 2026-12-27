@@ -409,7 +409,7 @@
  {#if space==='undo'}
   <Undo bind:busy {badge} privacy={prefs.privacy} ru={prefs.lang==='ru'} onNavigate={next=>{space=next;home=false}}/>
  {:else if space==='ai'}
-  <AiRadar previewOnly={previews.some(x=>x.kind==='model')} {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
+  <AiRadar {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='sweeper'}
   <Sweeper {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='games'}

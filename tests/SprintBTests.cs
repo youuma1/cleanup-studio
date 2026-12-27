@@ -244,9 +244,9 @@ internal static class SprintBTests {
         File.WriteAllBytes(Path.Combine(project,"mmproj-F16.gguf"),new byte[1200]);
         var inventory=AiRadar.Scan(new AiRadarOptions{UserProfile=Path.Combine(root,"inventory"),MinModelBytes=1000,
             IncludeDefaultCaches=false,ActiveProcessProvider=()=>[]},CancellationToken.None);
-        check(inventory.TotalModels==2&&inventory.Items.Count==3&&inventory.Items.All(x=>!x.Reviewable)&&
-            inventory.Items.Any(x=>x.Format=="basalt")&&inventory.Items.Any(x=>x.Kind=="component"),
-            "Antigravity models are read only and projectors are separate");
+        check(inventory.TotalModels==2&&inventory.Items.Count==2&&inventory.Items.All(x=>x.Reviewable&&x.CanDirectDelete)&&
+            inventory.Items.Any(x=>x.Format=="basalt")&&inventory.Items.Any(x=>x.Format=="gguf"&&x.Blocks.Length==1),
+            "Antigravity models are reviewable and deletable directly with their projector bundled");
         var preview=JsonSerializer.Serialize(Shell.FolderPreview(project));
         check(preview.Contains("\"files\":3")&&preview.Contains("\"bytes\":6800")&&!preview.Contains("example"),
             "Folder preview returns aggregate metadata only");

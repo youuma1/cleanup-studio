@@ -405,7 +405,7 @@ namespace CleanupStudio {
             }
             public void Dispose() {try {Handle.Dispose();}finally{parents.Dispose();}}
         }
-        internal static QuarantinableFile OpenForQuarantine(string path,ScanEntry expected,bool allowReadOnly) {
+        internal static QuarantinableFile OpenForQuarantine(string path,ScanEntry expected,bool allowReadOnly,bool allowHardLinks=false) {
             path=NormalizePath(path);
             var parents=HoldDirectory(Path.GetDirectoryName(path),reportPathErrors:true);
             SafeFileHandle handle=null;
@@ -419,7 +419,7 @@ namespace CleanupStudio {
                 uint mask=allowReadOnly?(UnsafeAttributes & ~1u):UnsafeAttributes;
                 if((data.Attributes&mask)!=0)
                     throw new IOException("Файл защищён, является точкой перенаправления или недоступен: "+path);
-                if(data.Links!=1)
+                if(data.Links!=1 && !allowHardLinks)
                     throw new IOException("Файл имеет жёсткие ссылки и не может быть перенесён в корзину приложения: "+path);
                 if(!SamePath(path,handle,reportPathErrors:true))
                     throw new IOException("Фактический путь файла изменился: "+path);

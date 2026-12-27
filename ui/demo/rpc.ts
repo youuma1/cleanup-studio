@@ -223,6 +223,11 @@ async function dispatch(method:string,p:Params){
    aiDirect=false
    plan=[]
    if(!selected.size||direct!==(p.confirmed===true))throw -32602
+   const mock=(globalThis as any).__aiMock
+   if(mock?.failOnce){
+    mock.failOnce=false
+    return {declined:false,direct,errorCode:'fileBusy',errorPath:'C:\\Models\\Orbit.gguf'}
+   }
    const active=orbitIds.filter(id=>!removed.has(id))
    const remaining=active.filter(id=>!selected.has(id))
    const preservedSharedBlobs=remaining.length>0&&remaining.length<active.length?1:0

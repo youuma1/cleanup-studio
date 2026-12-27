@@ -846,5 +846,19 @@
   "Update selected": "選択したものを更新",
   "Retry": "再試行",
   "Not pinned": "固定なし",
-  "Update failed": "更新に失敗しました"
+  "Update failed": "更新に失敗しました",
+  "External link target · protected": "外部リンク先 · 保護対象",
+  "Could not verify safely": "安全に確認できませんでした",
+  "Docker Desktop store · protected": "Docker Desktop ストア · 保護対象",
+  "Protected system path": "保護されたシステムパス",
+  "File in use: {0}. Close the app using it and try again.": "ファイルは使用中です: {0}。使用しているアプリを閉じて再試行してください。",
+  "File in use. Close the app using it and try again.": "ファイルは使用中です。使用しているアプリを閉じて再試行してください。",
+  "Close running AI servers, then press Retry.": "実行中の AI サーバーを閉じてから、[再試行] を押してください。",
+  "Protected system path. Choose another item.": "保護されたシステムパスです。別の項目を選択してください。",
+  "Files changed since the scan. Rescan and try again.": "スキャン後にファイルが変更されました。再スキャンして再試行してください。",
+  "Keep at least one copy in each duplicate group.": "重複グループごとに少なくとも 1 つのコピーを残してください。",
+  "Exclusive data": "専用データ",
+  "Shared layers with other models": "他のモデルと共有しているレイヤー",
+  "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "このモデルだけを削除しても共有レイヤーの容量は解放されません。共有レイヤーは、それを使うすべてのモデルを削除すると解放されます。",
+  "Also delete {0} sharing model(s)": "共有レイヤーを使うモデル {0} 個も削除"
 }

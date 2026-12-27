@@ -175,7 +175,7 @@ for(const [i,part] of ['checkpoints','loras','vae','controlnet','TorchHub'].entr
  const base=i===4?'C:\\.cache\\torch\\hub\\':'C:\\ComfyUI\\models\\'+part+'\\'
  models.push({...models[0],id:'extra'+i,name,platform,path:base+name,bytes,uniqueBytes:bytes,
    exclusiveBytes:i===4?0:bytes,otherModelRefs:0,relation:i===4?'hardlink':'unique',
-   linked:i===4,blocked:i===4,canQuarantine:i!==4,canDelete:i!==4,directOnly:false,blockReason:i===4?'linked':null,format:i===4?'BIN':'SafeTensors'})
+   linked:i===4,blocked:false,canQuarantine:true,canDelete:true,directOnly:false,blockReason:null,format:i===4?'BIN':'SafeTensors'})
 }
 models.push({...models[0],id:'cloud',name:'Aurora.gguf',path:'C:\\Cloud\\Aurora.gguf',
  platform:'Local',cloudOnly:true,blocked:true,canQuarantine:false,canDelete:false,directOnly:false,blockReason:'cloud',logicalBytes:20*GB,bytes:0,uniqueBytes:0,

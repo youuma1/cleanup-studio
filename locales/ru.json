@@ -846,5 +846,19 @@
   "Update selected": "Обновить выбранные",
   "Retry": "Повторить",
   "Not pinned": "Без закрепления",
-  "Update failed": "Не удалось обновить"
+  "Update failed": "Не удалось обновить",
+  "External link target · protected": "Внешняя цель ссылки · защищено",
+  "Could not verify safely": "Не удалось безопасно проверить",
+  "Docker Desktop store · protected": "Хранилище Docker Desktop · защищено",
+  "Protected system path": "Защищённый системный путь",
+  "File in use: {0}. Close the app using it and try again.": "Файл занят: {0}. Закройте использующее его приложение и повторите.",
+  "File in use. Close the app using it and try again.": "Файл занят. Закройте использующее его приложение и повторите.",
+  "Close running AI servers, then press Retry.": "Закройте запущенные серверы ИИ и нажмите «Повторить».",
+  "Protected system path. Choose another item.": "Защищённый системный путь. Выберите другой элемент.",
+  "Files changed since the scan. Rescan and try again.": "Файлы изменились после сканирования. Пересканируйте и повторите.",
+  "Keep at least one copy in each duplicate group.": "Оставьте хотя бы одну копию в каждой группе дубликатов.",
+  "Exclusive data": "Уникальные данные",
+  "Shared layers with other models": "Общие слои с другими моделями",
+  "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Удаление только этой модели не освободит общие слои; общие слои освободятся только после удаления всех использующих их моделей.",
+  "Also delete {0} sharing model(s)": "Также удалить общие модели: {0}"
 }

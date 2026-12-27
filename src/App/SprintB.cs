@@ -101,6 +101,33 @@ internal sealed partial class Shell {
         };
     }
 
+    static (string Code,string Path) DescribeAiFailure(Exception error){
+        string message=error?.Message??"";
+        const string busyPrefix="aiFileBusy:";
+        if(message.StartsWith(busyPrefix,StringComparison.Ordinal))return ("fileBusy",message.Substring(busyPrefix.Length).Trim());
+        if(error is OperationCanceledException)return ("cancelled",null);
+        if(message.Contains("Active AI process blocks",StringComparison.OrdinalIgnoreCase))return ("busy",null);
+        if(message.Contains("Protected AI item",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("protectedPath",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("ComfyUI output",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("Virtual disk",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("виртуальн",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("WSL/Docker",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("защищ",StringComparison.OrdinalIgnoreCase))return ("protected",null);
+        if(message.Contains("duplicateKeeperRequired",StringComparison.OrdinalIgnoreCase))return ("keeper",null);
+        if(message.Contains("changedSinceScan",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("incompleteScan",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("unverifiedDirectory",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("changed",StringComparison.OrdinalIgnoreCase))return ("changed",null);
+        string path=null;
+        try {
+            var match=System.Text.RegularExpressions.Regex.Match(message,@"[A-Za-z]:\\[^\r\n""]+");
+            if(match.Success)path=match.Value.TrimEnd('.',' ');
+        } catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+        if(error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)return ("fileBusy",path);
+        return ("failed",path);
+    }
+
     void ClearAiScan(){
         aiScanId=aiPlanId=Guid.Empty;
         aiSelected=[];
@@ -200,7 +227,6 @@ internal sealed partial class Shell {
                     return new {declined=true};
                 }
                 if(Environment.TickCount64>=aiPlanExpiry)throw new InvalidOperationException();
-                aiScanId=Guid.Empty;
                 var sw=Stopwatch.StartNew();
                 var meterUi=new Progress<object>(v=>Notify("meter",v,req.Id));
                 void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string name){
@@ -216,17 +242,25 @@ internal sealed partial class Shell {
                 }
                 EmitTransfer(0,chosen.Length,0,estBytes,chosen[0].Name);
                 using var audit=auditLog.Begin("ai",token,!direct);
-                var outcome=await Task.Run(()=>{
-                    AiQuarantineOutcome r=new(0,0,0,0);
-                    DuplicateQuarantineService.Locked(()=>{
-                        var rules=new Exclusions(Workflow.Local,home);
-                        AiRadar.VerifyPlan(chosen,aiItems.Values,token,allCopies,direct);
-                        r=direct
-                            ?AiRadar.DeleteSelected(chosen,rules,token,onProgress:EmitTransfer,onDeleted:audit.Record)
-                            :AiRadar.QuarantineSelected(chosen,rules,audit.Track(QuarantineStore.Default()),token,onProgress:EmitTransfer);
-                    });
-                    return r;
-                },token);
+                AiQuarantineOutcome outcome;
+                try {
+                    outcome=await Task.Run(()=>{
+                        AiQuarantineOutcome r=new(0,0,0,0);
+                        DuplicateQuarantineService.Locked(()=>{
+                            var rules=new Exclusions(Workflow.Local,home);
+                            AiRadar.VerifyPlan(chosen,aiItems.Values,token,allCopies,direct);
+                            r=direct
+                                ?AiRadar.DeleteSelected(chosen,rules,token,onProgress:EmitTransfer,onDeleted:audit.Record)
+                                :AiRadar.QuarantineSelected(chosen,rules,audit.Track(QuarantineStore.Default()),token,onProgress:EmitTransfer);
+                        });
+                        return r;
+                    },token);
+                } catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException) {
+                    audit.Complete(true);
+                    var (code,path)=DescribeAiFailure(error);
+                    return new {declined=false,direct,errorCode=code,errorPath=path};
+                }
+                aiScanId=Guid.Empty;
                 audit.Complete(outcome.Skipped>0);
                 return new {
                     declined=false,

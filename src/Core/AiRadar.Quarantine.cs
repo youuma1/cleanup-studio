@@ -1,6 +1,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -29,6 +30,7 @@ internal static partial class AiRadar {
                 throw new IOException("Protected AI item cannot be quarantined.");
             if(IsPlatformBusy(item.Platform,active))
                 throw new IOException($"Active AI process blocks quarantine for {item.Platform}.");
+            ProtectedPaths.EnsureEntryAllowed(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path)),item.IsDirectory);
         }
 
         long freed=0;
@@ -73,7 +75,7 @@ internal static partial class AiRadar {
         var group=Guid.NewGuid().ToString("N");
         foreach(var item in final){
             Report(item.Name,freed,force:true);
-            var rec=store.QuarantineFile(item.Expected,null,QuarantineKind.AiModel,token,groupId:group,isManifest:true);
+            var rec=store.QuarantineFile(item.Expected,null,QuarantineKind.AiModel,token,groupId:group,isManifest:true,allowReadOnly:true,allowHardLinks:true);
             freed+=rec.SizeBytes;
             quarantined++;
             doneItems++;
@@ -87,7 +89,7 @@ internal static partial class AiRadar {
                 var rec=store.QuarantineFile(block,null,QuarantineKind.AiModel,token,
                     onBytesProgress:(copied,_)=>Report("Ollama",before+copied),groupId:group,verifyReferences:()=>{
                         if(References(root.Key).Contains(Normal(block.Path)))throw new IOException("changedSinceScan");
-                    });
+                    },allowReadOnly:true,allowHardLinks:true);
                 freed+=rec.SizeBytes;
                 quarantined++;
             }
@@ -123,7 +125,7 @@ internal static partial class AiRadar {
                     if(IsProtectedComfyOutput(f.Path,item.ProtectedComfyOutputs))throw new IOException("ComfyUI output is protected user data.");
                     if(item.Format=="hf-model"&&f.Path.EndsWith(".incomplete",StringComparison.OrdinalIgnoreCase))throw new IOException("changedSinceScan");
                     if(rules.Matches(f.Path))throw new IOException("Excluded file inside target.");
-                },token,QuarantineKind.AiModel);
+                },token,QuarantineKind.AiModel,allowReadOnly:true,allowHardLinks:true);
                 freed+=rec.SizeBytes;
                 quarantined++;
             }else if(item.Blocks is {Length:>0}){
@@ -141,7 +143,7 @@ internal static partial class AiRadar {
                     token.ThrowIfCancellationRequested();
                     long baseBytes=freed;
                     var rec=store.QuarantineFile(member,null,QuarantineKind.AiModel,token,
-                        onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied),groupId:bundleGroup);
+                        onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied),groupId:bundleGroup,allowReadOnly:true,allowHardLinks:true);
                     freed+=rec.SizeBytes;
                     quarantined++;
                 }
@@ -154,7 +156,7 @@ internal static partial class AiRadar {
                         throw new IOException("Fresh partial download cannot be quarantined yet.");
                 }
                 long baseBytes=freed;
-                var rec=store.QuarantineFile(item.Expected,null,QuarantineKind.AiModel,token,onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied));
+                var rec=store.QuarantineFile(item.Expected,null,QuarantineKind.AiModel,token,onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied),allowReadOnly:true,allowHardLinks:true);
                 freed+=rec.SizeBytes;
                 quarantined++;
             }
@@ -168,8 +170,9 @@ internal static partial class AiRadar {
     static long DeleteFileSafeWithExpected(ScanEntry expected,CancellationToken token){
         token.ThrowIfCancellationRequested();
         string path=FileGuard.NormalizePath(expected.Path);
+        ProtectedPaths.EnsureFileAllowed(path);
         long len=expected.Length;
-        using var open=FileGuard.OpenForQuarantine(path,expected,true);
+        using var open=FileGuard.OpenForQuarantine(path,expected,true,allowHardLinks:true);
         if(open.Length>0)len=open.Length;
         FileGuard.ClearReadOnlyOnHandle(open.Handle,open.Attributes,path);
         FileGuard.DeleteOpenHandle(open.Handle);
@@ -193,6 +196,7 @@ internal static partial class AiRadar {
                 throw new IOException("Protected AI item cannot be deleted.");
             if(IsPlatformBusy(item.Platform,active))
                 throw new IOException($"Active AI process blocks deletion for {item.Platform}.");
+            ProtectedPaths.EnsureEntryAllowed(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path)),item.IsDirectory);
         }
 
         // Probe every member before starting an irreversible bundle. Each actual
@@ -207,13 +211,22 @@ internal static partial class AiRadar {
                 if(rules.Matches(path)||!checkedPaths.Add(path))continue;
                 if(IsProtectedComfyOutput(path,item.ProtectedComfyOutputs)||ProtectedPaths.IsVirtualDiskPath(path))
                     throw new IOException("protectedPath");
-                using var probe=FileGuard.OpenForQuarantine(path,member,true);
+                try {
+                    using var probe=FileGuard.OpenForQuarantine(path,member,true,allowHardLinks:true);
+                } catch(Win32Exception error) when(error.NativeErrorCode is 32 or 33){
+                    throw new IOException("aiFileBusy:"+path,error);
+                }
             }
         }
 
         long freed=0;
         void Delete(ScanEntry entry){
-            long bytes=DeleteFileSafeWithExpected(entry,token);
+            long bytes;
+            try {
+                bytes=DeleteFileSafeWithExpected(entry,token);
+            } catch(Win32Exception error) when(error.NativeErrorCode is 32 or 33){
+                throw new IOException("aiFileBusy:"+Normal(entry.Path),error);
+            }
             freed+=bytes;
             onDeleted?.Invoke(bytes);
         }
@@ -294,7 +307,11 @@ internal static partial class AiRadar {
                     token.ThrowIfCancellationRequested();
                     if(item.Platform=="HuggingFace"&&item.Kind=="cache"&&effectivePartialMinAge>TimeSpan.Zero&&
                        now-file.Written<effectivePartialMinAge)throw new IOException("activeDownload");
-                    using var probe=FileGuard.OpenForQuarantine(file.Path,file,true);
+                    try {
+                        using var probe=FileGuard.OpenForQuarantine(file.Path,file,true,allowHardLinks:true);
+                    } catch(Win32Exception error) when(error.NativeErrorCode is 32 or 33){
+                        throw new IOException("aiFileBusy:"+Normal(file.Path),error);
+                    }
                 }
                 foreach(var link in plan.Links){
                     token.ThrowIfCancellationRequested();

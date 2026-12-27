@@ -148,7 +148,8 @@ internal static class SprintThreeTests {
         check(group!=null&&scan.Items.Single(i=>i.Name=="b.gguf").DuplicateGroup==group,"GGUF confirmed independent copies");
         check(scan.Items.Single(i=>i.Path==other).DuplicateGroup==null,"Full hash rejects matching samples");
         var shared=scan.Items.Single(i=>i.Path==linked);
-        check(shared.Linked&&!shared.Reviewable&&shared.DuplicateGroup==null,"External hard link excluded from plan");
+        check(shared.Linked&&shared.Reviewable&&shared.CanDirectDelete&&shared.DuplicateGroup==null,
+            "External hard link tracked as shared data and still deletable without breaking its alias");
 
         var disk=Write(@"local\Packages\Distro\LocalState\ext4.vhdx",8192);
         var roots=new[]{@"local\uv\cache",@"local\pip\cache",@".cargo\registry\cache",@".nuget\packages",@"local\npm-cache",@"local\pnpm\store"};
@@ -665,8 +666,8 @@ internal static class SprintThreeTests {
             "AI Radar 2.0 cross-ecosystem duplicate confirmed");
         check(scan.Items.Where(i=>i.Name=="same-name.gguf").All(i=>i.DuplicateGroup==null),
             "AI Radar 2.0 same filename + same size + different content NOT duplicate");
-        check(scan.Items.Count(i=>i.Name.StartsWith("hardlinked"))==2&&scan.Items.Where(i=>i.Name.StartsWith("hardlinked")).All(i=>i.DuplicateGroup==null&&!i.Reviewable),
-            "AI Radar 2.0 hard link NOT counted as independent duplicate");
+        check(scan.Items.Count(i=>i.Name.StartsWith("hardlinked"))==2&&scan.Items.Where(i=>i.Name.StartsWith("hardlinked")).All(i=>i.DuplicateGroup==null&&i.Reviewable&&i.Linked),
+            "AI Radar 2.0 hard link NOT counted as independent duplicate and remains deletable");
         // LogicalBytes includes both hardlink entries (5120*2), TotalBytes counts physical file once (LogicalBytes - TotalBytes == 5120)
         check(scan.LogicalBytes-scan.TotalBytes==5120,"AI Radar 2.0 unique data deduplicates hard link bytes");
 

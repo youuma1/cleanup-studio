@@ -846,5 +846,19 @@
   "Update selected": "Mettre à jour la sélection",
   "Retry": "Réessayer",
   "Not pinned": "Non épinglé",
-  "Update failed": "Échec de la mise à jour"
+  "Update failed": "Échec de la mise à jour",
+  "External link target · protected": "Cible de lien externe · protégée",
+  "Could not verify safely": "Impossible de vérifier en toute sécurité",
+  "Docker Desktop store · protected": "Stockage Docker Desktop · protégé",
+  "Protected system path": "Chemin système protégé",
+  "File in use: {0}. Close the app using it and try again.": "Fichier utilisé : {0}. Fermez l'application qui l'utilise, puis réessayez.",
+  "File in use. Close the app using it and try again.": "Fichier utilisé. Fermez l'application qui l'utilise, puis réessayez.",
+  "Close running AI servers, then press Retry.": "Fermez les serveurs d'IA en cours, puis cliquez sur Réessayer.",
+  "Protected system path. Choose another item.": "Chemin système protégé. Choisissez un autre élément.",
+  "Files changed since the scan. Rescan and try again.": "Les fichiers ont changé depuis l'analyse. Relancez l'analyse et réessayez.",
+  "Keep at least one copy in each duplicate group.": "Conservez au moins une copie par groupe de doublons.",
+  "Exclusive data": "Données exclusives",
+  "Shared layers with other models": "Couches partagées avec d'autres modèles",
+  "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Supprimer uniquement ce modèle ne libère aucun octet de couche partagée ; les couches partagées sont libérées en supprimant tous les modèles qui les utilisent.",
+  "Also delete {0} sharing model(s)": "Supprimer aussi {0} modèle(s) partageant des couches"
 }

@@ -846,5 +846,19 @@
   "Update selected": "Aktualizovat vybrané",
   "Retry": "Zkusit znovu",
   "Not pinned": "Nepřipnuto",
-  "Update failed": "Aktualizace se nezdařila"
+  "Update failed": "Aktualizace se nezdařila",
+  "External link target · protected": "Externí cíl odkazu · chráněno",
+  "Could not verify safely": "Nepodařilo se bezpečně ověřit",
+  "Docker Desktop store · protected": "Úložiště Docker Desktop · chráněno",
+  "Protected system path": "Chráněná systémová cesta",
+  "File in use: {0}. Close the app using it and try again.": "Soubor se používá: {0}. Zavřete aplikaci, která ho používá, a zkuste to znovu.",
+  "File in use. Close the app using it and try again.": "Soubor se používá. Zavřete aplikaci, která ho používá, a zkuste to znovu.",
+  "Close running AI servers, then press Retry.": "Zavřete spuštěné servery AI a potom stiskněte Zkusit znovu.",
+  "Protected system path. Choose another item.": "Chráněná systémová cesta. Vyberte jinou položku.",
+  "Files changed since the scan. Rescan and try again.": "Soubory se od skenování změnily. Prohledejte znovu a zkuste to znovu.",
+  "Keep at least one copy in each duplicate group.": "V každé skupině duplicit ponechte alespoň jednu kopii.",
+  "Exclusive data": "Exkluzivní data",
+  "Shared layers with other models": "Sdílené vrstvy s jinými modely",
+  "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Odstraněním pouze tohoto modelu se neuvolní žádné sdílené vrstvy; sdílené vrstvy se uvolní až po odstranění všech modelů, které je používají.",
+  "Also delete {0} sharing model(s)": "Smazat také {0} model(ů) sdílejících vrstvy"
 }

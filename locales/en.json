@@ -846,5 +846,19 @@
   "Update selected": "Update selected",
   "Retry": "Retry",
   "Not pinned": "Not pinned",
-  "Update failed": "Update failed"
+  "Update failed": "Update failed",
+  "External link target · protected": "External link target · protected",
+  "Could not verify safely": "Could not verify safely",
+  "Docker Desktop store · protected": "Docker Desktop store · protected",
+  "Protected system path": "Protected system path",
+  "File in use: {0}. Close the app using it and try again.": "File in use: {0}. Close the app using it and try again.",
+  "File in use. Close the app using it and try again.": "File in use. Close the app using it and try again.",
+  "Close running AI servers, then press Retry.": "Close running AI servers, then press Retry.",
+  "Protected system path. Choose another item.": "Protected system path. Choose another item.",
+  "Files changed since the scan. Rescan and try again.": "Files changed since the scan. Rescan and try again.",
+  "Keep at least one copy in each duplicate group.": "Keep at least one copy in each duplicate group.",
+  "Exclusive data": "Exclusive data",
+  "Shared layers with other models": "Shared layers with other models",
+  "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.",
+  "Also delete {0} sharing model(s)": "Also delete {0} sharing model(s)"
 }

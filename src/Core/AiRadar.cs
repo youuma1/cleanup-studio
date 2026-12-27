@@ -59,20 +59,21 @@ internal sealed class AiRadarItem {
     internal long ExclusiveBytes {get;set;}
     internal string RelationKind {get;set;}="unique";
     internal bool IsDirectory {get;set;}
-    internal bool Linked,Unverified,InventoryOnly,DirectOnly;
+    internal bool Linked,Unverified,InventoryOnly,DirectOnly,ExternalLink,Protected;
     internal string Fingerprint,DirectoryDigest;
     internal string PhysicalKey;
-    internal bool Reviewable=>!InventoryOnly&&!Busy&&!Partial&&!Linked&&!Unverified&&
-        (SharedBlobCount==0||(Platform=="Ollama"&&Kind=="model"))&&
+    internal bool Reviewable=>!InventoryOnly&&!Busy&&!Partial&&!Unverified&&!Protected&&
         !ProtectedPaths.IsVirtualDiskPath(Path)&&!AiRadar.IsProtectedComfyOutput(Path,ProtectedComfyOutputs);
-    internal bool CanDirectDelete=>Reviewable||(DirectOnly&&!Busy&&!Partial&&!Linked&&!Unverified&&
+    internal bool CanDirectDelete=>Reviewable||(DirectOnly&&!Busy&&!Partial&&!Unverified&&!Protected&&
         !ProtectedPaths.IsVirtualDiskPath(Path)&&!AiRadar.IsProtectedComfyOutput(Path,ProtectedComfyOutputs));
     internal string BlockReason=>CanDirectDelete?null:
         Busy?"busy":
         CloudOnly?"cloud":
         Partial?"partial":
-        Linked?"linked":
-        Kind=="component"&&InventoryOnly?"shared-component":
+        Protected||ProtectedPaths.IsVirtualDiskPath(Path)||AiRadar.IsProtectedComfyOutput(Path,ProtectedComfyOutputs)?"protected":
+        ExternalLink?"external-link":
+        Unverified?"unverified":
+        Platform=="Docker Model Runner"&&InventoryOnly?"docker":
         InventoryOnly?"inventory":"protected";
     internal bool Busy {get;set;}
     internal bool Partial {get;set;}
@@ -485,7 +486,7 @@ internal static partial class AiRadar {
         void Inventory(string path,string platform){
             if(!TryAddRoot(null,path,cache:platform))return;
             ScanWeightDirectory(path,platform,ModelExtensions,options.MinModelBytes,result,seenPaths,token,
-                skipComfyOutput:true,inventoryOnly:true);
+                skipComfyOutput:true);
         }
         if(!string.IsNullOrEmpty(options.PortableComfyModels))Inventory(options.PortableComfyModels,"ComfyUI");
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
@@ -609,10 +610,13 @@ internal static partial class AiRadar {
             ?TimeSpan.FromMinutes(options.PartialDownloadMinAgeMinutes)
             :TimeSpan.Zero;
         var nowUtc=DateTime.UtcNow;
+        var protectedSnapshot=ProtectedPaths.DiscoverVirtualDiskRoots();
         bool hasFreshHfIncomplete=minPartialAge>TimeSpan.Zero && result.Items.Any(x=>
             x.Format=="hf-incomplete" && x.LastUsedUtc!=DateTime.MinValue && (nowUtc-x.LastUsedUtc)<minPartialAge);
         foreach(var item in result.Items) {
             item.ProtectedComfyOutputs=protectedComfyOutputs;
+            item.Protected=!protectedSnapshot.Complete||ProtectedPaths.IsVirtualDiskPath(item.Path)||
+                ProtectedPaths.IsInProtectedVirtualDiskRoot(item.Path,protectedSnapshot.Roots);
             bool freshPartial=minPartialAge>TimeSpan.Zero && item.Kind=="incomplete" &&
                 item.LastUsedUtc!=DateTime.MinValue && (nowUtc-item.LastUsedUtc)<minPartialAge;
             bool activeHfXet=item.Platform=="HuggingFace" && item.Kind=="cache" &&
