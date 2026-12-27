@@ -16,7 +16,7 @@
     <rect x="1" y="1" width="110" height="44" rx="7" fill="var(--surface-recessed)" stroke="var(--hairline)"/>
     {#if id==='extensions'}
      <rect x="10" y="13" width="14" height="18" rx="3" fill="var(--panel)" stroke="var(--muted)" stroke-width="1.2"/>
-     <text x="30" y="25" fill="var(--ink)" font-size="10" font-family="system-ui">report</text>
+     <text x="30" y="25" fill="var(--ink)" font-size="10" font-family="system-ui">{'report'}</text>
     {:else if id==='hidden'}
      <rect x="12" y="13" width="24" height="18" rx="4" fill="var(--panel)" stroke="var(--muted)"/>
      <rect x="44" y="13" width="24" height="18" rx="4" fill="var(--panel)" stroke="var(--muted)" stroke-dasharray="2 2" opacity=".55"/>
@@ -71,7 +71,7 @@
     <rect x="1" y="1" width="110" height="44" rx="7" fill="var(--surface-recessed)" stroke="color-mix(in srgb,var(--mint) 38%,var(--hairline))"/>
     {#if id==='extensions'}
      <rect x="10" y="13" width="14" height="18" rx="3" fill="var(--panel)" stroke="var(--mint)" stroke-width="1.3"/>
-     <text x="30" y="25" fill="var(--ink)" font-size="10" font-family="system-ui">report<tspan fill="var(--mint)" font-weight="700">.pdf</tspan></text>
+     <text x="30" y="25" fill="var(--ink)" font-size="10" font-family="system-ui">{'report'}<tspan fill="var(--mint)" font-weight="700">{'.pdf'}</tspan></text>
     {:else if id==='hidden'}
      <rect x="12" y="13" width="24" height="18" rx="4" fill="var(--panel)" stroke="var(--muted)"/>
      <rect x="44" y="13" width="24" height="18" rx="4" fill="var(--panel)" stroke="var(--mint)" stroke-width="1.3"/>
