@@ -114,8 +114,8 @@
 <canvas aria-hidden="true" bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height}
  onpointermove={e=>move(e.offsetX,e.offsetY)} onpointerleave={()=>move(-1,-1)}
  onclick={e=>click(e,choose)} ondblclick={e=>click(e,open)}></canvas>
-{#if hover}<span class="tooltip" style:transform={'translate3d('+Math.max(0,Math.min(pointer.x+10,width-305))+'px,'+Math.min(pointer.y+10,height-65)+'px,0)'}>
- {hover.name}<br/>{size(hover.bytes)} · {(100*hover.bytes/(total||1)).toFixed(1)}% · Δ {hover.delta==null?'—':size(hover.delta)}
+{#if hover}<span class="tooltip" style:transform={'translate3d('+Math.max(0,Math.min(pointer.x+10,width-305))+'px,'+Math.max(0,Math.min(pointer.y+10,height-65))+'px,0)'}>
+ {hover.name}<br/>{size(hover.bytes)} · {(100*hover.bytes/(total||1)).toFixed(1)}% · Δ {hover.delta==null?'—':(hover.delta>0?'+':hover.delta<0?'−':'')+size(Math.abs(hover.delta))}
 </span>{/if}
 </div>
 <style>

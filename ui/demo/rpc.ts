@@ -72,7 +72,7 @@ function radar(){
    totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0)+(sharedIds.length?20*GB:0),
    sharedBytes:sharedIds.length>1?20*GB:0,duplicateBytes,
    duplicateGroupCount:pairs.length,crossEcosystemDuplicateGroups:pairs.length,skipped:0,errors:0,errorDetails:[],
-   locations:['Ollama','LM Studio','Hugging Face','ComfyUI','TorchHub'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:'C:\\Models\\'+platform}))}
+   locations:['Ollama','LM Studio','Hugging Face','ComfyUI','TorchHub'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:prefs.privacy?'••••':'C:\\Models\\'+platform}))}
 }
 const caches=([
  ['browser-chrome','Browser cache · Chrome',1],
@@ -115,6 +115,15 @@ const undoEntries=[
  {id:'u-tweak',name:'Show file extensions',utc:ago(2),kind:'tweak'},
  {id:'u-start',name:'Orbit Launcher',utc:ago(3),kind:'startup',enabled:false}
 ]
+const auditEntries=[
+ {id:'aud-purge',utc:ago(.5),kind:'quarantine',count:1,bytes:4*GB,status:'ok',reversible:false,detail:'purge'},
+ {id:'aud-app',utc:ago(.8),kind:'uninstall',count:1,bytes:2*GB,status:'ok',reversible:false,detail:'Sample app'},
+ {id:'aud-1',utc:ago(1),kind:'ai',count:2,bytes:14*GB,status:'ok',reversible:true,detail:'2 duplicate models'},
+ {id:'aud-2',utc:ago(4),kind:'cleanup',count:3,bytes:6*GB,status:'ok',reversible:true,detail:'3 categories'}
+]
+function recordAudit(kind:string,count:number,bytes:number,reversible=true,detail=''){
+ if(bytes>0||count>0)auditEntries.unshift({id:'aud-'+(auditEntries.length+1),utc:ago(0),kind,count,bytes,status:'ok',reversible,detail})
+}
 const leftoverEntries=[
  {id:'l0',name:'OldRenderSuite',info:'AppData\\Local\\OldRenderSuite',bytes:420*MB,files:84,days:19},
  {id:'l1',name:'LegacyAudioPack',info:'AppData\\Roaming\\LegacyAudioPack',bytes:190*MB,files:37,days:41}
@@ -132,7 +141,9 @@ async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
  case 'init':return prefs
- case 'ready':emit('metrics',{cpu:16,ram:11*GB,total:32*GB,disks:[disk]});return
+ case 'ready':
+   emit('metrics',{cpu:16,ram:11*GB,total:32*GB,disks:[disk]})
+   return
  case 'preferences':{
    const choice=p.lang??prefs.choice
    const lang=choice in languages?choice:'en'
@@ -199,9 +210,13 @@ async function dispatch(method:string,p:Params){
    if(picked.length!==selected.size)throw -32602
    if(direct){
      for(const item of picked)removed.add(item.id)
-     return {declined:false,direct:true,bytes:sum(picked),quarantined:picked.length,preservedSharedBlobs,skipped:0,seconds:.2}
+     const r={declined:false,direct:true,bytes:sum(picked),quarantined:picked.length,preservedSharedBlobs,skipped:0,seconds:.2}
+     recordAudit('ai',r.quarantined,r.bytes,false,'AI Radar')
+     return r
    }
-   return {...move(picked,[...selected],'Duplicate'),direct:false,preservedSharedBlobs}
+   const r={...move(picked,[...selected],'Duplicate'),direct:false,preservedSharedBlobs}
+   recordAudit('ai',r.quarantined,r.bytes,true,'AI Radar')
+   return r
  }
  case 'vault.count':return Array.from(vault.values()).reduce((n,x)=>n+x.count,0)
  case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
@@ -269,9 +284,17 @@ async function dispatch(method:string,p:Params){
  case 'settings.save':Object.assign(settings,p);return prefs
  case 'preset.import':simulated();return prefs
  case 'cleanup.scan':return {preview:false,scanId:'cleanup',profile:p.profile,rows:caches.filter(available).map(x=>({...x,profile:p.profile}))}
- case 'cleanup.execute':return {...move(caches,plan,'Cleanup'),quarantined:true,groups:[],outcome:'Quarantined'}
+ case 'cleanup.execute':{
+   const moved=move(caches,plan,'Cleanup')
+   recordAudit('cleanup',moved.quarantined,moved.bytes,true,'Cleanup')
+   return {...moved,quarantined:true,groups:[],outcome:'Quarantined'}
+ }
  case 'sweeper.scan':return {scanId:'downloads',folder:'C:\\Downloads',totalBytes:sum(downloads.filter(available)),skipped:0,errors:0,rows:downloads.filter(available)}
- case 'sweeper.execute':return move(downloads,plan,'Downloads')
+ case 'sweeper.execute':{
+   const r=move(downloads,plan,'Downloads')
+   recordAudit('sweeper',r.quarantined,r.bytes,true,'Downloads')
+   return r
+ }
  case 'dev.scan':return {errors:0,skipped:0,page:page(projects.filter(available)),scanId:'dev',containers:{disks:[]}}
  case 'dev.execute':return move(projects,plan,'Build')
  case 'dev.inspect.execute':return move(devCaches.filter(x=>!x.readOnly),plan,'Build')
@@ -286,7 +309,7 @@ async function dispatch(method:string,p:Params){
  case 'unlock.pick':return {id:'sample',name:'Replay.mp4',rows:[]}
  case 'updates.auto':return autoUpdates=!autoUpdates
  case 'updates.check':return lastUpdate=demoCheck()
- case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:[]}
+ case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:auditEntries.map(e=>prefs.privacy?{...e,detail:'••••'}:e)}
  default:return simulated()
  }
 }

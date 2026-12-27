@@ -7,6 +7,7 @@
  import {ChevronLeft,ChevronRight,FolderPlus,Gamepad2,RefreshCw} from '@lucide/svelte'
  import {call} from './rpc'
  import {quantity} from './progress'
+ import {searchMatcher} from './command-search'
  let {badge,lang,privacy,t,size,query=$bindable(""),sort=$bindable("size"),data=$bindable(),busy=$bindable()}:{query?:string,sort?:string,data?:LibraryData,badge:()=>Promise<void>,lang:string,privacy:boolean,t:(a:string)=>string,size:(n:number)=>string,busy:string}=$props()
  onMount(()=>{if(!data)void load()})
  let error=$state(false),findingsOpen=$state(false),notice=$state('')
@@ -32,8 +33,9 @@
      .map(({game})=>game)
  })
  const visible=$derived.by(()=>{
-   const term=query.trim().toLowerCase()
-   return term?sorted.filter(game=>(game.source+' '+(privacy?'':game.name)).toLowerCase().includes(term)):sorted
+   if(!query.trim())return sorted
+   const matches=searchMatcher(query)
+   return sorted.filter(game=>matches(game.source+' '+(privacy?'':game.name)))
  })
  const pageSize=100
  let gameOffset=$state(0),findingOffset=$state(0)
@@ -142,7 +144,11 @@
    {#if !privacy}<button disabled={!!busy} onclick={()=>call('games.open',{id:g.id}).catch(()=>error=true)}>{t('Open in Explorer')} ↗</button>{/if}
   </div>
  </article>
-{:else}<p>{t('No games found')}</p>{/each}
+{:else}
+ {#if games.length&&query.trim()}
+  <article class="empty-filter"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>query=''}>{t('Reset')}</button></article>
+ {:else}<p>{t('No games found')}</p>{/if}
+{/each}
 {/if}
 <style>
  .pages{display:flex;align-items:center;gap:12px;margin:12px 0}.pages button{display:inline-grid;place-items:center;min-width:40px}
@@ -159,6 +165,7 @@
  .game-sizes strong{justify-content:flex-end;font-size:16px}
  .bytes{min-width:110px;text-align:right;color:var(--ink)}.game>div{min-width:0;max-width:100%}
  .loading{display:flex;align-items:center;gap:12px;margin:12px 0;padding:14px 18px}
+ .empty-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px}
  .loading progress{flex:1;min-width:100px}
  .spinner{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--mint);animation:spin .8s linear infinite;flex:none}
  @keyframes spin{to{transform:rotate(360deg)}}

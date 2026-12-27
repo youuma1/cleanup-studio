@@ -4,6 +4,7 @@
  import {call} from './rpc'
  import Share from './Share.svelte'
  import {confirmationKeys} from './confirmation'
+ import {searchMatcher} from './command-search'
 
  type BlobNode={k:string,b:number,ext:number,m:string[]}
  type Row={inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean}
@@ -49,10 +50,11 @@
 
  let platforms=$derived([...new Set((scan?.rows??[]).map(r=>r.platform))])
  let visible=$derived.by(()=>{
-   const term=privacy?'':query.trim().toLowerCase()
+   const term=privacy?'':query
    let rows=scan?.rows??[]
    if(platformFilter)rows=rows.filter(r=>r.platform===platformFilter)
-   if(term)rows=rows.filter(r=>(r.label??r.name).toLowerCase().includes(term)||r.platform.toLowerCase().includes(term)||r.format.toLowerCase().includes(term))
+   const matches=searchMatcher(term)
+   if(term.trim())rows=rows.filter(r=>matches((r.label??r.name)+' '+r.platform+' '+r.format))
    if(filter==='all')return rows
    if(filter==='dup')return rows.filter(r=>!!r.duplicateGroup)
    return rows.filter(r=>r.kind===filter)
@@ -210,7 +212,7 @@
 {/if}
 
 {#if scan}
- <AiLocations rows={scan.locations} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
+ <AiLocations rows={scan.locations} {privacy} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
 
  <div class="summary-grid">
   <div><small>{t('AI models')}</small><b>{scan.totalModels}</b></div>
@@ -315,7 +317,11 @@
    </div>
    {/each}
   {:else}
-   <p class="empty">{t('No AI models or ML caches found in scanned locations. Add a custom folder if your models live elsewhere.')}</p>
+   {#if scan.rows.length>0&&(query.trim()||platformFilter||filter!=='all')}
+    <div class="empty-filter"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{clearSelection();revealCopies()}}>{t('Reset')}</button></div>
+   {:else}
+    <p class="empty">{t('No AI models or ML caches found in scanned locations. Add a custom folder if your models live elsewhere.')}</p>
+   {/if}
   {/each}
  </article>
 
@@ -407,5 +413,6 @@
  .tag.warn-tag{background:var(--hover);color:var(--ink)}
  .busyrow{opacity:.68}
  .empty{padding:18px 0}
+ .empty-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 0}
  .sub{display:block;font-weight:400;font-size:11px}
 </style>

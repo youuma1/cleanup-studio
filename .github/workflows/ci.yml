@@ -33,6 +33,14 @@ jobs:
           .\node_modules\.bin\vite.cmd build --config demo/vite.config.mjs
           if ($LASTEXITCODE) { throw 'Demo build failed' }
           git diff --exit-code -- ../docs/demo/index.html
+      - name: Run browser demo Playwright suites
+        run: |
+          python -m pip install playwright==1.65.3
+          if ($LASTEXITCODE) { throw 'Playwright install failed' }
+          python -u tests/keyboard_demo.py
+          if ($LASTEXITCODE) { throw 'keyboard_demo.py failed' }
+          python -u tests/tweaks_demo.py
+          if ($LASTEXITCODE) { throw 'tweaks_demo.py failed' }
       - name: Run CoreAndBridge.Tests console assertions
         run: |
           $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'

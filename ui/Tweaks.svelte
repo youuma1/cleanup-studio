@@ -4,11 +4,13 @@
  import {call,demo} from './rpc'
  import {t} from './locale.svelte'
  import {labelsFor,tweakIds} from './labels'
+ import {searchMatcher} from './command-search'
  type Change={path:string,kind:string,now:string,next:string,before:string}
  type Preview={id:string,conflict?:boolean,diff:Change[]|null}
  type Row=Preview & {category:string,scope:string,refresh:string,user:string,machine:string,on:boolean,saved:boolean,
   blocked:boolean,reason:string,conflict:boolean,drift:boolean,buildChanged:boolean,stage:string}
- let {privacy,busy=$bindable(),query=$bindable()}:{privacy:boolean,busy:string,query:string}=$props()
+ let {privacy,focusNonce=0,busy=$bindable(),query=$bindable()}:{privacy:boolean,focusNonce?:number,busy:string,query:string}=$props()
+ $effect(()=>{if(focusNonce){group='';filter=''}})
  const labels=$derived(labelsFor(t))
  const groups=['Explorer','Taskbar','Input','Start & privacy','Windows AI diagnostics']
  const filters=['Zero UAC','With history','Drift','After Windows update','Unavailable']
@@ -82,13 +84,16 @@
   'privacy.noFinishSetupNag':'Disable post-update full-screen account setup nag',
   'privacy.noSearchHighlights':'Hide daily web illustrations in Search box'
  }
- const effect=(x:Row)=>t(effectMap[x.id]||'Policy only')
- const description=(x:Row)=>[effect(x),category(x),x.refresh,x.reason].filter((v,i,a)=>v&&a.indexOf(v)===i).map(k=>t(k)).join(' · ')
+ const tweakEffect=(x:Row)=>t(effectMap[x.id]||'Policy only')
+ const description=(x:Row)=>[tweakEffect(x),category(x),x.refresh,x.reason].filter((v,i,a)=>v&&a.indexOf(v)===i).map(k=>t(k)).join(' · ')
  const saved=$derived(rows.filter(x=>x.saved))
  const desired=$derived(saved.filter(x=>x.stage))
- const visible=$derived(rows.filter(x=>(!group||group===category(x))&&
-  (!filter||[!ai(x),x.saved,x.drift,x.buildChanged,!!x.reason&&!ai(x)][filters.indexOf(filter)])&&
-  [x.id,labels[x.id],description(x),privacy?'':x.diff?.map(d=>d.path.split('\\').pop()).join(' ')].join(' ').toLowerCase().includes(query.trim().toLowerCase())))
+ const matches=$derived(searchMatcher(query))
+ const visible=$derived(rows.filter(x=>{
+  if(group&&group!==category(x))return false
+  if(filter&&![!ai(x),x.saved,x.drift,x.buildChanged,!!x.reason&&!ai(x)][filters.indexOf(filter)])return false
+  return matches([x.id,labels[x.id],description(x),privacy?'':x.diff?.map(d=>d.path.split('\\').pop()).join(' ')].join(' '))
+ }))
  const hidden=$derived(picked.filter(id=>!visible.some(x=>x.id===id)).length)
  const repair=$derived(rows.filter(x=>x.drift&&available(x)&&picked.includes(x.id)).map(x=>x.id))
  const value=(s:string)=>!s||s==='invalid'||s==='unavailable'?t('Unavailable'):s==='denied'?t('Access denied'):s.startsWith('missing')||s==='Unavailable'?t(s):s
@@ -226,7 +231,7 @@
      <div class="line">
       <div class="tweak-info">
        <label for={'tw-'+x.id}>{labels[x.id]}</label>
-       <p class="effect">{effect(x)}</p>
+       <p class="effect">{tweakEffect(x)}</p>
       </div>
       <div class="tweak-ctrl">
        <span class={['status-pill', { positive: x.on, warning: x.conflict||x.drift }]}>{t(statusKey(x))}</span>
@@ -246,7 +251,11 @@
  </article>
 {/if}
 {/each}
-{#if !visible.length&&!busy}<p>{t('No results')}</p>{/if}
+{#if !visible.length&&!busy}
+ {#if rows.length>0&&(query.trim()||group||filter)}
+  <article class="line"><span role="status">{t('No matches')}</span><button type="button" onclick={()=>{query='';group='';filter=''}}>{t('Reset')}</button></article>
+ {:else}<p>{t('No results')}</p>{/if}
+{/if}
 <article class="bar action-dock">
  <div class="dock-start">
   {#if notice}<span role="status">{notice}</span>{/if}

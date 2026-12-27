@@ -2,6 +2,7 @@
  import {onMount} from 'svelte'
  import {History,RefreshCw,Undo2} from '@lucide/svelte'
  import {call} from './rpc'
+ import {searchMatcher} from './command-search'
  let {ru,privacy,badge,busy=$bindable()}:{ru:boolean,privacy:boolean,badge:()=>Promise<void>,busy:string}=$props()
  type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak',enabled?:boolean,conflict?:boolean}
  let loaded=$state(false)
@@ -10,8 +11,9 @@
  const labels=$derived({startup:t('Startup'),vault:t('Quarantine'),tweak:t('Registry')})
  $effect(()=>{if(privacy)query=''})
  let visible=$derived.by(()=>{
-  const term=privacy?'':query.trim().toLowerCase()
-  return rows.filter(x=>(!filter||filter===x.kind)&&(!term||x.name.toLowerCase().includes(term)))
+  const term=privacy?'':query
+  const matches=searchMatcher(term)
+  return rows.filter(x=>(!filter||filter===x.kind)&&matches(x.name))
  })
  async function refresh(id?:string){
    if(busy)return
@@ -53,7 +55,13 @@
  <b>{privacy&&x.kind!=='tweak'?'••••':x.name}</b>
  {#if x.kind==='startup'} · {x.enabled?t('Enabled'):t('Disabled')}{/if}</div>
  <button disabled={!!busy} onclick={()=>refresh(x.id)}><Undo2/>{t('Undo')}</button></article>
-{:else}{#if !busy&&(!status||loaded)}<article class="empty-state" role="status"><History/><strong>{t('No reversible actions')}</strong><p>{t('Quarantine')} · {t('Startup')} · {t('Registry')}</p></article>{/if}{/each}
+{:else}{#if !busy&&(!status||loaded)}
+ {#if rows.length>0&&(query.trim()||filter)}
+  <article class="empty-state" role="status"><History/><strong>{t('No matches')}</strong><button type="button" onclick={()=>{query='';filter=''}}>{t('Reset')}</button></article>
+ {:else}
+  <article class="empty-state" role="status"><History/><strong>{t('No reversible actions')}</strong><p>{t('Quarantine')} · {t('Startup')} · {t('Registry')}</p></article>
+ {/if}
+{/if}{/each}
 <style>
  .heading h1{display:inline-flex;align-items:center;gap:10px}
  .count{font-size:13px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--tint);color:var(--mint);line-height:1.4;font-variant-numeric:tabular-nums}

@@ -6,7 +6,7 @@ export type Card = {
  bytes:number, count:number, seconds:number, parts:number[]
 }
 
-export function renderCard(data:Card,canvas=document.createElement('canvas')){
+export function renderCard(data:Card,canvas=document.createElement('canvas'),caption=''){
  const {mode,bytes,count,seconds,parts}=data
  const locale=document.documentElement.lang
  const number=(n:number)=>new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(n)
@@ -28,10 +28,20 @@ export function renderCard(data:Card,canvas=document.createElement('canvas')){
  bg.addColorStop(0,'#0e1218');bg.addColorStop(1,'#131a24')
  c.fillStyle=bg;c.fillRect(0,0,1200,630)
  const glow=c.createRadialGradient(1020,120,20,1020,120,460)
- glow.addColorStop(0,'rgba(45,212,191,0.14)');glow.addColorStop(1,'rgba(45,212,191,0)')
+ glow.addColorStop(0,'rgba(45,212,191,0.16)');glow.addColorStop(1,'rgba(45,212,191,0)')
  c.fillStyle=glow;c.fillRect(0,0,1200,630)
+ const glowBlue=c.createRadialGradient(180,520,20,180,520,420)
+ glowBlue.addColorStop(0,'rgba(110,148,255,0.10)');glowBlue.addColorStop(1,'rgba(110,148,255,0)')
+ c.fillStyle=glowBlue;c.fillRect(0,0,1200,630)
+ // Subtle ambient dot grid on top-right
+ c.fillStyle='rgba(255,255,255,0.035)'
+ for(let gx=720;gx<1160;gx+=28){
+   for(let gy=48;gy<280;gy+=28){
+     c.beginPath();c.arc(gx,gy,1.2,0,Math.PI*2);c.fill()
+   }
+ }
  // Subtle hairline outer frame
- c.strokeStyle='rgba(255,255,255,0.09)';c.lineWidth=1.5
+ c.strokeStyle='rgba(255,255,255,0.10)';c.lineWidth=1.5
  c.beginPath();c.roundRect(24,24,1152,582,24);c.stroke()
  function line(text:string,x:number,y:number,px:number,color='#eef4fc',width=1060,weight=600){
    c.fillStyle=color
@@ -59,8 +69,8 @@ export function renderCard(data:Card,canvas=document.createElement('canvas')){
  c.textAlign='left'
  // Hero metric
  line(titles[mode],70,188,30,muted,1000,500)
- line((mode==='changes'&&bytes>0?'+':'')+size(bytes),66,312,124,'#f8fafc',1060,700)
- const detail=[count?(mode==='ai'?t('Total models'):t('Files'))+'  '+number(count):'',seconds?number(seconds)+t(' s'):''].filter(Boolean)
+ line((mode==='changes'&&bytes>0?'+':bytes<0?'−':'')+size(Math.abs(bytes)),66,312,124,'#f8fafc',1060,700)
+ const detail=[caption,count?(mode==='ai'?t('Total models'):t('Files'))+'  '+number(count):'',seconds?number(seconds)+t(' s'):''].filter(Boolean)
  line(detail.join('   ·   '),70,368,26,muted,1060,500)
  // Rounded pill-segmented spectrum bar
  const barY=414,barH=total?22:6,barW=1060
@@ -77,13 +87,15 @@ export function renderCard(data:Card,canvas=document.createElement('canvas')){
    c.beginPath();c.roundRect(x,barY,Math.min(w,70+barW-x),barH,barH/2);c.fill()
    x+=rawW
  }
- // Top 3 breakdown pills with colored dots
+ // Top 3 breakdown pills with colored dots (or clean privacy/trust pills when no category breakdown)
  const pillY=468
+ const pills=rows.length
+   ? rows.slice(0,3).map(({label,n,color})=>({text:label+'  '+size(n),color}))
+   : [{text:t('Local processing'),color:accent},{text:t('Standard user'),color:'#85aeff'}]
  let px=70
- for(const {label,n,color} of rows.slice(0,3)){
-   const txt=label+'  '+size(n)
+ for(const {text:txt,color} of pills){
    c.font='500 20px "Segoe UI Variable Text","Segoe UI",sans-serif'
-   const tw=Math.min(340,c.measureText(txt).width+52)
+   const tw=Math.min(420,c.measureText(txt).width+52)
    if(px+tw>1140)break
    c.fillStyle='#161c25';c.strokeStyle='rgba(255,255,255,0.09)';c.lineWidth=1
    c.beginPath();c.roundRect(px,pillY,tw,44,22);c.fill();c.stroke()

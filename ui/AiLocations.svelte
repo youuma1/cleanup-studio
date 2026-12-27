@@ -3,13 +3,13 @@
 </script>
 <script lang="ts">
  import {t} from './locale.svelte'
- let {rows,disabled,remove}:{rows:Location[],disabled:boolean,remove:(index:number)=>void}=$props()
+ let {rows,disabled,privacy=false,remove}:{rows:Location[],disabled:boolean,privacy?:boolean,remove:(index:number)=>void}=$props()
  const missing=$derived(rows.filter(r=>r.status==='Path not found'&&r.index<0))
 </script>
 {#snippet location(row:Location)}
  <div>
   <strong>{row.platform} · {t(row.source)}</strong>
-  <small>{row.path}</small>
+  <small>{privacy?'••••':row.path}</small>
   {#if row.status!=='Path not found'||row.index>=0}<span>{t(row.status)}</span>{/if}
   {#if row.index>=0}<button {disabled} onclick={()=>remove(row.index)}>{t('Remove')}</button>{/if}
  </div>

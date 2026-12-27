@@ -4,7 +4,7 @@
  import {t} from './locale.svelte'
  import {renderCard,type Card} from './card'
  import {tick} from 'svelte'
- let {bytes,seconds=0,count=0,groups=[],mode}:{bytes:number,seconds?:number,count?:number,groups?:{group:number,bytes:number}[],mode:Card['mode']}=$props()
+ let {bytes,seconds=0,count=0,groups=[],mode,caption=''}:{bytes:number,seconds?:number,count?:number,groups?:{group:number,bytes:number}[],mode:Card['mode'],caption?:string}=$props()
  let status=$state(''),pending=$state(false),png=$state(''),canvas=$state<HTMLCanvasElement>()
  const input=$derived({mode,bytes,count,seconds,parts:Array.from({length:8},(_,i)=>groups.reduce((n,g)=>n+(g.group===i?g.bytes:0),0))})
  let snapshot=$state.raw<Card>()
@@ -16,7 +16,7 @@
      if(current!==input)return
      snapshot=current
      await tick()
-     png=renderCard(data,canvas)
+     png=renderCard(data,canvas,caption)
    }catch{snapshot=undefined;status=t('Export failed')}finally{pending=false}
  }
  async function share(save:boolean){

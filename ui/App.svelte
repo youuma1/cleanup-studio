@@ -1,8 +1,9 @@
 <script lang="ts">
  import {formatSize} from './format'
+ import {searchCommands} from './command-search'
  import {diskProgress,quantity} from './progress'
  import {renderCard} from './card'
- import {onMount,tick} from 'svelte'
+ import {onMount,tick,untrack} from 'svelte'
  import Undo from './Undo.svelte'
  import Share from './Share.svelte'
  import AiRadar from './AiRadar.svelte'
@@ -19,6 +20,7 @@
   if(route==='disk'&&trail?.length){await tick();explorer?.resume(trail)}
  }
  import ForecastCard from './ForecastCard.svelte'
+ import ImpactCard from './ImpactCard.svelte'
  let viewport=$state(window.innerWidth),manual=$state<boolean>(),settingsTab=$state<'general'|'trust'>('general')
  let compact=$derived(manual??viewport<970)
  import {History,PanelLeft,Search,LayoutDashboard,Brush,Copy,CodeXml,LockOpen,PanelsTopLeft,Rocket,SlidersHorizontal,Gamepad2,Settings2,EyeOff,Eye,Sun,Moon,Cpu,MemoryStick,ScanLine,HardDrive,CheckCircle2,ShieldCheck,ArrowRight,RefreshCw,BrainCircuit,X} from '@lucide/svelte'
@@ -40,15 +42,6 @@
  }
  function summary(r:Result){return (r.quarantined?t('Quarantined · space not freed '):t('Deleted '))+size(r.bytes)+t(' in ')+r.seconds.toFixed(1)+t(' s')}
  function share(r:Result){call('share',{text:summary(r)+' · '+r.outcome+' · '+t('Errors')+' '+r.failed}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))}
- function rank(s:string){
-  let pos=-1,score=0
-  for(const c of query.trim().toLowerCase()){
-   const next=s.toLowerCase().indexOf(c,pos+1)
-   if(next<0)return Infinity
-   score+=next-pos-1;pos=next
-  }
-  return score
- }
  const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,sidebar:PanelLeft,cleanup:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
  const commands=$derived.by(()=>{
   const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
@@ -58,7 +51,7 @@
   const labels=labelsFor(t)
   for(const key of prefs?.tweaks??[])names['item/'+key]=labels.tweaks+' · '+labels[key]
   for(const key of ['appx','winget','pins','history','left'])names['tab/'+key]=(key==='appx'?'AppX':key==='left'?names.apps:'WinGet')+' · '+labels[key]
-  return Object.entries(names).map(([id,name])=>({id,name,score:rank(name+' '+id)})).filter(x=>isFinite(x.score)).sort((a,b)=>a.score-b.score)
+  return searchCommands(names,query)
  })
  async function choose(id:string){
   dialog.close()
@@ -87,7 +80,9 @@
   if(!prefs||prefs.probe||busy)return
   query='';cursor=0;finding=find
   if(!dialog.open)dialog.showModal()
-  await tick();search.focus()
+  await tick()
+  dialog.querySelector('.active')?.scrollIntoView({block:'nearest'})
+  search.focus()
  }
  import ShortcutsDialog from './ShortcutsDialog.svelte'
  import {shortcut} from './shortcuts'
@@ -95,10 +90,11 @@
  function hotkey(e:KeyboardEvent){
   const k=e.code
   if(dialog?.open){
+   if(e.target!==search||e.defaultPrevented||e.isComposing||e.keyCode===229)return
    if(k==='Enter'){
     e.preventDefault()
-    if(finding){dialog.close();(window as any).find(query,false,false,true)}
-    else void choose(commands[cursor]?.id)
+    if(finding){dialog.close();if(query.trim())(window as any).find(query,false,false,true)}
+    else if(commands[cursor])void choose(commands[cursor].id)
    }else if(!finding&&commands.length&&['ArrowUp','ArrowDown'].includes(k)){
     e.preventDefault();cursor=(cursor+(k==='ArrowUp'?-1:1)+commands.length)%commands.length
     void tick().then(()=>dialog.querySelector('.active')?.scrollIntoView({block:'nearest'}))
@@ -135,7 +131,7 @@
  import Space from './Space.svelte'
  let space=$state('')
  $effect(()=>{void space;void home;window.scrollTo(0,0)})
- import {events,call} from './rpc'
+ import {events,call,demo} from './rpc'
  type Prefs={profile:number,dark:boolean,backdrop:boolean,brand:string,privacy:boolean,user:string|null,theme:string,lang:string,choice:string,languages:Record<string,string>,dict:Record<string,string>,probe:boolean,accent:string|null,tweaks:string[],version:string}
  type Disk={system:boolean,name:string,label?:string,free:number,total:number}
  type Metrics={cpu:number|null,ram:number,total:number,disks:Disk[]}
@@ -154,6 +150,11 @@
  let usagePct=$derived(disk&&disk.total>0?100*(1-disk.free/disk.total):0)
  let ringColor=$derived(usagePct>92?'#ef5b67':usagePct>80?'#e5a03a':'var(--mint)')
  let startingDisk=$state(false)
+ $effect(()=>{
+  if(!demo)return
+  const detail={idle:revealed&&!busy&&!startingDisk,view:space||(!home?'scan':'home')}
+  untrack(()=>events.dispatchEvent(new CustomEvent('demo-navigation',{detail})))
+ })
  async function startDisk(system:boolean,dropId?:string){
   startingDisk=true;space='disk';await tick();explorer?.scan(system,dropId);startingDisk=false
  }
@@ -323,10 +324,10 @@
  <button data-settings title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class={{ active: space==='settings' }} aria-current={space==='settings'?'page':undefined} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
 </header>
 <ShortcutsDialog bind:this={help}/>
-<dialog bind:this={dialog} aria-label={t('Commands')}>
- <small class="keys">↑ ↓ · ↵ · {t("Close")} ⎋</small>
- <input bind:this={search} class="field" placeholder={finding?t('Find on page'):t('Search commands…')} bind:value={query} oninput={()=>cursor=0}/>
- {#if !finding}<div>{#each commands as c,i}{const Icon=$derived(symbols[c.id.split("/")[0]]??ArrowRight)}<button class={{ active: cursor===i }} onclick={()=>choose(c.id)}><Icon/>{c.name}{#if cursor===i}<kbd>↵</kbd>{/if}</button>{:else}<small>{t('No matches')}</small>{/each}</div>{/if}
+<dialog class="command-dialog" bind:this={dialog} aria-label={finding?t('Find on page'):t('Commands')}>
+ <small class="keys">{#if !finding}↑ ↓ · {/if}↵ · {t("Close")} ⎋</small>
+ <input bind:this={search} class="field" aria-label={finding?t('Find on page'):t('Search commands…')} placeholder={finding?t('Find on page'):t('Search commands…')} aria-describedby={!finding&&commands[cursor]?'active-command':undefined} bind:value={query} oninput={()=>cursor=0}/>
+ {#if !finding}<div>{#each commands as c,i (c.id)}{const Icon=$derived(symbols[c.id.split("/")[0]]??ArrowRight)}<button class={{ active: cursor===i }} id={cursor===i?'active-command':undefined} onclick={()=>choose(c.id)}><Icon/>{c.name}{#if cursor===i}<kbd aria-hidden="true">↵</kbd>{/if}</button>{:else}<small role="status">{t('No matches')}</small>{/each}</div>{/if}
 </dialog>
 {#if notice}<article class="toast" role="status">{notice}</article>{/if}
 <section>
@@ -447,6 +448,7 @@
    <button class="primary" disabled={!!busy||prefs.probe} onclick={()=>startDisk(true)}><ScanLine/>{t('X-Ray')} {disk?.label??''}</button>
    <button disabled={!!busy||prefs.probe} onclick={()=>startDisk(false)}>{t('Analyze folder')}</button>
   </div>
+  <p class="scan-hint">{t('See what takes up space. Scanning leaves your files in place.')}</p>
  </article>
  <div class="shortcuts">
   <button disabled={!!busy||prefs.probe} onclick={()=>plan?home=false:run()}><span class="sc-icon"><Brush/></span><span class="sc-text"><strong>{plan?t('Review'):t('Smart Scan')}</strong><small>{t('Caches, temp files and Recycle Bin')}</small></span></button>
@@ -470,7 +472,7 @@
  {/each}
  </div>
  </details>
- {#if revealed}<StorageChangesCard onCount={value=>count=value} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/>{/if}
+ {#if revealed}<StorageChangesCard onCount={value=>count=value} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/><ImpactCard {size} disabled={prefs.probe||!!busy} refreshKey={count??0}/>{/if}
  {/if}
  {#if !home||busy}
  <article class={['action', { pinned: !!plan&&!home }]}>
@@ -517,7 +519,7 @@
   </article>
  {/if}
  {/if}
- <footer><ShieldCheck/>{t('Local processing')}{#if prefs.probe}<small>{'PROBE'}</small>{/if}</footer>
+ <footer><ShieldCheck/>{t('Local processing')}{#if prefs.probe}<small>{'PROBE'}</small>{:else}<button type="button" class="footer-keys" disabled={!!busy} onclick={()=>help.show()}><kbd>?</kbd><span>{t('Shortcuts')}</span></button>{/if}</footer>
 {/key}
 </section>
 {/if}

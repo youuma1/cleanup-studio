@@ -1,4 +1,4 @@
-[Русский](README.ru.md) · **[Try Interactive Demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[Русский](README.ru.md) · **[Download for Windows](#download--choose-a-build)** · **[Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 # Cleanup Studio — Windows Disk & AI Model Analyzer
 
@@ -11,7 +11,9 @@ Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, 
 [![Lite x64 ~942 KB](https://img.shields.io/badge/Lite%20x64-~942%20KB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Interactive Demo](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
-Start **Disk X-Ray** in one click, inspect sparse/compressed physical disk usage, compare folder snapshots over time, review local AI model bundles in **AI Radar 3.1**, and preview 50 per-user Windows tweaks with **Exact Snapshot Undo** — all offline, without UAC, and with reversible **Quarantine**.
+See what’s filling your Windows drive. Map large folders, compare snapshots over time, and find duplicate local AI models. Review files before moving them to **Quarantine**, where you can restore them.
+
+Try a workflow with sample data. [Review a cleanup](https://youuma1.github.io/cleanup-studio/demo/#smart-scan) · [Map disk usage](https://youuma1.github.io/cleanup-studio/demo/#disk-x-ray) · [Review AI model copies](https://youuma1.github.io/cleanup-studio/demo/#ai-radar) · [Preview a Windows tweak](https://youuma1.github.io/cleanup-studio/demo/#windows-tweaks)
 
 ![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
 
@@ -20,6 +22,9 @@ Start **Disk X-Ray** in one click, inspect sparse/compressed physical disk usage
 ---
 
 ## Download & choose a build
+
+Choose **Standalone** for your Windows architecture, extract the ZIP, and open **Cleanup Studio.exe**. All builds require WebView2. Choose **Lite** if you already have the matching .NET 10 Desktop Runtime.
+Check your architecture in **Settings → System → About → System type**.
 
 | Build / Channel | Arch | Size (`v1.8.1`) | Requirements & notes |
 | --- | --- | ---: | --- |
@@ -159,7 +164,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-
 | [src/App](src/App/) | Windows shell, CLI entry points, updater and WebView2 bridge |
 | [src/Core](src/Core/) | Zero-dependency disk analysis, AI Radar, FileGuard and cleanup safeguards |
 | [ui](ui/) | Svelte 5 interface and synthetic browser demo |
-| [locales](locales/) | 9 translation dictionaries (734 synced keys) |
-| [tests](tests/) | .NET regression suite (1,081 checks), layout & browser demo checks |
+| [locales](locales/) | 9 translation dictionaries (801 synced keys) |
+| [tests](tests/) | .NET regression suite (1,130 checks), layout & browser demo checks |
 | [packaging](packaging/) | WinGet and Scoop manifests, third-party licenses |
 | [docs](docs/) | Website, offline demo, architecture and CLI guides |

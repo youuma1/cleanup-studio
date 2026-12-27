@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -11,9 +10,6 @@ using System.Threading;
 using CleanupStudio;
 
 internal static class RegressionTests {
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
-    static extern bool CreateHardLink(string lpFileName,string lpExistingFileName,IntPtr lpSecurityAttributes);
-
     static byte[] Bytes(int seed,int length)=>Enumerable.Range(0,length).Select(i=>(byte)((i*37+seed)%251)).ToArray();
     static string Hex(byte[] data)=>Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
     static string HexText(string text)=>Hex(Encoding.UTF8.GetBytes(text));
@@ -128,7 +124,7 @@ internal static class RegressionTests {
         string layer=Path.Combine(blobs,"sha256-"+layerHex),config=Path.Combine(blobs,"sha256-"+configHex),configB=Path.Combine(blobs,"sha256-"+configBHex);
         File.WriteAllBytes(layer,Bytes(7,4096));File.WriteAllBytes(config,Bytes(8,512));File.WriteAllBytes(configB,Bytes(17,640));
         string alias=Path.Combine(local,"blob-hardlink-alias.bin");
-        bool linked=CreateHardLink(alias,layer,IntPtr.Zero);
+        bool linked=HardLinkTestHelper.TryCreate(alias,layer);
         check(linked,"Ollama hardlink fixture created");
         string manifestA=Path.Combine(manifests,"latest"),manifestB=Path.Combine(manifests,"second");
         File.WriteAllText(manifestA,JsonSerializer.Serialize(new{

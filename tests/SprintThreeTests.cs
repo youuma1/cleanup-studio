@@ -1,13 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using CleanupStudio;
 
 internal static class SprintThreeTests {
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
-    static extern bool CreateHardLink(string lpFileName,string lpExistingFileName,IntPtr lpSecurityAttributes);
 
     static void TestSprintFour(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         foreach(uint attr in new uint[]{0x1000,0x40000,0x400000})
@@ -105,7 +102,7 @@ internal static class SprintThreeTests {
         reject(()=>LargestFiles.Capture(original,bound),"Largest replacement rejected despite same size and timestamp");
         var file=scan.TopFiles[0];
         var identity=LargestFiles.Capture(file);
-        check(CreateHardLink(Path.Combine(root,"alias.mp4"),file.FullPath,IntPtr.Zero),"Largest file linked");
+        check(HardLinkTestHelper.TryCreate(Path.Combine(root,"alias.mp4"),file.FullPath),"Largest file linked");
         reject(()=>LargestFiles.Capture(file,identity),"Largest file rechecks links");
         reject(()=>LargestFiles.Capture(new DiskFileItem{FullPath=Path.Combine(Environment.SystemDirectory,"test14.dat")}),"Largest system file blocked");
     }
@@ -138,7 +135,7 @@ internal static class SprintThreeTests {
             check((AiRadar.ComputeSampleSha256(other,default)==sample)==(position==100000),"GGUF sample offset "+position);
         }
         var linked=Write(@"custom\linked.gguf",length);
-        check(CreateHardLink(Path.Combine(home,"external.gguf"),linked,IntPtr.Zero),"External model link created");
+        check(HardLinkTestHelper.TryCreate(Path.Combine(home,"external.gguf"),linked),"External model link created");
         var scan=AiRadar.Scan(new AiRadarOptions{
             UserProfile=home,LocalAppData=local,AppData=roaming,MinModelBytes=1,IncludeDefaultCaches=true,
             CustomFolders=[Path.GetDirectoryName(original)],ActiveProcessProvider=()=>[]
@@ -173,7 +170,7 @@ internal static class SprintThreeTests {
         foreach(var entry in vault.ListEntries())vault.RestoreEntry(entry.Id,default);
         check(files.All(File.Exists),"Restore six caches");
         var uv=Inspect().Single(i=>i.Platform=="uv");
-        check(CreateHardLink(Path.Combine(home,"dependency.dat"),files[0],IntPtr.Zero),"Cache link created after scan");
+        check(HardLinkTestHelper.TryCreate(Path.Combine(home,"dependency.dat"),files[0]),"Cache link created after scan");
         reject(()=>DeveloperStorageInspector.QuarantineSelected([uv],rules,vault,default),"Revalidate hard links before cache move");
         check(Inspect().Single(i=>i.Platform=="uv").ReadOnly&&File.Exists(files[0]),"Linked cache stays read-only");
     }
@@ -632,7 +629,7 @@ internal static class SprintThreeTests {
         var hlOriginal=Path.Combine(janDir,"hardlinked.gguf");
         var hlAlias=Path.Combine(lmDir,"hardlinked-alias.gguf");
         File.WriteAllBytes(hlOriginal,Enumerable.Range(0,5120).Select(i=>(byte)((i*7)%251)).ToArray());
-        bool hlCreated=CreateHardLink(hlAlias,hlOriginal,IntPtr.Zero);
+        bool hlCreated=HardLinkTestHelper.TryCreate(hlAlias,hlOriginal);
         check(hlCreated,"AI Radar 2.0 NTFS hard link fixture created");
 
         // 5. vLLM Windows cache

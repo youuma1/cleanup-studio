@@ -582,5 +582,6 @@ internal static class AiDependencyTests {
 internal static class HardLinkTestHelper {
     [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)]
     static extern bool CreateHardLinkW(string lpFileName,string lpExistingFileName,IntPtr lpSecurityAttributes);
-    internal static bool TryCreate(string link,string existing)=>CreateHardLinkW(link,existing,IntPtr.Zero);
+    internal static bool TryCreate(string link,string existing)=>
+        CreateHardLinkW(FileGuard.NativePath(link),FileGuard.NativePath(existing),IntPtr.Zero);
 }

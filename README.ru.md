@@ -1,4 +1,4 @@
-[English](README.md) · **[Открыть интерактивное демо](https://youuma1.github.io/cleanup-studio/demo/)** · [Сайт](https://youuma1.github.io/cleanup-studio/) · [История изменений](CHANGELOG.md) · [Безопасность](SECURITY.md)
+[English](README.md) · **[Скачать для Windows](#скачать-и-выбрать-сборку)** · **[Попробовать в браузере](https://youuma1.github.io/cleanup-studio/demo/)** · [Сайт на русском](https://youuma1.github.io/cleanup-studio/?lang=ru) · [История изменений](CHANGELOG.md) · [Безопасность](SECURITY.md)
 
 # Cleanup Studio — анализатор диска и AI-моделей для Windows
 
@@ -11,7 +11,9 @@
 [![Lite x64 ~942 КБ](https://img.shields.io/badge/Lite%20x64-~942%20KB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Интерактивное демо](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
-Запустите **Disk X-Ray** одним кликом, проверьте физический размер разрежённых и сжатых файлов на диске (`PhysicalBytes`), сравните снимки папок во времени, разберите локальные нейросети и шарды в **AI Radar 3.1** и проверьте 14 пользовательских твиков Windows с **Exact Snapshot Undo** — полностью офлайн, без UAC и с обратимой **«Корзиной»**.
+Узнайте, что занимает место на диске. Найдите самые большие папки, сравните снимки диска и проверьте копии локальных ИИ-моделей. Перед очисткой просмотрите файлы и переместите нужные в **карантин**, откуда их можно восстановить.
+
+Попробуйте на демонстрационных данных. [Проверить план очистки](https://youuma1.github.io/cleanup-studio/demo/#smart-scan) · [Исследовать диск](https://youuma1.github.io/cleanup-studio/demo/#disk-x-ray) · [Найти копии ИИ-моделей](https://youuma1.github.io/cleanup-studio/demo/#ai-radar) · [Посмотреть настройки Windows](https://youuma1.github.io/cleanup-studio/demo/#windows-tweaks)
 
 ![Главная панель Disk X-Ray на демонстрационных данных](docs/screenshots/dashboard.png)
 
@@ -20,6 +22,9 @@
 ---
 
 ## Скачать и выбрать сборку
+
+Выберите **Standalone** для вашей архитектуры Windows, распакуйте ZIP и откройте **Cleanup Studio.exe**. Всем сборкам нужен WebView2. Выберите **Lite**, если у вас уже установлен .NET 10 Desktop Runtime нужной архитектуры.
+Архитектура указана в разделе **Параметры → Система → О системе → Тип системы**.
 
 | Сборка / канал | Архитектура | Размер (`v1.8.1`) | Требования и особенности |
 | --- | --- | ---: | --- |
@@ -149,7 +154,7 @@ Read-only сканирование, снимки, проверка целост�
 | [src/App](src/App/) | Оболочка Windows, CLI, обновлятор и мост WebView2 |
 | [src/Core](src/Core/) | Zero-dependency анализ диска, AI Radar, FileGuard и защитные механизмы |
 | [ui](ui/) | Интерфейс Svelte 5 и синтетическое браузерное демо |
-| [locales](locales/) | 9 словарей локализации (734 синхронизированных ключа) |
-| [tests](tests/) | Набор тестов .NET (1 081 проверка), проверки упаковки и демо |
+| [locales](locales/) | 9 словарей локализации (801 синхронизированный ключей) |
+| [tests](tests/) | Набор тестов .NET (1 130 проверок), проверки упаковки и демо |
 | [packaging](packaging/) | Манифесты WinGet и Scoop, лицензии сторонних компонентов |
 | [docs](docs/) | Сайт, офлайн-демо, архитектура и справочник CLI |

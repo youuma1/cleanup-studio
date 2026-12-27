@@ -7,6 +7,7 @@
  import StorageChangesCard from './StorageChangesCard.svelte'
  import DeveloperStorage from './DeveloperStorage.svelte'
  import {call,perform} from './rpc'
+ import {searchMatcher} from './command-search'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
  type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
  type Artifact=Row & {kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
@@ -38,13 +39,14 @@
  type Shot={id:string,name:string,date:string,path:string,bytes:number}
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
  let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),diff=$state<Diff>()
+ let drivesFailed=$state(false),driveRetry=$state(0)
  let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state('')
  let sortBy=$state<'size'|'name'|'kind'|'date'>('size'),sortDir=$state<'asc'|'desc'>('desc')
  let fileKinds=$derived({video:t('Video'),model:t('AI models'),archive:t('Archives'),image:t('Disk images'),other:t('Other')})
  let rows=$derived.by(()=>{
    if(tab!==2)return page.rows
-   const q=query.trim().toLowerCase()
-   const filtered=page.rows.filter(r=>(!kind||r.kind===kind)&&title(r).toLowerCase().includes(q))
+   const matches=searchMatcher(query)
+   const filtered=page.rows.filter(r=>(!kind||r.kind===kind)&&matches(title(r)))
    const dir=sortDir==='asc'?1:-1
    return [...filtered].sort((x,y)=>{
      if(sortBy==='size')return ((Number(x.bytes)||0)-(Number(y.bytes)||0))*dir
@@ -61,10 +63,18 @@
  })
  const signed=(n:number)=>(n>0?'+':n<0?'−':'')+size(Math.abs(n))
  $effect(()=>{
-   const mask=privacy, generation=refreshKey
+   void privacy;void refreshKey
+   shots=[];diff=undefined;label=query=kind=a=b=''
+ })
+ $effect(()=>{
+   void privacy;void refreshKey;void driveRetry
    let active=true
-   drives=[];shots=[];diff=undefined;label=query=kind=a=b=''
-   if(!dev&&!disabled)call<Drive[]>('disk.drives').then(result=>{if(active)drives=result}).catch(()=>{})
+   drivesFailed=false
+   if(!dev&&!disabled)call<Drive[]>('disk.drives').then(result=>{
+     if(active)drives=result
+   },()=>{
+     if(active)drivesFailed=true
+   })
    return ()=>{active=false}
  })
  function snapshots(save=false){run(async()=>{
@@ -168,6 +178,12 @@
 {:else}
 
 {#if message}<p role="status">{message}</p>{/if}
+{#if !dev&&drivesFailed}
+ <div class="bar">
+  <span role="status">{t('Multi-Drive Overview')} · {t('Unavailable')}</span>
+  <button disabled={disabled||!!busy} onclick={()=>driveRetry++}>{t('Refresh')}</button>
+ </div>
+{/if}
 {#if !dev&&drives.length}
  <strong>{t('Multi-Drive Overview')}</strong>
  <div class="drives">
@@ -248,7 +264,8 @@
     <option value="date">{t('Date')}</option>
    </select>
    <button onclick={()=>sortDir=sortDir==='desc'?'asc':'desc'} title={t('Sort')} aria-label={t('Sort')}>{sortDir==='desc'?'↓':'↑'}</button>
-   <b>{rows.length} / {page.total}</b>
+   <b role="status">{rows.length} / {page.total}</b>
+   {#if query||kind}<button onclick={()=>{query='';kind=''}}>{t('Clear')}</button>{/if}
   </div>
  {:else if tab===5}
  <div class="bar"><div class="segmented">{#each [t('24 hours'),t('7 days'),t('30 days')] as label,i}
@@ -268,7 +285,7 @@
   {/if}
  <h3>{title(current)}</h3>
  {#if choice}<div class="bar" style="position:sticky;top:0;background:var(--panel);z-index:1">
-  <span>{t('Select')} · {title(choice)}</span>{size(choice.bytes)} {#if choice.delta} (+{size(choice.delta)}){/if}
+  <span>{t('Select')} · {title(choice)}</span>{size(choice.bytes)} {#if choice.delta} ({signed(choice.delta)}){/if}
   {#if choice.category||choice.folder}<button onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
  </div>{/if}
  <div class="list">
@@ -277,10 +294,10 @@
    <button class="item" id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
     {#if r.category||tab===4}
-     <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk.branch.node.bytes)||1)+'%'}/></svg>
+     <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={Math.max(0,Math.min(100,100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk.branch.node.bytes)||1)))+'%'}/></svg>
     {/if}
     {#if r.date}<time>{new Date(r.date).toLocaleDateString(document.documentElement.lang)}</time>{/if}
-    {#if r.fresh}<em>{t('New')}</em>{:else if r.delta}<em>{r.delta>0?'+':''}{size(r.delta)}</em>{/if}
+    {#if r.fresh}<em>{t('New')}</em>{:else if r.delta}<em>{signed(r.delta)}</em>{/if}
     <b>{size(r.bytes)}{#if r.physical!=null&&r.physical<r.bytes} ({t('On disk')} {size(r.physical)}){/if}</b>
    </button>
    {#if tab>=2&&tab!==4&&!privacy&&!r.locked}
@@ -291,7 +308,7 @@
    {/if}
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>
- {:else}<p>{t('No entries')}</p>{/each}
+ {:else}<p>{t(tab===2&&(query.trim()||kind)?'No matches':'No entries')}</p>{/each}
  </div>
  {#if choice&&!privacy&&!choice.category&&!choice.locked&&tab!==4}
   <div class="bar"><button onclick={()=>action('shell.openApprovedLocation')}>{t('Show in Explorer')}</button>

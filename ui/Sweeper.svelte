@@ -2,6 +2,7 @@
  import {onMount} from 'svelte'
  import {Download,RefreshCw,ShieldCheck,X} from '@lucide/svelte'
  import {call} from './rpc'
+ import {searchMatcher} from './command-search'
 
  type Row={id:string,name:string,ext:string,category:'installer'|'image'|'archive',bytes:number,ageDays:number,date:string}
  type Scan={scanId:string,folder:string,inspectedBytes?:number,totalBytes:number,skipped:number,errors:number,rows:Row[]}
@@ -44,7 +45,8 @@
    }
    return hints
  })
- let visible=$derived((scan?.rows??[]).filter(r=>(category==='all'||r.category===category)&&r.name.toLowerCase().includes(query.trim().toLowerCase()))
+ const matches=$derived(searchMatcher(query))
+ let visible=$derived((scan?.rows??[]).filter(r=>(category==='all'||r.category===category)&&matches(r.name))
     .sort((a,b)=>(grouped?family(a).localeCompare(family(b)):0)||(sort==='age'?b.ageDays-a.ageDays:sort==='name'?a.name.localeCompare(b.name):b.bytes-a.bytes)))
  let shown=$derived(visible.reduce((n,r)=>n+r.bytes,0))
  let chosen=$derived(new Set(selected))
@@ -138,7 +140,11 @@
     <b>{size(r.bytes)}</b>
    </label>
   {:else}
-   <p class="empty">{t('No forgotten installers, images, or heavy archives matching the current filter.')}</p>
+   {#if scan.rows.length>0&&(query.trim()||category!=='all')}
+    <div class="empty-filter"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{selected=[];query='';category='all'}}>{t('Reset')}</button></div>
+   {:else}
+    <p class="empty">{t('No forgotten installers, images, or heavy archives matching the current filter.')}</p>
+   {/if}
   {/each}
  </article>
  {#if visible.length}
@@ -172,4 +178,5 @@
  .meta strong{display:block;font-size:15px;overflow-wrap:anywhere}
  .meta small{margin:2px 0 0}
  .empty{padding:18px 0}
+ .empty-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 0}
 </style>

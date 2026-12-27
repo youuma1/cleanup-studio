@@ -48,11 +48,15 @@
  </article>
 {/if}
 {#if !data&&error}
- <article class="forecast"><div><b>{t('Storage Forecast')}</b><div>{error}</div></div></article>
+ <article class="forecast">
+  <div><b>{t('Storage Forecast')}</b><div role="alert">{error}</div></div>
+  <button type="button" class="retry-btn" {disabled} onclick={load}>{t('Refresh')}</button>
+ </article>
 {/if}
 
 <style>
- .forecast{display:flex;align-items:center;gap:14px;margin:14px 0;padding:16px 20px}
+ .forecast{display:flex;align-items:center;gap:14px;margin:14px 0;padding:16px 20px;flex-wrap:wrap}
+ .retry-btn{margin-left:auto}
  .forecast.warn{border-color:var(--blue);background:linear-gradient(110deg,var(--panel),var(--tint))}
  .forecast :global(svg){color:var(--mint);width:22px;height:22px;flex:none}
  .forecast b{display:block;font-size:15px;color:var(--ink);margin-bottom:3px}

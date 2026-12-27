@@ -1,5 +1,6 @@
 <script lang="ts">
  import {confirmationKeys} from './confirmation'
+ import {searchMatcher} from './command-search'
  import {Download,ExternalLink,PinOff,FileOutput,Info,RefreshCw,Trash2} from '@lucide/svelte'
  import Tweaks from './Tweaks.svelte'
  import {onMount} from 'svelte'
@@ -24,7 +25,8 @@
  let showSystem=$state(false)
  const protectedCount=$derived(rows.filter(x=>x.risk==='protected').length)
  const visible=$derived.by(()=>{
-  const list=rows.filter(x=>(tab!=='appx'||showSystem||x.risk!=='protected')&&((x.label??x.name)+' '+(x.info??'')).toLowerCase().includes(query.toLowerCase())&&
+  const matches=searchMatcher(query)
+  const list=rows.filter(x=>(tab!=='appx'||showSystem||x.risk!=='protected')&&matches((x.label??x.name)+' '+(x.info??''))&&
    (filter==='all'||(filter==='broken'?x.broken:filter==='on'?x.on:!x.on)))
   if(tab==='appx')list.sort((a,b)=>Number(a.risk==='protected')-Number(b.risk==='protected'))
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
@@ -97,13 +99,21 @@
    catch{refreshError=true}
   })
  }
- let pending=''
- export function jump(key:string,value:string){
-   if(key==='item'&&tab==='tweaks'){query=value;return}
-   pending=key==='item'?'tweaks':value
-   if(!busy){void open(pending);pending='';if(key==='item')query=value}
+ let pending='',pendingQuery='',focusNonce=$state(0)
+ function flushPending(){
+   if(!pending)return
+   const target=pending,q=pendingQuery
+   pending='';pendingQuery=''
+   const applyQuery=()=>{if(q){query=q;focusNonce++}}
+   if(target===tab)applyQuery()
+   else void open(target).then(applyQuery)
  }
- onMount(()=>{void open(mode).then(()=>{if(pending){void open(pending);pending=''}})})
+ export function jump(key:string,value:string){
+   pending=key==='item'?'tweaks':value
+   pendingQuery=key==='item'?value:''
+   if(!busy)flushPending()
+ }
+ onMount(()=>{void open(mode).then(flushPending)})
 </script>
 <div class="heading"><h1>{mode==='apps'?t('Apps'):labels[mode]}</h1>
  {#if tab!=='tweaks'}<button disabled={!!busy} onclick={()=>open(tab)}><RefreshCw/>{t('Refresh')}</button>{/if}</div>
@@ -124,7 +134,7 @@
  {#if tabs.length}<div class="bar"><div class="segmented">{#each tabs as key}
   <button class={{ active: key===tab||key==='winget'&&wing }} aria-pressed={key===tab||key==='winget'&&wing} onclick={()=>open(key)}>{labels[key]}</button>
  {/each}</div></div>{/if}
- {#if tab==='tweaks'}<Tweaks {privacy} bind:busy bind:query/>{:else}
+ {#if tab==='tweaks'}<Tweaks {privacy} {focusNonce} bind:busy bind:query/>{:else}
  {#if wing}<div class="bar packages">
   <div class="segmented">{#each ['winget','pins','history'] as key}<button class={{ active: tab===key }} aria-pressed={tab===key} onclick={()=>open(key)}>{labels[key]}</button>{/each}</div>
   {#if tab==='winget'}
@@ -206,7 +216,16 @@
 {/if}
   </div>
  {/each}
- </article>{:else if !busy&&!note&&tab!=='storage'}<article class="empty-card"><p>{t('No results')}</p></article>{/if}
+ </article>{:else if !busy&&!note&&tab!=='storage'}
+ <article class="empty-card">
+  {#if rows.length>0&&(query.trim()||filter!=='all')}
+   <p role="status">{t('No matches')}</p>
+   <button type="button" onclick={()=>{picked=[];query='';filter='all'}}>{t('Reset')}</button>
+  {:else}
+   <p>{t('No results')}</p>
+  {/if}
+ </article>
+{/if}
  {#if tab==='winget'||tab==='left'||tab==='appx'}
   {const allEligible=$derived(visible.filter(eligible))}
   <div class="action-dock">
@@ -234,7 +253,7 @@
  .row-btn{padding:6px 11px;font-size:12.5px;border-radius:10px;background:var(--surface-recessed);color:var(--ink)}
  .row-btn:hover:not(:disabled){background:var(--hover)}
  .row-btn.danger-subtle:hover:not(:disabled){background:color-mix(in srgb,#e58268 18%,var(--panel));color:#e58268}
- .empty-card{padding:32px 24px;text-align:center}
+ .empty-card{padding:32px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
  .empty-card p{margin:0;font-size:14px}
  .packages{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
  .packages label{font-size:13px}

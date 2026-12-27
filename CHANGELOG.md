@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Improved command search and keyboard activation in the command palette, fixed jumping directly to a tweak across views or active filters, and unified fast word-order/diacritic-insensitive search (`searchMatcher`) across Apps, AI Radar, Games, Smart Downloads, Quarantine, Undo Center, Disk Space and Tweaks.
+- Distinguished empty filter/search results (`No matches` + one-click `Reset`) from empty datasets across AI Radar, Smart Downloads, Games, Apps, Tweaks, Quarantine, Undo Center and Disk X-Ray, masked AI Radar storage location paths in Privacy Mode on the client side as well, and added retry actions when Disk X-Ray drives or Storage Forecast fail to load.
+- Added a Dashboard summary card (`ImpactCard`) with bytes moved to quarantine in the 100 most recent audit entries and an aggregate PNG preview, selected duplicate byte totals and Clear action in Duplicates, a clickable `? Shortcuts` button in the footer, signed delta formatting and clamped growth bars in Disk X-Ray / Treemap, and refreshed the PNG Share Card and social preview (`v1.8.1`).
+- Added direct browser demo links (with live `hashchange`/history routing and a `Share` dialog with manual copy fallback) for Smart Scan, Disk X-Ray, AI Radar and Windows tweaks, upgraded the website with an `EN / RU` language toggle, responsive comparison table, accurate 50-tweak summary and copyable verification command, and clarified Windows build choices in both READMEs.
+- Cleaned up 30 unused locale keys across all 9 dictionaries (801 synced keys), removed the unused 3.6 MB `demo.gif`, split `AiRadar.cs` into four modular `partial` files, and added browser demo Playwright checks to Windows CI.
+- Translated the download and comparison tables and footer. The landing page remembers the selected language and accepts `?lang=ru` links.
+
 ## [1.8.1] - 2026-12-24
 
 - **Quarantine, recovery & purge integrity (PR #26, #28):**

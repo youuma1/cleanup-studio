@@ -8,6 +8,13 @@ for(const [code,values] of Object.entries(translations)){
  assert.deepEqual(decoded,JSON.parse(readFileSync(new URL('../locales/'+code+'.json',import.meta.url))))
 }
 import {readFileSync} from 'node:fs'
+import {searchMatcher} from '../ui/command-search.ts'
+assert(searchMatcher('MANUEL parametres')('Paramètres manuel.pdf'))
+assert(searchMatcher('  ')('設定'))
+assert(searchMatcher('設定 2026')('2026 設定.txt'))
+assert(searchMatcher('item-3.zip')('item-3.zip'))
+assert(!searchMatcher('item-3.zip')('item-13.zip'))
+assert(!searchMatcher('resume missing')('Résumé.pdf'))
 import {diskProgress,quantity} from '../ui/progress.ts'
 const ru=JSON.parse(readFileSync(new URL('../locales/ru.json',import.meta.url)))
 for(const [n,word] of [[1,'игра'],[2,'игры'],[5,'игр'],[11,'игр'],[21,'игра'],[19274,'объекта']]){

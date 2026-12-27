@@ -3,6 +3,7 @@
  import FolderPreview from './FolderPreview.svelte'
  import {onMount,tick} from 'svelte'
  import {call,events,perform} from './rpc'
+ import {searchMatcher} from './command-search'
  let unresolved=$state(false)
  let feedback=$state('')
  type Entry={count:number,files:number,old14:boolean,old30:boolean,grouped:boolean,id:string,name:string,kind:string,bytes:number,date:string,expired:boolean}
@@ -27,8 +28,9 @@
  const days=(n:number)=>new Intl.NumberFormat(lang,{style:'unit',unit:'day',unitDisplay:'long'}).format(n)
  let groups=$state<Group[]>(),file=$state<Target>(),error=$state('')
  let visible=$derived.by(()=>{
-  const term=privacy?'':query.trim().toLowerCase()
-  return entries.filter(e=>(!kind||kind===e.kind)&&(!term||e.name?.toLowerCase().includes(term)))
+  const term=privacy?'':query
+  const matches=searchMatcher(term)
+  return entries.filter(e=>(!kind||kind===e.kind)&&matches(e.name??''))
    .sort((a,b)=>order==='bytes'?b.bytes-a.bytes:(b.date??'').localeCompare(a.date??''))
  })
  const pageSize=100,limit=10000
@@ -159,6 +161,18 @@
   if(action!=='show'&&action!=='close')await refresh()
  })}
  function selectCopies(){ids=groups?.filter(g=>!g.rows.some(r=>r.blocked)).flatMap(g=>g.rows.filter(r=>!r.keep&&!r.blocked).map(r=>r.id))??[]}
+ const dupStats=$derived.by(()=>{
+  if(!groups?.length)return {groups:0,copies:0,bytes:0,selectedBytes:0}
+  let copies=0,bytes=0,selectedBytes=0
+  for(const g of groups){
+   const blocked=g.rows.some(x=>x.blocked)
+   for(const r of g.rows){
+    if(!blocked&&!r.keep){copies++;bytes+=r.bytes}
+    if(chosen.has(r.id))selectedBytes+=r.bytes
+   }
+  }
+  return {groups:groups.length,copies,bytes,selectedBytes}
+ })
 </script>
 <svelte:window ondrop={drop} onkeydown={e=>{if(review&&e.key==='Escape'){e.preventDefault();void cancelReview()}}}/>
 <div class="heading"><h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates'):mode==='vault'?t('Quarantine'):t('Unlocker')}</h1></div>
@@ -259,7 +273,11 @@
   </article>
  {:else}
   {#if busy}<article class="empty-card"><p role="status">{t('Working…')}</p></article>
-  {:else if !error&&!unresolved}<article class="empty-card"><ShieldCheck/><p role="status">{entries.length?t('No matches'):t('No entries')}</p></article>{/if}
+  {:else if !error&&!unresolved}
+   <article class="empty-card"><ShieldCheck/><p role="status">{entries.length?t('No matches'):t('No entries')}</p>
+    {#if entries.length&&(query.trim()||kind)}<button type="button" onclick={()=>{query='';kind='';resetSelection()}}>{t('Reset')}</button>{/if}
+   </article>
+  {/if}
  {/if}
  <div class="action-dock sticky-bar vault-dock" hidden={!!review}>
   <div class="dock-start">
@@ -283,6 +301,11 @@
  {#if !groups&&!file}<FolderPreview {size} {busy} choose={key=>dup?pick(key):pick('unlock.pick',undefined,key)}/>{/if}
  {#if dup}
  {#if groups?.length}
+ <div class="summary dup-summary">
+  <div>{t('Duplicates')}<strong>{dupStats.copies.toLocaleString(lang)}</strong></div>
+  <div>{t('Size')}<strong>{size(dupStats.bytes)}</strong></div>
+  <div>{t('Selected')}<strong>{ids.length.toLocaleString(lang)} · {size(dupStats.selectedBytes)}</strong></div>
+ </div>
  {#each groups as g}
  {const blocked=$derived(g.rows.some(x=>x.blocked))}
  <article><b>{size(g.rows[0].bytes)} · {g.hash.slice(0,16)}</b>
@@ -301,7 +324,11 @@
  </div>{/each}</article>
  {/each}
  <div class="action-dock dup-dock">
-  <div class="dock-start"><button onclick={selectCopies}>{t('Keep one per group')}</button></div>
+  <div class="dock-start">
+   <strong aria-live="polite">{t('Selected')} {ids.length} · {size(dupStats.selectedBytes)}</strong>
+   <button onclick={selectCopies}>{t('Keep one per group')}</button>
+   {#if ids.length}<button onclick={()=>ids=[]}>{t('Clear')}</button>{/if}
+  </div>
   <div class="dock-center"><button class="primary hero" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>
  </div>
  {:else if groups}<p>{t('No duplicates')}</p>{/if}
