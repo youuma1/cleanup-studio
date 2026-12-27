@@ -75,7 +75,7 @@ namespace CleanupStudio {
             if(!allowRecent && (folder.Written>=cutoff || folder.Created>=cutoff))return "каталог создан или изменён менее 90 дней назад";
             string key=Normal(folder.Name),prefix=folder.Path.TrimEnd('\\')+"\\";
             if(installedNames.Any(name=>name.Length>=3 &&
-                (name.IndexOf(key,StringComparison.Ordinal)>=0 || key.IndexOf(name,StringComparison.Ordinal)>=0)))
+                (name.Contains(key,StringComparison.Ordinal) || key.Contains(name,StringComparison.Ordinal))))
                 return "имя каталога совпадает с зарегистрированной программой или издателем";
             if(installedPaths.Any(path=>String.Equals(path,folder.Path,StringComparison.OrdinalIgnoreCase) ||
                 path.StartsWith(prefix,StringComparison.OrdinalIgnoreCase) ||
@@ -210,7 +210,7 @@ namespace CleanupStudio {
             }
             if(!String.IsNullOrEmpty(publisherToken) && publisherToken.Length>=5 && !IsGenericOrProtectedKey(publisherToken,publisherToken)) {
                 bool publisherStillUsed=otherInstalledNames!=null && otherInstalledNames.Any(n=>
-                    n.Length>=4 && (n.IndexOf(publisherToken,StringComparison.Ordinal)>=0 || publisherToken.IndexOf(n,StringComparison.Ordinal)>=0));
+                    n.Length>=4 && (n.Contains(publisherToken,StringComparison.Ordinal) || publisherToken.Contains(n,StringComparison.Ordinal)));
                 if(!publisherStillUsed && String.Equals(key,publisherToken,StringComparison.Ordinal))
                     return true;
             }
@@ -222,7 +222,7 @@ namespace CleanupStudio {
         internal static LeftoverScanResult ScanForRemovedApp(InstalledAppEntry app,Func<string,bool> excluded,CancellationToken token,
             string[] rootsOverride=null,ICollection<string> otherInstalledNames=null,ICollection<string> otherInstalledPaths=null) {
             var totals=new ScanTotals();
-            if(app==null)return new LeftoverScanResult(new ScanEntry[0],totals);
+            if(app==null)return new LeftoverScanResult([],totals);
             var appTokens=new List<string>();
             string fullDisp=Normal(app.DisplayName);
             if(!IsGenericOrProtectedKey(fullDisp,app.DisplayName))appTokens.Add(fullDisp);
@@ -236,7 +236,7 @@ namespace CleanupStudio {
             }
             string pubToken=Normal(app.Publisher);
             if(IsGenericOrProtectedKey(pubToken,app.Publisher))pubToken="";
-            if(appTokens.Count==0 && pubToken.Length<5)return new LeftoverScanResult(new ScanEntry[0],totals);
+            if(appTokens.Count==0 && pubToken.Length<5)return new LeftoverScanResult([],totals);
 
             ICollection<string> names=otherInstalledNames;
             ICollection<string> paths=otherInstalledPaths;
@@ -387,7 +387,7 @@ namespace CleanupStudio {
                     reason=inProgramData?"отказ в доступе к ProgramData":"отказ в доступе";
                     break;
                 case 32: case 33: case 0x80070020: case 0x80070021: case 0x80270027: case 0x80270028:
-                    if(!String.IsNullOrEmpty(error.Message) && error.Message.IndexOf("Занят процессом:",StringComparison.Ordinal)>=0) {
+                    if(!String.IsNullOrEmpty(error.Message) && error.Message.Contains("Занят процессом:",StringComparison.Ordinal)) {
                         string lockMsg=error.Message.TrimEnd('.');
                         result.Reasons.Add(path==null?lockMsg:"«"+path+"»: "+lockMsg);
                         return;

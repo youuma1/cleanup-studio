@@ -183,7 +183,25 @@ internal static class SprintFiveTests {
             log.Write(System.Text.Encoding.UTF8.GetBytes("Destination "+moved.Id+" "+destination+"\nPrepared "+JsonSerializer.Serialize(moved)+"\n"));
         check(!store.ListEntries().Any(x=>x.Id==moved.Id)&&File.Exists(destination),"Alternate target recovered from restore journal");
         var invalid=new QuarantineEntry{QuarantinedAtUtc="invalid"};
-        check(!QuarantineStore.Summarize([old,invalid]).OlderThan(14,DateTime.UtcNow),"Invalid date blocks group expiry");
+        var invalidSummary=QuarantineStore.Summarize([old,invalid]);
+        check(!invalidSummary.OlderThan(14,DateTime.UtcNow)&&invalidSummary.NewestUtc==DateTime.MaxValue,"Invalid date blocks group expiry");
+        check(QuarantineStore.TryParseIsoUtc("2026-12-23T12:34:56Z".AsSpan(),out var isoNoFrac)&&
+              isoNoFrac==new DateTime(2026,12,23,12,34,56,DateTimeKind.Utc),"TryParseIsoUtc handles whole seconds");
+        check(QuarantineStore.TryParseIsoUtc("2026-12-23T12:34:56.1Z".AsSpan(),out var iso1)&&iso1.Ticks%10_000_000==1_000_000&&
+              QuarantineStore.TryParseIsoUtc("2026-12-23T12:34:56.1234567Z".AsSpan(),out var iso7)&&iso7.Ticks%10_000_000==1_234_567,
+              "TryParseIsoUtc handles 1-7 fractional digits");
+        check(QuarantineStore.TryParseIsoUtc("2024-02-29T00:00:00Z".AsSpan(),out _)&&
+              !QuarantineStore.TryParseIsoUtc("2024-02-30T00:00:00Z".AsSpan(),out _)&&
+              !QuarantineStore.TryParseIsoUtc("2025-02-29T00:00:00Z".AsSpan(),out _)&&
+              !QuarantineStore.TryParseIsoUtc("2026-12-23T12:34:56.Z".AsSpan(),out _)&&
+              !QuarantineStore.TryParseIsoUtc("2026-12-23T15:34:56+03:00".AsSpan(),out _),
+              "TryParseIsoUtc validates leap years and rejects malformed/offset strings");
+        var offsetEntry=new QuarantineEntry{QuarantinedAtUtc="2026-12-23T15:00:00+03:00",SizeBytes=10,FileCount=1};
+        var offsetSummary=QuarantineStore.Summarize([offsetEntry]);
+        check(offsetSummary.NewestUtc==new DateTime(2026,12,23,12,0,0,DateTimeKind.Utc)&&
+              QuarantineStore.GetExpiredEntries([offsetEntry],1,new DateTime(2026,12,24,13,0,0,DateTimeKind.Utc)).Length==1&&
+              QuarantineStore.GetExpiredEntries([offsetEntry],1,new DateTime(2026,12,24,11,0,0,DateTimeKind.Utc)).Length==0,
+              "Quarantine date fallback handles timezone offsets");
         string legacyTree=Directory.CreateDirectory(Path.Combine(root,"legacy-tree")).FullName;
         File.WriteAllText(Path.Combine(legacyTree,"abc.dat"),"legacy");
         var legacy=grouped.QuarantineDirectory(FileGuard.Capture(legacyTree,true),null,default);

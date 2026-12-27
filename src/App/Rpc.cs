@@ -41,6 +41,7 @@ internal static class Rpc {
         const int BatchLimit=1024*1024;
         const int SharePngLimit=2_900_000;
         Require(source==Page && json!=null);
+        if(json==null)throw new FormatException();
         if(json.Length>SharePngLimit){requestId=PrefixId(json);throw new FormatException();}
         int bytes;
         try{bytes=StrictUtf8.GetByteCount(json);}

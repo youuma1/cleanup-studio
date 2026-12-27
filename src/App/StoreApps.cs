@@ -7,10 +7,10 @@ internal record StoreApp(string Name,string Full,string Family,bool Locked){
         &&Full!=null&&Full.StartsWith(Name+"_",StringComparison.Ordinal)
         &&System.Text.RegularExpressions.Regex.IsMatch(Full[Name.Length..],@"\A_(?:[0-9]{1,5}\.){3}[0-9]{1,5}_(?:x86|x64|arm|arm64|neutral|x86onarm64)_[A-Za-z0-9.-]{0,30}_[a-z0-9]{13}\z")
         &&Family==Name+"_"+Full[^13..];
+    static readonly string[] CriticalPrefixes=["Store","WebView","DesktopAppInstaller","Shell","Defender","Edge","SecHealth","WindowsAppRuntime","Microsoft.UI.Xaml","VCLibs"];
     internal string Risk {
         get {
-            string[] critical=["Store","WebView","DesktopAppInstaller","Shell","Defender","Edge","SecHealth","WindowsAppRuntime"];
-            if(!Valid||Locked||Guid.TryParse(Name,out _)||new[]{"Microsoft.UI.Xaml","VCLibs","WindowsAppRuntime"}.Any(s=>Name.Contains(s,StringComparison.OrdinalIgnoreCase))||critical.Any(s=>Name.Contains(s,StringComparison.OrdinalIgnoreCase)))return "protected";
+            if(!Valid||Locked||Guid.TryParse(Name,out _)||CriticalPrefixes.Any(s=>Name.Contains(s,StringComparison.OrdinalIgnoreCase)))return "protected";
             return Family==Name+"_8wekyb3d8bbwe"&&Name is "Microsoft.BingWeather" or "Microsoft.MicrosoftSolitaireCollection"
                 or "Microsoft.BingNews" or "Microsoft.ZuneMusic" or "Microsoft.ZuneVideo" or "Microsoft.Getstarted"?"safe":"caution";
         }

@@ -137,7 +137,7 @@ namespace CleanupStudio {
 
         void SaveManifestLocked(List<QuarantineEntry> entries,FileGuard.VerifiedRead existing) {
             var manifest=new QuarantineManifest {Version=1,Entries=entries.ToArray()};
-            string json=Json.Serialize(manifest);
+            string json=LegacyJson.Serialize(manifest);
             if(Utf8.GetByteCount(json)>ManifestLimit)throw new IOException("Манифест корзины приложения превышает допустимый размер.");
             using(FileGuard.HoldDirectory(RootDirectory,reportPathErrors:true)) {
                 string temp=Path.Combine(RootDirectory,"manifest."+Guid.NewGuid().ToString("N")+".tmp");
@@ -174,9 +174,9 @@ namespace CleanupStudio {
         // Audit/report callers must not replay journals or rewrite the manifest.
         internal QuarantineEntry[] ListEntries(out bool pendingRecovery,bool presentOnly=false,bool recover=false) {
             pendingRecovery=false;
-            if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
+            if(!Directory.Exists(RootDirectory))return [];
             using(FileGuard.LockSettings(RootDirectory)) {
-                if(!Directory.Exists(RootDirectory))return new QuarantineEntry[0];
+                if(!Directory.Exists(RootDirectory))return [];
                 FileGuard.ValidateSettingsDirectory(RootDirectory);
                 FileGuard.VerifiedRead existing;
                 var list=recover?ReadManifestLocked(out existing):LoadManifestLocked(out existing);
@@ -217,6 +217,41 @@ namespace CleanupStudio {
             return Summarize(ListEntries());
         }
 
+        static bool TryReadDigits(ReadOnlySpan<char> value,int start,int count,out int result){
+            result=0;
+            for(int i=0;i<count;i++){
+                uint d=(uint)(value[start+i]-'0');
+                if(d>9u)return false;
+                result=result*10+(int)d;
+            }
+            return true;
+        }
+
+        // Fast zero-allocation parser for canonical ISO 8601 UTC timestamps ("YYYY-MM-DDTHH:MM:SS(.f{1,7})Z").
+        internal static bool TryParseIsoUtc(ReadOnlySpan<char> value,out DateTime utc){
+            utc=default;
+            if(value.Length<20||value.Length==21||value.Length>28)return false;
+            if(value[4]!='-'||value[7]!='-'||value[10]!='T'||value[13]!=':'||value[16]!=':'||value[^1]!='Z')return false;
+            if(!TryReadDigits(value,0,4,out int year)||year<1||year>9999)return false;
+            if(!TryReadDigits(value,5,2,out int month)||month<1||month>12)return false;
+            if(!TryReadDigits(value,8,2,out int day)||day<1||day>DateTime.DaysInMonth(year,month))return false;
+            if(!TryReadDigits(value,11,2,out int hour)||hour>23)return false;
+            if(!TryReadDigits(value,14,2,out int minute)||minute>59)return false;
+            if(!TryReadDigits(value,17,2,out int second)||second>59)return false;
+            long ticks=0;
+            if(value.Length>20){
+                if(value[19]!='.')return false;
+                int fracDigits=value.Length-21;
+                int frac=0;
+                if(!TryReadDigits(value,20,fracDigits,out frac))return false;
+                int scale=1;
+                for(int i=fracDigits;i<7;i++)scale*=10;
+                ticks=(long)frac*scale;
+            }
+            utc=new DateTime(year,month,day,hour,minute,second,DateTimeKind.Utc).AddTicks(ticks);
+            return true;
+        }
+
         internal static QuarantineSummary Summarize(QuarantineEntry[] entries) {
             var result=new QuarantineSummary{Count=entries.Length};
             foreach(var entry in entries){
@@ -225,10 +260,17 @@ namespace CleanupStudio {
                 if(result.OldestUtc==null||String.CompareOrdinal(entry.QuarantinedAtUtc,result.OldestUtc)<0)
                     result.OldestUtc=entry.QuarantinedAtUtc;
                 // An invalid timestamp excludes the entire group from age-based removal.
-                if(!DateTime.TryParseExact(entry.QuarantinedAtUtc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var stamp) &&
-                   !DateTime.TryParse(entry.QuarantinedAtUtc,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out stamp))
+                DateTime stampUtc;
+                if(entry.QuarantinedAtUtc!=null&&TryParseIsoUtc(entry.QuarantinedAtUtc.AsSpan(),out var fastUtc)){
+                    stampUtc=fastUtc;
+                }else if(DateTime.TryParseExact(entry.QuarantinedAtUtc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var stamp) ||
+                         DateTime.TryParse(entry.QuarantinedAtUtc,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out stamp)){
+                    stampUtc=stamp.ToUniversalTime();
+                }else{
                     result.NewestUtc=DateTime.MaxValue;
-                else if(stamp.ToUniversalTime()>result.NewestUtc)result.NewestUtc=stamp.ToUniversalTime();
+                    continue;
+                }
+                if(stampUtc>result.NewestUtc)result.NewestUtc=stampUtc;
             }
             return result;
         }
@@ -238,15 +280,16 @@ namespace CleanupStudio {
         }
 
         internal static QuarantineEntry[] GetExpiredEntries(IEnumerable<QuarantineEntry> entries,int ttlDays,DateTime utcNow) {
-            if(entries==null || ttlDays<=0)return new QuarantineEntry[0];
+            if(entries==null || ttlDays<=0)return [];
             DateTime now=utcNow.Kind==DateTimeKind.Utc?utcNow:utcNow.ToUniversalTime();
             DateTime cutoff=now.AddDays(-ttlDays);
             var expired=new List<QuarantineEntry>();
             foreach(var entry in entries) {
                 if(entry==null || String.IsNullOrWhiteSpace(entry.QuarantinedAtUtc))continue;
-                DateTime parsed;
-                if(DateTime.TryParse(entry.QuarantinedAtUtc,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out parsed)) {
-                    DateTime entryUtc=parsed.Kind==DateTimeKind.Utc?parsed:parsed.ToUniversalTime();
+                if(TryParseIsoUtc(entry.QuarantinedAtUtc.AsSpan(),out var entryUtc)){
+                    if(entryUtc<cutoff)expired.Add(entry);
+                }else if(DateTime.TryParse(entry.QuarantinedAtUtc,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var parsed)) {
+                    entryUtc=parsed.Kind==DateTimeKind.Utc?parsed:parsed.ToUniversalTime();
                     if(entryUtc<cutoff)expired.Add(entry);
                 }
             }
@@ -313,7 +356,7 @@ namespace CleanupStudio {
                     clean.StartsWith(fClean+"\\",StringComparison.OrdinalIgnoreCase))
                     return true;
             }
-            if(clean.IndexOf("\\System Volume Information",StringComparison.OrdinalIgnoreCase)>=0)return true;
+            if(clean.Contains("\\System Volume Information",StringComparison.OrdinalIgnoreCase))return true;
             return false;
         }
 
@@ -724,7 +767,7 @@ namespace CleanupStudio {
                         }
                         if(targetExists)
                             throw new IOException("restoreConflict");
-                        void PrepareRestore()=>Log("Prepared "+Json.Serialize(entry));
+                        void PrepareRestore()=>Log("Prepared "+LegacyJson.Serialize(entry));
                         string targetParent=Path.GetDirectoryName(targetPath);
                         EnsureSafeTargetDirectory(targetParent);
                         using(FileGuard.HoldDirectory(targetParent,reportPathErrors:true)) {
@@ -790,7 +833,7 @@ namespace CleanupStudio {
                         }
                         void PrepareRestore(){
                             using var log=new FileStream(FileGuard.CreateExclusiveNewFile(RestoreJournalPath),FileAccess.Write);
-                            log.Write(Utf8.GetBytes("Destination "+entry.Id+" "+targetPath+"\nPrepared "+Json.Serialize(entry)+"\n"));
+                            log.Write(Utf8.GetBytes("Destination "+entry.Id+" "+targetPath+"\nPrepared "+LegacyJson.Serialize(entry)+"\n"));
                             log.Flush(true);
                         }
 

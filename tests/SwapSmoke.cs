@@ -1,5 +1,6 @@
 #if SWAP_SMOKE
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading;
 
 namespace CleanupStudio;
@@ -41,7 +42,7 @@ internal static class SwapSmoke {
             }
             if(args is not ["--portable"])throw new IOException("Portable flag lost");
             string mode=File.ReadAllText("mode");
-            File.WriteAllText("started",Environment.ProcessId.ToString());
+            File.WriteAllText("started",Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
             if(mode=="long")Thread.Sleep(8000);
             return mode=="crash"?37:0;
         }catch(Exception e){Console.Error.WriteLine(e);return 99;}
@@ -76,7 +77,7 @@ internal static class SwapSmoke {
             if(!SpinWait.SpinUntil(()=>File.Exists(started)==(mode!="cancel")&&(mode!="crash"||File.Exists(Path.Combine(root,"rolled-back")))&&!Directory.Exists(helper)&&!Directory.Exists(stage),20000))
                 throw new IOException("Swap or cleanup timeout: "+string.Join(" ",Directory.GetFileSystemEntries(root)));
             if(mode=="long"){
-                using var running=Process.GetProcessById(int.Parse(File.ReadAllText(started)));
+                using var running=Process.GetProcessById(int.Parse(File.ReadAllText(started),CultureInfo.InvariantCulture));
                 _=running.Handle;
                 if(running.HasExited||!running.WaitForExit(10000)||running.ExitCode!=0)throw new IOException("Expected surviving child");
             }

@@ -95,7 +95,7 @@ internal static class ReleaseChecker {
         string body=root.TryGetProperty("body",out var bodyProp)&&bodyProp.ValueKind==JsonValueKind.String
             ?(bodyProp.GetString()??"").Trim()
             :"";
-        if(body.Length>MaxChangelogChars)body=body.Substring(0,MaxChangelogChars)+"…";
+        if(body.Length>MaxChangelogChars)body=string.Concat(body.AsSpan(0,MaxChangelogChars),"…");
 
         string published=root.TryGetProperty("published_at",out var pubProp)&&pubProp.ValueKind==JsonValueKind.String
             ?(pubProp.GetString()??"")
@@ -137,7 +137,7 @@ internal static class ReleaseChecker {
             using var ms=new System.IO.MemoryStream();
             var buf=new byte[8192];
             int read;
-            while((read=await stream.ReadAsync(buf,0,buf.Length,token).ConfigureAwait(false))>0){
+            while((read=await stream.ReadAsync(buf.AsMemory(0,buf.Length),token).ConfigureAwait(false))>0){
                 if(ms.Length+read>MaxResponseBytes)throw new FormatException("Response too large.");
                 ms.Write(buf,0,read);
             }

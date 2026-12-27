@@ -37,7 +37,7 @@ internal sealed partial class TweakHistoryStore(string local,string prefix="") {
     State Current(Tweak t){
         using var key=Registry.CurrentUser.OpenSubKey(prefix+t.Key);
         object data=key?.GetValue(t.Name,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
-        if(data==null){
+        if(data==null||key==null){
             if(key!=null&&key.GetValueNames().Contains(t.Name,StringComparer.OrdinalIgnoreCase))throw new InvalidDataException();
             return null;
         }
@@ -64,7 +64,7 @@ internal sealed partial class TweakHistoryStore(string local,string prefix="") {
         if(saved.MissingLevels<0||saved.MissingLevels>RawRegistry.Paths(t.Key).Count())throw new InvalidDataException();
         if(current!=saved.Before){
             if(current!=Target(t))throw new InvalidOperationException();
-            using var key=Registry.CurrentUser.OpenSubKey(path,true);
+            using var key=Registry.CurrentUser.OpenSubKey(path,true)??throw new IOException();
             if(Current(t)!=current)throw new InvalidOperationException();
             if(saved.Before==null)key.DeleteValue(t.Name);
             else key.SetValue(t.Name,Decode(saved.Before),saved.Before.Kind);

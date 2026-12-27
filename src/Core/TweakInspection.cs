@@ -15,7 +15,7 @@ internal sealed partial class TweakHistoryStore {
     static string Display(Snapshot value){
         if(value.NativeType==null)return value.KeyExists?"missingValue":"missingKey";
         var data=Convert.FromBase64String(value.RawBase64);
-        if(value.NativeType==4&&data.Length==4)return BitConverter.ToUInt32(data).ToString();
+        if(value.NativeType==4&&data.Length==4)return BitConverter.ToUInt32(data).ToString(System.Globalization.CultureInfo.InvariantCulture);
         if(value.NativeType!=1)return "Unavailable";
         var text=Encoding.Unicode.GetString(data);
         return JsonSerializer.Serialize(text.EndsWith('\0')?text[..^1]:text);

@@ -20,15 +20,15 @@ internal static class PrivacyPolicy {
     internal static object Card(JsonElement input){
         var mode=input.GetProperty("mode").GetString();
         if(mode is not ("disk" or "ai" or "changes" or "delete" or "quarantine" or "preview" or "processed"))
-            throw new ArgumentException();
+            throw new ArgumentException("Invalid card mode.",nameof(input));
         var bytes=input.GetProperty("bytes").GetInt64();
         var count=input.GetProperty("count").GetInt64();
         var seconds=input.GetProperty("seconds").GetDouble();
         var parts=input.GetProperty("parts");
         if(bytes<0 && mode!="changes" || count<0 || !double.IsFinite(seconds) || seconds<0 || parts.GetArrayLength()!=8)
-            throw new ArgumentException();
+            throw new ArgumentException("Invalid card metrics.",nameof(input));
         var values=parts.EnumerateArray().Select(x=>x.GetInt64()).ToArray();
-        if(values.Any(x=>x<0))throw new ArgumentException();
+        if(values.Any(x=>x<0))throw new ArgumentException("Negative card value.",nameof(input));
         return new {mode,bytes,count,seconds,parts=values};
     }
 

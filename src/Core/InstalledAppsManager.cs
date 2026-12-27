@@ -60,7 +60,7 @@ namespace CleanupStudio {
         const string UninstallSubKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall";
         static readonly Regex KbKeyPattern=new Regex(@"^KB\d{5,}$",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         static readonly Regex ExecutableSplitPattern=new Regex(@"^(.+?\.(?:exe|msi|msc))(?:\s+(.*))?$",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        static readonly char[] ForbiddenFileChars=new[]{'|','&','>','<',';','\r','\n','\0','*','?'};
+        static readonly System.Buffers.SearchValues<char> ForbiddenFileSearch=System.Buffers.SearchValues.Create(['|','&','>','<',';','\r','\n','\0','*','?']);
         static readonly HashSet<string> BlockedShellInterpreters=new(StringComparer.OrdinalIgnoreCase){
             "cmd","cmd.exe","powershell","powershell.exe","pwsh","pwsh.exe",
             "wscript","wscript.exe","cscript","cscript.exe","mshta","mshta.exe"
@@ -135,9 +135,9 @@ namespace CleanupStudio {
 
             string releaseType=ReadString(product,"ReleaseType");
             if(!String.IsNullOrWhiteSpace(releaseType) &&
-                (releaseType.IndexOf("Update",StringComparison.OrdinalIgnoreCase)>=0 ||
-                 releaseType.IndexOf("Hotfix",StringComparison.OrdinalIgnoreCase)>=0 ||
-                 releaseType.IndexOf("Security",StringComparison.OrdinalIgnoreCase)>=0))
+                (releaseType.Contains("Update",StringComparison.OrdinalIgnoreCase) ||
+                 releaseType.Contains("Hotfix",StringComparison.OrdinalIgnoreCase) ||
+                 releaseType.Contains("Security",StringComparison.OrdinalIgnoreCase)))
                 return null;
 
             if(KbKeyPattern.IsMatch(subKeyName))return null;
@@ -231,11 +231,11 @@ namespace CleanupStudio {
             }
 
             if(String.IsNullOrWhiteSpace(fileName))return null;
-            if(fileName.IndexOf('%')>=0) {
+            if(fileName.Contains('%',StringComparison.Ordinal)) {
                 fileName=Environment.ExpandEnvironmentVariables(fileName).Trim();
             }
             if(String.IsNullOrWhiteSpace(fileName))return null;
-            if(fileName.IndexOfAny(ForbiddenFileChars)>=0)return null;
+            if(fileName.AsSpan().ContainsAny(ForbiddenFileSearch))return null;
             if(fileName.IndexOfAny(Path.GetInvalidPathChars())>=0)return null;
 
             string baseName=Path.GetFileName(fileName);
@@ -274,7 +274,7 @@ namespace CleanupStudio {
                     fileName=space>0?text.Substring(0,space).Trim():text;
                 }
             }
-            if(fileName.IndexOf('%')>=0)fileName=Environment.ExpandEnvironmentVariables(fileName).Trim();
+            if(fileName.Contains('%',StringComparison.Ordinal))fileName=Environment.ExpandEnvironmentVariables(fileName).Trim();
             string baseName=Path.GetFileName(fileName);
             return !String.IsNullOrEmpty(baseName) && BlockedShellInterpreters.Contains(baseName);
         }

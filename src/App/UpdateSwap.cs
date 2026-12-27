@@ -63,11 +63,11 @@ internal static class UpdateSwap {
             using var pin=FileGuard.OpenRegularRead(helper,true);
             var start=StartInfo(helper);
             start.RedirectStandardOutput=start.RedirectStandardInput=true;
-            foreach(string arg in new[]{"--apply-update",Environment.ProcessId.ToString(),id.ToString("N"),hash,AppSettings.IsPortable?"1":"0"})
+            foreach(string arg in new[]{"--apply-update",Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),id.ToString("N"),hash,AppSettings.IsPortable?"1":"0"})
                 start.ArgumentList.Add(arg);
             child=Retry(()=>Process.Start(start));
             using var input=child.StandardInput;
-            if(child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult()!="ready")
+            if(child.StandardOutput.ReadLineAsync(cancel).AsTask().WaitAsync(TimeSpan.FromSeconds(15),cancel).GetAwaiter().GetResult()!="ready")
                 throw new IOException();
             cancel.ThrowIfCancellationRequested();
             input.WriteLine("commit");
@@ -182,6 +182,34 @@ internal static class UpdateSwap {
         return false;
     }
 
+    internal static int ClearSupersededRecoveryCopies(string targetDir,Guid currentId){
+        int removed=0;
+        if(string.IsNullOrWhiteSpace(targetDir)||!FileGuard.SafeDirectory(targetDir))return 0;
+        try{
+            using var parent=FileGuard.HoldDirectory(targetDir);
+            foreach(string dir in Directory.EnumerateDirectories(targetDir,".update-*")){
+                string name=Path.GetFileName(dir);
+                if(name==null||name.Length!=8+32||!name.StartsWith(".update-",StringComparison.OrdinalIgnoreCase)||
+                   !Guid.TryParseExact(name.AsSpan(8),"N",out var dirId)||dirId==currentId)continue;
+                try{
+                    var info=new DirectoryInfo(dir);
+                    if(info.Attributes.HasFlag(FileAttributes.ReparsePoint))continue;
+                    FileGuard.ValidateSettingsDirectory(dir);
+                    using(var lease=FileGuard.HoldDirectory(dir,pinnedParent:parent)){
+                        if(!FileGuard.PathExists(Path.Combine(dir,RecoveryMarker)))continue;
+                        foreach(string allowed in new[]{RecoveryMarker,"previous.exe",Exe}){
+                            string candidate=Path.Combine(dir,allowed);
+                            if(FileGuard.PathExists(candidate))Retry(()=>{FileGuard.RemoveFileSafe(candidate);return true;});
+                        }
+                    }
+                    Retry(()=>{FileGuard.RemoveEmptyDirectorySafe(dir);return true;});
+                    removed++;
+                }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+            }
+        }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+        return removed;
+    }
+
     internal static int PruneStaleArtifacts(string targetDir,string tempDir,TimeSpan minAge){
         int removed=0;
         DateTime cutoff=DateTime.UtcNow-minAge;
@@ -262,5 +290,6 @@ internal static class UpdateSwap {
         }
         Retry(()=>{FileGuard.RemoveFileSafe(marker);return true;});
         Clean(dir,"previous.exe");
+        try{ClearSupersededRecoveryCopies(Path.GetDirectoryName(target),id);}catch{}
     }
 }

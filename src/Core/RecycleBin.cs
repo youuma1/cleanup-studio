@@ -47,7 +47,7 @@ namespace CleanupStudio {
                 token.ThrowIfCancellationRequested();
                 try {
                     if(drive.DriveType!=DriveType.Fixed || !drive.IsReady)continue;
-                    var record=new Query {Size=Marshal.SizeOf(typeof(Query))};
+                    var record=new Query {Size=Marshal.SizeOf<Query>()};
                     int resultCode=SHQueryRecycleBin(drive.Name,ref record);
                     if(resultCode!=0) {
                         list.Add(new DriveRecycleInfo {
@@ -99,7 +99,7 @@ namespace CleanupStudio {
                 token.ThrowIfCancellationRequested();
                 try {
                     if(drive.DriveType!=DriveType.Fixed || !drive.IsReady)continue;
-                    var record=new Query {Size=Marshal.SizeOf(typeof(Query))};
+                    var record=new Query {Size=Marshal.SizeOf<Query>()};
                     int resultCode=SHQueryRecycleBin(drive.Name,ref record);
                     if(resultCode!=0) {result.Errors.Add(Describe(drive.Name,resultCode));continue;}
                     if(record.Count<=0)continue;
@@ -112,7 +112,7 @@ namespace CleanupStudio {
             return result;
         }
         internal static string Describe(string path,int code) {
-            return path+" · HRESULT 0x"+code.ToString("X8");
+            return path+" · HRESULT 0x"+code.ToString("X8",System.Globalization.CultureInfo.InvariantCulture);
         }
         internal static BinResult Empty(BinPlan selected,CancellationToken token) {
             return Empty(selected,token,root=>{

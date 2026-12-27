@@ -139,7 +139,7 @@ internal sealed partial class Shell {
             vault=snapshot;
             return response;
         }
-        if(method.StartsWith("unlock.")){
+        if(method.StartsWith("unlock.",StringComparison.Ordinal)){
             string PickFile(){
                 using var dialog=new OpenFileDialog{DereferenceLinks=false};
                 if(p.TryGetProperty("folder",out var key)){

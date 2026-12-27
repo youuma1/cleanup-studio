@@ -201,6 +201,7 @@ foreach(var (filter,count) in new[]{(CleanupProfile.Basic,13),(CleanupProfile.Ga
 
 try{
 if(args is ["--renderer-smoke"]){Live.Run(sandbox,true);return;}
+if(args is ["--renderer-soak"]){Live.SoakRenderer(sandbox,15);return;}
 {
     var folder=Directory.CreateDirectory(Path.Combine(sandbox,"file-identity")).FullName;
     Check(FileGuard.LegacyIdentity(50,7,1,2)==new FileGuard.FileKey(7,4294967298,0),"unsupported API preserves 64 bit ID");
@@ -761,6 +762,7 @@ UpdaterTests.Run(sandbox,Check,Reject);
     AutomationTests.Run(sandbox,Check,Reject);
     SprintThreeTests.Run(sandbox,Check,Reject);
     RegressionTests.Run(sandbox,Check,Reject);
+    EdgeCaseFuzzTests.Run(sandbox,Check,Reject);
 if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");Check(true,"Renderer crash recovery and HWND shutdown");}
 Console.WriteLine($"{passed} passed");
 

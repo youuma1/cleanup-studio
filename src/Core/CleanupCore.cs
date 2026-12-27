@@ -92,7 +92,8 @@ namespace CleanupStudio {
                 catalogProfile=realProfile;
             else catalogProfile=null;
         }
-        static readonly string[] NoNames=new string[0];
+        static readonly string[] NoNames=[];
+        static readonly string[] TempExts=[".tmp",".temp"];
         internal static bool Inside(string path,string folder) {
             if(String.IsNullOrEmpty(path) || String.IsNullOrEmpty(folder))return false;
             string cleanPath=FileGuard.StripExtendedPrefix(path);
@@ -140,7 +141,7 @@ namespace CleanupStudio {
         static string WindowsCacheRoot(string relative) {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),relative);
         }
-        bool IsSystemCacheRoot(string path) {
+        static bool IsSystemCacheRoot(string path) {
             return Elevated() && SystemCache(path);
         }
         static bool SystemCache(string path) {
@@ -196,7 +197,7 @@ namespace CleanupStudio {
             if(includeSystem && Elevated())categories=categories.Concat(new[]{
                 new Category{Id="windows-temp",Name="Временные файлы Windows",Group=CleanupGroups.System,Profile=CleanupProfile.Basic,
                     Note="Удаляются только старые временные файлы .tmp и .temp старше 14 дней в Windows\\Temp. Включается вручную.",
-                    Roots=new[]{WindowsCacheRoot("Temp")},Processes=NoNames,Extensions=new[]{".tmp",".temp"},Mode="",Days=14,SystemCache=true},
+                    Roots=new[]{WindowsCacheRoot("Temp")},Processes=NoNames,Extensions=TempExts,Mode="",Days=14,SystemCache=true},
                 new Category{Id="windows-update-cache",Name="Кэш загрузок Windows Update",Group=CleanupGroups.System,Profile=CleanupProfile.Basic,
                     Note="Удаляются старые файлы кэша загрузок Windows Update старше 30 дней, если службы обновления остановлены. Включается вручную.",
                     Roots=new[]{WindowsCacheRoot(@"SoftwareDistribution\Download")},Processes=NoNames,Extensions=NoNames,Mode="",Days=30,SystemCache=true}
@@ -221,7 +222,7 @@ namespace CleanupStudio {
                 }
                 if(plan.SystemCache && IsUpdatePlan(plan) && WindowsUpdateActive()) {
                     plan.Busy=true;
-                    plan.Blocking=new string[0];
+                    plan.Blocking=[];
                 }
                 plans.Add(plan);
             }
@@ -375,7 +376,7 @@ namespace CleanupStudio {
                                 long movedBytes=0;
                                 if(rulesSnapshot==null)removed=Remove(item,isOldFolders,out movedBytes);
                                 else if(rulesSnapshot.Matches(item.Path)) {
-                                    refusal=rulesUnavailable?"Исключения недоступны: "+liveRules.RecoveryError:
+                                    refusal=rulesUnavailable?"Исключения недоступны: "+liveRules?.RecoveryError:
                                         "Объект добавлен в исключения.";
                                     removed=false;
                                 } else if(!token.IsCancellationRequested) removed=Remove(item,isOldFolders,out movedBytes);
@@ -410,7 +411,7 @@ namespace CleanupStudio {
                                     }
                                     category.FirstError=lockReason!=null
                                         ?item.Path+": "+lockReason
-                                        :item.Path+": 0x"+(win!=null?win.NativeErrorCode:error.HResult).ToString("X8")+" "+error.Message;
+                                        :item.Path+": 0x"+(win!=null?win.NativeErrorCode:error.HResult).ToString("X8",System.Globalization.CultureInfo.InvariantCulture)+" "+error.Message;
                                 }
                             }
                         }
@@ -448,8 +449,8 @@ namespace CleanupStudio {
                         FileGuard.CreateSettingsDirectory(logsFolder);
                         using(FileGuard.HoldDirectory(logsFolder)) {
                             FileGuard.ValidateSettingsDirectory(logsFolder);
-                            path=Path.Combine(logsFolder,"run-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N")+".json");
-                            var json=new LegacyJson().Serialize(new {TimestampUtc=report.TimestampUtc.ToString("o"),
+                            path=Path.Combine(logsFolder,"run-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)+"-"+Guid.NewGuid().ToString("N")+".json");
+                            var json=LegacyJson.Serialize(new {TimestampUtc=report.TimestampUtc.ToString("o",System.Globalization.CultureInfo.InvariantCulture),
                                 report.Cancelled,report.Categories});
                             using(var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read))
                             using(var writer=new StreamWriter(file,new UTF8Encoding(false)))writer.WriteLine(json);
@@ -462,7 +463,7 @@ namespace CleanupStudio {
                 if(!(error is IOException || error is UnauthorizedAccessException || error is Win32Exception ||
                     error is InvalidOperationException))throw;
                 report.LogFailed=true;
-                return "Журнал не записан: "+path+" · 0x"+error.HResult.ToString("X8")+" · "+error.Message;
+                return "Журнал не записан: "+path+" · 0x"+error.HResult.ToString("X8",System.Globalization.CultureInfo.InvariantCulture)+" · "+error.Message;
             }
         }
         internal static void RotateLogs(string folder,DateTime now) {

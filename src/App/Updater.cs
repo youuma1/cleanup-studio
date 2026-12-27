@@ -64,7 +64,7 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
                 throw new InvalidDataException();
             return new(name,size,new(web),new(api));
         }
-        return new(Pick(variant,variant.StartsWith("Lite-")?4<<20:96<<20),Pick("SHA256SUMS.txt",65536));
+        return new(Pick(variant,variant.StartsWith("Lite-",StringComparison.Ordinal)?4<<20:96<<20),Pick("SHA256SUMS.txt",65536));
     }
 
     internal static async Task Fetch(HttpClient client,Asset asset,Stream output,Action<long> progress,CancellationToken token){

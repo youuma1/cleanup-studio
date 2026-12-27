@@ -114,8 +114,9 @@ internal static class StorageForecast {
                     if(!string.Equals(rootPath.TrimEnd('\\')+"\\",drivePrefix,StringComparison.OrdinalIgnoreCase))continue;
 
                     DateTime captured=DateTime.MinValue;
-                    if(root.TryGetProperty("CapturedAtUtc",out var cap)&&cap.ValueKind==JsonValueKind.String)
-                        DateTime.TryParse(cap.GetString(),out captured);
+                    if(root.TryGetProperty("CapturedAtUtc",out var cap)&&cap.ValueKind==JsonValueKind.String&&
+                       !DateTime.TryParse(cap.GetString(),System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out captured))
+                        captured=DateTime.MinValue;
                     if(captured<latestSnap)continue;
 
                     if(!root.TryGetProperty("Folders",out var folders)||folders.ValueKind!=JsonValueKind.Array)continue;

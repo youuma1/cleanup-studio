@@ -125,6 +125,8 @@ internal sealed class AuditLogStore {
         return clean.Length>200?clean.Substring(0,200):clean;
     }
 
+    static readonly JsonSerializerOptions ExportJsonOptions=new(){WriteIndented=true};
+
     internal string Export(bool privacy,bool json){
         var entries=Load(privacy);
         if(json){
@@ -133,12 +135,12 @@ internal sealed class AuditLogStore {
                 privacy,
                 count=entries.Length,
                 entries
-            },new JsonSerializerOptions{WriteIndented=true});
+            },ExportJsonOptions);
         }
         var sb=new StringBuilder();
-        sb.AppendLine($"Cleanup Studio Audit Log · {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z · Privacy={privacy}");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"Cleanup Studio Audit Log · {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z · Privacy={privacy}");
         foreach(var e in entries){
-            sb.AppendLine($"{e.Utc} | {e.Kind} | count={e.Count} | bytes={e.Bytes} | status={e.Status} | reversible={e.Reversible} | {e.Detail}");
+            sb.AppendLine(CultureInfo.InvariantCulture,$"{e.Utc} | {e.Kind} | count={e.Count} | bytes={e.Bytes} | status={e.Status} | reversible={e.Reversible} | {e.Detail}");
         }
         return sb.ToString();
     }

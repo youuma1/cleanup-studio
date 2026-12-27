@@ -99,7 +99,7 @@ namespace CleanupStudio {
     }
 
     internal static class CleanupCatalog {
-        internal static readonly string[] EmptyStrings=new string[0];
+        internal static readonly string[] EmptyStrings=[];
         internal static readonly string[] ChromiumCacheSubdirs=new[]{"Cache","Code Cache","GPUCache"};
         internal static readonly string[] FirefoxCacheSubdirs=new[]{"cache2"};
         static readonly Regex ChromiumProfileName=new Regex(@"^Profile [0-9]+$",RegexOptions.Compiled);
@@ -771,7 +771,7 @@ namespace CleanupStudio {
 
         internal static bool MatchesWildcard(string name,string pattern) {
             if(String.IsNullOrEmpty(name) || String.IsNullOrEmpty(pattern))return false;
-            if(pattern.EndsWith("*",StringComparison.Ordinal)) {
+            if(pattern.EndsWith('*')) {
                 string prefix=pattern.Substring(0,pattern.Length-1);
                 return prefix.Length>0 && name.StartsWith(prefix,StringComparison.OrdinalIgnoreCase);
             }
