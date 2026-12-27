@@ -81,6 +81,7 @@
   if(ids.length)return act('update',ids)
   return open('winget')
  }
+ const unpinnedVisible=$derived(visible.filter(x=>!x.pinned))
  function eligible(x:Row){return tab==='left'||tab==='winget'||tab==='appx'&&x.risk==='safe'}
  const selection=$derived.by(()=>{
   const ids=new Set(picked)
@@ -153,7 +154,7 @@
 <dialog {@attach confirmationKeys} bind:this={confirmation} aria-label={t('Update')}>
  <form method="dialog">
   <strong>{t('Update')} ({confirmRows.length})?</strong>
-  {#each confirmRows as x}<p>{mask(x.name)}</p>{/each}
+  {#each confirmRows as x}<p>{mask(x.name)}{#if x.pinned} <span class="pill-badge">{t('Pinned')}</span>{/if}</p>{/each}
   <div class="confirm-actions"><button value="no">{t('Cancel')}</button><button class="active" value="yes">{t('Update')}</button></div>
  </form>
 </dialog>
@@ -186,7 +187,7 @@
      {#if data?.state==='current'}<p>{t('All apps are up to date')}</p>{:else if data?.state==='missing'}<p>{t('WinGet is not installed')}</p>{:else if data?.state==='error'}<p>{t('WinGet check failed')}</p>{/if}
     </div>
     <div class="wg-summary-actions">
-     <button type="button" class="primary active" disabled={!visible.length} onclick={()=>act('update',visible.map(x=>x.id))}><Download/>{t('Update all')} · {visible.length}</button>
+     <button type="button" class="primary active" disabled={!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{t('Update all')} · {unpinnedVisible.length}</button>
      <button type="button" class="wg-check" disabled={!!busy} onclick={()=>open('winget')}><RefreshCw/>{t('Check again')}</button>
     </div>
    </div>
@@ -338,7 +339,7 @@
  </article>
 {/if}
  {#if tab==='winget'||tab==='left'||tab==='appx'}
-  {const allEligible=$derived(visible.filter(eligible))}
+  {const allEligible=$derived(tab==='winget'&&wingetFilter!=='pinned'?unpinnedVisible:visible.filter(eligible))}
   <div class="action-dock">
    <div class="dock-start">
     <b>{selection.length} / {allEligible.length}</b>

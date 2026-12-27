@@ -858,9 +858,15 @@ with sync_playwright() as pw:
     dock.click()
     page.locator('dialog[open]').get_by_role('button', name=en['Update'], exact=True).click()
     expect(cards).to_have_count(1)
-    # Pinned package is not excluded from updates (old on=pinned collision).
-    summary.get_by_role('button', name=re.compile('^' + re.escape(en['Update all']))).click()
-    page.locator('dialog[open]').get_by_role('button', name=en['Update'], exact=True).click()
+    # Pinned package is skipped by "Update all", but can still be explicitly updated per row with a Pinned warning in confirmation.
+    update_all_btn = summary.get_by_role('button', name=re.compile('^' + re.escape(en['Update all'])))
+    expect(update_all_btn).to_be_disabled()
+    expect(update_all_btn).to_contain_text('· 0')
+    cards.first.locator('.wg-update').click()
+    pinned_dialog = page.locator('dialog[open]')
+    expect(pinned_dialog).to_contain_text('Orbit Launcher')
+    expect(pinned_dialog).to_contain_text(en['Pinned'])
+    pinned_dialog.get_by_role('button', name=en['Update'], exact=True).click()
     current = page.locator('[data-winget-state="current"]')
     expect(current).to_be_visible()
     expect(current).to_contain_text(en['All apps are up to date'])
