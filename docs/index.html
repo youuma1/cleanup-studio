@@ -299,6 +299,7 @@
         <div class="frame">
           <img id="hero-img" src="screenshots/dashboard.png" width="1440" height="900" alt="Cleanup Studio dashboard showing disk capacity, quick actions and storage changes" />
         </div>
+        <p class="sub-note" data-i18n="previewNote">UI preview from the current development branch. Downloads below remain pinned to the published v1.8.1 release (~942 KB Lite / ~44.7 MiB Standalone).</p>
       </div>
 
       <section id="demo">
@@ -489,6 +490,7 @@ scoop install cleanup-studio</pre>
     </div>
   </footer>
   <script>
+    // Structured localization tokens rendered with textContent and DOM nodes only.
     const ruDict = {
       titleXray: "Disk X-Ray и карта диска",
       heroTab1: "Обзор",
@@ -496,6 +498,7 @@ scoop install cleanup-studio</pre>
       heroTab3: "AI Radar",
       heroTab4: "Tweaks 2.0",
       heroTab5: "Светлая тема",
+      previewNote: "Превью интерфейса из текущей ветки разработки. Ссылки на скачивание ниже ведут на опубликованный релиз v1.8.1 (~942 КБ Lite / ~44,7 МиБ Standalone).",
       titleTweaks: "Tweaks 2.0 и точный откат",
       titleGames: "Анализ библиотеки игр",
       titleThemes: "Темы и диагностика системы",
@@ -504,11 +507,11 @@ scoop install cleanup-studio</pre>
       titleCli: "CLI для диагностики и режим приватности",
       capability: "Возможность",
       compareOpen: "Открытый код (MIT) и отсутствие телеметрии",
-      compareAdmin: "Работа без прав администратора (<code>asInvoker</code>)",
+      compareAdmin: ["Работа без прав администратора (", { tag: "code", text: "asInvoker" }, ")"],
       compareAi: "Локальные ИИ-модели и граф общих слоёв",
       compareVault: "Карантин с журналом и откат настроек HKCU",
-      compareVhd: "Просмотр <code>.vhdx</code> WSL2 / Docker без записи",
-      compareLite: "Портативная Lite (~942 КБ), SBOM и демо",
+      compareVhd: ["Просмотр ", { tag: "code", text: ".vhdx" }, " WSL2 / Docker без записи"],
+      compareLite: "Портативная Lite (~942 КБ в v1.8.1), SBOM и демо",
       yes: "Да",
       closed: "Закрытый код",
       mft: "Для MFT нужен UAC",
@@ -526,63 +529,92 @@ scoop install cleanup-studio</pre>
       bundled: ".NET 10 в комплекте",
       runtime: "Нужен .NET 10 Desktop Runtime",
       all: "Все",
-      hashes: "Контрольные суммы архивов, включая <code>Source.zip</code>, и SBOM",
+      hashes: ["Контрольные суммы архивов, включая ", { tag: "code", text: "Source.zip" }, ", и SBOM"],
       sbom: "Список зафиксированных зависимостей NuGet и npm (CycloneDX, 73 компонента)",
       armCheck: "Состав ARM64-пакетов проверяется автоматическими тестами. Запуск на физическом ARM64 ещё предстоит проверить.",
       copyScoop: "Скопировать команды Scoop",
       footer: "Cleanup Studio v1.8.1 · Лицензия MIT · Без телеметрии",
       cmpHistory: "Сравните два снимка одной папки или проверьте общие слои моделей. Файлы в карантине можно восстановить до окончательного удаления.",
-      cmpDisk: "<a href=\"https://diskanalyzer.com/\">WizTree</a> строит карту через таблицу файлов NTFS. Cleanup Studio также сравнивает снимки и учитывает разрежённые и облачные файлы, модели и кэши разработчиков.",
-      cmpCache: "<a href=\"https://www.bleachbit.org/\">BleachBit</a> очищает данные многих приложений. Cleanup Studio предлагает предварительный просмотр и обратимый перенос в карантин без прав администратора.",
-      cmpSense: "Настройте <a href=\"https://support.microsoft.com/en-us/windows/manage-drive-space-with-storage-sense-654f6ada-7bfc-45e5-966b-e24aded96ad5\">Контроль памяти</a> в Windows для автоматической очистки. Space Watch ежедневно записывает доступное место без изменения файлов.",
-      winget: "Следите за <a href=\"https://github.com/microsoft/winget-pkgs/pull/508663\">заявкой WinGet</a>, чтобы узнать, когда пакет станет доступен.",
+      cmpDisk: [{ tag: "a", href: "https://diskanalyzer.com/", text: "WizTree" }, " строит карту через таблицу файлов NTFS. Cleanup Studio также сравнивает снимки и учитывает разрежённые и облачные файлы, модели и кэши разработчиков."],
+      cmpCache: [{ tag: "a", href: "https://www.bleachbit.org/", text: "BleachBit" }, " очищает данные многих приложений. Cleanup Studio предлагает предварительный просмотр и обратимый перенос в карантин без прав администратора."],
+      cmpSense: ["Настройте ", { tag: "a", href: "https://support.microsoft.com/en-us/windows/manage-drive-space-with-storage-sense-654f6ada-7bfc-45e5-966b-e24aded96ad5", text: "Контроль памяти" }, " в Windows для автоматической очистки. Space Watch ежедневно записывает доступное место без изменения файлов."],
+      winget: ["Следите за ", { tag: "a", href: "https://github.com/microsoft/winget-pkgs/pull/508663", text: "заявкой WinGet" }, ", чтобы узнать, когда пакет станет доступен."],
       footerReleases: "Релизы",
       footerArch: "Архитектура",
       footerSecurity: "Безопасность",
       footerSign: "Подпись кода",
       footerAudit: "Аудит релиза",
-      navFeatures: 'Возможности', navDownload: 'Скачать', navVerify: 'Проверка', navDemo: 'Демо',
-      pill: '<i></i> v1.8.1 · Windows 10/11 · MIT · Ноль телеметрии',
-      heroTitle: 'Узнайте, чем занят ваш диск в Windows',
-      heroLead: 'Стройте карту крупных файлов, сравнивайте снимки диска во времени и находите копии локальных AI-моделей. Проверяйте файлы перед переносом в обратимую Корзину (Карантин).',
-      ctaDownload: 'Скачать для Windows', ctaDemo: 'Попробовать в браузере',
-      heroNote: 'Windows x64 и ARM64 · Портативный ZIP · <a href="#faq">Про SmartScreen</a>',
-      trust1: '<b>asInvoker</b> · без прав администратора', trust2: '<b>0</b> адресов телеметрии',
-      trust3: '<b>9</b> встроенных языков', trust4: '<b>73</b> компонента в SBOM',
-      demoHeading: 'Попробуйте сценарий прямо в браузере',
-      demoLead: 'Каждая ссылка открывает интерактивное офлайн-демо Cleanup Studio с готовыми тестовыми данными.',
-      demo1t: 'Проверить очистку', demo1d: 'Запустите Smart Scan и посмотрите, что попадёт в карантин.',
-      demo2t: 'Карта диска', demo2d: 'Пройдите сканирование и изучите самые крупные папки в Disk X-Ray.',
-      demo3t: 'Копии AI-моделей', demo3d: 'Посмотрите, какие модели дублируются, а какие делят общие слои.',
-      demo4t: 'Настройки Windows', demo4d: 'Изучите изменения реестра и точный откат до применения.',
-      featHeading: 'Возможности Cleanup Studio',
-      featLead: 'Нажмите <kbd>Ctrl+K</kbd> для мгновенного поиска инструментов и настроек. Доступны 6 тем оформления и 9 языков.',
-      feat1: 'Карта дисков и папок с логическим и физическим размером (sparse/сжатие), защитой облачных плейсхолдеров, сравнением снимков и прогнозом заполнения.',
-      feat2: 'Единый радар для Ollama (защита общих слоёв), LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub и Xet, ComfyUI (<code>output</code> защищён), Jan и KoboldCpp. Проверка дубликатов по полному SHA-256.',
-      feat3: 'Предпросмотр 50 пользовательских HKCU-твиков без UAC, три read-only диагностики Windows AI, обнаружение дрейфа после обновлений Windows и побайтовый откат реестра.',
-      feat4: 'Поиск дублей игр, осиротевших модов Steam Workshop и кэшей шейдеров GPU. Открытие нераспознанных папок в Проводнике без риска для сохранений.',
-      feat5: 'Темы Light, Dark, Midnight, Graphite и AMOLED. Раздел готовности системы показывает локальную диагностику Windows и игровых параметров.',
-      feat6: 'Строго read-only обзор виртуальных дисков WSL2/Docker <code>.vhdx</code> с командами обслуживания. Безопасная проверка и карантин кэшей Gradle, Cargo, NuGet, uv, Playwright, Unity, Unreal DDC и GPU-шейдеров.',
-      feat7: 'Проверка ACL с фиксацией дескрипторов, защита от reparse/junction/ADS, восстанавливаемые журналы переноса/возврата/очистки и автоуборка старых бэкапов обновлений.',
-      feat8: 'Скриптовый read-only CLI: <code>--scan-json</code>, <code>--quarantine-check</code>, <code>--report</code> и <code>--snapshot scan|diff|ai-report</code> с маскировкой путей <code>--privacy</code>/<code>--redact</code>.',
-      cmpHeading: 'Какой инструмент подходит для вашей задачи?',
-      dlHeading: 'Скачать Cleanup Studio v1.8.1',
-      dlLead: 'Выберите Standalone под вашу архитектуру Windows, распакуйте ZIP и запустите <strong>Cleanup Studio.exe</strong>. Для всех сборок нужен WebView2. Выберите Lite, если уже установлен .NET 10 Desktop Runtime, или установите через Scoop.',
-      dlArch: 'Узнать архитектуру: <strong>Параметры → Система → О системе → Тип системы</strong>.',
-      faqHeading: 'Частые вопросы · SmartScreen и проверка сборок',
-      faq1t: 'Почему Windows SmartScreen предупреждает при первом запуске?',
-      faq1d: 'Cleanup Studio — независимый open-source проект под лицензией MIT. Релизные бинарники пока не подписаны Authenticode, поэтому SmartScreen может показать предупреждение. Проверьте происхождение сборки через <a href="https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md#verify-release-provenance">GitHub Artifact Attestations</a> или соберите из исходников.',
-      faq2t: 'Как проверить скачанный архив?',
-      faq2d: 'Сверьте контрольную сумму архива в PowerShell с файлом <a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>:',
-      copyCmd: 'Скопировать команду'
+      navFeatures: "Возможности", navDownload: "Скачать", navVerify: "Проверка", navDemo: "Демо",
+      pill: [{ tag: "i", text: "" }, " v1.8.1 · Windows 10/11 · MIT · Ноль телеметрии"],
+      heroTitle: "Узнайте, чем занят ваш диск в Windows",
+      heroLead: "Стройте карту крупных файлов, сравнивайте снимки диска во времени и находите копии локальных AI-моделей. Проверяйте файлы перед переносом в обратимый карантин (с возможностью восстановления).",
+      ctaDownload: "Скачать для Windows", ctaDemo: "Попробовать в браузере",
+      heroNote: ["Windows x64 и ARM64 · Портативный ZIP · ", { tag: "a", href: "#faq", text: "Про SmartScreen" }],
+      trust1: [{ tag: "b", text: "asInvoker" }, " · без прав администратора"],
+      trust2: [{ tag: "b", text: "0" }, " адресов телеметрии"],
+      trust3: [{ tag: "b", text: "9" }, " встроенных языков"],
+      trust4: [{ tag: "b", text: "73" }, " компонента в SBOM"],
+      demoHeading: "Попробуйте сценарий прямо в браузере",
+      demoLead: "Каждая ссылка открывает интерактивное офлайн-демо Cleanup Studio с готовыми тестовыми данными.",
+      demo1t: "Проверить очистку", demo1d: "Запустите Smart Scan и посмотрите, что попадёт в карантин.",
+      demo2t: "Карта диска", demo2d: "Пройдите сканирование и изучите самые крупные папки в Disk X-Ray.",
+      demo3t: "Копии AI-моделей", demo3d: "Посмотрите, какие модели дублируются, а какие делят общие слои.",
+      demo4t: "Настройки Windows", demo4d: "Изучите изменения реестра и точный откат до применения.",
+      featHeading: "Возможности Cleanup Studio",
+      featLead: ["Нажмите ", { tag: "kbd", text: "Ctrl+K" }, " для мгновенного поиска инструментов и настроек. Доступны 6 тем оформления и 9 языков."],
+      feat1: "Карта дисков и папок с логическим и физическим размером (sparse/сжатие), защитой облачных плейсхолдеров, сравнением снимков и прогнозом заполнения.",
+      feat2: ["Единый радар для Ollama (защита общих слоёв), LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub и Xet, ComfyUI (", { tag: "code", text: "output" }, " защищён), Jan и KoboldCpp. Проверка дубликатов по полному SHA-256."],
+      feat3: "Предпросмотр 50 пользовательских HKCU-твиков без UAC, три read-only диагностики Windows AI, обнаружение дрейфа после обновлений Windows и побайтовый откат реестра.",
+      feat4: "Поиск дублей игр, осиротевших модов Steam Workshop и кэшей шейдеров GPU. Открытие нераспознанных папок в Проводнике без риска для сохранений.",
+      feat5: "Темы Light, Dark, Midnight, Graphite и AMOLED. Раздел готовности системы показывает локальную диагностику Windows и игровых параметров.",
+      feat6: ["Строго read-only обзор виртуальных дисков WSL2/Docker ", { tag: "code", text: ".vhdx" }, " с командами обслуживания. Безопасная проверка и карантин кэшей Gradle, Cargo, NuGet, uv, Playwright, Unity, Unreal DDC и GPU-шейдеров."],
+      feat7: "Проверка ACL с фиксацией дескрипторов, защита от reparse/junction/ADS, восстанавливаемые журналы переноса/возврата/очистки и автоуборка старых бэкапов обновлений.",
+      feat8: ["Скриптовый read-only CLI: ", { tag: "code", text: "--scan-json" }, ", ", { tag: "code", text: "--quarantine-check" }, ", ", { tag: "code", text: "--report" }, " и ", { tag: "code", text: "--snapshot scan|diff|ai-report" }, " с маскировкой путей ", { tag: "code", text: "--privacy" }, "/", { tag: "code", text: "--redact" }, "."],
+      cmpHeading: "Какой инструмент подходит для вашей задачи?",
+      dlHeading: "Скачать Cleanup Studio v1.8.1",
+      dlLead: ["Выберите Standalone под вашу архитектуру Windows, распакуйте ZIP и запустите ", { tag: "strong", text: "Cleanup Studio.exe" }, ". Для всех сборок нужен WebView2. Выберите Lite, если уже установлен .NET 10 Desktop Runtime, или установите через Scoop."],
+      dlArch: ["Узнать архитектуру: ", { tag: "strong", text: "Параметры → Система → О системе → Тип системы" }, "."],
+      faqHeading: "Частые вопросы · SmartScreen и проверка сборок",
+      faq1t: "Почему Windows SmartScreen предупреждает при первом запуске?",
+      faq1d: ["Cleanup Studio — независимый open-source проект под лицензией MIT. Релизные бинарники пока не подписаны Authenticode, поэтому SmartScreen может показать предупреждение. Проверьте происхождение сборки через ", { tag: "a", href: "https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md#verify-release-provenance", text: "GitHub Artifact Attestations" }, " или соберите из исходников."],
+      faq2t: "Как проверить скачанный архив?",
+      faq2d: ["Сверьте контрольную сумму архива в PowerShell с файлом ", { tag: "a", href: "https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt", text: "SHA256SUMS.txt" }, ":"],
+      copyCmd: "Скопировать команду"
     };
-    const enDict = {};
-    let currentLang = 'en';
+    const enNodes = new Map();
+    const allowedTags = new Set(["a", "b", "code", "i", "kbd", "strong"]);
+    function renderTokens(el, value) {
+      if (typeof value === "string") {
+        el.textContent = value;
+        return;
+      }
+      const frag = document.createDocumentFragment();
+      for (const part of value) {
+        if (typeof part === "string") {
+          frag.appendChild(document.createTextNode(part));
+        } else if (part && allowedTags.has(part.tag)) {
+          const node = document.createElement(part.tag);
+          if (part.tag === "a" && typeof part.href === "string" && (part.href.startsWith("https://") || part.href.startsWith("#"))) {
+            node.setAttribute("href", part.href);
+          }
+          node.textContent = part.text ?? "";
+          frag.appendChild(node);
+        }
+      }
+      el.replaceChildren(frag);
+    }
+    let currentLang = "en";
     function applyLanguage(next) {
-      document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (!(key in enDict)) enDict[key] = el.innerHTML;
-        el.innerHTML = next === 'ru' && key in ruDict ? ruDict[key] : enDict[key];
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        if (!enNodes.has(el)) {
+          enNodes.set(el, Array.from(el.childNodes, node => node.cloneNode(true)));
+        }
+        if (next === "ru" && key in ruDict) {
+          renderTokens(el, ruDict[key]);
+        } else {
+          el.replaceChildren(...enNodes.get(el).map(node => node.cloneNode(true)));
+        }
       });
       currentLang = next;
       document.documentElement.lang = next;

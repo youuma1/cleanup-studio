@@ -89,7 +89,7 @@ Run `cleanup-studio --snapshot` to record available bytes and capacity for the W
 
 ## Scriptable Read-Only Subcommands (`--snapshot scan|diff|ai-report`)
 
-All subcommands run without administrator rights, make zero network requests, and never modify scanned files. With `--format json` and no `--output`, `stdout` emits strictly valid JSON (errors and warnings go to `stderr` only). `--output` writes UTF-8 without BOM via `FileGuard.WriteNewText` (refuses overwriting existing files, symlinks, and junctions).
+All subcommands run without administrator rights, make zero network requests, and never modify scanned user files. Note for automation: `--snapshot scan` records a snapshot JSON entry inside Cleanup Studio's private local `disk-snapshots` history directory (`--snapshot diff` and `--snapshot ai-report` perform no history writes). With `--format json` and no `--output`, `stdout` emits strictly valid JSON (errors and warnings go to `stderr` only). `--output` writes UTF-8 without BOM via `FileGuard.WriteNewText` (refuses overwriting existing files, symlinks, and junctions).
 
 ```powershell
 & ".\Cleanup Studio.exe" --snapshot scan --root C:\ --format json --redact

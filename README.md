@@ -15,7 +15,9 @@ See what’s filling your Windows drive. Map large folders, compare snapshots ov
 
 Try a workflow with sample data. [Review a cleanup](https://youuma1.github.io/cleanup-studio/demo/#smart-scan) · [Map disk usage](https://youuma1.github.io/cleanup-studio/demo/#disk-x-ray) · [Review AI model copies](https://youuma1.github.io/cleanup-studio/demo/#ai-radar) · [Preview a Windows tweak](https://youuma1.github.io/cleanup-studio/demo/#windows-tweaks)
 
-![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
+![Disk X-Ray dashboard preview with demo data (development branch)](docs/screenshots/dashboard.png)
+
+> **Published release vs. branch preview:** The download links, checksums, and `~942 KB` (`941,779` B) Lite badge below refer to the **published immutable `v1.8.1` release**. The screenshots and offline browser demo in this branch preview the upcoming UI and hardening changes for the next release (`v1.9.0` candidate).
 
 [Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png) · [Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/)
 
@@ -164,7 +166,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-
 | [src/App](src/App/) | Windows shell, CLI entry points, updater and WebView2 bridge |
 | [src/Core](src/Core/) | Zero-dependency disk analysis, AI Radar, FileGuard and cleanup safeguards |
 | [ui](ui/) | Svelte 5 interface and synthetic browser demo |
-| [locales](locales/) | 9 translation dictionaries (825 synced keys) |
-| [tests](tests/) | .NET regression suite (1,130 checks), layout & browser demo checks |
+| [locales](locales/) | 9 translation dictionaries (824 synced keys on development branch) |
+| [tests](tests/) | .NET regression suite (1,163 console checks on development branch; 977 at `v1.8.1`), layout & browser demo checks |
 | [packaging](packaging/) | WinGet and Scoop manifests, third-party licenses |
 | [docs](docs/) | Website, offline demo, architecture and CLI guides |

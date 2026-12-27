@@ -15,7 +15,9 @@
 
 Попробуйте на демонстрационных данных. [Проверить план очистки](https://youuma1.github.io/cleanup-studio/demo/#smart-scan) · [Исследовать диск](https://youuma1.github.io/cleanup-studio/demo/#disk-x-ray) · [Найти копии ИИ-моделей](https://youuma1.github.io/cleanup-studio/demo/#ai-radar) · [Посмотреть настройки Windows](https://youuma1.github.io/cleanup-studio/demo/#windows-tweaks)
 
-![Главная панель Disk X-Ray на демонстрационных данных](docs/screenshots/dashboard.png)
+![Превью главной панели Disk X-Ray на демонстрационных данных (ветка разработки)](docs/screenshots/dashboard.png)
+
+> **Опубликованный релиз и превью ветки:** Ссылки на скачивание, контрольные суммы и бейдж `~942 КБ` (`941 779` Б) ниже относятся к **опубликованному неизменяемому релизу `v1.8.1`**. Скриншоты и офлайн-демо в этой ветке показывают превью обновлений интерфейса и защитных механизмов для следующего релиза (кандидат `v1.9.0`).
 
 [Светлая тема](docs/screenshots/light-theme.png) · [Карточка результата без имён и путей](docs/screenshots/share-card.png) · [Открыть браузерное демо](https://youuma1.github.io/cleanup-studio/demo/)
 
@@ -154,7 +156,7 @@ Read-only сканирование, снимки, проверка целост�
 | [src/App](src/App/) | Оболочка Windows, CLI, обновлятор и мост WebView2 |
 | [src/Core](src/Core/) | Zero-dependency анализ диска, AI Radar, FileGuard и защитные механизмы |
 | [ui](ui/) | Интерфейс Svelte 5 и синтетическое браузерное демо |
-| [locales](locales/) | 9 словарей локализации (825 синхронизированных ключей) |
-| [tests](tests/) | Набор тестов .NET (1 130 проверок), проверки упаковки и демо |
+| [locales](locales/) | 9 словарей локализации (824 синхронизированных ключа в ветке разработки) |
+| [tests](tests/) | Набор тестов .NET (1 163 консольных проверки в ветке разработки; 977 в теге `v1.8.1`), проверки упаковки и демо |
 | [packaging](packaging/) | Манифесты WinGet и Scoop, лицензии сторонних компонентов |
 | [docs](docs/) | Сайт, офлайн-демо, архитектура и справочник CLI |

@@ -35,6 +35,9 @@ jobs:
           git diff --exit-code -- ../docs/demo/index.html
       - name: Run browser demo Playwright suites
         run: |
+          python --version
+          $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+          if (Test-Path $edge) { Write-Output ('Edge ' + (Get-Item $edge).VersionInfo.ProductVersion) }
           python -m pip install playwright==1.65.3
           if ($LASTEXITCODE) { throw 'Playwright install failed' }
           python -u tests/keyboard_demo.py
