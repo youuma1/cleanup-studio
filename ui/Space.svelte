@@ -477,6 +477,7 @@
  .chosen{background:var(--tint)}
  .item{flex:1;min-width:0;color:var(--ink);background:transparent}
  span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+ .drives span{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;flex:none}
  label span{white-space:normal;overflow-wrap:anywhere}
  label b{width:auto}
  .item b{width:110px;text-align:right}

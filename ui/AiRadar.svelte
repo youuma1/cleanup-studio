@@ -525,7 +525,7 @@
  .summary-grid div{padding:12px 14px;border:1px solid var(--hairline);border-radius:14px;background:var(--panel);box-shadow:var(--shadow)}
  .summary-grid small{display:block;margin-bottom:4px}
  .summary-grid b{display:block;font-size:18px;color:var(--ink)}
- .summary-grid .tag{display:inline-flex;margin-top:6px;white-space:nowrap}
+ .summary-grid .tag{display:inline-flex;margin-top:6px;white-space:normal;overflow-wrap:anywhere;max-width:100%}
  .keep-btn{padding:7px 12px;font-size:12.5px;border:0;background:var(--surface-recessed);color:var(--ink);white-space:nowrap;min-height:34px}
  .row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
  .row-act{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 12px;font-size:12.5px;font-weight:600;border-radius:10px;border:1px solid var(--hairline);background:var(--surface-recessed);color:var(--ink);white-space:nowrap}
