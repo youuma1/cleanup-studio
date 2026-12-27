@@ -1,4 +1,4 @@
-[Русский](README.ru.md) · **[Try Interactive Demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[Русский](README.ru.md) · **[Download for Windows](#download--choose-a-build)** · **[Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 # Cleanup Studio — Windows Disk & AI Model Analyzer
 
@@ -11,15 +11,22 @@ Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, 
 [![Lite x64 ~942 KB](https://img.shields.io/badge/Lite%20x64-~942%20KB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Interactive Demo](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
-Start **Disk X-Ray** in one click, inspect sparse/compressed physical disk usage, compare folder snapshots over time, review local AI model bundles in **AI Radar 3.1**, and preview 14 per-user Windows tweaks with **Exact Snapshot Undo** — all offline, without UAC, and with reversible **Quarantine**.
+See what’s filling your Windows drive. Map large folders, compare snapshots over time, and find duplicate local AI models. Review files before moving them to **Quarantine**, where you can restore them.
 
-![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
+Try a workflow with sample data. [Review a cleanup](https://youuma1.github.io/cleanup-studio/demo/#smart-scan) · [Map disk usage](https://youuma1.github.io/cleanup-studio/demo/#disk-x-ray) · [Review AI model copies](https://youuma1.github.io/cleanup-studio/demo/#ai-radar) · [Preview a Windows tweak](https://youuma1.github.io/cleanup-studio/demo/#windows-tweaks)
+
+![Disk X-Ray dashboard preview with demo data (development branch)](docs/screenshots/dashboard.png)
+
+> **Published release vs. branch preview:** The download links, checksums, and `~942 KB` (`941,779` B) Lite badge below refer to the **published immutable `v1.8.1` release**. The screenshots and offline browser demo in this branch preview the upcoming UI and hardening changes for the next release (`v1.9.0` candidate).
 
 [Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png) · [Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/)
 
 ---
 
 ## Download & choose a build
+
+Choose **Standalone** for your Windows architecture, extract the ZIP, and open **Cleanup Studio.exe**. All builds require WebView2. Choose **Lite** if you already have the matching .NET 10 Desktop Runtime.
+Check your architecture in **Settings → System → About → System type**.
 
 | Build / Channel | Arch | Size (`v1.8.1`) | Requirements & notes |
 | --- | --- | ---: | --- |
@@ -42,6 +49,21 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 ```
 
 **VirusTotal (`v1.8.1`, checked 2026-12-24):** [Standalone-x64 (`0/66`)](https://www.virustotal.com/gui/file/5c3497e690dcb2443ddac4655991ac2ec0665c447985b1e5fe827fc984318ba3) · [Standalone-arm64 (`0/63`)](https://www.virustotal.com/gui/file/0e6308a8df381ec45f6f3f43be951db543116b86efe1cc651980387709ee8cbb) · [Lite-x64 (`1/66` — `Bkav Pro`: `W32.Malware.29C00D90`, 65 undetected, 1 timeout `Zillya`)](https://www.virustotal.com/gui/file/a55c8d2c66d99bf1a05f5c2388e67f4d93a4bff53c8925b6f253422e5b4e4a4d) · [Lite-arm64 (`0/66`)](https://www.virustotal.com/gui/file/63bae96da53f87252818dc3f4fe474a900baeece558c9accb5f64c1c4eb0b697).
+
+---
+
+## Why Cleanup Studio?
+
+| Capability | Cleanup Studio | WizTree | WinDirStat | BleachBit | CCleaner |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Open source (MIT) & zero telemetry | Yes | Closed | GPL v3 | GPL v3 | Closed / Telemetry |
+| Runs without admin (`asInvoker`) | Yes | MFT needs UAC | Partial | Partial | Installer / UAC |
+| Local AI Model Radar (`Ollama`, `LM Studio`, `ComfyUI`, `HF`) + shared-blob graph | Yes | — | — | — | — |
+| Crash-safe Quarantine & Exact HKCU Snapshot Undo | Yes | — | — | Delete / shred | Limited |
+| Docker / WSL2 `.vhdx` read-only guard + 2026 dev caches | Yes | — | — | Partial | — |
+| Portable ~942 KB Lite + CycloneDX SBOM + GitHub Attestations + Live browser demo | Yes | Portable | Portable | Portable | — |
+
+> **Honest note:** **WizTree** is still faster for raw NTFS MFT scanning because it reads the MFT directly with administrator privileges. Cleanup Studio intentionally stays `asInvoker` (zero UAC) and combines visual disk analysis (`PhysicalBytes`, Treemap 2.0, snapshot diffs) with local AI Radar, safe developer/shader caches, and reversible Quarantine & Undo.
 
 ---
 
@@ -83,11 +105,11 @@ See [CHANGELOG.md](CHANGELOG.md) for earlier releases (`v1.7.0`, `v1.6.0`, `v1.5
 | Area | Capabilities |
 | --- | --- |
 | **Disk Map, PhysicalBytes & Forecast** | HiDPI Canvas Treemap, zero-syscall `PhysicalBytes` for sparse/compressed NTFS files, cloud-only placeholder awareness (no accidental OneDrive hydration), **"Where did my space go?"** multi-window snapshot diffs (since last run / 7d / 30d), and linear Storage Forecast (≥ 3 daily snapshots). |
-| **AI Radar 3.1** | Unified radar for **Ollama**, **LM Studio 0.4+**, **`llama.cpp`**, **Foundry Local**, **ModelScope**, **HuggingFace Hub & Xet**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only OCI), **ComfyUI** (`output` strictly excluded, `temp` separate), **Stability Matrix / InvokeAI / SwarmUI**, **Jan**, **KoboldCpp**, and **vLLM / PyTorch / Triton / CUDA / AI IDE** caches with shared-blob dependency graph (`AiBlobGraph`) and atomic multi-file bundles. |
-| **Developer Storage Inspector 2.0** | On-demand inspector in `Dev Space`: Docker Desktop & WSL2 `.vhdx` virtual disks are **strictly read-only** with copyable maintenance commands. Safe preview & Quarantine for Gradle, Android SDK, Unity, Unreal DDC, Playwright, vcpkg, Deno, Zig, Electron, Cypress, Puppeteer, and DirectX/NVIDIA/AMD/Intel shader caches. |
-| **Cleanup, Smart Downloads & Dev Space** | Profile-scoped cache scans (`Basic`, `GamerMedia`, `Developer`, `All`), Smart Downloads Sweeper for forgotten installers/images/archives, and manifest-verified Dev Space build artifact cleanup (`.sln`/`.slnx`, `Cargo.toml`, `package.json`, `pyproject.toml`). |
+| **AI Radar 3.1** | Unified radar for **Ollama**, **LM Studio 0.4+**, **`llama.cpp`**, **Foundry Local**, **ModelScope**, **HuggingFace Hub & Xet**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only OCI), **ComfyUI** (`output` strictly excluded, `temp` separate), **Stability Matrix / InvokeAI / SwarmUI**, **Jan**, **KoboldCpp**, and **vLLM / PyTorch / Triton / CUDA / AI IDE** caches with shared-blob dependency graph (`AiBlobGraph`) and grouped multi-file bundles. |
+| **Developer Storage Inspector 2.0** | On-demand inspector in `Dev Space`: Docker Desktop & WSL2 `.vhdx` virtual disks are **strictly read-only** with copyable maintenance commands. Safe preview & Quarantine for Gradle, Android SDK, Unity, Unreal DDC, Conda/Mamba, Poetry, Ruff, Triton, pre-commit, Composer, sccache, JetBrains Toolbox, Playwright, vcpkg, Deno, Zig, Godot, Electron, Cypress, Puppeteer, Cursor/Windsurf/VS Code `CachedData`, and DirectX/NVIDIA/Optix/AMD/Intel shader caches (`PyTorch Hub` tracked as read-only `ai-radar-ref`). |
+| **Cleanup, Smart Downloads & Dev Space** | Profile-scoped cache scans (`Basic`, `GamerMedia`, `Developer`, `All` — 56 rules including LibreWolf, Notion, Figma, Obsidian, Claude Desktop, Discord Canary, Windsurf, VS Code Insiders, Ruff, Poetry), Smart Downloads Sweeper (`.exe`, `.msi`, `.msix`/`.msixbundle`, `.appx`/`.appxbundle`, `.iso`, `.img`, `.zip`, `.7z`, `.rar`, `.tar`/`.gz`/`.tgz`/`.xz`/`.bz2`/`.zst`), and manifest-verified Dev Space build artifact cleanup (`.sln`/`.slnx`, `Cargo.toml`, `package.json`, `pyproject.toml` + `.nox`/`.tox`, `build.zig`). |
 | **Duplicates, Quarantine & Undo Center** | SSD/HDD-adaptive 3-point + full SHA-256 Duplicate Finder with explicit keeper selection, crash-safe journaled Quarantine (`Prepared → Moved → Committed`), in-place SHA-256 integrity checks, and one unified Undo timeline for Quarantine, Startup toggles, and HKCU tweaks. |
-| **Games Inventory & Windows Tools** | Read-only Steam/Epic inventory, Startup manager with Fluent toggles and local `CompanyName` metadata, WinGet updates/pins/history, safe AppX packages, 14 reversible HKCU tweaks with Drift Detection, and `?` keyboard shortcuts modal. |
+| **Games Inventory & Windows Tools** | Read-only Steam/Epic inventory, Startup manager with Fluent toggles and local `CompanyName` metadata, WinGet updates/pins/history, safe AppX packages, 50 reversible HKCU tweaks with Drift Detection, `Ctrl+B` sidebar toggle, `Ctrl+K` command palette (including instant X-Ray, folder analysis, updates & sidebar actions), and `?` keyboard shortcuts modal. |
 | **Trust Center, Reports & 9 Languages** | Runtime checks for FileGuard ACL, process privileges, and WebView2 request filter; schema v2 HTML/JSON reports with `Privacy Mode`; 9 embedded Brotli locales (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS`, see [docs/TRANSLATING.md](docs/TRANSLATING.md)); and opt-in GitHub release checks. |
 
 ---
@@ -100,7 +122,11 @@ Disk X-Ray totals are logical sizes, including cloud placeholders. Sparse and co
 
 Storage Changes compares a limited set of folders from each snapshot. A path seen in just one snapshot says only where it was recorded. Its estimated size is excluded from the explanation of the measured change. The Games inventory shows up to 100 games or findings per page.
 
+Dev Space inventories custom cache roots taken directly from tool environment variables. These paths are read-only. Overlapping cache paths are read-only and counted once in the summary. Paths that overlap an AI Radar reference stay outside the cache total.
+
 Quarantine displays 100 groups per page. Page changes preserve checked groups. Changing the search or type clears them. Review the item count, file count and exact bytes before confirming permanent deletion. A batch can include up to 10,000 groups.
+
+AI Radar accepts up to 1,000 items per operation. Choose **Move to Quarantine** for reversible cleanup. **Delete permanently** opens a review of every selected item before Windows asks for final confirmation. The byte estimate accounts for shared model layers. File sizes can differ from the actual change in disk free space. A failed operation can leave a partly removed model, so rescan before retrying.
 
 Changing the search in Apps or AI Radar clears checked rows. In AI Radar, choosing a copy to keep or preparing the duplicate plan clears restrictive filters so you can review copies across platforms.
 
@@ -140,7 +166,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-
 | [src/App](src/App/) | Windows shell, CLI entry points, updater and WebView2 bridge |
 | [src/Core](src/Core/) | Zero-dependency disk analysis, AI Radar, FileGuard and cleanup safeguards |
 | [ui](ui/) | Svelte 5 interface and synthetic browser demo |
-| [locales](locales/) | 9 translation dictionaries (721 synced keys) |
-| [tests](tests/) | .NET regression suite (977 checks), layout & browser demo checks |
+| [locales](locales/) | 9 translation dictionaries (824 synced keys on development branch) |
+| [tests](tests/) | .NET regression suite (1,163 console checks on development branch; 977 at `v1.8.1`), layout & browser demo checks |
 | [packaging](packaging/) | WinGet and Scoop manifests, third-party licenses |
 | [docs](docs/) | Website, offline demo, architecture and CLI guides |

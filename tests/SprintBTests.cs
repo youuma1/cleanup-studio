@@ -138,6 +138,28 @@ internal static class SprintBTests {
             check(Shell.RollbackNonStartup(twRow,twStore,undoVault,CancellationToken.None)=="missing","Undo handles stale tweak row gracefully");
         }finally{Registry.CurrentUser.DeleteSubKeyTree(hk,false);}
 
+        // Leftover quarantine audit summary uses directory SizeBytes and accurate outcome status
+        var lBatch=new[]{
+            new ScanEntry{Path=@"C:\Test\LeftA",Directory=true,Length=0,SizeBytes=4096},
+            new ScanEntry{Path=@"C:\Test\LeftB",Directory=true,Length=0,SizeBytes=2048}
+        };
+        var lAll=new LeftoverRecycleResult(2);
+        lAll.Moved.Add(@"C:\Test\LeftA");
+        lAll.Moved.Add(@"C:\Test\LeftB");
+        var sumAll=Shell.SummarizeLeftoverQuarantine(lBatch,lAll);
+        check(sumAll.Bytes==6144&&sumAll.Status=="ok","Leftover summary uses SizeBytes and ok status when all moved");
+        var lPartial=new LeftoverRecycleResult(2);
+        lPartial.Moved.Add(@"C:\Test\LeftA");
+        var sumPartial=Shell.SummarizeLeftoverQuarantine(lBatch,lPartial);
+        check(sumPartial.Bytes==4096&&sumPartial.Status=="partial","Leftover summary reports partial status and moved bytes");
+        var lFailed=new LeftoverRecycleResult(2);
+        var sumFailed=Shell.SummarizeLeftoverQuarantine(lBatch,lFailed);
+        check(sumFailed.Bytes==0&&sumFailed.Status=="failed","Leftover summary reports failed status when nothing moved");
+        var lCancelled=new LeftoverRecycleResult(2){Cancelled=true};
+        lCancelled.Moved.Add(@"C:\Test\LeftA");
+        var sumCancelled=Shell.SummarizeLeftoverQuarantine(lBatch,lCancelled);
+        check(sumCancelled.Bytes==4096&&sumCancelled.Status=="cancelled","Leftover summary reports cancelled status");
+
         // ============================================================
         // 3. AI & ML Storage Radar tests
         // ============================================================
@@ -222,9 +244,9 @@ internal static class SprintBTests {
         File.WriteAllBytes(Path.Combine(project,"mmproj-F16.gguf"),new byte[1200]);
         var inventory=AiRadar.Scan(new AiRadarOptions{UserProfile=Path.Combine(root,"inventory"),MinModelBytes=1000,
             IncludeDefaultCaches=false,ActiveProcessProvider=()=>[]},CancellationToken.None);
-        check(inventory.TotalModels==2&&inventory.Items.Count==3&&inventory.Items.All(x=>!x.Reviewable)&&
-            inventory.Items.Any(x=>x.Format=="basalt")&&inventory.Items.Any(x=>x.Kind=="component"),
-            "Antigravity models are read only and projectors are separate");
+        check(inventory.TotalModels==2&&inventory.Items.Count==2&&inventory.Items.All(x=>x.Reviewable&&x.CanDirectDelete)&&
+            inventory.Items.Any(x=>x.Format=="basalt")&&inventory.Items.Any(x=>x.Format=="gguf"&&x.Blocks.Length==1),
+            "Antigravity models are reviewable and deletable directly with their projector bundled");
         var preview=JsonSerializer.Serialize(Shell.FolderPreview(project));
         check(preview.Contains("\"files\":3")&&preview.Contains("\"bytes\":6800")&&!preview.Contains("example"),
             "Folder preview returns aggregate metadata only");
@@ -255,7 +277,7 @@ internal static class SprintBTests {
         check(busyScan.Items.Where(x=>x.Platform=="Ollama").All(x=>x.Busy),"AI Radar flags Ollama busy when process running");
         var aiVault=new QuarantineStore(Path.Combine(aiLocal,"AiVault"));
         var aiRules=new Exclusions(aiLocal,aiProfile);
-        reject(()=>AiRadar.QuarantineSelected([ollamaA],aiRules,aiVault,default,()=>[]),"Known shared blob is inventory only");
+        check(ollamaA.Reviewable,"Ollama model with shared blob is selectable because shared blobs are preserved");
         // Capture a scan before the second manifest appears, then exercise live reference checks.
         string saved=File.ReadAllText(manifestB);
         File.Delete(manifestB);
@@ -433,12 +455,12 @@ internal static class SprintBTests {
               fetched.UpdateAvailable&&fetched.LatestVersion=="1.2.0",
               "ReleaseChecker calls exact GitHub API URL with 0 startup calls");
 
-        // Cleanup profile-scoped scan (Basic = 13 categories + Recycle Bin = 14 rows; no Developer/Telegram categories)
+        // Cleanup profile-scoped scan (Basic = 14 categories + Recycle Bin = 15 rows; no Developer/Telegram categories)
         var basicWf=new Workflow(aiLocal,aiAppData,aiProfile,()=>0);
         var basicReq=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="cleanup.scan",@params=new{profile=0}}));
         var basicRes=JsonSerializer.SerializeToElement(Task.Run(()=>basicWf.Dispatch(basicReq,(_,_)=>false,_=>{})).GetAwaiter().GetResult());
         var basicIds=basicRes.GetProperty("rows").EnumerateArray().Select(r=>r.GetProperty("id").GetString()).ToHashSet();
-        check(basicIds.Count==14&&basicIds.Contains("bin")&&basicIds.Contains("user-temp-files")&&
+        check(basicIds.Count==15&&basicIds.Contains("bin")&&basicIds.Contains("user-temp-files")&&
               !basicIds.Contains("dev-npm-cache")&&!basicIds.Contains("media-telegram-cache"),
               "Cleanup profile scan scans only selected profile categories");
         reject(()=>Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="cleanup.scan",@params=new{profile=9}})),
@@ -451,6 +473,11 @@ internal static class SprintBTests {
         check(Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="updates.check",@params=new{}})).Method=="updates.check","RPC updates.check");
         check(Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="sweeper.scan",@params=new{minDays=30,minMb=50}})).Method=="sweeper.scan","RPC sweeper.scan");
         reject(()=>Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="sweeper.scan",@params=new{minDays=-1,minMb=50}})),"RPC rejects negative minDays");
+        var repeatedId=Guid.NewGuid();
+        reject(()=>Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="ai.prepare",
+            @params=new{scanId=Guid.NewGuid(),ids=new[]{repeatedId,repeatedId},direct=true}})),"RPC rejects duplicate AI deletion IDs");
+        reject(()=>Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="ai.execute",
+            @params=new{planId=Guid.NewGuid(),confirmed=false}})),"RPC rejects false AI deletion confirmation");
         reject(()=>Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="ai.prepare",@params=new{scanId=Guid.Empty,ids=new[]{Guid.NewGuid()}}})),"RPC rejects empty ai scanId");
     }
 }

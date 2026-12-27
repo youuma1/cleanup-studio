@@ -21,6 +21,8 @@ export function confirmationKeys(dialog: HTMLDialogElement) {
   }
  }
  function onClose() {
+  // A queued close event can arrive after a quick keyboard reopen.
+  if (dialog.open) return
   const target = opener
   opener = null
   if (target && target.isConnected) target.focus()

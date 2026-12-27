@@ -77,13 +77,15 @@
   </div>
   {#if report.status!=='missing'&&report.status!=='none'&&report.status!=='single'}
   <div class="controls">
-   {#each [['last',t('Since last run')],['7d',t('7 days')],['30d',t('30 days')]] as [key,label]}
-    <button
-     class={{ active: mode===key }}
-     aria-pressed={mode===key} disabled={disabled||loading||(!report.availableModes.includes(key)&&key!==mode)}
-     onclick={()=>mode=key as typeof mode}>{label}</button>
-   {/each}
-   <small>{t('Shared links may save no space.')}</small>
+   <div class="segmented">
+    {#each [['last',t('Since last run')],['7d',t('7 days')],['30d',t('30 days')]] as [key,label]}
+     <button
+      class={{ active: mode===key }}
+      aria-pressed={mode===key} disabled={disabled||loading||(!report.availableModes.includes(key)&&key!==mode)}
+      onclick={()=>mode=key as typeof mode}>{label}</button>
+    {/each}
+   </div>
+   <Share mode="changes" bytes={report.logicalDeltaBytes}/>
   </div>
   {/if}
  </div>
@@ -114,8 +116,7 @@
     <b>{quarantineLabel}</b>
    </div>
   </div>
-  <Share mode="changes" bytes={report.logicalDeltaBytes}/>
-  <p class="note">{t('Logical folder totals exclude double-counting nested subfolders and can differ from actual free space due to system files, shadow copies, compression, or Quarantine.')}</p>
+  <p class="note">{t('Logical folder totals exclude double-counting nested subfolders and can differ from actual free space due to system files, shadow copies, compression, or Quarantine.')} {t('Shared links may save no space.')}</p>
 
   {#if report.grown.length}
    <h3>{t('Largest growth')}</h3>
@@ -188,15 +189,15 @@
  .head h2{margin:0;font-size:18px;display:flex;align-items:center;gap:8px}
  .controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:10px 0}
- .metrics div{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+ .metrics div{padding:12px 14px;border:1px solid var(--hairline);border-radius:12px;background:var(--surface-recessed)}
  .metrics small{display:block;margin-bottom:4px}
  .metrics b{font-size:18px;color:var(--ink)}
  .metrics b.grow{color:var(--blue)}
  .note{font-size:13px;color:var(--muted);margin:6px 0 12px}
  h3{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mint);margin:14px 0 6px}
- .rows{display:flex;flex-direction:column;border-top:1px solid var(--line)}
- .row-item{border-bottom:1px solid var(--line)}
- .link,.row-item.static{width:100%;display:flex;align-items:center;gap:10px;padding:9px 6px;text-align:left;color:var(--ink);font-weight:500}
+ .rows{display:flex;flex-direction:column;border-top:1px solid var(--hairline)}
+ .row-item{border-bottom:1px solid var(--hairline)}
+ .link,.row-item.static{width:100%;display:flex;align-items:center;gap:10px;padding:10px 6px;text-align:left;color:var(--ink);font-weight:500;background:transparent;border-radius:8px}
  .link:disabled{opacity:1;cursor:default}
  .link span,.static span{font-weight:600;white-space:nowrap}
  .link small,.static small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);margin:0}

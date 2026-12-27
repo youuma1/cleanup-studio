@@ -10,9 +10,9 @@ export const games=gameNames.map((name,i)=>({
  shaders:[3,2,1,1,1,0][i]*GB,played:ago(i*i*6+.2),partial:false
 }))
 export const library={games,gpu:3*GB,skipped:0,folders:[],
- findings:['Unmatched folders','Orphaned Workshop','Multiple installs'].map((category,i)=>({
- category,id:'finding'+i,source:'Steam',path:'C:\\Games\\'+['Legacy Mods','Workshop\\700124','Archive\\Echo Drift'][i],
- bytes:[9,7,12][i]*GB,partial:false,eligible:false
+ findings:['Unmatched folders','Orphaned Workshop','Multiple installs','Pending downloads'].map((category,i)=>({
+ category,id:'finding'+i,source:'Steam',path:'C:\\Games\\'+['Legacy Mods','Workshop\\700124','Archive\\Echo Drift','Steam\\steamapps\\downloading\\700125'][i],
+ bytes:[9,7,12,2][i]*GB,partial:false,eligible:i===3
  }))}
 
 type Node={id:string,name:string,alias:string,bytes:number,delta:number,folder:boolean,files:number,
@@ -164,7 +164,7 @@ export const models=['Atlas-Q6.gguf','Atlas-copy.gguf','Nebula.gguf','Nebula-cop
  const platform=['LM Studio','Hugging Face','Hugging Face','LM Studio','Ollama','Ollama'][i]
  return {cloudOnly:false,logicalBytes:bytes,id:'model'+i,name,platform,bytes,uniqueBytes:i>=4?0:bytes,
    exclusiveBytes:i>=4?0:bytes,otherModelRefs:i>=4?1:0,relation:i>=4?'shared-blob':'independent-copy',
-   sharedBlobs:i>=4?1:0,blocked:i>=4,linked:false,kind:'model',format:i>=4?'Ollama':'GGUF',path:'C:\\Models\\'+(i>=4?'Ollama':name),
+   sharedBlobs:i>=4?1:0,blocked:false,canQuarantine:true,canDelete:true,directOnly:false,blockReason:null as string|null,linked:false,kind:'model',format:i>=4?'Ollama':'GGUF',path:'C:\\Models\\'+(i>=4?'Ollama':name),
    lastUsed:ago(i*11+1),isDirectory:false,busy:false}
 })
 
@@ -175,10 +175,10 @@ for(const [i,part] of ['checkpoints','loras','vae','controlnet','TorchHub'].entr
  const base=i===4?'C:\\.cache\\torch\\hub\\':'C:\\ComfyUI\\models\\'+part+'\\'
  models.push({...models[0],id:'extra'+i,name,platform,path:base+name,bytes,uniqueBytes:bytes,
    exclusiveBytes:i===4?0:bytes,otherModelRefs:0,relation:i===4?'hardlink':'unique',
-   linked:i===4,blocked:i===4,format:i===4?'BIN':'SafeTensors'})
+   linked:i===4,blocked:false,canQuarantine:true,canDelete:true,directOnly:false,blockReason:null,format:i===4?'BIN':'SafeTensors'})
 }
 models.push({...models[0],id:'cloud',name:'Aurora.gguf',path:'C:\\Cloud\\Aurora.gguf',
- platform:'Local',cloudOnly:true,blocked:true,logicalBytes:20*GB,bytes:0,uniqueBytes:0,
+ platform:'Local',cloudOnly:true,blocked:true,canQuarantine:false,canDelete:false,directOnly:false,blockReason:'cloud',logicalBytes:20*GB,bytes:0,uniqueBytes:0,
  exclusiveBytes:0,otherModelRefs:0,relation:'unique'})
 
 export const devCaches=['uv','pip','Cargo','NuGet','npm','pnpm'].map((name,i)=>({
@@ -186,10 +186,32 @@ export const devCaches=['uv','pip','Cargo','NuGet','npm','pnpm'].map((name,i)=>(
  path:'C:\\Sandbox\\'+['uv\\cache','pip\\cache','.cargo\\registry\\cache','.nuget\\packages','npm-cache','pnpm\\store'][i],
  files:1824+i*529,readOnly:false,canQuarantine:true,reasonCode:'cache',commands:[],samples:[]
 }))
-devCaches.push({
- id:'cache-hf',category:'developer',name:'HuggingFace Hub (see AI Radar)',platform:'Hugging Face',bytes:42*GB,
- path:'C:\\Sandbox\\.cache\\huggingface\\hub',files:98,readOnly:true,canQuarantine:false,reasonCode:'ai-radar-ref',commands:[],samples:[]
-})
+devCaches.push(
+ {
+  id:'cache-ruff',category:'developer',name:'Ruff',platform:'Ruff',bytes:1.8*GB,
+  path:'C:\\Sandbox\\ruff\\cache',files:4120,readOnly:false,canQuarantine:true,reasonCode:'cache',commands:[],samples:[]
+ },
+ {
+  id:'cache-windsurf',category:'developer',name:'Windsurf',platform:'Windsurf',bytes:2.4*GB,
+  path:'C:\\Sandbox\\Windsurf\\CachedData',files:894,readOnly:false,canQuarantine:true,reasonCode:'cache',commands:[],samples:[]
+ },
+ {
+  id:'cache-optix',category:'shader',name:'NVIDIA OptixCache',platform:'NVIDIA',bytes:3.1*GB,
+  path:'C:\\Sandbox\\NVIDIA\\OptixCache',files:276,readOnly:false,canQuarantine:true,reasonCode:'shader-recompile',commands:[],samples:[]
+ },
+ {
+  id:'cache-overlap-parent',category:'developer',name:'Custom cache directory',platform:'sccache',bytes:3*GB,
+  path:'C:\\Sandbox\\BuildCaches',files:96,readOnly:true,canQuarantine:false,reasonCode:'overlapping-cache',commands:[],samples:[]
+ },
+ {
+  id:'cache-overlap-child',category:'developer',name:'Nested build cache',platform:'Deno',bytes:2*GB,
+  path:'C:\\Sandbox\\BuildCaches\\Deno',files:64,readOnly:true,canQuarantine:false,reasonCode:'overlapping-cache',commands:[],samples:[]
+ },
+ {
+  id:'cache-hf',category:'developer',name:'HuggingFace Hub (see AI Radar)',platform:'Hugging Face',bytes:42*GB,
+  path:'C:\\Sandbox\\.cache\\huggingface\\hub',files:98,readOnly:true,canQuarantine:false,reasonCode:'ai-radar-ref',commands:[],samples:[]
+ }
+)
 export const virtual=['WSL2','Docker Desktop'].map((platform,i)=>({
  id:'virtual-'+i,category:'vhdx',platform,name:'ext4.vhdx',label:i?'Docker Desktop':'Ubuntu Studio',
  path:i?'C:\\Docker\\wsl\\data\\ext4.vhdx':'C:\\Packages\\UbuntuStudio\\LocalState\\ext4.vhdx',

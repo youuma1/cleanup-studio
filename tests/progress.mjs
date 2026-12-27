@@ -8,6 +8,13 @@ for(const [code,values] of Object.entries(translations)){
  assert.deepEqual(decoded,JSON.parse(readFileSync(new URL('../locales/'+code+'.json',import.meta.url))))
 }
 import {readFileSync} from 'node:fs'
+import {searchMatcher} from '../ui/command-search.ts'
+assert(searchMatcher('MANUEL parametres')('Paramètres manuel.pdf'))
+assert(searchMatcher('  ')('設定'))
+assert(searchMatcher('設定 2026')('2026 設定.txt'))
+assert(searchMatcher('item-3.zip')('item-3.zip'))
+assert(!searchMatcher('item-3.zip')('item-13.zip'))
+assert(!searchMatcher('resume missing')('Résumé.pdf'))
 import {diskProgress,quantity} from '../ui/progress.ts'
 const ru=JSON.parse(readFileSync(new URL('../locales/ru.json',import.meta.url)))
 for(const [n,word] of [[1,'игра'],[2,'игры'],[5,'игр'],[11,'игр'],[21,'игра'],[19274,'объекта']]){
@@ -37,3 +44,83 @@ for(const next of [{files:8},{files:12,top:[]},{files:11}]){
 assert.equal(meter.files,12)
 assert.deepEqual(diskProgress(meter,{files:15,top:[top[1]]}).top,[top[1]])
 assert.equal(diskProgress({files:0},{files:1}).top,undefined)
+
+import {canAutoPickByDate,chooseDuplicateKeeper,selectDuplicatesByStrategy} from '../ui/duplicate-selection.ts'
+{
+ // Newest alphabetically LAST (path order != chronological order)
+ const groupLastNewer={hash:'h1',rows:[
+  {id:'a',name:'C:\\Alpha\\clip.mp4',bytes:100,keep:true,blocked:false,lastWriteUtc:'2024-01-10T00:00:00.000Z',hasDate:true},
+  {id:'z',name:'C:\\Zeta\\clip.mp4',bytes:100,keep:false,blocked:false,lastWriteUtc:'2026-06-15T12:00:00.000Z',hasDate:true}
+ ]}
+ assert.equal(canAutoPickByDate([groupLastNewer]),true)
+ assert.equal(chooseDuplicateKeeper(groupLastNewer.rows,'newest')?.id,'z')
+ assert.equal(chooseDuplicateKeeper(groupLastNewer.rows,'oldest')?.id,'a')
+ assert.deepEqual(selectDuplicatesByStrategy([groupLastNewer],'newest').ids,['a'])
+ assert.deepEqual(selectDuplicatesByStrategy([groupLastNewer],'oldest').ids,['z'])
+
+ // Newest alphabetically FIRST
+ const groupFirstNewer={hash:'h2',rows:[
+  {id:'a',name:'C:\\Alpha\\long-dir\\clip.mp4',bytes:100,keep:false,blocked:false,lastWriteUtc:'2026-07-01T00:00:00.000Z',hasDate:true},
+  {id:'z',name:'C:\\Z\\clip.mp4',bytes:100,keep:true,blocked:false,lastWriteUtc:'2023-02-01T00:00:00.000Z',hasDate:true}
+ ]}
+ assert.equal(chooseDuplicateKeeper(groupFirstNewer.rows,'newest')?.id,'a')
+ assert.equal(chooseDuplicateKeeper(groupFirstNewer.rows,'oldest')?.id,'z')
+ assert.equal(chooseDuplicateKeeper(groupFirstNewer.rows,'shortest')?.id,'z')
+
+ // Equal timestamps break ties deterministically by path regardless of array order
+ const equalForward=[
+  {id:'a',name:'C:\\A\\x.bin',bytes:100,keep:false,blocked:false,lastWriteUtc:'2026-05-05T00:00:00.000Z',hasDate:true},
+  {id:'b',name:'C:\\B\\x.bin',bytes:100,keep:false,blocked:false,lastWriteUtc:'2026-05-05T00:00:00.000Z',hasDate:true}
+ ]
+ const equalReversed=[equalForward[1],equalForward[0]]
+ assert.equal(chooseDuplicateKeeper(equalForward,'newest')?.id,'a')
+ assert.equal(chooseDuplicateKeeper(equalReversed,'newest')?.id,'a')
+ assert.equal(chooseDuplicateKeeper(equalForward,'oldest')?.id,'a')
+ assert.equal(chooseDuplicateKeeper(equalReversed,'oldest')?.id,'a')
+
+ // Missing or unreadable date MUST refuse date strategies instead of falling back to list position
+ const missingDate={hash:'h3',rows:[
+  {id:'a',name:'C:\\A\\x.bin',bytes:100,keep:true,blocked:false,lastWriteUtc:'2026-05-05T00:00:00.000Z',hasDate:true},
+  {id:'b',name:'C:\\B\\x.bin',bytes:100,keep:false,blocked:false,lastWriteUtc:null,hasDate:false}
+ ]}
+ assert.equal(canAutoPickByDate([missingDate]),false)
+ assert.equal(chooseDuplicateKeeper(missingDate.rows,'newest'),null)
+ assert.equal(chooseDuplicateKeeper(missingDate.rows,'oldest'),null)
+ assert.equal(selectDuplicatesByStrategy([missingDate],'newest').incompleteDates,true)
+ assert.deepEqual(selectDuplicatesByStrategy([missingDate],'newest').ids,[])
+ assert.equal(chooseDuplicateKeeper(missingDate.rows,'shortest')?.id,'a')
+}
+
+import {buildSunburstSlices,sunburstArcPath} from '../ui/sunburst-math.ts'
+{
+ for(const count of [1, 8, 12, 13]){
+  const items=Array.from({length:count},(_,i)=>({id:'n'+i,name:'Dir '+i,bytes:(count-i)*100}))
+  const total=items.reduce((s,x)=>s+x.bytes,0)
+  const {slices,denominator}=buildSunburstSlices(items,total,'Other',8)
+  assert.equal(denominator,total)
+  assert.ok(slices.length<=8,`expected <= 8 slices for ${count}, got ${slices.length}`)
+  const fracSum=slices.reduce((s,x)=>s+x.frac,0)
+  const angleSum=slices.reduce((s,x)=>s+(x.end-x.start),0)
+  assert.ok(Math.abs(fracSum-1)<1e-9,`frac sum for ${count}: ${fracSum}`)
+  assert.ok(Math.abs(angleSum-Math.PI*2)<1e-9,`angle sum for ${count}: ${angleSum}`)
+  for(const s of slices){
+   assert.ok(Math.abs((s.end-s.start)/(Math.PI*2)-s.frac)<1e-9,`angle/frac mismatch on ${s.item.id}`)
+  }
+  if(count===1){
+   const d=sunburstArcPath(130,130,68,114,slices[0].start,slices[0].end,true)
+   assert.equal((d.match(/A/g)??[]).length,4,'single full ring uses two outer + two inner 180-deg arcs')
+  }
+  if(count>8){
+   const other=slices.find(s=>s.item.id==='other')
+   assert.ok(other,'tail > 8 collapsed into explicit Other slice')
+   const expectedTail=items.slice(7).reduce((s,x)=>s+x.bytes,0)
+   assert.equal(other.item.bytes,expectedTail)
+  }
+ }
+ // Residual when total > sum(items) also becomes explicit Other slice with unified denominator
+ const partial=buildSunburstSlices([{id:'a',name:'A',bytes:300}],1000,'Other',8)
+ assert.equal(partial.denominator,1000)
+ assert.equal(partial.slices.length,2)
+ assert.ok(Math.abs(partial.slices[0].frac-0.3)<1e-9)
+ assert.ok(Math.abs(partial.slices[1].frac-0.7)<1e-9)
+}

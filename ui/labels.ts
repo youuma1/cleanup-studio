@@ -1,4 +1,16 @@
-export const tweakIds=['extensions', 'hidden', 'explorer.launchToPc', 'explorer.searchHistory', 'taskbar.endTask', 'taskbar.alignLeft', 'taskbar.lastActiveClick', 'ux.disableShake', 'input.noMouseAccel', 'input.noStickyKeysPrompt', 'start.section', 'start.sites', 'spotlight.thirdParty', 'privacy.tailored', 'ai.recall', 'ai.clickToDo', 'ai.copilot']
+export const tweakIds=[
+ 'extensions','hidden','explorer.launchToPc','explorer.searchHistory',
+ 'explorer.classicMenu','explorer.compactMode','explorer.fullPath','explorer.noSyncAds','explorer.noRecentFiles','explorer.showEmptyDrives',
+ 'explorer.noClipchampMenu','explorer.statusBar','explorer.noCheckBoxes','explorer.separateProcess','explorer.noSharingWizard','explorer.expandToCurrent',
+ 'taskbar.endTask','taskbar.alignLeft','taskbar.lastActiveClick','ux.disableShake',
+ 'taskbar.clockSeconds','taskbar.hideTaskView','taskbar.hideSearch','taskbar.hideWidgets','ux.snappyMenus',
+ 'ux.disableTransparency','ux.bestPerformanceVisuals','ux.fastShutdown','ux.jpegWallpaperQuality','taskbar.noBadges','taskbar.hideCopilotButton',
+ 'input.noMouseAccel','input.noStickyKeysPrompt','gaming.disableGameDvr','input.noFilterKeysPrompt',
+ 'gaming.disableFsoGlobal','gaming.hideGameBarTips','input.noToggleKeysPrompt','input.printScreenSnip',
+ 'start.section','start.sites','spotlight.thirdParty','privacy.tailored','privacy.advertisingId','privacy.noTips','privacy.noLockTips',
+ 'privacy.noConsumerFeatures','privacy.noFeedbackPrompts','privacy.noFinishSetupNag','privacy.noSearchHighlights',
+ 'ai.recall','ai.clickToDo','ai.copilot'
+]
 export const labelsFor=(t:(a:string)=>string):Record<string,string>=>({
   apps:t('Installed'),winget:t('Updates'),left:t('Leftovers'),
   history:t('History'),pins:t('Pins'),startup:t('Startup'),

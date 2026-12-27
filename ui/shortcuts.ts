@@ -1,6 +1,7 @@
 export const shortcuts = [
  ['palette','Ctrl+K','Command palette','KeyK'],
  ['find','Ctrl+F','Find','KeyF'],
+ ['sidebar','Ctrl+B','Sidebar','KeyB'],
  ['refresh','F5','Refresh','F5'],
  ['back','Alt+←','Back','ArrowLeft'],
  ['help','?','Shortcuts','Slash'],

@@ -136,12 +136,12 @@ internal static class StorageForecast {
                             if(string.IsNullOrEmpty(candidate))candidate=folderPath;
                         }
                     }
-                    if(!string.IsNullOrEmpty(candidate)){
-                        latestSnap=captured;
-                        bestFolder=candidate;
-                        bestBytes=candidateBytes;
-                    }
-                }catch{}
+                    latestSnap=captured;
+                    bestFolder=candidate;
+                    bestBytes=candidateBytes;
+                }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or System.ComponentModel.Win32Exception){
+                    System.Diagnostics.Debug.WriteLine("StorageForecast.Snapshot: "+ex.GetType().Name);
+                }
             }
             return bestBytes>0?bestFolder:null;
         }catch{return null;}

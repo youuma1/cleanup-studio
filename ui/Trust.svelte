@@ -24,9 +24,24 @@
 
  const neverTouches=$derived([t('Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)'),t('Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies'),t('Windows system directories (C:\\Windows, Program Files, System Volume Information)'),t('Junctions, symlinks, OneDrive cloud placeholders, hardlinks, and alternate data streams (ADS)'),t('Shared Ollama blobs still referenced by another installed model'),t('Anything matching your Exclusions list')])
 
+ let loadSeq=0
  async function load(){
+   const seq=++loadSeq
    loadError=false
-   try{status=await call<TrustStatus>('trust.status');update=status.update}catch{loadError=true}
+   try{
+     const next=await call<TrustStatus>('trust.status')
+     if(seq!==loadSeq)return
+     status=next;update=next.update
+   }catch{
+     if(seq===loadSeq)loadError=true
+   }
+ }
+ let copied=$state(false)
+ async function copyCommand(){
+   if(busy)return
+   copied=false;updateError=''
+   try{await call('updates.copy');copied=true}
+   catch{updateError=t('Copy failed')}
  }
 
  let received=$state(0)
@@ -121,7 +136,7 @@
    <strong><RefreshCw/>{t('Opt-in GitHub Release Check')}</strong>
    <small>v{status.version} · {status.repoSlug}</small>
   </div>
-  <label><input type="checkbox" checked={auto} disabled={!!busy} onchange={toggle}/> {t('Check for updates at startup')} · {t('24 hours')}</label>
+  <label><input type="checkbox" class="switch" role="switch" aria-checked={auto} checked={auto} disabled={!!busy} onchange={toggle}/> {t('Check for updates at startup')} · {t('24 hours')}</label>
   <div class="bar">
    <button class="primary" disabled={checking||!!busy} onclick={checkUpdates}><RefreshCw/>{checking?t('Checking…'):t('Check for updates')}</button>
    {#if update?.releaseUrl||updateError}
@@ -140,11 +155,11 @@
      {#if update.bytes}<p>{size(update.bytes)}</p>{/if}
      {#if update.command}
       <code>{update.command}</code>
-      <button disabled={!!busy} onclick={()=>call('updates.copy')}>{t('Copy command')}</button>
+      <button disabled={!!busy} onclick={copyCommand}>{copied?t('Copied'):t('Copy command')}</button>
      {:else if installing}
       <div class="bar">
        <progress aria-label={t('Install and restart')} max={update.bytes} value={received<0?undefined:received}></progress>
-       <span role="status">{received<0?t('Verifying SHA-256…'):size(received)+' / '+size(update.bytes)+' · '+Math.floor(received*100/update.bytes)+'%'}</span>
+       <span role="status">{received<0?t('Verifying SHA-256…'):size(received)+' / '+size(update.bytes)+(update.bytes>0?' · '+Math.floor(received*100/update.bytes)+'%':'')}</span>
        <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
       </div>
      {:else if update.install}
@@ -201,20 +216,20 @@
  .row-between,.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
  .bar{justify-content:flex-start;margin-top:8px}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}
- .pill{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+ .pill{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--hairline);border-radius:14px;background:var(--surface-recessed)}
  .pill.bad{border-color:var(--blue)}
  .pill :global(svg){color:var(--mint);flex:none}
  .pill b{display:block;font-size:14px}
  .pill small{display:block;margin:0;font-size:12px}
  ul{margin:10px 0 0;padding-left:20px;color:var(--muted);line-height:1.6}
- .release-box{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+ .release-box{margin-top:12px;padding:14px;border:1px solid var(--hairline);border-radius:14px;background:var(--surface-recessed)}
  .release-box small{display:block;margin:0 0 6px}
  .release-box summary{cursor:pointer;color:var(--mint);margin-top:10px}
  .release-box pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;color:var(--muted);font-size:13px;margin:8px 0 0}
  .audit-list{max-height:260px;overflow:auto;margin-top:10px}
- .audit-row{display:grid;grid-template-columns:155px 90px 75px 95px 95px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+ .audit-row{display:grid;grid-template-columns:155px 90px 75px 95px 95px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--hairline);font-size:13px}
  .audit-row small{margin:0}
  .detail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- .tag{font-size:11px;padding:2px 6px;border-radius:6px;background:var(--tint);color:var(--mint);text-align:center;font-weight:600}
+ .tag{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--tint);color:var(--mint);text-align:center;font-weight:600}
  @media(max-width:900px){.audit-row{grid-template-columns:1fr 1fr;gap:4px}}
 </style>

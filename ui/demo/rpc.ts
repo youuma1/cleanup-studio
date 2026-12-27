@@ -2,6 +2,7 @@ import {simulate} from './tweaks'
 export const demo=true
 import {tweakIds} from '../labels'
 import {GB,ago,page,sum,root,branch,snapshot,categories,files,folders,changes,system,models,library,drives,history,compare,selectDrive,devCaches,virtual} from './data'
+const MB=GB/1024
 
 export const events=new EventTarget()
 type Dictionary=Record<string,string>
@@ -44,7 +45,7 @@ for(const days of [0,19,45]){
   count:1,files:1,old14:days>14,old30:days>30,expired:days>30,grouped:false})
 }
 const removed=new Set<string>()
-function available(item:Item){return !removed.has(item.id)}
+function available(item:Pick<Item,'id'>){return !removed.has(item.id)}
 function move(items:Item[],ids:string[],kind:string){
  const selected=items.filter(x=>available(x)&&ids.includes(x.id))
  for(const {id,name,bytes} of selected){
@@ -53,25 +54,41 @@ function move(items:Item[],ids:string[],kind:string){
  }
  return {bytes:sum(selected),quarantined:selected.length,skipped:0,seconds:.4,failed:0,delta:0}
 }
+// These are the two known content matches in the synthetic catalog.
+// The Orbit manifests share one physical layer and are not independent copies.
+const duplicatePairs=[['model0','model1'],['model2','model3']]
+const orbitIds=['model4','model5']
 function radar(){
  const active=models.filter(available)
- const pairs=active.filter(r=>!r.blocked&&active.some(x=>x!==r&&!x.blocked&&x.bytes===r.bytes))
- const rows=active.map(r=>({...r,duplicateGroup:pairs.includes(r)?(r.bytes>=28*GB?'a1f4c2':'b8e3d1'):null,crossEcosystem:pairs.includes(r)}))
- const sharedIds=['model4','model5'].filter(id=>rows.some(r=>r.id===id))
+ const pairs=duplicatePairs.filter(pair=>pair.every(id=>!removed.has(id)))
+ const sharedIds=orbitIds.filter(id=>!removed.has(id))
+ const rows=active.map(r=>{
+   const duplicateGroup=pairs.find(pair=>pair.includes(r.id))?.[0]??null
+   return {...r,duplicateGroup,crossEcosystem:!!duplicateGroup}
+ })
  const blobGraph=sharedIds.length?[{k:'b0',b:20*GB,ext:0,m:sharedIds}]:[]
+ const duplicateBytes=rows.reduce((total,row)=>total+(row.duplicateGroup===row.id?row.bytes:0),0)
  return {rows,blobGraph,scanId:'ai',activeProcesses:[],totalModels:rows.length,logicalBytes:sum(rows),
-   totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0)+20*GB,sharedBytes:20*GB,duplicateBytes:sum(pairs)/2,
-   duplicateGroupCount:pairs.length/2,crossEcosystemDuplicateGroups:pairs.length/2,skipped:0,errors:0,errorDetails:[],
-   locations:['Ollama','LM Studio','Hugging Face','ComfyUI','TorchHub'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:'C:\\Models\\'+platform}))}
+   totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0)+(sharedIds.length?20*GB:0),
+   sharedBytes:sharedIds.length>1?20*GB:0,duplicateBytes,
+   duplicateGroupCount:pairs.length,crossEcosystemDuplicateGroups:pairs.length,skipped:0,errors:0,errorDetails:[],
+   locations:['Ollama','LM Studio','Hugging Face','ComfyUI','TorchHub'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:prefs.privacy?'••••':'C:\\Models\\'+platform}))}
 }
-const caches=['Browser cache','Temporary files','Thumbnail cache'].map((name,i)=>({
- name,id:'cache'+i,group:i,files:[name],direct:false,count:245*(i+1),enabled:true,selected:true,status:'Ready',bytes:GB*(3-i)
+const caches=([
+ ['browser-chrome','Browser cache · Chrome',1],
+ ['user-temp-files','Temporary files',0],
+ ['windows-thumbnails','Thumbnail cache',0]
+] as const).map(([id,name,group],i)=>({
+ name:String(name),id:String(id),group,files:[String(name)],direct:id!=='user-temp-files',count:245*(i+1),enabled:true,selected:true,status:'Ready',bytes:GB*(3-i)
 }))
 const downloads=['Setup.exe','Studio.msi','Tools.exe'].map((name,i)=>({name,id:'download'+i,ext:name.slice(-4),
  category:'installer',ageDays:38+i,date:ago(38+i),bytes:(i+1)*GB}))
 const projects=['node_modules','target','bin'].map((name,i)=>({name,id:'dev'+i,kind:name,path:'C:\\Build\\'+name,
  restore:['npm ci','cargo build','dotnet build'][i],bytes:(3+i)*GB,eligible:GB,days:50,partial:false}))
-const copies=['Archive','Backup'].map((folder,i)=>({name:'C:\\'+folder+'\\Replay.mp4',id:'dup'+i,bytes:4*GB,keep:!i,blocked:false}))
+const copies=[
+ {name:'C:\\Archive\\Replay.mp4',id:'dup0',bytes:4*GB,keep:true,blocked:false,lastWriteUtc:ago(14),hasDate:true},
+ {name:'C:\\Backup\\Replay.mp4',id:'dup1',bytes:4*GB,keep:false,blocked:false,lastWriteUtc:ago(2),hasDate:true}
+]
 let timer:number
 function simulated(message='Simulation only · No system access'){
  const out=document.querySelector('output')!
@@ -84,27 +101,71 @@ function simulated(message='Simulation only · No system access'){
 export async function perform(action:string,ids:string[],keepers?:string[]){
  let delta=0
  if(action==='purge14'||action==='purge30')action='purge'
- if(['restore','folder','purge'].includes(action)){
-   for(const id of ids){
-     if(action==='purge')delta+=vault.get(id)?.bytes??0
-     else removed.delete(id)
-     vault.delete(id)
-   }
+ if(action==='purge'){
+  const token=generation,total=ids.length
+  const results:{id:string,status:string,reason:string,entries:number}[]=[]
+  let purged=0,entriesDeleted=0,locked=0,unverified=0,failed=0,notProcessed=0
+  emit('vault.purge',{done:0,total,deleted:0,locked:0,unverified:0,failed:0})
+  for(let i=0;i<ids.length;i++){
+   const id=ids[i],row=vault.get(id)
+   if(token!==generation){notProcessed++;results.push({id,status:'notProcessed',reason:'cancelled',entries:row?.count??1})}
+   else if(!row){failed++;results.push({id,status:'failed',reason:'Missing from vault',entries:1})}
+   else if(id.startsWith('locked-')||row.name.toLowerCase().includes('locked')){locked++;results.push({id,status:'locked',reason:'inUse',entries:row.count})}
+   else if(id.startsWith('unverified-')){unverified++;results.push({id,status:'unverified',reason:'Unverified quarantine payload',entries:row.count})}
+   else{delta+=row.bytes;purged++;entriesDeleted+=row.count;results.push({id,status:'deleted',reason:'',entries:row.count});vault.delete(id)}
+   if(total>1)await new Promise(resolve=>setTimeout(resolve,5))
+   emit('vault.purge',{done:i+1,total,deleted:purged,locked,unverified,failed})
+  }
+  return {delta,purged,entriesDeleted,locked,unverified,failed,notProcessed,results}
+ }
+ if(['restore','folder'].includes(action)){
+   for(const id of ids){removed.delete(id);vault.delete(id)}
  }else if(['disk','copies','file'].includes(action))move([...copies,...files.filter(x=>!x.locked)],ids,action)
  else simulated()
  return {delta}
 }
 
-let plan:string[]=[]
+let plan:string[]=[],aiDirect=false,hubAction=''
+const wingetUpdated=new Set<string>()
+const wingetBase=[
+ {id:'w0',name:'Studio Editor',key:'Northwind.StudioEditor',idText:'Northwind.StudioEditor',info:'4.2.1 → 4.3.0',installed:'4.2.1',available:'4.3.0',source:'winget',scope:'machine',pinned:false,on:false},
+ {id:'w1',name:'Vector Tools',key:'Atelier.VectorTools',idText:'Atelier.VectorTools',info:'1.9.4 → 2.0.1',installed:'1.9.4',available:'2.0.1',source:'winget',scope:'user',pinned:false,on:false},
+ {id:'w2',name:'Orbit Launcher',key:'Orbit.Launcher',idText:'Orbit.Launcher',info:'2.8.0 → 2.9.0',installed:'2.8.0',available:'2.9.0',source:'msstore',scope:'user',pinned:true,on:true}
+]
+const undoEntries=[
+ {id:'u-vault',name:'Archive-19.zip',utc:ago(1),kind:'vault'},
+ {id:'u-tweak',name:'Show file extensions',utc:ago(2),kind:'tweak'},
+ {id:'u-start',name:'Orbit Launcher',utc:ago(3),kind:'startup',enabled:false}
+]
+const auditEntries=[
+ {id:'aud-purge',utc:ago(.5),kind:'quarantine',count:1,bytes:4*GB,status:'ok',reversible:false,detail:'purge'},
+ {id:'aud-app',utc:ago(.8),kind:'uninstall',count:1,bytes:2*GB,status:'ok',reversible:false,detail:'Sample app'},
+ {id:'aud-1',utc:ago(1),kind:'ai',count:2,bytes:14*GB,status:'ok',reversible:true,detail:'2 duplicate models'},
+ {id:'aud-2',utc:ago(4),kind:'cleanup',count:3,bytes:6*GB,status:'ok',reversible:true,detail:'3 categories'}
+]
+function recordAudit(kind:string,count:number,bytes:number,reversible=true,detail=''){
+ if(bytes>0||count>0)auditEntries.unshift({id:'aud-'+(auditEntries.length+1),utc:ago(0),kind,count,bytes,status:'ok',reversible,detail})
+}
+const leftoverEntries=[
+ {id:'l0',name:'OldRenderSuite',info:'AppData\\Local\\OldRenderSuite',bytes:420*MB,files:84,days:19},
+ {id:'l1',name:'LegacyAudioPack',info:'AppData\\Roaming\\LegacyAudioPack',bytes:190*MB,files:37,days:41}
+]
+const startupEntries=[
+ {id:'s0',name:'SecurityHealth',info:'HKLM Run · Microsoft Corporation',on:true,admin:true,critical:true},
+ {id:'s1',name:'Orbit Launcher',info:'HKCU Run · Orbit Interactive',on:true,admin:false,critical:false},
+ {id:'s2',name:'Cloud Notes Sync',info:'HKCU Run · Atelier Software',on:false,admin:false,critical:false}
+]
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
-type Params={action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={confirmed?:boolean,direct?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
  case 'init':return prefs
- case 'ready':emit('metrics',{cpu:16,ram:11*GB,total:32*GB,disks:[disk]});return
+ case 'ready':
+   emit('metrics',{cpu:16,ram:11*GB,total:32*GB,disks:[disk]})
+   return
  case 'preferences':{
    const choice=p.lang??prefs.choice
    const lang=choice in languages?choice:'en'
@@ -152,35 +213,154 @@ async function dispatch(method:string,p:Params){
  case 'share.png':simulated();return false
  case 'share.preview':return p
  case 'ai.scan':case 'ai.folders.add':case 'ai.folders.remove':return radar()
- case 'ai.prepare':case 'cleanup.prepare':case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
+ case 'ai.prepare':
+   aiDirect=!!p.direct;plan=p.ids??[];return {planId:method,direct:aiDirect}
+ case 'cleanup.prepare':case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
    plan=p.ids??[];return {planId:method}
- case 'ai.execute':return {...move(models.filter(x=>!x.blocked),plan,'Duplicate'),preservedSharedBlobs:1}
+ case 'ai.execute':{
+   const selected=new Set(plan)
+   const direct=aiDirect
+   aiDirect=false
+   plan=[]
+   if(!selected.size||direct!==(p.confirmed===true))throw -32602
+   const mock=(globalThis as any).__aiMock
+   if(mock?.failOnce){
+    mock.failOnce=false
+    return {declined:false,direct,errorCode:'fileBusy',errorPath:'C:\\Models\\Orbit.gguf'}
+   }
+   const active=orbitIds.filter(id=>!removed.has(id))
+   const remaining=active.filter(id=>!selected.has(id))
+   const preservedSharedBlobs=remaining.length>0&&remaining.length<active.length?1:0
+   const layerOwner=remaining.length?undefined:active[0]
+   const picked=models.filter(x=>available(x)&&!x.blocked&&selected.has(x.id))
+     .map(x=>({...x,bytes:x.exclusiveBytes+(x.id===layerOwner?20*GB:0)}))
+   if(picked.length!==selected.size)throw -32602
+   if(direct){
+     for(const item of picked)removed.add(item.id)
+     const r={declined:false,direct:true,bytes:sum(picked),quarantined:picked.length,preservedSharedBlobs,skipped:0,seconds:.2}
+     recordAudit('ai',r.quarantined,r.bytes,false,'AI Radar')
+     return r
+   }
+   const r={...move(picked,[...selected],'Duplicate'),direct:false,preservedSharedBlobs}
+   recordAudit('ai',r.quarantined,r.bytes,true,'AI Radar')
+   return r
+ }
  case 'vault.count':return Array.from(vault.values()).reduce((n,x)=>n+x.count,0)
  case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
  case 'vault':return {entries:Array.from(vault.values()),unresolved:false}
- case 'games':case 'games.add':return library
+ case 'games':case 'games.add':case 'games.remove':
+   return {...library,findings:library.findings.filter(available)}
+ case 'games.move':{
+   const items=library.findings.filter(item=>item.eligible).map(item=>({...item,name:item.path.split('\\').at(-1)!}))
+   return move(items,p.id?[p.id]:[],'Downloads').quarantined===1
+ }
+ case 'hub.prepare':
+   hubAction=p.action??'';plan=p.ids??[];return {planId:method}
+ case 'hub.execute':{
+   const action=hubAction,ids=plan
+   hubAction='';plan=[]
+   if(action==='rollback'){
+     const target=undoEntries.find(x=>available(x)&&ids.includes(x.id))
+     if(!target)return {status:'missing'}
+     removed.add(target.id)
+     if(target.id==='u-vault')vault.delete('sample-19')
+     return {status:'ok'}
+   }
+   if(action==='move'){
+     const res=move(leftoverEntries,ids,'Leftover')
+     return {done:res.quarantined}
+   }
+   if(action==='toggle'){
+     const item=startupEntries.find(x=>!x.critical&&ids.includes(x.id))
+     if(item)item.on=!item.on
+     return 'ok'
+   }
+   if(action==='uninstall')return {rows:leftoverEntries.filter(available),scanFailed:false}
+   if(action==='update'){
+    const tokens=ids.map((id,index)=>String(id).replace(/-dry$/,''))
+    return (async()=>{
+     const results:{id:string,key:string,name:string,state:string,code?:number,success:boolean}[]=[]
+     const hook=(globalThis as any).__wingetMock??{}
+     const fail=new Set<string>(Array.isArray(hook.fail)?hook.fail:[])
+     let done=0
+     for(let i=0;i<ids.length;i++){
+      const row=wingetBase.find(x=>x.id===tokens[i])
+      const key=row?.key??tokens[i],name=row?.name??key
+      emit('package',{step:i+1,total:ids.length,name})
+      await new Promise(resolve=>setTimeout(resolve,35))
+      if(fail.has(key)){
+       results.push({id:key,key,name,state:'Failed',code:1603,success:false})
+      }else{
+       done++
+       wingetUpdated.add(row?.id??tokens[i])
+       results.push({id:key,key,name,state:'Updated',success:true})
+      }
+     }
+     return {historySaved:true,done,results}
+    })()
+   }
+   return simulated()
+ }
  case 'hub.list':{
-   if(p.tab==='undo')return []
-   const names=p.tab==='storage'?[]:['Orbit Launcher','Studio Editor','Vector Tools']
-   return {...system,worker:'',rows:names.map((name,i)=>({id:String(i),name,info:'Desktop',bytes:GB*(i+1),files:120,days:12,on:i===0}))}
+   if(p.tab==='undo')return undoEntries.filter(available)
+   if(p.tab==='storage')return {...system,worker:'',rows:[]}
+   if(p.tab==='apps')return {worker:'',rows:[
+     {id:'a0',name:'Studio Editor',info:'Northwind Labs · 4.2.1',date:'2026-03-14',sort:'20260314',bytes:2*GB},
+     {id:'a1',name:'Orbit Launcher',info:'Orbit Interactive · 2.8.0',date:'2026-02-28',sort:'20260228',bytes:GB},
+     {id:'a2',name:'Vector Tools',info:'Atelier Software · 1.9.4',date:'2026-01-19',sort:'20260119',bytes:680*MB}
+   ]}
+   if(p.tab==='winget'){
+    const hook=(globalThis as any).__wingetMock??{}
+    if(hook.state==='missing'||hook.state==='error')
+     return {worker:'winget',state:hook.state,status:'',partial:false,rows:[]}
+    const rows=wingetBase.filter(x=>!wingetUpdated.has(x.id))
+    return {worker:'winget',state:rows.length?'updates':'current',status:'',partial:false,rows}
+   }
+   if(p.tab==='pins')return {worker:'winget',rows:[
+     {id:'p0',name:'Orbit Launcher',info:'Orbit.Launcher · 2.8.*'}
+   ]}
+   if(p.tab==='history')return {worker:'winget',rows:[
+     {id:'h0',name:'Studio Editor',info:'4.1.0 → 4.2.1',date:'2026-03-14',on:true,key:'Northwind.StudioEditor'}
+   ]}
+   if(p.tab==='startup')return {worker:'',rows:startupEntries.map(x=>({...x}))}
+   if(p.tab==='left')return {worker:'',rows:leftoverEntries.filter(available)}
+   if(p.tab==='appx')return {worker:'',rows:[
+     {id:'x0',name:'Clipchamp',info:'Clipchamp.Clipchamp',risk:'safe'},
+     {id:'x1',name:'Windows Security',info:'Microsoft.SecHealthUI',risk:'protected'}
+   ]}
+   return {...system,worker:'',rows:[]}
  }
  case 'folders.preview':return {downloads:{files:29,folders:3,bytes:2*GB},documents:{files:9,folders:4,bytes:GB},pictures:{files:107,folders:2,bytes:3*GB}}
  case 'settings':return settings
  case 'settings.save':Object.assign(settings,p);return prefs
  case 'preset.import':simulated();return prefs
  case 'cleanup.scan':return {preview:false,scanId:'cleanup',profile:p.profile,rows:caches.filter(available).map(x=>({...x,profile:p.profile}))}
- case 'cleanup.execute':return {...move(caches,plan,'Cleanup'),quarantined:true,groups:[],outcome:'Quarantined'}
+ case 'cleanup.execute':{
+   const moved=move(caches,plan,'Cleanup')
+   recordAudit('cleanup',moved.quarantined,moved.bytes,true,'Cleanup')
+   return {...moved,quarantined:true,groups:[],outcome:'Quarantined'}
+ }
  case 'sweeper.scan':return {scanId:'downloads',folder:'C:\\Downloads',totalBytes:sum(downloads.filter(available)),skipped:0,errors:0,rows:downloads.filter(available)}
- case 'sweeper.execute':return move(downloads,plan,'Downloads')
+ case 'sweeper.execute':{
+   const r=move(downloads,plan,'Downloads')
+   recordAudit('sweeper',r.quarantined,r.bytes,true,'Downloads')
+   return r
+ }
  case 'dev.scan':return {errors:0,skipped:0,page:page(projects.filter(available)),scanId:'dev',containers:{disks:[]}}
  case 'dev.execute':return move(projects,plan,'Build')
  case 'dev.inspect.execute':return move(devCaches.filter(x=>!x.readOnly),plan,'Build')
- case 'dev.inspect':return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(devCaches.filter(x=>available(x)&&x.reasonCode!=='ai-radar-ref')),skipped:0,errors:0,rows:[...virtual,...devCaches.filter(available)]}
+ case 'dev.inspect':{
+   const caches=devCaches.filter(available)
+   const included=caches.filter(item=>item.reasonCode!=='ai-radar-ref')
+   const roots=included.filter(item=>!included.some(parent=>item.path.toLowerCase().startsWith(parent.path.toLowerCase()+'\\')))
+   return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(roots),
+    skipped:0,errors:0,rows:[...virtual,...caches]}
+ }
  case 'duplicates.pick':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
  case 'unlock.pick':return {id:'sample',name:'Replay.mp4',rows:[]}
  case 'updates.auto':return autoUpdates=!autoUpdates
  case 'updates.check':return lastUpdate=demoCheck()
- case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:[]}
+ case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:auditEntries.map(e=>prefs.privacy?{...e,detail:'••••'}:e)}
  default:return simulated()
  }
 }

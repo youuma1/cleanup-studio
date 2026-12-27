@@ -37,8 +37,12 @@ export default defineConfig({
        '<meta name="twitter:card" content="summary_large_image">'+
        '<meta name="twitter:image" content="https://youuma1.github.io/cleanup-studio/assets/social-preview.png">'+
        '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 30 32\'%3E%3Cpath d=\'M2 9 15 2 28 9 15 16Z M2 16 15 23 28 16 M2 23 15 30 28 23\' fill=\'none\' stroke=\'%2363e1c4\' stroke-width=\'2.8\' stroke-linecap=\'round\' stroke-linejoin=\'round\'/%3E%3C/svg%3E">'+
-       '<style>'+css.source+'</style><body><aside id="demo"><button id="menu" aria-label="Demo menu">☰</button>Interactive Browser Demo · Synthetic Data'+
-       '<button id="system">System</button><output hidden></output></aside><main></main>'+
+       '<style>'+css.source+'</style><body><aside id="demo" aria-label="Browser demo"><button id="menu" aria-label="Demo menu">☰</button><span>Demo · sample data</span>'+
+       '<button id="system">System</button><button id="share-example">Share</button><a href="https://youuma1.github.io/cleanup-studio/#download">Get for Windows</a><output hidden></output></aside><main></main>'+
+       '<dialog id="share-demo" aria-labelledby="share-demo-title"><h2 id="share-demo-title">Share the demo</h2>'+
+       '<input id="demo-link" class="field" aria-label="Public demo link" readonly>'+
+       '<p id="demo-link-status" role="status"></p><button id="copy-demo-link" type="button">Copy link</button>'+
+       '<form method="dialog"><button>Close</button></form></dialog>'+
        '<script type="module">'+code+'</script></body></html>'
      delete bundle['demo.js']
      delete bundle['demo.css']

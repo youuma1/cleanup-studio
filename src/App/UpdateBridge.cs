@@ -16,7 +16,9 @@ internal sealed partial class Shell {
         try{
             await CheckRelease(default);
             if(!closing)Notify("updates.result",updateInfo);
-        }catch{}
+        }catch(Exception ex) when(ex is not OutOfMemoryException){
+            System.Diagnostics.Debug.WriteLine("StartupUpdate: "+ex.GetType().Name);
+        }
     }
 
     async Task<object> CheckRelease(CancellationToken token){
@@ -36,10 +38,14 @@ internal sealed partial class Shell {
         token.ThrowIfCancellationRequested();
         if(generation!=checkGeneration||closing)throw new OperationCanceledException();
         if(prefs.CheckUpdatesOnStartup){
-            var next=AppSettings.Normalize(prefs);
-            next.LastUpdateCheckUtc=DateTime.UtcNow.Ticks;
-            AppSettings.Save(root,next);
-            prefs=next;
+            try{
+                var next=AppSettings.Normalize(prefs);
+                next.LastUpdateCheckUtc=DateTime.UtcNow.Ticks;
+                AppSettings.Save(root,next);
+                prefs=next;
+            }catch(Exception ex){
+                System.Diagnostics.Trace.TraceWarning(ex.GetType().Name);
+            }
         }
         lastReleaseUrl=result.ReleaseUrl;
         package=selected;
@@ -87,6 +93,7 @@ internal sealed partial class Shell {
                 throw;
             }
         },token);
+        package=null;
         closing=true;
     }
 }

@@ -50,6 +50,8 @@ namespace CleanupStudio {
     internal sealed class PackageScan {
         public readonly List<Package> Packages = new List<Package>();
         public string Status;
+        public bool Failed;
+        public bool Partial;
     }
     internal enum PackageUpdateState { Updated, Current, RebootRequired, Failed, TimedOut, Cancelled }
     internal sealed class PackageUpdate {
@@ -202,7 +204,7 @@ namespace CleanupStudio {
         public static PackageScan Parse(string content,int code,bool truncated=false) {
             var scan = new PackageScan();
             if (code == NoUpdate) { scan.Status="WinGet не нашёл применимых обновлений."; return scan; }
-            if (code != 0) { scan.Status="Проверка WinGet не завершилась. Проверьте App Installer и доступность источников. Код 0x"+code.ToString("X8",CultureInfo.InvariantCulture); return scan; }
+            if (code != 0) { scan.Failed=true; scan.Status="Проверка WinGet не завершилась. Проверьте App Installer и доступность источников. Код 0x"+code.ToString("X8",CultureInfo.InvariantCulture); return scan; }
             var lines = Escape.Replace(content ?? "", "").Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
             var ids = new Dictionary<string,Package>(StringComparer.OrdinalIgnoreCase);
             var ambiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -257,6 +259,7 @@ namespace CleanupStudio {
                 }
                 break;
             }
+            scan.Partial=invalidRows;
             scan.Status = (scan.Packages.Count == 0 ? "Список обновлений недоступен или пуст. Проверьте App Installer." :
                 "Доступно обновлений: "+scan.Packages.Count+".")+(invalidRows?" Часть списка не прочитана.":"");
             return scan;
@@ -345,7 +348,7 @@ namespace CleanupStudio {
                 string args=includeUnknown?"upgrade --include-unknown --disable-interactivity":"upgrade --disable-interactivity";
                 var result=Execute(args,token,true);
                 var scan=Parse(result.Output,result.ExitCode,result.Truncated);
-                if(result.TimedOut)scan.Status="WinGet не ответил за две минуты.";
+                if(result.TimedOut){scan.Failed=true;scan.Status="WinGet не ответил за две минуты.";}
                 scan.Status+=Diagnostic(result.Error);
                 return scan;
             },token);
@@ -572,7 +575,7 @@ namespace CleanupStudio {
                         FileGuard.WriteNewExport(fullPath,".json",stream=>input.Stream.CopyTo(stream));
                     return null;
                 } finally {
-                    if(FileGuard.PathExists(staging))try {FileGuard.RemoveFileSafe(staging);} catch {}
+                    if(FileGuard.PathExists(staging))try {FileGuard.RemoveFileSafe(staging);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Win32Exception) { Debug.WriteLine(ex.GetType().Name); }
                 }
             },token);
         }
@@ -688,7 +691,7 @@ namespace CleanupStudio {
                             FileGuard.PublishSettingsFile(temp,path,existing);
                         } finally {
                             if(File.Exists(temp)) {
-                                try {FileGuard.RemoveFileSafe(temp);} catch {}
+                                try {FileGuard.RemoveFileSafe(temp);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Win32Exception) { Debug.WriteLine(ex.GetType().Name); }
                             }
                         }
                     }

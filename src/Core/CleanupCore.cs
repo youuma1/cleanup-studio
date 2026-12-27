@@ -100,6 +100,36 @@ namespace CleanupStudio {
             string cleanFolder=FileGuard.StripExtendedPrefix(folder).TrimEnd('\\')+"\\";
             return cleanPath.StartsWith(cleanFolder,StringComparison.OrdinalIgnoreCase);
         }
+        internal static HashSet<string> CaptureSessionProcessNames() {
+            var active=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int sessionId;
+            using(var current=Process.GetCurrentProcess())sessionId=current.SessionId;
+            Process[] all;
+            try {all=Process.GetProcesses();}
+            catch(Win32Exception) {return active;}
+            catch(InvalidOperationException) {return active;}
+            foreach(var process in all) {
+                try {
+                    if(process.SessionId==sessionId && !String.IsNullOrEmpty(process.ProcessName))
+                        active.Add(process.ProcessName);
+                } catch(Win32Exception ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
+                catch(InvalidOperationException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
+                finally {process.Dispose();}
+            }
+            return active;
+        }
+        static string[] MatchBlockingNames(string[] names,HashSet<string> activeSessionProcesses) {
+            if(names==null || names.Length==0 || activeSessionProcesses==null || activeSessionProcesses.Count==0)return NoNames;
+            List<string> matched=null;
+            for(int i=0;i<names.Length;i++) {
+                string name=names[i];
+                if(!String.IsNullOrEmpty(name) && activeSessionProcesses.Contains(name)) {
+                    matched??=new List<string>(names.Length);
+                    matched.Add(name);
+                }
+            }
+            return matched==null?NoNames:matched.ToArray();
+        }
         internal static string[] BlockingNames(string[] names) {
             var result=new List<string>();
             int sessionId;
@@ -110,8 +140,8 @@ namespace CleanupStudio {
                     foreach(var process in processes) {
                         try {
                             if(process.SessionId==sessionId) {result.Add(name);break;}
-                        } catch(Win32Exception) {}
-                        catch(InvalidOperationException) {}
+                        } catch(Win32Exception ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
+                        catch(InvalidOperationException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                     }
                 } finally {foreach(var process in processes)process.Dispose();}
             }
@@ -192,7 +222,6 @@ namespace CleanupStudio {
         }
         internal CleanupPlan[] Scan(Func<string,bool> protectedPath,CancellationToken cancel,bool ignoreProcesses=false,
             bool includeSystem=false,bool cachesOnly=false,ISet<string> retainedCategories=null,CleanupProfile? profileFilter=null,Action<string> progress=null) {
-            var plans=new List<CleanupPlan>();
             var categories=Categories(cancel);
             if(includeSystem && Elevated())categories=categories.Concat(new[]{
                 new Category{Id="windows-temp",Name="Временные файлы Windows",Group=CleanupGroups.System,Profile=CleanupProfile.Basic,
@@ -202,14 +231,26 @@ namespace CleanupStudio {
                     Note="Удаляются старые файлы кэша загрузок Windows Update старше 30 дней, если службы обновления остановлены. Включается вручную.",
                     Roots=new[]{WindowsCacheRoot(@"SoftwareDistribution\Download")},Processes=NoNames,Extensions=NoNames,Mode="",Days=30,SystemCache=true}
             });
+            var eligible=new List<Category>();
             foreach(var category in categories) {
                 if(cachesOnly && (category.SystemCache || category.Mode=="OldFolders" || category.Extensions.Contains(".dmp")))continue;
                 if(profileFilter.HasValue && !category.SystemCache && !CleanupCatalog.MatchesProfile(category.Profile,profileFilter.Value))continue;
                 if(category.Roots.Length==0 && category.SkippedRoots.Count==0 && category.DiscoveryError==null &&
                     (retainedCategories==null || !retainedCategories.Contains(category.Name)))continue;
-                progress?.Invoke(category.Id);
-                var plan=CreatePlan(category.Name,category.Roots,category.Processes,category.Extensions,category.Mode,category.Recommended,
-                    DateTime.UtcNow.AddDays(-category.Days),50000,protectedPath,cancel,ignoreProcesses);
+                eligible.Add(category);
+            }
+            if(eligible.Count==0)return [];
+            var activeProcesses=ignoreProcesses?null:CaptureSessionProcessNames();
+            var sharedProtected=eligible.Any(c=>c.Mode=="OldFolders")?ProtectedPaths.DiscoverVirtualDiskRoots():null;
+            var nowUtc=DateTime.UtcNow;
+            var plans=new CleanupPlan[eligible.Count];
+            object progressGate=progress==null?null:new object();
+            void ScanOne(int idx) {
+                cancel.ThrowIfCancellationRequested();
+                var category=eligible[idx];
+                if(progress!=null&&progressGate!=null)lock(progressGate)progress(category.Id);
+                var plan=CreatePlanCore(category.Name,category.Roots,category.Processes,category.Extensions,category.Mode,category.Recommended,
+                    nowUtc.AddDays(-category.Days),50000,protectedPath,cancel,ignoreProcesses,activeProcesses,sharedProtected);
                 plan.Id=category.Id;
                 plan.Group=category.Group;
                 plan.Profile=category.Profile;
@@ -224,21 +265,51 @@ namespace CleanupStudio {
                     plan.Busy=true;
                     plan.Blocking=[];
                 }
-                plans.Add(plan);
+                plans[idx]=plan;
             }
-            return plans.ToArray();
+            int workers=Math.Clamp(Environment.ProcessorCount,2,8);
+            if(eligible.Count>=4 && workers>1) {
+                System.Threading.Tasks.Parallel.For(0,eligible.Count,new System.Threading.Tasks.ParallelOptions {
+                    CancellationToken=cancel,
+                    MaxDegreeOfParallelism=Math.Min(workers,eligible.Count)
+                },ScanOne);
+            } else {
+                for(int i=0;i<eligible.Count;i++)ScanOne(i);
+            }
+            return plans;
         }
         internal static CleanupPlan CreatePlan(string name,string[] roots,string[] processes,string[] extensions,string mode,bool recommended,
             DateTime cutoff,int limit,Func<string,bool> protectedPath,CancellationToken token,bool ignoreProcesses) {
-            var blockers=ignoreProcesses?NoNames:BlockingNames(processes);
+            return CreatePlanCore(name,roots,processes,extensions,mode,recommended,cutoff,limit,protectedPath,token,ignoreProcesses,null,null);
+        }
+        static bool MatchesExtension(string fileName,string[] extensions) {
+            if(String.IsNullOrEmpty(fileName))return false;
+            var span=Path.GetExtension(fileName.AsSpan());
+            if(span.IsEmpty)return false;
+            for(int i=0;i<extensions.Length;i++) {
+                if(span.Equals(extensions[i].AsSpan(),StringComparison.OrdinalIgnoreCase))return true;
+            }
+            return false;
+        }
+        static CleanupPlan CreatePlanCore(string name,string[] roots,string[] processes,string[] extensions,string mode,bool recommended,
+            DateTime cutoff,int limit,Func<string,bool> protectedPath,CancellationToken token,bool ignoreProcesses,
+            HashSet<string> activeProcesses,ProtectedPaths.ProtectedRootsSnapshot sharedProtected) {
+            var blockers=ignoreProcesses?NoNames:(activeProcesses!=null?MatchBlockingNames(processes,activeProcesses):BlockingNames(processes));
             var files=new List<ScanEntry>();
             var directories=new List<ScanEntry>();
             var skipped=new List<string>();
             var details=new List<string>();
             long bytes=0,errors=0;
             bool limited=false;
-            string[] protectedRoots=mode=="OldFolders"?ProtectedPaths.ProtectedVirtualDiskRoots():null;
-            if(blockers.Length==0)foreach(var root in roots) {
+            var protectedSnapshot=mode=="OldFolders"?(sharedProtected??ProtectedPaths.DiscoverVirtualDiskRoots()):null;
+            bool protectedIncomplete=protectedSnapshot!=null && !protectedSnapshot.Complete;
+            if(protectedIncomplete) {
+                errors++;
+                details.Add("Protected WSL/Docker root discovery incomplete ("+(protectedSnapshot?.FailureReason??"unknown")+").");
+                skipped.AddRange(roots);
+            }
+            string[] protectedRoots=protectedSnapshot?.Roots;
+            if(blockers.Length==0 && !protectedIncomplete)foreach(var root in roots) {
                 token.ThrowIfCancellationRequested();
                 var totals=new ScanTotals();
                 int candidates=0;
@@ -248,7 +319,7 @@ namespace CleanupStudio {
                         (mode=="OldFolders" && (ProtectedPaths.IsVirtualDiskPath(entry.Path) || ProtectedPaths.IsInProtectedVirtualDiskRoot(entry.Path,protectedRoots))) ||
                         (mode=="OldFolders" && !entry.Directory && String.Equals(Path.GetDirectoryName(entry.Path),root,StringComparison.OrdinalIgnoreCase)) ||
                         (mode=="Thumbnails" && (!entry.Name.StartsWith("thumbcache_",StringComparison.OrdinalIgnoreCase) || !entry.Name.EndsWith(".db",StringComparison.OrdinalIgnoreCase))) ||
-                        (!entry.Directory && extensions.Length>0 && !extensions.Contains(Path.GetExtension(entry.Path),StringComparer.OrdinalIgnoreCase)))continue;
+                        (!entry.Directory && extensions.Length>0 && !MatchesExtension(entry.Name,extensions)))continue;
                     if(candidates++==limit) {limited=true;break;}
                     entry.Root=root;
                     if(entry.Directory)directories.Add(entry);
@@ -331,7 +402,8 @@ namespace CleanupStudio {
                     rulesSnapshot=liveRules==null?null:liveRules.CaptureSnapshot();
                     rulesUnavailable=liveRules!=null && liveRules.State==ExclusionStorageState.Recovery;
                     using var batch=quarantine?.BeginBatch();
-                    string[] protectedRoots=ProtectedPaths.ProtectedVirtualDiskRoots();
+                    var protectedSnapshot=ProtectedPaths.DiscoverVirtualDiskRoots();
+                    string[] protectedRoots=protectedSnapshot.Roots;
                     long freeBefore=0;
                     bool hasBefore=TryReadSystemFreeSpace(out freeBefore);
                     int lockLookups=0;
@@ -351,6 +423,14 @@ namespace CleanupStudio {
                         }
                         var movedDirs=new List<string>();
                         bool isOldFolders=String.Equals(plan.Mode,"OldFolders",StringComparison.Ordinal);
+                        if(isOldFolders && !protectedSnapshot.Complete) {
+                            category.Skipped+=plan.Items.Length;
+                            category.IncompleteScan=true;
+                            category.FirstError??="Protected WSL/Docker root discovery incomplete ("+(protectedSnapshot.FailureReason??"unknown")+").";
+                            processedPlans++;
+                            if(onProgress!=null)onProgress(processedPlans,plans.Length);
+                            continue;
+                        }
                         var ordered=quarantine==null || isOldFolders
                             ?plan.Items
                             :plan.Items.OrderBy(x=>x.Directory?0:1).ThenBy(x=>x.Directory?x.Path.Length:0).ToArray();

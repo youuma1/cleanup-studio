@@ -1,12 +1,15 @@
 <script lang="ts">
  import {confirmationKeys} from './confirmation'
+ import {searchMatcher} from './command-search'
+ import Illustration from './Illustration.svelte'
  import {Download,ExternalLink,PinOff,FileOutput,Info,RefreshCw,Trash2} from '@lucide/svelte'
  import Tweaks from './Tweaks.svelte'
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={id:string,name:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean}
- type Listing={rows:Row[],worker:string,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
+ type Row={id:string,name:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean}
+ type Listing={rows:Row[],worker:string,state?:string,status?:string,partial?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
+ type UpdateResult={id?:string,key?:string,name:string,state:string,code?:number,success?:boolean}
  import {t} from './locale.svelte'
  let current=$state<{step:number,total:number,name:string}>()
  $effect(()=>{
@@ -15,8 +18,19 @@
   return ()=>events.removeEventListener('package',update)
  })
  const mask=(s:string)=>privacy?'••••••':s
+ const avatarTones=['var(--c-emerald)','var(--c-sky)','var(--c-violet)','var(--c-cyan)','var(--c-indigo)','var(--c-amber)']
+ function avatarTone(name:string){
+  let h=0;for(let i=0;i<name.length;i++)h=(h*31+name.charCodeAt(i))>>>0
+  return avatarTones[h%avatarTones.length]
+ }
+ function monogram(name:string){
+  const clean=name.replace(/[^a-zA-Z0-9\u0400-\u04FF]+/g,' ').trim()
+  const parts=clean.split(/\s+/).filter(Boolean)
+  if(parts.length>=2)return (parts[0][0]+parts[1][0]).toUpperCase()
+  return (clean.slice(0,2)||'••').toUpperCase()
+ }
  let tab=$state(''),rows=$state<Row[]>([]),data=$state<Listing>(),unknown=$state(false),query=$state(''),filter=$state('all'),order=$state('name')
- let picked=$state<string[]>([]),note=$state(''),details=$state(''),loading=$state(false)
+ let picked=$state<string[]>([]),note=$state(''),refreshError=$state(false),details=$state(''),loading=$state(false),wingetFilter=$state('all')
  import {labelsFor} from './labels'
  const labels=$derived(labelsFor(t))
  const tabs=$derived(mode==='apps'?['apps','winget','left']:mode==='tweaks'?['tweaks','appx']:[])
@@ -24,20 +38,21 @@
  let showSystem=$state(false)
  const protectedCount=$derived(rows.filter(x=>x.risk==='protected').length)
  const visible=$derived.by(()=>{
-  const list=rows.filter(x=>(tab!=='appx'||showSystem||x.risk!=='protected')&&((x.label??x.name)+' '+(x.info??'')).toLowerCase().includes(query.toLowerCase())&&
-   (filter==='all'||(filter==='broken'?x.broken:filter==='on'?x.on:!x.on)))
+  const matches=searchMatcher(query)
+  const list=rows.filter(x=>(tab!=='appx'||showSystem||x.risk!=='protected')&&matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??''))&&
+   (tab==='winget'?(wingetFilter==='all'||(wingetFilter==='pinned'?!!x.pinned:!x.pinned)):(filter==='all'||(filter==='broken'?x.broken:filter==='on'?x.on:!x.on))))
   if(tab==='appx')list.sort((a,b)=>Number(a.risk==='protected')-Number(b.risk==='protected'))
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
   return list
  })
  async function run(fn:()=>Promise<void>){
   if(busy)return
-  busy='hub';note=details=''
+  busy='hub';note=details='';refreshError=false
   try{await fn()}catch(e){note=e===-32800?t('Cancelled'):t('Operation unavailable or failed')+' · '+e}
   finally{current=undefined;busy='';loading=false}
  }
  function reset(key:string){
-  tab=key;query='';filter='all';picked=[];rows=[];data=undefined
+  tab=key;query='';filter='all';wingetFilter='all';picked=[];rows=[];data=undefined
  }
  async function load(key:string){
   reset(key);if(key==='tweaks')return
@@ -47,18 +62,27 @@
   else {data=result;rows=result.rows}
   loading=false
  }
- function open(key:string){return run(()=>load(key))}
+ function open(key:string){results=[];return run(()=>load(key))}
  function retry(){
   const latest=new Map([...rows].reverse().map(x=>[x.key,x.on]))
   return run(async()=>{
    await load('winget')
-   picked=rows.filter(x=>!x.on&&latest.get(x.key)===false).map(x=>x.id)
+   picked=rows.filter(x=>latest.get(x.key)===false).map(x=>x.id)
    if(!picked.length)note=t('No failed updates available')
   })
  }
  let confirmation:HTMLDialogElement
- let results=$state<{name:string,state:string,code?:number}[]>([])
- function eligible(x:Row){return tab==='left'||tab==='winget'&&!x.on||tab==='appx'&&x.risk==='safe'}
+ let results=$state<UpdateResult[]>([])
+ let confirmRows=$state<Row[]>([])
+ const failedResults=$derived(results.filter(r=>r.success===false||(r.success==null&&!['Updated','Current'].includes(r.state))))
+ function retryFailed(){
+  const keys=new Set(failedResults.map(r=>r.key??r.id).filter(Boolean))
+  const ids=rows.filter(x=>x.key&&keys.has(x.key)).map(x=>x.id)
+  if(ids.length)return act('update',ids)
+  return open('winget')
+ }
+ const unpinnedVisible=$derived(visible.filter(x=>!x.pinned))
+ function eligible(x:Row){return tab==='left'||tab==='winget'||tab==='appx'&&x.risk==='safe'}
  const selection=$derived.by(()=>{
   const ids=new Set(picked)
   return ids.size?visible.filter(x=>eligible(x)&&ids.has(x.id)):[]
@@ -67,6 +91,8 @@
   if(!ids.length)return
   if(busy||confirmation.open)return
   if(action==='update'){
+   const wanted=new Set(ids)
+   confirmRows=rows.filter(x=>wanted.has(x.id))
    confirmation.returnValue=''
    const accepted=await new Promise<boolean>(resolve=>{
     confirmation.onclose=()=>{
@@ -80,50 +106,104 @@
   return run(async()=>{
    const plan=await call<{planId:string}>('hub.prepare',{action,ids})
    const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:{})})
-   if(action==='update')results=result.results
+   if(action==='update')results=result.results??[]
    if(action==='show'){details=mask(result.details);return}
-   if(action==='uninstall'){reset('left');rows=result.rows;note=t('Post-uninstall scan');return}
-   if(action==='move')await badge()
-   if(action!=='export')await load(action==='update'?'history':tab)
-   note=(result.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result.done==null?'':' · '+result.done+' / '+ids.length)
+   if(action==='uninstall'){
+    reset('left')
+    rows=result.rows??[]
+    note=t('Post-uninstall scan')
+    if(result.scanFailed)refreshError=true
+    return
+   }
+   note=(result?.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result?.done==null?'':' · '+result.done+' / '+ids.length)
+   if(action==='export')return
+   picked=[];confirmRows=[]
+   if(action==='update'){
+    if(tab==='winget'){
+     try{await load('winget')}catch{refreshError=true}
+     return
+    }
+    rows=[];data=undefined
+    try{await load('history')}catch{refreshError=true}
+    return
+   }
+   rows=[];data=undefined
+   if(action==='move')await badge().catch(()=>{})
+   try{await load(tab)}catch{refreshError=true}
   })
  }
- let pending=''
- export function jump(key:string,value:string){
-   if(key==='item'&&tab==='tweaks'){query=value;return}
-   pending=key==='item'?'tweaks':value
-   if(!busy){void open(pending);pending='';if(key==='item')query=value}
+ let pending='',pendingQuery='',focusNonce=$state(0)
+ function flushPending(){
+   if(!pending)return
+   const target=pending,q=pendingQuery
+   pending='';pendingQuery=''
+   const applyQuery=()=>{if(q){query=q;focusNonce++}}
+   if(target===tab)applyQuery()
+   else void open(target).then(applyQuery)
  }
- onMount(()=>{void open(mode).then(()=>{if(pending){void open(pending);pending=''}})})
+ export function jump(key:string,value:string){
+   pending=key==='item'?'tweaks':value
+   pendingQuery=key==='item'?value:''
+   if(!busy)flushPending()
+ }
+ onMount(()=>{void open(mode).then(flushPending)})
 </script>
 <div class="heading"><h1>{mode==='apps'?t('Apps'):labels[mode]}</h1>
  {#if tab!=='tweaks'}<button disabled={!!busy} onclick={()=>open(tab)}><RefreshCw/>{t('Refresh')}</button>{/if}</div>
  {#if busy}<article class="meter" aria-live="polite">{current?current.step+' / '+current.total+' · '+mask(current.name):loading?(labels[tab]??t('Apps'))+' · '+t('Scanning…'):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{#if loading}<div class="skeleton"></div>{/if}{/if}
 <dialog {@attach confirmationKeys} bind:this={confirmation} aria-label={t('Update')}>
  <form method="dialog">
-  <strong>{t('Update')} ({selection.length})?</strong>
-  {#each selection as x}<p>{mask(x.name)}</p>{/each}
+  <strong>{t('Update')} ({confirmRows.length})?</strong>
+  {#each confirmRows as x}<p>{mask(x.name)}{#if x.pinned} <span class="pill-badge">{t('Pinned')}</span>{/if}</p>{/each}
   <div class="confirm-actions"><button value="no">{t('Cancel')}</button><button class="active" value="yes">{t('Update')}</button></div>
  </form>
 </dialog>
 <fieldset disabled={!!busy}>
- {#if tab==='history'&&results.length}
-  <article aria-live="polite">{#each results as result}
-   <p>{mask(result.name)} · {t(result.state)} {result.code?'0x'+(result.code>>>0).toString(16):''}</p>
-  {/each}</article>
+ {#if results.length&&(tab==='history'||tab==='winget')}
+  <article class="wg-results" data-update-results aria-live="polite">
+   <strong>{failedResults.length?t('Update failed')+' · '+failedResults.length+' / '+results.length:t('Completed')+' · '+results.length+' / '+results.length}</strong>
+   {#each results as result}
+    <p>{mask(result.name)} · {t(result.state)} {result.code?'0x'+(result.code>>>0).toString(16):''}</p>
+   {/each}
+   {#if failedResults.length&&tab==='winget'}<button type="button" class="primary active" onclick={retryFailed}><RefreshCw/>{t('Retry')} · {failedResults.length}</button>{/if}
+  </article>
  {/if}
- {#if tabs.length}<div class="bar">{#each tabs as key}
+ {#if tabs.length}<div class="bar"><div class="segmented">{#each tabs as key}
   <button class={{ active: key===tab||key==='winget'&&wing }} aria-pressed={key===tab||key==='winget'&&wing} onclick={()=>open(key)}>{labels[key]}</button>
- {/each}</div>{/if}
- {#if tab==='tweaks'}<Tweaks {privacy} bind:busy bind:query/>{:else}
+ {/each}</div></div>{/if}
+ {#if tab==='tweaks'}<Tweaks {privacy} {focusNonce} bind:busy bind:query/>{:else}
  {#if wing}<div class="bar packages">
-  {#each ['winget','pins','history'] as key}<button class={{ active: tab===key }} aria-pressed={tab===key} onclick={()=>open(key)}>{labels[key]}</button>{/each}
+  <div class="segmented">{#each ['winget','pins','history'] as key}<button class={{ active: tab===key }} aria-pressed={tab===key} onclick={()=>open(key)}>{labels[key]}</button>{/each}</div>
   {#if tab==='winget'}
    <label><input class="switch" type="checkbox" role="switch" aria-checked={unknown} title="--include-unknown" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
-   <button disabled={!data} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
-   <button class="active" disabled={!selection.length} onclick={()=>act('update')}><Download/>{t('Update')} · {selection.length}</button>
+   <button class="subtle-action" disabled={!data} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
   {:else if tab==='history'}<button onclick={retry}>{t('Retry failed')}</button>{/if}
  </div>{/if}
+ {#if tab==='winget'}
+  <article class="wg-summary" data-winget-summary data-state={data?.state??''}>
+   <div class="wg-summary-head">
+    <div class="wg-summary-title">
+     <h2>{t('Available updates: {0}', rows.length.toLocaleString(document.documentElement.lang))}</h2>
+     {#if data?.state==='current'}<p>{t('All apps are up to date')}</p>{:else if data?.state==='missing'}<p>{t('WinGet is not installed')}</p>{:else if data?.state==='error'}<p>{t('WinGet check failed')}</p>{/if}
+    </div>
+    <div class="wg-summary-actions">
+     <button type="button" class="primary active" disabled={!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{t('Update all')} · {unpinnedVisible.length}</button>
+     <button type="button" class="wg-check" disabled={!!busy} onclick={()=>open('winget')}><RefreshCw/>{t('Check again')}</button>
+    </div>
+   </div>
+   {#if data?.state!=='missing'&&data?.state!=='error'}
+    <div class="wg-controls">
+     <input class="field" aria-label={t('Search')} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>
+     <div class="segmented" role="group" aria-label={t('Source')}>
+      <button type="button" class={{ active: wingetFilter==='all' }} aria-pressed={wingetFilter==='all'} onclick={()=>wingetFilter='all'}>{t('All')}</button>
+      <button type="button" class={{ active: wingetFilter==='pinned' }} aria-pressed={wingetFilter==='pinned'} onclick={()=>wingetFilter='pinned'}>{t('Pinned')}</button>
+      <button type="button" class={{ active: wingetFilter==='unpinned' }} aria-pressed={wingetFilter==='unpinned'} onclick={()=>wingetFilter='unpinned'}>{t('Not pinned')}</button>
+     </div>
+    </div>
+    {#if data?.partial}<p class="wg-warn" role="status">{t('Partial list: some rows could not be read.')}</p>{/if}
+   {/if}
+  </article>
+ {/if}
  {#if tab==='storage'}
   {#if data?.storage}
    <article class="reserve" data-storage>
@@ -146,13 +226,11 @@
     <p>{t('Security note')}</p>
    </details>
   {/if}
- {:else}
+ {:else if tab!=='winget'}
   <div class="bar searchbar">
    <input class="field" aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
    {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
-   {:else if tab==='startup'}{#each ['all','on','off','broken'] as k}<button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}
-   {:else if tab==='left'||tab==='appx'}
-    <button disabled={!selection.length} class="active" onclick={()=>act(tab==='left'?'move':'remove')}><Trash2/>{tab==='left'?t('Move to Quarantine'):t('Remove')} · {selection.length}</button>
+   {:else if tab==='startup'}<div class="segmented">{#each ['all','on','off','broken'] as k}<button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}</div>
    {/if}
   </div>
   {#if tab==='appx'}
@@ -161,12 +239,62 @@
  {/if}
  {#if tab==='startup'}<p>{t('CompanyName comes from file metadata. The signature is unchecked.')}</p>{/if}
  {#if note}<article role="status">{note}</article>{/if}
+ {#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}
  {#if details}<article><button onclick={()=>details=''}>{t('Close')}</button><pre>{details}</pre></article>{/if}
- {#if visible.length}<article>
+ {#if tab==='winget'}
+  {#if data?.state==='missing'}
+   <article class="empty-card" data-winget-state="missing">
+    <Illustration kind="search"/>
+    <h2>{t('WinGet is not installed')}</h2>
+    <p role="status">{t('Install or repair App Installer (winget) and check again.')}</p>
+    <button type="button" class="primary active" onclick={()=>open('winget')}><RefreshCw/>{t('Check again')}</button>
+   </article>
+  {:else if data?.state==='error'}
+   <article class="empty-card" data-winget-state="error" role="alert">
+    <Illustration kind="search"/>
+    <h2>{t('WinGet check failed')}</h2>
+    <p>{t('Check App Installer and available sources, then try again.')}</p>
+    {#if ru&&data.status}<p class="wg-diagnostic">{data.status}</p>{/if}
+    <button type="button" class="primary active" onclick={()=>open('winget')}><RefreshCw/>{t('Retry')}</button>
+   </article>
+  {:else if visible.length}
+   <div class="wg-list">
+    {#each visible as x (x.id)}
+     <div class={{'wg-card':true,pinned:!!x.pinned}}>
+      <input type="checkbox" aria-label={t('Select')} value={x.id} bind:group={picked}/>
+      <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
+      <div class="wg-main">
+       <div class="wg-title"><b>{mask(x.name)}</b>{#if x.pinned}<span class="pill-badge">{t('Pinned')}</span>{/if}</div>
+       <p class="wg-meta">{(x.idText??x.key??'')}{#if x.source} · {x.source}{/if}{#if x.scope} · {x.scope}{/if}</p>
+       <p class="wg-version"><span class="old">{x.installed||'—'}</span><span aria-hidden="true"> → </span><span class="new">{x.available||'—'}</span></p>
+      </div>
+      <div class="wg-actions">
+       <button type="button" class="row-btn" onclick={()=>act('show',[x.id])}><Info/>{t('Details')}</button>
+       <button type="button" class="row-btn" disabled={!!x.pinned} onclick={()=>act('pin',[x.id])}>{x.pinned?t('Pinned'):t('Pin')}</button>
+       <button type="button" class="primary active wg-update" onclick={()=>act('update',[x.id])}><Download/>{t('Update')}</button>
+      </div>
+     </div>
+    {/each}
+   </div>
+  {:else if rows.length>0&&!busy}
+   <article class="empty-card"><Illustration kind="search"/><p role="status">{t('No matches')}</p>
+    <button type="button" onclick={()=>{picked=[];query='';wingetFilter='all'}}>{t('Reset')}</button></article>
+  {:else if data?.state==='current'&&!busy}
+   <article class="empty-card" data-winget-state="current">
+    <Illustration kind="vault"/>
+    <h2>{t('All apps are up to date')}</h2>
+    <p role="status">{t('No updates were found. Check again later or include unknown versions.')}</p>
+    <button type="button" class="primary active" onclick={()=>open('winget')}><RefreshCw/>{t('Check again')}</button>
+   </article>
+  {/if}
+ {:else if visible.length}<article>
  {#each visible as x (x.id)}
   <div class="entry">
    {#if eligible(x)}
     <input type="checkbox" aria-label={t('Select')} value={x.id} bind:group={picked}/>
+   {/if}
+   {#if tab!=='storage'}
+    <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
    {/if}
     <div class="text"><b>{tab==='storage'?x.name:mask(x.name)}</b>
      {#if x.info}<p>{mask(x.info)}</p>{/if}
@@ -177,14 +305,14 @@
    {#if x.bytes!=null}<span>{x.bytes<0||(tab==='apps'&&!x.bytes)?'—':size(x.bytes)}</span>{/if}
    {#if tab==='apps'}
     {#if x.blocked}
-     <button onclick={()=>run(async()=>{await call('readiness.open',{key:'apps'})})} title={t('Settings')}><ExternalLink/>{t('Settings')}</button>
+     <button class="row-btn" onclick={()=>run(async()=>{await call('readiness.open',{key:'apps'})})} title={t('Settings')}><ExternalLink/>{t('Settings')}</button>
     {:else}
-     <button onclick={()=>act('uninstall',[x.id])}><Trash2/>{t('Uninstall')}</button>
+     <button class="row-btn danger-subtle" onclick={()=>act('uninstall',[x.id])}><Trash2/>{t('Uninstall')}</button>
     {/if}
    {:else if tab==='winget'}
-    <button onclick={()=>act('show',[x.id])}><Info/>{t('Details')}</button>
-    <button disabled={x.on} onclick={()=>act('pin',[x.id])}>{x.on?t('Pinned'):t('Pin')}</button>
-   {:else if tab==='pins'}<button onclick={()=>act('unpin',[x.id])}><PinOff/>{t('Unpin')}</button>
+    <button class="row-btn" onclick={()=>act('show',[x.id])}><Info/>{t('Details')}</button>
+    <button class="row-btn" disabled={x.on} onclick={()=>act('pin',[x.id])}>{x.on?t('Pinned'):t('Pin')}</button>
+   {:else if tab==='pins'}<button class="row-btn" onclick={()=>act('unpin',[x.id])}><PinOff/>{t('Unpin')}</button>
    {:else if tab==='history'}{x.on?t('Success'):t('Failed')}
    {:else if tab==='startup'}
     <div class="startup-ctrl">
@@ -199,19 +327,53 @@
 {/if}
   </div>
  {/each}
- </article>{:else if !busy&&!note&&tab!=='storage'}<p>{t('No results')}</p>{/if}
+ </article>{:else if !busy&&!note&&tab!=='storage'}
+ <article class="empty-card">
+  <Illustration kind="search"/>
+  {#if rows.length>0&&(query.trim()||filter!=='all')}
+   <p role="status">{t('No matches')}</p>
+   <button type="button" onclick={()=>{picked=[];query='';filter='all'}}>{t('Reset')}</button>
+  {:else}
+   <p>{t('No results')}</p>
+  {/if}
+ </article>
+{/if}
+ {#if tab==='winget'||tab==='left'||tab==='appx'}
+  {const allEligible=$derived(tab==='winget'&&wingetFilter!=='pinned'?unpinnedVisible:visible.filter(eligible))}
+  <div class="action-dock">
+   <div class="dock-start">
+    <b>{selection.length} / {allEligible.length}</b>
+    <button disabled={!!busy||!allEligible.length} onclick={()=>picked=selection.length===allEligible.length?[]:allEligible.map(x=>x.id)}>
+     {selection.length&&selection.length===allEligible.length?t('Clear'):t('Select all')}
+    </button>
+   </div>
+   <div class="dock-center">
+    {#if tab==='winget'}
+     <button class="primary hero active update-cta" disabled={!selection.length} onclick={()=>act('update')}><Download/>{t('Update selected')} · {selection.length}</button>
+    {:else}
+     <button class="primary hero active" disabled={!selection.length} onclick={()=>act(tab==='left'?'move':'remove')}><Trash2/>{tab==='left'?t('Move to Quarantine'):t('Remove')} · {selection.length}</button>
+    {/if}
+   </div>
+  </div>
+ {/if}
 {/if}
 </fieldset>
 <style>
- .searchbar{position:sticky;top:0;background:var(--bg);z-index:2}
+ .heading>button{margin-left:auto}
+ .searchbar{position:sticky;top:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);z-index:2;padding:10px 0}
  .searchbar .field{flex:1 1 200px;min-width:120px;width:auto}
- .packages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
- .packages button{justify-content:center;background:var(--panel);border:1px solid var(--line);font-size:13px}
- .packages button.active{background:var(--tint)}
+ .row-btn{padding:6px 11px;font-size:12.5px;border-radius:10px;background:var(--surface-recessed);color:var(--ink)}
+ .row-btn:hover:not(:disabled){background:var(--hover)}
+ .row-btn.danger-subtle:hover:not(:disabled){background:color-mix(in srgb,#e58268 18%,var(--panel));color:#e58268}
+ .empty-card{padding:32px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+ .empty-card p{margin:0;font-size:14px}
+ .app-avatar{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--tone,var(--mint)) 16%,var(--surface-recessed));color:var(--tone,var(--mint));border:1px solid color-mix(in srgb,var(--tone,var(--mint)) 28%,transparent)}
+ .packages{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
  .packages label{font-size:13px}
- details.reserve{margin:18px 0;padding:16px;background:var(--panel);border-radius:14px}
+ .packages .subtle-action{margin-left:auto;background:var(--surface-recessed);color:var(--muted);font-size:12.5px;padding:6px 12px}
+ .packages .subtle-action:hover:not(:disabled){color:var(--ink);background:var(--hover)}
+ details.reserve{margin:16px 0;padding:16px;background:var(--panel);border:1px solid var(--hairline);border-radius:16px}
  details.reserve summary{cursor:pointer;font-weight:600}
- @media(max-width:700px){.packages{grid-template-columns:1fr 1fr}}
 
  .reserve .entry{flex-wrap:wrap;overflow-wrap:anywhere}
  .reserve .text,.reserve b{flex-basis:45%}
@@ -224,7 +386,7 @@
  .confirm-actions button[value=yes]{background:var(--mint);color:var(--bg)}
  fieldset{border:none;margin:0;padding:0;min-width:0}
  .entry,.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;font-size:14px}
- .bar{gap:6px}.bar.packages{display:grid}
+ .bar{gap:8px}
  .bar button,.entry button{max-width:100%;overflow-wrap:anywhere;text-wrap:pretty}
  .entry+.entry{border-top:1px solid var(--line)}
  .text,.entry>b{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -241,4 +403,38 @@
  .toggle:hover{background:var(--hover)}
  .toggle span{font-size:13px;color:var(--muted);min-width:74px;text-align:left}
  .toggle span.on{color:var(--mint);font-weight:600}
+ .wg-summary{margin:14px 0 12px;padding:16px 18px;border:1px solid var(--hairline);border-radius:18px;background:var(--panel);display:flex;flex-direction:column;gap:12px}
+ .wg-summary-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+ .wg-summary-title{min-width:0;display:flex;flex-direction:column;gap:3px}
+ .wg-summary-title h2{margin:0;font-size:17px;font-weight:700;overflow-wrap:anywhere}
+ .wg-summary-title p{margin:0;font-size:13px}
+ .wg-summary-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+ .wg-summary-actions .primary{min-height:40px}
+ .wg-check{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface-recessed);color:var(--ink);font-weight:600;font-size:13px}
+ .wg-check:hover:not(:disabled){background:var(--hover)}
+ .wg-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+ .wg-controls .field{flex:1 1 220px;min-width:0;width:auto}
+ .wg-warn{margin:0;padding:8px 12px;border-radius:10px;background:var(--tint);color:var(--ink);font-size:12.5px}
+ .wg-list{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+ .wg-card{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--hairline);border-radius:16px;background:var(--panel)}
+ .wg-card.pinned{border-color:color-mix(in srgb,var(--mint) 35%,var(--hairline))}
+ .wg-main{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:3px}
+ .wg-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+ .wg-title b{font-size:14.5px;overflow-wrap:anywhere}
+ .wg-meta{margin:0;font-size:12.5px;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+ .wg-version{margin:2px 0 0;display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;font-size:13.5px;color:var(--muted);flex-wrap:wrap}
+ .wg-version .old{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 55%,transparent)}
+ .wg-version .new{color:var(--mint);font-weight:700;font-size:14.5px}
+ .wg-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto}
+ .wg-actions .row-btn{min-height:36px;display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:8px 13px}
+ .wg-update{min-height:38px;padding:8px 18px;min-width:112px;font-size:13.5px;justify-content:center;white-space:nowrap}
+ .wg-results{padding:14px 16px;border:1px solid var(--hairline);border-radius:16px;background:var(--panel);display:flex;flex-direction:column;gap:4px}
+ .wg-results .primary{align-self:flex-start;margin-top:6px}
+ .empty-card h2{margin:2px 0 0;font-size:17px}
+ .wg-diagnostic{font-size:12px}
+ @media (max-width:1040px){
+  .wg-summary-actions{width:100%}
+  .wg-actions{width:100%;justify-content:flex-start;margin-left:0}
+  .wg-update{flex:1 1 120px}
+ }
 </style>

@@ -2,6 +2,8 @@
  import {onMount} from 'svelte'
  import {Download,RefreshCw,ShieldCheck,X} from '@lucide/svelte'
  import {call} from './rpc'
+ import {searchMatcher} from './command-search'
+ import Illustration from './Illustration.svelte'
 
  type Row={id:string,name:string,ext:string,category:'installer'|'image'|'archive',bytes:number,ageDays:number,date:string}
  type Scan={scanId:string,folder:string,inspectedBytes?:number,totalBytes:number,skipped:number,errors:number,rows:Row[]}
@@ -19,6 +21,7 @@
  let outcome=$state<Outcome>()
 
  let query=$state(''),sort=$state('size'),grouped=$state(false)
+ $effect(()=>{if(privacy){query='';grouped=false}})
  const normalized=(r:Row)=>r.name.toLowerCase().replace(/\s*\(\d+\)(?=\.[^.]+$)/,'')
  const family=(r:Row)=>normalized(r).replace(/[\s._-]*v?\d+(?:[._-]\d+)+(?=[\s._-]|$)/gi,'')
  const tags=$derived.by(()=>{
@@ -43,7 +46,8 @@
    }
    return hints
  })
- let visible=$derived((scan?.rows??[]).filter(r=>(category==='all'||r.category===category)&&r.name.toLowerCase().includes(query.trim().toLowerCase()))
+ const matches=$derived(searchMatcher(query))
+ let visible=$derived((scan?.rows??[]).filter(r=>(category==='all'||r.category===category)&&matches(r.name))
     .sort((a,b)=>(grouped?family(a).localeCompare(family(b)):0)||(sort==='age'?b.ageDays-a.ageDays:sort==='name'?a.name.localeCompare(b.name):b.bytes-a.bytes)))
  let shown=$derived(visible.reduce((n,r)=>n+r.bytes,0))
  let chosen=$derived(new Set(selected))
@@ -121,6 +125,9 @@
   <option value="image">{t('Disc images')}</option>
   <option value="archive">{t('Archives')}</option>
  </select>
+ {#if scan?.rows.some(r=>r.category==='installer')}
+  <button type="button" disabled={!!busy} onclick={()=>{category='installer';selected=(scan?.rows??[]).filter(r=>r.category==='installer').map(r=>r.id)}}>{t('Old installers')}</button>
+ {/if}
  {#if scan}<small>{t('Scanned')} · {size(scan.inspectedBytes??scan.totalBytes)} → {t('After filters')} · {visible.length.toLocaleString()} · {size(shown)}</small>{/if}
 </div>
 
@@ -131,42 +138,53 @@
    <label class={{ similar: tags.has(r.id) }}>
     <input type="checkbox" disabled={!!busy} bind:group={selected} value={r.id}/>
     <div class="meta">
-     <strong>{r.name}</strong>{#if tags.has(r.id)}<em>{tags.get(r.id)}</em>{/if}
-     <small>{r.ext} · {r.ageDays} {t('days old')} · {new Date(r.date).toLocaleDateString(document.documentElement.lang)}</small>
+     <div class="row" style="gap:6px;flex-wrap:wrap">
+      <strong>{r.name}</strong>
+      <span class="pill-badge" style:--tone={r.category==='installer'?'var(--c-amber)':r.category==='image'?'var(--c-violet)':'var(--c-sky)'}>{r.ext}</span>
+      {#if tags.has(r.id)}<em>{tags.get(r.id)}</em>{/if}
+     </div>
+     <small>{r.ageDays} {t('days old')} · {new Date(r.date).toLocaleDateString(document.documentElement.lang)}</small>
     </div>
     <b>{size(r.bytes)}</b>
    </label>
   {:else}
-   <p class="empty">{t('No forgotten installers, images, or heavy archives matching the current filter.')}</p>
+   {#if scan.rows.length>0&&(query.trim()||category!=='all')}
+    <div class="empty-filter"><Illustration kind="search"/><div><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{selected=[];query='';category='all'}}>{t('Reset')}</button></div></div>
+   {:else}
+    <p class="empty">{t('No forgotten installers, images, or heavy archives matching the current filter.')}</p>
+   {/if}
   {/each}
  </article>
  {#if visible.length}
-  <div class="bar">
-   <b>{t("Selected")} · {selected.length.toLocaleString()} · {size(selectedBytes)}</b>
-   <button disabled={!!busy} onclick={()=>selected=selected.length?[]:visible.map(r=>r.id)}>
-    {selected.length?t('Clear'):t('Select all')}
-   </button>
-   <button class="primary" disabled={!selected.length||!!busy} onclick={quarantine}>
-    <ShieldCheck/>{t('Move to Quarantine')}
-   </button>
+  <div class="action-dock sweep-dock">
+   <div class="dock-start">
+    <b>{t("Selected")} · {selected.length.toLocaleString()} · {size(selectedBytes)}</b>
+    <button disabled={!!busy} onclick={()=>selected=selected.length?[]:visible.map(r=>r.id)}>
+     {selected.length?t('Clear'):t('Select all')}
+    </button>
+   </div>
+   <div class="dock-center">
+    <button class="primary hero" disabled={!selected.length||!!busy} onclick={quarantine}>
+     <ShieldCheck/>{t('Move to Quarantine')}
+    </button>
+   </div>
   </div>
  {/if}
 {/if}
 
 <style>
- .sweep-filters,.bar{position:sticky;z-index:3;top:0;background:var(--panel);padding:12px;border:1px solid var(--line);border-radius:14px;box-shadow:0 6px 20px #0001}
- .sweep-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ .sweep-filters{position:sticky;z-index:3;top:0;background:color-mix(in srgb,var(--panel) 88%,transparent);backdrop-filter:blur(12px);padding:12px 14px;border:1px solid var(--hairline);border-radius:16px;box-shadow:0 8px 28px #0003;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
  .sweep-filters .field{flex:1 1 175px}
  .sweep-filters select,.sweep-filters small{margin:0}
  .sweep-filters label{padding:4px}
  .sweep-filters small{flex:1 0 100%;font-size:13px}
- .bar{top:auto;bottom:8px}
  .similar em{color:var(--blue);font-style:normal;font-size:13px}
  .list h3{font-size:13px;color:var(--mint);overflow-wrap:anywhere}
 
- .bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+ .heading>button{margin-left:auto}
  .meta{flex:1;min-width:0}
  .meta strong{display:block;font-size:15px;overflow-wrap:anywhere}
  .meta small{margin:2px 0 0}
  .empty{padding:18px 0}
+ .empty-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px 0}
 </style>

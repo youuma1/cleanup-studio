@@ -32,6 +32,7 @@ if(args is ["--update-packages"] or ["--update-packages",_]){
     }
     return;
 }
+if(args is ["--benchmark-workshop"]){StorageBench.Workshop();return;}
 if(args is ["--benchmark-changes"]){StorageBench.CompareChanges();return;}
 if(args is ["--benchmark-storage"]){StorageBench.Run();return;}
 if(args is ["--benchmark-vault"]){
@@ -194,11 +195,12 @@ Reject(()=>new Workflow().Execute(Guid.NewGuid(),(_,_)=>throw new Exception("con
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("cleanup.scan","cleanup.prepare").Replace("{}", """{"scanId":"00000000-0000-0000-0000-000000000000","ids":["user-temp-files"]}""")),"preview cannot execute");
 Check(new Exclusions(dir,dir).State==ExclusionStorageState.Ready,"protected settings directory");
 var catalog=CleanupCatalog.Rules;
-Check(catalog.Length==46 && catalog.Select(r=>r.Id).Distinct().Count()==46,"46 unique categories");
-foreach(var (filter,count) in new[]{(CleanupProfile.Basic,13),(CleanupProfile.GamerMedia,32),
-    (CleanupProfile.Developer,27),(CleanupProfile.All,46)})
+Check(catalog.Length==56 && catalog.Select(r=>r.Id).Distinct().Count()==56,"56 unique categories");
+foreach(var (filter,count) in new[]{(CleanupProfile.Basic,14),(CleanupProfile.GamerMedia,38),
+    (CleanupProfile.Developer,32),(CleanupProfile.All,56)})
     Check(catalog.Count(r=>CleanupCatalog.MatchesProfile(r.Profile,filter))==count,$"{filter} {count}");
 
+bool testFailed=false;
 try{
 if(args is ["--renderer-smoke"]){Live.Run(sandbox,true);return;}
 if(args is ["--renderer-soak"]){Live.SoakRenderer(sandbox,15);return;}
@@ -250,7 +252,7 @@ JsonElement Call(string method,object data){
     },_=>{}).GetAwaiter().GetResult());
 }
 var cleanupIds=Call("scan",new{}).GetProperty("rows").EnumerateArray().Select(r=>r.GetProperty("id").GetString()).ToHashSet();
-Check(cleanupIds.Count==47&&cleanupIds.Contains("bin")&&catalog.All(r=>cleanupIds.Contains(r.Id)),"all cleanup rows and recycle bin");
+Check(cleanupIds.Count==57&&cleanupIds.Contains("bin")&&catalog.All(r=>cleanupIds.Contains(r.Id)),"all cleanup rows and recycle bin");
 Guid Prepare(){
     var scanId=Call("scan",new{}).GetProperty("scanId").GetGuid();
     return Call("prepare",new {scanId,ids=new[]{"user-temp-files"}}).GetProperty("planId").GetGuid();
@@ -302,6 +304,16 @@ int prompts=0;
 JsonElement Dev(string method,object data){
     var req=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="dev."+method,@params=data}));
     return JsonSerializer.SerializeToElement(service.Dispatch(req,()=>devRoot,(_,_)=>{prompts++;return true;},false).GetAwaiter().GetResult());
+}
+using(var lockDuringScan=File.Open(locked,FileMode.Open,FileAccess.Read,FileShare.None)){
+    var partialScan=Dev("scan",new{});
+    var partialRow=partialScan.GetProperty("page").GetProperty("rows").EnumerateArray()
+        .Single(row=>row.GetProperty("kind").GetString()==".NET");
+    Check(partialRow.GetProperty("partial").GetBoolean()&&partialRow.GetProperty("eligible").GetInt64()==0&&
+        partialRow.GetProperty("bytes").GetInt64()>0,"Incomplete artifact reports total size but no eligible bytes");
+    Reject(()=>Dev("prepare",new{scanId=partialScan.GetProperty("scanId"),ids=new[]{partialRow.GetProperty("id")},dryRun=true}),
+        "Incomplete artifacts are rejected before creating a plan");
+    Check(File.Exists(binary)&&File.Exists(locked)&&prompts==0,"Incomplete artifact leaves both files untouched");
 }
 var found=Dev("scan",new{});
 var artifacts=found.GetProperty("page").GetProperty("rows").EnumerateArray().ToArray();
@@ -766,9 +778,22 @@ UpdaterTests.Run(sandbox,Check,Reject);
 if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");Check(true,"Renderer crash recovery and HWND shutdown");}
 Console.WriteLine($"{passed} passed");
 
+}catch{
+    testFailed=true;
+    throw;
 }finally{
     for(int attempt=0;Directory.Exists(sandbox);attempt++){
         try{Directory.Delete(sandbox,true);}
-        catch(Exception ex) when(attempt<30 && ex is IOException or UnauthorizedAccessException){System.Threading.Thread.Sleep(150);}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){
+            if(attempt<30){
+                System.Threading.Thread.Sleep(150);
+            }else if(testFailed){
+                // Keep the original assertion or timeout as the failure shown to the runner.
+                Console.Error.WriteLine($"Test sandbox cleanup failed ({ex.GetType().Name}).");
+                break;
+            }else{
+                throw;
+            }
+        }
     }
 }

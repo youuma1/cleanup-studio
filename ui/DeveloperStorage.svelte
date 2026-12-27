@@ -50,21 +50,27 @@
  let vhdxRows=$derived((data?.rows??[]).filter(r=>r.category==='vhdx'&&(!focus||focus==='virtual')))
  let cacheRows=$derived((data?.rows??[]).filter(r=>r.category!=='vhdx'&&(!focus||r.category===focus)))
  let selectedBytes=$derived(cacheRows.filter(r=>selected.includes(r.id)).reduce((s,r)=>s+r.bytes,0))
+ function devTone(cat:string){
+  if(cat==='vhdx')return 'var(--c-cyan)'
+  if(cat==='shader')return 'var(--c-amber)'
+  if(cat==='engine')return 'var(--c-violet)'
+  return 'var(--c-emerald)'
+ }
 
  function reasonText(code:string){
   if(code==='vhdx-growth')return t('Virtual disks expand dynamically and do not shrink automatically after deleting files inside Linux or Docker.')
   if(code==='shader-recompile')return t('Games and graphics apps may recompile shaders on next launch, causing brief stutter.')
   if(code==='engine-ddc')return t('Rebuildable engine cache. Game saves, projects, and mods are excluded.')
+  if(code==='overlapping-cache')return t('This folder overlaps another cache. Review both paths before removing files manually.')
   if(code==='ai-radar-ref')return t('Read-only reference tracked in AI Radar (not double-counted here).')
   return t('Rebuildable build cache. Projects and source files are not touched.')
  }
 
  async function inspect(){
   if(busy||disabled)return
-  busy='dev-inspect';message='';outcome=undefined
+  busy='dev-inspect';message='';outcome=undefined;selected=[];data=undefined
   try{
    data=await call<InspectResult>('dev.inspect')
-   selected=[]
   }catch(e){
    message=e===-32800?t('Cancelled'):t('Inspection unavailable. Check folder access.')
   }finally{busy=''}
@@ -131,18 +137,18 @@
   <h3><HardDrive/>Docker & WSL2 · {t('Read only')}</h3>
   <p class="note">{t('Virtual disks (.vhdx) are never included in cleanup, deletion, move, or auto-compaction plans. Use the maintenance commands below manually.')}</p>
   {#each vhdxRows as item (item.id)}
+   {const allocPct=$derived(item.allocatedBytes!=null&&item.bytes>0?Math.min(100,Math.max(4,Math.round(100*item.allocatedBytes/item.bytes))):0)}
    <div class="vhdx-card">
     <div class="row-top">
-     <span class="tag">{item.platform}</span>
+     <span class="pill-badge" style:--tone="var(--c-cyan)">{item.platform}</span>
      <span class="tag ro">{t('Read only')}</span>
      <strong>{privacy?'••••':(item.label??item.name)}</strong>
+     {#if !privacy}<QuickActions id={item.id}/>{/if}
      <b>{size(item.bytes)}</b>
     </div>
     <small>{privacy?'••••':item.path}</small>
-    {#if !privacy}<QuickActions id={item.id}/>{/if}
-    <p class="reason">{reasonText(item.reasonCode)}</p>
+    {#if allocPct>0}<div class="alloc-bar" aria-hidden="true"><i style:width={allocPct+'%'}></i></div>{/if}
     <small>{t('Size on disk')}: {item.allocatedBytes==null?'—':size(item.allocatedBytes)} · {item.availability==='available'?t('Disk available'):item.availability==='busy'?t('Disk busy'):t('Status unknown')}</small>
-    <small>{t('Save your work first. wsl --shutdown stops all running WSL distributions.')}</small>
     <div class="cmds">
      {#each item.commands as cmd}
       <button onclick={()=>copyCommand(cmd)} title={t('Copy command')}>
@@ -167,21 +173,25 @@
    <div class="cache-list">
     {#each cacheRows as item (item.id)}
      <div class="cache-row">
-      <label>
-       <input type="checkbox" disabled={!!busy||!item.canQuarantine} bind:group={selected} value={item.id}/>
-       <div class="meta">
-        <div class="row-top">
-         <span class="tag">{item.platform}</span>
-         {#if item.category==='shader'}<span class="tag warn-tag"><AlertTriangle/>{t('Shader recompile warning')}</span>{/if}
-         {#if item.readOnly}<span class="tag ro">{t('Read only')}</span>{/if}
-         <strong>{item.label??item.name}</strong>
+      <div class="cache-line">
+       <label>
+        <input type="checkbox" disabled={!!busy||!item.canQuarantine} bind:group={selected} value={item.id}/>
+        <div class="meta">
+         <div class="row-top">
+          <strong>{item.label??item.name}</strong>
+          <span class="pill-badge" style:--tone={devTone(item.category)}>{item.platform}</span>
+          {#if item.category==='shader'}<span class="tag warn-tag"><AlertTriangle/>{t('Shader recompile warning')}</span>{/if}
+          {#if item.readOnly}<span class="tag ro">{t('Read only')}</span>{/if}
+         </div>
+         <small>{privacy?'••••':item.path} · {item.files}</small>
+         <p class="reason">{reasonText(item.reasonCode)}</p>
         </div>
-        <small>{privacy?'••••':item.path} · {item.files}</small>
-        <p class="reason">{reasonText(item.reasonCode)}</p>
+       </label>
+       <div class="cache-end">
+        {#if !privacy}<QuickActions id={item.id}/>{/if}
+        <b>{size(item.bytes)}</b>
        </div>
-       <b>{size(item.bytes)}</b>
-      </label>
-      {#if !privacy}<QuickActions id={item.id}/>{/if}
+      </div>
       {#if !privacy&&item.samples.length}
        <details>
         <summary>{t('Preview')} · {item.samples.length}</summary>
@@ -191,14 +201,18 @@
      </div>
     {/each}
    </div>
-   <div class="bar">
-    <b>{selected.length} · {size(selectedBytes)}</b>
-    <button disabled={!!busy} onclick={()=>selected=selected.length?[]:cacheRows.filter(r=>r.canQuarantine).map(r=>r.id)}>
-     {selected.length?t('Clear'):t('Select all')}
-    </button>
-    <button class="primary" disabled={!selected.length||!!busy} onclick={quarantine}>
-     <ShieldCheck/>{t('Move to Quarantine')}
-    </button>
+   <div class="action-dock">
+    <div class="dock-start">
+     <b>{selected.length} · {size(selectedBytes)}</b>
+     <button disabled={!!busy} onclick={()=>selected=selected.length?[]:cacheRows.filter(r=>r.canQuarantine).map(r=>r.id)}>
+      {selected.length?t('Clear'):t('Select all')}
+     </button>
+    </div>
+    <div class="dock-center">
+     <button class="primary hero" disabled={!selected.length||!!busy} onclick={quarantine}>
+      <ShieldCheck/>{t('Move to Quarantine')}
+     </button>
+    </div>
    </div>
   {:else}
    <p>{t('No rebuildable developer, engine, or shader caches found.')}</p>
@@ -216,18 +230,24 @@
  article{margin:12px 0;padding:20px}
  h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;color:var(--mint);font-size:15px}
  .note,.reason{font-size:13px;color:var(--muted);margin:4px 0 8px}
- .vhdx-card{padding:12px 14px;border:1px solid var(--line);border-radius:14px;margin:10px 0;background:var(--bg)}
+ .vhdx-card{padding:14px 16px;border:1px solid var(--hairline);border-radius:14px;margin:10px 0;background:var(--surface-recessed)}
+ .alloc-bar{height:5px;border-radius:99px;background:var(--panel);overflow:hidden;margin:8px 0 4px}
+ .alloc-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--c-cyan),var(--blue))}
  .vhdx-card small{display:block;margin-top:4px;overflow-wrap:anywhere}
  .row-top strong{font-size:15px;overflow-wrap:anywhere}
  .row-top b{margin-left:auto}
- .cmds button{padding:6px 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:13px}
+ .cmds button{padding:6px 10px;border:0;background:var(--hover);color:var(--ink);font-size:13px}
  .cmds code{font-size:12px;color:var(--mint)}
  .cmds em{font-style:normal;color:var(--mint);font-size:12px}
- .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--tint);color:var(--mint);font-weight:600;display:inline-flex;align-items:center;gap:4px}
+ .tag{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--tint);color:var(--mint);font-weight:600;display:inline-flex;align-items:center;gap:4px}
  .tag.ro{background:var(--hover);color:var(--muted)}
  .tag.warn-tag{background:var(--hover);color:var(--blue)}
- .cache-row{border-top:1px solid var(--line)}
+ .cache-row{border-top:1px solid var(--hairline)}
  .cache-row:first-child{border-top:none}
+ .cache-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+ .cache-line label{flex:1 1 280px;min-width:0}
+ .cache-end{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
+ .cache-end b{min-width:86px;text-align:right;font-weight:620}
  .meta{flex:1;min-width:0}
  .meta small{display:block;overflow-wrap:anywhere;margin-top:2px}
  pre{overflow:auto;font-size:13px;color:var(--muted);margin-top:12px}

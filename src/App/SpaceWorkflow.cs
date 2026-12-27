@@ -16,11 +16,11 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     bool dry,direct;
     CancellationTokenSource active;
     internal bool Busy=>Volatile.Read(ref active)!=null;
-    internal void Cancel(){try{Volatile.Read(ref active)?.Cancel();}catch(ObjectDisposedException){}}
+    internal void Cancel(){try{Volatile.Read(ref active)?.Cancel();}catch(ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }}
     public void Dispose(){
         var cts=Interlocked.Exchange(ref active,null);
         if(cts==null)return;
-        try{cts.Cancel();}catch(ObjectDisposedException){}
+        try{cts.Cancel();}catch(ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
         cts.Dispose();
     }
     readonly Dictionary<string,int> labels=new(StringComparer.OrdinalIgnoreCase);
@@ -33,11 +33,11 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         foreach(var part in path.ToLowerInvariant().Split('\\','/').Reverse()){
             switch(part){
                 case "docker" or "wsl" or "wsl2":return "virtual";
-                case "d3dscache" or "dxcache" or "glcache" or "shadercache" or "shaders":return "shader";
+                case "d3dscache" or "dxcache" or "glcache" or "shadercache" or "shaders" or "optixcache" or "vkcache" or "dxccache" or "nv_cache" or "shader_cache":return "shader";
                 case "unity" or "unreal" or "unrealengine" or "deriveddatacache":return "engine";
-                case "npm" or ".npm" or "npm-cache" or ".gradle" or "gradle":return "developer";
-                case "models" or ".ollama" or "ollama" or "huggingface" or "comfyui" or ".lmstudio":return "ai";
-                case "steamapps" or "steam" or "workshop" or "steamlibrary":return "games";
+                case "npm" or ".npm" or "npm-cache" or ".gradle" or "gradle" or "uv" or "ruff" or "pypoetry" or ".cargo" or "pnpm" or "pnpm-cache" or ".conda" or "vcpkg" or "playwright" or "ms-playwright" or "sccache" or "node_modules" or "target" or ".zig-cache" or "zig-cache" or ".nuget":return "developer";
+                case "models" or ".ollama" or "ollama" or "huggingface" or "comfyui" or ".lmstudio" or ".triton" or "modelscope" or "foundry" or "lemonade" or "llama.cpp" or "jan" or "anythingllm" or "gpt4all" or "msty" or "localai" or "stabilitymatrix" or "invokeai" or "swarmui":return "ai";
+                case "steamapps" or "steam" or "workshop" or "steamlibrary" or "epic games" or "gog galaxy" or "battle.net":return "games";
                 case "downloads":return "sweeper";
             }
         }
@@ -53,7 +53,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     };
     object Node(DiskNode n)=>new {id=Register(n),alias=Label(n.FullPath),name=n.Name,bytes=n.TotalBytes,files=n.FileCount,
         delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
-    string[] protectedRoots;
+    ProtectedPaths.ProtectedRootsSnapshot protectedSnapshot;
     Dictionary<string,ScanEntry> identities=new(StringComparer.OrdinalIgnoreCase);
     internal ScanEntry Capture(Guid id){
         var location=Location(id);
@@ -70,7 +70,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     }
     object FileRow(DiskFileItem f)=>new {kind=LargestFiles.Kind(f.FullPath),
         locked=identities.TryGetValue(f.FullPath,out var entry)&&entry==null||ProtectedPaths.IsVirtualDiskPath(f.FullPath)||
-        ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedRoots),id=Register(f),alias=Label(f.FullPath,false),name=f.Name,bytes=f.SizeBytes,
+        !(protectedSnapshot?.Complete??true)||ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedSnapshot?.Roots),id=Register(f),alias=Label(f.FullPath,false),name=f.Name,bytes=f.SizeBytes,
         physical=f.PhysicalBytes>=0&&f.PhysicalBytes<f.SizeBytes?(long?)f.PhysicalBytes:null,date=f.LastWriteUtc};
     object Branch(DiskNode n,int offset)=>new {node=Node(n),trail=Trail(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
@@ -94,19 +94,21 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
             switch(request.Method) {
                 case "disk.snapshots":
                 case "disk.saveSnapshot":{
-                    var store=new NamedSnapshots(snapshotRoot??local,disk.RootPath);
+                    var currentDisk=disk??throw new InvalidOperationException();
+                    var store=new NamedSnapshots(snapshotRoot??local,currentDisk.RootPath);
                     return await Task.Run(()=>{
-                        if(request.Method=="disk.saveSnapshot")store.Save(disk,p.GetProperty("name").GetString());
+                        if(request.Method=="disk.saveSnapshot")store.Save(currentDisk,p.GetProperty("name").GetString());
                         return store.List().Select(h=>new {id=h.Id,name=h.Name,date=h.Date,bytes=h.Bytes,path=h.Root}).ToArray();
                     },token);
                 }
                 case "disk.diff":{
-                    var store=new NamedSnapshots(snapshotRoot??local,disk.RootPath);
+                    var currentDisk=disk??throw new InvalidOperationException();
+                    var store=new NamedSnapshots(snapshotRoot??local,currentDisk.RootPath);
                     var diff=await Task.Run(()=>store.Compare(Id("a"),Id("b")),token);
                     Diff=diff;
                     object Group(Func<FolderDelta,bool> filter)=>diff.Changes.Where(filter).Take(100).Select(x=>new {
                         path=x.Path,alias=Label(x.Path),delta=x.Delta,
-                        id=disk.FindNode(x.Path) is DiskNode n?(Guid?)Register(n):null
+                        id=currentDisk.FindNode(x.Path) is DiskNode n?(Guid?)Register(n):null
                     }).ToArray();
                     return new {delta=diff.Delta,groups=new[]{Group(x=>x.Delta>0),Group(x=>x.Delta<0),
                         Group(x=>x.Added),Group(x=>x.Removed)}};
@@ -143,25 +145,28 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                         return scan;
                     },token);
                     token.ThrowIfCancellationRequested();
-                    protectedRoots=(readProtectedRoots??ProtectedPaths.ProtectedVirtualDiskRoots)();
+                    protectedSnapshot=readProtectedRoots!=null
+                        ?new ProtectedPaths.ProtectedRootsSnapshot(readProtectedRoots(),true,null)
+                        :ProtectedPaths.DiscoverVirtualDiskRoots();
                     disk=result;identities=captured;Diff=null;
                     objects.Clear();ids.Clear();labels.Clear();
                     goto case "disk.current";
                 }
                 case "disk.current":{
-                    return new {breakdown=disk.Totals.Breakdown,cloud=disk.CloudFiles.Select(x=>new {path=x.Path,logical=x.LogicalBytes,bytes=x.Length}).ToArray(),
-                        largest=disk.TopFiles.Select(FileRow).ToArray(),recent=disk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
-                        categories=disk.CategoryBreakdown.Select(c=>new {id=Register(c),code=c.Id,bytes=c.TotalBytes}).ToArray(),
-                        branch=Branch(disk.Root,0),previous=disk.PreviousSnapshotUtc,
-                        errors=disk.Totals.Errors,skipped=disk.Totals.Skipped};
+                    var currentDisk=disk??throw new InvalidOperationException();
+                    return new {breakdown=currentDisk.Totals.Breakdown,cloud=currentDisk.CloudFiles.Select(x=>new {path=x.Path,logical=x.LogicalBytes,bytes=x.Length}).ToArray(),
+                        largest=currentDisk.TopFiles.Select(FileRow).ToArray(),recent=currentDisk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
+                        categories=currentDisk.CategoryBreakdown.Select(c=>new {id=Register(c),code=c.Id,bytes=c.TotalBytes}).ToArray(),
+                        branch=Branch(currentDisk.Root,0),previous=currentDisk.PreviousSnapshotUtc,
+                        errors=currentDisk.Totals.Errors,skipped=currentDisk.Totals.Skipped};
                 }
                 case "disk.getNode":return Branch((DiskNode)objects[Id("id")],offset);
-                case "disk.getCategories":return Page(disk.CategoryBreakdown,offset,c=>new {
+                case "disk.getCategories":return Page((disk??throw new InvalidOperationException()).CategoryBreakdown,offset,c=>new {
                     id=Register(c),code=c.Id,name=c.Id,bytes=c.TotalBytes,files=c.FileCount,category=true});
                 case "disk.getLargest":return Page(p.TryGetProperty("id",out _)?
-                    ((DiskCategoryStats)objects[Id("id")]).TopFiles:disk.TopFiles,offset,FileRow);
-                case "disk.getStale":return Page(disk.StaleLargeFiles,offset,FileRow);
-                case "disk.getGrowth":return Page(disk.GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
+                    ((DiskCategoryStats)objects[Id("id")]).TopFiles:(disk??throw new InvalidOperationException()).TopFiles,offset,FileRow);
+                case "disk.getStale":return Page((disk??throw new InvalidOperationException()).StaleLargeFiles,offset,FileRow);
+                case "disk.getGrowth":return Page((disk??throw new InvalidOperationException()).GrowthNodes.Where(n=>n.DeltaBytes>0).ToArray(),offset,Node);
                 case "disk.changes":{
                     string mode=p.TryGetProperty("mode",out var mv)?mv.GetString():"last";
                     var current=disk;
@@ -203,7 +208,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     plan=Guid.Empty;
                     if(scan!=Id("scanId")||clock()>=expiry)throw new InvalidOperationException();
                     var wanted=p.GetProperty("ids").EnumerateArray().Select(e=>e.GetGuid()).ToHashSet();
-                    selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&a.Files.Count>0).ToArray();
+                    selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&!a.Partial&&a.Files.Count>0).ToArray();
                     if(selected.Length!=wanted.Count||wanted.Count!=p.GetProperty("ids").GetArrayLength())throw new InvalidOperationException();
                     direct=p.TryGetProperty("direct",out var mode)&&mode.GetBoolean();if(direct)throw new FormatException();dry=p.GetProperty("dryRun").GetBoolean();
                     planExpiry=Math.Min(expiry,clock()+60000);

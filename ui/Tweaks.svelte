@@ -4,16 +4,26 @@
  import {call,demo} from './rpc'
  import {t} from './locale.svelte'
  import {labelsFor,tweakIds} from './labels'
+ import {searchMatcher} from './command-search'
+ import TweakPreview from './TweakPreview.svelte'
  type Change={path:string,kind:string,now:string,next:string,before:string}
  type Preview={id:string,conflict?:boolean,diff:Change[]|null}
  type Row=Preview & {category:string,scope:string,refresh:string,user:string,machine:string,on:boolean,saved:boolean,
   blocked:boolean,reason:string,conflict:boolean,drift:boolean,buildChanged:boolean,stage:string}
- let {privacy,busy=$bindable(),query=$bindable()}:{privacy:boolean,busy:string,query:string}=$props()
+ let {privacy,focusNonce=0,busy=$bindable(),query=$bindable()}:{privacy:boolean,focusNonce?:number,busy:string,query:string}=$props()
+ $effect(()=>{if(focusNonce){group='';filter=''}})
  const labels=$derived(labelsFor(t))
  const groups=['Explorer','Taskbar','Input','Start & privacy','Windows AI diagnostics']
  const filters=['Zero UAC','With history','Drift','After Windows update','Unavailable']
- const presets=['Clean & Safe','Fewer recommendations','Developer','Gaming input','Undo my changes']
- const sets=[[0,2],[3,10,11,12,13],[0,1,4,6],[8,9]]
+ const presets=['Clean & Safe','Windows 11 Classic','Performance & Visuals','Fewer recommendations','Developer','Gaming & Speed','Undo my changes']
+ const sets:string[][]=[
+  ['extensions','explorer.launchToPc','explorer.noSyncAds','privacy.noTips','privacy.noLockTips','privacy.noFinishSetupNag'],
+  ['explorer.classicMenu','explorer.compactMode','explorer.noClipchampMenu','taskbar.alignLeft','taskbar.hideWidgets','taskbar.hideTaskView','taskbar.hideSearch','taskbar.hideCopilotButton'],
+  ['ux.snappyMenus','ux.disableTransparency','ux.bestPerformanceVisuals','ux.fastShutdown','explorer.separateProcess','gaming.disableGameDvr'],
+  ['explorer.searchHistory','start.section','start.sites','spotlight.thirdParty','privacy.tailored','privacy.advertisingId','privacy.noTips','privacy.noLockTips','privacy.noConsumerFeatures','privacy.noFeedbackPrompts','privacy.noFinishSetupNag','privacy.noSearchHighlights'],
+  ['extensions','hidden','explorer.fullPath','explorer.classicMenu','explorer.statusBar','explorer.noSharingWizard','explorer.separateProcess','taskbar.endTask','taskbar.lastActiveClick','taskbar.clockSeconds'],
+  ['input.noMouseAccel','input.noStickyKeysPrompt','input.noFilterKeysPrompt','input.noToggleKeysPrompt','gaming.disableGameDvr','gaming.disableFsoGlobal','gaming.hideGameBarTips','ux.snappyMenus','ux.fastShutdown']
+ ]
  let rows=$state<Row[]>([]),picked=$state<string[]>([]),undo=$state(false),group=$state(''),filter=$state('')
  let notice=$state(''),profile=$state(''),feedback=$state(''),refresh=$state(false)
  let dialog:HTMLDialogElement
@@ -23,14 +33,68 @@
  const review=(x:Row)=>x.conflict||!!x.reason||x.saved&&!x.on&&!x.drift
  const available=(x:Row)=>!x.blocked&&!x.on
  const statusKey=(x:Row)=>x.conflict?'Conflict':x.reason?'Unavailable':x.on?'Applied':x.drift?'Drift':'Default'
- const effects=["Check the real file suffix","Includes AppData","Open drives with Win+E","Stop saving recent queries","Force quit from the context menu","Move Start and pinned icons","Skip grouped previews","Keep other windows open","Reset both acceleration thresholds","Disable five Shift presses only","Depends on Windows edition","No links based on browsing history","Limit partner content","Diagnostic collection stays unchanged"]
- const effect=(x:Row)=>t(effects[tweakIds.indexOf(x.id)]||'Policy only')
- const description=(x:Row)=>[effect(x),category(x),x.refresh,x.reason].filter((v,i,a)=>v&&a.indexOf(v)===i).map(k=>t(k)).join(' · ')
+ const effectMap:Record<string,string>={
+  'extensions':'Check the real file suffix',
+  'hidden':'Includes AppData',
+  'explorer.launchToPc':'Open drives with Win+E',
+  'explorer.searchHistory':'Stop saving recent queries',
+  'explorer.classicMenu':'Restore full Windows 10 right-click menu',
+  'explorer.compactMode':'Tighter spacing in Explorer lists',
+  'explorer.fullPath':'Show full folder path in title bar',
+  'explorer.noSyncAds':'Hide OneDrive sync banners in Explorer',
+  'explorer.noRecentFiles':'Stop showing recent and frequent items',
+  'explorer.showEmptyDrives':'Show removable drives even when empty',
+  'explorer.noClipchampMenu':'Remove Edit with Clipchamp from right-click menu',
+  'explorer.statusBar':'Always show item count and size bar at bottom',
+  'explorer.noCheckBoxes':'Hide hover selection check boxes on file icons',
+  'explorer.separateProcess':'Isolate Explorer windows so one hang does not crash shell',
+  'explorer.noSharingWizard':'Use full security and permissions sharing tab',
+  'explorer.expandToCurrent':'Automatically highlight active folder in left tree',
+  'taskbar.endTask':'Force quit from the context menu',
+  'taskbar.alignLeft':'Move Start and pinned icons',
+  'taskbar.lastActiveClick':'Skip grouped previews',
+  'ux.disableShake':'Keep other windows open',
+  'taskbar.clockSeconds':'Display live seconds in system clock',
+  'taskbar.hideTaskView':'Hide Task View button from taskbar',
+  'taskbar.hideSearch':'Hide Search box from taskbar',
+  'taskbar.hideWidgets':'Hide Widgets button from taskbar',
+  'ux.snappyMenus':'Faster popup menus and minimize animation',
+  'ux.disableTransparency':'Turn off acrylic and mica blur to reduce GPU load',
+  'ux.bestPerformanceVisuals':'Disable taskbar and listview selection animations',
+  'ux.fastShutdown':'Shorten wait timeout for hung apps at sign-out',
+  'ux.jpegWallpaperQuality':'Keep 100% uncompressed desktop wallpaper quality',
+  'taskbar.noBadges':'Hide unread counter badges on taskbar icons',
+  'taskbar.hideCopilotButton':'Remove Copilot button from taskbar',
+  'input.noMouseAccel':'Reset both acceleration thresholds',
+  'input.noStickyKeysPrompt':'Disable five Shift presses only',
+  'gaming.disableGameDvr':'Disable background Xbox Game Bar capture',
+  'input.noFilterKeysPrompt':'Disable holding Right Shift prompt',
+  'gaming.disableFsoGlobal':'Prefer low-latency exclusive fullscreen mode in games',
+  'gaming.hideGameBarTips':'Stop Xbox Game Bar startup tips and controller overlay',
+  'input.noToggleKeysPrompt':'Disable five-second NumLock beep shortcut',
+  'input.printScreenSnip':'Open Snipping Tool directly with Print Screen key',
+  'start.section':'Depends on Windows edition',
+  'start.sites':'No links based on browsing history',
+  'spotlight.thirdParty':'Limit partner content',
+  'privacy.tailored':'Diagnostic collection stays unchanged',
+  'privacy.advertisingId':'Prevent apps from using advertising ID',
+  'privacy.noTips':'Hide Windows tips and app suggestions',
+  'privacy.noLockTips':'Hide fun facts and tips on lock screen',
+  'privacy.noConsumerFeatures':'Stop automatic installation of promoted Store apps',
+  'privacy.noFeedbackPrompts':'Stop Windows feedback survey popups',
+  'privacy.noFinishSetupNag':'Disable post-update full-screen account setup nag',
+  'privacy.noSearchHighlights':'Hide daily web illustrations in Search box'
+ }
+ const tweakEffect=(x:Row)=>t(effectMap[x.id]||'Policy only')
+ const description=(x:Row)=>[tweakEffect(x),category(x),x.refresh,x.reason].filter((v,i,a)=>v&&a.indexOf(v)===i).map(k=>t(k)).join(' · ')
  const saved=$derived(rows.filter(x=>x.saved))
  const desired=$derived(saved.filter(x=>x.stage))
- const visible=$derived(rows.filter(x=>(!group||group===category(x))&&
-  (!filter||[!ai(x),x.saved,x.drift,x.buildChanged,!!x.reason&&!ai(x)][filters.indexOf(filter)])&&
-  [x.id,labels[x.id],description(x),privacy?'':x.diff?.map(d=>d.path.split('\\').pop()).join(' ')].join(' ').toLowerCase().includes(query.trim().toLowerCase())))
+ const matches=$derived(searchMatcher(query))
+ const visible=$derived(rows.filter(x=>{
+  if(group&&group!==category(x))return false
+  if(filter&&![!ai(x),x.saved,x.drift,x.buildChanged,!!x.reason&&!ai(x)][filters.indexOf(filter)])return false
+  return matches([x.id,labels[x.id],description(x),privacy?'':x.diff?.map(d=>d.path.split('\\').pop()).join(' ')].join(' '))
+ }))
  const hidden=$derived(picked.filter(id=>!visible.some(x=>x.id===id)).length)
  const repair=$derived(rows.filter(x=>x.drift&&available(x)&&picked.includes(x.id)).map(x=>x.id))
  const value=(s:string)=>!s||s==='invalid'||s==='unavailable'?t('Unavailable'):s==='denied'?t('Access denied'):s.startsWith('missing')||s==='Unavailable'?t(s):s
@@ -41,8 +105,8 @@
   if(ids.length>picked.length)feedback=t('Skipped')+' · '+ids.filter(id=>!picked.includes(id)).map(id=>labels[id]).join(', ')
  }
  function preset(index:number){
-  if(index===4){clear();picked=saved.map(x=>x.id);undo=!!picked.length}
-  else select(sets[index].map(i=>tweakIds[i]))
+  if(index===6){clear();picked=saved.map(x=>x.id);undo=!!picked.length}
+  else select(sets[index])
  }
  async function run(fn:()=>Promise<void>){
   if(busy)return
@@ -65,7 +129,7 @@
    feedback=t('Invalid profile')
    if(!output&&profile.length<=32768)try{
     const ids=JSON.parse(profile)?.ids
-    if(Array.isArray(ids)&&ids.some(id=>!tweakIds.slice(0,14).includes(id)))feedback=t('Unknown ID')
+    if(Array.isArray(ids)&&ids.some(id=>!tweakIds.slice(0,50).includes(id)))feedback=t('Unknown ID')
    }catch{}
   }
  }
@@ -115,20 +179,25 @@
 {/snippet}
 
 <article class="overview">
- <div class="line">
+ <div class="line overview-head">
   <strong>{t('Profile')}</strong>
   <span class="positive">{t('Matching')} · {desired.filter(x=>x.on&&!review(x)).length}</span>
   <span>{t('Drift')} · {desired.filter(x=>x.drift).length}</span>
   <span>{t('Needs review')} · {desired.filter(review).length}</span>
   {#if desired.some(x=>x.buildChanged)}<b>{t('After Windows update')} · {desired.filter(x=>x.buildChanged).length}</b>{/if}
+  <div class="overview-tools">
+   {#if repair.length}<button class="active" disabled={undo} onclick={()=>prepare(repair)}>{t('Restore selected')} · {repair.length}</button>{/if}
+   <button onclick={()=>run(()=>load('recheck'))}>{t('Recheck')}</button>
+   {#if demo}<button onclick={()=>run(()=>load('simulate'))}>{t('Simulate Windows update')}</button>{/if}
+  </div>
  </div>
- <div class="line">
-  <button class="active" disabled={!repair.length||undo} onclick={()=>prepare(repair)}>{t('Restore selected')} · {repair.length}</button>
-  <button onclick={()=>run(()=>load('recheck'))}>{t('Recheck')}</button>
-  {#if demo}<span>{t('Simulation')}</span><button onclick={()=>run(()=>load('simulate'))}>{t('Simulate Windows update')}</button>{/if}
+ <div class="preset-chips" role="group" aria-label={t('Profile')}>
+  {#each presets.slice(0,6) as p,idx}
+   <button type="button" class="chip" onclick={()=>preset(idx)}>{t(p)}</button>
+  {/each}
  </div>
- <div class="line">
-  <input class="field" type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>
+ <div class="line filter-bar">
+  <input class="field search-field" type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>
   <select aria-label={t('Category')} bind:value={group}><option value="">{t('All')}</option>{#each groups as g}<option value={g}>{t(g)}</option>{/each}</select>
   <select aria-label={t('Filter')} bind:value={filter}><option value="">{t('Filter')}</option>{#each filters as f}<option value={f}>{t(f)}</option>{/each}</select>
   <select aria-label={t('Profile')} onchange={e=>{preset(e.currentTarget.selectedIndex-1);e.currentTarget.selectedIndex=0}}>
@@ -161,11 +230,17 @@
      {/if}
     {:else}
      <div class="line">
-      <label><input type="checkbox" disabled={undo?!x.saved:!available(x)} value={x.id} checked={picked.includes(x.id)} onchange={e=>{picked=e.currentTarget.checked?[...picked,x.id]:picked.filter(id=>id!==x.id);if(!picked.length)undo=false}}/>{labels[x.id]}</label>
-      <span class={{ positive: x.on, warning: x.conflict||x.drift }}>{t(statusKey(x))}</span>
-      {#if x.saved}<button onclick={()=>prepare([x.id],true)}>{t('Undo')}</button>{/if}
+      <div class="tweak-info">
+       <label for={'tw-'+x.id}>{labels[x.id]}</label>
+       <p class="effect">{tweakEffect(x)}</p>
+       <TweakPreview id={x.id}/>
+      </div>
+      <div class="tweak-ctrl">
+       <span class={['status-pill', { positive: x.on, warning: x.conflict||x.drift }]}>{t(statusKey(x))}</span>
+       {#if x.saved}<button onclick={()=>prepare([x.id],true)}>{t('Undo')}</button>{/if}
+       <input id={'tw-'+x.id} class="switch" type="checkbox" role="switch" aria-checked={picked.includes(x.id)} disabled={undo?!x.saved:!available(x)} value={x.id} checked={picked.includes(x.id)} onchange={e=>{picked=e.currentTarget.checked?[...picked,x.id]:picked.filter(id=>id!==x.id);if(!picked.length)undo=false}}/>
+      </div>
      </div>
-     <div>{effect(x)}</div>
      {#if x.reason}{t(x.reason)}{/if}
      {#if x.buildChanged}<b>{t('After Windows update')}</b>{/if}
      <details>
@@ -178,13 +253,21 @@
  </article>
 {/if}
 {/each}
-{#if !visible.length&&!busy}<p>{t('No results')}</p>{/if}
-<article class="bar line">
- {#if notice}<span role="status">{notice}</span>{/if}
- {#if refresh}<button onclick={()=>run(async()=>{if(!await call('tweaks.refresh'))throw Error();refresh=false})}>{t('ExplorerRefresh')}</button>{/if}
- {#if hidden}<b>{t('Hidden by filter')} · {hidden}</b>{/if}
- {#if picked.length}<button onclick={clear}>{t('Clear')}</button>{/if}
- <button class="active" disabled={!picked.length} onclick={()=>prepare(picked,undo)}>{t(undo?'Undo':'Apply')} · {picked.length}</button>
+{#if !visible.length&&!busy}
+ {#if rows.length>0&&(query.trim()||group||filter)}
+  <article class="line"><span role="status">{t('No matches')}</span><button type="button" onclick={()=>{query='';group='';filter=''}}>{t('Reset')}</button></article>
+ {:else}<p>{t('No results')}</p>{/if}
+{/if}
+<article class="bar action-dock">
+ <div class="dock-start">
+  {#if notice}<span role="status">{notice}</span>{/if}
+  {#if refresh}<button onclick={()=>run(async()=>{if(!await call('tweaks.refresh'))throw Error();refresh=false})}>{t('ExplorerRefresh')}</button>{/if}
+  {#if hidden}<b>{t('Hidden by filter')} · {hidden}</b>{/if}
+  {#if picked.length}<button onclick={clear}>{t('Clear')}</button>{/if}
+ </div>
+ <div class="dock-center">
+  <button class="primary hero active" disabled={!picked.length} onclick={()=>prepare(picked,undo)}>{t(undo?'Undo':'Apply')} · {picked.length}</button>
+ </div>
 </article>
 <dialog {@attach confirmationKeys} bind:this={dialog} aria-label={t('Review')}>
  {#if plan}
@@ -205,24 +288,37 @@
 </dialog>
 
 <style>
- .overview{display:block}
- .line{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
- .line+.line{margin-top:12px}
- select{margin:0;flex:1 1 135px;max-width:100%}
+ .overview{display:block;padding:14px 18px}
+ .overview-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
+ .overview-tools button{padding:6px 11px;font-size:12.5px}
+ .filter-bar{margin-top:10px}
+ .search-field{flex:2 1 180px;width:auto}
+ .line{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+ select{margin:0;flex:1 1 125px;max-width:100%}
  button{max-width:100%;text-wrap:pretty;overflow-wrap:anywhere}
  .field,textarea{width:100%;min-width:0}
  textarea{background:var(--bg);color:var(--ink);border:1px solid var(--line);margin-top:10px}
  article,dialog{overflow-wrap:anywhere}
- article{margin-bottom:16px}article:last-child{margin-bottom:32px}.entry button{border:1px solid var(--line);background:var(--hover);color:var(--ink)}
- .entry{border-top:1px solid var(--line);padding:12px 0;margin-top:12px}
- label{flex:1 1 200px;min-width:0;padding:4px 0;font-weight:600}
+ .entry button{border:0;background:var(--surface-recessed);color:var(--ink)}
+ .entry button:hover:not(:disabled){background:var(--hover)}
+ .entry{border-top:1px solid var(--hairline);padding:12px 0;margin-top:8px}
+ .tweak-info{flex:1 1 200px;min-width:0}
+ .tweak-info label{display:block;padding:0;font-weight:600;cursor:pointer;color:var(--ink)}
+ .effect{margin:2px 0 0;font-size:13px;color:var(--muted)}
+ .tweak-ctrl{display:flex;align-items:center;gap:10px;margin-left:auto;flex:none}
+ .status-pill{padding:2px 10px;border-radius:999px;background:var(--surface-recessed);font-size:12px;color:var(--muted);font-weight:560}
+ .status-pill.positive{background:var(--tint);color:var(--mint)}
+ .status-pill.warning{background:var(--hover);color:var(--ink);font-weight:620}
  input[type=checkbox]{flex:none}
  span,summary{font-size:13px;color:var(--muted)}
  .positive{color:var(--mint)}
  .warning{font-weight:bold;color:var(--ink)}
  details{padding:7px 0 0}
  code{display:block;color:var(--muted);margin:8px 0;white-space:normal}
- .bar{position:sticky;bottom:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;z-index:2;padding:10px 15px;box-shadow:0 6px 24px #0003;max-height:40vh;overflow:auto}
- .bar .active{margin-left:auto}
+ .preset-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+ .chip{padding:5px 12px;border-radius:999px;font-size:12.5px;font-weight:580;background:var(--surface-recessed);border:1px solid var(--hairline);color:var(--ink)}
+ .chip:hover:not(:disabled){background:var(--tint);color:var(--mint);border-color:color-mix(in srgb,var(--mint) 40%,var(--hairline))}
+ .bar{max-height:40vh;overflow:auto}
+ .bar .active{color:var(--bg);background:var(--mint)}
  dialog .entry{display:block;min-height:0}
 </style>

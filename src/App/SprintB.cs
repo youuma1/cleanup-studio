@@ -17,7 +17,7 @@ internal sealed partial class Shell {
     long aiScanExpiry,aiPlanExpiry;
     Dictionary<Guid,AiRadarItem> aiItems=new();
     AiBlobGraph aiBlobGraph=AiBlobGraph.Empty;
-    bool aiAllCopies;
+    bool aiAllCopies,aiDirect;
     AiRadarItem[] aiSelected=[];
 
     // Smart Downloads Sweeper state (opaque scanId + single-use planId)
@@ -43,7 +43,8 @@ internal sealed partial class Shell {
         // The verification hash stays in Core. Only a scan-local identifier crosses the bridge.
         var groups=scan.Items.Where(x=>x.DuplicateGroup!=null).GroupBy(x=>x.DuplicateGroup)
             .ToDictionary(g=>g.Key,g=>Guid.NewGuid().ToString("N"));
-        var excluded=scan.Items.Where(x=>!x.Reviewable&&x.DuplicateGroup!=null).Select(x=>x.DuplicateGroup).ToHashSet();
+        var excludedQuarantine=scan.Items.Where(x=>!x.Reviewable&&x.DuplicateGroup!=null).Select(x=>x.DuplicateGroup).ToHashSet();
+        var excludedDelete=scan.Items.Where(x=>!x.CanDirectDelete&&x.DuplicateGroup!=null).Select(x=>x.DuplicateGroup).ToHashSet();
         return new {
             scanId=aiScanId,
             activeProcesses=scan.ActiveProcesses,
@@ -67,7 +68,13 @@ internal sealed partial class Shell {
                 kind=x.Kind,
                 format=x.Format,
                 label=prefs.Privacy?(x.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(index):x.DisplayLabel(false),
-                inventoryOnly=x.InventoryOnly,blocked=!x.Reviewable||excluded.Contains(x.DuplicateGroup),linked=x.Linked,
+                inventoryOnly=x.InventoryOnly,
+                directOnly=x.DirectOnly,
+                canQuarantine=x.Reviewable&&!excludedQuarantine.Contains(x.DuplicateGroup),
+                canDelete=x.CanDirectDelete&&!excludedDelete.Contains(x.DuplicateGroup),
+                blocked=!x.CanDirectDelete||excludedDelete.Contains(x.DuplicateGroup),
+                blockReason=x.BlockReason,
+                linked=x.Linked,
                 name=prefs.Privacy?"••••":x.Name,
                 path=prefs.Privacy?"••••":x.Path,
                 bytes=x.SizeBytes,
@@ -94,12 +101,57 @@ internal sealed partial class Shell {
         };
     }
 
+    static (string Code,string Path) DescribeAiFailure(Exception error){
+        string message=error?.Message??"";
+        const string busyPrefix="aiFileBusy:";
+        if(message.StartsWith(busyPrefix,StringComparison.Ordinal))return ("fileBusy",message.Substring(busyPrefix.Length).Trim());
+        if(error is OperationCanceledException)return ("cancelled",null);
+        if(message.Contains("Active AI process blocks",StringComparison.OrdinalIgnoreCase))return ("busy",null);
+        if(message.Contains("Protected AI item",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("protectedPath",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("ComfyUI output",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("Virtual disk",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("виртуальн",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("WSL/Docker",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("защищ",StringComparison.OrdinalIgnoreCase))return ("protected",null);
+        if(message.Contains("duplicateKeeperRequired",StringComparison.OrdinalIgnoreCase))return ("keeper",null);
+        if(message.Contains("changedSinceScan",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("incompleteScan",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("unverifiedDirectory",StringComparison.OrdinalIgnoreCase)||
+           message.Contains("changed",StringComparison.OrdinalIgnoreCase))return ("changed",null);
+        string path=null;
+        try {
+            var match=System.Text.RegularExpressions.Regex.Match(message,@"[A-Za-z]:\\[^\r\n""]+");
+            if(match.Success)path=match.Value.TrimEnd('.',' ');
+        } catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+        if(error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)return ("fileBusy",path);
+        return ("failed",path);
+    }
+
+    void ClearAiScan(){
+        aiScanId=aiPlanId=Guid.Empty;
+        aiSelected=[];
+        aiItems.Clear();
+        aiBlobGraph=AiBlobGraph.Empty;
+        aiAllCopies=false;
+        aiDirect=false;
+        lastAi=null;
+    }
+
+    void ClearSweeperScan(){
+        sweeperScanId=sweeperPlanId=Guid.Empty;
+        sweeperSelected=[];
+        sweeperItems.Clear();
+    }
+
     async Task<object> HandleAiRadar(Request req,CancellationToken token){
         var p=req.Data;
         switch(req.Method){
             case "ai.scan":{
+                ClearAiScan();
                 var folders=prefs.AiFolders??[];
                 var scan=await Task.Run(()=>AiRadar.ScanDefault(folders,token),token);
+                token.ThrowIfCancellationRequested();
                 return FormatAiScan(scan);
             }
             case "ai.folders.add":{
@@ -111,11 +163,10 @@ internal sealed partial class Shell {
                     updated.AiFolders=list.ToArray();
                     AppSettings.Save(root,updated);
                     prefs=updated;
-                    aiScanId=aiPlanId=Guid.Empty;
-                    aiSelected=[];
-                    lastAi=null;
                 }
+                ClearAiScan();
                 var scan=await Task.Run(()=>AiRadar.ScanDefault(prefs.AiFolders??[],token),token);
+                token.ThrowIfCancellationRequested();
                 return FormatAiScan(scan);
             }
             case "ai.folders.remove":{
@@ -127,47 +178,55 @@ internal sealed partial class Shell {
                 updated.AiFolders=list.ToArray();
                 AppSettings.Save(root,updated);
                 prefs=updated;
-                aiScanId=aiPlanId=Guid.Empty;
-                aiSelected=[];
-                lastAi=null;
+                ClearAiScan();
                 var scan=await Task.Run(()=>AiRadar.ScanDefault(prefs.AiFolders??[],token),token);
+                token.ThrowIfCancellationRequested();
                 return FormatAiScan(scan);
             }
             case "ai.prepare":{
                 aiPlanId=Guid.Empty;
                 aiSelected=[];
+                aiDirect=false;
                 if(aiScanId==Guid.Empty||p.GetProperty("scanId").GetGuid()!=aiScanId||Environment.TickCount64>=aiScanExpiry)
                     throw new InvalidOperationException();
-                var wanted=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).Distinct().ToArray();
+                var wanted=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).ToArray();
                 if(wanted.Length==0||wanted.Any(id=>!aiItems.ContainsKey(id)))throw new InvalidOperationException();
                 var chosen=wanted.Select(id=>aiItems[id]).ToArray();
-                if(chosen.Any(x=>!x.Reviewable))throw new InvalidOperationException();
+                bool direct=p.TryGetProperty("direct",out var directProp)&&directProp.GetBoolean();
+                if(chosen.Any(x=>direct?!x.CanDirectDelete:!x.Reviewable))throw new InvalidOperationException();
 
                 aiAllCopies=p.TryGetProperty("confirmAllCopies",out var confirm)&&confirm.GetBoolean();
+                aiDirect=direct;
                 AiRadar.ValidateKeeperSelection(chosen,aiItems.Values,aiAllCopies);
                 aiSelected=chosen;
                 aiPlanId=Guid.NewGuid();
                 aiPlanExpiry=Math.Min(aiScanExpiry,Environment.TickCount64+60_000);
                 long estReclaim=aiBlobGraph.EstimateReclaimable(chosen.Select(x=>x.Id));
-                return new {planId=aiPlanId,count=chosen.Length,bytes=estReclaim};
+                return new {planId=aiPlanId,count=chosen.Length,bytes=estReclaim,direct};
             }
             case "ai.execute":{
                 if(aiPlanId==Guid.Empty||p.GetProperty("planId").GetGuid()!=aiPlanId||Environment.TickCount64>=aiPlanExpiry)
                     throw new InvalidOperationException();
                 var chosen=aiSelected;
                 bool allCopies=aiAllCopies;
+                bool direct=aiDirect;
                 aiPlanId=Guid.Empty;
                 aiSelected=[];
+                aiDirect=false;
+                bool reviewed=p.TryGetProperty("confirmed",out var confirmed)&&confirmed.GetBoolean();
+                if(direct!=reviewed)throw new InvalidOperationException();
                 long estBytes=aiBlobGraph.EstimateReclaimable(chosen.Select(x=>x.Id));
-                string title=L.T("Move selected AI models/caches to reversible Quarantine? ({0} · {1}) Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes));
-                if(allCopies)title=L.T("Move all copies to Quarantine?")+"\n"+title;
+                string title=direct
+                    ?L.T("Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes))
+                    :L.T("Move selected AI models/caches to reversible Quarantine? ({0} · {1}) Shared Ollama blobs will be preserved.",chosen.Length,Engine.Size(estBytes));
+                if(direct)title+=$"\n{L.T("Estimated bytes")} {estBytes:N0}";
+                if(allCopies)title=L.T(direct?"Delete all copies permanently?":"Move all copies to Quarantine?")+"\n"+title;
                 var preview=prefs.Privacy?"":string.Join("\n",chosen.Take(10).Select(x=>$"{x.Platform}: {x.Name}"));
                 if(!Ask(title+"\n\n"+preview)){
-                    auditLog.Append("ai",chosen.Length,0,"declined",true,"User declined");
+                    auditLog.Append("ai",chosen.Length,0,"declined",!direct,"User declined");
                     return new {declined=true};
                 }
                 if(Environment.TickCount64>=aiPlanExpiry)throw new InvalidOperationException();
-                aiScanId=Guid.Empty;
                 var sw=Stopwatch.StartNew();
                 var meterUi=new Progress<object>(v=>Notify("meter",v,req.Id));
                 void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string name){
@@ -182,19 +241,30 @@ internal sealed partial class Shell {
                     });
                 }
                 EmitTransfer(0,chosen.Length,0,estBytes,chosen[0].Name);
-                using var audit=auditLog.Begin("ai",token);
-                var outcome=await Task.Run(()=>{
-                    AiQuarantineOutcome r=new(0,0,0,0);
-                    DuplicateQuarantineService.Locked(()=>{
-                        var rules=new Exclusions(Workflow.Local,home);
-                        AiRadar.VerifyPlan(chosen,aiItems.Values,token,allCopies);
-                        r=AiRadar.QuarantineSelected(chosen,rules,audit.Track(QuarantineStore.Default()),token,onProgress:EmitTransfer);
-                    });
-                    return r;
-                },token);
+                using var audit=auditLog.Begin("ai",token,!direct);
+                AiQuarantineOutcome outcome;
+                try {
+                    outcome=await Task.Run(()=>{
+                        AiQuarantineOutcome r=new(0,0,0,0);
+                        DuplicateQuarantineService.Locked(()=>{
+                            var rules=new Exclusions(Workflow.Local,home);
+                            AiRadar.VerifyPlan(chosen,aiItems.Values,token,allCopies,direct);
+                            r=direct
+                                ?AiRadar.DeleteSelected(chosen,rules,token,onProgress:EmitTransfer,onDeleted:audit.Record)
+                                :AiRadar.QuarantineSelected(chosen,rules,audit.Track(QuarantineStore.Default()),token,onProgress:EmitTransfer);
+                        });
+                        return r;
+                    },token);
+                } catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException) {
+                    audit.Complete(true);
+                    var (code,path)=DescribeAiFailure(error);
+                    return new {declined=false,direct,errorCode=code,errorPath=path};
+                }
+                aiScanId=Guid.Empty;
                 audit.Complete(outcome.Skipped>0);
                 return new {
                     declined=false,
+                    direct,
                     bytes=outcome.FreedBytes,
                     quarantined=outcome.QuarantinedCount,
                     preservedSharedBlobs=outcome.PreservedSharedBlobs,
@@ -210,6 +280,7 @@ internal sealed partial class Shell {
         var p=req.Data;
         switch(req.Method){
             case "sweeper.scan":{
+                ClearSweeperScan();
                 int minDays=p.GetProperty("minDays").GetInt32();
                 int minMb=p.GetProperty("minMb").GetInt32();
                 long minBytes=(long)minMb*1024L*1024L;
@@ -218,6 +289,7 @@ internal sealed partial class Shell {
                     string folder=DiagnosticsService.DownloadsFolder();
                     return DownloadsSweeper.Scan(folder,minDays,minBytes,rules.State==ExclusionStorageState.Ready?rules.Matches:null,token);
                 },token);
+                token.ThrowIfCancellationRequested();
                 sweeperItems.Clear();
                 foreach(var item in scan.Items)sweeperItems[item.Id]=item;
                 sweeperScanId=Guid.NewGuid();
@@ -314,13 +386,14 @@ internal sealed partial class Shell {
         var p=req.Data;
         switch(req.Method){
             case "dev.inspect":{
-                var scan=await Task.Run(()=>DeveloperStorageInspector.InspectDefault(token),token);
+                devInspectScanId=devInspectPlanId=Guid.Empty;
+                devInspectSelected=[];
                 devInspectItems.Clear();
+                var scan=await Task.Run(()=>DeveloperStorageInspector.InspectDefault(token),token);
+                token.ThrowIfCancellationRequested();
                 foreach(var item in scan.Items)devInspectItems[item.Id]=item;
                 devInspectScanId=Guid.NewGuid();
                 devInspectScanExpiry=Environment.TickCount64+900_000;
-                devInspectPlanId=Guid.Empty;
-                devInspectSelected=[];
                 return new {
                     scanId=devInspectScanId,
                     dockerSummary=prefs.Privacy?null:scan.DockerSummary,

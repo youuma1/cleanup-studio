@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -93,6 +94,14 @@ namespace CleanupStudio {
         public DateTime? PreviousSnapshotUtc;
         internal Dictionary<(DiskNode,string),DiskNode> NodesByPath;
 
+        internal sealed class NodeKeyComparer : IEqualityComparer<(DiskNode Parent,string Name)> {
+            internal static readonly NodeKeyComparer Instance=new();
+            public bool Equals((DiskNode Parent,string Name) x,(DiskNode Parent,string Name) y)=>
+                ReferenceEquals(x.Parent,y.Parent)&&StringComparer.OrdinalIgnoreCase.Equals(x.Name,y.Name);
+            public int GetHashCode((DiskNode Parent,string Name) obj)=>
+                HashCode.Combine(RuntimeHelpers.GetHashCode(obj.Parent),StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name));
+        }
+
         public DiskNode FindNode(string path) {
             if(String.IsNullOrEmpty(path) || NodesByPath==null)return null;
             var node=Root;
@@ -101,7 +110,7 @@ namespace CleanupStudio {
             var prefix=node.FullPath.TrimEnd('\\')+"\\";
             if(!full.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return null;
             foreach(var part in full[prefix.Length..].Split('\\'))
-                if(!NodesByPath.TryGetValue((node,part.ToUpperInvariant()),out node))return null;
+                if(!NodesByPath.TryGetValue((node,part),out node))return null;
             return node;
         }
 
@@ -195,7 +204,7 @@ namespace CleanupStudio {
             stack.Push(target);
             while(stack.Count>0) {
                 var n=stack.Pop();
-                if(NodesByPath!=null)NodesByPath.Remove((n.Parent,n.Name.ToUpperInvariant()));
+                if(NodesByPath!=null)NodesByPath.Remove((n.Parent,n.Name));
                 if(n.SelfCategoryBytes!=null) {
                     for(int c=0;c<removedCatBytes.Length && c<n.SelfCategoryBytes.Length;c++)
                         removedCatBytes[c]+=n.SelfCategoryBytes[c];
@@ -383,7 +392,7 @@ namespace CleanupStudio {
             string plain=FileGuard.StripExtendedPrefix(path);
             if(plain.Length<248) {
                 try {return FileGuard.StripExtendedPrefix(Path.GetFullPath(plain));}
-                catch(PathTooLongException) {}
+                catch(PathTooLongException ex) { Debug.WriteLine(ex.GetType().Name); }
             }
             return plain.Replace('/','\\');
         }
@@ -586,6 +595,11 @@ namespace CleanupStudio {
                 });
             }
 
+            var nodesByPath=new Dictionary<(DiskNode,string),DiskNode>(nodes.Count,DiskScanResult.NodeKeyComparer.Instance);
+            foreach(var n in nodes.Values){
+                token.ThrowIfCancellationRequested();
+                nodesByPath[(n.Parent,n.Name)]=n;
+            }
             var result=new DiskScanResult {
                 RootPath=rootKey,
                 Root=rootNode,
@@ -596,7 +610,7 @@ namespace CleanupStudio {
                 GrowthNodes=new List<DiskNode>(),
                 Totals=stats,
                 Elapsed=elapsed.Elapsed,
-                NodesByPath=nodes.Values.ToDictionary(n=>{token.ThrowIfCancellationRequested();return (n.Parent,n.Name.ToUpperInvariant());})
+                NodesByPath=nodesByPath
             };
             result.RefreshCategoryBreakdown();
 
@@ -782,7 +796,7 @@ namespace CleanupStudio {
                                 var di=new DriveInfo(volRoot);
                                 if(di.IsReady){volFree=di.AvailableFreeSpace;volTotal=di.TotalSize;}
                             }
-                        } catch(Exception error) when(SnapshotError(error)) {}
+                        } catch(Exception error) when(SnapshotError(error)) { System.Diagnostics.Debug.WriteLine(error.GetType().Name); }
 
                         var current=new DiskSnapshot {
                             Version=1,
@@ -807,7 +821,7 @@ namespace CleanupStudio {
                             FileGuard.PublishSettingsFile(temp,snapPath,existing,validateExistingAcl:existing!=null);
                         } finally {
                             if(FileGuard.PathExists(temp)) {
-                                try {FileGuard.RemoveFileSafe(temp);} catch(Exception error) when(SnapshotError(error)) {}
+                                try {FileGuard.RemoveFileSafe(temp);} catch(Exception error) when(SnapshotError(error)) { System.Diagnostics.Debug.WriteLine(error.GetType().Name); }
                             }
                         }
                         SaveSnapshotHistoryLocked(dir,result.RootPath,previous,current);
@@ -839,7 +853,7 @@ namespace CleanupStudio {
                         try {
                             var loaded=JsonSerializer.Deserialize<DiskSnapshot[]>(existingHist.Stream,LegacyJson.Options);
                             if(loaded!=null)list.AddRange(loaded.Where(s=>ValidSnapshot(s)&&String.Equals(s.RootPath,rootPath,StringComparison.OrdinalIgnoreCase)));
-                        } catch(Exception error) when(SnapshotError(error)) {}
+                        } catch(Exception error) when(SnapshotError(error)) { System.Diagnostics.Debug.WriteLine(error.GetType().Name); }
                     }
                 }
                 if(list.Count==0 && previous!=null && previous.Folders!=null)list.Add(previous);
@@ -882,10 +896,10 @@ namespace CleanupStudio {
                     FileGuard.PublishSettingsFile(temp,histPath,existingHist,validateExistingAcl:existingHist!=null);
                 } finally {
                     if(FileGuard.PathExists(temp)) {
-                        try {FileGuard.RemoveFileSafe(temp);} catch(Exception error) when(SnapshotError(error)) {}
+                        try {FileGuard.RemoveFileSafe(temp);} catch(Exception error) when(SnapshotError(error)) { System.Diagnostics.Debug.WriteLine(error.GetType().Name); }
                     }
                 }
-            } catch(Exception error) when(SnapshotError(error)) {}
+            } catch(Exception error) when(SnapshotError(error)) { System.Diagnostics.Debug.WriteLine(error.GetType().Name); }
             finally {
                 existingHist?.Dispose();
             }
@@ -902,9 +916,9 @@ namespace CleanupStudio {
                     .ToList();
                 int toDelete=files.Length-maxSnapshots;
                 for(int i=0;i<toDelete && i<ordered.Count;i++) {
-                    try {FileGuard.RemoveFileSafe(ordered[i].FullName);} catch {}
+                    try {FileGuard.RemoveFileSafe(ordered[i].FullName);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                 }
-            } catch {}
+            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
         }
 
         sealed class TopFileHeap {

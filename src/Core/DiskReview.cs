@@ -33,7 +33,7 @@ internal record DriveSummary(string Letter,string Name,string Format,long Total,
                     count=snaps.Length;
                     if(count>0)last=snaps[0].Date;
                 }
-            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException){}
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
             yield return new(d.Letter,d.Name,d.Format,d.Total,d.Used,d.Free,d.Percent,last,count);
         }
     }
@@ -94,7 +94,7 @@ internal sealed class NamedSnapshots(string profile,string root) {
                 using var file=FileGuard.OpenRegularRead(path);
                 using var reader=new StreamReader(file.Stream);
                 items.Add(Header(reader,id));
-            } catch(Exception e) when(e is IOException or InvalidDataException or JsonException or UnauthorizedAccessException){}
+            } catch(Exception e) when(e is IOException or InvalidDataException or JsonException or UnauthorizedAccessException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
         }
         return items.OrderByDescending(x=>x.Date).ToArray();
     }

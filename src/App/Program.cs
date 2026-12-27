@@ -15,7 +15,7 @@ using System.Runtime.InteropServices;
 namespace CleanupStudio;
 
 internal static class Program {
-    internal static readonly string BuildVersion=System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Program).Assembly).InformationalVersion.Split('+')[0];
+    internal static readonly string BuildVersion=(System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Program).Assembly)?.InformationalVersion??"0.0.0").Split('+')[0];
     internal const string Brand="Cleanup Studio";
     internal static bool Timing;
     internal static double Init;
@@ -33,9 +33,24 @@ internal static class Program {
         catch(Exception){return 5;}
     }
 
+    internal static bool ShouldShowElevatedNotice(string[] args,bool interactive,string userName)=>
+        interactive&&
+        !string.Equals(userName,"WDAGUtilityAccount",StringComparison.OrdinalIgnoreCase)&&
+        (args==null||args.Length==0||args.All(a=>string.Equals(a,"--portable",StringComparison.Ordinal)));
+
     [STAThread]
     static int Main(string[] args) {
-        if(Preflight(args,SystemStorageAnalyzer.CheckElevation) is int exit)return exit;
+        if(Preflight(args,SystemStorageAnalyzer.CheckElevation) is int exit) {
+            if(exit==5&&ShouldShowElevatedNotice(args,Environment.UserInteractive,Environment.UserName)) {
+                try {
+                    L.Use("auto");
+                    MessageBox.Show(
+                        L.T("Cleanup Studio intentionally does not run as Administrator for security (WebView2 isolation and system protection). Please launch it normally without \"Run as administrator\"."),
+                        Brand,MessageBoxButtons.OK,MessageBoxIcon.Information);
+                } catch(Exception ex) when(ex is InvalidOperationException or System.ComponentModel.Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
+            }
+            return exit;
+        }
         if(args.FirstOrDefault()=="--apply-update")return UpdateSwap.Run(args);
         if(args.FirstOrDefault()=="--cleanup-update")return UpdateSwap.CleanupHelper(args);
         AppSettings.TryActivatePortable(AppContext.BaseDirectory,args.Contains("--portable"),Workflow.Local,out _);
@@ -94,7 +109,7 @@ internal sealed partial class Shell:NativeWindow {
     void CancelStartTimeout(){
         var cts=Interlocked.Exchange(ref startTimeout,null);
         if(cts==null)return;
-        try{cts.Cancel();}catch(ObjectDisposedException){}
+        try{cts.Cancel();}catch(ObjectDisposedException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
         cts.Dispose();
     }
     static bool Ru=>L.Code=="ru";
@@ -111,7 +126,7 @@ internal sealed partial class Shell:NativeWindow {
         prefs=AppSettings.Load(probe&&snapshotRoot!=null?root:File.Exists(AppSettings.SettingsJsonFile(root))?root:Workflow.Local);
 
         
-        var area=Screen.PrimaryScreen.WorkingArea;
+        var area=(Screen.PrimaryScreen??Screen.AllScreens[0]).WorkingArea;
         int w=Math.Min(area.Width,(int)(1100*GetDpiForSystem()/96));
         int h=Math.Min(area.Height,(int)(770*GetDpiForSystem()/96));
         CreateHandle(new CreateParams{Caption=Program.Brand+"   ·   v"+Program.BuildVersion,Style=0x02CF0000,
@@ -123,7 +138,7 @@ internal sealed partial class Shell:NativeWindow {
         Theme();
         timer.Tick+=async (_,_)=>await Sample();
     }
-    double shown,created,mounted,html,script,content;
+    double shown,envCreated,created,mounted,html,script,content;
     bool Dark=>prefs.ThemeMode is "Dark" or "Midnight" or "Graphite" or "AMOLED"||prefs.ThemeMode=="System"&&
         Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) is 0;
     Color Background=>prefs.ThemeMode switch {
@@ -147,6 +162,7 @@ internal sealed partial class Shell:NativeWindow {
         try {
             var env=webEnv??await CoreWebView2Environment.CreateAsync(null,WebFolder());
             webEnv=env;
+            envCreated=Program.Age;
             if(closing)return;
             var creation=env.CreateCoreWebView2ControllerAsync(Handle);
             // Load translations and prepare the initial RPC payload while Chromium starts.
@@ -160,24 +176,28 @@ internal sealed partial class Shell:NativeWindow {
             Resize();
             web=controller.CoreWebView2;
             Configure(env);
-            if(Program.Timing)web.ContentLoading+=OnContentLoading;
-            var started=web;
-            CancelStartTimeout();
-            var timeoutCts=new CancellationTokenSource();
-            Volatile.Write(ref startTimeout,timeoutCts);
-            web.Navigate(Rpc.Page);
-            try{await Task.Delay(15000,timeoutCts.Token);}
-            catch(OperationCanceledException){return;}
-            finally{
-                if(Interlocked.CompareExchange(ref startTimeout,null,timeoutCts)==timeoutCts)timeoutCts.Dispose();
-            }
-            if(web==started && !ready && !closing)throw new TimeoutException("Dashboard");
+            await LoadDashboard(web);
         } catch(Exception e){
             if(Program.Timing){Console.WriteLine(e.GetType().Name);DestroyHandle();return;}
             if(closing)return;
             MessageBox.Show((L.T("Check the WebView2 Runtime.")),Program.Brand);
             DestroyHandle();
         }
+    }
+    async Task LoadDashboard(CoreWebView2 view){
+        CancelStartTimeout();
+        var timeout=new CancellationTokenSource();
+        Volatile.Write(ref startTimeout,timeout);
+        awaitingDashboardContent=true;
+        try{
+            view.Navigate(Rpc.Page);
+            await Task.Delay(15000,timeout.Token);
+        }catch(OperationCanceledException) when(timeout.IsCancellationRequested){
+            return;
+        }finally{
+            if(Interlocked.CompareExchange(ref startTimeout,null,timeout)==timeout)timeout.Dispose();
+        }
+        if(web==view&&!ready&&!closing)throw new TimeoutException("Dashboard");
     }
     void Resize(){
         if(controller!=null && GetClientRect(Handle,out var bounds))controller.Bounds=bounds;
@@ -256,10 +276,10 @@ internal sealed partial class Shell:NativeWindow {
                     await web.ExecuteScriptAsync("document.body.offsetHeight");
                     await Task.Delay(50);
                     visible=DwmFlush()==0&&IsWindowVisible(Handle)&&controller.IsVisible&&!minimized;
-                }catch{}
+                }catch(Exception ex) when(ex is COMException or InvalidOperationException or ObjectDisposedException){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
             }
-            Console.WriteLine(JsonSerializer.Serialize(new {visible,readyAt,init=Program.Init,shell=shown-Program.Init,webview=created-shown,html=html-created,content=content-created,script=script-created,document=mounted-created,mount=readyAt-mounted,total=Program.Age}));
-            SynchronizationContext.Current.Post(_=>DestroyHandle(),null);return;
+            Console.WriteLine(JsonSerializer.Serialize(new {visible,readyAt,init=Program.Init,shell=shown-Program.Init,webview=created-shown,webviewEnv=envCreated-shown,webviewController=created-envCreated,html=html-created,content=content-created,script=script-created,document=mounted-created,mount=readyAt-mounted,total=Program.Age}));
+            SynchronizationContext.Current?.Post(_=>DestroyHandle(),null);return;
         }
         controller.IsVisible=!minimized;
         if(probe)

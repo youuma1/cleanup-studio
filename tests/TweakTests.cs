@@ -125,6 +125,29 @@ internal static class TweakTests {
         Apply(search);
         check(Diff(io.Read(policy),true).Contains("\"next\":\"missingValue\""),"undo previews absent value");
         Undo(search);
+        // Expanded Windows 11/10 HKCU tweaks round-trip (including Classic Menu empty default value & ancestor cleanup)
+        check(TweakCatalog.All.Length==53&&TweakCatalog.All.Count(x=>x.Scope==TweakScope.Hkcu)==50,"50 HKCU tweaks and 3 AI diagnostics");
+        var classicTarget=Target("explorer.classicMenu");
+        check(!io.Read(classicTarget).KeyExists,"classic menu key initially absent");
+        Apply("explorer.classicMenu","explorer.noClipchampMenu","ux.snappyMenus","ux.fastShutdown","ux.disableTransparency",
+            "gaming.disableGameDvr","gaming.disableFsoGlobal","privacy.noTips","privacy.noLockTips","privacy.noFinishSetupNag");
+        check(io.Read(classicTarget)==new Snapshot(true,1,"AAA="),"classic menu creates empty default REG_SZ");
+        var classicDiff=System.Text.Json.JsonSerializer.Serialize(
+            store.Inspector(false)(TweakCatalog.Active("explorer.classicMenu"),[io.Read(classicTarget)],true));
+        check(classicDiff.Contains("(Default)"),"classic menu diff labels empty default value");
+        Undo("explorer.classicMenu","explorer.noClipchampMenu","ux.snappyMenus","ux.fastShutdown","ux.disableTransparency",
+            "gaming.disableGameDvr","gaming.disableFsoGlobal","privacy.noTips","privacy.noLockTips","privacy.noFinishSetupNag");
+        check(!io.Read(classicTarget).KeyExists&&!io.Read(Target("explorer.noClipchampMenu")).KeyExists,
+            "classic menu and clipchamp undo remove created subtrees");
+        using(var fkeys=root.CreateSubKey(Target("input.noFilterKeysPrompt").SubKey))
+        using(var tkeys=root.CreateSubKey(Target("input.noToggleKeysPrompt").SubKey)){
+            fkeys.SetValue("Flags","126");
+            tkeys.SetValue("Flags","62");
+            Apply("input.noFilterKeysPrompt","input.noToggleKeysPrompt");
+            check((string)fkeys.GetValue("Flags")=="122"&&(string)tkeys.GetValue("Flags")=="58","filter and toggle keys clear bit 4");
+            Undo("input.noFilterKeysPrompt","input.noToggleKeysPrompt");
+            check((string)fkeys.GetValue("Flags")=="126"&&(string)tkeys.GetValue("Flags")=="62","filter and toggle keys restore original Flags");
+        }
         reject(()=>Plan(ai.Id),"AI cannot apply");
         reject(()=>store.Prepare(["taskbar.endTask"],false,false,new(19045,0)),"build matrix");
         var profile=TweakCatalog.Export([mouse,sticky]);

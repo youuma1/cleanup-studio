@@ -77,6 +77,8 @@ internal sealed class AuditLogStore {
         public void Dispose()=>log.Append(kind,count,bytes,status??(token.IsCancellationRequested?"cancelled":count>0?"partial":"failed"),reversible,detail);
     }
 
+    internal bool LastWriteFailed {get;private set;}
+
     internal Operation Begin(string kind,System.Threading.CancellationToken token,bool reversible=true,string detail="")=>
         new(this,kind,token,reversible,detail);
 
@@ -116,7 +118,11 @@ internal sealed class AuditLogStore {
                 json=JsonSerializer.Serialize(list);
             }
             AppSettings.WriteText(path,json,Utf8,existing,settings:true);
-        }catch{}
+            LastWriteFailed=false;
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException){
+            LastWriteFailed=true;
+            System.Diagnostics.Trace.TraceWarning("AuditLog append skipped: {0}",ex.GetType().Name);
+        }
     }
 
     static string SanitizeDetail(string value){

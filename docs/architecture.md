@@ -23,7 +23,7 @@ Svelte UI (WebView2)  <-->  Bridge / RPC  <-->  Native operation coordinator
 3. For planned actions the host resolves IDs against native state. A preview describes the selection. Execution consumes a short-lived plan and rechecks mutable state. A renderer confirmation flag alone cannot establish user intent against a compromised renderer.
 4. Results, progress and cancellation travel through the host. The UI presents quarantine separately from space actually reclaimed.
 
-Disk history reads do not own the active cancellation token. If the disk changes during a history read, the host discards the old result. A renderer or browser process exit cancels active work and drains requests before one WebView2 recreation attempt. The host never retries a mutation automatically. WinGet upgrades and HKCU tweak plans require native confirmation.
+Disk history reads do not own the active cancellation token. If the disk changes during a history read, the host discards the old result. On `RenderProcessExited`, the host cancels active work, drains in-flight requests up to a bounded 5-second timeout, and reloads `Rpc.Page` on the existing controller (falling back to controller teardown if navigation fails). On `BrowserProcessExited`, the host tears down the controller and environment before attempting recreation; if in-flight requests do not drain within the deadline, the host closes cleanly rather than hanging. The host never retries a mutation automatically. WinGet upgrades and HKCU tweak plans require native confirmation.
 
 ## Two recovery paths
 

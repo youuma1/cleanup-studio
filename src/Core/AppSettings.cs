@@ -116,7 +116,7 @@ namespace CleanupStudio {
                             }
                         } finally {
                             if(FileGuard.PathExists(probe)) {
-                                try {FileGuard.RemoveFileSafe(probe);} catch {}
+                                try {FileGuard.RemoveFileSafe(probe);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                             }
                         }
                     }

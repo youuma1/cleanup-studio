@@ -49,7 +49,17 @@ export function call<T>(method:string,params:object={},files?:File[]):Promise<T>
   })
 }
 
+export interface PerformResult{
+ delta:number|null
+ purged?:number
+ entriesDeleted?:number
+ locked?:number
+ unverified?:number
+ failed?:number
+ notProcessed?:number
+ results?:{id:string,status:string,reason:string,entries:number}[]
+}
 export async function perform(action:string,ids:string[],keepers?:string[]){
  const plan=await call<{planId:string}>('tools.prepare',{action,ids,keepers})
- return await call<{delta:number|null}>('tools.execute',{planId:plan.planId})
+ return await call<PerformResult>('tools.execute',{planId:plan.planId})
 }

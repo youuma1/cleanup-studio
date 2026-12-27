@@ -4,7 +4,7 @@ internal static class DuplicateQuarantineService {
     internal static void Locked(Action action){
         using var mutex=NamedMutex.Cleanup();
         try {if(!mutex.WaitOne(0))throw new IOException();}
-        catch(AbandonedMutexException){}
+        catch(AbandonedMutexException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
         try {action();} finally {mutex.ReleaseMutex();}
     }
     internal static void Check(Exclusions rules,string path){

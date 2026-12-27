@@ -86,33 +86,41 @@ internal sealed partial class Shell {
                 Process.Start(new ProcessStartInfo(Readiness.Uri(S("key"))??throw new InvalidDataException()){UseShellExecute=true})?.Dispose();
                 return true;
             case "games.open":
+                if(prefs.Privacy||library==null)throw new IOException();
                 var game=library.Resolve(p.GetProperty("id").GetGuid());
-                if(prefs.Privacy||!GameLibrary.Local(game))throw new IOException();
+                if(!GameLibrary.Local(game))throw new IOException();
                 Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){ArgumentList={game}})?.Dispose();return true;
             case "games.move":
-                if(prefs.Privacy)throw new IOException();
-                var download=library.Download(p.GetProperty("id").GetGuid());
-                if(!Ask(L.T(download.category=="Shader caches"?"Move to quarantine?":"Quit Steam before moving this download to quarantine.")+"\n"+download.path+"\n"+download.bytes+" B"))throw new OperationCanceledException();
+                var reviewed=library;
+                if(prefs.Privacy||reviewed==null)throw new IOException();
+                var download=reviewed.Download(p.GetProperty("id").GetGuid());
+                if(!Ask(L.T(download.category=="Shader caches"?"Move to quarantine?":"Quit Steam before moving this download to quarantine.")+"\n"+download.path+"\n"+download.bytes+" B"))return false;
+                library=null;
                 using(var audit=auditLog.Begin("games",token)){
                     await Task.Run(()=>DuplicateQuarantineService.Locked(()=>{
                         var rules=new Exclusions(Workflow.Local,home);
                         if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
-                        library.MoveDownload(download.id,audit.Track(QuarantineStore.Default()),rules.Matches,token);
+                        reviewed.MoveDownload(download.id,audit.Track(QuarantineStore.Default()),rules.Matches,token);
                     }),token);
                     audit.Complete();
                 }
-                goto case "games";
+                return true;
             case "games":case "games.add":case "games.remove":
+                library=null;
                 var folders=(prefs.GameFolders??[]).ToList();
                 if(req.Method is "games.add" or "games.remove"){
+                    bool changed=false;
                     if(req.Method=="games.add"){
                         string folder=PickRoot();
-                        if(GameLibrary.Local(folder)&&folder.Length>3&&!folders.Contains(folder,StringComparer.OrdinalIgnoreCase))folders.Add(folder);
-                    }else folders.RemoveAt(Index());
-                    updated.GameFolders=folders.ToArray();AppSettings.Save(root,updated);prefs=updated;
+                        if(GameLibrary.Local(folder)&&folder.Length>3&&!folders.Contains(folder,StringComparer.OrdinalIgnoreCase)){folders.Add(folder);changed=true;}
+                    }else{folders.RemoveAt(Index());changed=true;}
+                    if(changed){updated.GameFolders=folders.ToArray();AppSettings.Save(root,updated);prefs=updated;}
                 }
-                library=new(token);
-                return await Task.Run(()=>library.Scan(folders.ToArray()),token);
+                var scannedLibrary=new GameLibrary(token);
+                var inventory=await Task.Run(()=>scannedLibrary.Scan(folders.ToArray()),token);
+                token.ThrowIfCancellationRequested();
+                library=scannedLibrary;
+                return inventory;
             case "utility":Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,S("name")+".exe")){UseShellExecute=true})?.Dispose();return true;
             case "share":CopyTextToClipboard(S("text"));return true;
             case "report":

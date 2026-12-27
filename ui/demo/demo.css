@@ -1,10 +1,15 @@
 #demo{position:sticky;top:0;z-index:100;display:flex;align-items:center;justify-content:center;gap:14px;height:40px;background:#63e1c4;color:#0e1218;font:700 14px system-ui}
-#demo button{background:#10232b;color:white;padding:5px 13px;border-radius:8px;font-size:13px}
+#demo :is(button,a){background:#10232b;color:white;padding:5px 13px;border-radius:8px;font-size:13px}
+#demo a{text-decoration:none}
+#demo :is(button,a):focus-visible{outline:2px solid #10232b;outline-offset:2px}
+#share-demo h2{margin-top:0}
+#share-demo input{width:100%}
 #demo output{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#10232b;color:white;padding:12px;border-radius:12px}
 body header{top:40px;height:calc(100dvh - 40px);z-index:10;background:var(--panel)}
 body main{min-height:calc(100vh - 40px)}
 @media(max-width:760px){
- #demo{font-size:11px;gap:7px}
+ #demo{font-size:12px;gap:5px;padding-inline:5px}
+ #demo :is(button,a){padding-inline:7px;font-size:12px}
  body main{padding-left:0}
  body header.compact{display:none}
  body header:not(.compact){width:220px;box-shadow:0 10px 40px #0007}

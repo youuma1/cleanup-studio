@@ -1,21 +1,39 @@
 <script lang="ts">
  import {onMount} from 'svelte'
- import {BrainCircuit,FolderPlus,RefreshCw,ShieldCheck,AlertTriangle,Copy,X,ChevronDown,ChevronUp} from '@lucide/svelte'
+ import {BrainCircuit,FolderPlus,RefreshCw,ShieldCheck,AlertTriangle,Trash2,X,ChevronDown,ChevronUp} from '@lucide/svelte'
  import {call} from './rpc'
  import Share from './Share.svelte'
+ import {confirmationKeys} from './confirmation'
+ import {searchMatcher} from './command-search'
 
  type BlobNode={k:string,b:number,ext:number,m:string[]}
- type Row={inventoryOnly?:boolean,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean}
+ type Row={inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
  type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
- type Outcome={declined?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number}
+ type Outcome={declined?:boolean,direct?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number,errorCode?:string,errorPath?:string|null}
 
- let {previewOnly=false,ru,privacy,size,badge,busy=$bindable(),disabled}:{previewOnly?:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
+ let {deferScan=false,ru,privacy,size,badge,busy=$bindable(),disabled}:{deferScan?:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
  import QuickActions from './QuickActions.svelte'
+ import Illustration from './Illustration.svelte'
  import {t} from './locale.svelte'
 
+ function platformTone(p:string){
+  const k=p.toLowerCase()
+  if(k.includes('ollama'))return 'var(--c-emerald)'
+  if(k.includes('lm studio'))return 'var(--c-sky)'
+  if(k.includes('hugging'))return 'var(--c-amber)'
+  if(k.includes('comfy')||k.includes('stability'))return 'var(--c-violet)'
+  if(k.includes('llama'))return 'var(--c-cyan)'
+  return 'var(--c-indigo)'
+ }
+ function detectQuant(name:string){
+  const m=/(?:^|[._\-:\s])(IQ[1-4]_(?:XXS|XS|S|M|NL)|Q[2-8]_(?:K_(?:S|M|L)|[01K])|Q[2-8]|FP16|BF16|FP8|F16|F32|INT[48])(?=$|[._\-:\s])/i.exec(name)
+  return m?m[1].toUpperCase():''
+ }
+
  let scan=$state<Scan>()
+ const sharedNodes=$derived((scan?.blobGraph??[]).filter(n=>n.m.length>1&&n.b>0))
  let selected=$state<string[]>([])
  let filter=$state<'all'|'model'|'incomplete'|'cache'|'dup'>('all')
  let platformFilter=$state('')
@@ -33,18 +51,44 @@
    return t('Read error')
  }
 
+ function blockLabel(r:Row){
+   if(r.blockReason==='busy')return t('Close {0} to delete',r.platform)
+   if(r.blockReason==='cloud')return t('Skipped to prevent download')
+   if(r.blockReason==='partial')return t('Incomplete')
+   if(r.blockReason==='external-link')return t('External link target · protected')
+   if(r.blockReason==='unverified')return t('Could not verify safely')
+   if(r.blockReason==='docker')return t('Docker Desktop store · protected')
+   if(r.blockReason==='protected')return t('Protected system path')
+   if(r.blockReason==='inventory')return t('Read only')
+   return r.blocked?t('Read only'):''
+ }
+ function errorText(code:string,path?:string|null){
+   if(code==='fileBusy')return path?t('File in use: {0}. Close the app using it and try again.',path):t('File in use. Close the app using it and try again.')
+   if(code==='busy')return t('Close running AI servers, then press Retry.')
+   if(code==='protected')return t('Protected system path. Choose another item.')
+   if(code==='changed')return t('Files changed since the scan. Rescan and try again.')
+   if(code==='keeper')return t('Keep at least one copy in each duplicate group.')
+   if(code==='cancelled')return t('Cancelled')
+   return t('Operation failed. Close running AI servers and rescan.')
+ }
+
+ const canDeleteRow=(r:Row)=>r.canDelete??!r.blocked
+ const canQuarantineRow=(r:Row)=>r.canQuarantine??(!r.blocked&&!r.directOnly)
+
  let platforms=$derived([...new Set((scan?.rows??[]).map(r=>r.platform))])
  let visible=$derived.by(()=>{
-   const term=privacy?'':query.trim().toLowerCase()
+   const term=privacy?'':query
    let rows=scan?.rows??[]
    if(platformFilter)rows=rows.filter(r=>r.platform===platformFilter)
-   if(term)rows=rows.filter(r=>(r.label??r.name).toLowerCase().includes(term)||r.platform.toLowerCase().includes(term)||r.format.toLowerCase().includes(term))
+   const matches=searchMatcher(term)
+   if(term.trim())rows=rows.filter(r=>matches((r.label??r.name)+' '+r.platform+' '+r.format))
    if(filter==='all')return rows
    if(filter==='dup')return rows.filter(r=>!!r.duplicateGroup)
    return rows.filter(r=>r.kind===filter)
  })
  let selectedIds=$derived(new Set(selected))
- let selectedRows=$derived(selectedIds.size?visible.filter(r=>!r.blocked&&selectedIds.has(r.id)):[])
+ let selectedRows=$derived(selectedIds.size?visible.filter(r=>canDeleteRow(r)&&selectedIds.has(r.id)):[])
+ let canQuarantineSelected=$derived(selectedRows.length>0&&selectedRows.length===selected.length&&selectedRows.every(canQuarantineRow))
  function clearSelection(){selected=[]}
  function revealCopies(){
    query=''
@@ -69,7 +113,7 @@
    if(!scan||!row.duplicateGroup)return
    revealCopies()
    const siblings=scan.rows.filter(r=>r.duplicateGroup===row.duplicateGroup)
-   const otherIds=siblings.filter(r=>r.id!==row.id&&!r.blocked).map(r=>r.id)
+   const otherIds=siblings.filter(r=>r.id!==row.id&&canDeleteRow(r)).map(r=>r.id)
   const next=new Set(selected)
   next.delete(row.id)
   for(const id of otherIds)next.add(id)
@@ -79,7 +123,7 @@
 
  function selectAll(plan=false){
    if(!plan&&selected.length){selected=[];return}
-   const candidates=(plan?scan?.rows??[]:visible).filter(r=>!r.blocked&&(!plan||r.duplicateGroup))
+   const candidates=(plan?scan?.rows??[]:visible).filter(r=>canDeleteRow(r)&&(!plan||r.duplicateGroup))
    const next=new Set(candidates.map(r=>r.id))
    const groups=new Map<string,Row[]>()
    for(const row of candidates){
@@ -108,29 +152,111 @@
    }finally{busy=''}
  }
 
- async function quarantine(){
-   if(busy||disabled||!scan||!selected.length||selectedRows.length!==selected.length)return
-   busy='ai';message='';outcome=undefined
+ const batchLimit=1000
+ const overLimit=$derived(selected.length>batchLimit)
+ let review=$state<HTMLDialogElement>()
+ let reviewing=$state(false)
+ let reviewRows=$state<Row[]>([])
+ let includeSharers=$state(false)
+ let retryable=$state(false)
+ let lastAttempt=$state<{direct:boolean,rows:Row[],extra:Row[]}>()
+
+ let reviewIds=$derived(new Set(reviewRows.map(r=>r.id)))
+ let sharingRows=$derived.by(()=>{
+   if(!scan?.blobGraph||!reviewRows.length)return []
+   const ids=reviewIds
+   const extra=new Set<string>()
+   for(const node of scan.blobGraph){
+     if(node.b<=0||!node.m.length||!node.m.some(id=>ids.has(id)))continue
+     for(const id of node.m)if(!ids.has(id))extra.add(id)
+   }
+   return (scan.rows??[]).filter(r=>extra.has(r.id)&&canDeleteRow(r))
+ })
+ let reviewExclusive=$derived(reviewRows.reduce((s,r)=>s+(r.exclusiveBytes??r.uniqueBytes),0))
+ let reviewSharedBytes=$derived.by(()=>{
+   const ids=reviewIds
+   let shared=0
+   for(const node of scan?.blobGraph??[]){
+     if(node.b<=0)continue
+     if(node.m.some(id=>ids.has(id)))shared+=node.b
+   }
+   return shared
+ })
+ let reviewBytes=$derived.by(()=>{
+   const ids=new Set(reviewRows.map(r=>r.id))
+   if(includeSharers)for(const r of sharingRows)ids.add(r.id)
+   const rows=(scan?.rows??[]).filter(r=>ids.has(r.id))
+   let total=0
+   for(const node of scan?.blobGraph??[]){
+     if(node.b<=0||node.ext>0||!node.m.length)continue
+     if(node.m.every(id=>ids.has(id)))total+=node.b
+   }
+   for(const r of rows)if(r.exclusiveBytes===undefined)total+=r.uniqueBytes;else total+=r.exclusiveBytes
+   return total
+ })
+
+ function reviewDeletion(target?:Row[]){
+   const rows=target??selectedRows
+   if(!review||!scan||busy||disabled||!rows.length)return
+   if(!target&&(overLimit||selectedRows.length!==selected.length))return
+   reviewRows=rows
+   includeSharers=false
+   reviewing=true
+   review.returnValue=''
+   review.showModal()
+   review.querySelector<HTMLButtonElement>('button[value=cancel]')?.focus()
+ }
+
+ function finishReview(){
+   if(review?.open)return
+   reviewing=false
+   if(review?.returnValue==='delete'){
+     const extra=includeSharers?sharingRows:[]
+     void execute(true,reviewRows,extra)
+   }
+ }
+
+ async function execute(direct:boolean,rows?:Row[],extra:Row[]=[]){
+   const targets=rows??selectedRows
+   if(busy||disabled||!scan||!targets.length)return
+   if(!rows&&overLimit)return
+   if(!direct&&(!targets.every(canQuarantineRow)||(!rows&&!canQuarantineSelected)))return
+   const ids=[...new Set([...targets.map(r=>r.id),...extra.map(r=>r.id)])]
+   busy='ai';message='';retryable=false;outcome=undefined
+   lastAttempt={direct,rows:targets,extra}
    try{
-     const plan=await call<{planId:string}>('ai.prepare',{scanId:scan.scanId,ids:selectedRows.map(r=>r.id)})
-     const res=await call<Outcome>('ai.execute',{planId:plan.planId})
+     const plan=await call<{planId:string}>('ai.prepare',{scanId:scan.scanId,ids,...(direct?{direct:true}:{})})
+     const res=await call<Outcome>('ai.execute',{planId:plan.planId,...(direct?{confirmed:true}:{})})
+     if(res.errorCode){
+       message=errorText(res.errorCode,res.errorPath)
+       retryable=res.errorCode!=='cancelled'
+       return
+     }
      if(res.declined){
        message=t('Cancelled')
+       lastAttempt=undefined
        return
      }
      outcome=res
+     lastAttempt=undefined
      selected=[]
      keepers={}
      await badge()
      scan=await call<Scan>('ai.scan')
    }catch(e){
-     selected=[];scan=undefined
-  if(!outcome)await badge()
-  message=outcome?t('Operation unavailable. Check access and scan again.'):e===-32800?t('Cancelled'):t('Quarantine failed. Close running AI servers and rescan.')
+     retryable=false
+     if(e===-32800)message=t('Cancelled')
+     else message=t('Operation unavailable. Check access and scan again.')
    }finally{busy=''}
  }
 
- onMount(()=>{if(!previewOnly)void run('ai.scan')})
+ function retryLast(){
+   const attempt=lastAttempt
+   if(!attempt||busy||disabled)return
+   void execute(attempt.direct,attempt.rows,attempt.extra)
+ }
+
+ onMount(()=>{if(!deferScan)void run('ai.scan')})
 </script>
 
 <div class="heading">
@@ -141,25 +267,25 @@
  </div>
 </div>
 
-<p>{t('Read-only radar for local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Selected items move strictly to reversible Quarantine; shared Ollama layers and ComfyUI output are preserved.')}</p>
+<p>{t('Local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Select models to move them to reversible Quarantine or delete permanently to free disk space right away. Shared Ollama layers and ComfyUI output are preserved.')}</p>
 
-{#if message}<p role="status">{message}</p>{/if}
+{#if message}<p role="status" class="msg">{message}{#if retryable} <button type="button" class="retry-btn" disabled={!!busy||disabled} onclick={retryLast}>{t('Retry')}</button>{/if}</p>{/if}
 
 {#if outcome&&!outcome.declined}
  <article class="result" role="status">
- <p>{t('Quarantined · space is freed after permanent deletion')}</p>
+ <p>{outcome.direct?t('Deleted file sizes · change in free space unknown'):t('Quarantined · space is freed after permanent deletion')}</p>
   <ShieldCheck/>
   <div>
-   <h2>{t('Quarantined ')+size(outcome.bytes)}</h2><p>{t('Volume space freed')} · {t('Space change unknown')}</p>
+   <h2>{(outcome.direct?t('Deleted '):t('Quarantined '))+size(outcome.bytes)}</h2>
    <div>
-    {t('Items moved')}: {outcome.quarantined}
+    {outcome.direct?t('Items deleted'):t('Items moved')}: {outcome.quarantined}
     {#if outcome.preservedSharedBlobs>0}{' · '}{t('Shared layers preserved')}: {outcome.preservedSharedBlobs}{/if}
     {#if outcome.skipped>0}{' · '}{t('Skipped')}: {outcome.skipped}{/if}
    </div>
   </div>
   <button class="dismiss" aria-label={t('Dismiss')} title={t('Dismiss')} onclick={()=>outcome=undefined}><X/></button>
   <div class="result-footer">
-   <Share bytes={outcome.bytes} seconds={outcome.seconds} groups={[{group:6,bytes:outcome.bytes}]} mode="quarantine"/>
+   <Share bytes={outcome.bytes} seconds={outcome.seconds} groups={[{group:6,bytes:outcome.bytes}]} mode={outcome.direct?'delete':'quarantine'}/>
   </div>
  </article>
 {/if}
@@ -169,13 +295,13 @@
   <AlertTriangle/>
   <div>
    <b>{t('Active AI processes detected')}: {scan.activeProcesses.join(', ')}</b>
-   <div>{t('Close running model servers before quarantining their models.')}</div>
+   <div>{t('Close running model servers before deleting or quarantining their models.')}</div>
   </div>
  </article>
 {/if}
 
 {#if scan}
- <AiLocations rows={scan.locations} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
+ <AiLocations rows={scan.locations} {privacy} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
 
  <div class="summary-grid">
   <div><small>{t('AI models')}</small><b>{scan.totalModels}</b></div>
@@ -189,24 +315,23 @@
   </div>
  </div>
 
- <div class="bar">
-  {#if scan.duplicateBytes>0}<button disabled={!!busy} onclick={()=>{revealCopies();filter='dup';selectAll(true)}}> {t('Safe Reclaim Plan')}</button>{/if}
+ <div class="bar toolbar">
+  {#if scan.duplicateBytes>0}<button class="active" disabled={!!busy} onclick={()=>{revealCopies();filter='dup';selectAll(true)}}>{t('Safe Reclaim Plan')}</button>{/if}
   {#if selected.length}<b>{t('Selected')} · {size(selectedBytes)}</b>{/if}
-  {#if scan.sharedBytes}<span>{t('Shared or linked data')}: {size(scan.sharedBytes)}</span>{/if}
-  {#if scan.duplicateBytes>0}<small>{t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.')}</small>
-  <small>{t('Shared links may save no space.')} {t('Apps may download models again.')}</small>{/if}
-  <Share mode="ai" bytes={scan.logicalBytes} count={scan.totalModels}/>
-  {#if scan.duplicateBytes>0}<em><Copy/>{t('Duplicates')}: {size(scan.duplicateBytes)}</em>{/if}
-  <div class="stats-right">
-   <small>{t('Skipped')}: {scan.skipped}</small>
-   {#if scan.errors>0}
-    <button class="err-btn" aria-expanded={showErrors} onclick={()=>showErrors=!showErrors} title={t('Inspect read errors')}>
-     {t('Errors')}: {scan.errors}
-     {#if showErrors}<ChevronUp/>{:else}<ChevronDown/>{/if}
-    </button>
-   {:else}
-    <small>{t('Errors')}: 0</small>
-   {/if}
+  {#if scan.sharedBytes}<small>{t('Shared or linked data')}: {size(scan.sharedBytes)}</small>{/if}
+  <div class="toolbar-end">
+   <Share mode="ai" bytes={scan.logicalBytes} count={scan.totalModels}/>
+   <div class="stats-right">
+    <small>{t('Skipped')}: {scan.skipped}</small>
+    {#if scan.errors>0}
+     <button class="err-btn" aria-expanded={showErrors} onclick={()=>showErrors=!showErrors} title={t('Inspect read errors')}>
+      {t('Errors')}: {scan.errors}
+      {#if showErrors}<ChevronUp/>{:else}<ChevronDown/>{/if}
+     </button>
+    {:else}
+     <small>{t('Errors')}: 0</small>
+    {/if}
+   </div>
   </div>
  </div>
 
@@ -230,9 +355,11 @@
  {/if}
 
  <div class="bar">
-  {#each [['all',t('All')],['model',t('Models')],['incomplete',t('Incomplete downloads')],['cache',t('ML Caches')],['dup',t('Duplicates')]] as [key,label]}
-   <button class={{ active: filter===key }} aria-pressed={filter===key} onclick={()=>{if(filter!==key)clearSelection();filter=key as any}}>{label}</button>
-  {/each}
+  <div class="segmented">
+   {#each [['all',t('All')],['model',t('Models')],['incomplete',t('Incomplete downloads')],['cache',t('ML Caches')],['dup',t('Duplicates')]] as [key,label]}
+    <button class={{ active: filter===key }} aria-pressed={filter===key} onclick={()=>{if(filter!==key)clearSelection();filter=key as any}}>{label}</button>
+   {/each}
+  </div>
   {#if platforms.length>1}
    <select bind:value={platformFilter} onchange={clearSelection} aria-label={t('Type')}>
     <option value="">{t('All')}</option>
@@ -244,80 +371,201 @@
   {/if}
  </div>
 
+ {#if sharedNodes.length}
+  <article class="blob-card">
+   <div class="blob-head">
+    <strong>{t('Shared layer graph')} · {size(scan.sharedBytes)}</strong>
+    <small>{t('Removing one alias frees 0 B; removing the whole group frees the shared layer.')}</small>
+   </div>
+   <div class="blob-list">
+    {#each sharedNodes as node}
+     <div class="blob-row">
+      <div class="blob-models">
+       {#each node.m as id}
+        {const item=$derived(scan.rows.find(r=>r.id===id))}
+        {#if item}<span class="pill-badge" style:--tone={platformTone(item.platform)}>{privacy?'••••':(item.label??item.name)}</span>{/if}
+       {/each}
+      </div>
+      <span class="blob-link" aria-hidden="true">━━</span>
+      <span class="pill-badge" style:--tone="var(--c-violet)">{t('Shared or linked data')} · {size(node.b)}</span>
+     </div>
+    {/each}
+   </div>
+  </article>
+ {/if}
+
  <article class="list">
   {#each visible.length?['model','component','cache']:[] as kind}
    {const group=$derived(visible.filter(r=>r.kind===kind||(kind==='model'&&r.kind==='incomplete')))}
    {#if group.length}<h3>{kind==='cache'?t('Tool and GPU caches'):kind==='component'?t('Model components'):t('Local AI models')} · {group.length}</h3>{/if}
    {#each group as r (r.id)}
-   <label class={{ busyrow: r.busy }}>
-    <input type="checkbox" disabled={!!busy||r.blocked||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
-    <div class="meta">
-     <div class="title">
-      <span class="tag">{r.platform}</span>
-      <span class="tag muted">{r.format}</span>
-      {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
-      {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
-      {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
-      {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}{#if (r.otherModelRefs??0)>0} · {t('refs')}: {r.otherModelRefs}{/if}</span>{/if}
-      {#if r.relation==='independent-copy'}<span class="tag dup">{t('Independent copy')}</span>{/if}
-      {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
-      {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if r.linked}<small>{t('Hard link · read only')}</small>{:else if r.inventoryOnly}<small>{t('Read only')}</small>{:else if r.blocked&&!r.busy&&!r.sharedBlobs}<small>{t('Skipped')}</small>{/if}
-      <strong>{r.label??r.name}</strong>
+   {const quant=$derived(privacy?'':detectQuant(r.label??r.name))}
+   <div class={['model-row', { busyrow: r.busy }]}>
+    <label>
+     <input type="checkbox" disabled={!!busy||!canDeleteRow(r)||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
+     <div class="meta">
+      <div class="title">
+       <strong>{r.label??r.name}</strong>
+       <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
+       {#if quant}<span class="pill-badge" style:--tone="var(--c-violet)">{quant}</span>{/if}
+       <span class="tag muted">{r.format}</span>
+       {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
+       {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
+       {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
+       {#if r.sharedBlobs>0}<span class="tag muted">{t('Shared layers')}: {r.sharedBlobs}{#if (r.otherModelRefs??0)>0} · {t('refs')}: {r.otherModelRefs}{/if}</span>{/if}
+       {#if r.directOnly}<span class="tag dup">{t('Direct delete only')}</span>{/if}
+       {#if r.relation==='independent-copy'&&!r.duplicateGroup}<span class="tag dup">{t('Independent copy')}</span>{/if}
+       {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
+       {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if !canDeleteRow(r)}<small class="block-hint">{blockLabel(r)}</small>{/if}
+      </div>
+      <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
      </div>
-     <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
+    </label>
+    <div class="row-end">
+     {#if r.duplicateGroup}
+      <button type="button" class="keep-btn" disabled={!!busy||!canDeleteRow(r)} onclick={e=>{e.preventDefault();keepCopy(r)}}>{keepers[r.duplicateGroup]===r.id?'✓ '+t('Keep original'):t('Keep this copy')}</button>
+     {/if}
+     {#if !privacy&&!r.cloudOnly}<QuickActions id={r.id}/>{/if}
+     <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
+     <div class="row-actions">
+      <button type="button" class="row-act" disabled={!!busy||disabled||!canQuarantineRow(r)} title={!canQuarantineRow(r)?blockLabel(r):undefined} onclick={()=>execute(false,[r])}><ShieldCheck/>{t('Quarantine')}</button>
+      <button type="button" class="row-act danger" disabled={!!busy||disabled||!canDeleteRow(r)} title={!canDeleteRow(r)?blockLabel(r):undefined} onclick={()=>reviewDeletion([r])}><Trash2/>{t('Delete permanently')}</button>
+     </div>
     </div>
-    {#if r.duplicateGroup}
-     <button type="button" class="keep-btn" disabled={!!busy||r.blocked} onclick={e=>{e.preventDefault();keepCopy(r)}}>{keepers[r.duplicateGroup]===r.id?'✓ '+t('Keep original'):t('Keep this copy')}</button>
-    {/if}
-    <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
-   </label>
-   {#if !privacy&&!r.cloudOnly}<QuickActions id={r.id}/>{/if}
+   </div>
    {/each}
   {:else}
-   <p class="empty">{t('No AI models or ML caches found in scanned locations. Add a custom folder if your models live elsewhere.')}</p>
+   {#if scan.rows.length>0&&(query.trim()||platformFilter||filter!=='all')}
+    <div class="empty-filter"><Illustration kind="search"/><div><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{clearSelection();revealCopies()}}>{t('Reset')}</button></div></div>
+   {:else}
+    <div class="empty-filter"><Illustration kind="ai"/><p class="empty">{t('No AI models or ML caches found in scanned locations. Add a custom folder if your models live elsewhere.')}</p></div>
+   {/if}
   {/each}
  </article>
 
+ {#if scan.duplicateBytes>0}
+  <p class="footnote">{t('Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.')} {t('Shared links may save no space.')} {t('Apps may download models again.')}</p>
+ {/if}
+
  {#if visible.length}
-  <div class="bar">
-   <b>{selected.length} · {size(selectedBytes)}</b>
-   <button disabled={!!busy} onclick={()=>selectAll()}>
-    {selected.length?t('Clear'):t('Select all')}
-   </button>
-   <button class="primary" disabled={!selected.length||selectedRows.length!==selected.length||!!busy} onclick={quarantine}>
-    <ShieldCheck/>{t('Move to Quarantine')}
-   </button>
-   <small>{t('Quarantined · space is freed after permanent deletion')}</small>
+  {#if overLimit}<p role="alert">{t('Select at most {0} items at a time.',batchLimit)}</p>{/if}
+  <dialog {@attach confirmationKeys} bind:this={review} onclose={finishReview} aria-label={t('Delete permanently?')}>
+   <form method="dialog">
+    <h2>{t('Delete permanently?')}</h2>
+    <p>{t('Permanent deletion cannot be undone.')}</p>
+    <p>{t('Selected')} · {reviewRows.length} · {t('Exclusive data')}: {size(reviewExclusive)}</p>
+    {#if sharingRows.length}
+     <div class="shared-choice">
+      <p><strong>{t('Shared layers with other models')}: {size(reviewSharedBytes)}</strong></p>
+      <small>{t('Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.')}</small>
+      <label class="share-toggle"><input type="checkbox" bind:checked={includeSharers}/> {t('Also delete {0} sharing model(s)',sharingRows.length)}</label>
+      <ul class="sharing-list">
+       {#each sharingRows as s (s.id)}
+        <li>{privacy?'••••':(s.label??s.name)} · {size(s.bytes)}</li>
+       {/each}
+      </ul>
+     </div>
+    {:else if reviewSharedBytes>0}
+     <p><small>{t('Shared layers with other models')}: {size(reviewSharedBytes)}</small></p>
+    {/if}
+    <p><b>{t('Estimated bytes')}: {size(reviewBytes)} · {reviewBytes.toLocaleString(document.documentElement.lang)}</b></p>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard scrolling inside the bounded review list) -->
+    <ul tabindex="0" aria-label={t('Selected')}>
+     {#if reviewing}
+      {#each reviewRows as row,index (row.id)}
+       <li>{row.platform} · {privacy?t('Selected')+' '+(index+1):row.label??row.name} · {size(row.bytes)}
+        {#if (row.files??0)>1}<small>{t('Files')}: {row.files}</small>{/if}
+        {#if !privacy}<small>{row.path}</small>{/if}
+       </li>
+      {/each}
+     {/if}
+    </ul>
+    <footer>
+     <button value="cancel">{t('Cancel')}</button>
+     <button value="delete" class="danger-cta">{t('Delete permanently')}</button>
+    </footer>
+   </form>
+  </dialog>
+  <div class="action-dock">
+   <div class="dock-start">
+    <b>{selected.length} · {size(selectedBytes)}</b>
+    <button disabled={!!busy} onclick={()=>selectAll()}>
+     {selected.length?t('Clear'):t('Select all')}
+    </button>
+   </div>
+   <div class="dock-center">
+    <button class="primary hero" disabled={overLimit||!selected.length||selectedRows.length!==selected.length||!canQuarantineSelected||!!busy} onclick={()=>execute(false)} title={!canQuarantineSelected&&selected.length?t('Direct delete only'):''}>
+     <ShieldCheck/>{t('Move to Quarantine')}
+    </button>
+    <button class="danger-cta" disabled={overLimit||!selected.length||selectedRows.length!==selected.length||!!busy} onclick={()=>reviewDeletion()}>
+     <Trash2/>{t('Delete permanently')}
+    </button>
+   </div>
   </div>
  {/if}
 {/if}
 
 <style>
- .actions,.bar,.title,.stats-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ dialog form{overflow-wrap:anywhere}
+ dialog h2{margin:0}
+ dialog ul{list-style:none;padding:0;max-height:30vh;overflow:auto}
+ dialog li{padding:8px 0;border-top:1px solid var(--hairline)}
+ dialog small{display:block;overflow-wrap:anywhere}
+ dialog footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:0}
+ dialog button{width:auto;white-space:normal}
+ .actions,.bar,.title,.stats-right,.toolbar-end,.row-end{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .toolbar-end{margin-left:auto;gap:12px}
+ .model-row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hairline);padding:10px 0;flex-wrap:wrap}
+ .model-row:first-of-type{border-top:0}
+ .model-row label{flex:1 1 280px;min-width:0;display:flex;align-items:center;gap:12px;padding:2px 0;cursor:pointer}
+ .row-end{margin-left:auto;flex:none;gap:10px;max-width:100%;min-width:0}
+ @media (max-width:560px){.row-end{flex:1 1 100%;justify-content:flex-end}}
+ .row-end b{min-width:86px;text-align:right;font-weight:620;font-size:14.5px}
  .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:10px 0}
- .summary-grid div{padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+ .summary-grid div{padding:12px 14px;border:1px solid var(--hairline);border-radius:14px;background:var(--panel);box-shadow:var(--shadow)}
  .summary-grid small{display:block;margin-bottom:4px}
- .summary-grid b{font-size:18px;color:var(--ink)}
- .keep-btn{padding:4px 9px;font-size:12px;border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+ .summary-grid b{display:block;font-size:18px;color:var(--ink)}
+ .summary-grid .tag{display:inline-flex;margin-top:6px;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+ .keep-btn{padding:7px 12px;font-size:12.5px;border:0;background:var(--surface-recessed);color:var(--ink);white-space:nowrap;min-height:34px}
+ .row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+ .row-act{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 12px;font-size:12.5px;font-weight:600;border-radius:10px;border:1px solid var(--hairline);background:var(--surface-recessed);color:var(--ink);white-space:nowrap}
+ .row-act:disabled{opacity:.45}
+ .row-act.danger{color:var(--c-coral,#d9534f);border-color:color-mix(in srgb,var(--c-coral,#d9534f) 35%,var(--hairline))}
+ :global(.row-act svg){width:15px;height:15px}
+ .msg{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+ .retry-btn{min-height:34px;padding:6px 14px}
+ dialog .shared-choice{margin:10px 0;padding:10px 12px;border-radius:12px;border:1px solid var(--hairline);background:var(--surface-recessed)}
+ dialog .shared-choice p{margin:0 0 6px}
+ dialog .share-toggle{display:flex;align-items:center;gap:8px;margin-top:8px;font-weight:600;cursor:pointer}
+ dialog .sharing-list{max-height:16vh;margin:6px 0 0}
+ dialog .sharing-list li{padding:4px 0;font-size:13px}
  .actions,.stats-right{margin-left:auto}
  .bar{margin:10px 0}
  .bar select{margin:0}
- .bar input[type=search]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;color:inherit;background:transparent;min-width:140px}
+ .bar input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}
+ .footnote{font-size:12.5px;color:var(--muted);margin:6px 4px 10px}
  .warn{display:flex;align-items:center;gap:12px;border-color:var(--blue);background:var(--tint);margin:10px 0}
- .err-btn{padding:4px 9px;font-size:13px;border:1px solid var(--line);color:var(--ink)}
+ .err-btn{padding:5px 10px;font-size:13px;border:0;background:var(--surface-recessed);color:var(--ink)}
  .err-box{margin:8px 0 12px;padding:14px 18px}
  .err-box ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto}
  .err-box li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
  .err-box code{font-size:12px;color:var(--ink);overflow-wrap:anywhere}
  .meta{flex:1;min-width:0}
- .title strong{flex-basis:100%}.meta strong{font-size:15px;overflow-wrap:anywhere}
+ .meta strong{font-size:15px;font-weight:620;overflow-wrap:anywhere;margin-right:4px}
  .meta small{display:block;overflow-wrap:anywhere;margin:3px 0 0}
- .tag{flex:none;max-width:100%;overflow-wrap:anywhere;font-size:12px;line-height:1.45;padding:3px 8px;border-radius:6px;background:var(--tint);color:var(--mint);font-weight:600}
+ .block-hint{color:#e5a03a;font-weight:560}
+ .tag{flex:none;max-width:100%;overflow-wrap:anywhere;font-size:11.5px;line-height:1.45;padding:2px 9px;border-radius:999px;background:var(--tint);color:var(--mint);font-weight:600}
  .tag.muted{background:var(--hover);color:var(--muted)}
  .tag.dup{background:var(--hover);color:var(--blue)}
  .tag.warn-tag{background:var(--hover);color:var(--ink)}
- .busyrow{opacity:.6}
+ .busyrow{opacity:.68}
  .empty{padding:18px 0}
+ .empty-filter{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:18px 6px}
+ .blob-card{margin:10px 0;padding:14px 18px;border-color:color-mix(in srgb,var(--c-violet) 32%,var(--hairline));background:linear-gradient(120deg,color-mix(in srgb,var(--c-violet) 8%,var(--panel)),var(--panel))}
+ .blob-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+ .blob-list{display:flex;flex-direction:column;gap:8px}
+ .blob-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--surface-recessed);border:1px solid var(--hairline)}
+ .blob-models{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+ .blob-link{color:var(--muted);font-size:12px}
  .sub{display:block;font-weight:400;font-size:11px}
- em{display:inline-flex;align-items:center;gap:5px;color:var(--mint);font-style:normal;font-size:14px}
 </style>

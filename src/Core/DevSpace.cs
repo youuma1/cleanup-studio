@@ -27,21 +27,23 @@ internal sealed class DevSpace {
         "Python" or "Python venv"=>Is(name,"pyproject.toml","requirements.txt","setup.py"),
         "JVM"=>Is(name,"build.gradle","build.gradle.kts","pom.xml"),
         "CMake"=>Is(name,"CMakeLists.txt"),
+        "Zig"=>Is(name,"build.zig"),
         _=>false
     };
     static (string kind,string restore)[] patterns=[
         ("Node.js","npm ci"),("Rust","cargo build"),(".NET","dotnet build"),
         ("Python","python -m compileall ."),("Python venv","python -m venv .venv"),
-        ("JVM","gradle build"),("CMake","cmake --build build")
+        ("JVM","gradle build"),("CMake","cmake --build build"),("Zig","zig build")
     ];
     static bool Folder(string name,string kind)=>kind switch {
         "Node.js"=>Is(name,"node_modules",".next",".nuxt",".svelte-kit",".astro",".turbo",".vite",".parcel-cache"),
         "Rust"=>Is(name,"target"),
         ".NET"=>Is(name,"bin","obj"),
-        "Python"=>Is(name,"__pycache__",".pytest_cache",".mypy_cache",".ruff_cache"),
+        "Python"=>Is(name,"__pycache__",".pytest_cache",".mypy_cache",".ruff_cache",".tox",".nox"),
         "Python venv"=>Is(name,".venv","venv"),
         "JVM"=>Is(name,"build","target",".gradle"),
         "CMake"=>Is(name,"build")||name.StartsWith("cmake-build-",StringComparison.OrdinalIgnoreCase)||name.StartsWith("build-",StringComparison.OrdinalIgnoreCase),
+        "Zig"=>Is(name,".zig-cache","zig-cache","zig-out"),
         _=>false
     };
     // Never infer that every file in an output directory is generated.
@@ -54,6 +56,7 @@ internal sealed class DevSpace {
             "CMake"=>Is(ext,".o",".pch",".pdb"),
             "JVM"=>Is(ext,".class",".dex"),
             "Node.js"=>Is(ext,".tsbuildinfo"),
+            "Zig"=>Is(ext,".o",".obj",".pdb"),
             _=>false
         };
     }
@@ -96,7 +99,7 @@ internal sealed class DevSpace {
                 var item=new Artifact(m.file,proof,m.kind,Is(m.file.Name,"pom.xml")?"mvn package":m.restore,d.Path);
                 try {item.Root=FileGuard.Capture(d.Path,true);}
                 catch(Exception ex) when(Access(ex)){Stats.Errors++;continue;}
-                item.Whole=Is(d.Name,"node_modules","target","bin","obj",".venv")&&m.kind!="JVM"&&!Is(Path.GetExtension(m.file.Name),".fsproj");
+                item.Whole=Is(d.Name,"node_modules","target","bin","obj",".venv",".zig-cache","zig-cache")&&m.kind!="JVM"&&!Is(Path.GetExtension(m.file.Name),".fsproj");
                 long before=Stats.Errors+Stats.Skipped;
                 foreach(var f in FastScanner.Walk(d.Path,Stats,token,false,false,DateTime.MaxValue,true)) {
                     if(Is(f.Name,".git",".hg",".svn")||!f.HasIdentity||rules.Matches(f.Path))item.Partial=true;
@@ -110,7 +113,9 @@ internal sealed class DevSpace {
                     } catch(Exception ex) when(Access(ex)){item.Partial=true;}
                 }
                 item.Partial|=before!=Stats.Errors+Stats.Skipped;
-                if(item.Whole&&item.Partial||rules.State!=ExclusionStorageState.Ready)item.Files.Clear();
+                // The execute path refuses incomplete artifacts for every project type.
+                // Keep inventory totals, but do not offer a plan for these files.
+                if(item.Partial||rules.State!=ExclusionStorageState.Ready)item.Files.Clear();
                 Items.Add(item);
                 owner.Add(item);
             }

@@ -21,7 +21,8 @@ internal sealed partial class Shell {
         }
     }
 
-    bool recovering;
+    bool recovering,awaitingDashboardContent;
+    internal int RendererRecoveries=>restarts;
     int restarts;
     internal int MaxRestarts=1;
     CoreWebView2Environment webEnv;
@@ -36,7 +37,11 @@ internal sealed partial class Shell {
     void OnNewWindowRequested(object sender,CoreWebView2NewWindowRequestedEventArgs e)=>e.Handled=true;
     void OnDownloadStarting(object sender,CoreWebView2DownloadStartingEventArgs e)=>e.Cancel=true;
     void OnPermissionRequested(object sender,CoreWebView2PermissionRequestedEventArgs e)=>e.State=CoreWebView2PermissionState.Deny;
-    void OnContentLoading(object sender,CoreWebView2ContentLoadingEventArgs e)=>content=Program.Age;
+    void OnContentLoading(object sender,CoreWebView2ContentLoadingEventArgs e){
+        if(sender!=web||recovering||e.IsErrorPage)return;
+        awaitingDashboardContent=false;
+        if(Program.Timing)content=Program.Age;
+    }
     void OnWebResourceRequested(object sender,CoreWebView2WebResourceRequestedEventArgs e){
         var uri=e.Request.Uri;
         if(Program.Timing){
@@ -52,6 +57,16 @@ internal sealed partial class Shell {
                 $"Content-Type: {type}; charset=utf-8\r\nContent-Security-Policy: {Policy}\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store");
         else if(env!=null)e.Response=env.CreateWebResourceResponse(null,403,"Forbidden","");
     }
+    internal static int RecoveryDrainTimeoutMs=5000;
+    internal static async Task<bool> DrainActiveRequestsAsync(Func<bool> isClosing,Func<int> activeCount,int timeoutMs,int pollMs=50){
+        long deadline=Environment.TickCount64+Math.Max(0,timeoutMs);
+        await Task.Yield();
+        while(!isClosing()&&activeCount()!=0){
+            if(Environment.TickCount64>=deadline)return false;
+            await Task.Delay(pollMs);
+        }
+        return !isClosing();
+    }
     async void ProcessFailed(object sender,CoreWebView2ProcessFailedEventArgs failure){
         if(closing||recovering||sender!=web||failure.ProcessFailedKind is not
            (CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.BrowserProcessExited))return;
@@ -62,13 +77,44 @@ internal sealed partial class Shell {
         operations.CancelCurrent();
         var failed=controller;
         var previous=web;
-        controller=null;
-        web=null;
-        if(failure.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited)webEnv=null;
+        bool browserExited=failure.ProcessFailedKind==CoreWebView2ProcessFailedKind.BrowserProcessExited;
         activity?.Dispose();activity=null;
         toolCancel?.Cancel();workflow.Cancel();space.Cancel();
-        // Leave the WebView callback and drain requests before the new renderer reuses numeric ids.
-        await Task.Yield();
+        // Drain requests before the replacement document can reuse numeric IDs, bounded by RecoveryDrainTimeoutMs.
+        bool drained=await DrainActiveRequestsAsync(()=>closing,()=>System.Threading.Volatile.Read(ref receiving),RecoveryDrainTimeoutMs);
+        if(closing)return;
+        if(!drained){
+            System.Diagnostics.Trace.TraceWarning("WebView2 recovery drain timed out with {0} active request(s).",System.Threading.Volatile.Read(ref receiving));
+            if(!probe&&!Program.Timing&&LiveTest==null)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
+            DestroyHandle();
+            return;
+        }
+        if(restarts>=MaxRestarts||(probe&&LiveTest==null)||Program.Timing){
+            if(!probe&&!Program.Timing)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
+            DestroyHandle();
+            return;
+        }
+
+        restarts++;
+        if(!browserExited&&failed!=null){
+            try{
+                failed.IsVisible=false;
+                recovering=false;
+                // Navigate to the internal page explicitly. The runtime may be showing an error page.
+                await LoadDashboard(previous);
+                return;
+            }catch(Exception error){
+                System.Diagnostics.Debug.WriteLine(error.GetType().Name);
+                if(LiveTest!=null)Console.Error.WriteLine(error);
+                if(closing||controller!=failed||recovering)return;
+                recovering=true;
+            }
+        }
+
+        controller=null;
+        web=null;
+        resourceFilterInstalled=false;
+        if(browserExited)webEnv=null;
         try{
             previous.ProcessFailed-=ProcessFailed;
             previous.NavigationStarting-=OnNavigationStarting;
@@ -81,14 +127,6 @@ internal sealed partial class Shell {
             previous.WebMessageReceived-=Receive;
         }catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
         try{failed?.Close();}catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
-        while(!closing&&receiving!=0)await Task.Delay(50);
-        if(closing)return;
-        if(restarts>=MaxRestarts||(probe&&LiveTest==null)||Program.Timing){
-            if(!probe&&!Program.Timing)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
-            DestroyHandle();
-            return;
-        }
-        restarts++;
         recovering=false;
         Start();
     }
@@ -109,12 +147,19 @@ internal sealed partial class Shell {
         web.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All);
         web.WebResourceRequested+=OnWebResourceRequested;
         resourceFilterInstalled=true;
+        web.ContentLoading+=OnContentLoading;
         web.WebMessageReceived+=Receive;
     }
     void Send(object message){
-        if(!closing && web?.Source==Rpc.Page){
-            string json=JsonSerializer.Serialize(message);
-            web.PostWebMessageAsJson(prefs?.Privacy==true?PrivacyPolicy.FilterJson(json):json);
+        var target=web;
+        if(closing||recovering||awaitingDashboardContent||target==null)return;
+        string json=JsonSerializer.Serialize(message);
+        if(prefs?.Privacy==true)json=PrivacyPolicy.FilterJson(json);
+        try{
+            if(target.Source==Rpc.Page)target.PostWebMessageAsJson(json);
+        }catch(Exception error) when(error is System.Runtime.InteropServices.COMException or InvalidOperationException){
+            // The renderer can exit before ProcessFailed is delivered on the UI thread.
+            System.Diagnostics.Debug.WriteLine(error.GetType().Name);
         }
     }
     readonly OperationCoordinator operations=new();
@@ -138,13 +183,15 @@ internal sealed partial class Shell {
 
     static readonly string[] PreviewFolders=["downloads","documents","pictures"];
     async void Receive(object sender,CoreWebView2WebMessageReceivedEventArgs e){
-        if(closing || sender!=web || e.Source!=Rpc.Page || web?.Source!=Rpc.Page)return;
+        if(closing||recovering||awaitingDashboardContent||sender!=web)return;
         receiving++;
         Request req=null;
         int? requestId=null;
         int reserved=0;
         try{
-            req=Rpc.Parse(e.Source,e.WebMessageAsJson,out requestId);
+            string source=e.Source;
+            if(source!=Rpc.Page||web?.Source!=Rpc.Page)return;
+            req=Rpc.Parse(source,e.WebMessageAsJson,out requestId);
             var p=req.Data;
             object result=true;
             if(NeedsOperationSlot(req.Method)){
@@ -223,7 +270,7 @@ internal sealed partial class Shell {
                         findings=new[]{new Finding("Steam","Unmatched folders",new string('a',180),123,false)}};
                     break;
                 case "hub.list" when probe&&p.GetProperty("tab").GetString()=="storage":
-                    result=await Task.Run(()=>ListHub("storage",default));break;
+                    result=(await Task.Run(()=>ListHub("storage",false,default))).Payload;break;
                 case "tweaks.refresh" or "tweaks.list" or "tweaks.recheck" or "tweaks.prepare" or "tweaks.execute" or "tweaks.import" or "tweaks.export" when !probe:
                 case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "vault.count" or "vault.inspect" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();

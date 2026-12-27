@@ -6,7 +6,7 @@ using System.Drawing;
 namespace CleanupStudio;
 internal static class Instance {
     internal static EventWaitHandle Open(string key,out bool first)=>new(false,EventResetMode.AutoReset,
-        @"Local\CleanupStudio.Next."+WindowsIdentity.GetCurrent().User.Value+"."+key,out first);
+        @"Local\CleanupStudio.Next."+(WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException())+"."+key,out first);
 }
 internal static class Cli {
     internal static bool Profile(string s)=>s is "Basic" or "GamerMedia" or "Developer" or "All";
@@ -44,9 +44,10 @@ internal static class Cli {
             }
             var local=inputs?.Local??Workflow.Local;
             var root=AppSettings.IsPortable?local:Path.Combine(local,"CleanupStudio.Next");
-            bool privacy=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:local).Privacy;
+            var settings=AppSettings.Load(File.Exists(AppSettings.SettingsJsonFile(root))?root:local);
+            bool privacy=settings.Privacy;
             if(args.Length>=2&&args[0]=="--snapshot"){
-                return SnapshotCli.Run(args,snapshotRoot,privacy);
+                return SnapshotCli.Run(args,snapshotRoot,privacy,aiFolders:settings.AiFolders);
             }
             void Print(object value,string outFile=null,bool redact=false){
                 string json=JsonSerializer.Serialize(value);
@@ -176,7 +177,7 @@ internal static class Cli {
             var partialList=scanned.Where(p=>p.Errors>0||p.Limited||p.Busy||p.SkippedRoots.Length>0).Select(p=>new{p.Name,p.Errors,p.Limited,p.Busy,skippedRoots=p.SkippedRoots.Length}).ToArray();
             int partial=partialList.Length;
             if(dry||plans.Length==0){Print(new {dryRun=dry,profile,partial,partialCategories=partialList,bytes=plans.Sum(p=>p.Bytes),files=plans.Sum(p=>p.Items.Length)});return 0;}
-            using var audit=new AuditLogStore(Workflow.Local).Begin("cleanup",default,true,"clean-caches");
+            using var audit=new AuditLogStore(local).Begin("cleanup",default,true,"clean-caches");
             var r=new CleanupCore(local,roaming,userProfile:userHome).Clean(plans,default,liveRules:exclusions,quarantine:audit.Track(QuarantineStore.Default()));
             audit.Finish(r.Categories.Sum(c=>c.Deleted),r.Categories.Sum(c=>c.Bytes),
                 r.Cancelled?"cancelled":partial>0||r.Outcome!=CleanupOutcome.Completed?"partial":"ok");
@@ -196,7 +197,7 @@ internal static class TaskSchedulerClient {
         var trigger=frequency=="Daily"?E("ScheduleByDay",E("DaysInterval",1)):E("ScheduleByWeek",E("WeeksInterval",1),E("DaysOfWeek",E("Monday")));
         return E("Task",new XAttribute("version","1.2"),
             E("Triggers",E("CalendarTrigger",E("StartBoundary",day.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture)+"T"+time+":00"),trigger)),
-            E("Principals",E("Principal",E("UserId",WindowsIdentity.GetCurrent().User.Value),E("LogonType","InteractiveToken"),E("RunLevel","LeastPrivilege"))),
+            E("Principals",E("Principal",E("UserId",WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException()),E("LogonType","InteractiveToken"),E("RunLevel","LeastPrivilege"))),
             E("Settings",E("DisallowStartIfOnBatteries",true),E("StartWhenAvailable",true)),
             E("Actions",E("Exec",E("Command",exe),E("Arguments",(watch?"--snapshot":"--clean-caches --silent --profile "+profile)+(portable?" --portable":""))))).ToString();
     }
@@ -210,12 +211,13 @@ internal static class TaskSchedulerClient {
             return File.GetLastWriteTimeUtc(file.Stream.SafeFileHandle).ToString("O");
         }catch{return null;}
     }
+    static dynamic CreateSchedulerService()=>Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true)!)??throw new InvalidOperationException();
     internal static string Watch(string action=null){
         try{
-            dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true));
+            dynamic service=CreateSchedulerService();
             service.Connect();
             dynamic folder=service.GetFolder(@"\");
-            string name="CleanupStudio.SpaceWatch."+WindowsIdentity.GetCurrent().User.Value;
+            string name="CleanupStudio.SpaceWatch."+(WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException());
             if(action=="watch.enable")
                 folder.RegisterTask(name,BuildTaskXml(Environment.ProcessPath,"Basic","Daily","09:00",AppSettings.IsPortable,true),2,null,null,3,null);
             dynamic task;
@@ -229,10 +231,10 @@ internal static class TaskSchedulerClient {
         }catch when(action==null){return "Unavailable";}
     }
     internal static void Apply(string profile,string frequency,string time){
-        dynamic service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true));
+        dynamic service=CreateSchedulerService();
         service.Connect();
         dynamic folder=service.GetFolder(@"\");
-        string name="CleanupStudio.Next."+WindowsIdentity.GetCurrent().User.Value;
+        string name="CleanupStudio.Next."+(WindowsIdentity.GetCurrent().User?.Value??throw new InvalidOperationException());
         if(frequency=="Off")folder.DeleteTask(name,0);
         else folder.RegisterTask(name,BuildTaskXml(Environment.ProcessPath,profile,frequency,time,AppSettings.IsPortable),6,null,null,3,null);
     }

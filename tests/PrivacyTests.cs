@@ -43,9 +43,10 @@ internal static class PrivacyTests {
         audit.Append("ai",1,item.SizeBytes,"ok",true,item.Path);
         audit.Append("ai",0,0,error,false,item.Name);
         audit.Append(item.Name,0,0,"partial",false,error);
+        audit.Append("uninstall",1,0,"ok",false,item.Name);
         var entries=audit.Load(privacy:true);
-        if(entries.Length!=3||entries.Sum(e=>e.Bytes)!=item.SizeBytes)
-            throw new InvalidOperationException("Private audit lost entries or byte counts");
+        if(entries.Length!=4||entries.Sum(e=>e.Bytes)!=item.SizeBytes||!entries.Any(e=>e.Kind=="uninstall"))
+            throw new InvalidOperationException("Private audit lost entries, uninstall kind or byte counts");
         CheckPrivate(JsonSerializer.Serialize(entries),"audit DTO");
         foreach(bool json in new[]{true,false}){
             string file=Path.Combine(dir,json?"audit.json":"audit.txt");

@@ -102,13 +102,40 @@ namespace CleanupStudio {
             catch(SecurityException error) {Trace.TraceWarning("Недоступный InstallLocation: {0}",error.Message);}
             return null;
         }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll",ExactSpelling=true,SetLastError=true)]
+        static extern IntPtr OpenProcess(uint dwDesiredAccess,bool bInheritHandle,int dwProcessId);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,ExactSpelling=true,SetLastError=true)]
+        static extern bool QueryFullProcessImageNameW(IntPtr hProcess,uint dwFlags,char[] lpExeName,ref int lpdwSize);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll",ExactSpelling=true)]
+        static extern bool CloseHandle(IntPtr hObject);
+
+        static string TryReadProcessImagePath(int pid) {
+            if(pid<=4)return null;
+            IntPtr h=OpenProcess(0x1000u,false,pid); // PROCESS_QUERY_LIMITED_INFORMATION
+            if(h==IntPtr.Zero)return null;
+            try {
+                var buf=System.Buffers.ArrayPool<char>.Shared.Rent(1024);
+                try {
+                    int len=buf.Length;
+                    return QueryFullProcessImageNameW(h,0u,buf,ref len) && len>0
+                        ?new string(buf,0,len)
+                        :null;
+                } finally {
+                    System.Buffers.ArrayPool<char>.Shared.Return(buf);
+                }
+            } finally {
+                CloseHandle(h);
+            }
+        }
+
         static void ActiveApps(Inventory inventory,CancellationToken token) {
             foreach(var process in Process.GetProcesses())using(process) {
                 try {
-                    inventory.Names.Add(Normal(process.ProcessName));
-                    var file=process.MainModule?.FileName;
+                    string norm=Normal(process.ProcessName);
+                    if(norm.Length>=3)inventory.Names.Add(norm);
+                    var file=TryReadProcessImagePath(process.Id);
                     if(!String.IsNullOrEmpty(file))inventory.Paths.Add(PathKey(file));
-                } catch(Exception e) when(e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { }
+                } catch(Exception e) when(e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
             }
             var options=new EnumerationOptions{RecurseSubdirectories=true,IgnoreInaccessible=true,AttributesToSkip=FileAttributes.ReparsePoint};
             foreach(var folder in new[]{Environment.SpecialFolder.DesktopDirectory,Environment.SpecialFolder.CommonDesktopDirectory,
@@ -118,7 +145,8 @@ namespace CleanupStudio {
                 if(!Directory.Exists(dir))continue;
                 foreach(var link in Directory.EnumerateFiles(dir,"*.lnk",options)) {
                     token.ThrowIfCancellationRequested();
-                    inventory.Names.Add(Normal(Path.GetFileNameWithoutExtension(link)));
+                    string norm=Normal(Path.GetFileNameWithoutExtension(link));
+                    if(norm.Length>=3)inventory.Names.Add(norm);
                 }
             }
         }
@@ -137,8 +165,10 @@ namespace CleanupStudio {
                             try {
                             using(var product=key.OpenSubKey(name)) {
                                 if(product==null)continue;
-                                foreach(var field in new[]{"DisplayName","Publisher"})
-                                    result.Names.Add(Normal(product.GetValue(field) as string));
+                                foreach(var field in new[]{"DisplayName","Publisher"}) {
+                                    string norm=Normal(product.GetValue(field) as string);
+                                    if(norm.Length>=3)result.Names.Add(norm);
+                                }
                                 var path=InstallPath(product.GetValue("InstallLocation") as string);
                                 if(path!=null)result.Paths.Add(path);
                             }
@@ -290,14 +320,13 @@ namespace CleanupStudio {
             var result=new List<ScanEntry>();
             var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var totals=new ScanTotals();
+            var candidates=new List<ScanEntry>();
             foreach(string root in roots??Roots()) {
                 var rootTotals=new ScanTotals();
                 foreach(var entry in FastScanner.Walk(root,rootTotals,token,true,false,DateTime.MinValue,true))
                     if(!excluded(entry.Path) && IsCandidate(entry,inventory.Names,inventory.Paths,cutoff) &&
                         seen.Add(PathKey(entry.Path))) {
-                        MeasureFolder(entry,token);
-                        if(!entry.SizeTruncated && entry.LastWriteUtc<=cutoff)result.Add(entry);
-                        else totals.Skipped++;
+                        candidates.Add(entry);
                     }
                 totals.Visited+=rootTotals.Visited;
                 totals.Skipped+=rootTotals.Skipped;
@@ -306,6 +335,17 @@ namespace CleanupStudio {
                 if(totals.FirstError==null && rootTotals.FirstError!=null)totals.FirstError=rootTotals.FirstError;
                 foreach(string detail in rootTotals.Details)
                     if(totals.Details.Count<20)totals.Details.Add(detail);
+            }
+            if(candidates.Count>=3 && Environment.ProcessorCount>1) {
+                System.Threading.Tasks.Parallel.ForEach(candidates,new System.Threading.Tasks.ParallelOptions {
+                    CancellationToken=token,MaxDegreeOfParallelism=Math.Clamp(Environment.ProcessorCount,2,6)
+                },entry=>MeasureFolder(entry,token));
+            } else {
+                foreach(var entry in candidates)MeasureFolder(entry,token);
+            }
+            foreach(var entry in candidates) {
+                if(!entry.SizeTruncated && entry.LastWriteUtc<=cutoff)result.Add(entry);
+                else totals.Skipped++;
             }
             return new LeftoverScanResult(result.OrderBy(x=>x.Path,StringComparer.OrdinalIgnoreCase).ToArray(),totals);
         }

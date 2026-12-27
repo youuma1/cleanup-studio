@@ -222,7 +222,7 @@ namespace CleanupStudio {
                 mutex=NamedMutex.Create(NameFor(directory));
                 try {
                     try {if(!mutex.WaitOne(10000))throw new IOException("Хранилище настроек занято.");}
-                    catch(AbandonedMutexException) {}
+                    catch(AbandonedMutexException ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                 } catch {mutex.Dispose();throw;}
             }
             public void Dispose() {try {mutex.ReleaseMutex();}finally {mutex.Dispose();}}
@@ -353,7 +353,7 @@ namespace CleanupStudio {
                     throw new IOException("Созданный файл перенаправлен или недоступен: "+normalized);
                 return handle;
             } catch {
-                try {DeleteOpenHandle(handle);} catch {}
+                try {DeleteOpenHandle(handle);} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                 handle.Dispose();
                 throw;
             }
@@ -374,7 +374,7 @@ namespace CleanupStudio {
                 stream.Flush(true);
                 RenameOpenFile(handle,full,null);
             } catch {
-                try {DeleteOpenHandle(handle);} catch(Win32Exception) {}
+                try {DeleteOpenHandle(handle);} catch(Win32Exception ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
                 throw;
             }
         }
@@ -405,7 +405,7 @@ namespace CleanupStudio {
             }
             public void Dispose() {try {Handle.Dispose();}finally{parents.Dispose();}}
         }
-        internal static QuarantinableFile OpenForQuarantine(string path,ScanEntry expected,bool allowReadOnly) {
+        internal static QuarantinableFile OpenForQuarantine(string path,ScanEntry expected,bool allowReadOnly,bool allowHardLinks=false) {
             path=NormalizePath(path);
             var parents=HoldDirectory(Path.GetDirectoryName(path),reportPathErrors:true);
             SafeFileHandle handle=null;
@@ -419,7 +419,7 @@ namespace CleanupStudio {
                 uint mask=allowReadOnly?(UnsafeAttributes & ~1u):UnsafeAttributes;
                 if((data.Attributes&mask)!=0)
                     throw new IOException("Файл защищён, является точкой перенаправления или недоступен: "+path);
-                if(data.Links!=1)
+                if(data.Links!=1 && !allowHardLinks)
                     throw new IOException("Файл имеет жёсткие ссылки и не может быть перенесён в корзину приложения: "+path);
                 if(!SamePath(path,handle,reportPathErrors:true))
                     throw new IOException("Фактический путь файла изменился: "+path);
@@ -436,6 +436,28 @@ namespace CleanupStudio {
                 return new QuarantinableFile(handle,parents,id.Volume,length,data.Attributes,path,streams);
             } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
         }
+        // A snapshot link is itself the object being removed. Never follow it,
+        // and never fall back to a path-based delete if the entry was replaced.
+        internal static ScanEntry InspectSnapshotLink(string path,ScanEntry removeExpected=null){
+            path=NormalizePath(path);
+            using var parents=HoldDirectory(Path.GetDirectoryName(path),reportPathErrors:true);
+            uint access=removeExpected==null?0x80u:DeleteAndReadAttributes;
+            using var handle=CreateFile(NativePath(path),access,1u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero);
+            if(handle.IsInvalid||!GetFileInformationByHandle(handle,out var data))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            if((data.Attributes&UnsafeAttributes)!=0x400u||data.Links!=1||!SamePath(path,handle,true))
+                throw new IOException("unsafeSnapshotLink");
+            var entry=new ScanEntry{Path=path,Id=Identity(handle,data,out _),HasIdentity=true,
+                Written=DateTime.FromFileTimeUtc(Time(data.Written)),Created=DateTime.FromFileTimeUtc(Time(data.Created))};
+            if(removeExpected!=null){
+                if(!removeExpected.HasIdentity||removeExpected.Id!=entry.Id||removeExpected.Written!=entry.Written||
+                   removeExpected.Created!=entry.Created||!String.Equals(path,removeExpected.Path,StringComparison.Ordinal))
+                    throw new IOException("changedSinceScan");
+                DeleteOpenHandle(handle);
+            }
+            return entry;
+        }
+
         internal static void RemoveEmptyDirectorySafe(string path) {
             RemoveEmptyDirectorySafeCore(path,null);
         }
@@ -621,11 +643,18 @@ namespace CleanupStudio {
         }
 
         internal static ScanEntry Capture(string path,bool directory=false,bool allowHardLinks=false) {
-            using var folder=directory?HoldDirectory(path,true):null;
-            using var file=directory?null:OpenRegularRead(path,false,allowHardLinks);
-            if(!GetFileInformationByHandle(directory?folder.Last:file.Stream.SafeFileHandle,out var data))
+            if(directory){
+                using var folder=HoldDirectory(path,true);
+                if(!GetFileInformationByHandle(folder.Last,out var dirData))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                return new ScanEntry {Path=path,Directory=true,Links=dirData.Links,Id=Identity(folder.Last,dirData,out _),HasIdentity=true,Length=((long)dirData.SizeHigh<<32)|dirData.SizeLow,
+                    Written=DateTime.FromFileTimeUtc(Time(dirData.Written)),Created=DateTime.FromFileTimeUtc(Time(dirData.Created))};
+            }
+            using var file=OpenRegularRead(path,false,allowHardLinks);
+            var handle=file.Stream.SafeFileHandle;
+            if(!GetFileInformationByHandle(handle,out var data))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
-            return new ScanEntry {Path=path,Directory=directory,Links=data.Links,Id=Identity(directory?folder.Last:file.Stream.SafeFileHandle,data,out _),HasIdentity=true,Length=((long)data.SizeHigh<<32)|data.SizeLow,
+            return new ScanEntry {Path=path,Directory=false,Links=data.Links,Id=Identity(handle,data,out _),HasIdentity=true,Length=((long)data.SizeHigh<<32)|data.SizeLow,
                 Written=DateTime.FromFileTimeUtc(Time(data.Written)),Created=DateTime.FromFileTimeUtc(Time(data.Created))};
         }
 

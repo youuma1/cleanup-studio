@@ -65,7 +65,7 @@ internal static class UpdateSwap {
             start.RedirectStandardOutput=start.RedirectStandardInput=true;
             foreach(string arg in new[]{"--apply-update",Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),id.ToString("N"),hash,AppSettings.IsPortable?"1":"0"})
                 start.ArgumentList.Add(arg);
-            child=Retry(()=>Process.Start(start));
+            child=Retry(()=>Process.Start(start)??throw new IOException("Helper start failed."));
             using var input=child.StandardInput;
             if(child.StandardOutput.ReadLineAsync(cancel).AsTask().WaitAsync(TimeSpan.FromSeconds(15),cancel).GetAwaiter().GetResult()!="ready")
                 throw new IOException();
@@ -73,9 +73,9 @@ internal static class UpdateSwap {
             input.WriteLine("commit");
         }catch{
             if(child!=null){
-                try{if(!child.HasExited){child.Kill(true);child.WaitForExit(2000);}}catch{}
+                try{if(!child.HasExited){child.Kill(true);child.WaitForExit(2000);}}catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
             }
-            try{Clean(dir,Exe);}catch{}
+            try{Clean(dir,Exe);}catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
             throw;
         }finally{
             child?.Dispose();
@@ -90,7 +90,7 @@ internal static class UpdateSwap {
         try{
             FileGuard.ValidateSettingsDirectory(dir);
             using var old=Process.GetProcessById(pid);
-            string target=old.MainModule.FileName;
+            string target=old.MainModule?.FileName??throw new IOException("Target path unavailable.");
             if(!Writable(target))throw new IOException("Installation unavailable.");
             using var original=FileGuard.OpenRegularRead(target,true);
             string previous=Digest(original.Stream);
@@ -110,7 +110,7 @@ internal static class UpdateSwap {
                 Replace(target,id,args[3],()=>{
                     var start=StartInfo(target);
                     if(args[4]=="1")start.ArgumentList.Add("--portable");
-                    using var app=Retry(()=>Process.Start(start));
+                    using var app=Retry(()=>Process.Start(start)??throw new IOException("Restart failed."));
                     return !app.WaitForExit(6000)||app.ExitCode==0;
                 },previous);
                 succeeded=true;
@@ -119,7 +119,7 @@ internal static class UpdateSwap {
                 try{
                     string log=Path.Combine(AppSettings.AppDataDirectory(Workflow.Local),"update-"+id.ToString("N")+".txt");
                     FileGuard.WriteNewText(log,".txt",e.ToString());
-                }catch{}
+                }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
                 return 1;
             }finally{
                 // Independent of the new UI's lifetime, including immediate exit and rollback.
@@ -130,21 +130,21 @@ internal static class UpdateSwap {
                     if(args[4]=="1")relaunch.ArgumentList.Add("--portable");
                     relaunch.ArgumentList.Add("--update-rolled-back");
                     relaunch.ArgumentList.Add(id.ToString("N"));
-                    Retry(()=>Process.Start(relaunch)).Dispose();
+                    Retry(()=>Process.Start(relaunch))?.Dispose();
                 }
                 if(digest==previous||digest==args[3]){
                     var cleanup=StartInfo(target);
                     cleanup.ArgumentList.Add("--cleanup-update");
                     cleanup.ArgumentList.Add(id.ToString("N"));
                     cleanup.ArgumentList.Add(previous);
-                    Retry(()=>Process.Start(cleanup)).Dispose();
+                    Retry(()=>Process.Start(cleanup))?.Dispose();
                 }
             }
         }catch(Exception e){
             try{
                 string log=Path.Combine(AppSettings.AppDataDirectory(Workflow.Local),"update-"+id.ToString("N")+".txt");
                 FileGuard.WriteNewText(log,".txt",e.ToString());
-            }catch{}
+            }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
             return 1;
         }
     }
@@ -160,7 +160,7 @@ internal static class UpdateSwap {
             try{
                 string targetDir=Path.GetDirectoryName(Environment.ProcessPath);
                 PruneStaleArtifacts(targetDir,Path.GetTempPath(),TimeSpan.FromHours(24));
-            }catch{}
+            }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
             return 0;
         }catch{return 1;}
     }
@@ -176,9 +176,9 @@ internal static class UpdateSwap {
                     using var lease=FileGuard.HoldDirectory(dir,pinnedParent:parent);
                     if(FileGuard.PathExists(Path.Combine(dir,RecoveryMarker))&&
                        FileGuard.PathExists(Path.Combine(dir,"previous.exe")))return true;
-                }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+                }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
             }
-        }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+        }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
         return false;
     }
 
@@ -204,9 +204,9 @@ internal static class UpdateSwap {
                     }
                     Retry(()=>{FileGuard.RemoveEmptyDirectorySafe(dir);return true;});
                     removed++;
-                }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+                }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
             }
-        }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){}
+        }catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
         return removed;
     }
 
@@ -232,9 +232,9 @@ internal static class UpdateSwap {
                         }
                         Retry(()=>{FileGuard.RemoveEmptyDirectorySafe(dir);return true;});
                         removed++;
-                    }catch{}
+                    }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
                 }
-            }catch{}
+            }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
         }
         Sweep(targetDir,".update-",[Exe,"previous.exe"]);
         Sweep(tempDir,"CleanupUpdate-",[Exe]);
@@ -290,6 +290,6 @@ internal static class UpdateSwap {
         }
         Retry(()=>{FileGuard.RemoveFileSafe(marker);return true;});
         Clean(dir,"previous.exe");
-        try{ClearSupersededRecoveryCopies(Path.GetDirectoryName(target),id);}catch{}
+        try{ClearSupersededRecoveryCopies(Path.GetDirectoryName(target),id);}catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
     }
 }

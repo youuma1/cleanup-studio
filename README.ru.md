@@ -1,4 +1,4 @@
-[English](README.md) · **[Открыть интерактивное демо](https://youuma1.github.io/cleanup-studio/demo/)** · [Сайт](https://youuma1.github.io/cleanup-studio/) · [История изменений](CHANGELOG.md) · [Безопасность](SECURITY.md)
+[English](README.md) · **[Скачать для Windows](#скачать-и-выбрать-сборку)** · **[Попробовать в браузере](https://youuma1.github.io/cleanup-studio/demo/)** · [Сайт на русском](https://youuma1.github.io/cleanup-studio/?lang=ru) · [История изменений](CHANGELOG.md) · [Безопасность](SECURITY.md)
 
 # Cleanup Studio — анализатор диска и AI-моделей для Windows
 
@@ -11,15 +11,22 @@
 [![Lite x64 ~942 КБ](https://img.shields.io/badge/Lite%20x64-~942%20KB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Интерактивное демо](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
-Запустите **Disk X-Ray** одним кликом, проверьте физический размер разрежённых и сжатых файлов на диске (`PhysicalBytes`), сравните снимки папок во времени, разберите локальные нейросети и шарды в **AI Radar 3.1** и проверьте 14 пользовательских твиков Windows с **Exact Snapshot Undo** — полностью офлайн, без UAC и с обратимой **«Корзиной»**.
+Узнайте, что занимает место на диске. Найдите самые большие папки, сравните снимки диска и проверьте копии локальных ИИ-моделей. Перед очисткой просмотрите файлы и переместите нужные в **карантин**, откуда их можно восстановить.
 
-![Главная панель Disk X-Ray на демонстрационных данных](docs/screenshots/dashboard.png)
+Попробуйте на демонстрационных данных. [Проверить план очистки](https://youuma1.github.io/cleanup-studio/demo/#smart-scan) · [Исследовать диск](https://youuma1.github.io/cleanup-studio/demo/#disk-x-ray) · [Найти копии ИИ-моделей](https://youuma1.github.io/cleanup-studio/demo/#ai-radar) · [Посмотреть настройки Windows](https://youuma1.github.io/cleanup-studio/demo/#windows-tweaks)
+
+![Превью главной панели Disk X-Ray на демонстрационных данных (ветка разработки)](docs/screenshots/dashboard.png)
+
+> **Опубликованный релиз и превью ветки:** Ссылки на скачивание, контрольные суммы и бейдж `~942 КБ` (`941 779` Б) ниже относятся к **опубликованному неизменяемому релизу `v1.8.1`**. Скриншоты и офлайн-демо в этой ветке показывают превью обновлений интерфейса и защитных механизмов для следующего релиза (кандидат `v1.9.0`).
 
 [Светлая тема](docs/screenshots/light-theme.png) · [Карточка результата без имён и путей](docs/screenshots/share-card.png) · [Открыть браузерное демо](https://youuma1.github.io/cleanup-studio/demo/)
 
 ---
 
 ## Скачать и выбрать сборку
+
+Выберите **Standalone** для вашей архитектуры Windows, распакуйте ZIP и откройте **Cleanup Studio.exe**. Всем сборкам нужен WebView2. Выберите **Lite**, если у вас уже установлен .NET 10 Desktop Runtime нужной архитектуры.
+Архитектура указана в разделе **Параметры → Система → О системе → Тип системы**.
 
 | Сборка / канал | Архитектура | Размер (`v1.8.1`) | Требования и особенности |
 | --- | --- | ---: | --- |
@@ -42,6 +49,21 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 ```
 
 **VirusTotal (`v1.8.1`, проверка 2026-12-24):** [Standalone-x64 (`0/66`)](https://www.virustotal.com/gui/file/5c3497e690dcb2443ddac4655991ac2ec0665c447985b1e5fe827fc984318ba3) · [Standalone-arm64 (`0/63`)](https://www.virustotal.com/gui/file/0e6308a8df381ec45f6f3f43be951db543116b86efe1cc651980387709ee8cbb) · [Lite-x64 (`1/66` — `Bkav Pro`: `W32.Malware.29C00D90`, 65 без детектов, 1 таймаут `Zillya`)](https://www.virustotal.com/gui/file/a55c8d2c66d99bf1a05f5c2388e67f4d93a4bff53c8925b6f253422e5b4e4a4d) · [Lite-arm64 (`0/66`)](https://www.virustotal.com/gui/file/63bae96da53f87252818dc3f4fe474a900baeece558c9accb5f64c1c4eb0b697).
+
+---
+
+## Почему Cleanup Studio?
+
+| Возможность | Cleanup Studio | WizTree | WinDirStat | BleachBit | CCleaner |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Открытый код (MIT) и 0 телеметрии | Да | Закрытый | GPL v3 | GPL v3 | Закрытый / телеметрия |
+| Работа без прав администратора (`asInvoker`) | Да | MFT требует UAC | Частично | Частично | Установщик / UAC |
+| Локальный AI Radar (`Ollama`, `LM Studio`, `ComfyUI`, `HF`) + граф общих блобов | Да | — | — | — | — |
+| Устойчивая «Корзина» и Exact HKCU Snapshot Undo | Да | — | — | Удаление / шредер | Ограниченно |
+| Защита Docker / WSL2 `.vhdx` (read-only) + кэши разработчика 2026 | Да | — | — | Частично | — |
+| Portable ~942 КБ Lite + CycloneDX SBOM + GitHub Attestations + онлайн-демо | Да | Portable | Portable | Portable | — |
+
+> **Честное сравнение:** **WizTree** всё ещё быстрее при прямом чтении NTFS MFT, но для этого требуются права администратора (UAC). Cleanup Studio осознанно работает с правами `asInvoker` и объединяет визуальный анализ диска (`PhysicalBytes`, Treemap 2.0, сравнение снимков) с AI Radar, безопасными кэшами разработчика/шейдеров и обратимым откатом.
 
 ---
 
@@ -84,10 +106,10 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 | --- | --- |
 | **Карта диска, `PhysicalBytes` и прогноз** | HiDPI Canvas Treemap, учёт реального физического размера на диске для разрежённых и сжатых файлов NTFS без лишних syscalls, защита от случайной докачки облачных плейсхолдеров OneDrive, сравнение снимков **«Куда исчезло место?»** (с прошлого запуска / 7 / 30 дней) и линейный прогноз (≥ 3 ежедневных снимка). |
 | **AI Radar 3.1** | Единый радар для **Ollama**, **LM Studio 0.4+**, **`llama.cpp`**, **Foundry Local**, **ModelScope**, **HuggingFace Hub и Xet**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only OCI), **ComfyUI** (`output` защищён, `temp` отдельно), **Stability Matrix / InvokeAI / SwarmUI**, **Jan**, **KoboldCpp** и кэшей **vLLM / PyTorch / Triton / CUDA / ИИ-IDE** с графом общих блобов (`AiBlobGraph`) и атомарными группами многофайловых моделей. |
-| **Developer Storage Inspector 2.0** | Диагностика по запросу в `Dev Space`: виртуальные диски Docker Desktop и WSL2 `.vhdx` открываются **строго только для чтения** с готовыми командами обслуживания. Безопасный предпросмотр и «Корзина» для Gradle, Android SDK, Unity, Unreal DDC, Playwright, vcpkg, Deno, Zig, Electron, Cypress, Puppeteer и шейдерных кэшей DirectX/NVIDIA/AMD/Intel. |
-| **Очистка, «Умные загрузки» и Проекты** | Профильное сканирование кэшей (`Basic`, `GamerMedia`, `Developer`, `All`), «Умные загрузки» для забытых установщиков/образов/архивов и очистка артефактов сборки по манифестам (`.sln`/`.slnx`, `Cargo.toml`, `package.json`, `pyproject.toml`). |
+| **Developer Storage Inspector 2.0** | Диагностика по запросу в `Dev Space`: виртуальные диски Docker Desktop и WSL2 `.vhdx` открываются **строго только для чтения** с готовыми командами обслуживания. Безопасный предпросмотр и «Корзина» для Gradle, Android SDK, Unity, Unreal DDC, Conda/Mamba, Poetry, Ruff, Triton, pre-commit, Composer, sccache, JetBrains Toolbox, Playwright, vcpkg, Deno, Zig, Godot, Electron, Cypress, Puppeteer, `CachedData` у Cursor/Windsurf/VS Code и шейдерных кэшей DirectX/NVIDIA/Optix/AMD/Intel (`PyTorch Hub` отражается read-only как `ai-radar-ref`). |
+| **Очистка, «Умные загрузки» и Проекты** | Профильное сканирование кэшей (`Basic`, `GamerMedia`, `Developer`, `All` — 56 правил, включая LibreWolf, Notion, Figma, Obsidian, Claude Desktop, Discord Canary, Windsurf, VS Code Insiders, Ruff, Poetry), «Умные загрузки» (`.exe`, `.msi`, `.msix`/`.msixbundle`, `.appx`/`.appxbundle`, `.iso`, `.img`, `.zip`, `.7z`, `.rar`, `.tar`/`.gz`/`.tgz`/`.xz`/`.bz2`/`.zst`) и очистка артефактов сборки по манифестам (`.sln`/`.slnx`, `Cargo.toml`, `package.json`, `pyproject.toml` + `.nox`/`.tox`, `build.zig`). |
 | **Дубликаты, «Корзина» и «Центр отката»** | SSD/HDD-адаптивный 3-точечный + полный SHA-256 поиск дубликатов с выбором оставляемой копии, журналируемая «Корзина» (`Prepared → Moved → Committed`), проверка целостности выбранных объектов и единая лента отката для «Корзины», автозагрузки и твиков реестра. |
-| **Игры и Инструменты Windows** | Инвентаризация Steam/Epic только для чтения, «Автозагрузка» с Fluent-тумблерами и полем `CompanyName` из метаданных файла без проверки подписи, WinGet (обновления, закрепления, история), безопасные AppX-пакеты, 14 обратимых HKCU-твиков с Drift Detection и справка по шорткатам (`?`). |
+| **Игры и Инструменты Windows** | Инвентаризация Steam/Epic только для чтения, «Автозагрузка» с Fluent-тумблерами и полем `CompanyName` из метаданных файла без проверки подписи, WinGet (обновления, закрепления, история), безопасные AppX-пакеты, 50 обратимых HKCU-твиков с Drift Detection, `Ctrl+B` (сайдбар), палитра `Ctrl+K` (мгновенные X-Ray, анализ папки, обновления, сайдбар) и справка по шорткатам (`?`). |
 | **Центр доверия, отчёты и 9 языков** | Проверка ACL FileGuard, прав процесса и фильтра запросов WebView2; отчёты HTML/JSON schema v2 с `Privacy Mode`; 9 встроенных Brotli-локалей (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS`, см. [docs/TRANSLATING.md](docs/TRANSLATING.md)); ручная или опциональная проверка релизов GitHub. |
 
 ---
@@ -134,7 +156,7 @@ Read-only сканирование, снимки, проверка целост�
 | [src/App](src/App/) | Оболочка Windows, CLI, обновлятор и мост WebView2 |
 | [src/Core](src/Core/) | Zero-dependency анализ диска, AI Radar, FileGuard и защитные механизмы |
 | [ui](ui/) | Интерфейс Svelte 5 и синтетическое браузерное демо |
-| [locales](locales/) | 9 словарей локализации (721 синхронизированный ключ) |
-| [tests](tests/) | Набор тестов .NET (977 проверок), проверки упаковки и демо |
+| [locales](locales/) | 9 словарей локализации (824 синхронизированных ключа в ветке разработки) |
+| [tests](tests/) | Набор тестов .NET (1 163 консольных проверки в ветке разработки; 977 в теге `v1.8.1`), проверки упаковки и демо |
 | [packaging](packaging/) | Манифесты WinGet и Scoop, лицензии сторонних компонентов |
 | [docs](docs/) | Сайт, офлайн-демо, архитектура и справочник CLI |

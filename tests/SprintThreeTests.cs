@@ -1,13 +1,10 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using CleanupStudio;
 
 internal static class SprintThreeTests {
-    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
-    static extern bool CreateHardLink(string lpFileName,string lpExistingFileName,IntPtr lpSecurityAttributes);
 
     static void TestSprintFour(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         foreach(uint attr in new uint[]{0x1000,0x40000,0x400000})
@@ -58,6 +55,7 @@ internal static class SprintThreeTests {
         TestDeveloperStorageInspector(sandbox,check,reject);
         TestAiRadarTwo(sandbox,check,reject);
         TestReadOnlyCli(sandbox,check);
+        TestParallelScanners(sandbox,check);
     }
 
     static void TestReview(string sandbox,Action<bool,string> check,Action<Action,string> reject){
@@ -104,7 +102,7 @@ internal static class SprintThreeTests {
         reject(()=>LargestFiles.Capture(original,bound),"Largest replacement rejected despite same size and timestamp");
         var file=scan.TopFiles[0];
         var identity=LargestFiles.Capture(file);
-        check(CreateHardLink(Path.Combine(root,"alias.mp4"),file.FullPath,IntPtr.Zero),"Largest file linked");
+        check(HardLinkTestHelper.TryCreate(Path.Combine(root,"alias.mp4"),file.FullPath),"Largest file linked");
         reject(()=>LargestFiles.Capture(file,identity),"Largest file rechecks links");
         reject(()=>LargestFiles.Capture(new DiskFileItem{FullPath=Path.Combine(Environment.SystemDirectory,"test14.dat")}),"Largest system file blocked");
     }
@@ -137,7 +135,7 @@ internal static class SprintThreeTests {
             check((AiRadar.ComputeSampleSha256(other,default)==sample)==(position==100000),"GGUF sample offset "+position);
         }
         var linked=Write(@"custom\linked.gguf",length);
-        check(CreateHardLink(Path.Combine(home,"external.gguf"),linked,IntPtr.Zero),"External model link created");
+        check(HardLinkTestHelper.TryCreate(Path.Combine(home,"external.gguf"),linked),"External model link created");
         var scan=AiRadar.Scan(new AiRadarOptions{
             UserProfile=home,LocalAppData=local,AppData=roaming,MinModelBytes=1,IncludeDefaultCaches=true,
             CustomFolders=[Path.GetDirectoryName(original)],ActiveProcessProvider=()=>[]
@@ -150,7 +148,8 @@ internal static class SprintThreeTests {
         check(group!=null&&scan.Items.Single(i=>i.Name=="b.gguf").DuplicateGroup==group,"GGUF confirmed independent copies");
         check(scan.Items.Single(i=>i.Path==other).DuplicateGroup==null,"Full hash rejects matching samples");
         var shared=scan.Items.Single(i=>i.Path==linked);
-        check(shared.Linked&&!shared.Reviewable&&shared.DuplicateGroup==null,"External hard link excluded from plan");
+        check(shared.Linked&&shared.Reviewable&&shared.CanDirectDelete&&shared.DuplicateGroup==null,
+            "External hard link tracked as shared data and still deletable without breaking its alias");
 
         var disk=Write(@"local\Packages\Distro\LocalState\ext4.vhdx",8192);
         var roots=new[]{@"local\uv\cache",@"local\pip\cache",@".cargo\registry\cache",@".nuget\packages",@"local\npm-cache",@"local\pnpm\store"};
@@ -163,7 +162,7 @@ internal static class SprintThreeTests {
         check(wsl.ReadOnly&&!wsl.CanQuarantine&&wsl.Availability=="available"&&wsl.AllocatedBytes.HasValue,"WSL package disk metadata");
         using(var handle=File.OpenRead(disk))
             check(Inspect().Single(i=>i.Path==disk).Availability=="busy","Open VHDX reported busy");
-        var caches=items.Where(i=>i.Category=="developer").ToArray();
+        var caches=items.Where(i=>i.Category=="developer"&&i.ReasonCode!="ai-radar-ref").ToArray();
         check(caches.Length==6&&caches.All(i=>i.CanQuarantine),"Six developer caches eligible");
         var rules=new Exclusions(Directory.CreateDirectory(Path.Combine(sandbox,"rules14")).FullName,home);
         var vault=new QuarantineStore(Path.Combine(sandbox,"vault14"));
@@ -172,7 +171,7 @@ internal static class SprintThreeTests {
         foreach(var entry in vault.ListEntries())vault.RestoreEntry(entry.Id,default);
         check(files.All(File.Exists),"Restore six caches");
         var uv=Inspect().Single(i=>i.Platform=="uv");
-        check(CreateHardLink(Path.Combine(home,"dependency.dat"),files[0],IntPtr.Zero),"Cache link created after scan");
+        check(HardLinkTestHelper.TryCreate(Path.Combine(home,"dependency.dat"),files[0]),"Cache link created after scan");
         reject(()=>DeveloperStorageInspector.QuarantineSelected([uv],rules,vault,default),"Revalidate hard links before cache move");
         check(Inspect().Single(i=>i.Platform=="uv").ReadOnly&&File.Exists(files[0]),"Linked cache stays read-only");
     }
@@ -373,6 +372,32 @@ internal static class SprintThreeTests {
         foreach(var entry in vault.ListEntries())vault.RestoreEntry(entry.Id,default);
         check(File.Exists(Path.Combine(gradleCache,"dep.jar"))&&File.Exists(Path.Combine(shaderCache,"shader.bin")),"DevInspector cache restore");
 
+        string overlap=Directory.CreateDirectory(Path.Combine(sandbox,"cache-overlap")).FullName;
+        string localCache=Directory.CreateDirectory(Path.Combine(overlap,"local","D3DSCache")).FullName;
+        string shader=Path.Combine(localCache,"shader.bin");
+        File.WriteAllBytes(shader,[1,2,3,4]);
+        var same=DeveloperStorageInspector.Inspect(new(){
+            LocalAppData=Path.Combine(overlap,"local"),SccacheDirEnv=localCache,
+            IncludeRegistryWsl=false
+        },default).GetAwaiter().GetResult();
+        check(same.Items.Single() is {ReadOnly:true,CanQuarantine:false}&&same.TotalCacheBytes==4,
+            "DevInspector aliases keep the conservative policy and one total");
+        string nested=Directory.CreateDirectory(Path.Combine(localCache,"cache")).FullName;
+        File.WriteAllBytes(Path.Combine(nested,"generated.bin"),[1,2,3]);
+        var overlaps=DeveloperStorageInspector.Inspect(new(){
+            LocalAppData=Path.Combine(overlap,"local"),DenoDirEnv=nested,
+            IncludeRegistryWsl=false
+        },default).GetAwaiter().GetResult();
+        check(overlaps.Items.Count==2&&overlaps.Items.All(i=>i.ReadOnly&&!i.CanQuarantine&&i.ReasonCode=="overlapping-cache")&&
+            overlaps.TotalCacheBytes==7,"DevInspector overlapping roots are read-only and counted once");
+        reject(()=>DeveloperStorageInspector.QuarantineSelected([overlaps.Items[0]],rules,vault,default),
+            "DevInspector refuses to move an overlapping cache");
+        check(File.Exists(shader),"DevInspector preserves overlapping cache data");
+        var broad=DeveloperStorageInspector.Inspect(new(){
+            UserProfile=overlap,DenoDirEnv=overlap,IncludeRegistryWsl=false
+        },default).GetAwaiter().GetResult();
+        check(broad.Items.Count==0&&broad.Skipped==1,"DevInspector skips a configured profile root");
+
         // 2026 developer caches: Playwright, vcpkg, Deno, Zig, Dart Pub, Electron, Cypress, Puppeteer, Intel ShaderCache
         string dev2026=Directory.CreateDirectory(Path.Combine(sandbox,"dev-2026")).FullName;
         string dev2026Local=Directory.CreateDirectory(Path.Combine(dev2026,"local")).FullName;
@@ -399,6 +424,43 @@ internal static class SprintThreeTests {
             check(res2026.Items.Any(i=>i.Platform==plat),"DevInspector 2.0 discovers "+plat);
         }
         check(res2026.Items.Single(i=>i.Platform=="Flutter / Dart").ReadOnly,"Dart Pub Cache stays read-only");
+
+        // 2026 AI / IDE / toolchain caches (Conda, Triton, PyTorch Hub, pre-commit, Poetry, Ruff, Composer, JetBrains Toolbox, sccache, Godot, OptixCache, Cursor/Windsurf/VS Code CachedData)
+        string devExtra=Directory.CreateDirectory(Path.Combine(sandbox,"dev-2026-extra")).FullName;
+        string devExtraLocal=Directory.CreateDirectory(Path.Combine(devExtra,"local")).FullName;
+        string devExtraAppData=Directory.CreateDirectory(Path.Combine(devExtra,"roaming")).FullName;
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtra,".conda","pkgs")).FullName,"a.tar.bz2"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtra,".triton","cache")).FullName,"k.cubin"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtra,".cache","torch","hub")).FullName,"m.pt"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtra,".cache","pre-commit")).FullName,"h.whl"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"pypoetry","Cache")).FullName,"p.whl"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"ruff","cache")).FullName,"r.bin"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"Composer")).FullName,"c.zip"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"JetBrains","Toolbox","download")).FullName,"j.exe"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"Mozilla","sccache","cache")).FullName,"s.zst"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"Godot","shader_cache")).FullName,"g.spv"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraLocal,"NVIDIA","OptixCache")).FullName,"o.bin"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraAppData,"Cursor","CachedData")).FullName,"v8.bin"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraAppData,"Cursor","User")).FullName,"settings.json"),new byte[64]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraAppData,"Windsurf","CachedData")).FullName,"v8.bin"),new byte[120]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(devExtraAppData,"Code","CachedData")).FullName,"v8.bin"),new byte[120]);
+        var resExtra=DeveloperStorageInspector.Inspect(new DeveloperStorageOptions{
+            UserProfile=devExtra,LocalAppData=devExtraLocal,AppData=devExtraAppData,IncludeRegistryWsl=false
+        },default).GetAwaiter().GetResult();
+        foreach(string plat in new[]{"Conda / Mamba","Triton","PyTorch","pre-commit","Poetry","Ruff","Composer","JetBrains","sccache","Godot","NVIDIA","Cursor","Windsurf","VS Code"}){
+            check(resExtra.Items.Any(i=>i.Platform==plat),"DevInspector 2026 extra discovers "+plat);
+        }
+        check(resExtra.Items.Single(i=>i.Platform=="Conda / Mamba").ReadOnly&&
+              resExtra.Items.Single(i=>i.Platform=="PyTorch").ReadOnly&&
+              resExtra.Items.Single(i=>i.Platform=="Composer").ReadOnly,
+              "Conda, PyTorch Hub and Composer caches stay read-only");
+        check(resExtra.Items.Single(i=>i.Platform=="Ruff").CanQuarantine&&
+              resExtra.Items.Single(i=>i.Platform=="Poetry").CanQuarantine&&
+              resExtra.Items.Single(i=>i.Platform=="Cursor").CanQuarantine&&
+              resExtra.Items.Single(i=>i.Platform=="Godot").CanQuarantine&&
+              resExtra.Items.Single(i=>i.Platform=="NVIDIA").CanQuarantine&&
+              !resExtra.Items.Any(i=>i.Path.Contains(@"Cursor\User",StringComparison.OrdinalIgnoreCase)),
+              "Ruff/Poetry/Cursor CachedData/Godot/OptixCache are quarantinesafe and Cursor User is untouched");
 
         // Short-circuit !hasProtected must still count every file and byte in a hardlinked cache
         string hlDev=Directory.CreateDirectory(Path.Combine(sandbox,"dev-hl-counts")).FullName;
@@ -429,6 +491,104 @@ internal static class SprintThreeTests {
         check(ds.Items.Any(a=>a.Kind==".NET"&&Path.GetFileName(a.Path)=="obj")&&
               ds.Items.Any(a=>a.Kind=="Node.js"&&Path.GetFileName(a.Path)==".svelte-kit"),
             "DevSpace discovers .NET .slnx solutions and .svelte-kit build folders");
+
+        // Wave L: 7 new 2026 CleanupCatalog rules (cache-only, exact profiles & blocking processes)
+        var newRules=new[]{
+            ("browser-librewolf",CleanupProfile.Basic,CleanupGroups.Browsers,new[]{"librewolf"}),
+            ("app-notion-cache",CleanupProfile.GamerMedia,CleanupGroups.MessengersAndMedia,new[]{"Notion"}),
+            ("app-figma-cache",CleanupProfile.GamerMedia,CleanupGroups.MessengersAndMedia,new[]{"Figma"}),
+            ("app-obsidian-cache",CleanupProfile.GamerMedia,CleanupGroups.MessengersAndMedia,new[]{"obsidian"}),
+            ("dev-windsurf-cache",CleanupProfile.Developer,CleanupGroups.Development,new[]{"Windsurf"}),
+            ("dev-ruff-cache",CleanupProfile.Developer,CleanupGroups.Development,Array.Empty<string>()),
+            ("dev-poetry-cache",CleanupProfile.Developer,CleanupGroups.Development,Array.Empty<string>())
+        };
+        foreach(var (id,profile,group,procs) in newRules){
+            var rule=CleanupCatalog.Rules.SingleOrDefault(r=>r.Id==id);
+            check(rule!=null&&rule.Profile==profile&&rule.Group==group&&!rule.DefaultChecked&&
+                  rule.BlockingProcesses.SequenceEqual(procs),
+                $"CleanupCatalog contains safe rule {id}");
+        }
+        // Verify Obsidian/Notion/Figma/Windsurf never target vault/settings/User paths
+        foreach(var id in new[]{"app-notion-cache","app-figma-cache","app-obsidian-cache","dev-windsurf-cache"}){
+            var rule=CleanupCatalog.Rules.Single(r=>r.Id==id);
+            check(rule.Targets.All(t=>t.RelativePath.EndsWith(@"\Cache",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\CachedData",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\Code Cache",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\GPUCache",StringComparison.OrdinalIgnoreCase)),
+                $"CleanupCatalog rule {id} targets cache subdirectories only");
+        }
+
+        // Wave L: DownloadsSweeper accepts modern installer & archive formats, rejects documents
+        check(DownloadsSweeper.IsAllowedExtension("pkg.msixbundle")&&
+              DownloadsSweeper.IsAllowedExtension("app.appx")&&
+              DownloadsSweeper.IsAllowedExtension("app.appxbundle")&&
+              DownloadsSweeper.IsAllowedExtension("dump.tar")&&
+              DownloadsSweeper.IsAllowedExtension("data.gz")&&
+              DownloadsSweeper.IsAllowedExtension("src.tgz")&&
+              DownloadsSweeper.IsAllowedExtension("img.xz")&&
+              DownloadsSweeper.IsAllowedExtension("log.bz2")&&
+              DownloadsSweeper.IsAllowedExtension("pack.zst")&&
+              !DownloadsSweeper.IsAllowedExtension("notes.pdf")&&
+              !DownloadsSweeper.IsAllowedExtension("report.docx"),
+            "DownloadsSweeper IsAllowedExtension covers MSIX/APPX and tar/gz/tgz/xz/bz2/zst while rejecting docs");
+        string swRoot=Directory.CreateDirectory(Path.Combine(sandbox,"sweeper-ext")).FullName;
+        var swOld=DateTime.UtcNow.AddDays(-60);
+        foreach(var f in new[]{"setup.msixbundle","tool.appx","archive.tgz","blob.zst","notes.pdf","report.docx"}){
+            var fp=Path.Combine(swRoot,f);
+            File.WriteAllBytes(fp,new byte[2048]);
+            File.SetLastWriteTimeUtc(fp,swOld);
+        }
+        var swScan=DownloadsSweeper.Scan(swRoot,30,1024,_=>false,default);
+        check(swScan.Items.Count==4&&
+              swScan.Items.Any(i=>i.Extension==".msixbundle"&&i.Category=="installer")&&
+              swScan.Items.Any(i=>i.Extension==".appx"&&i.Category=="installer")&&
+              swScan.Items.Any(i=>i.Extension==".tgz"&&i.Category=="archive")&&
+              swScan.Items.Any(i=>i.Extension==".zst"&&i.Category=="archive"),
+            "DownloadsSweeper.Scan returns new installer/archive extensions and excludes .pdf/.docx");
+
+        // Wave L: DevSpace Zig (.zig-cache whole-dir safe) and Python (.nox/.tox)
+        string zigPyRoot=Directory.CreateDirectory(Path.Combine(sandbox,"dev-zig-py")).FullName;
+        string zigProj=Directory.CreateDirectory(Path.Combine(zigPyRoot,"zapp")).FullName;
+        File.WriteAllText(Path.Combine(zigProj,"build.zig"),"const std = @import(\"std\");");
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(zigProj,".zig-cache")).FullName,"main.o"),new byte[64]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(zigProj,"zig-out")).FullName,"app.obj"),new byte[64]);
+        string pyProj=Directory.CreateDirectory(Path.Combine(zigPyRoot,"pyapp")).FullName;
+        File.WriteAllText(Path.Combine(pyProj,"pyproject.toml"),"[project]\nname='demo'");
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(pyProj,".nox")).FullName,"mod.pyc"),new byte[64]);
+        File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(pyProj,".tox")).FullName,"mod.pyo"),new byte[64]);
+        var ds2=new DevSpace();
+        ds2.Scan(zigPyRoot,rules,default);
+        check(ds2.Items.Any(a=>a.Kind=="Zig"&&Path.GetFileName(a.Path)==".zig-cache"&&a.Whole&&a.Restore=="zig build")&&
+              ds2.Items.Any(a=>a.Kind=="Zig"&&Path.GetFileName(a.Path)=="zig-out"&&!a.Whole)&&
+              ds2.Items.Any(a=>a.Kind=="Python"&&Path.GetFileName(a.Path)==".nox")&&
+              ds2.Items.Any(a=>a.Kind=="Python"&&Path.GetFileName(a.Path)==".tox"),
+            "DevSpace discovers Zig (.zig-cache whole-dir, zig-out) and Python (.nox/.tox)");
+
+        // Wave Q: SpaceWorkflow.Destination smart routing for 2026 paths
+        check(SpaceWorkflow.Destination(@"C:\Users\dev\AppData\Local\NVIDIA\OptixCache\data")=="shader"&&
+              SpaceWorkflow.Destination(@"C:\Users\dev\AppData\Local\ruff\cache")=="developer"&&
+              SpaceWorkflow.Destination(@"C:\repo\app\.zig-cache\o")=="developer"&&
+              SpaceWorkflow.Destination(@"C:\Users\dev\.triton\cache")=="ai"&&
+              SpaceWorkflow.Destination(@"C:\Users\dev\ModelScope\hub")=="ai"&&
+              SpaceWorkflow.Destination(@"C:\Program Files\Epic Games\Fort")=="games",
+            "SpaceWorkflow.Destination routes 2026 shader, developer, AI and game paths accurately");
+
+        // Wave U: Claude Desktop, Discord Canary, VS Code Insiders cache-only rules
+        var waveURules=new[]{
+            ("app-claude-cache",CleanupProfile.GamerMedia,CleanupGroups.MessengersAndMedia,new[]{"Claude"}),
+            ("app-discord-canary-cache",CleanupProfile.GamerMedia,CleanupGroups.MessengersAndMedia,new[]{"DiscordCanary"}),
+            ("dev-vscode-insiders-cache",CleanupProfile.Developer,CleanupGroups.Development,new[]{"Code - Insiders"})
+        };
+        foreach(var (id,profile,group,procs) in waveURules){
+            var rule=CleanupCatalog.Rules.SingleOrDefault(r=>r.Id==id);
+            check(rule!=null&&rule.Profile==profile&&rule.Group==group&&!rule.DefaultChecked&&
+                  rule.BlockingProcesses.SequenceEqual(procs)&&
+                  rule.Targets.All(t=>t.RelativePath.EndsWith(@"\Cache",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\CachedData",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\Code Cache",StringComparison.OrdinalIgnoreCase)||
+                                      t.RelativePath.EndsWith(@"\GPUCache",StringComparison.OrdinalIgnoreCase)),
+                $"CleanupCatalog contains safe cache-only rule {id}");
+        }
     }
 
     static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){
@@ -470,7 +630,7 @@ internal static class SprintThreeTests {
         var hlOriginal=Path.Combine(janDir,"hardlinked.gguf");
         var hlAlias=Path.Combine(lmDir,"hardlinked-alias.gguf");
         File.WriteAllBytes(hlOriginal,Enumerable.Range(0,5120).Select(i=>(byte)((i*7)%251)).ToArray());
-        bool hlCreated=CreateHardLink(hlAlias,hlOriginal,IntPtr.Zero);
+        bool hlCreated=HardLinkTestHelper.TryCreate(hlAlias,hlOriginal);
         check(hlCreated,"AI Radar 2.0 NTFS hard link fixture created");
 
         // 5. vLLM Windows cache
@@ -506,8 +666,8 @@ internal static class SprintThreeTests {
             "AI Radar 2.0 cross-ecosystem duplicate confirmed");
         check(scan.Items.Where(i=>i.Name=="same-name.gguf").All(i=>i.DuplicateGroup==null),
             "AI Radar 2.0 same filename + same size + different content NOT duplicate");
-        check(scan.Items.Count(i=>i.Name.StartsWith("hardlinked"))==2&&scan.Items.Where(i=>i.Name.StartsWith("hardlinked")).All(i=>i.DuplicateGroup==null&&!i.Reviewable),
-            "AI Radar 2.0 hard link NOT counted as independent duplicate");
+        check(scan.Items.Count(i=>i.Name.StartsWith("hardlinked"))==2&&scan.Items.Where(i=>i.Name.StartsWith("hardlinked")).All(i=>i.DuplicateGroup==null&&i.Reviewable&&i.Linked),
+            "AI Radar 2.0 hard link NOT counted as independent duplicate and remains deletable");
         // LogicalBytes includes both hardlink entries (5120*2), TotalBytes counts physical file once (LogicalBytes - TotalBytes == 5120)
         check(scan.LogicalBytes-scan.TotalBytes==5120,"AI Radar 2.0 unique data deduplicates hard link bytes");
 
@@ -579,5 +739,80 @@ internal static class SprintThreeTests {
         RunCli(["--report","--format","xml"],out int badFmt);
         RunCli(["--scan-json","--report"],out int conflict);
         check(badFmt==2&&conflict==2,"CLI rejects invalid arguments");
+    }
+
+    static void TestParallelScanners(string sandbox,Action<bool,string> check){
+        // 1. DeveloperStorageInspector parallel scan determinism across 6 caches + tie-breaker
+        var pDevHome=Directory.CreateDirectory(Path.Combine(sandbox,"par-dev-home")).FullName;
+        var pDevLocal=Directory.CreateDirectory(Path.Combine(sandbox,"par-dev-local")).FullName;
+        var pDevApp=Directory.CreateDirectory(Path.Combine(sandbox,"par-dev-app")).FullName;
+        void PutBytes(string dir,string file,int len){
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir,file),new byte[len]);
+        }
+        PutBytes(Path.Combine(pDevLocal,"uv","cache"),"a.bin",1000);
+        PutBytes(Path.Combine(pDevLocal,"pip","cache"),"b.bin",2000);
+        PutBytes(Path.Combine(pDevLocal,"npm-cache"),"c.bin",2000);
+        PutBytes(Path.Combine(pDevLocal,"pnpm","store"),"d.bin",3000);
+        PutBytes(Path.Combine(pDevLocal,"deno"),"e.bin",4000);
+        PutBytes(Path.Combine(pDevLocal,"zig"),"f.bin",5000);
+        var devOpts=new DeveloperStorageOptions{
+            UserProfile=pDevHome,LocalAppData=pDevLocal,AppData=pDevApp,IncludeRegistryWsl=false
+        };
+        var devRun1=DeveloperStorageInspector.Inspect(devOpts,default).GetAwaiter().GetResult();
+        var devRun2=DeveloperStorageInspector.Inspect(devOpts,default).GetAwaiter().GetResult();
+        check(devRun1.Items.Count==6&&devRun1.TotalCacheBytes==17000&&
+            devRun1.Items.Select(i=>i.Path).SequenceEqual(devRun2.Items.Select(i=>i.Path))&&
+            devRun1.Items[0].Platform=="Zig"&&devRun1.Items[^1].Platform=="uv",
+            "Parallel DeveloperStorageInspector is accurate and deterministic");
+
+        // 2. GameLibrary parallel Steam batch measurement across 4 games
+        var pSteam=Directory.CreateDirectory(Path.Combine(sandbox,"par-steam")).FullName;
+        var pApps=Directory.CreateDirectory(Path.Combine(pSteam,"steamapps")).FullName;
+        var pCommon=Directory.CreateDirectory(Path.Combine(pApps,"common")).FullName;
+        for(int g=1;g<=4;g++){
+            string appId=(1000+g).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            string gDir=Directory.CreateDirectory(Path.Combine(pCommon,"Game"+g)).FullName;
+            File.WriteAllBytes(Path.Combine(gDir,"pak.bin"),new byte[g*1024]);
+            PutBytes(Path.Combine(pApps,"workshop","content",appId),"mod.bin",g*100);
+            File.WriteAllText(Path.Combine(pApps,$"appmanifest_{appId}.acf"),
+                $"\"AppState\"\n{{\n\"appid\" \"{appId}\"\n\"name\" \"Game {g}\"\n\"installdir\" \"Game{g}\"\n\"lastplayed\" \"{100+g}\"\n}}\n");
+        }
+        var pLib=new GameLibrary();
+        pLib.Steam(pSteam.Replace('\\','/'));
+        pLib.Detect();
+        check(!pLib.Findings.Any(f=>f.category.Contains("Workshop",StringComparison.Ordinal)),
+            "Steam Workshop paths are counted once with forward slash library roots");
+        check(pLib.Games.Count==4&&
+            pLib.Games.Sum(x=>x.bytes)==(1+2+3+4)*1024&&
+            pLib.Games.Sum(x=>x.workshop)==(1+2+3+4)*100&&
+            pLib.skipped==0,
+            "Parallel GameLibrary Steam batch measures sizes & workshop accurately");
+
+        string offlineMod=Path.Combine(pApps,"workshop","content","1001","mod.bin");
+        File.SetAttributes(offlineMod,FileAttributes.Offline);
+        try{
+            var partialLibrary=new GameLibrary();
+            partialLibrary.Steam(pSteam);
+            check(partialLibrary.Games.Single(g=>g.name=="Game 1") is {partial:true,workshop:0}&&
+                partialLibrary.Games.Count(g=>g.partial)==1&&partialLibrary.skipped==1,
+                "Offline Workshop content marks only its own game as partial");
+        }finally{File.SetAttributes(offlineMod,FileAttributes.Normal);}
+
+        // 3. StartupManager parallel publisher pre-warming (>= 4 unique exe files)
+        var pStartup=Directory.CreateDirectory(Path.Combine(sandbox,"par-startup")).FullName;
+        for(int s=1;s<=5;s++)File.WriteAllBytes(Path.Combine(pStartup,$"App{s}.exe"),new byte[64]);
+        var sm=new StartupManager([new StartupSourceConfig{
+            Hive=Microsoft.Win32.RegistryHive.CurrentUser,
+            View=Microsoft.Win32.RegistryView.Default,
+            ApprovedSubKey="",
+            ApprovedView=Microsoft.Win32.RegistryView.Default,
+            FolderPath=pStartup,
+            Source=StartupSource.UserStartupFolder,
+            RequiresAdmin=false
+        }],()=>false);
+        var loaded=sm.LoadAll();
+        check(loaded.Length==5&&loaded.Select(x=>x.Name).SequenceEqual(["App1","App2","App3","App4","App5"]),
+            "Parallel StartupManager LoadAll preserves deterministic order for >=4 executables");
     }
 }

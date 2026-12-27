@@ -13,6 +13,15 @@ internal static class HardeningTests {
 
         check(Program.Preflight([],()=>false)==null,"normal UI allowed");
         check(Program.Preflight([],()=>throw new UnauthorizedAccessException())==5,"unknown token blocks UI");
+        check(Program.ShouldShowElevatedNotice([],true,"alice")&&Program.ShouldShowElevatedNotice(["--portable"],true,"alice"),
+            "elevated notice shown for interactive GUI launches");
+        check(!Program.ShouldShowElevatedNotice(["--probe"],true,"alice")&&
+            !Program.ShouldShowElevatedNotice(["--timing"],true,"alice")&&
+            !Program.ShouldShowElevatedNotice(["--version"],true,"alice")&&
+            !Program.ShouldShowElevatedNotice(["scan"],true,"alice")&&
+            !Program.ShouldShowElevatedNotice([],false,"alice")&&
+            !Program.ShouldShowElevatedNotice([],true,"WDAGUtilityAccount"),
+            "elevated notice suppressed for CLI, probe, non-interactive, and sandbox accounts");
         var vault=new QuarantineStore(Path.Combine(dir,"hardening"));
         FileGuard.CreateSettingsDirectory(vault.RootDirectory);
         foreach(var bad in new[]{""," ",manifest[..^2],manifest.Replace("4294967297","false"),
@@ -82,5 +91,232 @@ internal static class HardeningTests {
         File.Delete(purge);
         vault.RestoreEntry(item.Id,default);
         check(File.ReadAllText(file)=="☃"&&vault.ListEntries().Length==0,"long Unicode restore");
+
+        // Semantic Duplicate Selection: real LastWriteTimeUtc propagation, ordering, ties, missing dates & keeper guard
+        string dupRoot=Path.Combine(dir,"dup-semantic");
+        Directory.CreateDirectory(dupRoot);
+        byte[] payloadA=new byte[1048577]; Array.Fill(payloadA,(byte)0x41);
+        byte[] payloadB=new byte[1048577]; Array.Fill(payloadB,(byte)0x42);
+        byte[] payloadC=new byte[1048577]; Array.Fill(payloadC,(byte)0x43);
+        string aOlder=Path.Combine(dupRoot,"a_older.bin"), zNewer=Path.Combine(dupRoot,"z_newer.bin");
+        string aNewer=Path.Combine(dupRoot,"a_newer.bin"), zOlder=Path.Combine(dupRoot,"z_older.bin");
+        string aSame=Path.Combine(dupRoot,"a_same.bin"), bSame=Path.Combine(dupRoot,"b_same.bin");
+        File.WriteAllBytes(aOlder,payloadA); File.WriteAllBytes(zNewer,payloadA);
+        File.WriteAllBytes(aNewer,payloadB); File.WriteAllBytes(zOlder,payloadB);
+        File.WriteAllBytes(aSame,payloadC); File.WriteAllBytes(bSame,payloadC);
+        var tOld=new DateTime(2024,3,1,10,0,0,DateTimeKind.Utc);
+        var tMid=new DateTime(2025,5,5,12,0,0,DateTimeKind.Utc);
+        var tNew=new DateTime(2026,6,20,15,30,0,DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(aOlder,tOld); File.SetLastWriteTimeUtc(zNewer,tNew);
+        File.SetLastWriteTimeUtc(aNewer,tNew); File.SetLastWriteTimeUtc(zOlder,tOld);
+        File.SetLastWriteTimeUtc(aSame,tMid); File.SetLastWriteTimeUtc(bSame,tMid);
+        var dupScan=DuplicateFinder.Find(dupRoot,default,null);
+        check(dupScan.Groups.Count==3,"duplicate semantic scan finds 3 groups");
+        var dupMap=new System.Collections.Generic.Dictionary<Guid,(DuplicateSet group,ScanEntry file)>();
+        var dtos=Shell.FormatDuplicateGroups(dupScan.Groups,dupMap);
+        check(dtos.Length==3&&dtos.All(g=>g.rows.All(r=>r.hasDate&&!string.IsNullOrEmpty(r.lastWriteUtc))),
+            "native duplicate DTO propagates real lastWriteUtc and hasDate");
+        var grpA=dupScan.Groups.Single(g=>g.Files.Any(f=>f.Name=="a_older.bin"));
+        var grpB=dupScan.Groups.Single(g=>g.Files.Any(f=>f.Name=="a_newer.bin"));
+        var grpC=dupScan.Groups.Single(g=>g.Files.Any(f=>f.Name=="a_same.bin"));
+        check(DuplicateSelectionPolicy.ChooseByStrategy(grpA,"newest")?.Name=="z_newer.bin",
+            "Keep newest selects alphabetically-last file when newer");
+        check(DuplicateSelectionPolicy.ChooseByStrategy(grpA,"oldest")?.Name=="a_older.bin",
+            "Keep oldest selects alphabetically-first file when older");
+        check(DuplicateSelectionPolicy.ChooseByStrategy(grpB,"newest")?.Name=="a_newer.bin",
+            "Keep newest selects alphabetically-first file when newer");
+        check(DuplicateSelectionPolicy.ChooseByStrategy(grpB,"oldest")?.Name=="z_older.bin",
+            "Keep oldest selects alphabetically-last file when older");
+        check(DuplicateSelectionPolicy.ChooseByStrategy(grpC,"newest")?.Name=="a_same.bin"&&
+              DuplicateSelectionPolicy.ChooseByStrategy(grpC,"oldest")?.Name=="a_same.bin",
+            "Equal duplicate timestamps break ties deterministically by path");
+        var dtoA=dtos.Single(d=>d.rows.Any(r=>r.name==aOlder));
+        var rowAOlder=dtoA.rows.Single(r=>r.name==aOlder);
+        var rowZNewer=dtoA.rows.Single(r=>r.name==zNewer);
+        check(DateTime.Parse(rowZNewer.lastWriteUtc,null,System.Globalization.DateTimeStyles.RoundtripKind)>
+              DateTime.Parse(rowAOlder.lastWriteUtc,null,System.Globalization.DateTimeStyles.RoundtripKind),
+            "DTO lastWriteUtc preserves real chronological order");
+        var kept=Shell.ValidateKeepers(dupMap,[rowAOlder.id],[rowZNewer.id]);
+        check(kept[grpA].Path==zNewer,"ValidateKeepers keeps z_newer.bin and marks a_older.bin for quarantine");
+        reject(()=>Shell.ValidateKeepers(dupMap,[rowAOlder.id,rowZNewer.id],[]),
+            "ValidateKeepers blocks deleting last remaining duplicate copy");
+        var missingSet=new DuplicateSet{
+            Hash="missing",
+            Files=[
+                new ScanEntry{Path=Path.Combine(dupRoot,"m1.bin"),Name="m1.bin",Length=1048577,Written=DateTime.MinValue},
+                new ScanEntry{Path=Path.Combine(dupRoot,"m2.bin"),Name="m2.bin",Length=1048577,Written=new DateTime(1601,1,1,0,0,0,DateTimeKind.Utc)},
+                new ScanEntry{Path=Path.Combine(dupRoot,"m3.bin"),Name="m3.bin",Length=1048577,Written=new DateTime(DateTime.MaxValue.Ticks,DateTimeKind.Utc)}
+            ]
+        };
+        var missingDto=Shell.FormatDuplicateGroups([missingSet],new System.Collections.Generic.Dictionary<Guid,(DuplicateSet,ScanEntry)>()).Single();
+        check(missingDto.rows.All(r=>!r.hasDate&&r.lastWriteUtc==null),
+            "Invalid/missing FILETIME emits hasDate=false and null lastWriteUtc");
+        check(DuplicateSelectionPolicy.ChooseByStrategy(missingSet,"newest")==null&&
+              DuplicateSelectionPolicy.ChooseByStrategy(missingSet,"oldest")==null&&
+              DuplicateSelectionPolicy.ChooseByStrategy(missingSet,"shortest")?.Name=="m1.bin",
+            "Missing dates refuse newest/oldest without falling back to list position while shortest still works");
+
+        // P0: ProtectedPaths fail-closed on inaccessible Lxss, malformed/volume root, and custom WSL roots
+        try{
+            string customWsl=Path.Combine(dir,"CustomWslDistro");
+            string customWslFile=Path.Combine(customWsl,"rootfs","etc","hosts");
+            string normalFile=Path.Combine(dir,"safe-outside-wsl.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(customWslFile));
+            File.WriteAllText(customWslFile,"127.0.0.1 localhost");
+            File.WriteAllText(normalFile,"ok");
+            ProtectedPaths.LocalAppDataProvider=()=>Path.Combine(dir,"fake-local");
+            ProtectedPaths.LxssBasePathsProvider=()=>[$@"\\?\{customWsl}"];
+            var okSnap=ProtectedPaths.DiscoverVirtualDiskRoots();
+            check(okSnap.Complete&&okSnap.FailureReason==null,"custom WSL root discovery completes cleanly");
+            reject(()=>ProtectedPaths.EnsureFileAllowed(customWslFile),"custom non-standard WSL root file is blocked");
+            reject(()=>ProtectedPaths.EnsureDirectoryAllowed(customWsl),"custom non-standard WSL root directory is blocked");
+            ProtectedPaths.EnsureFileAllowed(normalFile);
+            check(true,"file outside WSL/Docker roots remains allowed when discovery is complete");
+
+            // Inaccessible Lxss registry -> fail-closed across Ensure*, CreatePlan(OldFolders), and Clean(OldFolders)
+            ProtectedPaths.LxssBasePathsProvider=()=>throw new UnauthorizedAccessException("simulated Lxss ACL deny");
+            var failSnap=ProtectedPaths.DiscoverVirtualDiskRoots();
+            check(!failSnap.Complete&&failSnap.FailureReason=="lxssDiscoveryIncomplete",
+                "inaccessible Lxss reports incomplete protected roots snapshot");
+            reject(()=>ProtectedPaths.EnsureFileAllowed(normalFile),
+                "EnsureFileAllowed fails closed when Lxss discovery is incomplete");
+            reject(()=>ProtectedPaths.EnsureDirectoryAllowed(dir),
+                "EnsureDirectoryAllowed fails closed when Lxss discovery is incomplete");
+            string oldLocal=Path.Combine(dir,"old-local"), oldRoaming=Path.Combine(dir,"old-roaming");
+            string oldFoldersRoot=Path.Combine(oldLocal,"old-folders-test");
+            string staleSub=Path.Combine(oldFoldersRoot,"stale-sub");
+            Directory.CreateDirectory(staleSub);
+            Directory.CreateDirectory(oldRoaming);
+            string staleFile=Path.Combine(staleSub,"old.dat");
+            File.WriteAllText(staleFile,"keep-me");
+            var oldTime=DateTime.UtcNow.AddDays(-60);
+            File.SetCreationTimeUtc(staleFile,oldTime); File.SetLastWriteTimeUtc(staleFile,oldTime);
+            Directory.SetCreationTimeUtc(staleSub,oldTime); Directory.SetLastWriteTimeUtc(staleSub,oldTime);
+            var blockedPlan=CleanupCore.CreatePlan("OldTest",[oldFoldersRoot],[],[],"OldFolders",false,
+                DateTime.UtcNow.AddDays(-7),100,_=>false,default,ignoreProcesses:true);
+            check(blockedPlan.Items.Length==0&&blockedPlan.Errors>0,
+                "OldFolders plan fails closed with error when Lxss discovery is incomplete");
+            // Even a pre-built stale OldFolders plan must refuse deletion during Clean when Lxss becomes unreadable
+            ProtectedPaths.LxssBasePathsProvider=()=>Array.Empty<string>();
+            var stalePlan=CleanupCore.CreatePlan("OldTest",[oldFoldersRoot],[],[],"OldFolders",false,
+                DateTime.UtcNow.AddDays(-7),100,_=>false,default,ignoreProcesses:true);
+            check(stalePlan.Items.Length>0,"OldFolders plan populates when Lxss discovery succeeds");
+            ProtectedPaths.LxssBasePathsProvider=()=>throw new UnauthorizedAccessException("Lxss denied at Clean time");
+            var cleaner=new CleanupCore(oldLocal,oldRoaming,userProfile:dir);
+            var cleanOut=cleaner.Clean([stalePlan],default,quarantine:vault);
+            check(File.Exists(staleFile)&&cleanOut.Categories.Single().Skipped>=stalePlan.Items.Length&&cleanOut.Categories.Single().IncompleteScan,
+                "Clean(OldFolders) refuses mutation and preserves files when Lxss fails closed");
+
+            // Malformed / volume GUID WSL path -> fail-closed
+            ProtectedPaths.LxssBasePathsProvider=()=>[@"\\?\Volume{11111111-2222-3333-4444-555555555555}\wsl"];
+            var volSnap=ProtectedPaths.DiscoverVirtualDiskRoots();
+            check(!volSnap.Complete&&volSnap.FailureReason=="volumeGuidProtectedRoot",
+                "unresolvable Volume GUID WSL BasePath fails closed");
+        }finally{
+            ProtectedPaths.LocalAppDataProvider=null;
+            ProtectedPaths.LxssBasePathsProvider=null;
+        }
+
+        // AuditLogStore write failure is observable via LastWriteFailed instead of silent success
+        string auditLocal=Path.Combine(dir,"audit-fail");
+        Directory.CreateDirectory(auditLocal);
+        var audit=new AuditLogStore(auditLocal);
+        audit.Append("cleanup",1,100,"ok",true,"baseline");
+        check(!audit.LastWriteFailed,"AuditLogStore normal append succeeds");
+        string auditFile=Path.Combine(AppSettings.AppDataDirectory(auditLocal),"audit-log.json");
+        using(var lockAudit=File.Open(auditFile,FileMode.Open,FileAccess.Read,FileShare.None)){
+            audit.Append("cleanup",1,200,"ok",true,"locked");
+            check(audit.LastWriteFailed,"AuditLogStore exposes LastWriteFailed when audit-log.json is locked");
+        }
+
+        // Multi-group quarantine restore failure on occupied destination preserves payload and sibling groups
+        string qMultiA=Path.Combine(dir,"multi-a.txt"), qMultiB=Path.Combine(dir,"multi-b.txt");
+        File.WriteAllText(qMultiA,"alpha"); File.WriteAllText(qMultiB,"beta");
+        var entryA=vault.QuarantineFile(qMultiA,QuarantineKind.DiskAnalyzer,default,resolveLockOwner:false);
+        var entryB=vault.QuarantineFile(qMultiB,QuarantineKind.DiskAnalyzer,default,resolveLockOwner:false);
+        File.WriteAllText(qMultiA,"occupant");
+        reject(()=>vault.RestoreEntry(entryA.Id,default),"occupied target rejects restore");
+        check(File.ReadAllText(qMultiA)=="occupant"&&File.Exists(Path.Combine(vault.ItemsDirectory,entryA.Id)),
+            "failed restore preserves occupant and quarantined payload");
+        vault.RestoreEntry(entryB.Id,default);
+        check(File.ReadAllText(qMultiB)=="beta"&&vault.ListEntries().Single().Id==entryA.Id,
+            "sibling quarantine group restores cleanly after occupied restore failure");
+        File.Delete(qMultiA);
+        vault.RestoreEntry(entryA.Id,default);
+        check(File.ReadAllText(qMultiA)=="alpha"&&vault.ListEntries().Length==0,
+            "previously blocked group restores cleanly once occupant is removed");
+
+        // Batch quarantine purge: partial failures stay honest and cancellation preserves remaining payloads
+        var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));
+        FileGuard.CreateSettingsDirectory(batchVault.RootDirectory);
+        string batchSource=Path.Combine(dir,"batch-src");
+        Directory.CreateDirectory(batchSource);
+        QuarantineEntry MakeBatch(string name){
+            string p=Path.Combine(batchSource,name);
+            File.WriteAllText(p,"batch-"+name);
+            return batchVault.QuarantineFile(p,QuarantineKind.DiskAnalyzer,default,resolveLockOwner:false);
+        }
+        var b1=MakeBatch("b1.txt"); var bLocked=MakeBatch("blocked.txt");
+        var bCorrupt=MakeBatch("corrupt.txt"); var b4=MakeBatch("b4.txt");
+        string lockedPayload=Path.Combine(batchVault.ItemsDirectory,bLocked.Id);
+        string corruptPayload=Path.Combine(batchVault.ItemsDirectory,bCorrupt.Id);
+        File.SetAttributes(corruptPayload,FileAttributes.Normal);
+        File.WriteAllText(corruptPayload,"tampered");
+        long auditedBytes=0; int progressCalls=0;
+        QuarantineStore.PurgeBatchResult batchResult;
+        using(var hold=File.Open(lockedPayload,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            batchResult=batchVault.PurgeSelected([[b1],[bLocked],[bCorrupt],[b4]],0,default,
+                e=>auditedBytes+=e.SizeBytes,(done,total)=>progressCalls=done);
+        }
+        check(batchResult.Deleted==2&&batchResult.Locked==1&&batchResult.Unverified==1&&batchResult.Failed==0&&
+              batchResult.NotProcessed==0&&batchResult.EntriesDeleted==2&&batchResult.Items.Length==4&&
+              batchResult.Items[0].Status=="deleted"&&batchResult.Items[1].Status=="locked"&&
+              batchResult.Items[2].Status=="unverified"&&batchResult.Items[3].Status=="deleted",
+            "batch purge reports deleted, locked and unverified results honestly");
+        check(auditedBytes>0&&progressCalls==4,"batch purge reports deleted bytes and progress");
+        var remainingIds=batchVault.ListEntries().Select(e=>e.Id).OrderBy(x=>x).ToArray();
+        check(remainingIds.SequenceEqual(new[]{bLocked.Id,bCorrupt.Id}.OrderBy(x=>x))&&
+              !File.Exists(Path.Combine(batchVault.ItemsDirectory,b1.Id))&&
+              !File.Exists(Path.Combine(batchVault.ItemsDirectory,b4.Id))&&
+              File.Exists(lockedPayload)&&File.Exists(corruptPayload),
+            "batch purge keeps failed payloads and removes only deleted ones");
+        using(var cancelled=new System.Threading.CancellationTokenSource()){
+            cancelled.Cancel();
+            var cancelledGroups=batchVault.ListEntries().Select(e=>new[]{e}).ToArray();
+            var stopped=batchVault.PurgeSelected(cancelledGroups,0,cancelled.Token);
+            check(stopped.Deleted==0&&stopped.NotProcessed==2&&stopped.Items.All(i=>i.Status=="notProcessed")&&
+                  batchVault.ListEntries().Length==2,
+                "cancelled batch purge processes nothing and keeps payloads");
+        }
+        var final=batchVault.ListEntries().Select(e=>new[]{e}).ToArray();
+        var finished=batchVault.PurgeSelected(final,0,default);
+        check(finished.Deleted==1&&finished.Unverified==1&&finished.EntriesDeleted==1&&
+              batchVault.ListEntries().Single().Id==bCorrupt.Id&&File.Exists(corruptPayload),
+            "batch purge deletes the unlocked entry while tampered payload remains blocked");
+        var fresh=MakeBatch("dup.txt");
+        var dupGroup=new[]{fresh};
+        var dupResult=batchVault.PurgeSelected([dupGroup,dupGroup],0,default);
+        check(dupResult.Deleted==1&&dupResult.Failed==1&&dupResult.Items[1].Reason=="Duplicate quarantine group"&&
+              batchVault.ListEntries().Length==1&&batchVault.ListEntries().Single().Id==bCorrupt.Id,
+            "batch purge rejects duplicate groups without double deleting");
+
+        // WebView2 recovery drain timeout prevents hang when an in-flight RPC does not finish
+        int activeCalls=1;
+        bool timedOut=!Shell.DrainActiveRequestsAsync(()=>false,()=>activeCalls,timeoutMs:80,pollMs:15).GetAwaiter().GetResult();
+        check(timedOut,"WebView2 recovery drain times out cleanly on hung RPC instead of hanging forever");
+        int transientCalls=2;
+        bool drainedOk=Shell.DrainActiveRequestsAsync(()=>false,()=>transientCalls>0?--transientCalls:0,timeoutMs:500,pollMs:10).GetAwaiter().GetResult();
+        check(drainedOk,"WebView2 recovery drain succeeds when active RPC completes within deadline");
+
+        // Typed ToolPlan & HubPlan validation
+        check(Shell.ToolPlan.TryParseVerb("purge14",out var pv,out int pd)&&pv==Shell.ToolVerb.Purge&&pd==14&&
+              Shell.ToolPlan.TryParseVerb("copies",out var cv,out _)&&cv==Shell.ToolVerb.QuarantineCopies&&
+              !Shell.ToolPlan.TryParseVerb("unknown",out _,out _)&&!Shell.ToolPlan.TryParseVerb(null,out _,out _),
+            "Typed ToolPlan rejects unknown verbs and parses valid actions");
+        check(Shell.HubPlan.TryParseAction("rollback",out var ha)&&ha==Shell.HubAction.Rollback&&
+              !Shell.HubPlan.TryParseAction("bogus",out _)&&
+              !Shell.HubPlan.ValidRows(Shell.HubAction.Move,["not-a-scan-entry"])&&
+              Shell.HubPlan.ValidRows(Shell.HubAction.Export,["export"]),
+            "Typed HubPlan rejects unknown actions and mismatched row contracts");
     }
 }

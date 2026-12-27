@@ -37,11 +37,20 @@ internal static class DownloadsSweeper {
         [".exe"]="installer",
         [".msi"]="installer",
         [".msix"]="installer",
+        [".msixbundle"]="installer",
+        [".appx"]="installer",
+        [".appxbundle"]="installer",
         [".iso"]="image",
         [".img"]="image",
         [".zip"]="archive",
         [".7z"]="archive",
-        [".rar"]="archive"
+        [".rar"]="archive",
+        [".tar"]="archive",
+        [".gz"]="archive",
+        [".tgz"]="archive",
+        [".xz"]="archive",
+        [".bz2"]="archive",
+        [".zst"]="archive"
     };
 
     internal static bool IsAllowedExtension(string fileName){
