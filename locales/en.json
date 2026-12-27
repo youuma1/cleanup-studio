@@ -1,5 +1,4 @@
 {
-  "Limit per action: {0}. Narrow the list or select a page.": "Limit per action: {0}. Narrow the list or select a page.",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.",
   "Retry recovery": "Retry recovery",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.",
@@ -862,5 +861,9 @@
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.",
   "Also delete {0} sharing model(s)": "Also delete {0} sharing model(s)",
   "Building disk map": "Building disk map",
-  "Comparing snapshots": "Comparing snapshots"
+  "Comparing snapshots": "Comparing snapshots",
+  "Empty quarantine": "Empty quarantine",
+  "Delete filtered": "Delete filtered",
+  "Confirm": "Confirm",
+  "Stop": "Stop"
 }

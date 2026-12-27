@@ -164,7 +164,7 @@ with sync_playwright() as pw:
         expect(page.get_by_text('Archive-45.zip')).to_be_visible()
         page.get_by_role('checkbox', name=re.compile('Archive-19')).press('Space')
         search.fill('Archive-45')
-        expect(button('Delete permanently')).to_be_disabled()
+        expect(button('Delete permanently')).to_have_count(0)
         page.get_by_role('checkbox', name=re.compile('Archive-45')).press('Space')
         button('Check selected').press('Enter')
         expect(page.locator('[data-integrity="occupied"]')).to_have_text(t['Original location occupied'])
@@ -229,7 +229,7 @@ with sync_playwright() as pw:
       Map.prototype.set = function(key, value) {
         if(key==='sample-45' && value?.kind==='Disk'){
           Map.prototype.set = originalSet
-          for(let index=3;index<10004;index++){
+          for(let index=3;index<15017;index++){
             const id='item-'+index
             originalSet.call(this,id,{...value,id,name:id+'.zip',date:index===3?'invalid':value.date})
           }
@@ -238,11 +238,15 @@ with sync_playwright() as pw:
       }
     """)
     page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
-    expect(page.locator('.vault b')).to_have_text('10004')
+    expect(page.locator('.vault b')).to_have_text('15017')
     page.locator('.vault').press('Enter')
     rows=page.locator('fieldset label')
     expect(rows).to_have_count(100)
-    expect(page.locator('[data-days="14"]')).to_be_disabled()
+    expect(page.locator('[data-days="14"]')).to_be_enabled()
+    page.locator('[data-select-all]').click()
+    expect(page.locator('fieldset input:checked')).to_have_count(100)
+    expect(page.locator('.vault-dock')).to_contain_text('15017')
+    page.locator('[data-clear-selection]').click()
     def vault_button(name):
         return page.get_by_role('button',name=name,exact=True)
     page.get_by_role('button',name=re.compile('Select page')).press('Enter')
@@ -252,16 +256,22 @@ with sync_playwright() as pw:
     vault_button('Delete permanently').press('Enter')
     expect(page.locator('[data-preview]')).to_contain_text('101')
     vault_button('Next page').press('Enter')
-    expect(rows).to_have_count(1)
+    expect(page.locator('[data-preview] .review-files > div')).to_have_count(1)
     page.keyboard.press('Escape')
     expect(vault_button('Delete permanently')).to_be_focused()
     expect(page.locator('fieldset input:checked')).to_have_count(1)
     page.get_by_role('searchbox',name='Search path').fill('item-3.zip')
     expect(rows).to_have_count(1)
     expect(rows.first).to_contain_text('Unknown')
-    expect(vault_button('Delete permanently')).to_be_disabled()
+    expect(vault_button('Delete permanently')).to_have_count(0)
     layout(page,'vault paging')
-    print('PASS 10004 groups, bounded rows, cross-page review, invalid date, filter reset')
+    page.get_by_role('searchbox',name='Search path').fill('')
+    page.locator('[data-empty-vault]').click()
+    expect(page.locator('[data-confirm]')).to_contain_text('15,017')
+    page.locator('[data-confirm]').click()
+    expect(page.locator('[data-purge-result]')).to_contain_text('15017 / 15017',timeout=20000)
+    expect(page.locator('.vault b')).to_have_text('0')
+    print('PASS 15017 groups, bounded rows, cross-page review, invalid date, filter reset')
     page.close()
     en = json.loads((root/'locales/en.json').read_text(encoding='utf8'))
     page = browser.new_page(viewport=dict(width=910, height=512), reduced_motion='reduce')
@@ -338,7 +348,7 @@ with sync_playwright() as pw:
     page.locator('[data-confirm]').press('Enter')
     progress=page.locator('[data-purge-progress]')
     expect(progress).to_be_visible()
-    progress.get_by_role('button',name=en['Cancel'],exact=True).click()
+    progress.get_by_role('button',name=en['Stop'],exact=True).click()
     result=page.locator('[data-purge-result]')
     expect(result).to_be_visible()
     expect(result).to_contain_text(en['Not processed'])

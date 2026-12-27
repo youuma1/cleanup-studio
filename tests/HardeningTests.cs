@@ -247,6 +247,7 @@ internal static class HardeningTests {
             "previously blocked group restores cleanly once occupant is removed");
 
         // Batch quarantine purge: partial failures stay honest and cancellation preserves remaining payloads
+        if(Environment.GetEnvironmentVariable("CLEANUP_STRESS_VAULT")=="1")StressVault(dir,check);
         var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));
         FileGuard.CreateSettingsDirectory(batchVault.RootDirectory);
         string batchSource=Path.Combine(dir,"batch-src");
@@ -318,5 +319,37 @@ internal static class HardeningTests {
               !Shell.HubPlan.ValidRows(Shell.HubAction.Move,["not-a-scan-entry"])&&
               Shell.HubPlan.ValidRows(Shell.HubAction.Export,["export"]),
             "Typed HubPlan rejects unknown actions and mismatched row contracts");
+    }
+
+    static void StressVault(string dir,Action<bool,string> check){
+        var store=new QuarantineStore(Path.Combine(dir,"stress-vault"));
+        FileGuard.CreateSettingsDirectory(store.RootDirectory);
+        FileGuard.CreateSettingsDirectory(store.ItemsDirectory);
+        var groups=new QuarantineEntry[15017][];
+        byte[] content=[1,2,3];
+        string hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(content));
+        for(int i=0;i<groups.Length;i++){
+            string id=Guid.NewGuid().ToString("N");
+            File.WriteAllBytes(Path.Combine(store.ItemsDirectory,id),content);
+            groups[i]=[new QuarantineEntry {
+                Id=id,OriginalPath=Path.Combine(dir,id),Kind=QuarantineKind.DiskAnalyzer,
+                SizeBytes=content.Length,FileCount=1,Sha256=hash,QuarantinedAtUtc=DateTime.UtcNow.ToString("O")
+            }];
+        }
+        var manifest=new QuarantineManifest {Version=1,Entries=groups.Select(g=>g[0]).ToArray()};
+        using(var file=new FileStream(FileGuard.CreateExclusiveNewFile(store.ManifestPath),FileAccess.Write))
+            System.Text.Json.JsonSerializer.Serialize(file,manifest,LegacyJson.Options);
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        using var cancel=new System.Threading.CancellationTokenSource();
+        var stopped=store.PurgeSelected(groups,0,cancel.Token,progress:(done,_)=>{if(done==11)cancel.Cancel();});
+        check(stopped.Deleted==11&&stopped.NotProcessed==15006&&store.ReadTotals().Count==15006,"vault stress cancellation checkpoint");
+        int deleted=0;
+        foreach(var chunk in groups.Skip(11).Chunk(4096)){
+            var result=store.PurgeSelected(chunk,0,default);
+            deleted+=result.Deleted;
+            check(result.Deleted==chunk.Length,"vault stress verified batch");
+        }
+        check(deleted==15006&&store.ReadTotals().Count==0&&!Directory.EnumerateFiles(store.ItemsDirectory).Any(),"vault stress purge and resume");
+        Console.WriteLine($"Vault stress 15017 groups, cancelled after 11, resumed {deleted} in {timer.ElapsedMilliseconds} ms");
     }
 }

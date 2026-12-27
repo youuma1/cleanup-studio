@@ -130,9 +130,11 @@
  type Meter={phase?:string,directories?:number,top?:{name:string,bytes:number}[],files:number,bytes:number,totalFiles?:number,totalBytes?:number,item?:string,action?:string}
  let meter=$state<Meter>({files:0,bytes:0})
  function theme(e:Event){if(prefs)apply({...prefs,dark:(e as CustomEvent).detail})}
+ let badgeRevision=0
  async function badge(){
   if(prefs?.probe)return
-  try{count=await call<number>('vault.count')}catch{count=null}
+  const revision=++badgeRevision
+  try{const value=await call<number>('vault.count');if(revision===badgeRevision)count=value}catch{if(revision===badgeRevision)count=null}
  }
  function items(n:number){
   return quantity(n,'file',prefs?.lang??'en',t)
@@ -331,7 +333,7 @@
   <button title={t('Games')} aria-label={t('Games')} disabled={!!busy||prefs.probe} class={{ active: space==='games' }} aria-current={space==='games'?'page':undefined} onclick={()=>space='games'}><Gamepad2/><span>{t('Games')}</span></button>
   <button title={t('Undo Center')} aria-label={t('Undo Center')} disabled={!!busy||prefs.probe} class={['nav-sep', { active: space==='undo' }]} aria-current={space==='undo'?'page':undefined} onclick={()=>space='undo'}><History/><span>{t('Undo Center')}</span></button>
  </nav>
- <button title={t('Quarantine')} aria-label={t('Quarantine')} class={['vault', { active: space==='vault' }]} disabled={!!busy||prefs.probe} aria-current={space==='vault'?'page':undefined} onclick={()=>space='vault'}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count??'—'}</b></button>
+ <button title={t('Quarantine')} aria-label={t('Quarantine')} class={['vault', { active: space==='vault'||space==='undo' }]} disabled={!!busy||prefs.probe} aria-current={space==='vault'?'page':undefined} onclick={()=>{badgeRevision++;space='vault'}}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count??'—'}</b></button>
  <button data-settings title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class={{ active: space==='settings' }} aria-current={space==='settings'?'page':undefined} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
 </header>
 <ShortcutsDialog bind:this={help}/>
@@ -343,7 +345,7 @@
 {#if notice}<article class="toast" role="status">{notice}</article>{/if}
 <section>
 {#key revision}
- {#if space&&busy&&busy!=='hub'&&busy!=='games'&&busy!=='verifyVault'}
+ {#if space&&busy&&busy!=='hub'&&busy!=='games'&&busy!=='verifyVault'&&busy!=='purgeVault'&&busy!=='restoreVault'}
  <article class="meter">
   <strong class="scan-path" aria-live="polite">
    {#if meter.action==='transfer'}
@@ -506,7 +508,7 @@
  {/each}
  </div>
  </details>
- {#if revealed}<StorageChangesCard onCount={value=>count=value} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/><ImpactCard {size} disabled={prefs.probe||!!busy} refreshKey={count??0}/>{/if}
+ {#if revealed}<StorageChangesCard onCount={value=>{if(!space&&home){badgeRevision++;count=value}}} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/><ImpactCard {size} disabled={prefs.probe||!!busy} refreshKey={count??0}/>{/if}
  {/if}
  {#if !home||busy}
  <article class={['action', { pinned: !!plan&&!home }]}>

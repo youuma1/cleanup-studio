@@ -1,5 +1,4 @@
 {
-  "Limit per action: {0}. Narrow the list or select a page.": "每次最多处理 {0} 组。请筛选列表或选择一页。",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "更新已中断，上一版本的备份已保留。关闭此通知不会删除备份。",
   "Retry recovery": "重新尝试恢复",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "隔离区恢复尚未完成。请关闭正在使用这些文件的应用并刷新列表。当前无法进行更改。",
@@ -862,5 +861,9 @@
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "仅删除此模型不会释放共享层字节；删除使用共享层的所有模型才会释放这些共享层。",
   "Also delete {0} sharing model(s)": "同时删除 {0} 个共享层的模型",
   "Building disk map": "正在生成磁盘图",
-  "Comparing snapshots": "正在比较快照"
+  "Comparing snapshots": "正在比较快照",
+  "Empty quarantine": "清空隔离区",
+  "Delete filtered": "删除筛选结果",
+  "Confirm": "确认",
+  "Stop": "停止"
 }

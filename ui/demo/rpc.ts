@@ -113,10 +113,10 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
    else if(id.startsWith('locked-')||row.name.toLowerCase().includes('locked')){locked++;results.push({id,status:'locked',reason:'inUse',entries:row.count})}
    else if(id.startsWith('unverified-')){unverified++;results.push({id,status:'unverified',reason:'Unverified quarantine payload',entries:row.count})}
    else{delta+=row.bytes;purged++;entriesDeleted+=row.count;results.push({id,status:'deleted',reason:'',entries:row.count});vault.delete(id)}
-   if(total>1)await new Promise(resolve=>setTimeout(resolve,5))
-   emit('vault.purge',{done:i+1,total,deleted:purged,locked,unverified,failed})
+   if(total>1&&(total<200||i%100===0))await new Promise(resolve=>setTimeout(resolve,5))
+   emit('vault.purge',{done:i+1,total,deleted:purged,deletedBytes:delta,deletedFiles:entriesDeleted,locked,unverified,failed})
   }
-  return {delta,purged,entriesDeleted,locked,unverified,failed,notProcessed,results}
+  return {delta,deletedBytes:delta,deletedFiles:entriesDeleted,purged,entriesDeleted,locked,unverified,failed,notProcessed,results}
  }
  if(['restore','folder'].includes(action)){
    for(const id of ids){removed.delete(id);vault.delete(id)}
@@ -158,7 +158,8 @@ const startupEntries=[
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
-type Params={confirmed?:boolean,direct?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+let vaultRows:Array<Item>=[]
+type Params={offset?:number,confirmed?:boolean,direct?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -247,7 +248,11 @@ async function dispatch(method:string,p:Params){
  }
  case 'vault.count':return Array.from(vault.values()).reduce((n,x)=>n+x.count,0)
  case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
- case 'vault':return {entries:Array.from(vault.values()),unresolved:false}
+ case 'vault':case 'vault.page':{
+  if(method==='vault')vaultRows=Array.from(vault.values())
+  const offset=p.offset??0
+  return {entries:vaultRows.slice(offset,offset+1024),total:vaultRows.length,scanId:'demo',unresolved:false}
+ }
  case 'games':case 'games.add':case 'games.remove':
    return {...library,findings:library.findings.filter(available)}
  case 'games.move':{

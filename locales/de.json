@@ -1,5 +1,4 @@
 {
-  "Limit per action: {0}. Narrow the list or select a page.": "Bis zu {0} Gruppen pro Vorgang. Liste filtern oder eine Seite auswählen.",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "Das Update wurde unterbrochen. Die Sicherung der vorherigen Version bleibt auch nach dem Schließen dieses Hinweises erhalten.",
   "Retry recovery": "Wiederherstellung erneut versuchen",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Die Wiederherstellung der Quarantäne ist unvollständig. Schließen Sie die Programme, die diese Dateien verwenden, und aktualisieren Sie die Liste. Änderungen sind gesperrt.",
@@ -862,5 +861,9 @@
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Das Entfernen nur dieses Modells gibt keine Bytes gemeinsamer Ebenen frei; erst das Löschen aller Modelle, die sie nutzen, gibt die gemeinsamen Ebenen frei.",
   "Also delete {0} sharing model(s)": "Auch {0} Modell(e) mit gemeinsamen Ebenen löschen",
   "Building disk map": "Datenträgerkarte wird erstellt",
-  "Comparing snapshots": "Momentaufnahmen werden verglichen"
+  "Comparing snapshots": "Momentaufnahmen werden verglichen",
+  "Empty quarantine": "Quarantäne leeren",
+  "Delete filtered": "Gefilterte löschen",
+  "Confirm": "Bestätigen",
+  "Stop": "Anhalten"
 }

@@ -150,6 +150,13 @@ Check(Rpc.Parse(Rpc.Page,request).Method=="cleanup.scan","valid rpc");
 }
 const string confirmUpdate="""{"jsonrpc":"2.0","id":1,"method":"hub.execute","params":{"planId":"12345678-1234-1234-1234-123456789012","confirmed":true}}""";
 Reject(()=>Rpc.Parse(Rpc.Page,confirmUpdate.Replace("true","false")),"declined update rejected");
+var purgeConsent=confirmUpdate.Replace("hub.execute","tools.execute");
+Check(Rpc.Parse(Rpc.Page,purgeConsent).Data.GetProperty("confirmed").GetBoolean(),"explicit purge consent");
+Reject(()=>Rpc.Parse(Rpc.Page,purgeConsent.Replace("true","false")),"declined purge rejected");
+var vaultPage=confirmUpdate.Replace("hub.execute","vault.page").Replace("planId","scanId").Replace("\"confirmed\":true","\"offset\":1024");
+Check(Rpc.Parse(Rpc.Page,vaultPage).Data.GetProperty("offset").GetInt32()==1024,"next quarantine page");
+Reject(()=>Rpc.Parse(Rpc.Page,vaultPage.Replace("1024","-1")),"negative quarantine page");
+Reject(()=>Rpc.Parse(Rpc.Page,vaultPage.Replace("scanId","planId")),"unbound quarantine page");
 var confirmation=Rpc.Parse(Rpc.Page,confirmUpdate);
 if(confirmation.Data.GetProperty("confirmed").GetBoolean()){
     var fake=new Package{Id="Test.Fake",Name="Fake",Source="winget",Installed="1",Available="2"};

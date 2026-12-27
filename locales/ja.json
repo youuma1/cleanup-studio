@@ -1,5 +1,4 @@
 {
-  "Limit per action: {0}. Narrow the list or select a page.": "一度に処理できるのは最大 {0} グループです。絞り込むかページを選択してください。",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "更新が中断されたため、以前のバージョンのバックアップを保存しました。この通知を閉じてもバックアップは残ります。",
   "Retry recovery": "復旧を再試行",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "隔離領域の復旧が完了していません。ファイルを使用しているアプリを閉じて一覧を更新してください。変更はブロックされています。",
@@ -862,5 +861,9 @@
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "このモデルだけを削除しても共有レイヤーの容量は解放されません。共有レイヤーは、それを使うすべてのモデルを削除すると解放されます。",
   "Also delete {0} sharing model(s)": "共有レイヤーを使うモデル {0} 個も削除",
   "Building disk map": "ディスクマップを作成中",
-  "Comparing snapshots": "スナップショットを比較中"
+  "Comparing snapshots": "スナップショットを比較中",
+  "Empty quarantine": "隔離領域を空にする",
+  "Delete filtered": "絞り込み結果を削除",
+  "Confirm": "確認",
+  "Stop": "停止"
 }
