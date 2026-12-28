@@ -115,7 +115,7 @@ internal static class Rpc {
                 break;
             }
             case "hub.prepare":
-                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "unpin" or "show" or "copy" or "update" or "export" or "move" or "toggle" or "remove");
+                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
                 var items=p.GetProperty("ids");
                 Require(items.GetArrayLength() is >0 and <=10000&&items.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "vault.inspect":

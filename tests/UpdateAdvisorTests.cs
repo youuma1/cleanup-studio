@@ -93,5 +93,17 @@ internal static class UpdateAdvisorTests {
             "Bundle import rejects unknown package manager");
         reject(()=>UpdateAdvisor.ParseBundleJson("""{"schemaVersion":2,"packages":[]}"""),
             "Bundle import rejects unsupported schema version");
+
+        // 7. HubPlan & RPC validation for skip, local pin/unpin, bundle export/import
+        check(Shell.HubPlan.ValidRows(Shell.HubAction.Skip,[pkgs[1]])&&
+              !Shell.HubPlan.ValidRows(Shell.HubAction.Skip,[pkgs[5]])&&
+              Shell.HubPlan.ValidRows(Shell.HubAction.Pin,[pkgs[1]])&&
+              Shell.HubPlan.ValidRows(Shell.HubAction.Unpin,[new UpdateIgnoreRule{Key=pkgs[1].Key}])&&
+              Shell.HubPlan.ValidRows(Shell.HubAction.Export,["bundle"])&&
+              Shell.HubPlan.ValidRows(Shell.HubAction.Import,["bundle"]),
+            "HubPlan validates skip, local pin/unpin and bundle export/import");
+        check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":97,"method":"hub.prepare","params":{"action":"skip","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare"&&
+              Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":98,"method":"hub.prepare","params":{"action":"import","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare",
+            "RPC accepts hub.prepare skip and import actions");
     }
 }

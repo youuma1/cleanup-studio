@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 namespace CleanupStudio;
 internal sealed partial class Shell {
-    internal enum HubAction { Rollback, Show, Copy, Export, Update, Uninstall, Move, Toggle, Pin, Unpin, Remove }
+    internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Move, Toggle, Pin, Skip, Unpin, Remove }
     internal sealed record HubPlan(Guid Id,long ExpiresAtMs,HubAction Action,object[] Rows){
         internal bool IsExpired(long nowMs)=>ExpiresAtMs<=nowMs;
         internal static bool TryParseAction(string raw,out HubAction action){
@@ -11,11 +11,13 @@ internal sealed partial class Shell {
                 case "show":action=HubAction.Show;return true;
                 case "copy":action=HubAction.Copy;return true;
                 case "export":action=HubAction.Export;return true;
+                case "import":action=HubAction.Import;return true;
                 case "update":action=HubAction.Update;return true;
                 case "uninstall":action=HubAction.Uninstall;return true;
                 case "move":action=HubAction.Move;return true;
                 case "toggle":action=HubAction.Toggle;return true;
                 case "pin":action=HubAction.Pin;return true;
+                case "skip":action=HubAction.Skip;return true;
                 case "unpin":action=HubAction.Unpin;return true;
                 case "remove":action=HubAction.Remove;return true;
                 default:action=default;return false;
@@ -25,14 +27,16 @@ internal sealed partial class Shell {
             HubAction.Rollback=>rows.Length==1&&rows[0] is UndoRow,
             HubAction.Show=>rows.Length==1&&rows[0] is Package {Manager:"WinGet"},
             HubAction.Copy=>rows.Length==1&&rows[0] is Package pkg&&(pkg.Manager=="WinGet"||!pkg.Pinned),
-            HubAction.Export=>rows.Length==1&&rows[0] is "export",
+            HubAction.Export=>rows.Length==1&&rows[0] is "export" or "bundle",
+            HubAction.Import=>rows.Length==1&&rows[0] is "bundle",
             HubAction.Update=>rows.All(r=>r is Package) &&
                 (rows.Length==1||rows.All(r=>r is Package {PinsUnknown:false} pkg && (pkg.Manager=="WinGet"||!string.IsNullOrEmpty(pkg.Available)))),
             HubAction.Uninstall=>rows.Length==1&&rows[0] is InstalledAppEntry,
             HubAction.Move=>rows.All(r=>r is ScanEntry),
             HubAction.Toggle=>rows.Length==1&&rows[0] is StartupItem,
-            HubAction.Pin=>rows.Length==1&&rows[0] is Package {Manager:"WinGet"},
-            HubAction.Unpin=>rows.Length==1&&rows[0] is PinnedPackage,
+            HubAction.Pin=>rows.Length==1&&rows[0] is Package,
+            HubAction.Skip=>rows.Length==1&&rows[0] is Package pkg&&!string.IsNullOrWhiteSpace(pkg.Available),
+            HubAction.Unpin=>rows.Length==1&&rows[0] is PinnedPackage or UpdateIgnoreRule or Package,
             HubAction.Remove=>rows.All(r=>r is StoreApp),
             _=>false
         };
@@ -41,6 +45,7 @@ internal sealed partial class Shell {
     Dictionary<Guid,object> hubItems=new();
     readonly Dictionary<string,string> lastSourceErrors=new(StringComparer.OrdinalIgnoreCase);
     readonly TweakHistoryStore tweaks=new(Workflow.Local);
+    readonly UpdateIgnoreStore updateIgnores=new(Workflow.Local);
     HubPlan hubPlan;
     bool includeUnknown,post;
     static Guid AddRow(Dictionary<Guid,object> items,object row){
@@ -91,14 +96,47 @@ internal sealed partial class Shell {
         };
         return (items,payload);
     }
-    static async Task<object> ListPins(Dictionary<Guid,object> items,CancellationToken token){
-        var pins=await WinGet.ListPinnedAsync(token);
-        if(!pins.Supported)throw new IOException();
-        return pins.Pins.Select(x=>new {id=AddRow(items,x),name=x.Name,info=x.Id+" · "+x.Version}).ToArray();
+    async Task<object> ListPins(Dictionary<Guid,object> items,CancellationToken token){
+        var list=new List<object>();
+        if(WinGet.PathToExe!=null){
+            try{
+                var pins=await WinGet.ListPinnedAsync(token);
+                if(pins.Supported)
+                    foreach(var x in pins.Pins)
+                        list.Add(new {id=AddRow(items,x),name=x.Name,info=x.Id+" · "+x.Version,manager="WinGet",local=false});
+            }catch(Exception ex) when(ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
+                System.Diagnostics.Debug.WriteLine("ListPins: "+ex.GetType().Name);
+            }
+        }
+        foreach(var rule in updateIgnores.Load())
+            list.Add(new {
+                id=AddRow(items,rule),
+                name=rule.Name,
+                info=rule.Manager+" · "+rule.Id+(string.IsNullOrEmpty(rule.Version)?"":" · "+rule.Version),
+                manager=rule.Manager,
+                local=true,
+                ignoredVersion=string.IsNullOrEmpty(rule.Version)?null:rule.Version
+            });
+        return list.ToArray();
     }
-    static object PackageRow(Package x,Guid id)=>new {id,name=x.Name,key=x.Key,idText=x.Id,
-        info=x.Installed+" → "+x.Available,installed=x.Installed,available=x.Available,
-        source=x.Source,manager=x.Manager,pinsUnknown=x.PinsUnknown,pinned=x.Pinned,on=x.Pinned};
+    static object PackageRow(Package x,Guid id,IReadOnlyDictionary<string,UpdateIgnoreRule> ignores=null,
+        IReadOnlyDictionary<string,string> duplicates=null,IReadOnlySet<string> running=null){
+        UpdateIgnoreRule rule=ignores!=null&&ignores.TryGetValue(x.Key,out var r)&&UpdateIgnoreStore.Matches(r,x)?r:null;
+        bool localPin=rule!=null;
+        bool pinned=x.Pinned||localPin;
+        return new {
+            id,name=x.Name,key=x.Key,idText=x.Id,
+            info=x.Installed+" → "+x.Available,installed=x.Installed,available=x.Available,
+            source=x.Source,manager=x.Manager,scope=x.Scope,
+            change=UpdateAdvisor.ClassifyVersion(x.Installed,x.Available,x.Manager),
+            pinsUnknown=x.PinsUnknown,pinned,localPin,
+            ignoredVersion=localPin&&!string.IsNullOrEmpty(rule.Version)?rule.Version:null,
+            mayNeedAdmin=UpdateAdvisor.MayNeedAdmin(x),
+            duplicateOf=duplicates!=null&&duplicates.TryGetValue(x.Key,out var owner)?owner:null,
+            running=running!=null&&running.Contains(x.Key),
+            on=pinned
+        };
+    }
     static async Task<PackageScan> ScanWindows(bool unknown,CancellationToken token){
         var scan=await WinGet.Check(token,unknown);
         if(scan.Packages.Count==0)return scan;
@@ -111,29 +149,39 @@ internal sealed partial class Shell {
         if(!pins.Supported||pins.Incomplete)scan.Partial=true;
         return scan;
     }
-    static async Task<object> ListWinGet(Dictionary<Guid,object> items,bool showUnknown,CancellationToken token){
+    async Task<object> ListWinGet(Dictionary<Guid,object> items,bool showUnknown,CancellationToken token){
         if(WinGet.PathToExe==null)
-            return new {worker=AddRow(items,"export"),rows=Array.Empty<object>(),state="missing",partial=false};
-        return WinGetListing(items,await ScanWindows(showUnknown,token));
+            return new {worker=AddRow(items,"export"),rows=Array.Empty<object>(),state="missing",partial=false,checkedAt=DateTime.UtcNow};
+        var scan=await ScanWindows(showUnknown,token);
+        var ignores=updateIgnores.Load().ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
+        var running=UpdateAdvisor.FindRunningApps(scan.Packages).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return WinGetListing(items,scan,ignores,running);
     }
-    internal static object WinGetListing(Dictionary<Guid,object> items,PackageScan scan){
+    internal static object WinGetListing(Dictionary<Guid,object> items,PackageScan scan,
+        IReadOnlyDictionary<string,UpdateIgnoreRule> ignores=null,IReadOnlySet<string> running=null){
         string state=scan.Failed?"error":scan.Packages.Count>0?"updates":"current";
         // Status includes CLI stderr. Only send it on failure, in a field covered by PrivacyPolicy.
         return new {worker=AddRow(items,"export"),state,detail=scan.Failed?scan.Status:null,partial=scan.Partial,
-            rows=scan.Packages.Select(x=>PackageRow(x,AddRow(items,x))).ToArray()};
+            checkedAt=DateTime.UtcNow,
+            rows=scan.Packages.Select(x=>PackageRow(x,AddRow(items,x),ignores,null,running)).ToArray()};
     }
     async Task<object> Center(int requestId,bool unknown,CancellationToken token,HashSet<string> onlySources=null){
         var items=onlySources!=null
-            ?hubItems.Where(kv=>kv.Value is not Package pkg||!onlySources.Contains(pkg.Manager))
+            ?hubItems.Where(kv=>kv.Value is not string && (kv.Value is not Package pkg||!onlySources.Contains(pkg.Manager)))
                 .ToDictionary(kv=>kv.Key,kv=>kv.Value)
             :new Dictionary<Guid,object>();
-        var batches=new List<object>();
+        var rawBatches=new List<(string Name,string Error,string Reason,(Guid Id,Package Pkg)[] Entries)>();
         var probes=UpdateSources.Probe();
         var missing=new List<object>();
         if(WinGet.PathToExe==null)missing.Add(new {name="WinGet",reason="NotInstalled"});
         foreach(var probe in probes)
             if(probe.Tool==null)missing.Add(new {name=probe.Name,reason=probe.Reason??"NotInstalled"});
         var selectedProbes=onlySources==null?probes:probes.Where(p=>onlySources.Contains(p.Name)).ToArray();
+        var activeNames=new List<string>();
+        if(WinGet.PathToExe!=null&&(onlySources==null||onlySources.Contains("WinGet")))activeNames.Add("WinGet");
+        foreach(var p in selectedProbes)if(p.Tool!=null)activeNames.Add(p.Name);
+        if(operations.Active(requestId))Notify("source.plan",new {sources=activeNames.ToArray(),total=activeNames.Count},requestId);
+        var ignores=updateIgnores.Load().ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
         IProgress<object> progress=new Progress<object>(batch=>{
             if(operations.Active(requestId))Notify("source.ready",batch,requestId);
         });
@@ -141,9 +189,10 @@ internal sealed partial class Shell {
             token.ThrowIfCancellationRequested();
             lock(items){
                 lastSourceErrors[report.Name]=report.Error??"";
+                var entries=report.Rows.Select(x=>(AddRow(items,x),x)).ToArray();
+                rawBatches.Add((report.Name,report.Error,report.Reason,entries));
                 var batch=new {name=report.Name,error=report.Error,reason=report.Reason,
-                    rows=report.Rows.Select(x=>PackageRow(x,AddRow(items,x))).ToArray()};
-                batches.Add(batch);
+                    rows=entries.Select(e=>PackageRow(e.Item2,e.Item1,ignores)).ToArray()};
                 progress.Report(batch);
             }
         }
@@ -159,8 +208,16 @@ internal sealed partial class Shell {
         }
         await Task.WhenAll(Task.Run(Windows,token),Task.Run(()=>UpdateSources.Scan(Publish,token,selectedProbes),token));
         token.ThrowIfCancellationRequested();
+        var allPackages=items.Values.OfType<Package>().ToArray();
+        var duplicates=UpdateAdvisor.AnnotateDuplicates(allPackages);
+        var running=UpdateAdvisor.FindRunningApps(allPackages).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var worker=AddRow(items,"bundle");
+        var batches=rawBatches.Select(b=>new {
+            name=b.Name,error=b.Error,reason=b.Reason,
+            rows=b.Entries.Select(e=>PackageRow(e.Pkg,e.Id,ignores,duplicates,running)).ToArray()
+        }).ToArray();
         hubItems=items;
-        return new {batches,missing};
+        return new {worker,checkedAt=DateTime.UtcNow,duplicates,running=running.ToArray(),batches,missing};
     }
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
@@ -206,11 +263,44 @@ internal sealed partial class Shell {
             CopyTextToClipboard(UpdateSources.CommandPreview((Package)rows.Single(),includeUnknown));
             return new {copied=true};
         }
-        if(action==HubAction.Export&&rows.Single() is "export"){
-            using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName="packages.json",DereferenceLinks=false};
+        if(action==HubAction.Export&&rows.Single() is "export" or "bundle"){
+            bool bundle=rows.Single() is "bundle";
+            using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName=bundle?"CleanupStudio-packages.json":"packages.json",DereferenceLinks=false};
             if(dialog.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
-            if(await WinGet.ExportPackagesAsync(dialog.FileName,token)!=null)throw new IOException();
+            if(bundle){
+                string json=UpdateAdvisor.ExportBundleJson(hubItems.Values.OfType<Package>());
+                await Task.Run(()=>FileGuard.WriteNewText(dialog.FileName,".json",json),token);
+            }else if(await WinGet.ExportPackagesAsync(dialog.FileName,token)!=null)throw new IOException();
             return true;
+        }
+        if(action==HubAction.Import&&rows.Single() is "bundle"){
+            using var dialog=new OpenFileDialog{Filter="JSON|*.json",DereferenceLinks=false};
+            if(dialog.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
+            string filePath=dialog.FileName;
+            var imported=await Task.Run(()=>{
+                using var file=FileGuard.OpenRegularRead(filePath);
+                if(file.Stream.Length is <=0 or >512*1024)throw new InvalidDataException();
+                using var reader=new StreamReader(file.Stream,System.Text.Encoding.UTF8,true);
+                return UpdateAdvisor.ParseBundleJson(reader.ReadToEnd());
+            },token);
+            return new {entries=imported.Select(x=>new {
+                manager=x.Manager,source=x.Source,id=x.Id,name=prefs.Privacy?"••••":x.Name,
+                installed=x.Installed,available=x.Available,command=x.Command
+            }).ToArray()};
+        }
+        if(action==HubAction.Skip){
+            var pkg=(Package)rows.Single();
+            await Task.Run(()=>updateIgnores.Set(pkg,pkg.Available),token);
+            return new {skipped=pkg.Available};
+        }
+        if(action==HubAction.Pin&&rows.Single() is Package localPinPkg&&localPinPkg.Manager!="WinGet"){
+            await Task.Run(()=>updateIgnores.Set(localPinPkg,null),token);
+            return new {pinned=true};
+        }
+        if(action==HubAction.Unpin&&rows.Single() is UpdateIgnoreRule or Package){
+            string key=rows.Single() is UpdateIgnoreRule r?r.Key:((Package)rows.Single()).Key;
+            await Task.Run(()=>updateIgnores.Remove(key),token);
+            return new {unpinned=true};
         }
         if(action==HubAction.Update){
             if(!p.TryGetProperty("confirmed",out var ok)||!ok.GetBoolean())throw new OperationCanceledException();
@@ -232,16 +322,25 @@ internal sealed partial class Shell {
                 Id=u.Package.Id,Name=u.Package.Name,FromVersion=u.Package.Installed,ToVersion=u.Package.Available,
                 Manager=u.Package.Manager,Source=u.Package.Source,Success=u.State is PackageUpdateState.Completed or PackageUpdateState.Updated or PackageUpdateState.Current ||
                     (u.State==PackageUpdateState.RebootRequired && u.ErrorCode is WinGet.RebootRequiredToFinish or WinGet.ErrorSuccessRebootRequired),
-                Message=u.State.ToString()}).ToArray();
+                Message=u.ReasonCode is not (null or "" or "ok")?u.ReasonCode:u.State.ToString()}).ToArray();
             bool historySaved=true;
             try { await Task.Run(()=>WinGet.AppendHistory(entries),CancellationToken.None); }
             catch(Exception error) {
                 historySaved=false;
                 System.Diagnostics.Debug.WriteLine(error.GetType().Name);
             }
-            return new {historySaved,done=entries.Count(x=>x.Success),results=rows.Cast<Package>().Select((pkg,i)=>new {
-                id=pkg.Id,key=pkg.Key,name=prefs.Privacy?"••••":pkg.Name,state=updates.ElementAtOrDefault(i)?.State.ToString()??"Skipped",
-                code=updates.ElementAtOrDefault(i)?.ErrorCode,success=i<entries.Length&&entries[i].Success}).ToArray()};
+            return new {historySaved,done=entries.Count(x=>x.Success),results=rows.Cast<Package>().Select((pkg,i)=>{
+                var u=updates.ElementAtOrDefault(i);
+                return new {
+                    id=pkg.Id,key=pkg.Key,name=prefs.Privacy?"••••":pkg.Name,
+                    state=u?.State.ToString()??"Skipped",
+                    code=u?.ErrorCode,
+                    reason=u?.ReasonCode??"failed",
+                    retryable=u?.Retryable??false,
+                    detail=prefs.Privacy?null:u?.SafeDetail,
+                    success=i<entries.Length&&entries[i].Success
+                };
+            }).ToArray()};
         }
         string title=action switch {
             HubAction.Uninstall=>L.T("Run uninstaller?"),
