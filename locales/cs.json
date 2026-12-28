@@ -865,5 +865,9 @@
   "Empty quarantine": "Vyprázdnit karanténu",
   "Delete filtered": "Smazat filtrované",
   "Confirm": "Potvrdit",
-  "Stop": "Zastavit"
+  "Stop": "Zastavit",
+  "Managers contact registries and may run install scripts.": "Správci se připojují k registrům a mohou spouštět instalační skripty.",
+  "Scan all sources": "Prověřit všechny zdroje",
+  "On demand": "Na vyžádání",
+  "No version comparison. The manager checks when you update.": "Verze nelze porovnat. Správce je ověří při aktualizaci."
 }

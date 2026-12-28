@@ -105,7 +105,7 @@ internal static class Rpc {
                 Require(count==1);
                 TweakCatalog.Import(p.GetProperty("profile").GetString());break;
             case "hub.list":
-                Require(count==2&&p.GetProperty("tab").GetString() is "undo" or "apps" or "winget" or "pins" or "history" or "left" or "startup" or "appx" or "storage");
+                Require(count==2&&p.GetProperty("tab").GetString() is "undo" or "apps" or "winget" or "center" or "pins" or "history" or "left" or "startup" or "appx" or "storage");
                 p.GetProperty("unknown").GetBoolean();break;
             case "hub.prepare":
                 Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "unpin" or "show" or "update" or "export" or "move" or "toggle" or "remove");

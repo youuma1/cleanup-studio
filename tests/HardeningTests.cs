@@ -252,6 +252,35 @@ internal static class HardeningTests {
             "Example        Test.Example     1.0        1.1        winget\n";
         var upgrades=WinGet.Parse(versions,0);
         check(upgrades.Packages.Count==1&&upgrades.Packages[0].Id=="Test.Example","WinGet excludes equal versions");
+        static UpdateSources.Report Inventory(string name,string text,int code=0)=>
+            UpdateSources.Parse(name,new WinGetOutput{Output=text,ExitCode=code});
+        var npmRows=Inventory("npm","""{"@org/pkg":{"current":"1","wanted":"2","latest":"3"},"same":{"current":"1","wanted":"1"}}""",1);
+        check(npmRows.Rows.Length==1&&UpdateSources.Arguments("npm",npmRows.Rows.Single()).Contains("@org/pkg@2"),"npm respects wanted, scopes and unchanged versions");
+        check(Inventory("npm","""{"--prefix":{"current":"1","wanted":"2"}}""",1) is {Rows.Length:0,Error:"Partial"},"reject option-like package");
+        check(Inventory("npm","""{"error":{"code":"E401"}}""",1).Error=="Failed","registry error is not current");
+        check(Inventory("npm","""{"error":"boom"}""",1).Error=="Failed","string npm error fails cleanly");
+        check(Inventory("pip","{}").Error=="Failed","non-array pip json fails cleanly");
+        check(Inventory("npm","""{"@тест/pkg":{"current":"1","wanted":"2"}}""",1) is {Rows.Length:0,Error:"Partial"},"reject non-ascii npm scope");
+        check(Inventory("GitHub CLI","gh bad  -owner/gh-ext  v1") is {Rows.Length:0,Error:"Partial"},"reject leading hyphen in gh owner");
+        check(Inventory("VS Code","-pub.ext@1.2") is {Rows.Length:0,Error:"Partial"},"reject leading hyphen in vscode publisher");
+        reject(()=>UpdateSources.Arguments("PowerShell",new Package{Manager="PowerShell",Source="PowerShell",Id="a';calc;'",Installed="1"}),"reject shell metachars in powershell module");
+        reject(()=>UpdateSources.Arguments("pip",new Package{Manager="pip",Source="pip",Id="../evil",Installed="1",Available="2"}),"reject path traversal in pip id");
+        reject(()=>UpdateSources.Arguments("npm",new Package{Manager="npm",Source="npm",Id="pkg",Installed="1",Available="-bad"}),"reject leading hyphen in version");
+        check(Inventory("pip","""[{"name":"foo","version":"1","latest_version":"2"},{"name":"FOO","version":"1","latest_version":"3"}]""").Rows.Length==0,"exclude conflicting pip targets");
+        check(Inventory("uv","ruff v1 [latest: 2]\n- ruff\nruff v1 [latest: 2]").Rows.Length==1,"uv deduplicates and skips commands");
+        check(WinGet.ParsePinList("unexpected format",0).Incomplete&&!WinGet.ParsePinList("Закрепления не настроены.",0).Incomplete,"distinguish unknown pins from empty pins");
+        check(!Shell.HubPlan.ValidRows(Shell.HubAction.Update,[new Package{PinsUnknown=true},new Package()]),"reject batch with unknown pins");
+        var held=Inventory("Chocolatey","test|1|2|true",2).Rows.Single();
+        check(held.Pinned&&Inventory("Scoop","Name Installed Latest\nfoo 1 2 Held").Rows.Single().Pinned,"preserve holds");
+        reject(()=>UpdateSources.Arguments("Chocolatey",held),"cannot upgrade held package");
+        check(Inventory("Skills","""[{"name":"demo","scope":"global","status":"outdated","modified":false,"hash":"abc","latestHash":"def"},{"name":"local","scope":"global","status":"outdated","modified":true,"hash":"a","latestHash":"b"}]""",1) is {Rows.Length:1,Error:"Partial"},"skip modified skills");
+        foreach(var sampleTool in new[]{("VS Code","editor.tool@1.2"),(".NET","dotnet-x  1.0  dotnet-x"),("GitHub CLI","gh demo  org/gh-demo  v1"),("PowerShell","""[{"name":"Test","version":"1"}]""")})
+            check(Inventory(sampleTool.Item1,sampleTool.Item2).Rows.Single().Available=="",sampleTool.Item1+" on demand only");
+        check(UpdateSources.Parse("uv",new WinGetOutput{Output="ruff v1 [latest: 2]",Truncated=true}) is {Rows.Length:0,Error:"Failed"},"reject truncated results");
+        var savedUpdate=new WinGetHistoryEntry{Success=true,Manager="pip",Source="pip",Id="demo",FromVersion="1",ToVersion="2"};
+        check(UpdateSources.Reverse(savedUpdate) is {Installed:"2",Available:"1"},"restore exact previous version");
+        savedUpdate.Success=false;
+        check(UpdateSources.Reverse(savedUpdate)==null,"no reverse for failed install");
 
         if(Environment.GetEnvironmentVariable("CLEANUP_STRESS_VAULT")=="1")StressVault(dir,check);
         var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));

@@ -865,5 +865,9 @@
   "Empty quarantine": "Empty quarantine",
   "Delete filtered": "Delete filtered",
   "Confirm": "Confirm",
-  "Stop": "Stop"
+  "Stop": "Stop",
+  "Managers contact registries and may run install scripts.": "Managers contact registries and may run install scripts.",
+  "Scan all sources": "Scan all sources",
+  "On demand": "On demand",
+  "No version comparison. The manager checks when you update.": "No version comparison. The manager checks when you update."
 }

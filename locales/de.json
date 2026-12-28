@@ -865,5 +865,9 @@
   "Empty quarantine": "Quarantäne leeren",
   "Delete filtered": "Gefilterte löschen",
   "Confirm": "Bestätigen",
-  "Stop": "Anhalten"
+  "Stop": "Anhalten",
+  "Managers contact registries and may run install scripts.": "Paketmanager greifen auf Paketquellen zu und können Installationsskripte ausführen.",
+  "Scan all sources": "Alle Quellen prüfen",
+  "On demand": "Auf Anfrage",
+  "No version comparison. The manager checks when you update.": "Kein Versionsvergleich. Der Paketmanager prüft beim Aktualisieren."
 }

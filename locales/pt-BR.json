@@ -865,5 +865,9 @@
   "Empty quarantine": "Esvaziar quarentena",
   "Delete filtered": "Excluir filtrados",
   "Confirm": "Confirmar",
-  "Stop": "Parar"
+  "Stop": "Parar",
+  "Managers contact registries and may run install scripts.": "Os gerenciadores acessam repositórios e podem executar scripts de instalação.",
+  "Scan all sources": "Verificar todas as fontes",
+  "On demand": "Sob demanda",
+  "No version comparison. The manager checks when you update.": "Sem comparação de versões. O gerenciador verificará a versão ao atualizar."
 }

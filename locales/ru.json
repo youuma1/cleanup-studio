@@ -865,5 +865,9 @@
   "Empty quarantine": "Очистить всю корзину",
   "Delete filtered": "Удалить по фильтру",
   "Confirm": "Подтвердить",
-  "Stop": "Остановить"
+  "Stop": "Остановить",
+  "Managers contact registries and may run install scripts.": "Менеджеры обращаются к репозиториям и могут запускать скрипты установки.",
+  "Scan all sources": "Проверить все источники",
+  "On demand": "По запросу",
+  "No version comparison. The manager checks when you update.": "Сравнение версий недоступно. Менеджер проверит версию при обновлении."
 }

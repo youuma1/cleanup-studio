@@ -7,6 +7,10 @@ using System.Text.Json;
 using CleanupStudio;
 
 int passed=0;
+if(args is ["--update-inventory"]){
+    UpdateSources.Scan(report=>Console.WriteLine($"{report.Name}: {report.Rows.Length} ({report.Error??"OK"})"),default).GetAwaiter().GetResult();
+    return;
+}
 if(args is ["--ui-review"] or ["--vault-review"]){
     Live.Review(args[0]=="--vault-review");
     return;

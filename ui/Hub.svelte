@@ -7,10 +7,22 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean}
+ type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean}
  type Listing={rows:Row[],worker:string,state?:string,status?:string,partial?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={id?:string,key?:string,name:string,state:string,code?:number,success?:boolean}
  import {t} from './locale.svelte'
+ type Batch={name:string,error?:string,rows:Row[]}
+ let extended=$state(false),source=$state(''),manual=$state(false)
+ let batches=$state.raw<Batch[]>([])
+ const isManual=(r:Row)=>!!r.manager&&r.manager!=='WinGet'&&!r.available
+ function receive(batch:Batch){
+  batches=[...batches.filter(b=>b.name!==batch.name),batch]
+  rows=batches.flatMap(b=>b.rows)
+ }
+ function center(){
+  extended=!extended
+  return open('winget')
+ }
  let current=$state<{step:number,total:number,name:string,key?:string}>()
  $effect(()=>{
   const update=(e:Event)=>current=(e as CustomEvent).detail
@@ -30,6 +42,8 @@
   return (clean.slice(0,2)||'••').toUpperCase()
  }
  let tab=$state(''),rows=$state<Row[]>([]),data=$state<Listing>(),unknown=$state(false),query=$state(''),filter=$state('all'),order=$state('name')
+ const actionable=$derived(rows.filter(x=>!isManual(x)))
+ const tools=$derived(rows.filter(isManual))
  let picked=$state<string[]>([]),note=$state(''),refreshError=$state(false),details=$state(''),loading=$state(false),wingetFilter=$state('all')
  import {labelsFor} from './labels'
  const labels=$derived(labelsFor(t))
@@ -39,7 +53,7 @@
  const protectedCount=$derived(rows.filter(x=>x.risk==='protected').length)
  const visible=$derived.by(()=>{
   const matches=searchMatcher(query)
-  const list=rows.filter(x=>(tab!=='appx'||showSystem||x.risk!=='protected')&&matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??''))&&
+  const list=rows.filter(x=>(tab!=='winget'||!extended||isManual(x)===manual&&(!source||source===x.manager))&&(tab!=='appx'||showSystem||x.risk!=='protected')&&matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??''))&&
    (tab==='winget'?(wingetFilter==='all'||(wingetFilter==='pinned'?!!x.pinned:!x.pinned)):(filter==='all'||(filter==='broken'?x.broken:filter==='on'?x.on:!x.on))))
   if(tab==='appx')list.sort((a,b)=>Number(a.risk==='protected')-Number(b.risk==='protected'))
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
@@ -55,8 +69,20 @@
   tab=key;query='';filter='all';wingetFilter='all';picked=[];rows=[];data=undefined
  }
  async function load(key:string){
-  reset(key);if(key==='tweaks')return
+  reset(key);source='';manual=false;batches=[];if(key==='tweaks')return
   loading=true
+  if(key==='winget'&&extended){
+   const onBatch=(e:Event)=>receive((e as CustomEvent<Batch>).detail)
+   events.addEventListener('source.ready',onBatch)
+   try{
+    const response=await call<{batches:Batch[]}>('hub.list',{tab:'center',unknown})
+    batches=response.batches
+    rows=batches.flatMap(b=>b.rows)
+    data={worker:'',rows:[],state:actionable.length?'updates':'current'}
+   }catch(e){rows=[];batches=[];throw e}
+   finally{events.removeEventListener('source.ready',onBatch);loading=false}
+   return
+  }
   const result=await call<Row[]|Listing>('hub.list',{tab:key,unknown})
   if(Array.isArray(result))rows=result
   else {
@@ -86,11 +112,11 @@
   if(ids.length)return act('update',ids)
   return open('winget')
  }
- const unpinnedVisible=$derived(visible.filter(x=>!x.pinned&&known(x.installed)&&known(x.available)))
+ const unpinnedVisible=$derived(visible.filter(x=>!x.pinsUnknown&&!x.pinned&&known(x.installed)&&known(x.available)))
  function known(value?:string){
   return !!value?.trim()&&!['unknown','неизвестно','—','-','?'].includes(value.trim().toLowerCase())
  }
- function eligible(x:Row){return tab==='left'||tab==='winget'||tab==='appx'&&x.risk==='safe'}
+ function eligible(x:Row){return tab==='left'||tab==='winget'&&!x.pinsUnknown&&!(x.pinned&&x.manager&&x.manager!=='WinGet')||tab==='appx'&&x.risk==='safe'}
  const selection=$derived.by(()=>{
   const ids=new Set(picked)
   return ids.size?visible.filter(x=>eligible(x)&&ids.has(x.id)):[]
@@ -101,7 +127,7 @@
   if(action==='update'){
    const wanted=new Set(ids)
    confirmRows=rows.filter(x=>wanted.has(x.id))
-   if(!single||confirmRows.length!==1||confirmRows[0].pinned||!known(confirmRows[0].installed)||!known(confirmRows[0].available)){
+   if(extended||!single||confirmRows.length!==1||confirmRows[0].pinsUnknown||confirmRows[0].pinned||!known(confirmRows[0].installed)||!known(confirmRows[0].available)){
     confirmation.returnValue=''
    const accepted=await new Promise<boolean>(resolve=>{
     confirmation.onclose=()=>{
@@ -161,31 +187,47 @@
 <div class="heading"><h1>{mode==='apps'?t('Apps'):labels[mode]}</h1>
  {#if tabs.length}
   <div class="segmented hub-tabs">{#each tabs as key}
-   <button disabled={!!busy} class={{active:key===tab||key==='winget'&&wing}} aria-pressed={key===tab||key==='winget'&&wing} onclick={()=>open(key)} aria-label={labels[key]}>{labels[key]}{#if key==='winget'&&tab==='winget'&&data?.state!=='missing'&&data?.state!=='error'} · {rows.length}{/if}</button>
+   <button disabled={!!busy} class={{active:key===tab||key==='winget'&&wing}} aria-pressed={key===tab||key==='winget'&&wing} onclick={()=>open(key)} aria-label={labels[key]}>{labels[key]}{#if key==='winget'&&tab==='winget'&&data?.state!=='missing'&&data?.state!=='error'} · {actionable.length}{/if}</button>
   {/each}</div>
  {/if}
  {#if tab==='winget'}
     <div class="wg-summary-actions">
+     <button class="scope" disabled={!!busy} aria-pressed={extended} onclick={center}>{extended?'WinGet':t('Scan all sources')}</button>
      <details class="more">
       <summary aria-label={t('Settings')}>•••</summary>
       <div class="menu">
        {#each ['pins','history'] as key}<button disabled={!!busy} onclick={()=>open(key)}>{labels[key]}</button>{/each}
        <label><input disabled={!!busy} type="checkbox" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
-       <button disabled={!data||!!busy} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
+       <button disabled={!data||!!busy||extended} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
       </div>
      </details>
-     <button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{t('Update all')} · {unpinnedVisible.length}</button>
+     {#if !manual}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{t('Update all')} · {unpinnedVisible.length}</button>{/if}
      <button type="button" class="wg-check" aria-label={t('Check again')} title={t('Check again')} disabled={!!busy} onclick={()=>open('winget')}><RefreshCw/></button>
     </div>
  {:else if tab!=='tweaks'}<button disabled={!!busy} title={t('Refresh')} aria-label={t('Refresh')} onclick={()=>open(tab)}><RefreshCw/></button>{/if}</div>
- {#if busy&&!current}<article class="meter" aria-live="polite">{loading?(labels[tab]??t('Apps'))+' · '+t('Scanning…'):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{#if loading}<div class="skeleton"></div>{/if}{/if}
+ {#if busy&&!current&&!(extended&&loading&&tab==='winget')}<article class="meter" aria-live="polite">{loading?(labels[tab]??t('Apps'))+' · '+t('Scanning…'):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{#if loading}<div class="skeleton"></div>{/if}{/if}
 <dialog {@attach confirmationKeys} bind:this={confirmation} aria-label={t('Update')}>
  <form method="dialog">
-  <strong>{t('Update')} ({confirmRows.length})?</strong>
-  {#each confirmRows as x}<p>{mask(x.name)}{#if x.pinned} <span class="pill-badge">{t('Pinned')}</span>{/if}</p>{/each}
-  <div class="confirm-actions"><button value="no">{t('Cancel')}</button><button class="active" value="yes">{t('Update')}</button></div>
+  <strong>{tab==='history'?t('Undo'):t('Update')} ({confirmRows.length})?</strong>
+  {#if extended||tab==='history'}<p>{t('Managers contact registries and may run install scripts.')}</p>{/if}
+  {#each confirmRows as x}<p>{mask(x.name)} · {x.source} · {x.installed}{x.available?' → '+x.available:''}{#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.pinned} <span class="pill-badge">{t('Pinned')}</span>{/if}</p>{/each}
+  <div class="confirm-actions"><button value="no">{t('Cancel')}</button><button class="active" value="yes">{tab==='history'?t('Undo'):t('Update')}</button></div>
  </form>
 </dialog>
+{#if tab==='winget'&&extended}
+ <div class="sources" aria-live="polite">
+  <button disabled={!!busy&&!loading} aria-pressed={!source&&!manual} onclick={()=>{source='';manual=false;picked=[];wingetFilter='all'}}>{t('All')} · {actionable.length}</button>
+  {#each batches as b (b.name)}
+   <button class={{issue:!!b.error}} aria-pressed={source===b.name} disabled={!!busy&&!loading}
+    onclick={()=>{source=source===b.name?'':b.name;manual=!!source&&b.rows.some(isManual);picked=[];wingetFilter='all'}}>
+    {b.name} <b>{b.rows.length}</b>{#if b.error} · {t(b.error)}{/if}
+   </button>
+  {/each}
+  {#if tools.length}<button disabled={!!busy&&!loading} aria-pressed={manual&&!source} onclick={()=>{manual=true;source='';picked=[];wingetFilter='all'}}>{t('On demand')} · {tools.length}</button>{/if}
+  {#if loading}<button onclick={()=>call('cancel')}>{t('Checking…')} · {t('Cancel')}</button>{/if}
+ </div>
+ {#if manual}<p class="wg-warn">{t('No version comparison. The manager checks when you update.')}</p>{/if}
+{/if}
 <fieldset disabled={!!busy&&!current}>
  {#if results.length&&(tab==='history'||tab==='winget')}
   <article class="wg-results" data-update-results aria-live="polite">
@@ -205,16 +247,16 @@
  {/if}
  {#if tab==='winget'}
   <article class="wg-summary" data-winget-summary data-state={data?.state??''}>
-   <h2 class="wg-count">{t('Available updates: {0}', rows.length.toLocaleString(document.documentElement.lang))}</h2>
+   <h2 class="wg-count">{t('Available updates: {0}', actionable.length.toLocaleString(document.documentElement.lang))}</h2>
    {#if data?.state!=='missing'&&data?.state!=='error'}
     <div class="wg-controls" inert={!!busy}>
-     {#if visible.length&&!selection.length}<button disabled={wingetFilter!=='pinned'&&!unpinnedVisible.length} onclick={()=>picked=(wingetFilter==='pinned'?visible:unpinnedVisible).map(x=>x.id)}>{t('Select all')}</button>{/if}
+     {#if !manual&&visible.length&&!selection.length}<button disabled={wingetFilter!=='pinned'&&!unpinnedVisible.length} onclick={()=>picked=(wingetFilter==='pinned'?visible.filter(eligible):unpinnedVisible).map(x=>x.id)}>{t('Select all')}</button>{/if}
      <input class="field" aria-label={t('Search')} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>
-     <div class="segmented" role="group" aria-label={t('Source')}>
+     {#if !manual}<div class="segmented" role="group" aria-label={t('Source')}>
       <button type="button" class={{ active: wingetFilter==='all' }} aria-pressed={wingetFilter==='all'} onclick={()=>wingetFilter='all'}>{t('All')}</button>
       <button type="button" class={{ active: wingetFilter==='pinned' }} aria-pressed={wingetFilter==='pinned'} onclick={()=>wingetFilter='pinned'}>{t('Pinned')}</button>
       <button type="button" class={{ active: wingetFilter==='unpinned' }} aria-pressed={wingetFilter==='unpinned'} onclick={()=>wingetFilter='unpinned'}>{t('Not pinned')}</button>
-     </div>
+     </div>{/if}
     </div>
     {#if data?.partial}<p class="wg-warn" role="status">{t('Partial list: some rows could not be read.')}</p>{/if}
    {/if}
@@ -277,34 +319,36 @@
    <div class="wg-list">
     {#each visible as x,i (x.id)}
      <div class={{'wg-card':true,pinned:!!x.pinned}}>
-      <input type="checkbox" disabled={!!busy} aria-label={t('Select')} value={x.id} bind:group={picked}/>
+      {#if !manual}<input type="checkbox" disabled={!!busy||!eligible(x)} aria-label={t('Select')} value={x.id} bind:group={picked}/>{/if}
       <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
       <div class="wg-main">
-       <div class="wg-title"><b>{mask(x.name)}</b>{#if x.pinned}<span class="pill-badge">{t('Pinned')}</span>{/if}</div>
-       <p class="wg-meta">{mask([x.idText??x.key,x.source].filter(known).join(' · '))}</p>
+       <div class="wg-title"><b>{mask(x.name)}</b>{#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.pinned}<span class="pill-badge">{t('Pinned')}</span>{/if}</div>
+       <p class="wg-meta">{mask([x.idText===x.name?undefined:x.idText??x.key,x.source].filter(known).join(' · '))}</p>
       </div>
-      <p class="wg-version">{#if known(x.installed)&&known(x.available)}<span class="old">{x.installed}</span><span aria-hidden="true">→</span><span class="new">{x.available}</span>{:else}{known(x.installed)?x.installed:t('Unknown')} · {known(x.available)?x.available:t('Unknown')}{/if}</p>
+      <p class="wg-version">{#if manual}{x.installed}{:else if known(x.installed)&&known(x.available)}<span class="old">{x.installed}</span><span aria-hidden="true">→</span><span class="new">{x.available}</span>{:else}{known(x.installed)?x.installed:t('Unknown')} · {known(x.available)?x.available:t('Unknown')}{/if}</p>
       <div class="wg-actions">
        {#if current&&(current.key?current.key===x.key:current.name===x.name)}
         <div class="inline-progress" role="status">{current.step} / {current.total}<progress aria-label={t('Progress')}></progress></div>
         <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
        {:else}
-        <details class="more">
+        {#if !x.manager||x.manager==='WinGet'}<details class="more">
          <summary aria-label={t('Details')+' · '+mask(x.name)}>•••</summary>
          <div class="menu">
           <button disabled={!!busy} onclick={()=>act('show',[x.id])}><Info/>{t('Details')}</button>
           <button disabled={!!busy||!!x.pinned} onclick={()=>act('pin',[x.id])}>{x.pinned?t('Pinned'):t('Pin')}</button>
          </div>
-        </details>
-        <button type="button" disabled={!!busy} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{t('Update')}</button>
+        </details>{/if}
+        <button type="button" disabled={!!busy||!!(x.pinned&&x.manager&&x.manager!=='WinGet')} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{t('Update')}</button>
        {/if}
       </div>
      </div>
     {/each}
    </div>
-  {:else if rows.length>0&&!busy}
+  {:else if rows.length>0&&!busy&&(actionable.length||source||manual||query)}
    <article class="empty-card"><Illustration kind="search"/><p role="status">{t('No matches')}</p>
-    <button type="button" onclick={()=>{picked=[];query='';wingetFilter='all'}}>{t('Reset')}</button></article>
+    <button type="button" onclick={()=>{picked=[];source='';manual=false;query='';wingetFilter='all'}}>{t('Reset')}</button></article>
+  {:else if extended&&!busy&&(!batches.length||batches.some(b=>b.error)||source||manual)}
+   <p role="status">{!batches.length?t('Unavailable'):batches.some(b=>b.error)?t('Partial list: some rows could not be read.'):t('No matches')}</p>
   {:else if data?.state==='current'&&!busy}
    <article class="empty-card" data-winget-state="current">
     <Illustration kind="vault"/>
@@ -320,7 +364,7 @@
   {/if}
   <div class="entry">
    {#if eligible(x)}
-    <input type="checkbox" disabled={!!busy} aria-label={t('Select')} value={x.id} bind:group={picked}/>
+    {#if !manual}<input type="checkbox" disabled={!!busy||!eligible(x)} aria-label={t('Select')} value={x.id} bind:group={picked}/>{/if}
    {/if}
    {#if tab!=='storage'}
     <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
@@ -340,6 +384,7 @@
     {/if}
    {:else if tab==='pins'}<button class="row-btn" onclick={()=>act('unpin',[x.id])}><PinOff/>{t('Unpin')}</button>
    {:else if tab==='history'}{x.on?t('Success'):t('Failed')}
+    {#if x.reversible}<button disabled={!!busy} onclick={()=>act('update',[x.id])}>{t('Undo')} · {x.available}</button>{/if}
    {:else if tab==='startup'}
     <div class="startup-ctrl">
      {#if x.broken}<span class="badge warn">{labels.broken}</span>{/if}
@@ -391,6 +436,15 @@
 {/if}
 </fieldset>
 <style>
+ .sources{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 12px}
+ .sources button,.scope{min-height:34px;background:var(--panel);border:1px solid var(--hairline);font-size:13px;border-radius:12px}
+ .sources b{color:var(--muted);font-variant-numeric:tabular-nums}
+ .sources button[aria-pressed=true]{color:var(--mint);background:var(--tint);border-color:currentColor}
+ .sources .issue{border-style:dashed}
+ .wg-version{overflow-wrap:anywhere}
+ dialog form{max-height:70vh;overflow:auto}
+ dialog .confirm-actions{position:sticky;bottom:0;background:var(--panel)}
+
  .heading>button{margin-left:auto}
  .searchbar{position:sticky;top:0;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);z-index:2;padding:10px 0}
  .searchbar .field{flex:1 1 200px;min-width:120px;width:auto}
@@ -449,7 +503,7 @@
  .wg-version{margin:2px 0 0;display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;font-size:13.5px;color:var(--muted);flex-wrap:wrap}
  .wg-version .old{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 55%,transparent)}
  .wg-version .new{color:var(--mint);font-weight:700;font-size:14.5px}
- .wg-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto}
+ .wg-actions{min-width:206px;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto}
  .wg-update{min-height:38px;padding:8px 18px;min-width:112px;font-size:13.5px;justify-content:center;white-space:nowrap}
  .wg-results{padding:14px 16px;border:1px solid var(--hairline);border-radius:16px;background:var(--panel);display:flex;flex-direction:column;gap:4px}
  .wg-results .primary{align-self:flex-start;margin-top:6px}
@@ -472,6 +526,7 @@
  .startup-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  @media(max-width:1040px){
   .wg-card{gap:8px;padding:10px}
+  .wg-actions{min-width:174px}
   .wg-version{flex-basis:135px}
   .wg-update{min-width:90px;padding:8px 12px}
  }

@@ -127,6 +127,11 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
 
 let plan:string[]=[],aiDirect=false,hubAction=''
 const wingetUpdated=new Set<string>()
+const extraPackages=[
+ ['npm','@example/agent','1.2.0','1.3.0'],['uv','ruff','0.12.1','0.12.2'],['pip','httpx','0.27.0','0.28.1'],
+ ['Skills','ui-review','a146ffe','cf90a14'],['VS Code','example.theme','3.1.0',''],['.NET','dotnet-format','5.1.0','']
+].map(([manager,name,installed,available])=>({id:manager+'|'+name,key:manager+'|'+name,manager,name,installed,available,source:manager,idText:name,pinned:false}))
+const recentUpdates:Record<string,unknown>[]=[]
 const wingetBase=[
  {id:'w0',name:'Studio Editor',key:'Northwind.StudioEditor',idText:'Northwind.StudioEditor',info:'4.2.1 → 4.3.0',installed:'4.2.1',available:'4.3.0',source:'winget',scope:'machine',pinned:false,on:false},
  {id:'w1',name:'Vector Tools',key:'Atelier.VectorTools',idText:'Atelier.VectorTools',info:'1.9.4 → 2.0.1',installed:'1.9.4',available:'2.0.1',source:'winget',scope:'user',pinned:false,on:false},
@@ -289,7 +294,8 @@ async function dispatch(method:string,p:Params){
      const fail=new Set<string>(Array.isArray(hook.fail)?hook.fail:[])
      let done=0
      for(let i=0;i<ids.length;i++){
-      const row=wingetBase.find(x=>x.id===tokens[i])
+      const undo=tokens[i].startsWith('undo:')
+      const row=[...wingetBase,...extraPackages].find(x=>x.id===(undo?tokens[i].slice(5):tokens[i]))
       const key=row?.key??tokens[i],name=row?.name??key
       emit('package',{step:i+1,total:ids.length,name,key})
       const started=generation
@@ -299,8 +305,16 @@ async function dispatch(method:string,p:Params){
        results.push({id:key,key,name,state:'Failed',code:1603,success:false})
       }else{
        done++
-       wingetUpdated.add(row?.id??tokens[i])
-       results.push({id:key,key,name,state:'Updated',success:true})
+       if(undo&&row){
+        wingetUpdated.delete(row.id)
+        const index=recentUpdates.findIndex(entry=>entry.id===tokens[i])
+        if(index>=0)recentUpdates.splice(index,1)
+       }else if(row){
+        if(row.available)wingetUpdated.add(row.id)
+        recentUpdates.unshift({...row,id:'undo:'+row.id,info:row.source+' · '+row.installed+(row.available?' → '+row.available:''),
+          installed:row.available,available:row.installed,reversible:['pip','npm'].includes(row.source),on:true})
+       }
+       results.push({id:key,key,name,state:row?.available?'Updated':'Completed',success:true})
       }
      }
      return {historySaved:true,done,results}
@@ -316,6 +330,19 @@ async function dispatch(method:string,p:Params){
      {id:'a1',name:'Orbit Launcher',info:'Orbit Interactive · 2.8.0',date:'2026-02-28',sort:'20260228',bytes:GB},
      {id:'a2',name:'Vector Tools',info:'Atelier Software · 1.9.4',date:'2026-01-19',sort:'20260119',bytes:680*MB}
    ]}
+   if(p.tab==='center'){
+    const start=generation
+    const batches=[]
+    for(const name of ['WinGet',...new Set(extraPackages.map(x=>x.manager))]){
+     await new Promise(resolve=>setTimeout(resolve,85))
+     if(start!==generation)throw -32800
+     const rows=(name==='WinGet'?wingetBase.map(x=>({...x,manager:name})):extraPackages.filter(x=>x.manager===name)).filter(x=>!wingetUpdated.has(x.id))
+     const batch={name,rows}
+     emit('source.ready',batch)
+     batches.push(batch)
+    }
+    return {batches}
+   }
    if(p.tab==='winget'){
     const hook=(globalThis as any).__wingetMock??{}
     if(hook.state==='missing'||hook.state==='error')
@@ -326,7 +353,7 @@ async function dispatch(method:string,p:Params){
    if(p.tab==='pins')return {worker:'winget',rows:[
      {id:'p0',name:'Orbit Launcher',info:'Orbit.Launcher · 2.8.*'}
    ]}
-   if(p.tab==='history')return {worker:'winget',rows:[
+   if(p.tab==='history')return {worker:'winget',rows:[...recentUpdates,
      {id:'h0',name:'Studio Editor',info:'4.1.0 → 4.2.1',date:'2026-03-14',on:true,key:'Northwind.StudioEditor'}
    ]}
    if(p.tab==='startup')return {worker:'',rows:startupEntries.map(x=>({...x}))}

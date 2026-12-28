@@ -865,5 +865,9 @@
   "Empty quarantine": "清空隔离区",
   "Delete filtered": "删除筛选结果",
   "Confirm": "确认",
-  "Stop": "停止"
+  "Stop": "停止",
+  "Managers contact registries and may run install scripts.": "包管理器会访问软件源，并可能运行安装脚本。",
+  "Scan all sources": "检查所有来源",
+  "On demand": "按需更新",
+  "No version comparison. The manager checks when you update.": "无法比较版本。更新时由包管理器检查。"
 }
