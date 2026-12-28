@@ -546,10 +546,10 @@
    {/each}
   </div>
   <select bind:value={group} aria-label={t('Group')}>
-  {#each [t('All groups'),t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development')] as g,i}<option value={i-1}>{g}</option>{/each}</select>
+  {#each [t('All groups'),t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development'),t('Recycle Bin')] as g,i}<option value={i-1}>{g}</option>{/each}</select>
   {#if plan&&!plan.preview}
    {const eligible=$derived(rows.filter(r=>r.enabled&&(direct?r.direct:r.id!=='bin')))}
-   <button disabled={!!busy||!eligible.length} onclick={()=>{const on=selected.length<eligible.length;for(const r of eligible)r.selected=on}}>{selected.length&&selected.length>=eligible.length?t('Clear'):t('Select all')}</button>
+   <button disabled={!!busy||!eligible.length} onclick={()=>{const on=selected.length<eligible.length;for(const r of eligible)r.selected=on}}>{selected.length&&selected.length>=eligible.length?t('Clear selection'):t('Select all')}</button>
   {/if}
  </div>
  {/if}
@@ -577,7 +577,12 @@
      </div>
     {/each}
     {/each}
-    {#if !rows.length}<p>{t("No results")}</p>{/if}
+    {#if !rows.length}
+     {#if group>=0}
+      <p role="status">{t('No matches')}</p>
+      <button onclick={()=>group=-1}>{t('Reset')}</button>
+     {:else}<p role="status">{t("No results")}</p>{/if}
+    {/if}
    </article>
    {#if inspectedRow&&rows.some(r=>r.id===inspectedRow?.id)}
     <article class="inspector-pane" aria-label={t('Inspector')}>

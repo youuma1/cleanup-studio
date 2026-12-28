@@ -77,9 +77,10 @@ function radar(){
 const caches=([
  ['browser-chrome','Browser cache · Chrome',1],
  ['user-temp-files','Temporary files',0],
- ['windows-thumbnails','Thumbnail cache',0]
+ ['windows-thumbnails','Thumbnail cache',0],
+ ['bin','Recycle Bin',5]
 ] as const).map(([id,name,group],i)=>({
- name:String(name),id:String(id),group,files:[String(name)],direct:id!=='user-temp-files',count:245*(i+1),enabled:true,selected:true,status:'Ready',bytes:GB*(3-i)
+ name:String(name),id:String(id),group,files:id==='bin'?[]:[String(name)],direct:id!=='user-temp-files',count:245*(i+1),enabled:true,selected:id!=='bin',status:'Ready',bytes:id==='bin'?GB/2:GB*(3-i)
 }))
 const downloads=['Setup.exe','Studio.msi','Tools.exe'].map((name,i)=>({name,id:'download'+i,ext:name.slice(-4),
  category:'installer',ageDays:38+i,date:ago(38+i),bytes:(i+1)*GB}))
@@ -125,7 +126,7 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
  return {delta}
 }
 
-let plan:string[]=[],aiDirect=false,hubAction=''
+let plan:string[]=[],cleanupDirect=false,aiDirect=false,hubAction=''
 const wingetUpdated=new Set<string>()
 const extraPackages=[
  ['npm','@example/agent','1.2.0','1.3.0'],['pnpm','biome','1.9.3','1.9.4'],['uv','ruff','0.12.1','0.12.2'],['pip','httpx','0.27.0','0.28.1'],
@@ -252,7 +253,9 @@ async function dispatch(method:string,p:Params){
  case 'ai.scan':case 'ai.folders.add':case 'ai.folders.remove':return radar()
  case 'ai.prepare':
    aiDirect=!!p.direct;plan=p.ids??[];return {planId:method,direct:aiDirect}
- case 'cleanup.prepare':case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
+ case 'cleanup.prepare':
+   cleanupDirect=!!p.direct;plan=p.ids??[];return {planId:method}
+ case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
    plan=p.ids??[];return {planId:method}
  case 'ai.execute':{
    const selected=new Set(plan)
@@ -412,9 +415,14 @@ async function dispatch(method:string,p:Params){
  case 'preset.import':simulated();return prefs
  case 'cleanup.scan':return {preview:false,scanId:'cleanup',profile:p.profile,rows:caches.filter(available).map(x=>({...x,profile:p.profile}))}
  case 'cleanup.execute':{
-   const moved=move(caches,plan,'Cleanup')
-   recordAudit('cleanup',moved.quarantined,moved.bytes,true,'Cleanup')
-   return {...moved,quarantined:true,groups:[],outcome:'Quarantined'}
+   const picked=caches.filter(x=>available(x)&&plan.includes(x.id)&&(cleanupDirect?x.direct:x.id!=='bin'))
+   if(cleanupDirect)for(const x of picked)removed.add(x.id)
+   else move(picked,plan,'Cleanup')
+   plan=[]
+   const bytes=sum(picked)
+   recordAudit('cleanup',picked.length,bytes,!cleanupDirect,'Cleanup')
+   return {bytes,seconds:.4,failed:0,skipped:0,delta:cleanupDirect?bytes:0,quarantined:!cleanupDirect,
+     groups:picked.map(({group,bytes})=>({group,bytes})),outcome:'Completed'}
  }
  case 'sweeper.scan':return {scanId:'downloads',folder:'C:\\Downloads',totalBytes:sum(downloads.filter(available)),skipped:0,errors:0,rows:downloads.filter(available)}
  case 'sweeper.execute':{
