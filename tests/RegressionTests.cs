@@ -704,7 +704,7 @@ internal static class RegressionTests {
 
     static void TestWinGetCancellation(Action<bool,string> check){
         string shell=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
-        var info=new ProcessStartInfo(shell,"-NoProfile -Command \"Start-Sleep -Seconds 20\"");
+        var info=WinGet.StartInfo(shell,["-NoProfile","-NonInteractive","-Command","Start-Sleep -Seconds 20"]);
         using var cts=new CancellationTokenSource(400);
         var watch=Stopwatch.StartNew();
         bool cancelled=false;
@@ -715,6 +715,13 @@ internal static class RegressionTests {
 
     static void TestProcessStartupAndUpdaterFixes(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         string work=Directory.CreateDirectory(Path.Combine(sandbox,"proc-startup-updater")).FullName;
+
+        string cliFolder=Directory.CreateDirectory(Path.Combine(work,"Тест & data")).FullName;
+        File.WriteAllText(Path.Combine(cliFolder,"fixture.txt"),"test");
+        var search=WinGet.StartInfo(Path.Combine(Environment.SystemDirectory,"where.exe"),["/Q","/R",cliFolder,"fixture.txt"]);
+        var cliResult=WinGet.Capture(search,TimeSpan.FromSeconds(10),default);
+        check(!search.UseShellExecute&&search.Arguments.Length==0&&!cliResult.TimedOut&&cliResult.ExitCode==0,
+            "CLI preserves Unicode, spaces and ampersand in a single directory argument");
 
         // H5: mutating WinGet.Capture does not kill child process on timeout
         {

@@ -70,7 +70,7 @@ internal static class UpdateSources {
             "VS Code"=>scan?["--list-extensions","--show-versions"]:["--install-extension",id],
             "Scoop"=>scan?["status"]:["update",id],
             "PowerShell"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\WindowsPowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
-                ["$ErrorActionPreference='Stop'; Update-Module -Name '"+id+"' -Scope CurrentUser -Confirm:$false"],
+                ["$ErrorActionPreference='Stop'; Update-Module -Name $env:CLEANUP_MODULE -Scope CurrentUser -Confirm:$false"],
             _=>throw new InvalidOperationException()
         };
     }
@@ -136,8 +136,9 @@ internal static class UpdateSources {
     }
 
     static WinGetOutput Invoke(Tool tool,CancellationToken token,Package row=null,string[] query=null){
-        var info=new ProcessStartInfo(tool.Exe){WorkingDirectory=Environment.SystemDirectory};
+        var info=new ProcessStartInfo(tool.Exe){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         foreach(var arg in tool.Prefix.Concat(query??Arguments(tool.Name,row)))info.ArgumentList.Add(arg);
+        if(tool.Name=="PowerShell"&&row!=null)info.Environment["CLEANUP_MODULE"]=row.Id;
         // Isolated Python excludes user packages from sys.path. Inspect their metadata explicitly.
         if(tool.Name=="pip"&&row==null){
             info.ArgumentList.Remove("--user");
