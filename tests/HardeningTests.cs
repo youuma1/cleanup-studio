@@ -252,6 +252,17 @@ internal static class HardeningTests {
             "Example        Test.Example     1.0        1.1        winget\n";
         var upgrades=WinGet.Parse(versions,0);
         check(upgrades.Packages.Count==1&&upgrades.Packages[0].Id=="Test.Example","WinGet excludes equal versions");
+        var sample=new Package{Id="Demo.App",Source="winget",Name="Demo"};
+        string[] expected=["upgrade","--id","Demo.App","--exact","--source","winget","--silent",
+            "--accept-package-agreements","--accept-source-agreements","--disable-interactivity"];
+        check(WinGet.UpdateArguments(sample).SequenceEqual(expected),"WinGet upgrade uses distinct arguments");
+        var unknownArgs=WinGet.UpdateArguments(sample,true);
+        check(unknownArgs.Length==expected.Length+1&&unknownArgs[6]=="--include-unknown"&&
+            unknownArgs.Where(a=>a!="--include-unknown").SequenceEqual(expected),"WinGet unknown version opt-in only");
+        reject(()=>WinGet.UpdateArguments(new Package{Id="Demo.App",Source="winget --force"}),"reject extra source arguments");
+        reject(()=>WinGet.UpdateArguments(new Package{Id="--all",Source="winget"}),"reject option as upgrade id");
+        var module=UpdateSources.Arguments("PowerShell",new Package{Manager="PowerShell",Id="Demo.Module"}).Single();
+        check(module.Contains("$env:CLEANUP_MODULE")&&!module.Contains("Demo.Module"),"module name stays outside PowerShell code");
         static UpdateSources.Report Inventory(string name,string text,int code=0)=>
             UpdateSources.Parse(name,new WinGetOutput{Output=text,ExitCode=code});
         var npmRows=Inventory("npm","""{"@org/pkg":{"current":"1","wanted":"2","latest":"3"},"same":{"current":"1","wanted":"1"}}""",1);

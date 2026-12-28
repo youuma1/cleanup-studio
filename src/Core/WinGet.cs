@@ -323,14 +323,11 @@ namespace CleanupStudio {
             }
             return fields.Select(x=>x.ToString().Trim()).ToArray();
         }
-        internal static string UpdateArguments(Package row) {
-            return UpdateArguments(row,false);
-        }
-        internal static string UpdateArguments(Package row,bool includeUnknown) {
+        internal static string[] UpdateArguments(Package row,bool includeUnknown=false) {
             if (row==null || !Identifier(row.Id) || !Identifier(row.Source)) throw new InvalidOperationException("Неверная запись WinGet.");
-            return "upgrade --id "+row.Id+" --exact --source "+row.Source+
-                (includeUnknown?" --include-unknown":"")+
-                " --silent --accept-package-agreements --accept-source-agreements --disable-interactivity";
+            return ["upgrade","--id",row.Id,"--exact","--source",row.Source,
+                ..includeUnknown?new[]{"--include-unknown"}:Array.Empty<string>(),
+                "--silent","--accept-package-agreements","--accept-source-agreements","--disable-interactivity"];
         }
         internal static bool IsValidPackageId(string text) {
             return Identifier(text);
@@ -351,7 +348,7 @@ namespace CleanupStudio {
         }
         public static Task<PackageScan> Check(CancellationToken token,bool includeUnknown) {
             return Task.Run(() => {
-                string args=includeUnknown?"upgrade --include-unknown --disable-interactivity":"upgrade --disable-interactivity";
+                string[] args=includeUnknown?["upgrade","--include-unknown","--disable-interactivity"]:["upgrade","--disable-interactivity"];
                 var result=Execute(args,token,true);
                 var scan=Parse(result.Output,result.ExitCode,result.Truncated);
                 if(result.TimedOut){scan.Failed=true;scan.Status="WinGet не ответил за две минуты.";}
@@ -364,7 +361,7 @@ namespace CleanupStudio {
             return Task.Run(()=>RunQueue(chosen,token,progress,(args,cancel)=>Execute(args,cancel,false),onProgress,includeUnknown));
         }
         internal static List<PackageUpdate> RunQueue(IEnumerable<Package> chosen,CancellationToken token,IProgress<(int step,int total,string name)> progress,
-            Func<string,CancellationToken,WinGetOutput> run,Action<int,int> onProgress=null,bool includeUnknown=false) {
+            Func<string[],CancellationToken,WinGetOutput> run,Action<int,int> onProgress=null,bool includeUnknown=false) {
             var results=new List<PackageUpdate>();
             var queue=chosen.ToList();
             if(onProgress!=null && queue.Count>0)onProgress(0,queue.Count);
@@ -497,7 +494,7 @@ namespace CleanupStudio {
 
         internal static Task<PinListResult> ListPinnedAsync(CancellationToken token) {
             return Task.Run(()=>{
-                var output=Execute("pin list --disable-interactivity",token,true);
+                var output=Execute(["pin","list","--disable-interactivity"],token,true);
                 if(output.TimedOut||output.Truncated)return new PinListResult {Incomplete=true,Status="WinGet не ответил при чтении списка закреплений."};
                 return ParsePinList(output.Output,output.ExitCode,output.Error);
             },token);
@@ -506,7 +503,7 @@ namespace CleanupStudio {
         internal static Task<string> PinPackageAsync(string id,CancellationToken token) {
             if(!Identifier(id))throw new ArgumentException("Некорректный идентификатор пакета WinGet.");
             return Task.Run(()=>{
-                var output=Execute("pin add --id "+id+" --exact --blocking --disable-interactivity",token,true);
+                var output=Execute(["pin","add","--id",id,"--exact","--blocking","--disable-interactivity"],token,true);
                 if(output.TimedOut)return "Превышено время ожидания WinGet при закреплении пакета.";
                 if(output.ExitCode==0)return null;
                 if(IsPinUnsupportedOutput(output.Output,output.Error))
@@ -518,7 +515,7 @@ namespace CleanupStudio {
         internal static Task<string> UnpinPackageAsync(string id,CancellationToken token) {
             if(!Identifier(id))throw new ArgumentException("Некорректный идентификатор пакета WinGet.");
             return Task.Run(()=>{
-                var output=Execute("pin remove --id "+id+" --exact --disable-interactivity",token,true);
+                var output=Execute(["pin","remove","--id",id,"--exact","--disable-interactivity"],token,true);
                 if(output.TimedOut)return "Превышено время ожидания WinGet при снятии закрепления.";
                 if(output.ExitCode==0 || output.ExitCode==PinDoesNotExist)return null;
                 if(IsPinUnsupportedOutput(output.Output,output.Error))
@@ -556,7 +553,7 @@ namespace CleanupStudio {
         internal static Task<PackageDetails> ShowPackageAsync(string id,CancellationToken token) {
             if(!Identifier(id))throw new ArgumentException("Некорректный идентификатор пакета WinGet.");
             return Task.Run(()=>{
-                var output=Execute("show --id "+id+" --exact --disable-interactivity --accept-source-agreements",token,true);
+                var output=Execute(["show","--id",id,"--exact","--disable-interactivity","--accept-source-agreements"],token,true);
                 if(output.TimedOut)return new PackageDetails {Id=id,Error="WinGet не ответил за две минуты."};
                 return ParseShowOutput(id,output.Output,output.ExitCode,output.Error);
             },token);
@@ -579,7 +576,7 @@ namespace CleanupStudio {
                 }
                 string staging=Path.Combine(Path.GetTempPath(),"cs-winget-"+Guid.NewGuid().ToString("N")+".json");
                 try {
-                    var output=Execute("export -o \""+staging+"\" --accept-source-agreements --disable-interactivity",token,true);
+                    var output=Execute(["export","-o",staging,"--accept-source-agreements","--disable-interactivity"],token,true);
                     if(output.TimedOut)return "Превышено время ожидания при экспорте списка ПО.";
                     if(output.ExitCode!=0)return "Не удалось экспортировать список ПО (код 0x"+output.ExitCode.ToString("X8",CultureInfo.InvariantCulture)+")."+Diagnostic(output.Error);
                     using(var input=FileGuard.OpenRegularRead(staging))
@@ -711,11 +708,15 @@ namespace CleanupStudio {
                 }
             }
         }
-        static WinGetOutput Execute(string arguments,CancellationToken token,bool preview) {
+        static WinGetOutput Execute(string[] arguments,CancellationToken token,bool preview) {
             var path=PathToExe;
             if(path==null)throw new InvalidOperationException("WinGet недоступен. Откройте App Installer или включите псевдоним winget.exe.");
-            var info=new ProcessStartInfo(path,arguments);
-            return Capture(info,preview?TimeSpan.FromMinutes(2):TimeSpan.FromMinutes(15),token,mutating:!preview);
+            return Capture(StartInfo(path,arguments),preview?TimeSpan.FromMinutes(2):TimeSpan.FromMinutes(15),token,mutating:!preview);
+        }
+        internal static ProcessStartInfo StartInfo(string path,string[] arguments) {
+            var info=new ProcessStartInfo(path){UseShellExecute=false};
+            foreach(string argument in arguments)info.ArgumentList.Add(argument);
+            return info;
         }
         internal static WinGetOutput Capture(ProcessStartInfo info,TimeSpan timeout,CancellationToken cancel,bool mutating=false) {
             cancel.ThrowIfCancellationRequested();
