@@ -99,6 +99,16 @@
   loading=false
  }
  function open(key:string){results=[];return run(()=>load(key))}
+ function menuEscape(details:HTMLDetailsElement){
+  const onKey=(e:KeyboardEvent)=>{
+   if(e.key!=='Escape'||!details.open)return
+   e.preventDefault();e.stopPropagation()
+   details.open=false
+   details.querySelector('summary')?.focus()
+  }
+  details.addEventListener('keydown',onKey)
+  return ()=>details.removeEventListener('keydown',onKey)
+ }
  function copyDiagnostics(){
   return run(async()=>{
    await call('trust.diagnostics',{save:false})
@@ -220,7 +230,7 @@
  {#if tab==='winget'}
     <div class="wg-summary-actions">
      <button class="scope" disabled={!!busy} aria-pressed={extended} onclick={center}>{extended?'WinGet':t('Scan all sources')}</button>
-     <details class="more">
+     <details {@attach menuEscape} class="more">
       <summary aria-label={t('Settings')}>•••</summary>
       <div class="menu">
        {#each ['pins','history'] as key}<button disabled={!!busy} onclick={()=>open(key)}>{labels[key]}</button>{/each}
@@ -371,7 +381,7 @@
         <div class="inline-progress" role="status">{current.step} / {current.total}<progress aria-label={t('Progress')}></progress></div>
         <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
        {:else}
-        <details class="more">
+        <details {@attach menuEscape} class="more">
          <summary aria-label={t('Details')+' · '+mask(x.name)}>•••</summary>
          <div class="menu">
           {#if !x.manager||x.manager==='WinGet'}
@@ -542,14 +552,15 @@
  .wg-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
  .wg-controls .field{flex:1 1 220px;min-width:0;width:auto}
  .wg-warn{margin:0;padding:8px 12px;border-radius:10px;background:var(--tint);color:var(--ink);font-size:12.5px}
- .wg-list{display:flex;flex-direction:column;gap:10px;margin:12px 0}
- .wg-card{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--hairline);border-radius:16px;background:var(--panel)}
- .wg-card.pinned{border-color:color-mix(in srgb,var(--mint) 35%,var(--hairline))}
- .wg-main{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:3px}
+ .wg-list{display:flex;flex-direction:column;gap:0;margin:12px 0;border-radius:16px;background:var(--panel)}
+ .wg-card{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border:0;border-radius:0;background:none}
+ .wg-card+.wg-card{border-top:1px solid var(--hairline)}
+ .wg-card.pinned{border-color:var(--hairline)}
+ .wg-main{flex:1 1 175px;min-width:0;display:flex;flex-direction:column;gap:3px}
  .wg-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
  .wg-title b{font-size:14.5px;overflow-wrap:anywhere}
  .wg-meta{margin:0;font-size:12.5px;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
- .wg-version{margin:2px 0 0;display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;font-size:13.5px;color:var(--muted);flex-wrap:wrap}
+ .wg-version{flex:0 1 190px;margin:2px 0 0;display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;font-size:13.5px;color:var(--muted);flex-wrap:wrap}
  .wg-version .old{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 55%,transparent)}
  .wg-version .new{color:var(--mint);font-weight:700;font-size:14.5px}
  .wg-actions{min-width:206px;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto}
@@ -559,12 +570,6 @@
  .empty-card h2{margin:2px 0 0;font-size:17px}
  .wg-diagnostic{font-size:12px}
  .wg-summary{display:flex;flex-direction:column;padding:0;border:0;background:none;margin:0 0 12px;gap:8px;box-shadow:none}
- .wg-list{gap:0;border-radius:16px;background:var(--panel)}
- .wg-card{background:none;border:0;border-radius:0;padding:12px 16px}
- .wg-card+.wg-card{border-top:1px solid var(--hairline)}
- .wg-card.pinned{border-color:var(--hairline)}
- .wg-version{flex:0 1 190px}
- .wg-main{flex:1 1 175px}
  .more{position:relative}
  .more summary{padding:9px;list-style:none;border-radius:9px;cursor:pointer;font-weight:650}
  .more summary:hover,.more[open] summary{background:var(--hover)}

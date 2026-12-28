@@ -6,8 +6,7 @@ internal static class ReportExporter {
     internal static string Export(bool privacy,bool json,StorageForecastResult forecast,AiRadarResult ai){
         var d=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
         var samples=DiagnosticsService.ReadSpaceSnapshots(Workflow.Local,d.Name,d.TotalSize,DateTime.Today).Samples;
-        var s=SystemStorageAnalyzer.Analyze(default,false);
-        var reserves=new Dictionary<string,long>{{"hiberfil.sys",s.HiberfilBytes},{"pagefile.sys",s.PagefileBytes},{"swapfile.sys",s.SwapfileBytes},{"Windows.old",s.WindowsOldBytes},{"WER",s.WerBytes}};
+        var reserves=SystemStorageAnalyzer.ReportReserves(default);
         return Render(privacy,json,samples,reserves,new(){
             ["Startup"]=new StartupManager().LoadAll().Select(x=>new Row(x.Name,L.T(x.Enabled?"Enabled":"Disabled"))).ToArray(),
             ["WinGet"]=WinGet.ReadHistory().Select(x=>new Row(x.Name,$"{x.Utc:u} · {x.Success}")).ToArray(),

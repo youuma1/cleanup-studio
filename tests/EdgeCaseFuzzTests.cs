@@ -160,6 +160,12 @@ internal static class EdgeCaseFuzzTests {
             "DiskAnalyzer.NormalizeFilePath collapses double separators");
         check(DiskAnalyzer.NormalizeDirKey(@"C:\a\b\")==@"C:\a\b"&&DiskAnalyzer.NormalizeDirKey(@"C:\")==@"C:\",
             "DiskAnalyzer.NormalizeDirKey trims trailing slash except drive root");
+        foreach(string path in new[]{@"C:\.\data",@"C:\..\data",@"C:\data\..\archive",@"C:\.config\data"}){
+            check(DiskAnalyzer.NormalizeDirKey(path)==Path.GetFullPath(path),"Disk directory key matches Windows normalization for "+path);
+        }
+        bool invalidKeyRejected=false;
+        try{DiskAnalyzer.NormalizeDirKey("C:\\bad\0path");}catch(ArgumentException){invalidKeyRejected=true;}
+        check(invalidKeyRejected,"Disk directory key rejects embedded NUL");
         string longPath=@"C:\"+string.Join('\\',Enumerable.Repeat("segmentname",25));
         check(longPath.Length>248&&DiskAnalyzer.NormalizeFilePath(longPath.Replace('\\','/'))==longPath,
             "DiskAnalyzer.NormalizeFilePath normalizes slashes on >248 char path");
