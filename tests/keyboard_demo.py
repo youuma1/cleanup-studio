@@ -1084,7 +1084,13 @@ with sync_playwright() as pw:
         page.locator('.lang-select').select_option(path.stem)
         page.get_by_role('button', name=loc['Security & Transparency'], exact=True).click()
         expect(page.locator('[data-support-diagnostics]')).to_be_visible()
+        diag = page.locator('[data-support-diagnostics]')
+        diag.get_by_role('button', name=loc['Preview'], exact=True).click()
+        expect(diag.locator('pre')).to_contain_text('WinGet:')
+        assert diag.locator('pre').inner_text().count('\n- ') == 14
         layout(page, path.stem+' trust diagnostics 910x512')
+        diag.get_by_role('button', name=loc['Close'], exact=True).click()
+        expect(diag.locator('pre')).to_have_count(0)
         page.locator('header nav').get_by_role('button', name=loc['Apps'], exact=True).click()
         page.get_by_role('button', name=loc['Updates'], exact=True).first.click()
         last = page.locator('.wg-card details.more').last

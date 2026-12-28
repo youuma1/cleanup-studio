@@ -502,7 +502,6 @@ internal sealed partial class Shell {
                 return true;
             }
             case "trust.diagnostics":{
-                bool save=p.GetProperty("save").GetBoolean();
                 Dictionary<string,string> errors;
                 lock(hubItems)errors=new(lastSourceErrors,StringComparer.OrdinalIgnoreCase);
                 string text=await Task.Run(()=>{
@@ -510,7 +509,8 @@ internal sealed partial class Shell {
                     return SupportDiagnostics.FormatText(diag);
                 },token);
                 token.ThrowIfCancellationRequested();
-                if(!save){
+                if(p.TryGetProperty("preview",out _))return text;
+                if(!p.GetProperty("save").GetBoolean()){
                     CopyTextToClipboard(text);
                     return true;
                 }

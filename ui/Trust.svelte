@@ -20,7 +20,7 @@
  let update=$state<UpdateInfo>()
  let updateError=$state('')
  let exportMsg=$state('')
- let diagMsg=$state('')
+ let diagMsg=$state(''),preview=$state('')
  let checking=$state(false)
 
  const neverTouches=$derived([t('Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)'),t('Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies'),t('Windows system directories (C:\\Windows, Program Files, System Volume Information)'),t('Junctions, symlinks, OneDrive cloud placeholders, hardlinks, and alternate data streams (ADS)'),t('Shared Ollama blobs still referenced by another installed model'),t('Anything matching your Exclusions list')])
@@ -96,13 +96,15 @@
    }finally{busy=''}
  }
 
- async function exportDiagnostics(save:boolean){
+ async function exportDiagnostics(save?:boolean){
+   if(save===undefined&&preview){preview=diagMsg='';return}
    if(busy)return
    busy='trust.diagnostics';diagMsg=''
    try{
-     if(await call<boolean>('trust.diagnostics',{save}))diagMsg=save?t('Diagnostics saved.'):t('Copied')
+     if(save===undefined)preview=await call<string>('trust.diagnostics',{preview:true})
+     else if(await call<boolean>('trust.diagnostics',{save}))diagMsg=save?t('Diagnostics saved.'):t('Copied')
    }catch{
-     diagMsg=save?t('Export failed.'):t('Copy failed')
+     diagMsg=save===undefined?t('Preview unavailable'):save?t('Export failed.'):t('Copy failed')
    }finally{busy=''}
  }
 
@@ -138,7 +140,7 @@
  {/if}
 
  <article class="card">
-  <strong><Lock/>{t('Architectural invariant')}</strong>
+  <strong><Lock/>{t('Privacy')}</strong>
   <p>{t('No telemetry. Startup checks are off by default.')}</p>
  </article>
 
@@ -146,11 +148,13 @@
   <div class="row-between">
    <strong><FileOutput/>{t('Anonymized diagnostics')}</strong>
    <div class="bar">
+    <button disabled={!!busy} aria-expanded={!!preview} onclick={()=>exportDiagnostics()}>{preview?t('Close'):t('Preview')}</button>
     <button disabled={!!busy} onclick={()=>exportDiagnostics(false)}>{t('Copy diagnostics')}</button>
     <button disabled={!!busy} onclick={()=>exportDiagnostics(true)}>{t('Save TXT')}</button>
    </div>
   </div>
   <p>{t('Version, OS, mode and source statuses only. No paths, usernames or apps.')}</p>
+  {#if preview}<pre>{preview}</pre>{/if}
   {#if diagMsg}<p role="status">{diagMsg}</p>{/if}
  </article>
 
@@ -248,7 +252,7 @@
  .release-box{margin-top:12px;padding:14px;border:1px solid var(--hairline);border-radius:14px;background:var(--surface-recessed)}
  .release-box small{display:block;margin:0 0 6px}
  .release-box summary{cursor:pointer;color:var(--mint);margin-top:10px}
- .release-box pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;color:var(--muted);font-size:13px;margin:8px 0 0}
+ .release-box pre,[data-support-diagnostics] pre{user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;color:var(--muted);font-size:13px;margin:8px 0 0}
  .audit-list{max-height:260px;overflow:auto;margin-top:10px}
  .audit-row{display:grid;grid-template-columns:155px 90px 75px 95px 95px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--hairline);font-size:13px}
  .audit-row small{margin:0}

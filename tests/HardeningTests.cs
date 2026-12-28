@@ -473,6 +473,12 @@ internal static class HardeningTests {
             "CLI --support-diagnostics rejects unknown flags");
         check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":91,"method":"trust.diagnostics","params":{"save":false}}""").Method=="trust.diagnostics",
             "RPC accepts trust.diagnostics copy payload");
+        check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":93,"method":"trust.diagnostics","params":{"preview":true}}""").Method=="trust.diagnostics",
+            "Diagnostics preview without clipboard or save flag");
+        reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":94,"method":"trust.diagnostics","params":{"preview":true,"save":false}}"""),
+            "Diagnostics preview cannot also copy");
+        reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":95,"method":"trust.diagnostics","params":{"preview":false}}"""),
+            "Disabled preview cannot implicitly copy");
         reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":92,"method":"trust.diagnostics","params":{}}"""),
             "RPC rejects trust.diagnostics without save boolean");
 
