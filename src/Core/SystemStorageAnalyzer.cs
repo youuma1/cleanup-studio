@@ -49,36 +49,6 @@ namespace CleanupStudio {
         public string Error;
     }
 
-    internal sealed class SystemReserveItem {
-        public string Id;
-        public string Name;
-        public long SizeBytes;
-        public string SizeText;
-        public string Status;
-        public string Note;
-        public string ActionKind;
-        public string ActionArg;
-        public bool ActionEnabled;
-    }
-
-    internal sealed class SystemStorageSnapshot {
-        public bool IsElevated;
-        public string SystemDrive;
-        public long HiberfilBytes=-1;
-        public long PagefileBytes=-1;
-        public long SwapfileBytes=-1;
-        public bool WindowsOldExists;
-        public long WindowsOldBytes=-1;
-        public bool WindowsOldTruncated;
-        public bool WindowsOldAccessDenied;
-        public long WerBytes;
-        public long WerFiles;
-        public DismStoreAnalysis WinSxS;
-        public VssShadowAnalysis Vss;
-        public List<DriveRecycleInfo> RecycleByDrive=new List<DriveRecycleInfo>();
-        public List<SystemReserveItem> Items=new List<SystemReserveItem>();
-    }
-
     internal static class SystemStorageAnalyzer {
         internal sealed record Reserve(string label,string hint,string status,long? bytes=null,string drive="");
         internal static Reserve Measure(string path,string label,string hint,bool directory,CancellationToken token){
@@ -152,6 +122,26 @@ namespace CleanupStudio {
             return rows;
         }
 
+        internal static Dictionary<string,long> ReportReserves(CancellationToken token){
+            var root=Path.GetPathRoot(Environment.SystemDirectory)??@"C:\";
+            long Measured(string path,bool dir)=>Measure(path,"","",dir,token).bytes??-1L;
+            long wer=0;
+            string programData=Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            if(!string.IsNullOrEmpty(programData)){
+                foreach(string rel in new[]{@"Microsoft\Windows\WER\ReportArchive",@"Microsoft\Windows\WER\ReportQueue"}){
+                    long part=Measured(Path.Combine(programData,rel),true);
+                    if(part>0)wer+=part;
+                }
+            }
+            return new Dictionary<string,long>{
+                {"hiberfil.sys",Measured(Path.Combine(root,"hiberfil.sys"),false)},
+                {"pagefile.sys",Measured(Path.Combine(root,"pagefile.sys"),false)},
+                {"swapfile.sys",Measured(Path.Combine(root,"swapfile.sys"),false)},
+                {"Windows.old",Measured(Path.Combine(root,"Windows.old"),true)},
+                {"WER",wer}
+            };
+        }
+
         static readonly TimeSpan DismAnalyzeTimeout=TimeSpan.FromSeconds(90);
         static readonly TimeSpan DismCleanupTimeout=TimeSpan.FromMinutes(15);
         static readonly TimeSpan VssTimeout=TimeSpan.FromSeconds(20);
@@ -166,33 +156,8 @@ namespace CleanupStudio {
             @"\((?<drive>[A-Za-z]:)\)",
             RegexOptions.Compiled);
 
-        [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
-        struct WIN32_FIND_DATA {
-            public uint dwFileAttributes;
-            public System.Runtime.InteropServices.ComTypes.FILETIME ftCreationTime;
-            public System.Runtime.InteropServices.ComTypes.FILETIME ftLastAccessTime;
-            public System.Runtime.InteropServices.ComTypes.FILETIME ftLastWriteTime;
-            public uint nFileSizeHigh;
-            public uint nFileSizeLow;
-            public uint dwReserved0;
-            public uint dwReserved1;
-            [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]
-            public string cFileName;
-            [MarshalAs(UnmanagedType.ByValTStr,SizeConst=14)]
-            public string cAlternateFileName;
-        }
-
-        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
-        static extern IntPtr FindFirstFileW(string lpFileName,out WIN32_FIND_DATA lpFindFileData);
-
         [DllImport("kernel32.dll",ExactSpelling=true)]
         static extern uint GetOEMCP();
-
-        [DllImport("kernel32.dll",SetLastError=true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        static extern bool FindClose(IntPtr hFindFile);
-
-        static readonly IntPtr InvalidHandle=new IntPtr(-1);
 
         internal static bool CheckElevation() {
             using(var identity=WindowsIdentity.GetCurrent())
@@ -201,26 +166,6 @@ namespace CleanupStudio {
         internal static bool IsElevated() {
             try {return CheckElevation();}
             catch {return false;}
-        }
-
-        internal static bool TryGetSystemFileSize(string path,out long sizeBytes) {
-            sizeBytes=-1;
-            if(String.IsNullOrWhiteSpace(path))return false;
-            try {
-                WIN32_FIND_DATA data;
-                string probe=FileGuard.IsAbsoluteDrivePath(path)?FileGuard.NativePath(path):FileGuard.StripExtendedPrefix(path);
-                IntPtr handle=FindFirstFileW(probe,out data);
-                if(handle==InvalidHandle)return false;
-                try {
-                    if((data.dwFileAttributes & 0x10)!=0)return false; // directory
-                    sizeBytes=((long)data.nFileSizeHigh<<32)|(long)data.nFileSizeLow;
-                    return true;
-                } finally {
-                    FindClose(handle);
-                }
-            } catch {
-                return false;
-            }
         }
 
         internal static bool TryParseHumanSize(string text,out long bytes) {
@@ -374,129 +319,6 @@ namespace CleanupStudio {
             return idx>0?text.Substring(0,idx).Trim():text.Trim();
         }
 
-        internal static SystemStorageSnapshot Analyze(CancellationToken token,bool includeSlowDism=true,
-            Func<string,string,TimeSpan,CancellationToken,Action<string>,CommandRunResult> runner=null) {
-            token.ThrowIfCancellationRequested();
-            bool elevated=IsElevated();
-            string systemDrive=Path.GetPathRoot(Environment.SystemDirectory);
-            if(String.IsNullOrEmpty(systemDrive))systemDrive="C:\\";
-
-            var snapshot=new SystemStorageSnapshot {
-                IsElevated=elevated,
-                SystemDrive=systemDrive
-            };
-
-            long size;
-            if(TryGetSystemFileSize(Path.Combine(systemDrive,"hiberfil.sys"),out size))snapshot.HiberfilBytes=size;
-            if(TryGetSystemFileSize(Path.Combine(systemDrive,"pagefile.sys"),out size))snapshot.PagefileBytes=size;
-            if(TryGetSystemFileSize(Path.Combine(systemDrive,"swapfile.sys"),out size))snapshot.SwapfileBytes=size;
-
-            token.ThrowIfCancellationRequested();
-            InspectWindowsOld(Path.Combine(systemDrive,"Windows.old"),snapshot,token);
-
-            token.ThrowIfCancellationRequested();
-            InspectWer(snapshot,token);
-
-            token.ThrowIfCancellationRequested();
-            snapshot.RecycleByDrive=RecycleBin.QueryByDrive(token);
-
-            var exec=runner??RunSystemCommand;
-
-            token.ThrowIfCancellationRequested();
-            if(!elevated) {
-                snapshot.WinSxS=new DismStoreAnalysis {
-                    Available=false,
-                    RequiresAdmin=true,
-                    Error="Требуются права администратора"
-                };
-            } else if(includeSlowDism) {
-                snapshot.WinSxS=QueryWinSxS(token,exec);
-            } else {
-                snapshot.WinSxS=new DismStoreAnalysis {
-                    Available=false,
-                    RequiresAdmin=false,
-                    Error="Анализ DISM пропущен"
-                };
-            }
-
-            token.ThrowIfCancellationRequested();
-            if(!elevated) {
-                snapshot.Vss=new VssShadowAnalysis {
-                    Available=false,
-                    RequiresAdmin=true,
-                    Error="Требуются права администратора"
-                };
-            } else {
-                snapshot.Vss=QueryVss(token,exec);
-            }
-
-            snapshot.Items=BuildReserveItems(snapshot);
-            return snapshot;
-        }
-
-        static void InspectWindowsOld(string path,SystemStorageSnapshot snapshot,CancellationToken token) {
-            try {
-                if(!FileGuard.DirectoryExists(path)) {
-                    snapshot.WindowsOldExists=false;
-                    return;
-                }
-                snapshot.WindowsOldExists=true;
-                var totals=new ScanTotals();
-                long bytes=0;
-                int count=0;
-                const int MaxEntries=40000;
-                var clock=Stopwatch.StartNew();
-                foreach(var entry in FastScanner.Walk(path,totals,token,false,false,DateTime.MinValue,false)) {
-                    bytes+=entry.Length;
-                    count++;
-                    if(count>=MaxEntries || clock.ElapsedMilliseconds>=2000) {
-                        snapshot.WindowsOldTruncated=true;
-                        break;
-                    }
-                }
-                if(totals.RootUnavailable) {
-                    snapshot.WindowsOldAccessDenied=true;
-                    snapshot.WindowsOldBytes=-1;
-                } else {
-                    snapshot.WindowsOldBytes=bytes;
-                }
-            } catch(OperationCanceledException) {throw;}
-            catch {
-                snapshot.WindowsOldAccessDenied=true;
-                snapshot.WindowsOldBytes=-1;
-            }
-        }
-
-        static void InspectWer(SystemStorageSnapshot snapshot,CancellationToken token) {
-            string programData=Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-            if(String.IsNullOrEmpty(programData))return;
-            string[] werDirs=new[] {
-                Path.Combine(programData,@"Microsoft\Windows\WER\ReportArchive"),
-                Path.Combine(programData,@"Microsoft\Windows\WER\ReportQueue")
-            };
-            long totalBytes=0;
-            long totalFiles=0;
-            for(int i=0;i<werDirs.Length;i++) {
-                token.ThrowIfCancellationRequested();
-                string dir=werDirs[i];
-                if(!FileGuard.DirectoryExists(dir))continue;
-                try {
-                    var totals=new ScanTotals();
-                    int seen=0;
-                    foreach(var entry in FastScanner.Walk(dir,totals,token,false,false,DateTime.MinValue,false)) {
-                        totalBytes+=entry.Length;
-                        totalFiles++;
-                        if(++seen>=20000)break;
-                    }
-                } catch(OperationCanceledException) {throw;}
-                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Win32Exception or ArgumentException) {
-                    Debug.WriteLine("SystemStorage.Wer: "+ex.GetType().Name);
-                }
-            }
-            snapshot.WerBytes=totalBytes;
-            snapshot.WerFiles=totalFiles;
-        }
-
         internal static DismStoreAnalysis QueryWinSxS(CancellationToken token,
             Func<string,string,TimeSpan,CancellationToken,Action<string>,CommandRunResult> exec) {
             string dismPath=Path.Combine(Environment.SystemDirectory,"dism.exe");
@@ -592,191 +414,6 @@ namespace CleanupStudio {
             if(String.IsNullOrWhiteSpace(text))return "";
             string[] lines=text.Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
             return lines.Length>0?lines[lines.Length-1].Trim():"";
-        }
-
-        internal static List<SystemReserveItem> BuildReserveItems(SystemStorageSnapshot snap) {
-            var items=new List<SystemReserveItem>();
-            if(snap==null)return items;
-
-            // 1. WinSxS Component Store
-            if(snap.WinSxS!=null) {
-                if(snap.WinSxS.RequiresAdmin) {
-                    items.Add(new SystemReserveItem {
-                        Id="winsxs",
-                        Name="Хранилище компонентов Windows (WinSxS)",
-                        SizeBytes=-1,
-                        SizeText="—",
-                        Status="Требуются права администратора",
-                        Note="Запустите Cleanup Studio от имени администратора для безопасного анализа и очистки через DISM.",
-                        ActionKind="winsxs-clean",
-                        ActionEnabled=false
-                    });
-                } else if(snap.WinSxS.Available) {
-                    string sizeText=Engine.Size(snap.WinSxS.ActualSizeBytes);
-                    string status=snap.WinSxS.CleanupRecommended
-                        ?"Рекомендуется очистка (резерв ~"+Engine.Size(snap.WinSxS.ReclaimableBytes)+")"
-                        :"Очистка не требуется";
-                    items.Add(new SystemReserveItem {
-                        Id="winsxs",
-                        Name="Хранилище компонентов Windows (WinSxS)",
-                        SizeBytes=snap.WinSxS.ActualSizeBytes,
-                        SizeText=sizeText,
-                        Status=status,
-                        Note="Официальная очистка DISM (/StartComponentCleanup). После очистки откат ранее установленных обновлений Windows станет невозможен.",
-                        ActionKind="winsxs-clean",
-                        ActionEnabled=snap.IsElevated
-                    });
-                } else {
-                    items.Add(new SystemReserveItem {
-                        Id="winsxs",
-                        Name="Хранилище компонентов Windows (WinSxS)",
-                        SizeBytes=-1,
-                        SizeText="—",
-                        Status=snap.WinSxS.Error??"Недоступно",
-                        Note="Безопасная диагностика хранилища компонентов через dism.exe.",
-                        ActionKind="winsxs-clean",
-                        ActionEnabled=snap.IsElevated
-                    });
-                }
-            }
-
-            // 2. Recycle Bin per drive
-            if(snap.RecycleByDrive!=null) {
-                for(int i=0;i<snap.RecycleByDrive.Count;i++) {
-                    var drv=snap.RecycleByDrive[i];
-                    bool hasErr=!String.IsNullOrEmpty(drv.Error);
-                    items.Add(new SystemReserveItem {
-                        Id="bin-"+drv.RootPath,
-                        Name="Корзина ("+drv.RootPath+")",
-                        SizeBytes=hasErr?-1:drv.Bytes,
-                        SizeText=hasErr?"—":Engine.Size(drv.Bytes),
-                        Status=hasErr?drv.Error:(drv.ItemCount==0?"Пусто":"Объектов: "+drv.ItemCount.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)),
-                        Note="Выборочная очистка Корзины только для локального тома "+drv.RootPath+" через Shell API.",
-                        ActionKind="empty-bin-drive",
-                        ActionArg=drv.RootPath,
-                        ActionEnabled=!hasErr && drv.ItemCount>0
-                    });
-                }
-            }
-
-            // 3. System files (hiberfil / pagefile / swapfile)
-            items.Add(new SystemReserveItem {
-                Id="hiberfil",
-                Name="Файл гибернации (hiberfil.sys)",
-                SizeBytes=snap.HiberfilBytes,
-                SizeText=snap.HiberfilBytes>=0?Engine.Size(snap.HiberfilBytes):"Отсутствует",
-                Status=snap.HiberfilBytes>=0?"Управляется Windows (powercfg)":"Не используется",
-                Note="Используется для быстрого запуска и гибернации. Только диагностика; напрямую не удаляется.",
-                ActionKind="none",
-                ActionEnabled=false
-            });
-            items.Add(new SystemReserveItem {
-                Id="pagefile",
-                Name="Файл подкачки (pagefile.sys)",
-                SizeBytes=snap.PagefileBytes,
-                SizeText=snap.PagefileBytes>=0?Engine.Size(snap.PagefileBytes):"Отсутствует",
-                Status=snap.PagefileBytes>=0?"Системная виртуальная память":"Не обнаружен на системном томе",
-                Note="Управляется подсистемой памяти Windows. Напрямую не удаляется.",
-                ActionKind="none",
-                ActionEnabled=false
-            });
-            if(snap.SwapfileBytes>=0) {
-                items.Add(new SystemReserveItem {
-                    Id="swapfile",
-                    Name="Файл подкачки UWP (swapfile.sys)",
-                    SizeBytes=snap.SwapfileBytes,
-                    SizeText=Engine.Size(snap.SwapfileBytes),
-                    Status="Управляется Windows",
-                    Note="Системный файл приостановки современных приложений Windows. Напрямую не удаляется.",
-                    ActionKind="none",
-                    ActionEnabled=false
-                });
-            }
-
-            // 4. Windows.old
-            if(snap.WindowsOldExists) {
-                string sizeText=snap.WindowsOldBytes>=0
-                    ?(snap.WindowsOldTruncated?"≥ ":"")+Engine.Size(snap.WindowsOldBytes)
-                    :"—";
-                items.Add(new SystemReserveItem {
-                    Id="windows-old",
-                    Name="Предыдущая установка Windows (Windows.old)",
-                    SizeBytes=snap.WindowsOldBytes,
-                    SizeText=sizeText,
-                    Status=snap.WindowsOldAccessDenied
-                        ?"Найдена (очистка через Параметры Windows)"
-                        :"Найдена (рекомендуется «Память устройства»)",
-                    Note="Безопасно удаляется штатным экраном Windows «Память устройства» (ms-settings:storagesense).",
-                    ActionKind="open-storage-sense",
-                    ActionEnabled=true
-                });
-            } else {
-                items.Add(new SystemReserveItem {
-                    Id="windows-old",
-                    Name="Предыдущая установка Windows (Windows.old)",
-                    SizeBytes=0,
-                    SizeText="0 Б",
-                    Status="Не найдена",
-                    Note="Папка предыдущей установки Windows отсутствует.",
-                    ActionKind="open-storage-sense",
-                    ActionEnabled=true
-                });
-            }
-
-            // 5. VSS Shadow Storage
-            if(snap.Vss!=null) {
-                if(snap.Vss.RequiresAdmin) {
-                    items.Add(new SystemReserveItem {
-                        Id="vss",
-                        Name="Точки восстановления (VSS)",
-                        SizeBytes=-1,
-                        SizeText="—",
-                        Status="Требуются права администратора",
-                        Note="Управление теневыми копиями доступно в штатном окне «Защита системы» (SystemPropertiesProtection.exe).",
-                        ActionKind="open-vss",
-                        ActionEnabled=true
-                    });
-                } else if(snap.Vss.Available) {
-                    string volSummary=snap.Vss.Volumes.Count==0
-                        ?"Теневые копии не используются"
-                        :"Томов: "+snap.Vss.Volumes.Count+" · использовано "+Engine.Size(snap.Vss.TotalUsedBytes);
-                    items.Add(new SystemReserveItem {
-                        Id="vss",
-                        Name="Точки восстановления (VSS)",
-                        SizeBytes=snap.Vss.TotalUsedBytes,
-                        SizeText=Engine.Size(snap.Vss.TotalUsedBytes),
-                        Status=volSummary,
-                        Note="Безопасная настройка лимитов и удаление старых точек восстановления через «Защита системы».",
-                        ActionKind="open-vss",
-                        ActionEnabled=true
-                    });
-                } else {
-                    items.Add(new SystemReserveItem {
-                        Id="vss",
-                        Name="Точки восстановления (VSS)",
-                        SizeBytes=-1,
-                        SizeText="—",
-                        Status=snap.Vss.Error??"Недоступно",
-                        Note="Открыть штатное окно «Защита системы» (SystemPropertiesProtection.exe).",
-                        ActionKind="open-vss",
-                        ActionEnabled=true
-                    });
-                }
-            }
-
-            // 6. WER
-            items.Add(new SystemReserveItem {
-                Id="wer",
-                Name="Отчёты об ошибках Windows (WER)",
-                SizeBytes=snap.WerBytes,
-                SizeText=Engine.Size(snap.WerBytes),
-                Status=snap.WerFiles>0?"Файлов: "+snap.WerFiles.ToString("N0",System.Globalization.CultureInfo.CurrentCulture):"Пусто",
-                Note="Оценка объёма %ProgramData%\\Microsoft\\Windows\\WER\\ReportArchive и ReportQueue (очистка через «Память устройства»).",
-                ActionKind="open-storage-sense",
-                ActionEnabled=true
-            });
-
-            return items;
         }
 
         internal sealed class CommandRunResult {

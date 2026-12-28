@@ -1034,7 +1034,7 @@ with sync_playwright() as pw:
     expect(diag_card.get_by_role('status')).to_contain_text(en['Copied'])
     layout(page, 'en trust diagnostics 910x512')
     page.close()
-    # Compact 910x512 Update Center + expanded missing-source diagnostics across all 9 locales.
+    # Compact 910x512 Update Center + expanded missing-source diagnostics + Escape menu close + Trust diagnostics across all 9 locales.
     for path in sorted((root/'locales').glob('*.json')):
         if path.stem == 'metadata':
             continue
@@ -1044,15 +1044,25 @@ with sync_playwright() as pw:
         page.goto(demo)
         page.locator('[data-settings]').click()
         page.locator('.lang-select').select_option(path.stem)
-        page.keyboard.press('Escape')
+        page.get_by_role('button', name=loc['Security & Transparency'], exact=True).click()
+        expect(page.locator('[data-support-diagnostics]')).to_be_visible()
+        layout(page, path.stem+' trust diagnostics 910x512')
         page.locator('header nav').get_by_role('button', name=loc['Apps'], exact=True).click()
         page.get_by_role('button', name=loc['Updates'], exact=True).first.click()
+        page.evaluate("window.__centerMock={fail:['npm'],delay:5}")
         page.locator('.scope').click()
-        expect(page.locator('.wg-card')).to_have_count(9)
+        expect(page.locator('.wg-card')).to_have_count(8)
+        expect(page.locator('[data-retry-sources]')).to_be_visible()
         loc_diag = page.locator('[data-source-diag]')
         expect(loc_diag).to_be_visible()
         loc_diag.locator('summary').click()
         expect(loc_diag).to_contain_text(loc['NoExtensions'])
+        first_menu = page.locator('.wg-card details.more').first
+        first_menu.locator('summary').click()
+        expect(first_menu).to_have_attribute('open', '')
+        page.keyboard.press('Escape')
+        expect(first_menu).not_to_have_attribute('open', '')
+        expect(first_menu.locator('summary')).to_be_focused()
         layout(page, path.stem+' all managers 910x512')
         page.close()
     print('PASS update center: Cargo, missing diagnostics across 9 locales 910x512, distinct counts, pinned exclusions, on-demand tools, confirmation and rescan')
