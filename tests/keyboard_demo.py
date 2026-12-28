@@ -1220,6 +1220,17 @@ with sync_playwright() as pw:
     page.get_by_role('button', name=en['Retry'], exact=True).click()
     expect(vision).to_have_count(0)
     expect(page.locator('.result')).to_be_visible()
+    # In Privacy Mode, busy file errors must never display raw file paths.
+    page.locator('[data-settings]').click()
+    page.locator('[data-privacy]').click()
+    page.get_by_role('button', name='AI Radar', exact=True).click()
+    expect(page.locator('.model-row').first).to_be_visible()
+    page.evaluate("window.__aiMock={failOnce:true}")
+    page.locator('.model-row .row-act.danger').first.click()
+    page.locator('dialog[open]').get_by_role('button', name=en['Delete permanently'], exact=True).click()
+    private_busy = page.get_by_role('status').filter(has_text='File in use')
+    expect(private_busy).to_be_visible()
+    expect(private_busy).not_to_contain_text('C:\\Models\\Orbit.gguf')
     layout(page, 'en ai radar per-row')
     assert not errors, errors
     page.close()

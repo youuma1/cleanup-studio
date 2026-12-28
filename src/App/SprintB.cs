@@ -248,7 +248,7 @@ internal sealed partial class Shell {
                 } catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException) {
                     audit.Complete(true);
                     var (code,path)=DescribeAiFailure(error);
-                    return new {declined=false,direct,errorCode=code,errorPath=path};
+                    return new {declined=false,direct,errorCode=code,errorPath=prefs.Privacy?null:path};
                 }
                 aiScanId=Guid.Empty;
                 audit.Complete(outcome.Skipped>0);

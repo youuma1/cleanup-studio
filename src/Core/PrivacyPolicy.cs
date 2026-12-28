@@ -9,7 +9,7 @@ namespace CleanupStudio;
 internal static class PrivacyPolicy {
     static readonly byte[] RedactedUtf8="••••"u8.ToArray();
     static readonly HashSet<string> SensitiveFields=new(StringComparer.OrdinalIgnoreCase){
-        "pixels","name","path","rootpath","info","error","errordetails","detail","details",
+        "pixels","name","path","rootpath","errorpath","info","error","errordetails","detail","details",
         "drivername","item","user","folder","folders","files","command",
         "publisher","title","location","activeprocesses"
     };

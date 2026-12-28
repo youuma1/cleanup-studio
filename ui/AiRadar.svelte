@@ -63,7 +63,7 @@
    return r.blocked?t('Read only'):''
  }
  function errorText(code:string,path?:string|null){
-   if(code==='fileBusy')return path?t('File in use: {0}. Close the app using it and try again.',path):t('File in use. Close the app using it and try again.')
+   if(code==='fileBusy')return path&&!privacy?t('File in use: {0}. Close the app using it and try again.',path):t('File in use. Close the app using it and try again.')
    if(code==='busy')return t('Close running AI servers, then press Retry.')
    if(code==='protected')return t('Protected system path. Choose another item.')
    if(code==='changed')return t('Files changed since the scan. Rescan and try again.')
