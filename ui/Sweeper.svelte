@@ -107,7 +107,7 @@
 
 <div class="filters sweep-filters">
  {#if visible.length&&!selected.length}<button disabled={!!busy} onclick={()=>selected=visible.map(r=>r.id)}>{t('Select all')}</button>{/if}
- <input class="field" type="search" disabled={privacy||!!busy} placeholder={t('Search')} bind:value={query} oninput={()=>selected=[]}/>
+ <input class="field" type="search" aria-label={t('Search')} disabled={privacy||!!busy} placeholder={t('Search')} bind:value={query} oninput={()=>selected=[]}/>
  <select aria-label={t('Sort by')} bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest')}</option><option value="name">{t('Name')}</option></select>
  <label><input type="checkbox" class="switch" disabled={privacy} bind:checked={grouped}/>{t('Group similar names')}</label>
  <select disabled={!!busy} bind:value={minDays} onchange={runScan} aria-label={t('Older than')}>

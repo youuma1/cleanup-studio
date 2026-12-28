@@ -141,8 +141,8 @@
 {:else}
  <p>{t('Drop files or folders here')}</p>
  <div class="rule-editor">
-  <input class="field path-field" type={prefs.privacy?'password':'text'} placeholder={t('Path or mask')} bind:value={path}/>
-  <select bind:value={kind}><option value="Directory">{t('Folder')}</option><option value="File">{t('File')}</option><option value="Mask">{t('Mask')}</option></select>
+  <input class="field path-field" aria-label={t('Path or mask')} type={prefs.privacy?'password':'text'} placeholder={t('Path or mask')} bind:value={path}/>
+  <select aria-label={t('Type')} bind:value={kind}><option value="Directory">{t('Folder')}</option><option value="File">{t('File')}</option><option value="Mask">{t('Mask')}</option></select>
   <button class="primary" disabled={!path||!!busy} onclick={()=>edit('rules.edit',{path,index,kind})}><Plus/>{index<0?t('Add'):t('Save')}</button>
   <button onclick={reset} aria-label={t("Reset")}><X/></button>
  </div>

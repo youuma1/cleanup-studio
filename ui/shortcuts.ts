@@ -10,10 +10,13 @@ export const shortcuts = [
 
 export function shortcut(e:KeyboardEvent){
  if(e.defaultPrevented||e.metaKey||e.isComposing)return
- if(e.target instanceof HTMLElement&&
-   (e.target.isContentEditable||e.target.closest('input,textarea,select,[role=textbox]')))return
- return shortcuts.find(([action,keys,,code])=>
+ const editable=typeof HTMLElement!=='undefined'&&e.target instanceof HTMLElement&&
+   (e.target.isContentEditable||!!e.target.closest('input,textarea,select,[role=textbox]'))
+ if(!editable&&!e.ctrlKey&&!e.altKey&&e.key==='/')return 'find'
+ const hit=shortcuts.find(([action,keys,,code])=>
   e.ctrlKey===keys.startsWith('Ctrl+')&&e.altKey===keys.startsWith('Alt+')&&
   (action==='help'?e.key==='?'||e.shiftKey&&e.code===code:!e.shiftKey&&e.code===code)
  )?.[0]
+ if(editable&&hit!=='palette'&&hit!=='find'&&hit!=='sidebar'&&hit!=='refresh')return
+ return hit
 }

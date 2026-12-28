@@ -112,14 +112,21 @@
    return
   }
   if(document.querySelector('dialog[open]'))return
+  if(k==='Escape'&&!e.defaultPrevented&&e.target instanceof HTMLInputElement&&
+    (e.target.type==='search'||e.target.hasAttribute('data-search'))&&e.target.value){
+   e.preventDefault()
+   e.target.value=''
+   e.target.dispatchEvent(new Event('input',{bubbles:true}))
+   return
+  }
   const action=shortcut(e)
   if(action==='help'){e.preventDefault();help.show();return}
   if(action==='palette'){e.preventDefault();void palette();return}
   if(action==='sidebar'){e.preventDefault();manual=!compact;return}
   if(action==='find'){
    e.preventDefault()
-   const field=document.querySelector<HTMLInputElement>('section input[type=search],section input[type=password]')
-   if(field){field.focus();field.select()}else void palette(true)
+   const field=document.querySelector<HTMLInputElement>('section input[type=search]:not(:disabled),section input[data-search]:not(:disabled)')
+   if(field){field.focus();field.select()}else if(e.ctrlKey)void palette(true)
   }else if(action==='refresh'){
    e.preventDefault()
    if(!busy&&!prefs?.probe){if(explorer)explorer.scan();else if(space)revision++;else void run()}

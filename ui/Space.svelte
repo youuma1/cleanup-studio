@@ -39,7 +39,7 @@
  type Drive={Letter:string,Name:string,Format:string,Used:number,Total:number,Free:number,Percent:number,LastSnapshotUtc?:string|null,SnapshotCount?:number}
  type Shot={id:string,name:string,date:string,path:string,bytes:number}
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
- let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),diff=$state<Diff>()
+ let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),shotsLoaded=$state(false),diff=$state<Diff>()
  let drivesFailed=$state(false),driveRetry=$state(0)
  let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state(''),minSize=$state(0),viewMode=$state<'treemap'|'sunburst'|'list'>('treemap')
  let sortBy=$state<'size'|'name'|'kind'|'date'>('size'),sortDir=$state<'asc'|'desc'>('desc')
@@ -80,6 +80,7 @@
  })
  function snapshots(save=false){run(async()=>{
    shots=save?await call<Shot[]>('disk.saveSnapshot',{name:label.trim()}):await call<Shot[]>('disk.snapshots')
+   shotsLoaded=true
    a=shots[1]?.id??'';b=shots[0]?.id??'';diff=undefined
    if(save)label=''
  })}
@@ -116,7 +117,7 @@
      projects=await call<Projects>('dev.scan',folder?{folder}:{})
    }else{
      disk=await call<Disk>('disk.analyze',dropId?{dropId}:drive?{drive}:{system})
-     shots=[];a=b=label='';diff=undefined
+     shots=[];shotsLoaded=false;a=b=label='';diff=undefined
      trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
      refreshKey++
    }
@@ -260,7 +261,7 @@
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
  {:else if tab===2&&disk.largest}
   <div class="bar">
-   <input class="file-search" type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
+   <input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
    <div class="segmented" style="flex-wrap:wrap">
     <button class={{ active: !kind }} aria-pressed={!kind} onclick={()=>kind=''}>{t('All')}</button>
     {#each Object.entries(fileKinds) as [key,text]}
@@ -268,7 +269,7 @@
     {/each}
    </div>
    <div class="segmented">
-    {#each [[0,t('All sizes')],[100_000_000,'> 100 MB'],[1_000_000_000,'> 1 GB']] as [limit,lbl]}
+    {#each [[0,t('All sizes')],[100_000_000,'> 100 '+t('MB')],[1_000_000_000,'> 1 '+t('GB')]] as [limit,lbl]}
      <button type="button" class={{ active: minSize===limit }} aria-pressed={minSize===limit} onclick={()=>minSize=Number(limit)}>{lbl}</button>
     {/each}
    </div>
@@ -329,7 +330,11 @@
    {/if}
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>
- {:else}<p>{t(tab===2&&(query.trim()||kind||minSize)?'No matches':'No entries')}</p>{/each}
+ {:else}
+  {#if tab===2&&(query.trim()||kind||minSize)}
+   <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{query='';kind='';minSize=0}}>{t('Reset')}</button></div>
+  {:else}<p>{t('No entries')}</p>{/if}
+ {/each}
  </div>
  {#if choice}
   <aside class="xray-inspector" aria-label={t('Inspector')}>
@@ -382,18 +387,24 @@
   </div>
   {#if shots.length}
    <p>{privacy?'••••':shots[0].path}</p>
-   <div class="bar">
-    {#snippet options()}
-     <option value="">—</option>
-     {#each shots as s,i}
-      <option value={s.id}>{privacy?'#'+(shots.length-i):s.name} · {new Date(s.date).toLocaleString()} · {size(s.bytes)}</option>
-     {/each}
-    {/snippet}
-    <label>① <select bind:value={a} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
-    <label>→ ② <select bind:value={b} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
-    <button disabled={!!busy||!a||!b||a===b} onclick={()=>run(async()=>{diff=await call<Diff>('disk.diff',{a,b})})}>{t('Compare')}</button>
-    {#if diff}<button disabled={!!busy} onclick={()=>{diff=undefined}}>{t('Clear')}</button>{/if}
-   </div>
+   {#if shots.length===1}
+    <p role="status">{t('One saved snapshot found. Scan the same folder again to compare.')}</p>
+   {:else}
+    <div class="bar">
+     {#snippet options()}
+      <option value="">—</option>
+      {#each shots as s,i}
+       <option value={s.id}>{privacy?'#'+(shots.length-i):s.name} · {new Date(s.date).toLocaleString(document.documentElement.lang)} · {size(s.bytes)}</option>
+      {/each}
+     {/snippet}
+     <label>① <select bind:value={a} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
+     <label>→ ② <select bind:value={b} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
+     <button disabled={!!busy||!a||!b||a===b} onclick={()=>run(async()=>{diff=await call<Diff>('disk.diff',{a,b})})}>{t('Compare')}</button>
+     {#if diff}<button disabled={!!busy} onclick={()=>{diff=undefined}}>{t('Clear')}</button>{/if}
+    </div>
+   {/if}
+  {:else if shotsLoaded}
+   <p role="status">{t('No saved folder snapshots yet. Analyze a folder to save a baseline snapshot.')}</p>
   {/if}
   {#if diff}
    <strong>Δ {signed(diff.delta)}</strong>
@@ -405,7 +416,7 @@
        <button class="item" disabled={!item.id||!!busy} onclick={()=>item.id&&show(0,0,[{id:item.id,name:item.path,bytes:0}])}>
         <span>{privacy?item.alias:item.path}</span><b>{signed(item.delta)}</b>
        </button>
-      {/each}
+      {:else}<p>{t('No entries')}</p>{/each}
      </div>
     </details>
    {/each}
