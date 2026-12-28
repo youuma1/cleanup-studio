@@ -7,19 +7,43 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean}
- type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
- type UpdateResult={id?:string,key?:string,name:string,state:string,code?:number,success?:boolean}
+ type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean}
+ type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
+ type UpdateResult={id?:string,key?:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
+ type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
  import {t} from './locale.svelte'
  type Batch={name:string,error?:string,reason?:string,rows:Row[]}
  type MissingSource={name:string,reason:string}
  let extended=$state(false),source=$state(''),manual=$state(false)
  let batches=$state.raw<Batch[]>([])
  let missing=$state.raw<MissingSource[]>([])
+ let planned=$state.raw<string[]>([])
+ let checkedAt=$state<number|null>(null)
+ let bundlePreview=$state.raw<BundleRow[]>([])
  const sourceBatch=$derived(source?batches.find(b=>b.name===source):undefined)
  const selectedReason=$derived(sourceBatch?.reason??'')
  const failedSources=$derived(batches.filter(b=>b.error==='Failed'||b.error==='TimedOut').map(b=>b.name))
+ const pendingSources=$derived(planned.filter(name=>!batches.some(b=>b.name===name)))
  const isManual=(r:Row)=>!!r.manager&&r.manager!=='WinGet'&&!r.available
+ function classifyChange(r:Row){
+  if(r.change)return r.change
+  if(isManual(r))return 'manual'
+  if(!known(r.installed)||!known(r.available))return 'unknown'
+  const parse=(v:string)=>/^[vV=]*(\d+(?:\.\d+){0,3})/.exec(v.trim())?.[1].split('.').map(Number)
+  const a=parse(r.installed!),b=parse(r.available!)
+  if(!a||!b)return 'unknown'
+  if((a[0]??0)!==(b[0]??0))return 'major'
+  if((a[1]??0)!==(b[1]??0))return 'minor'
+  return 'patch'
+ }
+ function changeLabel(kind:string){
+  return kind==='major'?t('Major'):kind==='minor'?t('Minor'):kind==='patch'?t('Patch'):''
+ }
+ function ageLabel(ts:number|null){
+  if(!ts)return ''
+  const mins=Math.max(0,Math.floor((Date.now()-ts)/60000))
+  return mins<1?t('Just checked'):t('Checked {0}m ago',mins)
+ }
  function receive(batch:Batch){
   batches=[...batches.filter(b=>b.name!==batch.name),batch]
   rows=batches.flatMap(b=>b.rows)
@@ -57,14 +81,23 @@
  let showSystem=$state(false)
  const matched=$derived.by(()=>{
   const matches=searchMatcher(query)
-  return rows.filter(x=>matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??'')))
+  return rows.filter(x=>matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??'')+' '+classifyChange(x)+' '+(x.duplicateOf??'')))
  })
  const protectedCount=$derived(matched.filter(x=>x.risk==='protected').length)
+ const hasMajor=$derived(actionable.some(x=>classifyChange(x)==='major'))
+ const hasDuplicates=$derived(actionable.some(x=>!!x.duplicateOf))
  const startupMatch=(x:Row,k:string)=>k==='all'||(k==='broken'?x.broken:k==='on'?x.on:!x.on)
  const visible=$derived.by(()=>{
   const list=matched.filter(x=>{
-   if(tab==='winget')return (!extended||isManual(x)===manual&&(!source||source===x.manager))&&
-    (wingetFilter==='all'||(wingetFilter==='pinned'?!!x.pinned:!x.pinned))
+   if(tab==='winget'){
+    if(extended&&(isManual(x)!==manual||(source&&source!==x.manager)))return false
+    if(wingetFilter==='pinned')return !!x.pinned
+    if(wingetFilter==='unpinned')return !x.pinned
+    if(wingetFilter==='safe')return !x.pinned&&!x.duplicateOf&&!x.pinsUnknown&&['patch','minor'].includes(classifyChange(x))
+    if(wingetFilter==='major')return classifyChange(x)==='major'
+    if(wingetFilter==='dup')return !!x.duplicateOf
+    return true
+   }
    if(tab==='appx')return showSystem||x.risk!=='protected'
    return tab!=='startup'||startupMatch(x,filter)
   })
@@ -79,22 +112,36 @@
   finally{current=undefined;busy='';loading=false}
  }
  function reset(key:string){
-  tab=key;query='';filter='all';wingetFilter='all';picked=[];rows=[];data=undefined
+  tab=key;query='';filter='all';wingetFilter='all';picked=[];rows=[];data=undefined;bundlePreview=[]
+ }
+ function applyCenterMeta(duplicates?:Record<string,string>,runningList?:string[]){
+  const runSet=runningList?new Set(runningList):undefined
+  if(!duplicates&&!runSet)return
+  batches=batches.map(b=>({...b,rows:b.rows.map(r=>({
+   ...r,
+   duplicateOf:duplicates&&r.key?duplicates[r.key]??null:r.duplicateOf??null,
+   running:runSet&&r.key?runSet.has(r.key):r.running
+  }))}))
+  rows=batches.flatMap(b=>b.rows)
  }
  async function load(key:string){
-  reset(key);source='';manual=false;batches=[];missing=[];if(key==='tweaks')return
+  reset(key);source='';manual=false;batches=[];missing=[];planned=[];if(key==='tweaks')return
   loading=true
   if(key==='winget'&&extended){
+   const onPlan=(e:Event)=>{planned=(e as CustomEvent<{sources:string[]}>).detail?.sources??[]}
    const onBatch=(e:Event)=>receive((e as CustomEvent<Batch>).detail)
+   events.addEventListener('source.plan',onPlan)
    events.addEventListener('source.ready',onBatch)
    try{
-    const response=await call<{batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown})
+    const response=await call<{worker?:string,checkedAt?:string,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown})
     batches=response.batches
     missing=response.missing??[]
     rows=batches.flatMap(b=>b.rows)
-    data={worker:'',rows:[],state:actionable.length?'updates':'current'}
+    applyCenterMeta(response.duplicates,response.running)
+    checkedAt=response.checkedAt?Date.parse(response.checkedAt):Date.now()
+    data={worker:response.worker??'',rows:[],state:actionable.length?'updates':'current'}
    }catch(e){rows=[];batches=[];missing=[];throw e}
-   finally{events.removeEventListener('source.ready',onBatch);loading=false}
+   finally{events.removeEventListener('source.plan',onPlan);events.removeEventListener('source.ready',onBatch);planned=[];loading=false}
    return
   }
   const result=await call<Row[]|Listing>('hub.list',{tab:key,unknown})
@@ -102,7 +149,10 @@
   else {
    data=result
    rows=key==='winget'?result.rows.filter(x=>!x.installed||x.installed.trim()!==x.available?.trim()):result.rows
-   if(key==='winget'&&result.state==='updates'&&!rows.length)data.state='current'
+   if(key==='winget'){
+    checkedAt=result.checkedAt?Date.parse(result.checkedAt):Date.now()
+    if(result.state==='updates'&&!rows.length)data.state='current'
+   }
   }
   if(key==='startup')rows.sort((a,b)=>(a.info??'').localeCompare(b.info??'')||a.name.localeCompare(b.name))
   loading=false
@@ -150,20 +200,31 @@
    note=t('Copied')
   },true)
  }
- function retryFailedSources(){
-  const retry=failedSources
-  if(!retry.length||busy)return
+ function refreshSources(targets:string[]){
+  if(!targets.length||busy)return
   return run(async()=>{
    loading=true
+   planned=targets
+   const onPlan=(e:Event)=>{planned=(e as CustomEvent<{sources:string[]}>).detail?.sources??targets}
    const onBatch=(e:Event)=>receive((e as CustomEvent<Batch>).detail)
+   events.addEventListener('source.plan',onPlan)
    events.addEventListener('source.ready',onBatch)
    try{
-    const response=await call<{batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown,sources:retry})
+    const response=await call<{worker?:string,checkedAt?:string,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown,sources:targets})
     for(const b of response.batches)receive(b)
     if(response.missing)missing=response.missing
-    data={worker:'',rows:[],state:actionable.length?'updates':'current'}
-   }finally{events.removeEventListener('source.ready',onBatch);loading=false}
+    applyCenterMeta(response.duplicates,response.running)
+    checkedAt=response.checkedAt?Date.parse(response.checkedAt):Date.now()
+    data={worker:response.worker??data?.worker??'',rows:[],state:actionable.length?'updates':'current'}
+   }finally{events.removeEventListener('source.plan',onPlan);events.removeEventListener('source.ready',onBatch);planned=[];loading=false}
   })
+ }
+ function retryFailedSources(){return refreshSources(failedSources)}
+ function copyText(text:string){
+  return run(async()=>{
+   await call('share',{text})
+   note=t('Copied')
+  },true)
  }
  function retry(){
   const latest=new Map([...rows].reverse().map(x=>[x.key,x.on]))
@@ -183,22 +244,31 @@
   if(ids.length)return act('update',ids)
   return open('winget')
  }
- const unpinnedVisible=$derived(visible.filter(x=>!x.pinsUnknown&&!x.pinned&&known(x.installed)&&known(x.available)))
+ const unpinnedVisible=$derived(visible.filter(x=>!x.pinsUnknown&&!x.pinned&&!x.duplicateOf&&known(x.installed)&&known(x.available)))
+ const safeVisible=$derived(unpinnedVisible.filter(x=>['patch','minor'].includes(classifyChange(x))))
+ const confirmMajorCount=$derived(confirmRows.filter(x=>classifyChange(x)==='major').length)
+ const confirmAdminCount=$derived(confirmRows.filter(x=>!!x.mayNeedAdmin).length)
+ const confirmRunning=$derived(confirmRows.filter(x=>!!x.running))
  function known(value?:string){
   return !!value?.trim()&&!['unknown','неизвестно','—','-','?'].includes(value.trim().toLowerCase())
  }
- function eligible(x:Row){return tab==='left'||tab==='winget'&&!x.pinsUnknown&&!(x.pinned&&x.manager&&x.manager!=='WinGet')||tab==='appx'&&x.risk==='safe'}
+ function eligible(x:Row){return tab==='left'||tab==='winget'&&!x.pinsUnknown&&!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')||tab==='appx'&&x.risk==='safe'}
  const selection=$derived.by(()=>{
   const ids=new Set(picked)
   return ids.size?visible.filter(x=>eligible(x)&&ids.has(x.id)):[]
  })
+ function patchRow(id:string,patch:Partial<Row>){
+  rows=rows.map(r=>r.id===id?{...r,...patch}:r)
+  if(batches.length)batches=batches.map(b=>({...b,rows:b.rows.map(r=>r.id===id?{...r,...patch}:r)}))
+  picked=picked.filter(x=>x!==id)
+ }
  async function act(action:string,ids=selection.map(x=>x.id),single=false){
   if(!ids.length)return
   if(busy||confirmation?.open)return
   if(action==='update'){
    const wanted=new Set(ids)
    confirmRows=rows.filter(x=>wanted.has(x.id))
-   if(extended||!single||confirmRows.length!==1||confirmRows[0].pinsUnknown||confirmRows[0].pinned||!known(confirmRows[0].installed)||!known(confirmRows[0].available)){
+   if(extended||!single||confirmRows.length!==1||confirmRows[0].pinsUnknown||confirmRows[0].pinned||confirmRows[0].running||classifyChange(confirmRows[0])==='major'||!known(confirmRows[0].installed)||!known(confirmRows[0].available)){
     confirmation.returnValue=''
    const accepted=await new Promise<boolean>(resolve=>{
     confirmation.onclose=()=>{
@@ -216,6 +286,10 @@
    if(action==='update'){current=undefined;results=result.results??[]}
    if(action==='show'){details=mask(result.details);return}
    if(action==='copy'){note=t('Copied');return}
+   if(action==='import'){bundlePreview=result?.entries??[];note=t('Package bundle')+' · '+bundlePreview.length;return}
+   if(action==='skip'){patchRow(ids[0],{pinned:true,localPin:true,ignoredVersion:result?.skipped??null,on:true});note=t('Skipped');return}
+   if(action==='pin'&&result?.pinned){patchRow(ids[0],{pinned:true,localPin:true,ignoredVersion:null,on:true});note=t('Pinned');return}
+   if(action==='unpin'&&result?.unpinned&&tab==='winget'){patchRow(ids[0],{pinned:false,localPin:false,ignoredVersion:null,on:false});note=t('Unpin');return}
    if(action==='uninstall'){
     reset('left')
     rows=result.rows??[]
@@ -270,10 +344,14 @@
       <div class="menu">
        {#each ['pins','history'] as key}<button disabled={!!busy} onclick={()=>open(key)}>{labels[key]}</button>{/each}
        <label><input disabled={!!busy} type="checkbox" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
-       <button disabled={!data||!!busy||extended} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
+       <button disabled={!data?.worker||!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('export',[data!.worker])}}><FileOutput/>{t('Export software')}</button>
+       {#if extended}<button disabled={!data?.worker||!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('import',[data!.worker])}}><FileOutput/>{t('Import bundle')}</button>{/if}
        <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void copyDiagnostics()}}><FileOutput/>{t('Copy diagnostics')}</button>
       </div>
      </details>
+     {#if !manual&&hasMajor&&safeVisible.length&&safeVisible.length<unpinnedVisible.length}
+      <button type="button" class="safe-btn" data-safe-updates disabled={!!busy} onclick={()=>act('update',safeVisible.map(x=>x.id))}>{t('Safe updates')} · {safeVisible.length}</button>
+     {/if}
      {#if !manual}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{t('Update all')} · {unpinnedVisible.length}</button>{/if}
      <button type="button" class="wg-check" aria-label={t('Check again')} title={t('Check again')} disabled={!!busy} onclick={()=>open('winget')}><RefreshCw/></button>
     </div>
@@ -283,7 +361,23 @@
  <form method="dialog">
   <strong>{tab==='history'?t('Undo'):t('Update')} ({confirmRows.length})?</strong>
   {#if extended||tab==='history'}<p>{t('Managers contact registries and may run install scripts.')}</p>{/if}
-  {#each confirmRows as x}<p>{mask(x.name)} · {x.source} · {x.installed}{x.available?' → '+x.available:''}{#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.pinned} <span class="pill-badge">{t('Pinned')}</span>{/if}</p>{/each}
+  {#if confirmMajorCount||confirmAdminCount}
+   <div class="plan-badges">
+    {#if confirmMajorCount}<span class="pill-badge warn">{t('Major')} · {confirmMajorCount}</span>{/if}
+    {#if confirmAdminCount}<span class="pill-badge">{t('May request UAC')} · {confirmAdminCount}</span>{/if}
+   </div>
+  {/if}
+  {#if confirmRunning.length}
+   <p class="wg-warn" role="alert">{t('Close running apps before updating')} {confirmRunning.map(x=>mask(x.name)).join(', ')}</p>
+  {/if}
+  {#each confirmRows as x}
+   {const ch=$derived(classifyChange(x))}
+   <p>{mask(x.name)} · {x.source} · {x.installed}{x.available?' → '+x.available:''}
+    {#if ch==='major'||ch==='minor'||ch==='patch'} <span class={['pill-badge',{warn:ch==='major'}]}>{changeLabel(ch)}</span>{/if}
+    {#if x.duplicateOf} <span class="pill-badge">{t('Duplicate of {0}',x.duplicateOf)}</span>{/if}
+    {#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.pinned} <span class="pill-badge">{x.ignoredVersion?t('Skipped {0}',x.ignoredVersion):t('Pinned')}</span>{/if}
+   </p>
+  {/each}
   <div class="confirm-actions"><button value="no">{t('Cancel')}</button><button class="active" value="yes">{tab==='history'?t('Undo'):t('Update')}</button></div>
  </form>
 </dialog>
@@ -297,8 +391,13 @@
    </button>
   {/each}
   {#if tools.length}<button disabled={!!busy&&!loading} aria-pressed={manual&&!source} onclick={()=>{manual=true;source='';picked=[];wingetFilter='all'}}>{t('On demand')} · {tools.length}</button>{/if}
+  {#if !loading&&source}<button type="button" data-refresh-source disabled={!!busy} onclick={()=>refreshSources([source])}><RefreshCw/>{t('Refresh source')}</button>{/if}
   {#if !loading&&failedSources.length}<button class="issue" data-retry-sources disabled={!!busy} onclick={retryFailedSources}><RefreshCw/>{t('Retry failed sources')} · {failedSources.length}</button>{/if}
-  {#if loading}<button onclick={()=>call('cancel')}>{t('Checking…')} · {t('Cancel')}</button>{/if}
+  {#if loading}
+   <button data-scan-progress onclick={()=>call('cancel')}>
+    {planned.length?t('Checking {0}/{1}: {2}',batches.length,planned.length,pendingSources.slice(0,2).join(', ')||'…'):t('Checking…')} · {t('Cancel')}
+   </button>
+  {/if}
  </div>
  {#if manual}<p class="wg-warn">{t('No version comparison. The manager checks when you update.')}</p>{/if}
  {#if selectedReason}<p class="wg-warn">{t(selectedReason)}</p>{/if}
@@ -318,9 +417,28 @@
   <article class="wg-results" data-update-results aria-live="polite">
    <strong>{failedResults.length?t('Update failed')+' · '+failedResults.length+' / '+results.length:t('Completed')+' · '+results.length+' / '+results.length}</strong>
    {#each results as result}
-    <p>{mask(result.name)} · {t(result.state)} {result.code?'0x'+(result.code>>>0).toString(16):''}</p>
+    <div class="wg-res-row">
+     <p>{mask(result.name)} · {t(result.state)}{result.reason&&!['ok','failed','alreadyCurrent'].includes(result.reason)?' · '+t(result.reason):''} {result.code?'0x'+(result.code>>>0).toString(16):''}</p>
+     {#if !privacy&&result.detail}
+      <details class="res-detail"><summary>{t('Details')}</summary><pre>{result.detail}</pre></details>
+     {/if}
+    </div>
    {/each}
    {#if failedResults.length&&tab==='winget'}<button type="button" class="primary active" onclick={retryFailed}><RefreshCw/>{t('Retry')} · {failedResults.length}</button>{/if}
+  </article>
+ {/if}
+ {#if bundlePreview.length&&tab==='winget'}
+  <article class="wg-results" data-bundle-preview aria-live="polite">
+   <div class="bar" style="justify-content:space-between;padding:0">
+    <strong>{t('Package bundle')} · {bundlePreview.length}</strong>
+    <button type="button" onclick={()=>bundlePreview=[]}>{t('Close')}</button>
+   </div>
+   {#each bundlePreview as item (item.manager+'|'+item.id)}
+    <div class="bundle-row">
+     <div><b>{mask(item.name)}</b> <small>{item.manager} · {mask(item.id)}</small></div>
+     <button type="button" class="row-btn" disabled={!!busy} onclick={()=>copyText(item.command)}><FileOutput/>{t('Copy command')}</button>
+    </div>
+   {/each}
   </article>
  {/if}
  {#if tab==='tweaks'}<Tweaks {privacy} {focusNonce} bind:busy bind:query/>{:else}
@@ -339,9 +457,13 @@
      <input class="field" data-search aria-label={t('Search')} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>
      {#if !manual}<div class="segmented" role="group" aria-label={t('Source')}>
       <button type="button" class={{ active: wingetFilter==='all' }} aria-pressed={wingetFilter==='all'} onclick={()=>wingetFilter='all'}>{t('All')}</button>
+      {#if hasMajor}<button type="button" class={{ active: wingetFilter==='safe' }} aria-pressed={wingetFilter==='safe'} onclick={()=>wingetFilter='safe'}>{t('Safe updates')}</button>{/if}
+      {#if hasMajor}<button type="button" class={{ active: wingetFilter==='major' }} aria-pressed={wingetFilter==='major'} onclick={()=>wingetFilter='major'}>{t('Major')}</button>{/if}
       <button type="button" class={{ active: wingetFilter==='pinned' }} aria-pressed={wingetFilter==='pinned'} onclick={()=>wingetFilter='pinned'}>{t('Pinned')}</button>
       <button type="button" class={{ active: wingetFilter==='unpinned' }} aria-pressed={wingetFilter==='unpinned'} onclick={()=>wingetFilter='unpinned'}>{t('Not pinned')}</button>
+      {#if hasDuplicates}<button type="button" class={{ active: wingetFilter==='dup' }} aria-pressed={wingetFilter==='dup'} onclick={()=>wingetFilter='dup'}>{t('Duplicates')}</button>{/if}
      </div>{/if}
+     {#if checkedAt&&!loading}<small class="checked-age">{ageLabel(checkedAt)}</small>{/if}
     </div>
     {#if data?.partial}<p class="wg-warn" role="status">{t('Partial list: some rows could not be read.')}</p>{/if}
    {/if}
@@ -408,11 +530,19 @@
   {:else if visible.length}
    <div class="wg-list">
     {#each visible as x,i (x.id)}
-     <div class={{'wg-card':true,pinned:!!x.pinned}}>
+     {const ch=$derived(classifyChange(x))}
+     <div class={{'wg-card':true,pinned:!!x.pinned,dup:!!x.duplicateOf}}>
       {#if !manual}<input type="checkbox" disabled={!!busy||!eligible(x)} aria-label={t('Select')} value={x.id} bind:group={picked}/>{/if}
       <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
       <div class="wg-main">
-       <div class="wg-title"><b>{mask(x.name)}</b>{#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.pinned}<span class="pill-badge">{t('Pinned')}</span>{/if}</div>
+       <div class="wg-title">
+        <b>{mask(x.name)}</b>
+        {#if ch==='major'}<span class="pill-badge warn">{t('Major')}</span>{:else if ch==='minor'||ch==='patch'}<span class="pill-badge">{changeLabel(ch)}</span>{/if}
+        {#if x.duplicateOf}<span class="pill-badge">{t('Duplicate of {0}',x.duplicateOf)}</span>{/if}
+        {#if x.running}<span class="pill-badge warn">{t('Running now')}</span>{/if}
+        {#if x.mayNeedAdmin}<span class="pill-badge">UAC</span>{/if}
+        {#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.ignoredVersion}<span class="pill-badge">{t('Skipped {0}',x.ignoredVersion)}</span>{:else if x.pinned}<span class="pill-badge">{t('Pinned')}</span>{/if}
+       </div>
        <p class="wg-meta">{mask([x.idText===x.name?undefined:x.idText??x.key,x.source].filter(known).join(' · '))}</p>
       </div>
       <p class="wg-version">{#if manual}{x.installed}{:else if known(x.installed)&&known(x.available)}<span class="old">{x.installed}</span><span aria-hidden="true">→</span><span class="new">{x.available}</span>{:else}{known(x.installed)?x.installed:t('Unknown')} · {known(x.available)?x.available:t('Unknown')}{/if}</p>
@@ -426,12 +556,19 @@
          <div class="menu">
           {#if !x.manager||x.manager==='WinGet'}
            <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('show',[x.id])}}><Info/>{t('Details')}</button>
-           <button disabled={!!busy||!!x.pinned} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('pin',[x.id])}}>{x.pinned?t('Pinned'):t('Pin')}</button>
           {/if}
-          <button disabled={!!busy||!!(x.pinned&&x.manager&&x.manager!=='WinGet')} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('copy',[x.id])}}><FileOutput/>{t('Copy command')}</button>
+          {#if x.localPin}
+           <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('unpin',[x.id])}}><PinOff/>{t('Unpin')}</button>
+          {:else}
+           <button disabled={!!busy||!!x.pinned} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('pin',[x.id])}}>{x.pinned?t('Pinned'):t('Pin')}</button>
+           {#if !manual&&known(x.available)}
+            <button disabled={!!busy||!!x.pinned} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('skip',[x.id])}}>{t('Skip version')}</button>
+           {/if}
+          {/if}
+          <button disabled={!!busy||!!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('copy',[x.id])}}><FileOutput/>{t('Copy command')}</button>
          </div>
         </details>
-        <button type="button" disabled={!!busy||!!(x.pinned&&x.manager&&x.manager!=='WinGet')} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{t('Update')}</button>
+        <button type="button" disabled={!!busy||!!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{t('Update')}</button>
        {/if}
       </div>
      </div>
@@ -535,7 +672,7 @@
 </fieldset>
 <style>
  .sources{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 12px}
- .sources button,.scope{min-height:34px;background:var(--panel);border:1px solid var(--hairline);font-size:13px;border-radius:12px}
+ .sources button,.scope,.safe-btn{min-height:34px;background:var(--panel);border:1px solid var(--hairline);font-size:13px;border-radius:12px}
  .sources b{color:var(--muted);font-variant-numeric:tabular-nums}
  .sources button[aria-pressed=true]{color:var(--mint);background:var(--tint);border-color:currentColor}
  .sources .issue{border-style:dashed}
@@ -600,7 +737,16 @@
  .wg-list{display:flex;flex-direction:column;gap:0;margin:12px 0;border-radius:16px;background:var(--panel)}
  .wg-card{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border:0;border-radius:0;background:none}
  .wg-card+.wg-card{border-top:1px solid var(--hairline)}
- .wg-card.pinned{border-color:var(--hairline)}
+ .wg-card.pinned,.wg-card.dup{border-color:var(--hairline)}
+ .wg-card.dup .wg-title b{opacity:.82}
+ .pill-badge.warn{color:var(--c-amber);border-color:color-mix(in srgb,var(--c-amber) 45%,transparent);background:color-mix(in srgb,var(--c-amber) 14%,transparent)}
+ .plan-badges{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+ .checked-age{font-size:12px;color:var(--muted);white-space:nowrap}
+ .wg-res-row{display:flex;flex-direction:column;gap:2px}
+ .res-detail summary{cursor:pointer;font-size:12px;color:var(--muted)}
+ .res-detail pre{margin:4px 0;padding:8px;border-radius:8px;background:var(--surface-recessed);font-size:11.5px;max-height:110px;overflow:auto}
+ .bundle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--hairline);flex-wrap:wrap}
+ .bundle-row small{color:var(--muted);font-size:12px}
  .wg-main{flex:1 1 175px;min-width:0;display:flex;flex-direction:column;gap:3px}
  .wg-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
  .wg-title b{font-size:14.5px;overflow-wrap:anywhere}
