@@ -32,8 +32,12 @@ internal record StoreApp(string Name,string Full,string Family,bool Locked){
             ConvertTo-Json -InputObject $items -Compress
             """;
         var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe")){
-            UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8,
-            Arguments="-NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes(script))};
+            UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Environment.SystemDirectory,
+            RedirectStandardOutput=true,StandardOutputEncoding=Encoding.UTF8};
+        info.ArgumentList.Add("-NoProfile");
+        info.ArgumentList.Add("-NonInteractive");
+        info.ArgumentList.Add("-EncodedCommand");
+        info.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(script)));
         info.Environment["CS_REMOVE"]=remove?.Full??"";
         info.Environment["CS_FAMILY"]=remove?.Family??"";
         using var child=Process.Start(info)??throw new IOException("PowerShell unavailable");

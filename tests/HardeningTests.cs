@@ -476,6 +476,35 @@ internal static class HardeningTests {
         reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":92,"method":"trust.diagnostics","params":{}}"""),
             "RPC rejects trust.diagnostics without save boolean");
 
+        // Edge-case masking: Cyrillic/spaced/short usernames, custom TEMP, forward slashes, UNC, URLs, IPs, SystemStorage ArgumentList
+        string customTemp=Path.Combine(diagRoot,"CustomTemp","Иван Петров");
+        var cyrVars=new Dictionary<string,string>{["TEMP"]=customTemp,["TMP"]=customTemp};
+        var cyrEnv=new UpdateSources.ProbeEnv(@"C:\Users\Иван Петров",@"C:\Users\Иван Петров\AppData\Local",
+            @"C:\Users\Иван Петров\AppData\Roaming",@"C:\Program Files",@"C:\ProgramData",
+            @"C:\Users\Иван Петров\Documents",@"C:\Windows\System32",k=>cyrVars.TryGetValue(k,out var v)?v:null);
+        string rawException=
+            $"Failed reading {customTemp}\\job.tmp and C:/Users/Иван Петров/AppData/Local/file.log "+
+            "or C:\\Users\\John Doe\\Desktop\\secret.txt via \\\\CORP-NAS01\\private\\share https://internal.corp/api 10.20.30.40:8443 by Ян on ПК-ДОМ";
+        string maskedEdge=SupportDiagnostics.MaskPaths(rawException,cyrEnv,"Ян","ПК-ДОМ");
+        check(maskedEdge.Contains("%TEMP%\\job.tmp",StringComparison.Ordinal)&&
+              maskedEdge.Contains("%LOCALAPPDATA%/file.log",StringComparison.Ordinal)&&
+              maskedEdge.Contains("%USERPROFILE%\\Desktop\\secret.txt",StringComparison.Ordinal)&&
+              maskedEdge.Contains(@"\\<host>\private\share",StringComparison.Ordinal)&&
+              maskedEdge.Contains("<url>",StringComparison.Ordinal)&&
+              maskedEdge.Contains("<ip>",StringComparison.Ordinal)&&
+              maskedEdge.Contains("%USERNAME%",StringComparison.Ordinal)&&
+              maskedEdge.Contains("%COMPUTERNAME%",StringComparison.Ordinal),
+            "MaskPaths masks custom TEMP, forward slashes, spaced/Cyrillic profile paths, UNC, URLs, IPs and 2-char Cyrillic names");
+        foreach(string leak in new[]{"Иван","Петров","John","Doe","CORP-NAS01","internal.corp","10.20.30.40","Ян","ПК-ДОМ"})
+            check(!maskedEdge.Contains(leak,StringComparison.OrdinalIgnoreCase),"MaskPaths leaks no "+leak);
+        string maskedExtended=SupportDiagnostics.MaskPaths(@"\\?\C:\Windows\System32\cmd.exe",cyrEnv,"Ян","ПК-ДОМ");
+        check(maskedExtended.StartsWith(@"\\?\",StringComparison.Ordinal),"MaskPaths preserves extended-length prefix");
+        var sysInfo=SystemStorageAnalyzer.BuildSystemCommandInfo(@"C:\Windows\System32\dism.exe",["/Online","/English","/Cleanup-Image"]);
+        check(!sysInfo.UseShellExecute&&string.IsNullOrEmpty(sysInfo.Arguments)&&
+              sysInfo.ArgumentList.SequenceEqual(["/Online","/English","/Cleanup-Image"])&&
+              string.Equals(sysInfo.WorkingDirectory,Environment.SystemDirectory,StringComparison.OrdinalIgnoreCase),
+            "SystemStorageAnalyzer uses ArgumentList and SystemDirectory without shell execution");
+
         if(Environment.GetEnvironmentVariable("CLEANUP_STRESS_VAULT")=="1")StressVault(dir,check);
         var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));
         FileGuard.CreateSettingsDirectory(batchVault.RootDirectory);

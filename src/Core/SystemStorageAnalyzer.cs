@@ -801,6 +801,24 @@ namespace CleanupStudio {
             }
         }
 
+        internal static ProcessStartInfo BuildSystemCommandInfo(string exePath,string[] arguments,Encoding encoding=null) {
+            var info=new ProcessStartInfo(exePath) {
+                UseShellExecute=false,
+                CreateNoWindow=true,
+                WorkingDirectory=Environment.SystemDirectory,
+                RedirectStandardOutput=true,
+                RedirectStandardError=true,
+                StandardOutputEncoding=encoding??ResolveConsoleEncoding(),
+                StandardErrorEncoding=encoding??ResolveConsoleEncoding()
+            };
+            if(arguments!=null) {
+                foreach(string arg in arguments) {
+                    if(!String.IsNullOrEmpty(arg))info.ArgumentList.Add(arg);
+                }
+            }
+            return info;
+        }
+
         internal static CommandRunResult RunSystemCommand(string exePath,string arguments,TimeSpan timeout,
             CancellationToken cancel,Action<string> onOutputLine) {
             return RunSystemCommand(exePath,arguments,timeout,cancel,onOutputLine,mutating:false);
@@ -809,15 +827,10 @@ namespace CleanupStudio {
         internal static CommandRunResult RunSystemCommand(string exePath,string arguments,TimeSpan timeout,
             CancellationToken cancel,Action<string> onOutputLine,bool mutating) {
             cancel.ThrowIfCancellationRequested();
-            var encoding=ResolveConsoleEncoding();
-            var info=new ProcessStartInfo(exePath,arguments) {
-                UseShellExecute=false,
-                CreateNoWindow=true,
-                RedirectStandardOutput=true,
-                RedirectStandardError=true,
-                StandardOutputEncoding=encoding,
-                StandardErrorEncoding=encoding
-            };
+            string[] tokens=String.IsNullOrWhiteSpace(arguments)
+                ?Array.Empty<string>()
+                :arguments.Split(' ',StringSplitOptions.RemoveEmptyEntries);
+            var info=BuildSystemCommandInfo(exePath,tokens);
             using(var process=Process.Start(info)) {
                 if(process==null)throw new IOException("Не удалось запустить "+Path.GetFileName(exePath)+".");
                 using(var job=mutating?null:ChildProcessJob.Attach(process)) {
