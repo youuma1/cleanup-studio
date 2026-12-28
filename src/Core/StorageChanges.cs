@@ -40,6 +40,8 @@ internal static class StorageChanges {
     const int MaxSnapshotBytes=2*1024*1024;
     const int MaxEntriesPerGroup=25;
 
+    readonly record struct RawChange(string Path,long Cur,long Prev,long Delta);
+
     static int FindParent(Dictionary<string,int>.AlternateLookup<ReadOnlySpan<char>> index,string path){
         ReadOnlySpan<char> prefix=path.AsSpan().TrimEnd('\\');
         while(true){
@@ -52,27 +54,80 @@ internal static class StorageChanges {
         }
     }
 
-    static IEnumerable<StorageChangeEntry> CollapseGrowth(List<StorageChangeEntry> changes){
-        var ordered=changes.OrderByDescending(e=>PathDepth(e.Path)).ThenByDescending(e=>e.DeltaBytes).ToArray();
+    static bool HasParent(HashSet<string>.AlternateLookup<ReadOnlySpan<char>> set,string path){
+        ReadOnlySpan<char> prefix=path.AsSpan().TrimEnd('\\');
+        while(true){
+            int separator=prefix.LastIndexOf('\\');
+            if(separator<=0)return false;
+            int length=separator==2&&prefix[1]==':'?3:separator;
+            if(set.Contains(prefix[..length]))return true;
+            prefix=prefix[..separator];
+        }
+    }
+
+    static StorageChangeEntry[] TopCollapsed(List<RawChange> changes,string kind){
+        if(changes.Count==0)return [];
+        var ordered=new (RawChange Item,int Depth)[changes.Count];
+        for(int i=0;i<changes.Count;i++){
+            var item=changes[i];
+            ordered[i]=(item,PathDepth(item.Path));
+        }
+        Array.Sort(ordered,(a,b)=>{
+            int cmp=b.Depth.CompareTo(a.Depth);
+            return cmp!=0?cmp:b.Item.Delta.CompareTo(a.Item.Delta);
+        });
         var index=new Dictionary<string,int>(ordered.Length,StringComparer.OrdinalIgnoreCase);
-        for(int i=0;i<ordered.Length;i++)index.Add(ordered[i].Path,i);
+        for(int i=0;i<ordered.Length;i++)index.Add(ordered[i].Item.Path,i);
         var lookup=index.GetAlternateLookup<ReadOnlySpan<char>>();
         var parents=new int[ordered.Length];
         var descendantBytes=new long[ordered.Length];
         var keep=new bool[ordered.Length];
         for(int i=0;i<ordered.Length;i++){
-            int parent=parents[i]=FindParent(lookup,ordered[i].Path);
-            long delta=ordered[i].DeltaBytes;
+            int parent=parents[i]=FindParent(lookup,ordered[i].Item.Path);
+            long delta=ordered[i].Item.Delta;
             // A parent replaces its descendants only when they explain less than half its growth.
             keep[i]=descendantBytes[i]<=(delta-1)/2;
             if(parent>=0)descendantBytes[parent]+=keep[i]?delta:descendantBytes[i];
         }
         var covered=new bool[ordered.Length];
+        var top=new PriorityQueue<RawChange,long>(MaxEntriesPerGroup+1);
         for(int i=ordered.Length-1;i>=0;i--){
             int parent=parents[i];
             covered[i]=parent>=0&&(keep[parent]||covered[parent]);
+            if(keep[i]&&!covered[i]){
+                var item=ordered[i].Item;
+                if(top.Count<MaxEntriesPerGroup)top.Enqueue(item,item.Delta);
+                else top.EnqueueDequeue(item,item.Delta);
+            }
         }
-        return ordered.Where((_,i)=>keep[i]&&!covered[i]);
+        var result=new StorageChangeEntry[top.Count];
+        for(int i=result.Length-1;i>=0;i--){
+            var c=top.Dequeue();
+            result[i]=new(c.Path,DisplayName(c.Path),c.Cur,c.Prev,c.Delta,kind);
+        }
+        return result;
+    }
+
+    static StorageChangeEntry[] TopRemoved(List<RawChange> rawRemoved){
+        if(rawRemoved.Count==0)return [];
+        var removedSet=new HashSet<string>(rawRemoved.Count,StringComparer.OrdinalIgnoreCase);
+        for(int i=0;i<rawRemoved.Count;i++)removedSet.Add(rawRemoved[i].Path);
+        var lookup=removedSet.GetAlternateLookup<ReadOnlySpan<char>>();
+        // Most negative delta ranks first; evict the least negative (largest) delta.
+        var maxDelta=Comparer<long>.Create((a,b)=>b.CompareTo(a));
+        var top=new PriorityQueue<RawChange,long>(MaxEntriesPerGroup+1,maxDelta);
+        for(int i=0;i<rawRemoved.Count;i++){
+            var item=rawRemoved[i];
+            if(HasParent(lookup,item.Path))continue;
+            if(top.Count<MaxEntriesPerGroup)top.Enqueue(item,item.Delta);
+            else top.EnqueueDequeue(item,item.Delta);
+        }
+        var result=new StorageChangeEntry[top.Count];
+        for(int i=result.Length-1;i>=0;i--){
+            var c=top.Dequeue();
+            result[i]=new(c.Path,DisplayName(c.Path),c.Cur,c.Prev,c.Delta,"removed");
+        }
+        return result;
     }
 
     static int PathDepth(string path){
@@ -125,34 +180,27 @@ internal static class StorageChanges {
             currMap[key]=f.Bytes;
         }
 
-        var rawGrowth=new List<StorageChangeEntry>();
-        var rawAdded=new List<StorageChangeEntry>();
+        var rawGrowth=new List<RawChange>();
+        var rawAdded=new List<RawChange>();
         foreach(var (path,currBytes) in currMap){
             if(prevMap.TryGetValue(path,out long prevBytes)){
                 long delta=currBytes-prevBytes;
-                if(delta>0)rawGrowth.Add(new(path,DisplayName(path),currBytes,prevBytes,delta,"grown"));
+                if(delta>0)rawGrowth.Add(new(path,currBytes,prevBytes,delta));
             }else if(currBytes>0){
-                rawAdded.Add(new(path,DisplayName(path),currBytes,0,currBytes,"new"));
+                rawAdded.Add(new(path,currBytes,0,currBytes));
             }
         }
 
-        var rawRemoved=new List<StorageChangeEntry>();
+        var rawRemoved=new List<RawChange>();
         foreach(var (path,prevBytes) in prevMap){
             if(!currMap.ContainsKey(path)&&prevBytes>0){
-                rawRemoved.Add(new(path,DisplayName(path),0,prevBytes,-prevBytes,"removed"));
+                rawRemoved.Add(new(path,0,prevBytes,-prevBytes));
             }
         }
 
-        // A removed ancestor accounts for all its removed descendants.
-        var removedIndex=new Dictionary<string,int>(rawRemoved.Count,StringComparer.OrdinalIgnoreCase);
-        for(int i=0;i<rawRemoved.Count;i++)removedIndex[rawRemoved[i].Path]=0;
-        var removedLookup=removedIndex.GetAlternateLookup<ReadOnlySpan<char>>();
-        var nonOverlappingRemoved=rawRemoved.OrderBy(e=>PathDepth(e.Path)).ThenBy(e=>e.DeltaBytes)
-            .Where(e=>FindParent(removedLookup,e.Path)<0);
-
-        var grown=CollapseGrowth(rawGrowth).OrderByDescending(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
-        var added=CollapseGrowth(rawAdded).OrderByDescending(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
-        var removed=nonOverlappingRemoved.OrderBy(e=>e.DeltaBytes).Take(MaxEntriesPerGroup).ToArray();
+        var grown=TopCollapsed(rawGrowth,"grown");
+        var added=TopCollapsed(rawAdded,"new");
+        var removed=TopRemoved(rawRemoved);
 
         long logicalDelta=latest.TotalBytes-baseline.TotalBytes;
         // An omitted folder has an unknown size in that snapshot.

@@ -57,13 +57,33 @@ internal static class PrivacyPolicy {
         return SensitiveLookup.Contains(chars[..utf8.Length]);
     }
 
+    sealed class PooledBufferWriter(int initialCapacity) : IBufferWriter<byte>, IDisposable {
+        byte[] buffer=ArrayPool<byte>.Shared.Rent(Math.Max(initialCapacity,256));
+        int written;
+        internal ReadOnlySpan<byte> WrittenSpan=>buffer.AsSpan(0,written);
+        public void Advance(int count)=>written+=count;
+        public Memory<byte> GetMemory(int sizeHint=0){Ensure(sizeHint);return buffer.AsMemory(written);}
+        public Span<byte> GetSpan(int sizeHint=0){Ensure(sizeHint);return buffer.AsSpan(written);}
+        void Ensure(int sizeHint){
+            int need=Math.Max(sizeHint,256);
+            if(buffer.Length-written>=need)return;
+            byte[] next=ArrayPool<byte>.Shared.Rent(Math.Max(buffer.Length*2,written+need));
+            buffer.AsSpan(0,written).CopyTo(next);
+            ArrayPool<byte>.Shared.Return(buffer);
+            buffer=next;
+        }
+        public void Dispose(){
+            if(buffer!=null){ArrayPool<byte>.Shared.Return(buffer);buffer=null;}
+        }
+    }
+
     // Single-pass UTF-8 streaming redaction avoids allocating a mutable JsonNode DOM.
     internal static string FilterJson(string json){
         int maxUtf8=Encoding.UTF8.GetMaxByteCount(json.Length);
         byte[] rented=ArrayPool<byte>.Shared.Rent(maxUtf8);
         try{
             int utf8Len=Encoding.UTF8.GetBytes(json,rented);
-            var output=new ArrayBufferWriter<byte>(utf8Len);
+            using var output=new PooledBufferWriter(utf8Len);
             using var writer=new Utf8JsonWriter(output);
             var reader=new Utf8JsonReader(rented.AsSpan(0,utf8Len));
             var maskStack=new Stack<bool>(16);

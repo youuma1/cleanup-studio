@@ -412,8 +412,21 @@ namespace CleanupStudio {
             return plain.Replace('/','\\');
         }
 
+        static bool IsCanonicalDirKey(string path) {
+            if(path.Length<3 || !Char.IsAsciiLetter(path[0]) || path[1]!=':' || path[2]!='\\')return false;
+            if(path.Length==3)return true;
+            if(path[^1] is '\\' or '.' or ' ')return false;
+            for(int i=3;i<path.Length;i++) {
+                char c=path[i];
+                if(c=='/')return false;
+                if(c=='\\' && (path[i-1]=='\\' || (i+1<path.Length && path[i+1]=='.')))return false;
+            }
+            return true;
+        }
+
         internal static string NormalizeDirKey(string path) {
             if(String.IsNullOrEmpty(path))return "";
+            if(IsCanonicalDirKey(path))return path;
             string full=NormalizeFilePath(path);
             if(full.Length>3)full=full.TrimEnd('\\');
             else if(full.Length==2 && full[1]==':')full=full+"\\";
