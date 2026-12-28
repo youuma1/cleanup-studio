@@ -70,7 +70,7 @@ internal static class UpdaterTests {
         foreach(var bad in new[]{null,"/relative",tag+"?url=other",tag+"-rc",tag+"#other",tag+"/..",
             tag.Replace("github.com","example.org"),tag.Replace("youuma1","other"),tag.Replace("https:","http:")})
             reject(()=>Fallback(429,bad),"Reject untrusted release redirect "+bad);
-        reject(()=>ReleaseChecker.ParseRelease(metadata.Replace("/tag/v"+current,"/tag/v2.0.0")),"Tag and link must match");
+        reject(()=>ReleaseChecker.ParseRelease(metadata.Replace("/tag/v"+current,"/tag/v1.9.0")),"Tag and link must match");
         reject(()=>ReleaseChecker.ParseRelease(metadata.Insert(1,"\"draft\":true,")),"Reject draft release");
         reject(()=>ReleaseChecker.ParseRelease(metadata.Insert(1,"\"prerelease\":true,")),"Reject prerelease");
         var settings=AppSettings.Defaults();

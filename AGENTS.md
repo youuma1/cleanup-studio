@@ -1,4 +1,4 @@
-# Cleanup Studio 1.9.0
+# Cleanup Studio 2.0.0
 
 ## Stack
 

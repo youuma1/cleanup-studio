@@ -10,7 +10,7 @@
       "app": {
         "type": "Project",
         "dependencies": {
-          "Core": "[1.9.0, )",
+          "Core": "[2.0.0, )",
           "Microsoft.Web.WebView2": "[1.0.4402.50, )"
         }
       },

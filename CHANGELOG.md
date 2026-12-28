@@ -1,13 +1,13 @@
 # Changelog
 
-## [2.0.0] - Unreleased
+## [2.0.0] - 2026-12-28
 
-- Apps → Updates can now scan installed managers on request. Results arrive by source. Global npm, user pip, uv tools, Scoop, Chocolatey and global Skills join WinGet. VS Code, .NET tools, PowerShell modules and GitHub CLI extensions have separate on-demand actions. History can request a previous npm or pip version after checking the installed version.
+- Apps → Updates ([#38](https://github.com/youuma1/cleanup-studio/pull/38)) can now scan installed managers on request. Results arrive by source. Global npm, user pip, uv tools, Scoop, Chocolatey and global Skills join WinGet. VS Code, .NET tools, PowerShell modules and GitHub CLI extensions have separate on-demand actions. History can request a previous npm or pip version after checking the installed version.
 - Disk X-Ray now reports separate scan, map and snapshot phases. Snapshot comparison reuses indexed paths. File identity comes from the directory scan and is checked again on demand before quarantine.
 - Quarantine and undo history share one navigation entry. Search results can span pages. Review the count and size once, then purge in cancellable batches. A stop leaves completed deletions in place. The progress meter counts removed payloads separately from measured free space.
 - The apps view groups installed apps, updates and leftovers. WinGet excludes identical versions, reports progress on the active row and skips pinned apps in Update all. A single known, unpinned update starts immediately. Bulk and pinned updates ask once.
 - Seven main destinations, compact AI model rows, contextual selection controls and theme tiles replace redundant controls. General settings save on change. Host-only prompts also work if the web renderer is unavailable.
-- The browser demo and screenshots preview this work with sample data. The downloadable Windows release remains v1.9.0.
+- The Update Center validates package identifiers and command arguments before invoking a manager. The [browser demo](https://youuma1.github.io/cleanup-studio/demo/) shows the new interface with sample data.
 
 ## [1.9.0] - 2026-12-27
 

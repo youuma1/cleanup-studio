@@ -727,7 +727,7 @@ with sync_playwright() as pw:
     expect(page.get_by_role('columnheader', name='Сборка', exact=True)).to_be_visible()
     expect(page.get_by_role('link', name='Подпись кода', exact=True)).to_be_visible()
     page.goto(f'{landing}?lang=ru#download')
-    expect(page.get_by_role('heading', name='Скачать Cleanup Studio v1.9.0')).to_be_visible()
+    expect(page.get_by_role('heading', name='Скачать Cleanup Studio v2.0.0')).to_be_visible()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.get_by_role('button', name='Переключить язык', exact=True).click()
     expect(page.get_by_role('heading', name='Find what’s filling your Windows drive')).to_be_visible()

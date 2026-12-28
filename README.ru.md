@@ -2,13 +2,13 @@
 
 # Cleanup Studio — анализатор диска и AI-моделей для Windows
 
-Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v1.9.0**.
+Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v2.0.0**.
 
 [![Последний релиз](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release)](https://github.com/youuma1/cleanup-studio/releases/latest)
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11%20(x64%20%7C%20ARM64)-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64 ~1.02 МБ](https://img.shields.io/badge/Lite%20x64-~1.02%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
+[![Lite x64 ~1,04 МБ](https://img.shields.io/badge/Lite%20x64-~1.04%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Интерактивное демо](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
 Узнайте, что занимает место на диске. Найдите самые большие папки, сравните снимки диска и проверьте копии локальных ИИ-моделей. Перед очисткой просмотрите файлы и переместите нужные в **карантин**, откуда их можно восстановить.
@@ -26,16 +26,16 @@
 Выберите **Standalone** для вашей архитектуры Windows, распакуйте ZIP и откройте **Cleanup Studio.exe**. Всем сборкам нужен WebView2. Выберите **Lite**, если у вас уже установлен .NET 10 Desktop Runtime нужной архитектуры.
 Архитектура указана в разделе **Параметры → Система → О системе → Тип системы**.
 
-| Сборка / канал | Архитектура | Размер (`v1.9.0`) | Требования и особенности |
+| Сборка / канал | Архитектура | Размер (`v2.0.0`) | Требования и особенности |
 | --- | --- | ---: | --- |
 | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~44,8 МиБ | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
 | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~43,0 МиБ | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~1,02 МБ** (`1 021 219` Б) | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~995 КБ** (`995 165` Б) | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
+| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~1,04 МБ** | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
+| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~1,01 МБ** | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(на рассмотрении)* | x64 / ARM64 | Standalone | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/); заявка на рассмотрении в [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663). |
 
-> **Подпись и SmartScreen:** Бинарники `v1.9.0` **не подписаны Authenticode**, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Приложение не собирает телеметрию и не делает фоновых сетевых запросов по умолчанию. Подробнее — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
+> **Подпись и SmartScreen:** Бинарники `v2.0.0` **не подписаны Authenticode**, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Приложение не собирает телеметрию и не делает фоновых сетевых запросов по умолчанию. Подробнее — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
 
 ### Проверка контрольных сумм и происхождения сборки
 
@@ -59,11 +59,15 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 | Локальный AI Radar (`Ollama`, `LM Studio`, `ComfyUI`, `HF`) + граф общих блобов | Да | — | — | — | — |
 | Устойчивая «Корзина» и Exact HKCU Snapshot Undo | Да | — | — | Удаление / шредер | Ограниченно |
 | Защита Docker / WSL2 `.vhdx` (read-only) + кэши разработчика 2026 | Да | — | — | Частично | — |
-| Portable ~1,02 МБ Lite + CycloneDX SBOM + GitHub Attestations + онлайн-демо | Да | Portable | Portable | Portable | — |
+| Portable ~1,04 МБ Lite + CycloneDX SBOM + GitHub Attestations + онлайн-демо | Да | Portable | Portable | Portable | — |
 
 > **Честное сравнение:** **WizTree** всё ещё быстрее при прямом чтении NTFS MFT, но для этого требуются права администратора (UAC). Cleanup Studio осознанно работает с правами `asInvoker` и объединяет визуальный анализ диска (`PhysicalBytes`, Treemap 2.0, сравнение снимков) с AI Radar, безопасными кэшами разработчика/шейдеров и обратимым откатом.
 
 ---
+
+## Новое в 2.0.0
+
+В [PR #38](https://github.com/youuma1/cleanup-studio/pull/38) навигацию объединили в семь разделов и добавили проверку обновлений из нескольких пакетных менеджеров по запросу. Disk X-Ray использует индекс путей для сравнения снимков. В карантине появились поиск по всем страницам и пакетное удаление с возможностью остановки.
 
 ## Новое в 1.9.0
 
