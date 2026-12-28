@@ -286,5 +286,36 @@ internal static class EdgeCaseFuzzTests {
         }finally{
             Registry.CurrentUser.DeleteSubKeyTree(regPath,throwOnMissingSubKey:false);
         }
+
+        // NamedSnapshots corrupt line / null key / negative size / duplicate key hardening.
+        string snapProfile=Path.Combine(sandbox,"named-snap-fuzz");
+        string snapRoot=Path.Combine(sandbox,"named-snap-root");
+        Directory.CreateDirectory(snapRoot);
+        var snaps=new NamedSnapshots(snapProfile,snapRoot);
+        DiskScanResult MakeScan(long total,params (string Name,long Bytes)[] kids){
+            var rootNode=new DiskNode{Name="root",FullPath=snapRoot,TotalBytes=total};
+            foreach(var (n,b) in kids)rootNode.Children.Add(new DiskNode{Name=n,FullPath=Path.Combine(snapRoot,n),TotalBytes=b});
+            return new DiskScanResult{RootPath=snapRoot,Root=rootNode};
+        }
+        var s1=snaps.Save(MakeScan(300,("a",100),("b",200)),"First");
+        var s2=snaps.Save(MakeScan(450,("a",250),("c",200)),"Second");
+        var okDiff=snaps.Compare(s1.Id,s2.Id);
+        check(okDiff.Delta==150&&okDiff.Changes.Any(c=>c.Added&&c.Path.EndsWith(@"\c"))&&okDiff.Changes.Any(c=>c.Removed&&c.Path.EndsWith(@"\b")),
+            "NamedSnapshots compares added, grown and removed folders");
+        string snapHashDir=Path.Combine(AppSettings.AppDataDirectory(snapProfile),"named-snapshots",
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(snapRoot.ToUpperInvariant()))));
+        string s1File=Path.Combine(snapHashDir,s1.Id.ToString("N")+".jsonl");
+        string headerLine=File.ReadLines(s1File).First();
+        foreach(var badBody in new[]{
+            "{truncated",
+            "{\"Key\":null,\"Value\":10}",
+            "{\"Key\":\"C:\\\\x\",\"Value\":-5}",
+            "{\"Key\":\"C:\\\\dup\",\"Value\":1}\n{\"Key\":\"C:\\\\dup\",\"Value\":2}"
+        }){
+            File.WriteAllText(s1File,headerLine+"\n"+badBody+"\n");
+            bool invalidData=false;
+            try{snaps.Compare(s1.Id,s2.Id);}catch(InvalidDataException){invalidData=true;}
+            check(invalidData,"NamedSnapshots.Compare rejects malformed snapshot line with InvalidDataException");
+        }
     }
 }

@@ -107,35 +107,48 @@ internal sealed class NamedSnapshots(string profile,string root) {
         DiskAnalyzer.EnsureSnapshotDirectoryLocked(directory);
         using var lease=FileGuard.HoldDirectory(directory,true);
         var temp=FileName(header.Id)+".tmp";
-        using(var handle=FileGuard.CreateExclusiveNewFile(temp))
-        using(var stream=new FileStream(handle,FileAccess.Write))
-        using(var writer=new StreamWriter(stream)){
-            writer.WriteLine(JsonSerializer.Serialize(header));
-            var stack=new Stack<DiskNode>(scan.Root.Children);
-            while(stack.TryPop(out var node)){
-                writer.WriteLine(JsonSerializer.Serialize(new KeyValuePair<string,long>(node.FullPath,node.TotalBytes)));
-                foreach(var child in node.Children)stack.Push(child);
+        try {
+            using(var handle=FileGuard.CreateExclusiveNewFile(temp))
+            using(var stream=new FileStream(handle,FileAccess.Write))
+            using(var writer=new StreamWriter(stream)){
+                writer.WriteLine(JsonSerializer.Serialize(header));
+                var stack=new Stack<DiskNode>(scan.Root.Children);
+                while(stack.TryPop(out var node)){
+                    writer.WriteLine(JsonSerializer.Serialize(new KeyValuePair<string,long>(node.FullPath,node.TotalBytes)));
+                    foreach(var child in node.Children)stack.Push(child);
+                }
+            }
+            FileGuard.PublishSettingsFile(temp,FileName(header.Id),null,validateExistingAcl:false);
+        } finally {
+            if(FileGuard.PathExists(temp)){
+                try {FileGuard.RemoveFileSafe(temp);}
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
             }
         }
-        FileGuard.PublishSettingsFile(temp,FileName(header.Id),null,validateExistingAcl:false);
         return header;
     }
     SnapshotHeader Read(Guid id,Action<string,long> visit){
         if(!FileGuard.PathExists(FileName(id)))throw new InvalidDataException();
         using var file=FileGuard.OpenRegularRead(FileName(id));
         using var reader=new StreamReader(file.Stream);
-        var header=Header(reader,id);
-        while(reader.ReadLine() is string line){
-            var pair=JsonSerializer.Deserialize<KeyValuePair<string,long>>(line);
-            visit(pair.Key,pair.Value);
-        }
+        SnapshotHeader header;
+        try {
+            header=Header(reader,id);
+            while(reader.ReadLine() is string line){
+                var pair=JsonSerializer.Deserialize<KeyValuePair<string,long>>(line);
+                if(string.IsNullOrWhiteSpace(pair.Key)||pair.Value<0)throw new InvalidDataException();
+                visit(pair.Key,pair.Value);
+            }
+        } catch(JsonException e){throw new InvalidDataException("Corrupt snapshot.",e);}
         return header;
     }
     internal SnapshotDiff Compare(Guid a,Guid b){
         var previous=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var changes=new List<FolderDelta>();
-        var first=Read(a,previous.Add);
+        var first=Read(a,(path,size)=>{if(!previous.TryAdd(path,size))throw new InvalidDataException();});
         var second=Read(b,(path,size)=>{
+            if(!seen.Add(path))throw new InvalidDataException();
             bool added=!previous.Remove(path,out var old);
             if(added || size!=old)changes.Add(new(path,size-old,added,false));
         });
