@@ -176,7 +176,10 @@ internal static class UpdateSources {
 
         // uv
         var uvCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("UV_INSTALL_DIR"),"uv.exe"),"uv-env"),
+            (Combine(env.Var("UV_TOOL_BIN_DIR"),"uv.exe"),"uv-env"),
             (Combine(env.Home,@".local\bin\uv.exe"),"standard"),
+            (Combine(env.Local,@"uv\uv.exe"),"standard"),
             (Combine(env.Var("CARGO_HOME"),@"bin\uv.exe"),"cargo-home"),
             (Combine(env.Home,@".cargo\bin\uv.exe"),"cargo-home")
         };
@@ -237,22 +240,104 @@ internal static class UpdateSources {
         else if(!HasDir(Combine(env.Documents,@"WindowsPowerShell\Modules")))list.Add(new("PowerShell",null,"NoUserModules","standard"));
         else list.Add(new("PowerShell",new("PowerShell",ps,["-NoLogo","-NoProfile","-NonInteractive","-Command"]),null,"standard"));
 
-        // VS Code
-        var vsCandidates=new List<(string Dir,string Loc)>{
-            (Combine(env.Local,@"Programs\Microsoft VS Code"),"standard"),
-            (Combine(env.Programs,"Microsoft VS Code"),"standard")
-        };
-        foreach(string scoop in scoopRoots)vsCandidates.Add((Path.Combine(scoop,@"apps\vscode\current"),"scoop"));
-        Tool vscode=null;string vsLoc=null;
-        foreach(var (dir,loc) in vsCandidates){
-            if(!IsRooted(dir))continue;
-            string exe=Path.Combine(dir,"Code.exe");
-            if(!HasFile(exe))continue;
-            var cli=ChildDirs(dir,32).Where(x=>Regex.IsMatch(Path.GetFileName(x),"^[a-f0-9]{10}$"))
-                .Prepend(dir).Select(x=>Path.Combine(x,@"resources\app\out\cli.js")).FirstOrDefault(HasFile);
-            if(cli!=null){vscode=new("VS Code",exe,[cli]);vsLoc=loc;break;}
+        // VS Code, Cursor & VSCodium (shared Electron CLI discovery)
+        void ProbeEditor(string name,string exeName,params (string Dir,string Loc)[] dirs){
+            Tool found=null;string foundLoc=null;
+            foreach(var (dir,loc) in dirs){
+                if(!IsRooted(dir))continue;
+                string exe=Path.Combine(dir,exeName);
+                if(!HasFile(exe))continue;
+                var cli=ChildDirs(dir,32).Where(x=>Regex.IsMatch(Path.GetFileName(x),"^[a-f0-9]{10}$"))
+                    .Prepend(dir).Select(x=>Path.Combine(x,@"resources\app\out\cli.js")).FirstOrDefault(HasFile);
+                if(cli!=null){found=new(name,exe,[cli]);foundLoc=loc;break;}
+            }
+            list.Add(found!=null?new(name,found,null,foundLoc):new(name,null,"NotInstalled"));
         }
-        list.Add(vscode!=null?new("VS Code",vscode,null,vsLoc):new("VS Code",null,"NotInstalled"));
+        ProbeEditor("VS Code","Code.exe",
+            [
+                (Combine(env.Local,@"Programs\Microsoft VS Code"),"standard"),
+                (Combine(env.Programs,"Microsoft VS Code"),"standard"),
+                ..scoopRoots.Select(s=>(Path.Combine(s,@"apps\vscode\current"),"scoop"))
+            ]);
+        ProbeEditor("Cursor","Cursor.exe",
+            [
+                (Combine(env.Local,@"Programs\cursor"),"standard"),
+                (Combine(env.Programs,"cursor"),"standard"),
+                ..scoopRoots.Select(s=>(Path.Combine(s,@"apps\cursor\current"),"scoop"))
+            ]);
+        ProbeEditor("VSCodium","VSCodium.exe",
+            [
+                (Combine(env.Local,@"Programs\VSCodium"),"standard"),
+                (Combine(env.Programs,"VSCodium"),"standard"),
+                ..scoopRoots.Select(s=>(Path.Combine(s,@"apps\vscodium\current"),"scoop"))
+            ]);
+
+        // PowerShell 7 (pwsh.exe)
+        var pwshCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Programs,@"PowerShell\7\pwsh.exe"),"standard"),
+            (Combine(env.Local,@"Microsoft\WindowsApps\pwsh.exe"),"standard"),
+            (Combine(env.Home,@".dotnet\tools\pwsh.exe"),"dotnet-root")
+        };
+        foreach(string scoop in scoopRoots){
+            pwshCandidates.Add((Path.Combine(scoop,@"apps\pwsh\current\pwsh.exe"),"scoop"));
+            pwshCandidates.Add((Path.Combine(scoop,@"shims\pwsh.exe"),"scoop"));
+        }
+        var pwshHit=pwshCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        if(pwshHit.Path==null)list.Add(new("PowerShell 7",null,"NotInstalled"));
+        else if(!HasDir(Combine(env.Documents,@"PowerShell\Modules")))list.Add(new("PowerShell 7",null,"NoUserModules",pwshHit.Loc));
+        else list.Add(new("PowerShell 7",new("PowerShell 7",pwshHit.Path,["-NoLogo","-NoProfile","-NonInteractive","-Command"]),null,pwshHit.Loc));
+
+        // Bun
+        var bunCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("BUN_INSTALL"),@"bin\bun.exe"),"bun-install"),
+            (Combine(env.Home,@".bun\bin\bun.exe"),"standard")
+        };
+        foreach(string scoop in scoopRoots){
+            bunCandidates.Add((Path.Combine(scoop,@"apps\bun\current\bun.exe"),"scoop"));
+            bunCandidates.Add((Path.Combine(scoop,@"shims\bun.exe"),"scoop"));
+        }
+        var bunHit=bunCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        if(bunHit.Path==null)list.Add(new("Bun",null,"NotInstalled"));
+        else{
+            string bunGlobal=new[]{
+                Combine(env.Var("BUN_INSTALL"),@"install\global\package.json"),
+                Combine(env.Home,@".bun\install\global\package.json")
+            }.FirstOrDefault(HasFile);
+            list.Add(bunGlobal!=null
+                ?new("Bun",new("Bun",bunHit.Path,[]),null,bunHit.Loc)
+                :new("Bun",null,"NoGlobalPackages",bunHit.Loc));
+        }
+
+        // Composer (direct php.exe + composer.phar, no .bat wrapper)
+        var phpCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("PHP_HOME"),"php.exe"),"php-home"),
+            (Combine(env.Programs,@"PHP\php.exe"),"standard"),
+            (Combine(env.Local,@"Programs\PHP\php.exe"),"standard")
+        };
+        foreach(string scoop in scoopRoots){
+            phpCandidates.Add((Path.Combine(scoop,@"apps\php\current\php.exe"),"scoop"));
+            phpCandidates.Add((Path.Combine(scoop,@"shims\php.exe"),"scoop"));
+        }
+        var phpHit=phpCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        var pharCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("COMPOSER_HOME"),"composer.phar"),"composer-home"),
+            (Combine(env.ProgramData,@"ComposerSetup\bin\composer.phar"),"standard"),
+            (Combine(env.Roaming,@"Composer\composer.phar"),"standard")
+        };
+        foreach(string scoop in scoopRoots)
+            pharCandidates.Add((Path.Combine(scoop,@"apps\composer\current\composer.phar"),"scoop"));
+        var pharHit=pharCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        if(phpHit.Path==null||pharHit.Path==null)list.Add(new("Composer",null,"NotInstalled"));
+        else{
+            string compGlobal=new[]{
+                Combine(env.Var("COMPOSER_HOME"),"composer.json"),
+                Combine(env.Roaming,@"Composer\composer.json")
+            }.FirstOrDefault(HasFile);
+            string compLoc=pharHit.Loc!="standard"?pharHit.Loc:phpHit.Loc;
+            list.Add(compGlobal!=null
+                ?new("Composer",new("Composer",phpHit.Path,[pharHit.Path]),null,compLoc)
+                :new("Composer",null,"NoGlobalPackages",compLoc));
+        }
 
         // Cargo
         string[] cargoBins=CargoBins(env);
@@ -326,18 +411,21 @@ internal static class UpdateSources {
 
     static bool Valid(string name,string id)=>id!=null&&id.Length<=180&&!id.Contains("..",StringComparison.Ordinal)
         &&Regex.IsMatch(id,name switch{
-            "npm" or "pnpm"=>@"\A(?:@[a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
+            "npm" or "pnpm" or "Bun"=>@"\A(?:@[a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
+            "Composer"=>@"\A[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
             "GitHub CLI"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*/gh-[a-zA-Z0-9._-]+\z",
-            "VS Code"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z0-9._-]+\z",
+            "VS Code" or "Cursor" or "VSCodium"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z0-9._-]+\z",
             _=>@"\A[a-zA-Z0-9][a-zA-Z0-9._-]*\z"});
     static bool VersionToken(string v)=>v!=null&&Regex.IsMatch(v,@"\A[0-9a-zA-Z][0-9a-zA-Z.+_-]{0,95}\z");
     internal static string[] Arguments(string name,Package row=null,bool onDemand=false){
         bool scan=row==null;
         string id=row?.Id,version=row?.Available;
-        if(!scan&&(name is "npm" or "pnpm" or "pip" or "Chocolatey"&&string.IsNullOrEmpty(version)||!Valid(name,id)||row.Pinned||row.Manager!=name||!string.IsNullOrEmpty(version)&&!VersionToken(version)))throw new InvalidOperationException();
+        if(!scan&&(name is "npm" or "pnpm" or "pip" or "Chocolatey" or "Composer"&&string.IsNullOrEmpty(version)||!Valid(name,id)||row.Pinned||row.Manager!=name||!string.IsNullOrEmpty(version)&&!VersionToken(version)))throw new InvalidOperationException();
         return name switch{
             "npm"=>scan?["outdated","--global","--json","--fetch-retries=0"]:["install","--global",id+"@"+version,"--no-audit","--no-fund"],
             "pnpm"=>scan?["outdated","--global","--format","json"]:["add","--global",id+"@"+version],
+            "Bun"=>scan?["pm","ls","--global"]:["update","--global",id],
+            "Composer"=>scan?["global","outdated","--format=json","--direct","--no-interaction","--no-ansi"]:["global","require",id+":"+version,"--no-interaction","--no-ansi"],
             "pip"=>scan?["list","--user","--outdated","--format=json","--only-binary=:all:"]:["install","--user","--upgrade","--only-binary=:all:",id+"=="+version],
             "pipx"=>scan?["list","--json"]:["upgrade",id],
             "uv"=>scan?["tool","list","--outdated","--color","never"]:["tool","upgrade",id],
@@ -345,10 +433,12 @@ internal static class UpdateSources {
             "Skills"=>scan?["check","-g","--json"]:["update",id,"-g","-y","--json"],
             ".NET"=>scan?["tool","list","--global"]:["tool","update","--global",id],
             "GitHub CLI"=>scan?["extension","list"]:["extension","upgrade",id],
-            "VS Code"=>scan?["--list-extensions","--show-versions"]:["--install-extension",id],
+            "VS Code" or "Cursor" or "VSCodium"=>scan?["--list-extensions","--show-versions"]:["--install-extension",id],
             "Scoop"=>scan?["status"]:["update",id],
             "Cargo"=>scan?(onDemand?["install","--list"]:["install-update","--list"]):(string.IsNullOrEmpty(version)?["install",id]:["install-update",id]),
             "PowerShell"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\WindowsPowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
+                ["$ErrorActionPreference='Stop'; Update-Module -Name $env:CLEANUP_MODULE -Scope CurrentUser -Confirm:$false"],
+            "PowerShell 7"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\PowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
                 ["$ErrorActionPreference='Stop'; Update-Module -Name $env:CLEANUP_MODULE -Scope CurrentUser -Confirm:$false"],
             _=>throw new InvalidOperationException()
         };
@@ -362,7 +452,7 @@ internal static class UpdateSources {
         var rows=new Dictionary<string,Package>(StringComparer.OrdinalIgnoreCase);
         var conflicts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool incomplete=false;
-        bool onDemand=name is "VS Code" or ".NET" or "GitHub CLI" or "PowerShell" or "pipx"||(name=="Cargo"&&cargoOnDemand);
+        bool onDemand=name is "VS Code" or "Cursor" or "VSCodium" or ".NET" or "GitHub CLI" or "PowerShell" or "PowerShell 7" or "pipx" or "Bun"||(name=="Cargo"&&cargoOnDemand);
         void Add(string id,string current,string target="",bool pinned=false){
             if(!Valid(name,id)||!VersionToken(current)||!(onDemand&&target=="")&&!VersionToken(target)){incomplete=true;return;}
             if(conflicts.Contains(id))return;
@@ -394,14 +484,32 @@ internal static class UpdateSources {
                 if(string.Equals(m.Groups[4].Value,"No",StringComparison.OrdinalIgnoreCase))continue;
                 Add(m.Groups[1].Value,m.Groups[2].Value,m.Groups[3].Value);
             }
-        }else if(name is "npm" or "pnpm" or "pip" or "pipx" or "Skills" or "PowerShell"){
-            if(name=="pnpm"&&result.ExitCode==0&&string.IsNullOrWhiteSpace(output))return new(name,[]);
+        }else if(name=="Bun"){
+            foreach(string rawLine in output.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+                if(rawLine.Contains("node_modules",StringComparison.OrdinalIgnoreCase))continue;
+                var m=Regex.Match(rawLine,@"(?:^|\s)((?:@[a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*)@([0-9a-zA-Z][0-9a-zA-Z.+_-]{0,95})$");
+                if(!m.Success){
+                    if(rawLine.Contains('@',StringComparison.Ordinal))incomplete=true;
+                    continue;
+                }
+                Add(m.Groups[1].Value,m.Groups[2].Value,"");
+            }
+        }else if(name is "npm" or "pnpm" or "pip" or "pipx" or "Skills" or "PowerShell" or "PowerShell 7" or "Composer"){
+            if(name is "pnpm" or "Composer"&&result.ExitCode==0&&string.IsNullOrWhiteSpace(output))return new(name,[]);
             using var doc=JsonDocument.Parse(output,InventoryJson);
             if(name is "npm" or "pnpm"){
                 if(doc.RootElement.ValueKind!=JsonValueKind.Object)return new(name,[],"Failed");
                 if(doc.RootElement.TryGetProperty("error",out var err)&&(err.ValueKind!=JsonValueKind.Object||!err.TryGetProperty("current",out _)))return new(name,[],"Failed");
                 foreach(var prop in doc.RootElement.EnumerateObject())
                     Add(prop.Name,Read(prop.Value,"current"),Read(prop.Value,"wanted"));
+            }else if(name=="Composer"){
+                if(doc.RootElement.ValueKind!=JsonValueKind.Object)return new(name,[],"Failed");
+                if(!doc.RootElement.TryGetProperty("installed",out var installed))return new(name,[]);
+                if(installed.ValueKind!=JsonValueKind.Array)return new(name,[],"Failed");
+                foreach(var entry in installed.EnumerateArray()){
+                    if(entry.ValueKind!=JsonValueKind.Object){incomplete=true;continue;}
+                    Add(Read(entry,"name"),Read(entry,"version"),Read(entry,"latest"));
+                }
             }else if(name=="pipx"){
                 if(doc.RootElement.ValueKind!=JsonValueKind.Object||!doc.RootElement.TryGetProperty("venvs",out var venvs)||venvs.ValueKind!=JsonValueKind.Object)
                     return new(name,[],"Failed");
@@ -435,7 +543,7 @@ internal static class UpdateSources {
             if(name is ".NET" or "Scoop"&&(line.StartsWith("--",StringComparison.Ordinal)||line.StartsWith("Name ",StringComparison.Ordinal)))continue;
             var match=Regex.Match(line,name switch{
                 "uv"=>@"^(\S+) v(\S+) \[latest: ([^\]]+)\]$",
-                "VS Code"=>@"^([^@]+)@(\S+)$",
+                "VS Code" or "Cursor" or "VSCodium"=>@"^([^@]+)@(\S+)$",
                 "GitHub CLI"=>@"^gh\s+\S+\s+(\S+/gh-\S+)\s+(\S+)",
                 "Scoop"=>@"^(\S+)\s+(v?\d\S*)\s+(v?\d\S*)(.*)$",
                 _=>@"^(\S+)\s+([0-9]\S+)\s+.+$"});
@@ -452,7 +560,7 @@ internal static class UpdateSources {
         var info=new ProcessStartInfo(tool.Exe){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
         foreach(var arg in tool.Prefix.Concat(query??Arguments(tool.Name,row,cargoOnDemand)))info.ArgumentList.Add(arg);
-        if(tool.Name=="PowerShell"&&row!=null)info.Environment["CLEANUP_MODULE"]=row.Id;
+        if(tool.Name is "PowerShell" or "PowerShell 7"&&row!=null)info.Environment["CLEANUP_MODULE"]=row.Id;
         // Isolated Python excludes user packages from sys.path. Inspect their metadata explicitly.
         if(tool.Name=="pip"){
             if(tool.Variant=="venv"){
@@ -492,7 +600,7 @@ internal static class UpdateSources {
         info.Environment["PYTHONUTF8"]="1";
         info.Environment.Remove("NODE_OPTIONS");
         info.Environment.Remove("NODE_PATH");
-        if(tool.Name=="VS Code")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
+        if(tool.Name is "VS Code" or "Cursor" or "VSCodium")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
         return WinGet.Capture(info,TimeSpan.FromSeconds(row==null?45:900),token,row!=null);
     }
     internal static Task Scan(Action<Report> publish,CancellationToken token,ProbeResult[] probes=null){
@@ -535,7 +643,8 @@ internal static class UpdateSources {
 
     internal static bool IsKnownSource(string name)=>name is
         "WinGet" or "npm" or "Skills" or "uv" or "pip" or "Chocolatey" or ".NET" or
-        "GitHub CLI" or "Scoop" or "PowerShell" or "VS Code" or "Cargo" or "pnpm" or "pipx";
+        "GitHub CLI" or "Scoop" or "PowerShell" or "PowerShell 7" or "VS Code" or "Cursor" or "VSCodium" or
+        "Cargo" or "pnpm" or "pipx" or "Bun" or "Composer";
 
     static string QuoteArg(string arg)=>arg.Any(c=>char.IsWhiteSpace(c)||c=='"')?"\""+arg.Replace("\"","\\\"")+"\"":arg;
 
@@ -543,14 +652,17 @@ internal static class UpdateSources {
         if(row==null)throw new InvalidOperationException();
         if(row.Manager=="WinGet")
             return "winget "+string.Join(" ",WinGet.UpdateArguments(row,includeUnknown).Select(QuoteArg));
-        if(row.Manager=="PowerShell"){
-            Arguments("PowerShell",row);
-            return "Update-Module -Name "+row.Id+" -Scope CurrentUser -Confirm:$false";
+        if(row.Manager is "PowerShell" or "PowerShell 7"){
+            Arguments(row.Manager,row);
+            string cmd="Update-Module -Name "+row.Id+" -Scope CurrentUser -Confirm:$false";
+            return row.Manager=="PowerShell 7"?"pwsh -NoProfile -Command \""+cmd+"\"":cmd;
         }
         string[] args=Arguments(row.Manager,row);
         string prefix=row.Manager switch{
             "npm"=>"npm",
             "pnpm"=>"pnpm",
+            "Bun"=>"bun",
+            "Composer"=>"composer",
             "pip"=>"python -m pip",
             "pipx"=>"pipx",
             "uv"=>"uv",
@@ -559,6 +671,8 @@ internal static class UpdateSources {
             ".NET"=>"dotnet",
             "GitHub CLI"=>"gh",
             "VS Code"=>"code",
+            "Cursor"=>"cursor",
+            "VSCodium"=>"codium",
             "Scoop"=>"scoop",
             "Cargo"=>"cargo",
             _=>throw new InvalidOperationException()
