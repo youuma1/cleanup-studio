@@ -274,6 +274,51 @@ internal static class UpdateSources {
                 list.Add(new("Cargo",new("Cargo",cargoExe,[],"on-demand"),"CargoOnDemand",cargoLoc));
         }
 
+        // pnpm
+        var pnpmExeCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("PNPM_HOME"),"pnpm.exe"),"pnpm-home"),
+            (Combine(env.Local,@"pnpm\pnpm.exe"),"standard"),
+            (Combine(env.Roaming,@"npm\pnpm.exe"),"standard"),
+            (Combine(voltaHome,@"bin\pnpm.exe"),"volta")
+        };
+        foreach(string scoop in scoopRoots){
+            pnpmExeCandidates.Add((Path.Combine(scoop,@"shims\pnpm.exe"),"scoop"));
+            pnpmExeCandidates.Add((Path.Combine(scoop,@"apps\pnpm\current\pnpm.exe"),"scoop"));
+        }
+        var pnpmHit=pnpmExeCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        if(pnpmHit.Path!=null)list.Add(new("pnpm",new("pnpm",pnpmHit.Path,[]),null,pnpmHit.Loc));
+        else if(nodeExe!=null){
+            string pnpmCjs=new[]{
+                Combine(env.Roaming,@"npm\node_modules\pnpm\bin\pnpm.cjs"),
+                Path.Combine(nodeDir,@"node_modules\pnpm\bin\pnpm.cjs")
+            }.FirstOrDefault(HasFile);
+            list.Add(pnpmCjs!=null
+                ?new("pnpm",new("pnpm",nodeExe,[pnpmCjs]),null,nodeLoc)
+                :new("pnpm",null,"NotInstalled"));
+        }else list.Add(new("pnpm",null,"NotInstalled"));
+
+        // pipx
+        var pipxCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("PIPX_BIN_DIR"),"pipx.exe"),"standard"),
+            (Combine(env.Home,@".local\bin\pipx.exe"),"standard"),
+            (Combine(env.Var("CARGO_HOME"),@"bin\pipx.exe"),"cargo-home")
+        };
+        foreach(string scoop in scoopRoots){
+            pipxCandidates.Add((Path.Combine(scoop,@"shims\pipx.exe"),"scoop"));
+            pipxCandidates.Add((Path.Combine(scoop,@"apps\pipx\current\pipx.exe"),"scoop"));
+        }
+        if(pyExe!=null){
+            string pyDir=Path.GetDirectoryName(pyExe);
+            pipxCandidates.Add((Combine(pyDir,@"Scripts\pipx.exe"),pyLoc));
+            pipxCandidates.Add((Combine(pyDir,"pipx.exe"),pyLoc));
+        }
+        foreach(int v in Enumerable.Range(9,8).Reverse()){
+            pipxCandidates.Add((Combine(env.Local,"Programs","Python","Python3"+v,@"Scripts\pipx.exe"),"standard"));
+            pipxCandidates.Add((Combine(env.Roaming,"Python","Python3"+v,@"Scripts\pipx.exe"),"standard"));
+        }
+        var pipxHit=pipxCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        list.Add(pipxHit.Path!=null?new("pipx",new("pipx",pipxHit.Path,[]),null,pipxHit.Loc):new("pipx",null,"NotInstalled"));
+
         return list.ToArray();
     }
 
@@ -281,7 +326,7 @@ internal static class UpdateSources {
 
     static bool Valid(string name,string id)=>id!=null&&id.Length<=180&&!id.Contains("..",StringComparison.Ordinal)
         &&Regex.IsMatch(id,name switch{
-            "npm"=>@"\A(?:@[a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
+            "npm" or "pnpm"=>@"\A(?:@[a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
             "GitHub CLI"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*/gh-[a-zA-Z0-9._-]+\z",
             "VS Code"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z0-9._-]+\z",
             _=>@"\A[a-zA-Z0-9][a-zA-Z0-9._-]*\z"});
@@ -289,10 +334,12 @@ internal static class UpdateSources {
     internal static string[] Arguments(string name,Package row=null,bool onDemand=false){
         bool scan=row==null;
         string id=row?.Id,version=row?.Available;
-        if(!scan&&(name is "npm" or "pip" or "Chocolatey"&&string.IsNullOrEmpty(version)||!Valid(name,id)||row.Pinned||row.Manager!=name||!string.IsNullOrEmpty(version)&&!VersionToken(version)))throw new InvalidOperationException();
+        if(!scan&&(name is "npm" or "pnpm" or "pip" or "Chocolatey"&&string.IsNullOrEmpty(version)||!Valid(name,id)||row.Pinned||row.Manager!=name||!string.IsNullOrEmpty(version)&&!VersionToken(version)))throw new InvalidOperationException();
         return name switch{
             "npm"=>scan?["outdated","--global","--json","--fetch-retries=0"]:["install","--global",id+"@"+version,"--no-audit","--no-fund"],
+            "pnpm"=>scan?["outdated","--global","--format","json"]:["add","--global",id+"@"+version],
             "pip"=>scan?["list","--user","--outdated","--format=json","--only-binary=:all:"]:["install","--user","--upgrade","--only-binary=:all:",id+"=="+version],
+            "pipx"=>scan?["list","--json"]:["upgrade",id],
             "uv"=>scan?["tool","list","--outdated","--color","never"]:["tool","upgrade",id],
             "Chocolatey"=>scan?["outdated","--limit-output","--no-color"]:["upgrade",id,"--version="+version,"--yes","--no-progress"],
             "Skills"=>scan?["check","-g","--json"]:["update",id,"-g","-y","--json"],
@@ -310,12 +357,12 @@ internal static class UpdateSources {
     static readonly JsonDocumentOptions InventoryJson=new(){AllowDuplicateProperties=false};
     internal static Report Parse(string name,WinGetOutput result,bool cargoOnDemand=false){
         if(result.TimedOut)return new(name,[],"TimedOut");
-        if(result.Truncated||result.ExitCode!=0&&!(result.ExitCode==1&&name is "npm" or "Skills")&&!(result.ExitCode==2&&name=="Chocolatey"))
+        if(result.Truncated||result.ExitCode!=0&&!(result.ExitCode==1&&name is "npm" or "pnpm" or "Skills")&&!(result.ExitCode==2&&name=="Chocolatey"))
             return new(name,[],"Failed");
         var rows=new Dictionary<string,Package>(StringComparer.OrdinalIgnoreCase);
         var conflicts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool incomplete=false;
-        bool onDemand=name is "VS Code" or ".NET" or "GitHub CLI" or "PowerShell"||(name=="Cargo"&&cargoOnDemand);
+        bool onDemand=name is "VS Code" or ".NET" or "GitHub CLI" or "PowerShell" or "pipx"||(name=="Cargo"&&cargoOnDemand);
         void Add(string id,string current,string target="",bool pinned=false){
             if(!Valid(name,id)||!VersionToken(current)||!(onDemand&&target=="")&&!VersionToken(target)){incomplete=true;return;}
             if(conflicts.Contains(id))return;
@@ -347,13 +394,24 @@ internal static class UpdateSources {
                 if(string.Equals(m.Groups[4].Value,"No",StringComparison.OrdinalIgnoreCase))continue;
                 Add(m.Groups[1].Value,m.Groups[2].Value,m.Groups[3].Value);
             }
-        }else if(name is "npm" or "pip" or "Skills" or "PowerShell"){
+        }else if(name is "npm" or "pnpm" or "pip" or "pipx" or "Skills" or "PowerShell"){
+            if(name=="pnpm"&&result.ExitCode==0&&string.IsNullOrWhiteSpace(output))return new(name,[]);
             using var doc=JsonDocument.Parse(output,InventoryJson);
-            if(name=="npm"){
+            if(name is "npm" or "pnpm"){
                 if(doc.RootElement.ValueKind!=JsonValueKind.Object)return new(name,[],"Failed");
                 if(doc.RootElement.TryGetProperty("error",out var err)&&(err.ValueKind!=JsonValueKind.Object||!err.TryGetProperty("current",out _)))return new(name,[],"Failed");
                 foreach(var prop in doc.RootElement.EnumerateObject())
                     Add(prop.Name,Read(prop.Value,"current"),Read(prop.Value,"wanted"));
+            }else if(name=="pipx"){
+                if(doc.RootElement.ValueKind!=JsonValueKind.Object||!doc.RootElement.TryGetProperty("venvs",out var venvs)||venvs.ValueKind!=JsonValueKind.Object)
+                    return new(name,[],"Failed");
+                foreach(var prop in venvs.EnumerateObject()){
+                    if(prop.Value.ValueKind!=JsonValueKind.Object||!prop.Value.TryGetProperty("metadata",out var meta)||
+                       meta.ValueKind!=JsonValueKind.Object||!meta.TryGetProperty("main_package",out var pkg)||pkg.ValueKind!=JsonValueKind.Object){
+                        incomplete=true;continue;
+                    }
+                    Add(prop.Name,Read(pkg,"package_version"),"");
+                }
             }else{
                 if(doc.RootElement.ValueKind!=JsonValueKind.Array)return new(name,[],"Failed");
                 foreach(var entry in doc.RootElement.EnumerateArray()){

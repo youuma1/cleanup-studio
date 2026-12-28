@@ -346,7 +346,7 @@ internal static class HardeningTests {
                 Path.Combine(r,"sys32"),k=>vars.TryGetValue(k,out var v)?v:null);
         }
         var emptyProbes=UpdateSources.Probe(MakeEnv("empty",new(){["NVM_SYMLINK"]="relative\\dir",["CARGO_HOME"]=""}));
-        check(emptyProbes.Length==11&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
+        check(emptyProbes.Length==13&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
             "empty discovery reports NotInstalled and ignores non-rooted env vars");
 
         var nvmVars=new Dictionary<string,string>();
@@ -438,12 +438,12 @@ internal static class HardeningTests {
         var diagReport=SupportDiagnostics.Collect("2.1.0","Lite",true,diagErrors,diagEnv,winGetAvailable:true);
         string diagText=SupportDiagnostics.FormatText(diagReport,diagEnv,secretUser,secretHost);
         string diagJson=SupportDiagnostics.FormatJson(diagReport,diagEnv,secretUser,secretHost);
-        check(diagReport.Sources.Length==12&&
+        check(diagReport.Sources.Length==14&&
               diagReport.Sources.Single(s=>s.Name=="WinGet") is {Status:"error",Reason:"TimedOut"}&&
               diagReport.Sources.Single(s=>s.Name=="npm") is {Status:"partial",Reason:"Partial",Location:"nvm"}&&
               diagReport.Sources.Single(s=>s.Name=="Skills") is {Status:"not_found",Reason:"MissingSkills",Location:null}&&
               diagReport.Sources.Single(s=>s.Name=="Cargo") is {Status:"found",Reason:"CargoOnDemand",Location:"cargo-home"},
-            "support diagnostics captures version, mode, all 12 sources and canonical statuses/reasons");
+            "support diagnostics captures version, mode, all 14 sources and canonical statuses/reasons");
         foreach(string secret in new[]{secretUser,secretHost,secretHome,secretNvm,secretCargo,"secret-leak","http://","127.0.0.1"})
             check(!diagText.Contains(secret,StringComparison.OrdinalIgnoreCase)&&!diagJson.Contains(secret,StringComparison.OrdinalIgnoreCase),
                 "support diagnostics excludes private token "+secret);
@@ -466,9 +466,9 @@ internal static class HardeningTests {
               !File.ReadAllText(cliTxt).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
             "CLI --support-diagnostics writes anonymized text report");
         check(Cli.Run(["--support-diagnostics","--json","--output",cliJson,"--silent"],inputs:cliInputs)==0&&
-              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==12&&
+              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==14&&
               !File.ReadAllText(cliJson).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
-            "CLI --support-diagnostics --json writes anonymized 12-source JSON report");
+            "CLI --support-diagnostics --json writes anonymized 14-source JSON report");
         check(Cli.Run(["--support-diagnostics","--unknown"],inputs:cliInputs)==2,
             "CLI --support-diagnostics rejects unknown flags");
         check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":91,"method":"trust.diagnostics","params":{"save":false}}""").Method=="trust.diagnostics",
@@ -515,6 +515,58 @@ internal static class HardeningTests {
               sysInfo.ArgumentList.SequenceEqual(["/Online","/English","/Cleanup-Image"])&&
               string.Equals(sysInfo.WorkingDirectory,Environment.SystemDirectory,StringComparison.OrdinalIgnoreCase),
             "SystemStorageAnalyzer uses ArgumentList and SystemDirectory without shell execution");
+
+        // pnpm & pipx adapters + Cargo/parser/discovery edge cases
+        var pnpmRows=Inventory("pnpm","""{"@scope/cli":{"current":"2.0.0","wanted":"2.1.0","latest":"3.0.0"},"bad":null,"same":{"current":"1.0.0","wanted":"1.0.0"}}""",1);
+        check(pnpmRows.Error=="Partial"&&pnpmRows.Rows.Single() is {Manager:"pnpm",Id:"@scope/cli",Installed:"2.0.0",Available:"2.1.0"},
+            "pnpm parses scoped packages, preserves valid siblings on bad row and skips equal versions");
+        check(UpdateSources.Arguments("pnpm",pnpmRows.Rows.Single()).SequenceEqual(["add","--global","@scope/cli@2.1.0"]),
+            "pnpm upgrade uses add --global with pinned wanted version");
+        check(Inventory("pnpm","   ",0) is {Rows.Length:0,Error:null},"pnpm empty output on exit 0 means up to date");
+        check(Inventory("pnpm","""{"error":{"code":"ERR_PNPM"}}""",1).Error=="Failed","pnpm error payload fails cleanly");
+        reject(()=>UpdateSources.Arguments("pnpm",new Package{Manager="pnpm",Source="pnpm",Id="--global",Installed="1",Available="2"}),"reject option-like pnpm id");
+        reject(()=>UpdateSources.Arguments("pnpm",new Package{Manager="pnpm",Source="pnpm",Id="pkg",Installed="1",Available=""}),"pnpm requires explicit version");
+
+        var pipxRows=Inventory("pipx","""{"venvs":{"black":{"metadata":{"main_package":{"package_version":"24.10.0"}}},"broken":null,"--bad":{"metadata":{"main_package":{"package_version":"1.0"}}}}}""");
+        check(pipxRows.Error=="Partial"&&pipxRows.Rows.Single() is {Manager:"pipx",Id:"black",Installed:"24.10.0",Available:""},
+            "pipx parses on-demand venvs and preserves valid siblings");
+        check(UpdateSources.Arguments("pipx",pipxRows.Rows.Single()).SequenceEqual(["upgrade","black"]),
+            "pipx upgrade uses upgrade with separate package argument");
+        check(Inventory("pipx","{}").Error=="Failed","pipx missing venvs object fails cleanly");
+        reject(()=>Inventory("pipx","""{"venvs":{"a":{"metadata":{"main_package":{"package_version":"1"}}},"a":{"metadata":{"main_package":{"package_version":"2"}}}}}"""),
+            "pipx rejects duplicate JSON keys");
+
+        check(Inventory("Cargo","   \nNo packages need updating.\nAll packages are up to date.\n",0) is {Rows.Length:0,Error:null},
+            "Cargo empty/up-to-date messages return zero rows without error");
+        check(Inventory("Cargo","Package Installed Latest Needs update\nripgrep v1 v2 Yes\nRIPGREP v1 v3 Yes\n",0) is {Rows.Length:0,Error:"Partial"},
+            "Cargo excludes conflicting duplicate crate rows");
+        check(UpdateSources.Parse("Cargo",new WinGetOutput{Output="ripgrep v1 v2 Yes",ExitCode=1}) is {Rows.Length:0,Error:"Failed"},
+            "Cargo non-zero exit code fails cleanly");
+        check(UpdateSources.Parse("Cargo",new WinGetOutput{TimedOut=true,Output="broken"}) is {Rows.Length:0,Error:"TimedOut"},
+            "Cargo timeout takes precedence over partial output");
+
+        var extraVars=new Dictionary<string,string>();
+        var extraEnv=MakeEnv("pnpm-pipx",extraVars);
+        string pnpmHome=Path.Combine(probeRoot,"pnpm-pipx","pnpm-home");
+        string pipxBin=Path.Combine(probeRoot,"pnpm-pipx","pipx-bin");
+        Touch(Path.Combine(pnpmHome,"pnpm.exe"));
+        Touch(Path.Combine(pipxBin,"pipx.exe"));
+        extraVars["PNPM_HOME"]=pnpmHome;
+        extraVars["PIPX_BIN_DIR"]=pipxBin;
+        var extraProbes=UpdateSources.Probe(extraEnv).ToDictionary(p=>p.Name);
+        check(extraProbes["pnpm"] is {Tool.Exe:var pe,Location:"pnpm-home",Reason:null}&&pe.EndsWith("pnpm.exe",StringComparison.OrdinalIgnoreCase)&&
+              extraProbes["pipx"] is {Tool.Exe:var pxe,Location:"standard",Reason:null}&&pxe.EndsWith("pipx.exe",StringComparison.OrdinalIgnoreCase),
+            "discovery resolves PNPM_HOME and PIPX_BIN_DIR");
+        // Node-hosted pnpm.cjs fallback when pnpm.exe is absent
+        var cjsVars=new Dictionary<string,string>();
+        var cjsEnv=MakeEnv("pnpm-cjs",cjsVars);
+        string cjsNode=Path.Combine(probeRoot,"pnpm-cjs","node");
+        Touch(Path.Combine(cjsNode,"node.exe"));
+        Touch(Path.Combine(cjsNode,@"node_modules\pnpm\bin\pnpm.cjs"));
+        cjsVars["NVM_SYMLINK"]=cjsNode;
+        var cjsPnpm=UpdateSources.Probe(cjsEnv).Single(p=>p.Name=="pnpm");
+        check(cjsPnpm.Tool!=null&&cjsPnpm.Tool.Prefix.Single().EndsWith("pnpm.cjs",StringComparison.OrdinalIgnoreCase)&&cjsPnpm.Location=="nvm",
+            "discovery falls back to node + pnpm.cjs without cmd.exe");
 
         if(Environment.GetEnvironmentVariable("CLEANUP_STRESS_VAULT")=="1")StressVault(dir,check);
         var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));
