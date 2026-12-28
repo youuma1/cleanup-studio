@@ -65,7 +65,7 @@
  const signed=(n:number)=>(n>0?'+':n<0?'−':'')+size(Math.abs(n))
  $effect(()=>{
    void privacy;void refreshKey
-   shots=[];diff=undefined;label=query=kind=a=b=''
+   shots=[];diff=undefined;label=query=kind=a=b='';minSize=0
  })
  $effect(()=>{
    void privacy;void refreshKey;void driveRetry
@@ -90,6 +90,7 @@
  }
  let tiles=$derived(tab===0&&!offset?map:tab===4?page.rows.map(r=>({...r,bytes:r.delta??0})):
    tab===0||tab===5||tab===1&&!category?page.rows:[])
+ let hasMap=$derived(tiles.some(r=>r.bytes>0))
  let current=$derived(trail.at(-1)),choice=$derived(rows.find(r=>r.id===selected))
  let projects=$state<Projects>(),days=$state(0),ids=$state<string[]>([]),result=$state<Outcome>()
  let visible=$derived(projects?.page.rows.filter(a=>!days||a.days>days)??[])
@@ -190,9 +191,10 @@
  <div class="drives">
  {#each drives as d}
   <button disabled={disabled||!!busy} onclick={()=>scan(false,undefined,d.Letter)}>
-   <b>{d.Letter}: {privacy?'••••':d.Name} · {d.Format} · {t('X-Ray')} →</b>
+   <b>{d.Letter}: {privacy?'••••':d.Name} · {d.Format}</b>
+   <div class="drive-meter"><span>{t('X-Ray')} →</span>{d.Percent.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})}%</div>
    <progress class={{ warn: d.Percent>85, critical: d.Percent>95 }} max="100" value={d.Percent}></progress>
-   <span>{t("Used")} · {size(d.Used)} / {size(d.Total)} · {d.Percent.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})}%</span>
+   <span>{t("Used")} · {size(d.Used)} / {size(d.Total)}</span>
    <span>{t('Free space')} · {size(d.Free)}</span>
    <small>{d.LastSnapshotUtc?t('Last snapshot')+': '+new Date(d.LastSnapshotUtc).toLocaleDateString(document.documentElement.lang)+' ('+(d.SnapshotCount??1)+')':t('No snapshot yet')}</small>
   </button>
@@ -236,11 +238,13 @@
   </div>
   {#each [2,3] as i}<button class={{ active: tab===i }} aria-pressed={tab===i} onclick={()=>show(i)}>{tabs[i]}</button>{/each}
   <div class="toolbar-right">
+   {#if hasMap}
    <div class="segmented" role="group" aria-label={t('Preview')}>
     <button type="button" class={{ active: viewMode==='treemap' }} aria-pressed={viewMode==='treemap'} onclick={()=>viewMode='treemap'}>{'Treemap'}</button>
     <button type="button" class={{ active: viewMode==='sunburst' }} aria-pressed={viewMode==='sunburst'} onclick={()=>viewMode='sunburst'}>{t('Sunburst')}</button>
     <button type="button" class={{ active: viewMode==='list' }} aria-pressed={viewMode==='list'} onclick={()=>viewMode='list'}>{t('List')}</button>
    </div>
+   {/if}
    <Share mode="disk" bytes={disk.branch.node.bytes} count={disk.branch.node.files} groups={disk.categories.map(c=>({group:Object.keys(categories).indexOf(c.code),bytes:c.bytes}))}/>
   </div>
  </div>
@@ -256,7 +260,7 @@
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
  {:else if tab===2&&disk.largest}
   <div class="bar">
-   <input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
+   <input class="file-search" type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
    <div class="segmented" style="flex-wrap:wrap">
     <button class={{ active: !kind }} aria-pressed={!kind} onclick={()=>kind=''}>{t('All')}</button>
     {#each Object.entries(fileKinds) as [key,text]}
@@ -288,7 +292,7 @@
   <p>{disk.previous?t('Growth since ')+new Date(disk.previous).toLocaleString(document.documentElement.lang):t('First snapshot. Scan this folder again to compare.')}</p>
   <p>{t('Parent totals include subfolders. New means absent from the previous top 200 (10 MiB minimum).')}</p>
  {/if}
-  {#if viewMode!=='list'&&tiles.some(r=>r.bytes>0)}
+  {#if viewMode!=='list'&&hasMap}
    {#key viewMode+':'+tab+':'+tiles[0]?.id}
    {#if viewMode==='sunburst'}
     <Sunburst items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
@@ -306,7 +310,7 @@
  <div class="list">
  {#each rows as r}
   <div class={['entry', { chosen: selected===r.id }]}>
-   <button class="item" id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
+   <button class="item" aria-pressed={selected===r.id} title={title(r)} id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
     {#if r.category||tab===4}
      <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={Math.max(0,Math.min(100,100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk.branch.node.bytes)||1)))+'%'}/></svg>
@@ -315,11 +319,13 @@
     {#if r.fresh}<em>{t('New')}</em>{:else if r.delta}<em>{signed(r.delta)}</em>{/if}
     <b>{size(r.bytes)}{#if r.physical!=null&&r.physical<r.bytes} ({t('On disk')} {size(r.physical)}){/if}</b>
    </button>
-   {#if tab>=2&&tab!==4&&!privacy&&!r.locked}
-    <button onclick={()=>{selected=r.id;action('shell.copyPath')}}>{t('Copy path')}</button>
-    <button onclick={()=>{selected=r.id;action('shell.openApprovedLocation')}}>{t('Explorer')}</button>
-    <button onclick={()=>{selected=r.id;action('disk.exclude')}}>{t('Exclude')}</button>
-    <button disabled={r.locked} onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;message=t('Quarantined · space not freed');await badge().catch(()=>{})})}>{t('Move to Quarantine')}</button>
+   {#if selected===r.id&&tab>=2&&tab!==4&&!privacy&&!r.locked}
+    <div class="file-actions">
+     <button onclick={()=>action('shell.openApprovedLocation')}>{t('Explorer')}</button>
+     <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
+     <button onclick={()=>action('disk.exclude')}>{t('Exclude')}</button>
+     <button onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;message=t('Quarantined · space not freed');await badge().catch(()=>{})})}>{t('Move to Quarantine')}</button>
+    </div>
    {/if}
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>
@@ -341,7 +347,7 @@
    </div>
    <div class="xi-actions">
     {#if choice.category||choice.folder}<button class="primary" onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
-    {#if !privacy&&!choice.category&&!choice.locked&&tab!==4}
+    {#if !privacy&&!choice.category&&!choice.locked&&tab<2}
      <button onclick={()=>action('shell.openApprovedLocation')}>{t('Show in Explorer')}</button>
      <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
      <button onclick={()=>action('disk.exclude')}>{t('Exclude')}</button>
@@ -473,14 +479,20 @@
  em,code,h3,.summary b{color:var(--mint);font-style:normal}
  .summary b{font-size:25px}
  .list{max-height:335px;overflow:auto;margin-top:16px}
- .entry{border-bottom:1px solid var(--hairline)}
+ .drive-meter{display:flex;color:var(--mint);align-items:center}
+ .file-search{flex:1 1 190px;min-width:160px}
+ .file-actions{order:1;display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;padding:0 10px 10px}
+ .entry{flex-wrap:wrap;border-bottom:1px solid var(--hairline)}
  .chosen{background:var(--tint)}
  .item{flex:1;min-width:0;color:var(--ink);background:transparent}
  span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
  .drives span{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;flex:none}
  label span{white-space:normal;overflow-wrap:anywhere}
  label b{width:auto}
- .item b{width:110px;text-align:right}
+ .item b{min-width:90px;text-align:right}
+ .item time,.item em{white-space:nowrap}
+ .item[aria-pressed=true] span{white-space:normal;overflow-wrap:anywhere}
+ @media(max-width:1150px){.item{flex-wrap:wrap}.item span{flex-basis:40%}}
  svg{color:var(--blue)}
  .breadcrumbs .crumb.current{background:var(--tint);color:var(--mint);font-weight:620}
  .xray-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}

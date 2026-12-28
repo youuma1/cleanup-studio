@@ -1112,6 +1112,20 @@ with sync_playwright() as pw:
         expect(first_menu).not_to_have_attribute('open', '')
         expect(first_menu.locator('summary')).to_be_focused()
         layout(page, path.stem+' all managers 910x512')
+        page.goto(f'{demo}#disk-x-ray')
+        page.get_by_role('button', name=loc['Largest Files'], exact=True).click()
+        expect(page.get_by_role('button', name=loc['Sunburst'], exact=True)).to_have_count(0)
+        item = page.locator('.list .item').first
+        expect(item).to_be_visible()
+        assert item.locator('span').bounding_box()['width'] > 160, path.stem
+        field = page.locator('.file-search')
+        assert field.bounding_box()['width'] >= 150, path.stem
+        item.press('Enter')
+        expect(page.locator('.file-actions button')).to_have_count(4)
+        layout(page, path.stem+' largest files 910x512')
+        field.fill('__not_here__')
+        expect(page.locator('.file-actions')).to_have_count(0)
+        expect(page.get_by_text(loc['No matches'], exact=True).first).to_be_visible()
         page.close()
     print('PASS update center: Cargo, missing diagnostics across 9 locales 910x512, distinct counts, pinned exclusions, on-demand tools, confirmation and rescan')
 
