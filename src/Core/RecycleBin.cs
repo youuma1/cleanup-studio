@@ -74,8 +74,8 @@ namespace CleanupStudio {
         internal static string NormalizeDriveRoot(string rootPath) {
             if(String.IsNullOrWhiteSpace(rootPath))return null;
             string clean=FileGuard.StripExtendedPrefix(rootPath.Trim()).Replace('/','\\');
-            if(clean.Length==2 && Char.IsLetter(clean[0]) && clean[1]==':')clean=clean+"\\";
-            if(clean.Length==3 && Char.IsLetter(clean[0]) && clean[1]==':' && clean[2]=='\\')
+            if(clean.Length==2 && Char.IsAsciiLetter(clean[0]) && clean[1]==':')clean=clean+"\\";
+            if(clean.Length==3 && Char.IsAsciiLetter(clean[0]) && clean[1]==':' && clean[2]=='\\')
                 return Char.ToUpperInvariant(clean[0])+":\\";
             return null;
         }
@@ -121,15 +121,19 @@ namespace CleanupStudio {
             });
         }
         internal static BinResult Empty(BinPlan selected,CancellationToken token,Func<string,int?> emptyVolume) {
+            ArgumentNullException.ThrowIfNull(selected);
             var result=new BinResult();
             result.Errors.AddRange(selected.Errors);
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for(int i=0;i<selected.Roots.Count;i++) {
                 if(token.IsCancellationRequested) {
                     result.Cancelled=true;
                     result.SkippedVolumes+=selected.Roots.Count-i;
                     break;
                 }
-                string root=selected.Roots[i];
+                string root=NormalizeDriveRoot(selected.Roots[i]);
+                if(root==null){result.SkippedVolumes++;result.Errors.Add(selected.Roots[i]+" · некорректный корень");continue;}
+                if(!seen.Add(root))continue;
                 try {
                     int? code=emptyVolume(root);
                     if(!code.HasValue){result.SkippedVolumes++;result.Errors.Add(root+" · том недоступен");}

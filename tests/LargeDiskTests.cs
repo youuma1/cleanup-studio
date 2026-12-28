@@ -191,6 +191,29 @@ internal static class LargeDiskTests {
         progress.Check("DuplicateFinder");
         Require(duplicates.Totals.Errors==0 && duplicates.Totals.Files==3 && duplicates.Groups.Count==0
             && duplicates.PartialHashes==2 && duplicates.FullHashes==0,"unnecessary hashing");
+
+        // Locked file inside scanned tree is measured via directory metadata without blocking or failing
+        string lockedDir=Path.Combine(root,"locked-xray");
+        FileGuard.CreateSettingsDirectory(lockedDir);
+        string lockedFile=Path.Combine(lockedDir,"busy.bin");
+        Create(lockedFile,4096);
+        using(var hold=File.Open(lockedFile,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) {
+            var lockedScan=DiskAnalyzer.Analyze(lockedDir,default,null,null,null,1,16,16,4);
+            Require(lockedScan.Totals.Errors==0 && lockedScan.Totals.Files==1 && lockedScan.Root.TotalBytes==4096,
+                "DiskAnalyzer measures exclusively locked file via directory metadata");
+        }
+        // RecycleBin rejects non-ASCII drive roots and deduplicates duplicate roots
+        Require(RecycleBin.NormalizeDriveRoot("Ж:\\")==null && RecycleBin.NormalizeDriveRoot("c:/")=="C:\\",
+            "RecycleBin.NormalizeDriveRoot enforces ASCII drive letters");
+        var binPlan=new BinPlan();
+        binPlan.Roots.Add("C:\\");
+        binPlan.Roots.Add("c:\\");
+        binPlan.Roots.Add("Ж:\\");
+        int binCalls=0;
+        var binRes=RecycleBin.Empty(binPlan,default,r=>{binCalls++;return 0;});
+        Require(binCalls==1 && binRes.ClearedVolumes==1 && binRes.SkippedVolumes==1 && binRes.Errors.Count==1,
+            "RecycleBin.Empty deduplicates roots and rejects invalid roots");
+
         Console.WriteLine($"PASS LargeDiskTests ({count} files, handles {baseline} -> {after})");
     }
 }

@@ -68,6 +68,27 @@ namespace CleanupStudio {
         public bool MoveNext() {return cursor.MoveNext();}
         public void Dispose() {cursor.Dispose();}
     }
+    internal ref struct ScanFileView {
+        internal ReadOnlySpan<char> Name;
+        internal string DirPrefix;
+        internal long LocalBytes, LogicalBytes, AllocatedBytes;
+        internal DateTime Created, Written;
+        internal FileGuard.FileKey Id;
+        internal uint Attributes;
+        internal bool Directory, CloudOnly;
+        internal ScanEntry Materialize(ref ScanEntry cached) {
+            if(cached!=null)return cached;
+            string name=Name.ToString();
+            return cached=new ScanEntry {
+                Path=string.Concat(DirPrefix,name),Name=name,Directory=Directory,
+                Length=LocalBytes,LogicalBytes=LogicalBytes,AllocatedBytes=AllocatedBytes,
+                Created=Created,Written=Written,LastWriteUtc=Written,
+                Id=Id,HasIdentity=Id.Valid,Attributes=Attributes
+            };
+        }
+    }
+    internal delegate void ScanFileVisitor(ref ScanFileView view);
+
     public static class FastScanner {
         internal static readonly System.Threading.AsyncLocal<Action<long>> Meter=new();
         const uint Excluded = 0x441400;
@@ -87,11 +108,91 @@ namespace CleanupStudio {
         public static ScanCursor Open(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff) {
             return new ScanCursor(Walk(root,stats,cancel,flat,oldFolders,cutoff));
         }
+        sealed class WalkDirItem {
+            internal string Path;
+            internal FileGuard.FileKey Id;
+            internal bool HasIdentity, Probed;
+        }
+        static void ProbeSiblings<T>(List<T> batch,FileGuard.DirectoryLease parent,CancellationToken cancel,
+            Func<T,string> getPath,Func<T,bool> hasId,Func<T,FileGuard.FileKey> getId,Action<T,bool> setProbed) {
+            Parallel.ForEach(batch,new ParallelOptions {CancellationToken=cancel,MaxDegreeOfParallelism=6},item=>{
+                setProbed(item,true);
+                try {
+                    string p=getPath(item);
+                    using var child=FileGuard.HoldDirectory(p,pinnedParent:parent);
+                    if(hasId(item) && getId(item)!=child.Id)return;
+                    var probe=new ScanTotals();
+                    setProbed(item,HasAnyEntry(p,child,probe,cancel) || probe.Errors!=0);
+                } catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception) {
+                    // Retry through the ordinary traversal for consistent error reporting.
+                }
+            });
+        }
+        internal static void WalkDirect(string root,ScanTotals stats,CancellationToken cancel,bool includeCloud,
+            Action<string> onEnterDirectory,ScanFileVisitor onEntry) {
+            cancel.ThrowIfCancellationRequested();
+            string fullRoot=Path.GetFullPath(root);
+            var pending=new Stack<(WalkDirItem entry,int depth)>();
+            pending.Push((new WalkDirItem {Path=fullRoot},0));
+            var ancestors=new Stack<FileGuard.DirectoryLease>();
+            IntPtr sharedBuffer=Marshal.AllocHGlobal(65536);
+            char[] nameBuffer=ArrayPool<char>.Shared.Rent(32768);
+            try {
+                while(pending.Count>0) {
+                    cancel.ThrowIfCancellationRequested();
+                    var (expected,depth)=pending.Pop();
+                    while(ancestors.Count>depth)ancestors.Pop().Dispose();
+                    if(includeCloud && depth>0 && !expected.Probed && pending.Count>=128 &&
+                       pending.Peek().depth==depth && Meter.Value==null) {
+                        var batch=new List<WalkDirItem>(128){expected};
+                        while(batch.Count<128 && pending.TryPeek(out var sibling) && sibling.depth==depth)
+                            batch.Add(pending.Pop().entry);
+                        ProbeSiblings(batch,ancestors.Peek(),cancel,x=>x.Path,x=>x.HasIdentity,x=>x.Id,(x,v)=>x.Probed=v);
+                        for(int i=batch.Count-1;i>=0;i--)
+                            if(batch[i].Probed)pending.Push((batch[i],depth));
+                        continue;
+                    }
+                    FileGuard.DirectoryLease lease;
+                    try {
+                        lease=FileGuard.HoldDirectory(expected.Path,pinnedParent:ancestors.Count==0?null:ancestors.Peek());
+                    } catch(Exception error) { if(!(error is IOException || error is UnauthorizedAccessException || error is Win32Exception))throw;
+                        if(expected.Path==fullRoot)stats.RootUnavailable=true;
+                        stats.Error(expected.Path,error);
+                        continue;
+                    }
+                    ancestors.Push(lease);
+                    if(expected.HasIdentity && expected.Id!=lease.Id) {
+                        stats.Error(expected.Path,new IOException("Идентичность каталога изменилась."));
+                        continue;
+                    }
+                    onEnterDirectory(expected.Path);
+                    ReadDirectoryRaw(expected.Path,lease,stats,cancel,includeCloud,sharedBuffer,nameBuffer,(ref ScanFileView view)=>{
+                        if(view.Directory) {
+                            Interlocked.Increment(ref stats.Directories);
+                            string dirName=view.Name.ToString();
+                            string dirPath=string.Concat(view.DirPrefix,dirName);
+                            pending.Push((new WalkDirItem{Path=dirPath,Id=view.Id,HasIdentity=view.Id.Valid},depth+1));
+                        } else {
+                            Interlocked.Increment(ref stats.Files);
+                            Interlocked.Add(ref stats.Bytes,view.LocalBytes);
+                        }
+                        onEntry(ref view);
+                    });
+                }
+            } finally {
+                ArrayPool<char>.Shared.Return(nameBuffer);
+                Marshal.FreeHGlobal(sharedBuffer);
+                while(ancestors.Count>0)ancestors.Pop().Dispose();
+            }
+            cancel.ThrowIfCancellationRequested();
+        }
         static IEnumerable<ScanEntry> WalkCore(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff,bool includeDirectories,bool includeCloud) {
             var pending=new Stack<(ScanEntry entry,int depth)>();
             pending.Push((new ScanEntry {Path=root},0));
             var ancestors=new Stack<FileGuard.DirectoryLease>();
             IntPtr sharedBuffer=Marshal.AllocHGlobal(65536);
+            char[] nameBuffer=ArrayPool<char>.Shared.Rent(32768);
+            var dirEntries=new List<ScanEntry>(64);
             try {
                 while(pending.Count>0) {
                     cancel.ThrowIfCancellationRequested();
@@ -101,23 +202,10 @@ namespace CleanupStudio {
                     // of empty siblings. Keep their parent pinned until every probe has joined.
                     if(includeDirectories && includeCloud && depth>0 && !expected.Probed && pending.Count>=128 &&
                        pending.Peek().depth==depth && Meter.Value==null) {
-                        var parent=ancestors.Peek();
                         var batch=new List<ScanEntry>(128){expected};
                         while(batch.Count<128 && pending.TryPeek(out var sibling) && sibling.depth==depth)
                             batch.Add(pending.Pop().entry);
-                        System.Threading.Tasks.Parallel.ForEach(batch,new System.Threading.Tasks.ParallelOptions {
-                            CancellationToken=cancel,MaxDegreeOfParallelism=6
-                        },item=>{
-                            item.Probed=true;
-                            try {
-                                using var child=FileGuard.HoldDirectory(item.Path,pinnedParent:parent);
-                                if(item.HasIdentity && item.Id!=child.Id)return;
-                                var probe=new ScanTotals();
-                                item.Probed=System.Linq.Enumerable.Any(ReadDirectory(item.Path,child,probe,cancel,true,true)) || probe.Errors!=0;
-                            } catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception) {
-                                // Retry through the ordinary traversal for consistent error reporting.
-                            }
-                        });
+                        ProbeSiblings(batch,ancestors.Peek(),cancel,x=>x.Path,x=>x.HasIdentity,x=>x.Id,(x,v)=>x.Probed=v);
                         for(int i=batch.Count-1;i>=0;i--)
                             if(batch[i].Probed)pending.Push((batch[i],depth));
                         continue;
@@ -135,8 +223,13 @@ namespace CleanupStudio {
                         stats.Error(expected.Path,new IOException("Идентичность каталога изменилась."));
                         continue;
                     }
-                    var entries=ReadDirectory(expected.Path,lease,stats,cancel,includeCloud,false,sharedBuffer);
-                    foreach(var entry in entries) {
+                    dirEntries.Clear();
+                    ReadDirectoryRaw(expected.Path,lease,stats,cancel,includeCloud,sharedBuffer,nameBuffer,(ref ScanFileView view)=>{
+                        ScanEntry materialized=null;
+                        dirEntries.Add(view.Materialize(ref materialized));
+                    });
+                    for(int i=0;i<dirEntries.Count;i++) {
+                        var entry=dirEntries[i];
                         if(entry.Directory) {
                             Interlocked.Increment(ref stats.Directories);
                             if(oldFolders && (entry.Written>=cutoff || entry.Created>=cutoff))continue;
@@ -150,19 +243,52 @@ namespace CleanupStudio {
                     }
                 }
             } finally {
+                ArrayPool<char>.Shared.Return(nameBuffer);
                 Marshal.FreeHGlobal(sharedBuffer);
                 while(ancestors.Count>0)ancestors.Pop().Dispose();
             }
             cancel.ThrowIfCancellationRequested();
         }
-        static IEnumerable<ScanEntry> ReadDirectory(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel,bool includeCloud,bool probe=false,IntPtr sharedBuffer=default) {
+        static bool HasAnyEntry(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel) {
             const int capacity=65536;
             int nameOffset=directory.Extended?88:104;
-            bool ownsBuffer=sharedBuffer==IntPtr.Zero;
-            IntPtr buffer=ownsBuffer?Marshal.AllocHGlobal(capacity):sharedBuffer;
+            IntPtr buffer=Marshal.AllocHGlobal(capacity);
+            try {
+                int kind=directory.Extended?20:11;
+                while(true) {
+                    cancel.ThrowIfCancellationRequested();
+                    if(!GetFileInformationByHandleEx(directory.Last,kind,buffer,capacity))break;
+                    kind=directory.Extended?19:10;
+                    for(int offset=0;offset<=capacity-nameOffset;) {
+                        cancel.ThrowIfCancellationRequested();
+                        int next=Marshal.ReadInt32(buffer,offset), bytes=Marshal.ReadInt32(buffer,offset+60);
+                        if(bytes<=0 || (bytes&1)!=0 || bytes>capacity-offset-nameOffset ||
+                            (next!=0 && (next<nameOffset+bytes || next>capacity-offset-nameOffset))) {
+                            stats.Error(path,new IOException("Некорректная запись каталога."));
+                            return false;
+                        }
+                        bool isDot=(bytes==2 && Marshal.ReadInt16(buffer,offset+nameOffset)=='.') ||
+                            (bytes==4 && Marshal.ReadInt32(buffer,offset+nameOffset)==('.' | ('.'<<16)));
+                        if(!isDot)return true;
+                        if(next==0)break;
+                        offset+=next;
+                    }
+                }
+                int error=Marshal.GetLastWin32Error();
+                cancel.ThrowIfCancellationRequested();
+                if(error!=18 && error!=2)stats.Error(path,new Win32Exception(error));
+                return false;
+            } finally {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+        static void ReadDirectoryRaw(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel,
+            bool includeCloud,IntPtr buffer,char[] nameBuffer,ScanFileVisitor visit) {
+            const int capacity=65536;
+            int nameOffset=directory.Extended?88:104;
             long localVisited=0;
             try {
-                string prefix=path.TrimEnd('\\')+"\\";
+                string prefix=path.EndsWith('\\')?path:path+"\\";
                 // FILE_ID_EXTD_DIR_INFO carries the full ID in the enumeration buffer.
                 int kind=directory.Extended?20:11;
                 while(true) {
@@ -175,19 +301,24 @@ namespace CleanupStudio {
                         if(bytes<=0 || (bytes&1)!=0 || bytes>capacity-offset-nameOffset ||
                             (next!=0 && (next<nameOffset+bytes || next>capacity-offset-nameOffset))) {
                             stats.Error(path,new IOException("Некорректная запись каталога."));
-                            yield break;
+                            return;
                         }
                         bool isDot=(bytes==2 && Marshal.ReadInt16(buffer,offset+nameOffset)=='.') ||
                             (bytes==4 && Marshal.ReadInt32(buffer,offset+nameOffset)==('.' | ('.'<<16)));
                         if(!isDot) {
-                            if(probe){yield return null;yield break;}
-                            string name=Marshal.PtrToStringUni(IntPtr.Add(buffer,offset+nameOffset),bytes/2);
+                            int charLen=bytes/2;
+                            if(charLen>nameBuffer.Length) {
+                                stats.Error(path,new IOException("Некорректная длина имени файла."));
+                                return;
+                            }
+                            Marshal.Copy(IntPtr.Add(buffer,offset+nameOffset),nameBuffer,0,charLen);
+                            ReadOnlySpan<char> nameSpan=nameBuffer.AsSpan(0,charLen);
                             localVisited++;
                             uint attributes=(uint)Marshal.ReadInt32(buffer,offset+56);
                             bool cloud=includeCloud && (attributes&16)==0 && FileGuard.IsCloud(attributes)
                                 && ((attributes&1024)==0 || (Marshal.ReadInt32(buffer,offset+(directory.Extended?68:64))&0xffff0fff)==0x9000001a);
-                            if((!cloud && (attributes&Excluded)!=0) || name.EndsWith('.') || name.EndsWith(' '))
-                            {
+                            char lastChar=nameSpan[charLen-1];
+                            if((!cloud && (attributes&Excluded)!=0) || lastChar=='.' || lastChar==' ') {
                                 Interlocked.Increment(ref stats.Skipped);
                                 if((attributes&1024)!=0)Interlocked.Increment(ref stats.ReparseSkipped);
                             } else {
@@ -199,22 +330,24 @@ namespace CleanupStudio {
                                 // FILE_ID_BOTH_DIR_INFO.AllocationSize is already in the directory buffer.
                                 long allocated=isDirectory?0:Math.Max(0,Marshal.ReadInt64(buffer,offset+48));
                                 long local=cloud?allocated:logical;
-                                if(cloud){
+                                if(cloud) {
                                     Interlocked.Increment(ref stats.CloudOnly);
                                     Interlocked.Add(ref stats.CloudLogical,logical);
                                     Interlocked.Add(ref stats.CloudPhysical,local);
-                                } else if(!isDirectory && (attributes&0xA00u)!=0 && allocated<logical){
+                                } else if(!isDirectory && (attributes&0xA00u)!=0 && allocated<logical) {
                                     Interlocked.Increment(ref stats.SparseCompressedCount);
                                     Interlocked.Add(ref stats.SparseCompressedLogical,logical);
                                     Interlocked.Add(ref stats.SparseCompressedPhysical,allocated);
                                 }
                                 if(!isDirectory)Meter.Value?.Invoke(local);
                                 var written=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+24));
-                                yield return new ScanEntry {Path=prefix+name,Name=name,Directory=isDirectory,
-                                    Length=local,LogicalBytes=logical,AllocatedBytes=allocated,
+                                var view=new ScanFileView {
+                                    Name=nameSpan,DirPrefix=prefix,Directory=isDirectory,CloudOnly=cloud,
+                                    LocalBytes=local,LogicalBytes=logical,AllocatedBytes=allocated,
                                     Created=SafeFileTimeUtc(Marshal.ReadInt64(buffer,offset+8)),
-                                    Written=written,LastWriteUtc=written,
-                                    Id=id,HasIdentity=id.Valid,Attributes=attributes};
+                                    Written=written,Id=id,Attributes=attributes
+                                };
+                                visit(ref view);
                             }
                         }
                         if(next==0)break;
@@ -227,7 +360,6 @@ namespace CleanupStudio {
                 if(error!=18 && error!=2)stats.Error(path,new Win32Exception(error));
             } finally {
                 if(localVisited>0)Interlocked.Add(ref stats.Visited,localVisited);
-                if(ownsBuffer)Marshal.FreeHGlobal(buffer);
             }
         }
         public static FolderScan Analyze(string path,CancellationToken token,IProgress<string> progress) {

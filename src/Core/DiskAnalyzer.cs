@@ -364,13 +364,15 @@ namespace CleanupStudio {
             return CategoryNameAt(ClassifyCategoryIndex(fileNameOrPath));
         }
 
-        internal static int ClassifyCategoryIndex(string fileNameOrPath) {
-            if(String.IsNullOrEmpty(fileNameOrPath))return CategoryCount-1;
+        internal static int ClassifyCategoryIndex(string fileNameOrPath)=>
+            String.IsNullOrEmpty(fileNameOrPath)?CategoryCount-1:ClassifyCategoryIndex(fileNameOrPath.AsSpan());
+
+        internal static int ClassifyCategoryIndex(ReadOnlySpan<char> fileNameOrPath) {
+            if(fileNameOrPath.IsEmpty)return CategoryCount-1;
             int slash=fileNameOrPath.LastIndexOf('\\');
             int dot=fileNameOrPath.LastIndexOf('.');
             if(dot<=slash || dot>=fileNameOrPath.Length-1)return CategoryCount-1;
-            int cat;
-            return ExtensionCategoryMap.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(fileNameOrPath.AsSpan(dot),out cat)?cat:CategoryCount-1;
+            return ExtensionCategoryMap.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(fileNameOrPath[dot..],out int cat)?cat:CategoryCount-1;
         }
 
         const int SnapshotMaxJsonBytes=2*1024*1024;
@@ -493,7 +495,6 @@ namespace CleanupStudio {
             string rootKey=NormalizeDirKey(root);
             var rootNode=new DiskNode {Name=DisplayName(rootKey),FullPath=rootKey};
             var nodes=new Dictionary<string,DiskNode>(StringComparer.OrdinalIgnoreCase);
-            var nodesLookup=nodes.GetAlternateLookup<ReadOnlySpan<char>>();
             nodes[rootKey]=rootNode;
             var topHeap=new TopFileHeap(topFilesLimit);
             var staleHeap=new TopFileHeap(staleFilesLimit);
@@ -507,87 +508,64 @@ namespace CleanupStudio {
             var catHeaps=new TopFileHeap[CategoryCount];
             for(int c=0;c<CategoryCount;c++)catHeaps[c]=new TopFileHeap(DefaultCategoryTopFilesLimit);
 
-            string lastDir=rootKey;
-            DiskNode lastNode=rootNode;
-            foreach(var entry in FastScanner.Walk(rootKey,stats,token,false,false,DateTime.MinValue,true,includeCloud:true)) {
+            DiskNode currentNode=rootNode;
+            string currentDir=rootKey;
+            FastScanner.WalkDirect(rootKey,stats,token,includeCloud:true,dirPath=>{
+                currentDir=dirPath;
+                if(!nodes.TryGetValue(dirPath,out currentNode))
+                    currentNode=EnsureNode(dirPath,rootKey,rootNode,nodes);
+            },(ref ScanFileView view)=>{
                 if((progress!=null||meter!=null) && reportClock.ElapsedMilliseconds>=150) {
-                    ReportMeter(entry.Directory?entry.Path:Path.GetDirectoryName(entry.Path));
+                    ReportMeter(currentDir);
                     progress?.Report(L.T("Files")+": "+stats.Files.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)+" · "+Engine.Size(stats.Bytes));
                     reported=true;
                     reportClock.Restart();
                 }
-                if(entry.Directory) {
-                    string dirKey=entry.Path;
+                if(view.Directory) {
+                    string dirName=view.Name.ToString();
+                    string dirKey=string.Concat(view.DirPrefix,dirName);
                     if(!nodes.ContainsKey(dirKey)) {
-                        int parentLen=dirKey.Length-entry.Name.Length-1;
-                        DiskNode parent;
-                        if(parentLen==2 && dirKey.Length>=3 && dirKey[1]==':') {
-                            parent=rootKey.Length==3 && dirKey.AsSpan(0,3).Equals(rootKey.AsSpan(),StringComparison.OrdinalIgnoreCase)
-                                ?rootNode:nodesLookup.TryGetValue(dirKey.AsSpan(0,3),out var pRoot)?pRoot:EnsureNode(dirKey.Substring(0,3),rootKey,rootNode,nodes);
-                        } else if(parentLen==lastDir.Length && dirKey.AsSpan(0,parentLen).Equals(lastDir.AsSpan(),StringComparison.OrdinalIgnoreCase)) {
-                            parent=lastNode;
-                        } else if(parentLen>2 && nodesLookup.TryGetValue(dirKey.AsSpan(0,parentLen),out var existingParent)) {
-                            parent=existingParent;
-                        } else {
-                            parent=EnsureNode(ParentDirectoryOf(dirKey),rootKey,rootNode,nodes);
-                        }
-                        var child=new DiskNode {Name=entry.Name,Parent=parent};
+                        var child=new DiskNode {Name=dirName,Parent=currentNode};
                         nodes[dirKey]=child;
-                        parent.Children.Add(child);
+                        currentNode.Children.Add(child);
                     }
                 } else {
-                    string filePath=entry.Path;
-                    int dirLen=filePath.Length-entry.Name.Length-1;
-                    DiskNode parent;
-                    if(dirLen==2 && filePath.Length>=3 && filePath[1]==':') {
-                        if(lastDir.Length==3 && filePath.AsSpan(0,3).Equals(lastDir.AsSpan(),StringComparison.OrdinalIgnoreCase)) {
-                            parent=lastNode;
-                        } else {
-                            if(!nodesLookup.TryGetValue(filePath.AsSpan(0,3),out parent))
-                                parent=EnsureNode(filePath.Substring(0,3),rootKey,rootNode,nodes);
-                            lastDir=rootKey.Length==3&&filePath.AsSpan(0,3).Equals(rootKey.AsSpan(),StringComparison.OrdinalIgnoreCase)?rootKey:filePath.Substring(0,3);
-                            lastNode=parent;
-                        }
-                    } else if(dirLen==lastDir.Length && filePath.AsSpan(0,dirLen).Equals(lastDir.AsSpan(),StringComparison.OrdinalIgnoreCase)) {
-                        parent=lastNode;
-                    } else if(dirLen>2 && nodesLookup.TryGetValue(filePath.AsSpan(0,dirLen),out parent)) {
-                        lastDir=filePath.Substring(0,dirLen);
-                        lastNode=parent;
-                    } else {
-                        string dirKey=dirLen>2?filePath.Substring(0,dirLen):ParentDirectoryOf(filePath);
-                        if(!nodes.TryGetValue(dirKey,out parent))parent=EnsureNode(dirKey,rootKey,rootNode,nodes);
-                        lastDir=dirKey;lastNode=parent;
-                    }
                     // Cloud placeholders contribute their logical length without opening the content.
-                    if(entry.CloudOnly)stats.Bytes+=entry.LogicalBytes-entry.Length;
-                    parent.SelfBytes+=entry.LogicalBytes;
-                    parent.SelfFiles++;
-                    int catIdx=ClassifyCategoryIndex(entry.Name);
-                    if(parent.SelfCategoryBytes==null) {
-                        parent.SelfCategoryBytes=new long[CategoryCount];
-                        parent.SelfCategoryFiles=new long[CategoryCount];
+                    if(view.CloudOnly)stats.Bytes+=view.LogicalBytes-view.LocalBytes;
+                    currentNode.SelfBytes+=view.LogicalBytes;
+                    currentNode.SelfFiles++;
+                    int catIdx=ClassifyCategoryIndex(view.Name);
+                    if(currentNode.SelfCategoryBytes==null) {
+                        currentNode.SelfCategoryBytes=new long[CategoryCount];
+                        currentNode.SelfCategoryFiles=new long[CategoryCount];
                     }
-                    parent.SelfCategoryBytes[catIdx]+=entry.LogicalBytes;
-                    parent.SelfCategoryFiles[catIdx]++;
-                    catBytes[catIdx]+=entry.LogicalBytes;
+                    currentNode.SelfCategoryBytes[catIdx]+=view.LogicalBytes;
+                    currentNode.SelfCategoryFiles[catIdx]++;
+                    catBytes[catIdx]+=view.LogicalBytes;
                     catFiles[catIdx]++;
-                    if(entry.CloudOnly){if(cloudFiles.Count<100)cloudFiles.Add(entry);continue;}
-                    catHeaps[catIdx].Offer(entry);
+                    ScanEntry materialized=null;
+                    if(view.CloudOnly){
+                        if(cloudFiles.Count<100)cloudFiles.Add(view.Materialize(ref materialized));
+                        return;
+                    }
+                    if(catHeaps[catIdx].WouldAccept(view.LocalBytes))
+                        catHeaps[catIdx].Offer(view.Materialize(ref materialized));
 
                     // Walk supplies UTC file times. Windows overlap, each heap is independently bounded.
-                    if(entry.Written>=cutoffs[2] && entry.Written<=nowUtc) {
-                        for(int i=2;i>=0 && entry.Written>=cutoffs[i];i--)
-                            recent[i].Offer(entry);
+                    if(view.Written>=cutoffs[2] && view.Written<=nowUtc) {
+                        for(int i=2;i>=0 && view.Written>=cutoffs[i];i--)
+                            if(recent[i].WouldAccept(view.LocalBytes))
+                                recent[i].Offer(view.Materialize(ref materialized));
                     }
-                    if(topFilesLimit>0) {
-                        topHeap.Offer(entry);
+                    if(topHeap.WouldAccept(view.LocalBytes)) {
+                        topHeap.Offer(view.Materialize(ref materialized));
                     }
-                    if(staleFilesLimit>0 && entry.Length>=staleMinBytes &&
-                        entry.Written!=DateTime.MinValue && entry.Written.Year<9999 && entry.Written<=staleCutoffUtc) {
-                        staleHeap.Offer(entry);
+                    if(staleHeap.WouldAccept(view.LocalBytes) && view.LocalBytes>=staleMinBytes &&
+                        view.Written!=DateTime.MinValue && view.Written.Year<9999 && view.Written<=staleCutoffUtc) {
+                        staleHeap.Offer(view.Materialize(ref materialized));
                     }
                 }
-            }
+            });
             token.ThrowIfCancellationRequested();
 
             ReportMeter(rootKey,"map");
@@ -794,14 +772,26 @@ namespace CleanupStudio {
 
                         if(!trustedTarget)return;
 
-                        var snapshotFolders=nodes.Where(pair=>pair.Value.TotalBytes>=snapshotMinBytes)
-                            .OrderByDescending(pair=>pair.Value.TotalBytes)
-                            .ThenBy(pair=>pair.Key,StringComparer.OrdinalIgnoreCase)
-                            .Take(snapshotFolderLimit)
-                            .Select(pair=>new SnapshotFolderEntry {
-                                Path=pair.Key,Bytes=pair.Value.TotalBytes,
-                                PreviousBytes=pair.Value.IsNew?null:pair.Value.TotalBytes-pair.Value.DeltaBytes
-                            }).ToArray();
+                        var snapOrder=Comparer<(long Bytes,string Path)>.Create((a,b)=>{
+                            int cmp=a.Bytes.CompareTo(b.Bytes);
+                            return cmp!=0?cmp:StringComparer.OrdinalIgnoreCase.Compare(b.Path,a.Path);
+                        });
+                        var snapQueue=new PriorityQueue<(string Path,DiskNode Node),(long Bytes,string Path)>(snapOrder);
+                        foreach(var (path,node) in nodes) {
+                            token.ThrowIfCancellationRequested();
+                            if(node.TotalBytes<snapshotMinBytes)continue;
+                            var key=(node.TotalBytes,path);
+                            if(snapQueue.Count<snapshotFolderLimit)snapQueue.Enqueue((path,node),key);
+                            else snapQueue.EnqueueDequeue((path,node),key);
+                        }
+                        var snapshotFolders=new SnapshotFolderEntry[snapQueue.Count];
+                        for(int i=snapshotFolders.Length-1;i>=0;i--) {
+                            var (path,node)=snapQueue.Dequeue();
+                            snapshotFolders[i]=new SnapshotFolderEntry {
+                                Path=path,Bytes=node.TotalBytes,
+                                PreviousBytes=node.IsNew?null:node.TotalBytes-node.DeltaBytes
+                            };
+                        }
 
                         long? volFree=null,volTotal=null;
                         try {
@@ -946,6 +936,8 @@ namespace CleanupStudio {
                 this.limit=limit;
                 items=new List<DiskFileItem>(Math.Min(limit,128));
             }
+
+            internal bool WouldAccept(long size)=>limit>0 && (items.Count<limit || size>items[0].SizeBytes);
 
             internal void Offer(ScanEntry entry) {
                 long size=entry.Length;
