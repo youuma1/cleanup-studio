@@ -387,9 +387,9 @@ async function dispatch(method:string,p:Params){
    if(p.tab==='winget'){
     const hook=(globalThis as any).__wingetMock??{}
     if(hook.state==='missing'||hook.state==='error')
-     return {worker:'winget',state:hook.state,status:'',partial:false,rows:[]}
+     return {worker:'winget',state:hook.state,detail:hook.detail,partial:false,rows:[]}
     const rows=wingetBase.filter(x=>!wingetUpdated.has(x.id))
-    return {worker:'winget',state:rows.length?'updates':'current',status:'',partial:false,rows}
+    return {worker:'winget',state:rows.length?'updates':'current',partial:false,rows}
    }
    if(p.tab==='pins')return {worker:'winget',rows:[
      {id:'p0',name:'Orbit Launcher',info:'Orbit.Launcher · 2.8.*'}
