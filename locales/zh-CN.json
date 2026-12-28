@@ -869,5 +869,13 @@
   "Managers contact registries and may run install scripts.": "包管理器会访问软件源，并可能运行安装脚本。",
   "Scan all sources": "检查所有来源",
   "On demand": "按需更新",
-  "No version comparison. The manager checks when you update.": "无法比较版本。更新时由包管理器检查。"
+  "No version comparison. The manager checks when you update.": "无法比较版本。更新时由包管理器检查。",
+  "Unavailable sources": "不可用来源",
+  "NotInstalled": "未安装",
+  "MissingNpmCli": "已找到 Node，但未找到 npm CLI",
+  "MissingSkills": "已找到 Node，但未找到全局 skills CLI",
+  "NoGlobalTools": "未找到全局工具目录",
+  "NoExtensions": "未找到扩展目录",
+  "NoUserModules": "未找到用户模块目录",
+  "CargoOnDemand": "未找到 cargo-install-update；按需更新模式"
 }

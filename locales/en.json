@@ -869,5 +869,13 @@
   "Managers contact registries and may run install scripts.": "Managers contact registries and may run install scripts.",
   "Scan all sources": "Scan all sources",
   "On demand": "On demand",
-  "No version comparison. The manager checks when you update.": "No version comparison. The manager checks when you update."
+  "No version comparison. The manager checks when you update.": "No version comparison. The manager checks when you update.",
+  "Unavailable sources": "Unavailable sources",
+  "NotInstalled": "Not installed",
+  "MissingNpmCli": "Node found; npm CLI not found",
+  "MissingSkills": "Node found; global skills CLI not found",
+  "NoGlobalTools": "No global tools folder",
+  "NoExtensions": "No extensions folder",
+  "NoUserModules": "No user modules folder",
+  "CargoOnDemand": "cargo-install-update not found; on-demand mode"
 }

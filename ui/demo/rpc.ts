@@ -129,8 +129,14 @@ let plan:string[]=[],aiDirect=false,hubAction=''
 const wingetUpdated=new Set<string>()
 const extraPackages=[
  ['npm','@example/agent','1.2.0','1.3.0'],['uv','ruff','0.12.1','0.12.2'],['pip','httpx','0.27.0','0.28.1'],
- ['Skills','ui-review','a146ffe','cf90a14'],['VS Code','example.theme','3.1.0',''],['.NET','dotnet-format','5.1.0','']
+ ['Skills','ui-review','a146ffe','cf90a14'],['Cargo','ripgrep','14.0.0','14.1.0'],['VS Code','example.theme','3.1.0',''],['.NET','dotnet-format','5.1.0','']
 ].map(([manager,name,installed,available])=>({id:manager+'|'+name,key:manager+'|'+name,manager,name,installed,available,source:manager,idText:name,pinned:false}))
+const demoMissingSources=[
+ {name:'Chocolatey',reason:'NotInstalled'},
+ {name:'GitHub CLI',reason:'NoExtensions'},
+ {name:'Scoop',reason:'NotInstalled'},
+ {name:'PowerShell',reason:'NoUserModules'}
+]
 const recentUpdates:Record<string,unknown>[]=[]
 const wingetBase=[
  {id:'w0',name:'Studio Editor',key:'Northwind.StudioEditor',idText:'Northwind.StudioEditor',info:'4.2.1 → 4.3.0',installed:'4.2.1',available:'4.3.0',source:'winget',scope:'machine',pinned:false,on:false},
@@ -341,7 +347,7 @@ async function dispatch(method:string,p:Params){
      emit('source.ready',batch)
      batches.push(batch)
     }
-    return {batches}
+    return {batches,missing:demoMissingSources}
    }
    if(p.tab==='winget'){
     const hook=(globalThis as any).__wingetMock??{}

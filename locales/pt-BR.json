@@ -869,5 +869,13 @@
   "Managers contact registries and may run install scripts.": "Os gerenciadores acessam repositórios e podem executar scripts de instalação.",
   "Scan all sources": "Verificar todas as fontes",
   "On demand": "Sob demanda",
-  "No version comparison. The manager checks when you update.": "Sem comparação de versões. O gerenciador verificará a versão ao atualizar."
+  "No version comparison. The manager checks when you update.": "Sem comparação de versões. O gerenciador verificará a versão ao atualizar.",
+  "Unavailable sources": "Fontes indisponíveis",
+  "NotInstalled": "Não instalado",
+  "MissingNpmCli": "Node encontrado; CLI do npm não encontrada",
+  "MissingSkills": "Node encontrado; CLI global skills não encontrada",
+  "NoGlobalTools": "Sem pasta de ferramentas globais",
+  "NoExtensions": "Sem pasta de extensões",
+  "NoUserModules": "Sem pasta de módulos do usuário",
+  "CargoOnDemand": "cargo-install-update não encontrado; modo sob demanda"
 }

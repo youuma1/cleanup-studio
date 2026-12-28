@@ -869,5 +869,13 @@
   "Managers contact registries and may run install scripts.": "Les gestionnaires contactent les dépôts et peuvent exécuter des scripts d’installation.",
   "Scan all sources": "Vérifier toutes les sources",
   "On demand": "À la demande",
-  "No version comparison. The manager checks when you update.": "Comparaison indisponible. Le gestionnaire vérifiera la version lors de la mise à jour."
+  "No version comparison. The manager checks when you update.": "Comparaison indisponible. Le gestionnaire vérifiera la version lors de la mise à jour.",
+  "Unavailable sources": "Sources indisponibles",
+  "NotInstalled": "Non installé",
+  "MissingNpmCli": "Node trouvé ; CLI npm introuvable",
+  "MissingSkills": "Node trouvé ; CLI globale skills introuvable",
+  "NoGlobalTools": "Aucun dossier d’outils globaux",
+  "NoExtensions": "Aucun dossier d’extensions",
+  "NoUserModules": "Aucun dossier de modules utilisateur",
+  "CargoOnDemand": "cargo-install-update introuvable ; mode à la demande"
 }
