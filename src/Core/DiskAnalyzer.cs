@@ -418,8 +418,8 @@ namespace CleanupStudio {
             if(path[^1] is '\\' or '.' or ' ')return false;
             for(int i=3;i<path.Length;i++) {
                 char c=path[i];
-                if(c=='/')return false;
-                if(c=='\\' && (path[i-1]=='\\' || (i+1<path.Length && path[i+1]=='.')))return false;
+                if(c is '/' or '\0')return false;
+                if(path[i-1]=='\\' && c is '\\' or '.')return false;
             }
             return true;
         }
