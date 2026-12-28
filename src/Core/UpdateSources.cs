@@ -641,6 +641,34 @@ internal static class UpdateSources {
         }catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException){return false;}
     }
 
+    internal static bool IsValidPackageId(string name,string id)=>name=="WinGet"?WinGet.IsValidPackageId(id):Valid(name,id);
+
+    internal static string InstallPreview(string manager,string id,string source=null){
+        if(!IsKnownSource(manager)||!IsValidPackageId(manager,id))throw new InvalidOperationException();
+        return manager switch{
+            "WinGet"=>"winget install --id "+QuoteArg(id)+" --exact"+(!string.IsNullOrWhiteSpace(source)&&WinGet.IsValidPackageId(source)?" --source "+QuoteArg(source):""),
+            "npm"=>"npm install --global "+QuoteArg(id),
+            "pnpm"=>"pnpm add --global "+QuoteArg(id),
+            "Bun"=>"bun add --global "+QuoteArg(id),
+            "Composer"=>"composer global require "+QuoteArg(id),
+            "pip"=>"python -m pip install --user "+QuoteArg(id),
+            "pipx"=>"pipx install "+QuoteArg(id),
+            "uv"=>"uv tool install "+QuoteArg(id),
+            "Chocolatey"=>"choco install "+QuoteArg(id)+" --yes",
+            "Skills"=>"skills add "+QuoteArg(id)+" -g",
+            ".NET"=>"dotnet tool install --global "+QuoteArg(id),
+            "GitHub CLI"=>"gh extension install "+QuoteArg(id),
+            "VS Code"=>"code --install-extension "+QuoteArg(id),
+            "Cursor"=>"cursor --install-extension "+QuoteArg(id),
+            "VSCodium"=>"codium --install-extension "+QuoteArg(id),
+            "Scoop"=>"scoop install "+QuoteArg(id),
+            "Cargo"=>"cargo install "+QuoteArg(id),
+            "PowerShell"=>"Install-Module -Name "+id+" -Scope CurrentUser",
+            "PowerShell 7"=>"pwsh -NoProfile -Command \"Install-Module -Name "+id+" -Scope CurrentUser\"",
+            _=>throw new InvalidOperationException()
+        };
+    }
+
     internal static bool IsKnownSource(string name)=>name is
         "WinGet" or "npm" or "Skills" or "uv" or "pip" or "Chocolatey" or ".NET" or
         "GitHub CLI" or "Scoop" or "PowerShell" or "PowerShell 7" or "VS Code" or "Cursor" or "VSCodium" or
@@ -695,7 +723,7 @@ internal static class UpdateSources {
         if(exact&&!Matches(tool,row,row.Installed,token))throw new InvalidOperationException();
         var result=Invoke(tool,token,row);
         if(exact&&!result.TimedOut&&result.ExitCode==0&&!Matches(tool,row,row.Available,token))
-            throw new InvalidOperationException();
+            throw new InvalidOperationException("versionUnchanged");
         return result;
     }
 }
