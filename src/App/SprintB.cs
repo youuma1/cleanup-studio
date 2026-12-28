@@ -536,7 +536,7 @@ internal sealed partial class Shell {
             case "updates.copy":{
                 string command=UpdatePackage.Manager(Environment.ProcessPath);
                 if(command=="")throw new InvalidOperationException();
-                Clipboard.SetText(command);
+                CopyTextToClipboard(command);
                 return true;
             }
             case "updates.install":

@@ -20,7 +20,7 @@
  function report(markdown:boolean){run(async()=>{
    await call('disk.report',{markdown,private:privacy||redact})
    message=t('Copied')
- })}
+ },true)}
  type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
@@ -97,10 +97,10 @@
  let kinds=$derived([...new Set(visible.map(a=>a.kind))])
  let sum=$derived(visible.reduce((s,a)=>s+(ids.includes(a.id)?a.eligible:0),0))
  let stats=$derived(projects??disk)
- async function run(fn:()=>Promise<void>){
+ async function run(fn:()=>Promise<void>,copy=false){
    if(busy)return
    busy='space';message=''
-   try{await fn()}catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable. Check access and scan again.')}
+   try{await fn()}catch(e){message=e===-32800?t('Cancelled'):copy?t('Copy failed'):t('Operation unavailable. Check access and scan again.')}
    finally{busy=''}
  }
  export function resume(path:Row[]){run(async()=>{
@@ -143,9 +143,9 @@
    })
    else show(tab,start,trail,category)
  }
- function action(method:string){run(async()=>{
-   if(await call<boolean>(method,{id:selected}))message=t('Done')
- })}
+ function action(method:string){const copy=method==='shell.copyPath';run(async()=>{
+   if(await call<boolean>(method,{id:selected}))message=t(copy?'Copied':'Done')
+ },copy)}
  function execute(dryRun:boolean){run(async()=>{
    result=undefined
    const plan=await call<{planId:string}>('dev.prepare',{scanId:projects!.scanId,ids,dryRun})

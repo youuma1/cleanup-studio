@@ -243,7 +243,7 @@ async function dispatch(method:string,p:Params){
      '- pipx: found (standard)'
    ].join('\n')
    if(p.preview)return text
-   try{await navigator.clipboard?.writeText(text)}catch{}
+   await navigator.clipboard.writeText(text)
    return true
  }
  case 'watch.enable':case 'watch.remove':case 'rules.edit':case 'rules.drop':case 'rules.reset':case 'rules.recover':
@@ -322,8 +322,18 @@ async function dispatch(method:string,p:Params){
    if(action==='uninstall')return {rows:leftoverEntries.filter(available),scanFailed:false}
    if(action==='copy'){
      const row=[...wingetBase.map(x=>({...x,manager:'WinGet'})),...extraPackages].find(x=>x.id===ids[0])
-     const cmd=row?(row.manager==='WinGet'?`winget upgrade --id ${row.idText} --exact --source ${row.source}`:`${row.manager.toLowerCase()} update ${row.name}`):''
-     try{await navigator.clipboard?.writeText(cmd)}catch{}
+     if(!row)throw new Error()
+     const {name,available}=row
+     const examples:Record<string,string>={
+       WinGet:'winget upgrade --id '+row.idText+' --exact --source '+row.source,
+       npm:'npm install --global '+name+'@'+available+' --no-audit --no-fund',
+       pnpm:'pnpm add --global '+name+'@'+available,
+       pip:'python -m pip install --user --upgrade --only-binary=:all: '+name+'=='+available,
+       pipx:'pipx upgrade '+name,uv:'uv tool upgrade '+name,
+       Skills:'skills update '+name+' -g -y --json',Cargo:'cargo install-update '+name,
+       '.NET':'dotnet tool update --global '+name,'VS Code':'code --install-extension '+name
+     }
+     await navigator.clipboard.writeText('# Demo: '+examples[row.manager])
      return {copied:true}
    }
    if(action==='update'){

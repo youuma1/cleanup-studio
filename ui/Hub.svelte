@@ -72,10 +72,10 @@
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
   return list
  })
- async function run(fn:()=>Promise<void>){
+ async function run(fn:()=>Promise<void>,copy=false){
   if(busy)return
   busy='hub';note=details='';refreshError=false
-  try{await fn()}catch(e){note=e===-32800?t('Cancelled'):t('Operation unavailable or failed')+' · '+e}
+  try{await fn()}catch(e){note=e===-32800?t('Cancelled'):copy?t('Copy failed'):t('Operation unavailable or failed')}
   finally{current=undefined;busy='';loading=false}
  }
  function reset(key:string){
@@ -148,7 +148,7 @@
   return run(async()=>{
    await call('trust.diagnostics',{save:false})
    note=t('Copied')
-  })
+  },true)
  }
  function retryFailedSources(){
   const retry=failedSources
@@ -238,7 +238,7 @@
    rows=[];data=undefined
    if(action==='move')await badge().catch(()=>{})
    try{await load(tab)}catch{refreshError=true}
-  })
+  },action==='copy')
  }
  let pending='',pendingQuery='',focusNonce=$state(0)
  function flushPending(){
