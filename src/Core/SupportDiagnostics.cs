@@ -33,7 +33,8 @@ internal static class SupportDiagnostics {
     static readonly HashSet<string> ReservedWords=new(StringComparer.OrdinalIgnoreCase){
         "Cleanup","Studio","Windows","OS","Lite","Standalone","Unpacked","Portable","Standard","Sources",
         "found","not_found","partial","error","x64","arm64","x86","WinGet","npm","Skills","uv","pip",
-        "Chocolatey","Scoop","PowerShell","Code","Cargo","ok","no","id"
+        "Chocolatey","Scoop","PowerShell","Code","Cargo","ok","no","id",
+        "schemaVersion","mode","version","distribution","storageMode","arch","osArch","name","status","reason","location","support","diagnostics"
     };
 
     static string SanitizeReason(string value)=>value!=null&&AllowedReasons.Contains(value)?value:null;
@@ -89,7 +90,7 @@ internal static class SupportDiagnostics {
         return Regex.Replace(text,@"(?i)(?<![\p{L}\p{N}_])"+Regex.Escape(trimmed)+@"(?![\p{L}\p{N}_])",replacement);
     }
 
-    internal static string MaskPaths(string text,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
+    internal static string MaskPaths(string text,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null,bool maskTokens=true){
         if(string.IsNullOrEmpty(text))return "";
         env??=UpdateSources.ProbeEnv.Current();
         userName??=Environment.UserName;
@@ -119,8 +120,10 @@ internal static class SupportDiagnostics {
         output=UncHostPattern.Replace(output,@"\\<host>");
         output=UrlPattern.Replace(output,"<url>");
         output=Ipv4Pattern.Replace(output,"<ip>");
-        output=ReplaceToken(output,userName,"%USERNAME%");
-        output=ReplaceToken(output,machineName,"%COMPUTERNAME%");
+        if(maskTokens){
+            output=ReplaceToken(output,userName,"%USERNAME%");
+            output=ReplaceToken(output,machineName,"%COMPUTERNAME%");
+        }
         return output;
     }
 
@@ -135,7 +138,7 @@ internal static class SupportDiagnostics {
             if(!string.IsNullOrEmpty(s.Location))sb.Append(" (").Append(s.Location).Append(')');
             sb.AppendLine();
         }
-        return MaskPaths(sb.ToString().TrimEnd(),env,userName,machineName);
+        return MaskPaths(sb.ToString().TrimEnd(),env,userName,machineName,maskTokens:false);
     }
 
     internal static string FormatJson(Report report,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
@@ -155,6 +158,6 @@ internal static class SupportDiagnostics {
                 location=s.Location
             }).ToArray()
         });
-        return MaskPaths(json,env,userName,machineName);
+        return MaskPaths(json,env,userName,machineName,maskTokens:false);
     }
 }

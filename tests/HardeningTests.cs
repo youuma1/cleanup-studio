@@ -499,6 +499,17 @@ internal static class HardeningTests {
             check(!maskedEdge.Contains(leak,StringComparison.OrdinalIgnoreCase),"MaskPaths leaks no "+leak);
         string maskedExtended=SupportDiagnostics.MaskPaths(@"\\?\C:\Windows\System32\cmd.exe",cyrEnv,"Ян","ПК-ДОМ");
         check(maskedExtended.StartsWith(@"\\?\",StringComparison.Ordinal),"MaskPaths preserves extended-length prefix");
+        // Usernames colliding with JSON schema keys or reason codes must never corrupt structured report output
+        foreach(string tricky in new[]{"status","name","mode","version","reason","location","NotInstalled","TimedOut","v2"}) {
+            string trickyJson=SupportDiagnostics.FormatJson(diagReport,diagEnv,tricky,tricky);
+            using var parsed=JsonDocument.Parse(trickyJson);
+            var root=parsed.RootElement;
+            check(root.GetProperty("mode").GetString()=="support-diagnostics"&&
+                  root.GetProperty("version").GetString()=="2.1.0"&&
+                  root.GetProperty("sources")[0].GetProperty("status").GetString()=="error"&&
+                  root.GetProperty("sources")[0].GetProperty("reason").GetString()=="TimedOut",
+                "FormatJson schema stays intact when username matches "+tricky);
+        }
         var sysInfo=SystemStorageAnalyzer.BuildSystemCommandInfo(@"C:\Windows\System32\dism.exe",["/Online","/English","/Cleanup-Image"]);
         check(!sysInfo.UseShellExecute&&string.IsNullOrEmpty(sysInfo.Arguments)&&
               sysInfo.ArgumentList.SequenceEqual(["/Online","/English","/Cleanup-Image"])&&
