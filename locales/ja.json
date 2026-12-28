@@ -882,5 +882,6 @@
   "Copy diagnostics": "診断をコピー",
   "Save TXT": "TXT を保存",
   "Diagnostics saved.": "診断レポートを保存しました。",
-  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "バージョン・OS・モード・ソース状態のみ。パス・ユーザー名・アプリ一覧は含みません。"
+  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "バージョン・OS・モード・ソース状態のみ。パス・ユーザー名・アプリ一覧は含みません。",
+  "Retry failed sources": "失敗したソースを再試行"
 }

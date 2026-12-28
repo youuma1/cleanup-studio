@@ -568,6 +568,41 @@ internal static class HardeningTests {
         check(cjsPnpm.Tool!=null&&cjsPnpm.Tool.Prefix.Single().EndsWith("pnpm.cjs",StringComparison.OrdinalIgnoreCase)&&cjsPnpm.Location=="nvm",
             "discovery falls back to node + pnpm.cjs without cmd.exe");
 
+        // CommandPreview & targeted source retry RPC contract
+        check(UpdateSources.CommandPreview(new Package{Manager="WinGet",Source="winget",Id="Demo.App",Installed="1",Available="2"})
+            .StartsWith("winget upgrade --id Demo.App --exact --source winget ",StringComparison.Ordinal),
+            "CommandPreview formats validated WinGet command");
+        check(UpdateSources.CommandPreview(new Package{Manager="npm",Source="npm",Id="@org/pkg",Installed="1.0",Available="1.1"})
+            =="npm install --global @org/pkg@1.1 --no-audit --no-fund",
+            "CommandPreview formats npm command without host paths");
+        check(UpdateSources.CommandPreview(new Package{Manager="Cargo",Source="Cargo",Id="ripgrep",Installed="14.0",Available="14.1"})
+            =="cargo install-update ripgrep"&&
+              UpdateSources.CommandPreview(new Package{Manager="Cargo",Source="Cargo",Id="ripgrep",Installed="14.0",Available=""})
+            =="cargo install ripgrep",
+            "CommandPreview distinguishes Cargo updater and on-demand modes");
+        check(UpdateSources.CommandPreview(new Package{Manager="pnpm",Source="pnpm",Id="@scope/cli",Installed="1.0",Available="1.1"})
+            =="pnpm add --global @scope/cli@1.1"&&
+              UpdateSources.CommandPreview(new Package{Manager="pipx",Source="pipx",Id="black",Installed="24.0",Available=""})
+            =="pipx upgrade black"&&
+              UpdateSources.CommandPreview(new Package{Manager="PowerShell",Source="PowerShell",Id="Demo.Mod",Installed="1.0",Available=""})
+            =="Update-Module -Name Demo.Mod -Scope CurrentUser -Confirm:$false",
+            "CommandPreview formats pnpm, pipx and PowerShell safely");
+        reject(()=>UpdateSources.CommandPreview(new Package{Manager="npm",Source="npm",Id="--bad",Installed="1",Available="2"}),
+            "CommandPreview rejects unsafe package ID");
+        reject(()=>UpdateSources.CommandPreview(new Package{Manager="Chocolatey",Source="Chocolatey",Id="demo",Installed="1",Available="2",Pinned=true}),
+            "CommandPreview rejects pinned non-WinGet package");
+        check(Shell.HubPlan.ValidRows(Shell.HubAction.Copy,[new Package{Manager="Cargo",Id="ripgrep",Installed="1",Available="2"}])&&
+              !Shell.HubPlan.ValidRows(Shell.HubAction.Copy,[new Package{Manager="Scoop",Id="foo",Installed="1",Available="2",Pinned=true}]),
+            "HubPlan.ValidRows enforces Copy action constraints");
+        check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":93,"method":"hub.list","params":{"tab":"center","unknown":false,"sources":["npm","Cargo"]}}""").Method=="hub.list",
+            "RPC accepts hub.list center with valid retry source list");
+        reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":94,"method":"hub.list","params":{"tab":"center","unknown":false,"sources":["UnknownMgr"]}}"""),
+            "RPC rejects unknown source name in hub.list retry");
+        reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":95,"method":"hub.list","params":{"tab":"winget","unknown":false,"sources":["WinGet"]}}"""),
+            "RPC rejects sources filter on non-center tab");
+        check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":96,"method":"hub.prepare","params":{"action":"copy","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare",
+            "RPC accepts hub.prepare copy action");
+
         if(Environment.GetEnvironmentVariable("CLEANUP_STRESS_VAULT")=="1")StressVault(dir,check);
         var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));
         FileGuard.CreateSettingsDirectory(batchVault.RootDirectory);

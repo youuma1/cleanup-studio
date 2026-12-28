@@ -882,5 +882,6 @@
   "Copy diagnostics": "复制诊断信息",
   "Save TXT": "保存 TXT",
   "Diagnostics saved.": "诊断信息已保存。",
-  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "仅包含版本、系统、模式与来源状态，不含路径、用户名或已安装应用。"
+  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "仅包含版本、系统、模式与来源状态，不含路径、用户名或已安装应用。",
+  "Retry failed sources": "重试失败来源"
 }

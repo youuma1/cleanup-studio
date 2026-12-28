@@ -882,5 +882,6 @@
   "Copy diagnostics": "Copy diagnostics",
   "Save TXT": "Save TXT",
   "Diagnostics saved.": "Diagnostics saved.",
-  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Version, OS, mode and source statuses only. No paths, usernames or apps."
+  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Version, OS, mode and source statuses only. No paths, usernames or apps.",
+  "Retry failed sources": "Retry failed sources"
 }

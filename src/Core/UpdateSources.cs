@@ -533,6 +533,39 @@ internal static class UpdateSources {
         }catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException){return false;}
     }
 
+    internal static bool IsKnownSource(string name)=>name is
+        "WinGet" or "npm" or "Skills" or "uv" or "pip" or "Chocolatey" or ".NET" or
+        "GitHub CLI" or "Scoop" or "PowerShell" or "VS Code" or "Cargo" or "pnpm" or "pipx";
+
+    static string QuoteArg(string arg)=>arg.Any(c=>char.IsWhiteSpace(c)||c=='"')?"\""+arg.Replace("\"","\\\"")+"\"":arg;
+
+    internal static string CommandPreview(Package row,bool includeUnknown=false){
+        if(row==null)throw new InvalidOperationException();
+        if(row.Manager=="WinGet")
+            return "winget "+string.Join(" ",WinGet.UpdateArguments(row,includeUnknown).Select(QuoteArg));
+        if(row.Manager=="PowerShell"){
+            Arguments("PowerShell",row);
+            return "Update-Module -Name "+row.Id+" -Scope CurrentUser -Confirm:$false";
+        }
+        string[] args=Arguments(row.Manager,row);
+        string prefix=row.Manager switch{
+            "npm"=>"npm",
+            "pnpm"=>"pnpm",
+            "pip"=>"python -m pip",
+            "pipx"=>"pipx",
+            "uv"=>"uv",
+            "Chocolatey"=>"choco",
+            "Skills"=>"skills",
+            ".NET"=>"dotnet",
+            "GitHub CLI"=>"gh",
+            "VS Code"=>"code",
+            "Scoop"=>"scoop",
+            "Cargo"=>"cargo",
+            _=>throw new InvalidOperationException()
+        };
+        return prefix+" "+string.Join(" ",args.Select(QuoteArg));
+    }
+
     internal static WinGetOutput Apply(Package row,CancellationToken token){
         var tool=Detect().First(t=>t.Name==row.Manager);
         if(row.Pinned)throw new InvalidOperationException();

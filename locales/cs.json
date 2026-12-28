@@ -882,5 +882,6 @@
   "Copy diagnostics": "Kopírovat diagnostiku",
   "Save TXT": "Uložit TXT",
   "Diagnostics saved.": "Diagnostika uložena.",
-  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Pouze verze, OS, režim a stavy zdrojů. Bez cest, uživatelských jmen a seznamu aplikací."
+  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Pouze verze, OS, režim a stavy zdrojů. Bez cest, uživatelských jmen a seznamu aplikací.",
+  "Retry failed sources": "Opakovat jen chyby"
 }
