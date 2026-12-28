@@ -75,6 +75,7 @@ internal static class UpdateSources {
         };
     }
 
+    static readonly JsonDocumentOptions InventoryJson=new(){AllowDuplicateProperties=false};
     internal static Report Parse(string name,WinGetOutput result){
         if(result.TimedOut)return new(name,[],"TimedOut");
         if(result.Truncated||result.ExitCode!=0&&!(result.ExitCode==1&&name is "npm" or "Skills")&&!(result.ExitCode==2&&name=="Chocolatey"))
@@ -82,8 +83,9 @@ internal static class UpdateSources {
         var rows=new Dictionary<string,Package>(StringComparer.OrdinalIgnoreCase);
         var conflicts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool incomplete=false;
+        bool onDemand=name is "VS Code" or ".NET" or "GitHub CLI" or "PowerShell";
         void Add(string id,string current,string target="",bool pinned=false){
-            if(!Valid(name,id)||!VersionToken(current)||target!=""&&!VersionToken(target)){incomplete=true;return;}
+            if(!Valid(name,id)||!VersionToken(current)||!(onDemand&&target=="")&&!VersionToken(target)){incomplete=true;return;}
             if(conflicts.Contains(id))return;
             if(rows.TryGetValue(id,out var old)&&(old.Installed!=current||old.Available!=target||old.Pinned!=pinned)){
                 conflicts.Add(id);rows.Remove(id);incomplete=true;return;
@@ -91,9 +93,9 @@ internal static class UpdateSources {
             rows[id]=new Package{Manager=name,Source=name,Id=id,Name=id,Installed=current,Available=target,Pinned=pinned};
         }
         var output=result.Output??"";
-        static string Read(JsonElement e,string key)=>e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
+        static string Read(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object&&e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
         if(name is "npm" or "pip" or "Skills" or "PowerShell"){
-            using var doc=JsonDocument.Parse(output);
+            using var doc=JsonDocument.Parse(output,InventoryJson);
             if(name=="npm"){
                 if(doc.RootElement.ValueKind!=JsonValueKind.Object)return new(name,[],"Failed");
                 if(doc.RootElement.TryGetProperty("error",out var err)&&(err.ValueKind!=JsonValueKind.Object||!err.TryGetProperty("current",out _)))return new(name,[],"Failed");
@@ -182,7 +184,7 @@ internal static class UpdateSources {
         var result=Invoke(tool,token,query:tool.Name=="npm"?["list","--global","--depth=0","--json"]:["list","--format=json"]);
         if(result.ExitCode!=0||result.TimedOut||result.Truncated)return false;
         try{
-            using var doc=JsonDocument.Parse(result.Output);
+            using var doc=JsonDocument.Parse(result.Output,InventoryJson);
             var root=doc.RootElement;
             if(tool.Name=="npm")return root.TryGetProperty("dependencies",out var deps)&&deps.TryGetProperty(row.Id,out var dep)
                 &&!dep.TryGetProperty("link",out _)&&dep.GetProperty("version").GetString()==version;
