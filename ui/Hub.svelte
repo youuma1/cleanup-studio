@@ -16,7 +16,8 @@
  let extended=$state(false),source=$state(''),manual=$state(false)
  let batches=$state.raw<Batch[]>([])
  let missing=$state.raw<MissingSource[]>([])
- const selectedReason=$derived(source?batches.find(b=>b.name===source)?.reason??'':'')
+ const sourceBatch=$derived(source?batches.find(b=>b.name===source):undefined)
+ const selectedReason=$derived(sourceBatch?.reason??'')
  const failedSources=$derived(batches.filter(b=>b.error==='Failed'||b.error==='TimedOut').map(b=>b.name))
  const isManual=(r:Row)=>!!r.manager&&r.manager!=='WinGet'&&!r.available
  function receive(batch:Batch){
@@ -57,7 +58,7 @@
  const protectedCount=$derived(rows.filter(x=>x.risk==='protected').length)
  const visible=$derived.by(()=>{
   const matches=searchMatcher(query)
-  const list=rows.filter(x=>(tab!=='winget'||!extended||isManual(x)===manual&&(!source||source===x.manager))&&(tab!=='appx'||showSystem||x.risk!=='protected')&&matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??''))&&
+  const list=rows.filter(x=>(tab!=='winget'||!extended||isManual(x)===manual&&(!source||source===x.manager))&&(tab!=='appx'||showSystem||x.risk!=='protected')&&matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??''))&&
    (tab==='winget'?(wingetFilter==='all'||(wingetFilter==='pinned'?!!x.pinned:!x.pinned)):(filter==='all'||(filter==='broken'?x.broken:filter==='on'?x.on:!x.on))))
   if(tab==='appx')list.sort((a,b)=>Number(a.risk==='protected')-Number(b.risk==='protected'))
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
@@ -423,6 +424,8 @@
      </div>
     {/each}
    </div>
+  {:else if extended&&!busy&&sourceBatch&&!sourceBatch.rows.length}
+   <p role="status">{sourceBatch.name} · {sourceBatch.error?t(sourceBatch.error):t('No updates were found. Check again later or include unknown versions.')}</p>
   {:else if rows.length>0&&!busy&&(actionable.length||source||manual||query)}
    <article class="empty-card"><Illustration kind="search"/><p role="status">{t('No matches')}</p>
     <button type="button" onclick={()=>{picked=[];source='';manual=false;query='';wingetFilter='all'}}>{t('Reset')}</button></article>
@@ -497,7 +500,7 @@
    <div class="dock-start">
     <b>{selection.length} / {visible.filter(eligible).length}</b>
     <button disabled={!!busy} onclick={()=>picked=[]}>
-     {t('Clear')}
+     {t('Clear selection')}
     </button>
     {#if allEligible.some(item=>!picked.includes(item.id))}
      <button disabled={!!busy} onclick={()=>picked=[...new Set([...picked,...allEligible.map(item=>item.id)])]}>{t('Select all')}</button>
