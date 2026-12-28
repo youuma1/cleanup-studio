@@ -258,6 +258,7 @@
   <article class="line"><span role="status">{t('No matches')}</span><button type="button" onclick={()=>{query='';group='';filter=''}}>{t('Reset')}</button></article>
  {:else}<p>{t('No results')}</p>{/if}
 {/if}
+{#if picked.length||notice||refresh}
 <article class="bar action-dock">
  <div class="dock-start">
   {#if notice}<span role="status">{notice}</span>{/if}
@@ -265,10 +266,11 @@
   {#if hidden}<b>{t('Hidden by filter')} · {hidden}</b>{/if}
   {#if picked.length}<button onclick={clear}>{t('Clear')}</button>{/if}
  </div>
- <div class="dock-center">
+ {#if picked.length}<div class="dock-center">
   <button class="primary hero active" disabled={!picked.length} onclick={()=>prepare(picked,undo)}>{t(undo?'Undo':'Apply')} · {picked.length}</button>
- </div>
+ </div>{/if}
 </article>
+{/if}
 <dialog {@attach confirmationKeys} bind:this={dialog} aria-label={t('Review')}>
  {#if plan}
   <strong>{t('Review')} · {plan.rows.length}</strong>

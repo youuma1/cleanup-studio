@@ -18,7 +18,9 @@ using Microsoft.Win32.SafeHandles;
 namespace CleanupStudio {
     internal sealed class Package {
         public string Name, Id, Installed, Available, Source, Scope;
-        public bool Pinned;
+        internal string Manager="WinGet";
+        internal string Key=>Manager+"|"+Source+"|"+Id;
+        public bool Pinned, PinsUnknown;
     }
     internal sealed class PinnedPackage {
         public string Name, Id, Version, Source, PinType;
@@ -26,6 +28,7 @@ namespace CleanupStudio {
     internal sealed class PinListResult {
         public readonly List<PinnedPackage> Pins = new List<PinnedPackage>();
         public bool Supported = true;
+        public bool Incomplete;
         public string Status;
     }
     internal sealed class PackageDetails {
@@ -33,6 +36,7 @@ namespace CleanupStudio {
         public bool Success;
     }
     public sealed class WinGetHistoryEntry {
+        public string Manager {get;set;}
         public string Utc {get;set;}
         public string SessionId {get;set;}
         public string Id {get;set;}
@@ -53,7 +57,7 @@ namespace CleanupStudio {
         public bool Failed;
         public bool Partial;
     }
-    internal enum PackageUpdateState { Updated, Current, RebootRequired, Failed, TimedOut, Cancelled }
+    internal enum PackageUpdateState { Completed, Updated, Current, RebootRequired, Failed, TimedOut, Cancelled }
     internal sealed class PackageUpdate {
         public Package Package;
         public string Status;
@@ -259,6 +263,8 @@ namespace CleanupStudio {
                 }
                 break;
             }
+            // Resolve conflicting duplicate IDs first, even when one row reports no change.
+            scan.Packages.RemoveAll(x=>string.Equals(x.Installed.Trim(),x.Available.Trim(),StringComparison.OrdinalIgnoreCase));
             scan.Partial=invalidRows;
             scan.Status = (scan.Packages.Count == 0 ? "Список обновлений недоступен или пуст. Проверьте App Installer." :
                 "Доступно обновлений: "+scan.Packages.Count+".")+(invalidRows?" Часть списка не прочитана.":"");
@@ -368,15 +374,18 @@ namespace CleanupStudio {
                 progress?.Report((index+1,queue.Count,package.Name));
                 var update=new PackageUpdate{Package=package};
                 try {
-                    var result=run(UpdateArguments(package,includeUnknown),token);
+                    var result=package.Manager=="WinGet"?run(UpdateArguments(package,includeUnknown),token):UpdateSources.Apply(package,token);
                     update.ErrorCode=result.ExitCode;
                     if(result.TimedOut) {
                         update.StopQueue=true;
                         update.State=PackageUpdateState.TimedOut;
                         update.Status="Превышено 15 минут. Операция может продолжаться в фоне — проверьте установленную версию позже.";
                     } else if(result.ExitCode==0) {
-                        update.State=PackageUpdateState.Updated;
-                        update.Status="Обновлено";
+                        bool manual=package.Manager!="WinGet"&&string.IsNullOrEmpty(package.Available);
+                        update.State=manual?PackageUpdateState.Completed:PackageUpdateState.Updated;
+                        update.Status=manual?"Выполнено":"Обновлено";
+                    } else if(package.Manager!="WinGet"){
+                        update.State=PackageUpdateState.Failed;
                     } else if(result.ExitCode==NoUpdate) {
                         update.State=PackageUpdateState.Current;
                         update.Status="Уже актуальна";
@@ -439,6 +448,7 @@ namespace CleanupStudio {
                     result.Status="Закреплённых пакетов нет.";
                     return result;
                 }
+                result.Incomplete=true;
                 result.Status="Не удалось получить список закреплений WinGet (код 0x"+code.ToString("X8",CultureInfo.InvariantCulture)+")."+Diagnostic(error);
                 return result;
             }
@@ -457,17 +467,17 @@ namespace CleanupStudio {
                     if(alignedColumns && fields.Length>=4 && fields[0].Length>0 && fields[1].Length>0 &&
                         !fields[1].AsSpan().ContainsAny(" \t") && fields[2].Length>0 &&
                         Identifier(fields[3]) && !Identifier(fields[1])) {
-                        continue;
+                        result.Incomplete=true;continue;
                     }
                     if(fields.Length<4 || !Identifier(fields[1])) {
                         var m=Regex.Match(lines[j],@"^\s*(.+?)\s+([A-Za-z0-9][A-Za-z0-9._-]*)\s+(\S+)\s+([A-Za-z0-9][A-Za-z0-9._-]*)(?:\s+(.+?))?\s*$");
                         if(m.Success) {
                             fields=new[]{m.Groups[1].Value.Trim(),m.Groups[2].Value.Trim(),m.Groups[3].Value.Trim(),m.Groups[4].Value.Trim(),m.Groups[5].Success?m.Groups[5].Value.Trim():""};
                         } else {
-                            continue;
+                            result.Incomplete=true;continue;
                         }
                     }
-                    if(!Identifier(fields[1]) || !Identifier(fields[3]))continue;
+                    if(!Identifier(fields[1]) || !Identifier(fields[3])){result.Incomplete=true;continue;}
                     if(seen.Add(fields[1])) {
                         result.Pins.Add(new PinnedPackage {
                             Name=fields[0],
@@ -480,14 +490,15 @@ namespace CleanupStudio {
                 }
                 break;
             }
-            result.Status=result.Pins.Count==0?"Закреплённых пакетов нет.":"Закреплено пакетов: "+result.Pins.Count+".";
+            if(result.Pins.Count==0&&!Regex.IsMatch(content??"", @"(?i)No pins|Закрепления не настроены|Нет закреп"))result.Incomplete=true;
+            result.Status=result.Incomplete?"Не удалось прочитать все закрепления.":result.Pins.Count==0?"Закреплённых пакетов нет.":"Закреплено пакетов: "+result.Pins.Count+".";
             return result;
         }
 
         internal static Task<PinListResult> ListPinnedAsync(CancellationToken token) {
             return Task.Run(()=>{
                 var output=Execute("pin list --disable-interactivity",token,true);
-                if(output.TimedOut)return new PinListResult {Status="WinGet не ответил при чтении списка закреплений."};
+                if(output.TimedOut||output.Truncated)return new PinListResult {Incomplete=true,Status="WinGet не ответил при чтении списка закреплений."};
                 return ParsePinList(output.Output,output.ExitCode,output.Error);
             },token);
         }

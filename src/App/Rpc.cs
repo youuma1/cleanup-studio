@@ -77,9 +77,9 @@ internal static class Rpc {
                 }
                 Require(count==0||(count==1&&p.TryGetProperty("dropId",out var dropId)&&dropId.GetGuid()!=Guid.Empty)||(count==1&&p.GetProperty("system").ValueKind is JsonValueKind.True or JsonValueKind.False));break;
             case "disk.getNode":case "disk.getLargest":case "disk.getCategories":
-            case "disk.getGrowth":case "disk.getStale":case "dev.page":
-                Require(p.GetProperty("offset").GetInt32() is >=0 and <=10000000);
-                if(method=="dev.page")Require(count==2&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);
+            case "disk.getGrowth":case "disk.getStale":case "dev.page":case "vault.page":
+                Require(p.TryGetProperty("offset",out var pageOffset)&&pageOffset.GetInt32() is >=0 and <=10000000);
+                if(method is "dev.page" or "vault.page")Require(count==2&&p.TryGetProperty("scanId",out var pageScan)&&pageScan.GetGuid()!=Guid.Empty);
                 else if(method=="disk.getNode"||method=="disk.getLargest"&&count==2)
                     Require(count==2&&p.GetProperty("id").GetGuid()!=Guid.Empty);
                 else Require(count==1);
@@ -105,7 +105,7 @@ internal static class Rpc {
                 Require(count==1);
                 TweakCatalog.Import(p.GetProperty("profile").GetString());break;
             case "hub.list":
-                Require(count==2&&p.GetProperty("tab").GetString() is "undo" or "apps" or "winget" or "pins" or "history" or "left" or "startup" or "appx" or "storage");
+                Require(count==2&&p.GetProperty("tab").GetString() is "undo" or "apps" or "winget" or "center" or "pins" or "history" or "left" or "startup" or "appx" or "storage");
                 p.GetProperty("unknown").GetBoolean();break;
             case "hub.prepare":
                 Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "unpin" or "show" or "update" or "export" or "move" or "toggle" or "remove");
@@ -128,7 +128,9 @@ internal static class Rpc {
             case "ai.execute":
                 Require((count==1||count==2&&p.GetProperty("confirmed").GetBoolean())&&p.GetProperty("planId").GetGuid()!=Guid.Empty);
                 break;
-            case "tools.execute":case "sweeper.execute":case "dev.inspect.execute":
+            case "tools.execute":
+                Require((count==1||count==2&&p.GetProperty("confirmed").GetBoolean())&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
+            case "sweeper.execute":case "dev.inspect.execute":
                 Require(count==1&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
             case "ai.prepare":
                 Require((count is >=2 and <=4)&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);

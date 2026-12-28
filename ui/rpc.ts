@@ -51,6 +51,8 @@ export function call<T>(method:string,params:object={},files?:File[]):Promise<T>
 
 export interface PerformResult{
  delta:number|null
+ deletedBytes?:number
+ deletedFiles?:number
  purged?:number
  entriesDeleted?:number
  locked?:number
@@ -61,5 +63,5 @@ export interface PerformResult{
 }
 export async function perform(action:string,ids:string[],keepers?:string[]){
  const plan=await call<{planId:string}>('tools.prepare',{action,ids,keepers})
- return await call<PerformResult>('tools.execute',{planId:plan.planId})
+ return await call<PerformResult>('tools.execute',{planId:plan.planId,...(action.startsWith('purge')?{confirmed:true}:{})})
 }

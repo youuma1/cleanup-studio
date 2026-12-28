@@ -2,6 +2,7 @@
  import {ChevronLeft,ChevronRight,Copy as CopyIcon,FolderOpen,RefreshCw,LockOpen,ShieldCheck,RotateCcw,Trash2} from '@lucide/svelte'
  import FolderPreview from './FolderPreview.svelte'
  import Illustration from './Illustration.svelte'
+ import {confirmationKeys} from './confirmation'
  import {onMount,tick} from 'svelte'
  import {call,events,perform,type PerformResult} from './rpc'
  import {searchMatcher} from './command-search'
@@ -14,14 +15,13 @@
  let {mode,privacy,lang,size,busy=$bindable(),count=$bindable(),badge,onNavigate}:{mode:string,privacy:boolean,lang:string,size:(n:number)=>string,busy:string,count:number|null,badge:()=>Promise<void>,onNavigate?:(next:string)=>void}=$props()
  import {t} from './locale.svelte'
  const mask=(s:string)=>privacy?'••••••':s
- let entries=$state.raw<Entry[]>([]),query=$state(''),kind=$state(''),ids=$state<string[]>([])
+ let entries=$state.raw<Entry[]>([]),query=$state(''),kind=$state(''),ids=$state.raw<string[]>([])
  let order=$state('date')
  let review=$state.raw<{action:string,rows:Entry[],days:number}>()
  type PurgeResult={delta:number|null,purged:number,entriesDeleted:number,locked:number,unverified:number,failed:number,notProcessed:number,results:{id:string,status:string,reason:string,entries:number}[],labels:Record<string,string>}
- let purgeProgress=$state.raw<{done:number,total:number,deleted:number,locked:number,unverified:number,failed:number}>()
+ let purgeProgress=$state.raw<{done:number,total:number,deleted:number,deletedFiles?:number,deletedBytes?:number}>()
  let purgeResult=$state.raw<PurgeResult>()
- let purgeFailedRows=$derived(purgeResult?purgeResult.results.filter(r=>r.status!=='deleted'):[])
- let oldest=$derived(entries.reduce((first,e)=>Math.min(first,Date.parse(e.date)),Infinity))
+ let purgeFailedRows=$derived(purgeResult?.results??[])
  const total=(rows:Entry[],key:'count'|'files'|'bytes')=>rows.reduce((n,e)=>n+e[key],0)
  const relative=$derived(new Intl.RelativeTimeFormat(lang,{numeric:'auto'}))
  const dateTime=$derived(new Intl.DateTimeFormat(lang,{dateStyle:'short',timeStyle:'short'}))
@@ -38,7 +38,8 @@
   return entries.filter(e=>(!kind||kind===e.kind)&&matches(e.name??''))
    .sort((a,b)=>order==='bytes'?b.bytes-a.bytes:(b.date??'').localeCompare(a.date??''))
  })
- const pageSize=100,limit=10000
+ const pageSize=100,batchSize=4096
+ let stopping=$state(false)
  let offset=$state(0),previewOffset=$state(0)
  let rows=$derived(review?.rows??visible)
  let start=$derived(review?previewOffset:offset)
@@ -56,7 +57,7 @@
  function resetSelection(){ids=[];review=undefined;offset=0}
  function selectPage(){
   const keep=visible.filter(e=>chosen.has(e.id)).map(e=>e.id)
-  ids=[...new Set([...keep,...page.map(e=>e.id)])].slice(0,limit)
+  ids=[...new Set([...keep,...page.map(e=>e.id)])]
  }
  function reasonText(status:string,reason:string){
   if(status==='locked')return t('Item is in use. Close apps using these files and try again.')
@@ -64,24 +65,28 @@
   if(status==='notProcessed')return t('Cancelled')
   return t('Operation incomplete. Check permissions and rescan.')
  }
+ let purgeDialog=$state<HTMLDialogElement>(null!)
  let cancelButton=$state<HTMLButtonElement>()
  let reviewTrigger:HTMLElement|null=null
  async function cancelReview(){
+  purgeDialog.close()
   review=undefined
   await tick()
   reviewTrigger?.focus()
  }
  async function previewPurge(trigger:HTMLElement,n=0,explicit?:Entry[]){
   const rows=explicit??(n?visible.filter(e=>eligible(e,n)):selection)
-  if(unresolved||!rows.length||rows.length>limit)return
+  if(unresolved||!rows.length)return
   previewOffset=0
   reviewTrigger=trigger
   review={action:n?'purge'+n:'purge',rows,days:n}
   await tick()
+  purgeDialog.showModal()
   cancelButton?.focus()
  }
  function confirmPurge(){
   if(!review)return
+  purgeDialog.close()
   const {action,rows}=review
   review=undefined
   act(action,rows.map(e=>e.id))
@@ -93,20 +98,29 @@
  }
  type Integrity='verified'|'summary'|'occupied'|'unverified'
  let checks=$state.raw(new Map<string,Integrity>())
+ let restored=$state(0),restoreTotal=$state(0),restoreBase=0
  let inspected=$state(0)
  const statusText=$derived({
   verified:t('SHA-256 verified'),summary:t('Count and size only'),
   occupied:t('Original location occupied'),unverified:t('Could not verify')
  })
  async function inspect(){
-  if(busy||!selection.length||selection.length>limit)return
+  if(busy||!selection.length)return
   busy='verifyVault';error='';feedback='';inspected=0
   checks=new Map()
-  const progress=(event:Event)=>inspected=(event as CustomEvent<number>).detail
+  let base=0
+  stopping=false
+  const progress=(event:Event)=>inspected=base+(event as CustomEvent<number>).detail
   events.addEventListener('vault.progress',progress)
   try{
-   const result=await call<{id:string,status:Integrity}[]>('vault.inspect',{ids:selection.map(e=>e.id)})
-   checks=new Map(result.map(row=>[row.id,row.status]))
+   const selected=selection.map(e=>e.id)
+   const verified=new Map<string,Integrity>()
+   for(let i=0;i<selected.length&&!stopping;i+=batchSize){
+    const part=await call<{id:string,status:Integrity}[]>('vault.inspect',{ids:selected.slice(i,i+batchSize)})
+    for(const row of part)verified.set(row.id,row.status)
+    base+=part.length
+   }
+   checks=verified
   }catch(code){error=code===-32800?t('Cancelled'):t('Operation incomplete. Check permissions and rescan.')}
   finally{events.removeEventListener('vault.progress',progress);busy=''}
  }
@@ -114,8 +128,15 @@
   if(mode!=='vault')return badge()
   resetSelection();checks=new Map()
   entries=[];count=null
-  const result=await call<{entries:Entry[],unresolved:boolean}>('vault')
-  entries=result.entries
+  type VaultPage={entries:Entry[],unresolved:boolean,scanId:string,total:number}
+  const result=await call<VaultPage>('vault')
+  const loaded=result.entries
+  while(loaded.length<result.total){
+   const part=await call<VaultPage>('vault.page',{scanId:result.scanId,offset:loaded.length})
+   if(part.scanId!==result.scanId||!part.entries.length||part.total!==result.total)throw new Error()
+   loaded.push(...part.entries)
+  }
+  entries=loaded
   unresolved=result.unresolved
   if(!entries.some(e=>e.kind===kind))kind=''
   count=total(entries,'count')
@@ -137,6 +158,7 @@
  }
  async function run(fn:()=>Promise<void>){
   if(busy)return
+  stopping=false
   busy=mode;error='';feedback=''
   try{await fn()}catch(e){
    error=e===-32001?t('Item changed. Scan again.'):e===-32003?t('Alternate data streams (ADS) are not supported.'):
@@ -154,6 +176,36 @@
   e.preventDefault()
   if(e.dataTransfer?.files.length===1)pick(dup?'duplicates.drop':'unlock.drop',[e.dataTransfer.files[0]])
  }
+ function stop(){
+  stopping=true
+  void call('cancel')
+ }
+ async function purgeBatches(action:string,list:string[]){
+  const summary={delta:0 as number|null,purged:0,entriesDeleted:0,locked:0,unverified:0,failed:0,notProcessed:0,
+   results:[] as PurgeResult['results']}
+  let base=0,files=0,bytes=0
+  const onProgress=(event:Event)=>{
+   const p=(event as CustomEvent).detail
+   purgeProgress={done:base+p.done,total:list.length,deleted:summary.purged+p.deleted,
+    deletedFiles:files+(p.deletedFiles??p.deleted),deletedBytes:bytes+(p.deletedBytes??0)}
+  }
+  events.addEventListener('vault.purge',onProgress)
+  try{
+   while(base<list.length&&!stopping){
+    const chunk=list.slice(base,base+batchSize)
+    const result:PerformResult=await perform(action,chunk)
+    for(const key of ['purged','entriesDeleted','locked','unverified','failed','notProcessed'] as const)summary[key]+=result[key]??0
+    summary.delta=summary.delta==null||result.delta==null?null:summary.delta+result.delta
+    for(const row of result.results??[])if(row.status!=='deleted'&&summary.results.length<100)summary.results.push(row)
+    files+=result.deletedFiles??result.entriesDeleted??0
+    bytes+=result.deletedBytes??0
+    base+=chunk.length
+    if(result.notProcessed)break
+   }
+   summary.notProcessed+=list.length-base
+   return summary
+  }finally{events.removeEventListener('vault.purge',onProgress)}
+ }
  function act(action:string,list:string[]){void run(async()=>{
   const isPurge=action.startsWith('purge')
   try{
@@ -167,13 +219,11 @@
     purgeResult=undefined
     const labels:Record<string,string>={}
     for(const e of entries)if(targets.has(e.id))labels[e.id]=e.name
-    purgeProgress={done:0,total:list.length,deleted:0,locked:0,unverified:0,failed:0}
+    purgeProgress={done:0,total:list.length,deleted:0}
     busy='purgeVault'
-    const onProgress=(event:Event)=>purgeProgress=(event as CustomEvent).detail
-    events.addEventListener('vault.purge',onProgress)
-    let result:PerformResult
-    try{result=await perform(action,list)}
-    finally{events.removeEventListener('vault.purge',onProgress);purgeProgress=undefined;busy='vault'}
+    const result=await purgeBatches(action,list)
+    purgeProgress=undefined
+    busy='vault'
     review=undefined
     const errors=(result.locked??0)+(result.unverified??0)+(result.failed??0)+(result.notProcessed??0)
     purgeResult={delta:result.delta,purged:result.purged??0,entriesDeleted:result.entriesDeleted??0,locked:result.locked??0,unverified:result.unverified??0,failed:result.failed??0,notProcessed:result.notProcessed??0,results:result.results??[],labels}
@@ -182,7 +232,19 @@
     await refresh()
     return
    }
-   const result=await perform(action,list,originals)
+   if(action==='restore'||action==='folder'){
+    busy='restoreVault';restored=restoreBase=0;restoreTotal=list.length
+    const progress=(event:Event)=>restored=restoreBase+(event as CustomEvent).detail.files
+    events.addEventListener('meter',progress)
+    try{
+     while(restoreBase<list.length&&!stopping){
+      const chunk=list.slice(restoreBase,restoreBase+batchSize)
+      await perform(action,chunk)
+      restoreBase+=chunk.length
+      restored=restoreBase
+     }
+    }finally{events.removeEventListener('meter',progress)}
+   }else await perform(action,list,originals)
    feedback=['copies','file'].includes(action)?t('Quarantined · space not freed'):''
    if(action==='copies')groups=groups?.map(g=>({...g,rows:g.rows.filter(r=>!targets.has(r.id))})).filter(g=>g.rows.length>1)
    if(action==='file')file=undefined
@@ -234,13 +296,22 @@
   return {groups:groups.length,copies,bytes,selectedBytes}
  })
 </script>
-<svelte:window ondrop={drop} onkeydown={e=>{if(review&&e.key==='Escape'){e.preventDefault();void cancelReview()}}}/>
+<svelte:window ondrop={drop}/>
+{#snippet pager()}
+ {#if rows.length>pageSize}
+  <div class="actions pages">
+   <button aria-label={t('Previous page')} disabled={!start} onclick={()=>turn(-pageSize)}><ChevronLeft/></button>
+   <span aria-live="polite">{(start+1).toLocaleString(lang)}–{(start+page.length).toLocaleString(lang)} / {rows.length.toLocaleString(lang)}</span>
+   <button aria-label={t('Next page')} disabled={start+pageSize>=rows.length} onclick={()=>turn(pageSize)}><ChevronRight/></button>
+  </div>
+ {/if}
+{/snippet}
 <div class="heading"><h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates'):mode==='vault'?t('Quarantine'):t('Unlocker')}</h1>
 {#if mode==='vault'&&onNavigate}
- <div class="segmented" role="tablist" aria-label={t('Quarantine')}>
-  <button type="button" role="tab" aria-selected="true" class="active">{t('Quarantine')}</button>
-  <button type="button" role="tab" aria-selected="false" disabled={!!busy} onclick={()=>onNavigate('undo')}>{t('Undo Center')}</button>
- </div>
+ <small>{total(entries,'count').toLocaleString(lang)} · {size(total(entries,'bytes'))}</small>
+ <button class="vault-history" disabled={!!busy||!!review} onclick={()=>onNavigate('undo')}>{t('Undo Center')}</button>
+ <button class="danger-cta" data-empty-vault disabled={unresolved||!!busy||!!review||!visible.length}
+  onclick={e=>previewPurge(e.currentTarget,0,visible)}><Trash2/>{query||kind?t('Delete filtered'):t('Empty quarantine')} · {visible.length}</button>
 {/if}</div>
 {#if error}<p role="alert">{error}</p>{/if}
 {#if feedback}<p role="status">{feedback}</p>{/if}
@@ -248,18 +319,24 @@
  <div class="actions">
   <strong role="status">{t('Checking…')} {inspected} / {selection.length}</strong>
   <progress aria-label={t('Check selected')} value={inspected} max={selection.length}></progress>
-  <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
+  <button onclick={stop} disabled={stopping}>{t('Stop')}</button>
+ </div>
+{:else if busy==='restoreVault'}
+ <div class="actions">
+  <strong role="status">{t('Restore')} · {restored} / {restoreTotal}</strong>
+  <progress aria-label={t('Restore')} value={restored} max={restoreTotal}></progress>
+  <button disabled={stopping} onclick={stop}>{t('Stop')}</button>
  </div>
 {:else if busy==='purgeVault'&&purgeProgress}
  <div class="actions purge-progress" data-purge-progress>
-  <strong role="status">{t('Working…')} {purgeProgress.done} / {purgeProgress.total}</strong>
+  <strong role="status">{t('Working…')} {purgeProgress.done} / {purgeProgress.total} · {t('Deleted')} {purgeProgress.deletedFiles??0} · {size(purgeProgress.deletedBytes??0)}</strong>
   <progress aria-label={t('Delete permanently')} value={purgeProgress.done} max={Math.max(1,purgeProgress.total)}></progress>
-  <button type="button" onclick={()=>call('cancel')}>{t('Cancel')}</button>
+  <button type="button" onclick={stop} disabled={stopping}>{t('Stop')}</button>
  </div>
 {/if}
 {#if purgeResult&&!purgeProgress}
  <div class="review purge-result" role="status" data-purge-result>
-  <strong>{t('Deleted')}: {purgeResult.purged} / {purgeResult.results.length} · {t('Errors')}: {purgeFailedRows.length}</strong>
+  <strong>{t('Deleted')}: {purgeResult.purged} / {purgeResult.purged+purgeResult.failed+purgeResult.unverified+purgeResult.locked+purgeResult.notProcessed} · {t('Errors')}: {purgeResult.failed+purgeResult.unverified+purgeResult.locked}</strong>
   <p>{t('Locked')}: {purgeResult.locked} · {t('Unverified')}: {purgeResult.unverified} · {t('Failed')}: {purgeResult.failed}{#if purgeResult.notProcessed} · {t('Not processed')}: {purgeResult.notProcessed}{/if}</p>
   {#if purgeFailedRows.length}
    <ul class="purge-errors">
@@ -274,21 +351,20 @@
 <fieldset disabled={!!busy}>
 {#if mode==='vault'}
  {#if unresolved}<p class="review" role="alert">{t('Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.')}</p>{/if}
- <div class="summary">
-  <div>{t('Items')}<strong>{total(entries,'count').toLocaleString(lang)}</strong></div>
-  <div>{t('Size')}<strong>{size(total(entries,'bytes'))}</strong></div>
-  <div>{t('Oldest')}<strong>{Number.isFinite(oldest)?new Date(oldest).toLocaleDateString(lang):'—'}</strong></div>
- </div>
  {#if review}
-  <div class="review purge-modal" data-preview role="dialog" aria-modal="true" aria-labelledby="purge-title">
+  <dialog {@attach confirmationKeys} bind:this={purgeDialog} data-preview aria-labelledby="purge-title" oncancel={e=>{e.preventDefault();void cancelReview()}}>
    <strong id="purge-title">{t('Delete permanently?')} · {review.days?t('Purge older than')+' '+days(review.days):t('Selected')}</strong>
    <p role="status">{t('Items')} {total(review.rows,'count').toLocaleString(lang)} · {t('Files')} {total(review.rows,'files').toLocaleString(lang)} · {t('Total bytes')} {total(review.rows,'bytes').toLocaleString(lang)} ({size(total(review.rows,'bytes'))})</p>
    <p class="danger-note">{t('This cannot be undone.')} {t('Files will be permanently removed from the quarantine vault.')}</p>
+   <div class="review-files">
+    {#each page as e (e.id)}<div><span>{mask(e.name||t('Unknown'))}</span><b>{size(e.bytes)}</b></div>{/each}
+   </div>
+   {#if rows.length>pageSize}{@render pager()}{/if}
    <div class="actions">
     <button bind:this={cancelButton} onclick={cancelReview}>{t('Cancel')}</button>
     <button class="danger" data-confirm onclick={confirmPurge}>{t('Delete permanently')} · {review.rows.length.toLocaleString(lang)}</button>
    </div>
-  </div>
+  </dialog>
  {/if}
  <div hidden={!!review}>
   <div class="actions filters">
@@ -301,8 +377,8 @@
   </div>
   <div class="actions selection-bar">
    {#if visible.length>pageSize}
-    <button type="button" data-select-page disabled={!page.length||selection.length>=limit} onclick={selectPage}>{t('Select page')} · {page.length}</button>
-    <button type="button" data-select-all disabled={!visible.length||visible.length>limit||selection.length===visible.length} onclick={()=>ids=visible.map(e=>e.id)}>{t('Select all')} · {visible.length}</button>
+    <button type="button" data-select-page disabled={!page.length} onclick={selectPage}>{t('Select page')} · {page.length}</button>
+    <button type="button" data-select-all disabled={!visible.length||selection.length===visible.length} onclick={()=>ids=visible.map(e=>e.id)}>{t('Select all')} · {visible.length}</button>
    {:else}
     <button type="button" data-select-all disabled={!visible.length} onclick={()=>ids=selection.length===visible.length?[]:visible.map(e=>e.id)}>{visible.length&&selection.length===visible.length?t('Clear'):t('Select all')} · {visible.length}</button>
    {/if}
@@ -310,10 +386,9 @@
    <span class="selected-live" aria-live="polite">{t('Selected')}: {selection.length.toLocaleString(lang)} · {size(total(selection,'bytes'))}</span>
    {#each [14,30] as n}
     {const candidates=$derived(visible.filter(e=>eligible(e,n)).length)}
-    <button data-days={n} disabled={unresolved||!candidates||candidates>limit} onclick={event=>previewPurge(event.currentTarget,n)}>{t('Purge older than')} {days(n)}</button>
+    <button data-days={n} disabled={unresolved||!candidates} onclick={event=>previewPurge(event.currentTarget,n)}>{t('Purge older than')} {days(n)}</button>
    {/each}
   </div>
-  {#if visible.length>limit}<p role="status">{t('Limit per action: {0}. Narrow the list or select a page.',limit.toLocaleString(lang))}</p>{/if}
   {#if checks.size}
    <div class="check-results" role="status">
     {#each Object.entries(statusText) as [key,title]}
@@ -326,19 +401,13 @@
    </div>
   {/if}
  </div>
- {#if rows.length>pageSize}
-  <div class="actions pages">
-   <button aria-label={t('Previous page')} disabled={!start} onclick={()=>turn(-pageSize)}><ChevronLeft/></button>
-   <span aria-live="polite">{(start+1).toLocaleString(lang)}–{(start+page.length).toLocaleString(lang)} / {rows.length.toLocaleString(lang)}</span>
-   <button aria-label={t('Next page')} disabled={start+pageSize>=rows.length} onclick={()=>turn(pageSize)}><ChevronRight/></button>
-  </div>
- {/if}
- {#if page.length}
+ {#if !review}{@render pager()}{/if}
+ {#if page.length&&!review}
   <article class="list vault-list">
    {#each page as e (e.id)}
    {const state=$derived(checks.get(e.id))}
    <div class="vault-row">
-    <label>{#if !review}<input type="checkbox" checked={chosen.has(e.id)} disabled={selection.length>=limit&&!chosen.has(e.id)} onchange={event=>chooseId(e.id,event.currentTarget.checked)}/>{/if}
+    <label>{#if !review}<input type="checkbox" checked={chosen.has(e.id)} onchange={event=>chooseId(e.id,event.currentTarget.checked)}/>{/if}
      <span class="vault-meta">
       <strong class="vault-name">{mask(e.name||t('Unknown'))}</strong>
       <small class="vault-tags">
@@ -362,23 +431,25 @@
   </article>
  {:else}
   {#if busy}<article class="empty-card"><p role="status">{t('Working…')}</p></article>
-  {:else if !error&&!unresolved}
+  {:else if !review&&!error&&!unresolved}
    <article class="empty-card"><Illustration kind={entries.length?'search':'vault'}/><p role="status">{entries.length?t('No matches'):t('No entries')}</p>
     {#if entries.length&&(query.trim()||kind)}<button type="button" onclick={()=>{query='';kind='';resetSelection()}}>{t('Reset')}</button>{/if}
    </article>
   {/if}
  {/if}
+ {#if selection.length}
  <div class="action-dock sticky-bar vault-dock" hidden={!!review}>
   <div class="dock-start">
    <strong aria-live="polite">{t('Selected')} {total(selection,'count')} · {size(total(selection,'bytes'))}</strong>
-   <button class="verify" disabled={!selection.length||selection.length>limit} onclick={inspect}><ShieldCheck/>{t('Check selected')}</button>
-   <button disabled={unresolved||!selection.length||selection.length>limit||selection.some(e=>e.grouped)} onclick={()=>act('folder',selection.map(e=>e.id))}>{t('Restore to…')}</button>
+   <button class="verify" disabled={!selection.length} onclick={inspect}><ShieldCheck/>{t('Check selected')}</button>
+   <button disabled={unresolved||!selection.length||selection.some(e=>e.grouped)} onclick={()=>act('folder',selection.map(e=>e.id))}>{t('Restore to…')}</button>
   </div>
   <div class="dock-center">
-   <button class="primary hero" disabled={unresolved||!selection.length||selection.length>limit} onclick={()=>act('restore',selection.map(e=>e.id))}><RotateCcw/>{t('Restore')}</button>
-   <button class="danger-cta" disabled={unresolved||!selection.length||selection.length>limit} onclick={event=>previewPurge(event.currentTarget)}><Trash2/>{t('Delete permanently')}</button>
+   <button class="primary hero" disabled={unresolved||!selection.length} onclick={()=>act('restore',selection.map(e=>e.id))}><RotateCcw/>{t('Restore')}</button>
+   <button class="danger-cta" disabled={unresolved||!selection.length} onclick={event=>previewPurge(event.currentTarget)}><Trash2/>{t('Delete permanently')}</button>
   </div>
  </div>
+ {/if}
 {:else}
  <article class={['drop', { compact: !!(groups?.length||file) }]}>
  {#if dup}<CopyIcon/>{:else}<LockOpen/>{/if}
@@ -413,7 +484,7 @@
  {:else if /\.(jpe?g|png)$/i.test(r.name)}<button disabled={!!busy} onclick={()=>preview(r.id)}>{t('Photo preview')}</button>{/if}
  </div>{/each}</article>
  {/each}
- <div class="action-dock dup-dock">
+ <div class={["dup-dock",{"action-dock":ids.length>0}]}>
   <div class="dock-start">
    <strong aria-live="polite">{t('Selected')} {ids.length} · {size(dupStats.selectedBytes)}</strong>
    <button onclick={selectCopies}>{t('Keep one per group')}</button>
@@ -423,7 +494,7 @@
    {#if hasEligibleDupGroups&&!canPickByDate}<small role="status">{t('Date')}: {t('Unknown')}</small>{/if}
    {#if ids.length}<button onclick={()=>ids=[]}>{t('Clear')}</button>{/if}
   </div>
-  <div class="dock-center"><button class="primary hero" disabled={!ids.length} onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>
+  {#if ids.length}<div class="dock-center"><button class="primary hero" onclick={()=>act('copies',ids)}><ShieldCheck/>{t('Move to Quarantine')} · {ids.length}</button></div>{/if}
  </div>
  {:else if groups}<article class="empty-card"><Illustration kind="dups"/><p>{t('No duplicates')}</p></article>{/if}
  {:else if file}
@@ -441,17 +512,20 @@
 <style>
  fieldset{margin:0;padding:0;border:0;min-width:0}
  .actions,.line,label,.drop{display:flex;align-items:center;gap:10px;padding:12px 0}
- .actions{flex-wrap:wrap}
- .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:8px}
- .summary div,.review{background:var(--panel);border:1px solid var(--hairline);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
- .summary div{color:var(--muted);font-size:13px}
- .summary strong{display:block;color:var(--ink);font-size:20px;margin-top:5px;font-variant-numeric:tabular-nums}
- .summary div:nth-child(2) strong{color:var(--mint)}
+ .actions{flex-wrap:wrap;padding:6px 0}
+ .dup-summary{display:flex;flex-wrap:wrap;gap:12px}
+ .dup-summary div{flex:1;background:var(--panel);padding:10px 14px;border-radius:12px}
+ .review{background:var(--panel);border-radius:16px;padding:16px}
+
  .pages{justify-content:center;font-variant-numeric:tabular-nums}
  .filters input{flex:1;min-width:120px}
  .filters select{margin:0}
  .review{margin-top:16px;border-inline-start:4px solid #e58268}
- .purge-modal{position:relative;box-shadow:0 18px 50px rgb(0 0 0 / .28),var(--shadow);border-color:#e58268}
+ .review-files{max-height:24vh;overflow:auto;font-size:13px}
+ .review-files div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;overflow-wrap:anywhere}
+ .review-files b{white-space:nowrap}
+ dialog .actions{justify-content:flex-end}
+ dialog .pages{justify-content:center}
  .danger-note{color:#e58268;font-weight:600;margin:8px 0 0}
  .purge-errors{margin:8px 0;padding-inline-start:20px;font-size:13px}
  .purge-errors li{margin:4px 0}
@@ -459,25 +533,26 @@
  .purge-progress{background:var(--panel);border:1px solid var(--hairline);border-radius:14px;padding:12px 16px;margin:10px 0}
  .purge-progress progress{flex:1;min-width:140px}
  @media (max-width:720px){.selected-live{margin-left:0;white-space:normal}}
- .review .actions{padding-bottom:0}
+ dialog .actions{padding-bottom:0}
  .check-results{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;background:var(--panel);border-radius:12px;font-size:13px}
  .check-results button{padding:6px 10px;font-size:13px;font-weight:600;border-radius:9px}
  .verified,button.verify{color:var(--mint)}
  [data-integrity]{font-weight:600}
- .review button.danger{color:var(--ink);border-color:#e58268;background:color-mix(in srgb,#e58268 12%,var(--panel))}
- .review button.danger:hover{background:color-mix(in srgb,#e58268 28%,var(--panel))}
+ dialog button.danger{color:var(--ink);border-color:#e58268;background:color-mix(in srgb,#e58268 12%,var(--panel))}
+ dialog button.danger:hover{background:color-mix(in srgb,#e58268 28%,var(--panel))}
  .line span,label span{min-width:0;overflow-wrap:anywhere}
  .line,label{border-bottom:1px solid var(--hairline)}
+ .vault-history{margin-left:auto}
  .vault-list,.unlock-card{margin:10px 0;padding:4px 20px}
  .vault-row{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--hairline)}
  .vault-dock .dock-start{gap:6px}
  .vault-dock .dock-start strong{font-size:13.5px;white-space:nowrap}
  .vault-dock .dock-start button{padding:7px 11px;font-size:12.5px}
  .vault-row:last-child,.unlock-card .line:last-child{border-bottom:0}
- .vault-row label{flex:1;min-width:0;border-bottom:0;cursor:pointer;padding:13px 0}
+ .vault-row label{flex:1;min-width:0;border-bottom:0;cursor:pointer;padding:7px 0}
  .vault-row label b{margin-left:auto;flex:none;font-variant-numeric:tabular-nums;min-width:82px;text-align:right}
  .vault-meta{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
- .vault-name{font-size:14.5px;font-weight:620;color:var(--ink);overflow-wrap:anywhere}
+ .vault-name{font-size:13.5px;font-weight:620;color:var(--ink);overflow-wrap:anywhere}
  .line>span{flex:1;overflow-wrap:anywhere}
  .vault-tags{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0}
  .v-pill{flex:none;display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;line-height:1.4;background:var(--tint);color:var(--mint);white-space:nowrap}

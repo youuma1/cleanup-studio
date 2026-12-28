@@ -113,10 +113,10 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
    else if(id.startsWith('locked-')||row.name.toLowerCase().includes('locked')){locked++;results.push({id,status:'locked',reason:'inUse',entries:row.count})}
    else if(id.startsWith('unverified-')){unverified++;results.push({id,status:'unverified',reason:'Unverified quarantine payload',entries:row.count})}
    else{delta+=row.bytes;purged++;entriesDeleted+=row.count;results.push({id,status:'deleted',reason:'',entries:row.count});vault.delete(id)}
-   if(total>1)await new Promise(resolve=>setTimeout(resolve,5))
-   emit('vault.purge',{done:i+1,total,deleted:purged,locked,unverified,failed})
+   if(total>1&&(total<200||i%100===0))await new Promise(resolve=>setTimeout(resolve,5))
+   emit('vault.purge',{done:i+1,total,deleted:purged,deletedBytes:delta,deletedFiles:entriesDeleted,locked,unverified,failed})
   }
-  return {delta,purged,entriesDeleted,locked,unverified,failed,notProcessed,results}
+  return {delta,deletedBytes:delta,deletedFiles:entriesDeleted,purged,entriesDeleted,locked,unverified,failed,notProcessed,results}
  }
  if(['restore','folder'].includes(action)){
    for(const id of ids){removed.delete(id);vault.delete(id)}
@@ -127,6 +127,11 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
 
 let plan:string[]=[],aiDirect=false,hubAction=''
 const wingetUpdated=new Set<string>()
+const extraPackages=[
+ ['npm','@example/agent','1.2.0','1.3.0'],['uv','ruff','0.12.1','0.12.2'],['pip','httpx','0.27.0','0.28.1'],
+ ['Skills','ui-review','a146ffe','cf90a14'],['VS Code','example.theme','3.1.0',''],['.NET','dotnet-format','5.1.0','']
+].map(([manager,name,installed,available])=>({id:manager+'|'+name,key:manager+'|'+name,manager,name,installed,available,source:manager,idText:name,pinned:false}))
+const recentUpdates:Record<string,unknown>[]=[]
 const wingetBase=[
  {id:'w0',name:'Studio Editor',key:'Northwind.StudioEditor',idText:'Northwind.StudioEditor',info:'4.2.1 → 4.3.0',installed:'4.2.1',available:'4.3.0',source:'winget',scope:'machine',pinned:false,on:false},
  {id:'w1',name:'Vector Tools',key:'Atelier.VectorTools',idText:'Atelier.VectorTools',info:'1.9.4 → 2.0.1',installed:'1.9.4',available:'2.0.1',source:'winget',scope:'user',pinned:false,on:false},
@@ -158,7 +163,8 @@ const startupEntries=[
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
-type Params={confirmed?:boolean,direct?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+let vaultRows:Array<Item>=[]
+type Params={offset?:number,confirmed?:boolean,direct?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -247,7 +253,11 @@ async function dispatch(method:string,p:Params){
  }
  case 'vault.count':return Array.from(vault.values()).reduce((n,x)=>n+x.count,0)
  case 'vault.inspect':return (p.ids??[]).map(id=>({id,status:id==='sample-45'?'occupied':'verified'}))
- case 'vault':return {entries:Array.from(vault.values()),unresolved:false}
+ case 'vault':case 'vault.page':{
+  if(method==='vault')vaultRows=Array.from(vault.values())
+  const offset=p.offset??0
+  return {entries:vaultRows.slice(offset,offset+1024),total:vaultRows.length,scanId:'demo',unresolved:false}
+ }
  case 'games':case 'games.add':case 'games.remove':
    return {...library,findings:library.findings.filter(available)}
  case 'games.move':{
@@ -284,16 +294,27 @@ async function dispatch(method:string,p:Params){
      const fail=new Set<string>(Array.isArray(hook.fail)?hook.fail:[])
      let done=0
      for(let i=0;i<ids.length;i++){
-      const row=wingetBase.find(x=>x.id===tokens[i])
+      const undo=tokens[i].startsWith('undo:')
+      const row=[...wingetBase,...extraPackages].find(x=>x.id===(undo?tokens[i].slice(5):tokens[i]))
       const key=row?.key??tokens[i],name=row?.name??key
-      emit('package',{step:i+1,total:ids.length,name})
-      await new Promise(resolve=>setTimeout(resolve,35))
+      emit('package',{step:i+1,total:ids.length,name,key})
+      const started=generation
+      await new Promise(resolve=>setTimeout(resolve,hook.delay??350))
+      if(started!==generation)break
       if(fail.has(key)){
        results.push({id:key,key,name,state:'Failed',code:1603,success:false})
       }else{
        done++
-       wingetUpdated.add(row?.id??tokens[i])
-       results.push({id:key,key,name,state:'Updated',success:true})
+       if(undo&&row){
+        wingetUpdated.delete(row.id)
+        const index=recentUpdates.findIndex(entry=>entry.id===tokens[i])
+        if(index>=0)recentUpdates.splice(index,1)
+       }else if(row){
+        if(row.available)wingetUpdated.add(row.id)
+        recentUpdates.unshift({...row,id:'undo:'+row.id,info:row.source+' · '+row.installed+(row.available?' → '+row.available:''),
+          installed:row.available,available:row.installed,reversible:['pip','npm'].includes(row.source),on:true})
+       }
+       results.push({id:key,key,name,state:row?.available?'Updated':'Completed',success:true})
       }
      }
      return {historySaved:true,done,results}
@@ -309,6 +330,19 @@ async function dispatch(method:string,p:Params){
      {id:'a1',name:'Orbit Launcher',info:'Orbit Interactive · 2.8.0',date:'2026-02-28',sort:'20260228',bytes:GB},
      {id:'a2',name:'Vector Tools',info:'Atelier Software · 1.9.4',date:'2026-01-19',sort:'20260119',bytes:680*MB}
    ]}
+   if(p.tab==='center'){
+    const start=generation
+    const batches=[]
+    for(const name of ['WinGet',...new Set(extraPackages.map(x=>x.manager))]){
+     await new Promise(resolve=>setTimeout(resolve,85))
+     if(start!==generation)throw -32800
+     const rows=(name==='WinGet'?wingetBase.map(x=>({...x,manager:name})):extraPackages.filter(x=>x.manager===name)).filter(x=>!wingetUpdated.has(x.id))
+     const batch={name,rows}
+     emit('source.ready',batch)
+     batches.push(batch)
+    }
+    return {batches}
+   }
    if(p.tab==='winget'){
     const hook=(globalThis as any).__wingetMock??{}
     if(hook.state==='missing'||hook.state==='error')
@@ -319,7 +353,7 @@ async function dispatch(method:string,p:Params){
    if(p.tab==='pins')return {worker:'winget',rows:[
      {id:'p0',name:'Orbit Launcher',info:'Orbit.Launcher · 2.8.*'}
    ]}
-   if(p.tab==='history')return {worker:'winget',rows:[
+   if(p.tab==='history')return {worker:'winget',rows:[...recentUpdates,
      {id:'h0',name:'Studio Editor',info:'4.1.0 → 4.2.1',date:'2026-03-14',on:true,key:'Northwind.StudioEditor'}
    ]}
    if(p.tab==='startup')return {worker:'',rows:startupEntries.map(x=>({...x}))}

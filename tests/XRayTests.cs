@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.IO;
 using System.Linq;
@@ -52,13 +53,13 @@ internal static class XRayTests {
         var req=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="disk.analyze",@params=new{system=true}}));
         JsonElement RunScan(IProgress<object> meter)=>JsonSerializer.SerializeToElement(
             workflow.Dispatch(req,()=>throw new Exception("unexpected picker"),(_,_)=>false,meter:meter).GetAwaiter().GetResult());
-        string progress="";
-        var result=RunScan(new Meter(value=>progress=JsonSerializer.Serialize(value)));
+        var progress=new List<string>();
+        var result=RunScan(new Meter(value=>progress.Add(JsonSerializer.Serialize(value))));
         var rows=result.GetProperty("recent")[0].GetProperty("rows");
         check(rows[0].GetProperty("locked").GetBoolean()&&rows[1].GetProperty("locked").GetBoolean(),
             "X-Ray virtual disks locked");
-        check(new[]{progress,result.GetRawText()}.All(json=>json.Contains("Secret")&&
-            !PrivacyPolicy.FilterJson(json).Contains("Secret")),"X-Ray privacy for progress and results");
+        check(progress.Any(json=>json.Contains("Secret"))&&result.GetRawText().Contains("Secret")&&
+            progress.Append(result.GetRawText()).All(json=>!PrivacyPolicy.FilterJson(json).Contains("Secret")),"X-Ray privacy for progress and results");
         check(reads==1,"Protected roots read once for all X-Ray rows");
         JsonElement Call(string method,object data){
             var request=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=2,method,@params=data}));

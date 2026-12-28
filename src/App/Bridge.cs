@@ -2,6 +2,7 @@ using System.Collections.Generic;
 
 namespace CleanupStudio;
 internal sealed partial class Shell {
+    internal object LiveDiskSlice {get;set;}
     readonly DropInspector drops=new();
     internal const string Policy="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     bool resourceFilterInstalled;
@@ -85,12 +86,12 @@ internal sealed partial class Shell {
         if(closing)return;
         if(!drained){
             System.Diagnostics.Trace.TraceWarning("WebView2 recovery drain timed out with {0} active request(s).",System.Threading.Volatile.Read(ref receiving));
-            if(!probe&&!Program.Timing&&LiveTest==null)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
+            if(!probe&&!Program.Timing&&LiveTest==null)Prompt.Show(L.T("Check the WebView2 Runtime."),this,dark:Dark);
             DestroyHandle();
             return;
         }
         if(restarts>=MaxRestarts||(probe&&LiveTest==null)||Program.Timing){
-            if(!probe&&!Program.Timing)MessageBox.Show(L.T("Check the WebView2 Runtime."),Program.Brand);
+            if(!probe&&!Program.Timing)Prompt.Show(L.T("Check the WebView2 Runtime."),this,dark:Dark);
             DestroyHandle();
             return;
         }
@@ -173,8 +174,7 @@ internal sealed partial class Shell {
     object initialPreferences;
     object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=L.Code,choice=prefs.Language??"auto",languages=L.Languages,dict=L.Dict,
         accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakCatalog.All.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe,version=Program.BuildVersion};
-    bool Confirm(int count,long bytes)=>MessageBox.Show(this,L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes),
-        Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+    bool Confirm(int count,long bytes)=>Ask(L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes));
 
     internal static int ErrorCode(Exception ex,bool parsed,int? requestId)=>!parsed?(requestId.HasValue?-32602:-32600):
         ex is OperationCanceledException?-32800:ex.Message switch {
@@ -260,6 +260,7 @@ internal sealed partial class Shell {
                         .ToDictionary(key=>key,key=>FolderPreview(KnownFolder(key))));break;
                 case "settings" when probe:
                     result=new {watch="Unavailable",rules=Array.Empty<object>(),ttl=30,threshold=10,schedule="Off",time="09:00",profile="Basic"};break;
+                case "disk.analyze" when probe&&LiveDiskSlice!=null:result=LiveDiskSlice;break;
                 case "disk.analyze" when probe:{
                     var page=new {total=0,rows=Array.Empty<object>()};
                     var node=new {id="root",name="Test",bytes=123,files=1,self=123};
@@ -272,7 +273,7 @@ internal sealed partial class Shell {
                 case "hub.list" when probe&&p.GetProperty("tab").GetString()=="storage":
                     result=(await Task.Run(()=>ListHub("storage",false,default))).Payload;break;
                 case "tweaks.refresh" or "tweaks.list" or "tweaks.recheck" or "tweaks.prepare" or "tweaks.execute" or "tweaks.import" or "tweaks.export" when !probe:
-                case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "vault.count" or "vault.inspect" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
+                case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "vault.page" or "vault.count" or "vault.inspect" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=req.Method.StartsWith("tweaks.",StringComparison.Ordinal)?await TweakRpc(req,cancel.Token):req.Method.StartsWith("hub.",StringComparison.Ordinal)?await Hub(req,cancel.Token):await Tools(req,e,cancel.Token);}
@@ -307,7 +308,7 @@ internal sealed partial class Shell {
                     if(closing)return;
                     if(!operations.Active(req.Id))throw new OperationCanceledException();
                     if(space.Busy)throw new InvalidOperationException();
-                    result=await workflow.Dispatch(req,(n,b)=>workflow.Direct?Confirm(n,b):Ask((L.T("Quarantine without freeing space? "))+n+" · "+b+" B"),progress.Report);break;
+                    result=await workflow.Dispatch(req,(n,b)=>!workflow.Direct||Confirm(n,b),progress.Report);break;
                 default:Send(new {jsonrpc="2.0",id=req.Id,error=new {code=-32601,message="Method not found"}});return;
             }
             Send(new {jsonrpc="2.0",id=req.Id,result});

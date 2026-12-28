@@ -389,7 +389,7 @@ namespace CleanupStudio {
         }
 
         internal PurgeBatchResult PurgeSelected(QuarantineEntry[][] selected,int days,CancellationToken cancel,
-            Action<QuarantineEntry> onDeleted=null,Action<int,int> progress=null) {
+            Action<QuarantineEntry> onDeleted=null,Action<int,int> progress=null,Action<int> onGroupDeleted=null) {
             using var storeLock=FileGuard.LockSettings(RootDirectory);
             EnsureStoreLocked();
             var entries=ReadManifestLocked(out var existing);
@@ -421,10 +421,10 @@ namespace CleanupStudio {
                         if(days>0&&!Summarize(group).OlderThan(days,DateTime.UtcNow))
                             throw new IOException("Quarantine selection is too recent");
                         // Validate every member before deleting any payload in a group.
-                        var purgeLog=ReadPurgeJournalLocked();
+                        var purgeLog=group.Any(e=>e.IsDirectory)?ReadPurgeJournalLocked():null;
                         foreach(var member in group){
                             var path=Path.Combine(ItemsDirectory,member.Id);
-                            if(member.IsDirectory&&purgeLog.TryGetValue(member.Id,out var record))
+                            if(member.IsDirectory&&purgeLog!=null&&purgeLog.TryGetValue(member.Id,out var record))
                                 ReadPurgeRemainder(path,member,record,cancel);
                             else if(!VerifyStored(member,cancel))throw new IOException("Unverified quarantine payload");
                         }
@@ -435,6 +435,7 @@ namespace CleanupStudio {
                             onDeleted?.Invoke(member);
                         }
                         deleted++;
+                        onGroupDeleted?.Invoke(deleted);
                         items.Add(new(index,"deleted","",entryFiles));
                     }catch(OperationCanceledException) when(cancel.IsCancellationRequested){
                         bool partial=group.Any(m=>removed.Contains(m.Id));

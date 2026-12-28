@@ -1,5 +1,4 @@
 {
-  "Limit per action: {0}. Narrow the list or select a page.": "Hasta {0} grupos por acción. Filtra la lista o selecciona una página.",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "La actualización se interrumpió. La copia de seguridad de la versión anterior se conservará al cerrar este aviso.",
   "Retry recovery": "Reintentar la recuperación",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "La recuperación de la cuarentena está incompleta. Cierra las aplicaciones que usan estos archivos y actualiza la lista. Los cambios están bloqueados.",
@@ -860,5 +859,15 @@
   "Exclusive data": "Datos exclusivos",
   "Shared layers with other models": "Capas compartidas con otros modelos",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Eliminar solo este modelo no libera bytes de capas compartidas; las capas compartidas se liberan al eliminar todos los modelos que las usan.",
-  "Also delete {0} sharing model(s)": "Eliminar también {0} modelo(s) que comparten capas"
+  "Also delete {0} sharing model(s)": "Eliminar también {0} modelo(s) que comparten capas",
+  "Building disk map": "Creando el mapa del disco",
+  "Comparing snapshots": "Comparando instantáneas",
+  "Empty quarantine": "Vaciar cuarentena",
+  "Delete filtered": "Eliminar filtrados",
+  "Confirm": "Confirmar",
+  "Stop": "Detener",
+  "Managers contact registries and may run install scripts.": "Los gestores consultan repositorios y pueden ejecutar scripts de instalación.",
+  "Scan all sources": "Comprobar todas las fuentes",
+  "On demand": "Bajo demanda",
+  "No version comparison. The manager checks when you update.": "Sin comparación de versiones. El gestor comprobará la versión al actualizar."
 }

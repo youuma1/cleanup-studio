@@ -1,5 +1,4 @@
 {
-  "Limit per action: {0}. Narrow the list or select a page.": "Na jednu akci lze vybrat až {0} skupin. Zúžte výběr nebo vyberte stránku.",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "Aktualizace byla přerušena. Záloha předchozí verze zůstane zachována i po zavření tohoto upozornění.",
   "Retry recovery": "Zkusit obnovu znovu",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Obnova karantény není dokončena. Zavřete aplikace používající tyto soubory a obnovte seznam. Změny jsou zablokovány.",
@@ -860,5 +859,15 @@
   "Exclusive data": "Exkluzivní data",
   "Shared layers with other models": "Sdílené vrstvy s jinými modely",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Odstraněním pouze tohoto modelu se neuvolní žádné sdílené vrstvy; sdílené vrstvy se uvolní až po odstranění všech modelů, které je používají.",
-  "Also delete {0} sharing model(s)": "Smazat také {0} model(ů) sdílejících vrstvy"
+  "Also delete {0} sharing model(s)": "Smazat také {0} model(ů) sdílejících vrstvy",
+  "Building disk map": "Vytváření mapy disku",
+  "Comparing snapshots": "Porovnávání snímků",
+  "Empty quarantine": "Vyprázdnit karanténu",
+  "Delete filtered": "Smazat filtrované",
+  "Confirm": "Potvrdit",
+  "Stop": "Zastavit",
+  "Managers contact registries and may run install scripts.": "Správci se připojují k registrům a mohou spouštět instalační skripty.",
+  "Scan all sources": "Prověřit všechny zdroje",
+  "On demand": "Na vyžádání",
+  "No version comparison. The manager checks when you update.": "Verze nelze porovnat. Správce je ověří při aktualizaci."
 }

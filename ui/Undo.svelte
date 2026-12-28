@@ -7,7 +7,7 @@
  let {ru,privacy,badge,busy=$bindable(),onNavigate}:{ru:boolean,privacy:boolean,badge:()=>Promise<void>,busy:string,onNavigate?:(next:string)=>void}=$props()
  type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak',enabled?:boolean,conflict?:boolean}
  let loaded=$state(false)
- let rows=$state<Entry[]>([]),filter=$state(''),query=$state(''),status=$state(''),refreshError=$state(false)
+ let rows=$state.raw<Entry[]>([]),filter=$state(''),query=$state(''),status=$state(''),refreshError=$state(false)
  import {t} from './locale.svelte'
  const labels=$derived({startup:t('Startup'),vault:t('Quarantine'),tweak:t('Registry')})
  $effect(()=>{if(privacy)query=''})
@@ -16,6 +16,9 @@
   const matches=searchMatcher(term)
   return rows.filter(x=>(!filter||filter===x.kind)&&matches(x.name))
  })
+ const pageSize=100
+ let offset=$state(0)
+ $effect(()=>{void visible;offset=0})
  async function refresh(id?:string){
    if(busy)return
    busy='undo';status='';refreshError=false;loaded=false
@@ -40,12 +43,9 @@
  }
  onMount(()=>{void refresh()})
 </script>
-<div class="heading"><h1><History/>{t('Undo Center')}{#if rows.length}<span class="count">{visible.length}</span>{/if}</h1>
+<div class="heading"><h1><History/>{t('Undo Center')}</h1>
 {#if onNavigate}
- <div class="segmented" role="tablist" aria-label={t('Undo Center')}>
-  <button type="button" role="tab" aria-selected="false" disabled={!!busy} onclick={()=>onNavigate('vault')}>{t('Quarantine')}</button>
-  <button type="button" role="tab" aria-selected="true" class="active">{t('Undo Center')}</button>
- </div>
+ <button type="button" disabled={!!busy} onclick={()=>onNavigate('vault')}>{t('Quarantine')}</button>
 {/if}
 <div class="controls">
  {#if !privacy}<input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>{/if}
@@ -59,7 +59,14 @@
 {#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}
 {#if visible.length}
 <div class="timeline">
-{#each visible as x (x.id)}
+{#if visible.length>pageSize}
+ <div class="bar">
+  <button disabled={offset===0||!!busy} onclick={()=>offset-=pageSize}>{t('Previous page')}</button>
+  <span aria-live="polite">{offset+1}–{Math.min(offset+pageSize,visible.length)} / {visible.length}</span>
+  <button disabled={offset+pageSize>=visible.length||!!busy} onclick={()=>offset+=pageSize}>{t('Next page')}</button>
+ </div>
+{/if}
+{#each visible.slice(offset,offset+pageSize) as x (x.id)}
  {const tone=$derived(x.kind==='vault'?'var(--c-emerald)':x.kind==='tweak'?'var(--c-violet)':'var(--c-sky)')}
  <div class="tl-item">
   <span class="tl-dot" style:--tone={tone} aria-hidden="true"></span>
@@ -78,7 +85,6 @@
 {/if}{/if}
 <style>
  .heading h1{display:inline-flex;align-items:center;gap:10px}
- .count{font-size:13px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--tint);color:var(--mint);line-height:1.4;font-variant-numeric:tabular-nums}
  .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
  .controls input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}
  .controls .refresh{background:color-mix(in srgb,var(--hover) 72%,transparent);color:var(--ink)}

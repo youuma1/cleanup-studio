@@ -1,5 +1,4 @@
 {
-  "Limit per action: {0}. Narrow the list or select a page.": "Limit per action: {0}. Narrow the list or select a page.",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.",
   "Retry recovery": "Retry recovery",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.",
@@ -860,5 +859,15 @@
   "Exclusive data": "Exclusive data",
   "Shared layers with other models": "Shared layers with other models",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.",
-  "Also delete {0} sharing model(s)": "Also delete {0} sharing model(s)"
+  "Also delete {0} sharing model(s)": "Also delete {0} sharing model(s)",
+  "Building disk map": "Building disk map",
+  "Comparing snapshots": "Comparing snapshots",
+  "Empty quarantine": "Empty quarantine",
+  "Delete filtered": "Delete filtered",
+  "Confirm": "Confirm",
+  "Stop": "Stop",
+  "Managers contact registries and may run install scripts.": "Managers contact registries and may run install scripts.",
+  "Scan all sources": "Scan all sources",
+  "On demand": "On demand",
+  "No version comparison. The manager checks when you update.": "No version comparison. The manager checks when you update."
 }

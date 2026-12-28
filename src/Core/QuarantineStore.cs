@@ -51,6 +51,7 @@ namespace CleanupStudio {
 
     internal sealed partial class QuarantineStore {
         const int ManifestLimit=64*1024*1024;
+        const int EntryManifestLimit=256*1024*1024;
         internal const long CrossVolumeSafetyMarginBytes=64L*1024*1024;
         internal const long CrossVolumeWarnThresholdBytes=512L*1024*1024;
         internal const long QuarantineSizeHintThresholdBytes=5L*1024*1024*1024;
@@ -114,7 +115,7 @@ namespace CleanupStudio {
             }
             try {
                 FileGuard.ValidateSettingsFile(existing);
-                if(existing.Stream.Length>ManifestLimit)throw new IOException("Манифест корзины приложения превышает допустимый размер.");
+                if(existing.Stream.Length>EntryManifestLimit)throw new IOException("Манифест корзины приложения превышает допустимый размер.");
                 try {
                     var manifest=JsonSerializer.Deserialize<QuarantineManifest>(existing.Stream,LegacyJson.Options);
                     if(manifest==null || manifest.Version!=1 || manifest.Entries==null)
@@ -137,15 +138,13 @@ namespace CleanupStudio {
 
         void SaveManifestLocked(List<QuarantineEntry> entries,FileGuard.VerifiedRead existing) {
             var manifest=new QuarantineManifest {Version=1,Entries=entries.ToArray()};
-            string json=LegacyJson.Serialize(manifest);
-            if(Utf8.GetByteCount(json)>ManifestLimit)throw new IOException("Манифест корзины приложения превышает допустимый размер.");
             using(FileGuard.HoldDirectory(RootDirectory,reportPathErrors:true)) {
                 string temp=Path.Combine(RootDirectory,"manifest."+Guid.NewGuid().ToString("N")+".tmp");
                 try {
                     using(var stream=new FileStream(FileGuard.CreateExclusiveNewFile(temp),FileAccess.Write))
-                    using(var writer=new StreamWriter(stream,Utf8,4096,true)) {
-                        writer.Write(json);
-                        writer.Flush();
+                    {
+                        JsonSerializer.Serialize(stream,manifest,LegacyJson.Options);
+                        if(stream.Length>EntryManifestLimit)throw new IOException("manifestLimit");
                         stream.Flush(true);
                     }
                     FileGuard.PublishSettingsFile(temp,ManifestPath,existing);

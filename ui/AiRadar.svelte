@@ -267,8 +267,6 @@
  </div>
 </div>
 
-<p>{t('Local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Select models to move them to reversible Quarantine or delete permanently to free disk space right away. Shared Ollama layers and ComfyUI output are preserved.')}</p>
-
 {#if message}<p role="status" class="msg">{message}{#if retryable} <button type="button" class="retry-btn" disabled={!!busy||disabled} onclick={retryLast}>{t('Retry')}</button>{/if}</p>{/if}
 
 {#if outcome&&!outcome.declined}
@@ -301,24 +299,47 @@
 {/if}
 
 {#if scan}
- <AiLocations rows={scan.locations} {privacy} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
+
 
  <div class="summary-grid">
   <div><small>{t('AI models')}</small><b>{scan.totalModels}</b></div>
   <div><small>{t('Tool and GPU caches')}</small><b>{cacheCount}</b></div>
-  <div><small>{t('Logical size')} · {t('Models and caches')}</small><b>{size(scan.logicalBytes)}</b></div>
+  <div><small>{t('Logical size')}</small><b>{size(scan.logicalBytes)}</b></div>
   <div><small>{t('Unique data')}</small><b>{size(scan.totalBytes)}</b></div>
   <div>
    <small>{t('Confirmed independent copies')}</small>
    <b>{size(scan.duplicateBytes)}</b>
-   {#if (scan.crossEcosystemDuplicateGroups??0)>0}<span class="tag dup">{t('Cross-ecosystem')} · {scan.crossEcosystemDuplicateGroups}</span>{/if}
+
   </div>
  </div>
 
+ {#if sharedNodes.length}
+  <details class="blob-card"><summary>{t('Shared layer graph')} · {size(scan.sharedBytes)}</summary>
+   <div class="blob-head">
+
+    <small>{t('Removing one alias frees 0 B; removing the whole group frees the shared layer.')}</small>
+   </div>
+   <div class="blob-list">
+    {#each sharedNodes as node}
+     <div class="blob-row">
+      <div class="blob-models">
+       {#each node.m as id}
+        {const item=$derived(scan.rows.find(r=>r.id===id))}
+        {#if item}<span class="pill-badge" style:--tone={platformTone(item.platform)}>{privacy?'••••':(item.label??item.name)}</span>{/if}
+       {/each}
+      </div>
+      <span class="blob-link" aria-hidden="true">━━</span>
+      <span class="pill-badge" style:--tone="var(--c-violet)">{t('Shared or linked data')} · {size(node.b)}</span>
+     </div>
+    {/each}
+   </div>
+  </details>
+ {/if}
+
  <div class="bar toolbar">
+  {#if visible.length&&!selected.length}<button disabled={!!busy} onclick={()=>selectAll()}>{t('Select all')}</button>{/if}
   {#if scan.duplicateBytes>0}<button class="active" disabled={!!busy} onclick={()=>{revealCopies();filter='dup';selectAll(true)}}>{t('Safe Reclaim Plan')}</button>{/if}
   {#if selected.length}<b>{t('Selected')} · {size(selectedBytes)}</b>{/if}
-  {#if scan.sharedBytes}<small>{t('Shared or linked data')}: {size(scan.sharedBytes)}</small>{/if}
   <div class="toolbar-end">
    <Share mode="ai" bytes={scan.logicalBytes} count={scan.totalModels}/>
    <div class="stats-right">
@@ -371,29 +392,6 @@
   {/if}
  </div>
 
- {#if sharedNodes.length}
-  <article class="blob-card">
-   <div class="blob-head">
-    <strong>{t('Shared layer graph')} · {size(scan.sharedBytes)}</strong>
-    <small>{t('Removing one alias frees 0 B; removing the whole group frees the shared layer.')}</small>
-   </div>
-   <div class="blob-list">
-    {#each sharedNodes as node}
-     <div class="blob-row">
-      <div class="blob-models">
-       {#each node.m as id}
-        {const item=$derived(scan.rows.find(r=>r.id===id))}
-        {#if item}<span class="pill-badge" style:--tone={platformTone(item.platform)}>{privacy?'••••':(item.label??item.name)}</span>{/if}
-       {/each}
-      </div>
-      <span class="blob-link" aria-hidden="true">━━</span>
-      <span class="pill-badge" style:--tone="var(--c-violet)">{t('Shared or linked data')} · {size(node.b)}</span>
-     </div>
-    {/each}
-   </div>
-  </article>
- {/if}
-
  <article class="list">
   {#each visible.length?['model','component','cache']:[] as kind}
    {const group=$derived(visible.filter(r=>r.kind===kind||(kind==='model'&&r.kind==='incomplete')))}
@@ -405,7 +403,7 @@
      <input type="checkbox" disabled={!!busy||!canDeleteRow(r)||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
      <div class="meta">
       <div class="title">
-       <strong>{r.label??r.name}</strong>
+       <strong title={privacy?undefined:r.path}>{r.label??r.name}</strong>
        <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
        {#if quant}<span class="pill-badge" style:--tone="var(--c-violet)">{quant}</span>{/if}
        <span class="tag muted">{r.format}</span>
@@ -418,14 +416,14 @@
        {#if r.partial}<span class="tag warn-tag">{t('Incomplete')}</span>{:else if r.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
        {#if r.cloudOnly}<small>{t('Cloud-only')} · {size(r.logicalBytes??0)} · {t('On disk')} {size(r.bytes)} · {t('Skipped to prevent download')}</small>{:else if !canDeleteRow(r)}<small class="block-hint">{blockLabel(r)}</small>{/if}
       </div>
-      <small>{privacy?'••••':r.path} · {new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
+      <small class="model-path" title={privacy?'':r.path}>{new Date(r.lastUsed).toLocaleDateString(document.documentElement.lang)}</small>
      </div>
     </label>
     <div class="row-end">
      {#if r.duplicateGroup}
       <button type="button" class="keep-btn" disabled={!!busy||!canDeleteRow(r)} onclick={e=>{e.preventDefault();keepCopy(r)}}>{keepers[r.duplicateGroup]===r.id?'✓ '+t('Keep original'):t('Keep this copy')}</button>
      {/if}
-     {#if !privacy&&!r.cloudOnly}<QuickActions id={r.id}/>{/if}
+     {#if !privacy&&!r.cloudOnly}<details class="model-more"><summary aria-label={t('Details')}>•••</summary><div><small>{r.path}</small><QuickActions id={r.id}/></div></details>{/if}
      <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
      <div class="row-actions">
       <button type="button" class="row-act" disabled={!!busy||disabled||!canQuarantineRow(r)} title={!canQuarantineRow(r)?blockLabel(r):undefined} onclick={()=>execute(false,[r])}><ShieldCheck/>{t('Quarantine')}</button>
@@ -486,7 +484,7 @@
     </footer>
    </form>
   </dialog>
-  <div class="action-dock">
+  {#if selected.length}<div class="action-dock">
    <div class="dock-start">
     <b>{selected.length} · {size(selectedBytes)}</b>
     <button disabled={!!busy} onclick={()=>selectAll()}>
@@ -501,8 +499,9 @@
      <Trash2/>{t('Delete permanently')}
     </button>
    </div>
-  </div>
+  </div>{/if}
  {/if}
+ <AiLocations rows={scan.locations} {privacy} disabled={!!busy||disabled} remove={index=>run('ai.folders.remove',{index})}/>
 {/if}
 
 <style>
@@ -515,17 +514,22 @@
  dialog button{width:auto;white-space:normal}
  .actions,.bar,.title,.stats-right,.toolbar-end,.row-end{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .toolbar-end{margin-left:auto;gap:12px}
- .model-row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hairline);padding:10px 0;flex-wrap:wrap}
+ .list{margin-top:6px;padding:8px 18px}
+ .list h3{margin:4px 0;font-size:13px;color:var(--muted)}
+ .model-row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hairline);padding:5px 0;flex-wrap:wrap}
+ .model-more{position:relative}
+ .model-more summary{cursor:pointer;list-style:none;padding:8px}
+ .model-more>div{position:absolute;right:0;top:100%;width:min(300px,50vw);z-index:5;overflow-wrap:anywhere;padding:12px;background:var(--panel);box-shadow:var(--shadow-float);border-radius:12px}
  .model-row:first-of-type{border-top:0}
  .model-row label{flex:1 1 280px;min-width:0;display:flex;align-items:center;gap:12px;padding:2px 0;cursor:pointer}
  .row-end{margin-left:auto;flex:none;gap:10px;max-width:100%;min-width:0}
  @media (max-width:560px){.row-end{flex:1 1 100%;justify-content:flex-end}}
  .row-end b{min-width:86px;text-align:right;font-weight:620;font-size:14.5px}
- .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:10px 0}
- .summary-grid div{padding:12px 14px;border:1px solid var(--hairline);border-radius:14px;background:var(--panel);box-shadow:var(--shadow)}
- .summary-grid small{display:block;margin-bottom:4px}
- .summary-grid b{display:block;font-size:18px;color:var(--ink)}
- .summary-grid .tag{display:inline-flex;margin-top:6px;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+ .summary-grid{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;margin:8px 0}
+ .summary-grid div{display:flex;align-items:baseline;gap:6px}
+ .summary-grid small{font-size:12px}
+ .summary-grid b{font-size:14px;color:var(--ink);white-space:nowrap}
+ .model-path{font-variant-numeric:tabular-nums}
  .keep-btn{padding:7px 12px;font-size:12.5px;border:0;background:var(--surface-recessed);color:var(--ink);white-space:nowrap;min-height:34px}
  .row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
  .row-act{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:7px 12px;font-size:12.5px;font-weight:600;border-radius:10px;border:1px solid var(--hairline);background:var(--surface-recessed);color:var(--ink);white-space:nowrap}
@@ -540,7 +544,7 @@
  dialog .sharing-list{max-height:16vh;margin:6px 0 0}
  dialog .sharing-list li{padding:4px 0;font-size:13px}
  .actions,.stats-right{margin-left:auto}
- .bar{margin:10px 0}
+ .bar{margin:5px 0}
  .bar select{margin:0}
  .bar input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}
  .footnote{font-size:12.5px;color:var(--muted);margin:6px 4px 10px}
@@ -561,7 +565,8 @@
  .busyrow{opacity:.68}
  .empty{padding:18px 0}
  .empty-filter{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:18px 6px}
- .blob-card{margin:10px 0;padding:14px 18px;border-color:color-mix(in srgb,var(--c-violet) 32%,var(--hairline));background:linear-gradient(120deg,color-mix(in srgb,var(--c-violet) 8%,var(--panel)),var(--panel))}
+ .blob-card summary{cursor:pointer;color:var(--muted);font-size:13px}
+ .blob-card{margin:4px 0;padding:2px 8px;border-color:color-mix(in srgb,var(--c-violet) 32%,var(--hairline));background:linear-gradient(120deg,color-mix(in srgb,var(--c-violet) 8%,var(--panel)),var(--panel))}
  .blob-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
  .blob-list{display:flex;flex-direction:column;gap:8px}
  .blob-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--surface-recessed);border:1px solid var(--hairline)}

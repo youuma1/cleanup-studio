@@ -1,5 +1,4 @@
 {
-  "Limit per action: {0}. Narrow the list or select a page.": "Maximum de {0} groupes par action. Filtrez la liste ou sélectionnez une page.",
   "An interrupted update left a backup of the previous version. Closing this notice keeps the backup.": "La mise à jour a été interrompue. La copie de la version précédente sera conservée après la fermeture de cet avis.",
   "Retry recovery": "Relancer la récupération",
   "Quarantine recovery is incomplete. Close apps using these files and refresh. Changes are blocked.": "La récupération de la quarantaine est incomplète. Fermez les applications qui utilisent ces fichiers et actualisez la liste. Les modifications sont bloquées.",
@@ -860,5 +859,15 @@
   "Exclusive data": "Données exclusives",
   "Shared layers with other models": "Couches partagées avec d'autres modèles",
   "Removing only this model frees no shared layer bytes; deleting all models using them frees the shared layers.": "Supprimer uniquement ce modèle ne libère aucun octet de couche partagée ; les couches partagées sont libérées en supprimant tous les modèles qui les utilisent.",
-  "Also delete {0} sharing model(s)": "Supprimer aussi {0} modèle(s) partageant des couches"
+  "Also delete {0} sharing model(s)": "Supprimer aussi {0} modèle(s) partageant des couches",
+  "Building disk map": "Création de la carte du disque",
+  "Comparing snapshots": "Comparaison des instantanés",
+  "Empty quarantine": "Vider la quarantaine",
+  "Delete filtered": "Supprimer les éléments filtrés",
+  "Confirm": "Confirmer",
+  "Stop": "Arrêter",
+  "Managers contact registries and may run install scripts.": "Les gestionnaires contactent les dépôts et peuvent exécuter des scripts d’installation.",
+  "Scan all sources": "Vérifier toutes les sources",
+  "On demand": "À la demande",
+  "No version comparison. The manager checks when you update.": "Comparaison indisponible. Le gestionnaire vérifiera la version lors de la mise à jour."
 }

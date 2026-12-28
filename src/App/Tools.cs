@@ -94,7 +94,27 @@ internal sealed partial class Shell {
     readonly Dictionary<Guid,(DuplicateSet group,ScanEntry file)> matches=new();
     readonly Dictionary<Guid,ProcessOwner.Owner> owners=new();
     Dictionary<Guid,QuarantineEntry[]> vault=new();
-    readonly Dictionary<Guid,ScanEntry> bound=new();
+    Guid vaultScan;
+    Guid[] vaultOrder=[];
+    DateTime vaultAsOf;
+    bool vaultUnresolved;
+    object VaultPage(int offset){
+        const int limit=1024;
+        if(offset<0||offset>vaultOrder.Length)throw new FormatException();
+        int end=Math.Min(offset+limit,vaultOrder.Length);
+        var rows=new object[end-offset];
+        for(int i=offset;i<end;i++){
+            var id=vaultOrder[i];
+            var members=vault[id];
+            var x=members[0];
+            var summary=QuarantineStore.Summarize(members);
+            bool Old(int days)=>summary.OlderThan(days,vaultAsOf);
+            rows[i-offset]=new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),
+                bytes=summary.TotalBytes,count=summary.Count,files=summary.Files,date=summary.OldestUtc,
+                expired=Old(prefs.QuarantineTtlDays),old14=Old(14),old30=Old(30)};
+        }
+        return new {entries=rows,unresolved=vaultUnresolved,scanId=vaultScan,total=vaultOrder.Length};
+    }
     string target;
     Guid targetId;
     ToolPlan pending;
@@ -104,11 +124,10 @@ internal sealed partial class Shell {
         var owner=web;
         asking=true;
         try{
-            var answer=MessageBox.Show(this,text,Program.Brand,MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2);
+            bool answer=Prompt.Show(text,this,true,Dark);
             if(closing||owner!=web||toolCancel?.IsCancellationRequested==true)return false;
             controller?.MoveFocus(Microsoft.Web.WebView2.Core.CoreWebView2MoveFocusReason.Programmatic);
-            return answer==DialogResult.Yes;
+            return answer;
         }finally{asking=false;}
     }
     static readonly string home=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -168,7 +187,6 @@ internal sealed partial class Shell {
             pending=null;
             var ids=p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).Distinct().ToArray();
             if(ids.Length==0)throw new InvalidOperationException();
-            bound.Clear();
             var action=p.GetProperty("action").GetString();
             if(!ToolPlan.TryParseVerb(action,out var prepVerb,out int purgeDays))throw new FormatException();
             Dictionary<Guid,QuarantineEntry[]> vaultSnap=null;
@@ -188,9 +206,10 @@ internal sealed partial class Shell {
                 targetSnap=target;targetIdSnap=targetId;
                 foreach(var id in ids){
                     var location=prepVerb==ToolVerb.QuarantineDisk?space.Location(id):(path:id==targetId?target:throw new IOException(),directory:false);
-                    ProtectedPaths.EnsureEntryAllowed(location.path,location.directory);
-                    var captured=prepVerb==ToolVerb.QuarantineDisk?space.Capture(id):FileGuard.Capture(location.path,location.directory);
-                    bound.Add(id,captured);
+                    var captured=await Task.Run(()=>{
+                        ProtectedPaths.EnsureEntryAllowed(location.path,location.directory);
+                        return prepVerb==ToolVerb.QuarantineDisk?space.Capture(id):FileGuard.Capture(location.path,location.directory);
+                    },token);
                     boundSnap.Add(id,captured);
                 }
             }else if(prepVerb==ToolVerb.QuarantineCopies){
@@ -203,31 +222,33 @@ internal sealed partial class Shell {
         }
         var plan=pending;
         if(method=="tools.execute")pending=null;
+        if(method=="vault.page"){
+            if(vaultScan==Guid.Empty||p.GetProperty("scanId").GetGuid()!=vaultScan)throw new InvalidOperationException();
+            return VaultPage(p.GetProperty("offset").GetInt32());
+        }
         if(method=="vault"){
+            vaultScan=Guid.Empty;
+            vaultOrder=[];
             vault=new();
-            var ttl=prefs.QuarantineTtlDays;
-            var (snapshot,response)=await Task.Run(()=>{
+            var (snapshot,order,needsRecovery)=await Task.Run(()=>{
                 var store=QuarantineStore.Default();
                 QuarantineEntry[] entries=[];
                 bool unresolved=true;
                 DuplicateQuarantineService.Locked(()=>entries=store.ListEntries(out unresolved,presentOnly:true,recover:true));
-                var now=DateTime.UtcNow;
                 var index=new Dictionary<Guid,QuarantineEntry[]>();
-                var rows=entries.GroupBy(QuarantineStore.GroupKey).Select(group=>{
+                foreach(var group in entries.GroupBy(QuarantineStore.GroupKey)){
                     token.ThrowIfCancellationRequested();
-                    var members=group.ToArray();
-                    var x=members[0];
-                    var summary=QuarantineStore.Summarize(members);
-                    bool Old(int days)=>summary.OlderThan(days,now);
-                    var id=Guid.NewGuid();
-                    index.Add(id,members);
-                    return new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),bytes=summary.TotalBytes,count=summary.Count,files=summary.Files,date=summary.OldestUtc,expired=Old(ttl),old14=Old(14),old30=Old(30)};
-                }).ToArray();
-                return (index,new {entries=rows,unresolved});
+                    index.Add(Guid.NewGuid(),group.ToArray());
+                }
+                return (index,index.Keys.ToArray(),unresolved);
             },token);
             token.ThrowIfCancellationRequested();
             vault=snapshot;
-            return response;
+            vaultOrder=order;
+            vaultUnresolved=needsRecovery;
+            vaultAsOf=DateTime.UtcNow;
+            vaultScan=Guid.NewGuid();
+            return VaultPage(0);
         }
         if(method.StartsWith("unlock.",StringComparison.Ordinal)){
             string PickFile(){
@@ -282,20 +303,14 @@ internal sealed partial class Shell {
         var targetSnapshot=plan.TargetPath;
         var targetIdSnapshot=plan.TargetId;
         var boundSnapshot=verb is ToolVerb.QuarantineDisk or ToolVerb.QuarantineFile?(plan.BoundEntries??throw new InvalidOperationException()):null;
-        string question=verb switch {
-            ToolVerb.Purge=>L.T("Delete permanently?"),
-            ToolVerb.Restore or ToolVerb.RestoreToFolder=>L.T("Restore?"),
-            ToolVerb.CloseOwner=>(L.T("Request window close? PID "))+(ownerSnapshot?.Pid??throw new InvalidOperationException()),
-            _=>L.T("Move to quarantine?")};
-        if(verb==ToolVerb.Purge){
-            var purgeVault=vaultSnapshot??throw new InvalidOperationException();
-            var selection=idsToUse.SelectMany(id=>purgeVault[id]).ToArray();
-            question+=$"\n{L.T("Items")} {selection.Length:N0} · {L.T("Files")} {selection.Sum(e=>(long)e.FileCount):N0} · {L.T("Total bytes")} {selection.Sum(e=>e.SizeBytes):N0}";
-        }else question+=" × "+idsToUse.Length;
-        if(!Ask(question)||plan.IsExpired(Environment.TickCount64))throw new OperationCanceledException();
-        if(vaultSnapshot!=null)vault=new();
-        if(boundSnapshot!=null)bound.Clear();
+        if(verb==ToolVerb.Purge&&(!p.TryGetProperty("confirmed",out var consent)||!consent.GetBoolean()))
+            throw new OperationCanceledException();
+        if(verb==ToolVerb.CloseOwner&&!Ask(L.T("Request window close? PID ")+(ownerSnapshot?.Pid??throw new InvalidOperationException())))
+            throw new OperationCanceledException();
+        if(plan.IsExpired(Environment.TickCount64))throw new OperationCanceledException();
+        if(vaultSnapshot!=null)foreach(var id in idsToUse)vault.Remove(id);
         if(verb==ToolVerb.QuarantineFile){targetId=Guid.Empty;owners.Clear();}
+        var purgeUi=new Progress<object>(v=>Notify("vault.purge",v,request.Id));
         var meterUi=new Progress<object>(v=>Notify("meter",v,request.Id));
         void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string label){
             activity?.Report($"{done}/{Math.Max(1,total)}");
@@ -306,6 +321,7 @@ internal sealed partial class Shell {
             catch(IOException){return null;}
         }
         var before=verb==ToolVerb.Purge?Free():null;
+        long deletedBytes=0,deletedFiles=0;
         QuarantineStore.PurgeBatchResult purgeResult=null;
         var purgeIds=idsToUse;
         using var audit=auditLog.Begin(plan.AuditKind,token,verb is not (ToolVerb.Purge or ToolVerb.CloseOwner),plan.AuditDetail);
@@ -339,16 +355,20 @@ internal sealed partial class Shell {
                 if(verb==ToolVerb.Purge){
                     var groups=idsToUse.Select(id=>vaultSnapshot?[id]??throw new InvalidOperationException()).ToArray();
                     long lastPurgeTick=-1000;
+                    int completedGroups=0;
                     void EmitPurge(int done,int total,bool force=false){
                         long nowTick=Environment.TickCount64;
                         if(!force&&nowTick-lastPurgeTick<100)return;
                         lastPurgeTick=nowTick;
-                        EmitTransfer(done,total,0,0,"");
-                        Notify("vault.purge",new {done,total,deleted=purgeResult?.Deleted??0,locked=purgeResult?.Locked??0,unverified=purgeResult?.Unverified??0,failed=purgeResult?.Failed??0},request.Id);
+                        ((IProgress<object>)purgeUi).Report(new {done,total,deleted=completedGroups,deletedFiles,deletedBytes});
                     }
                     EmitPurge(0,groups.Length,true);
-                    purgeResult=store.PurgeSelected(groups,days,token,entry=>audit.Record(entry.SizeBytes),(done,total)=>EmitPurge(done,total,done>=total));
-                    EmitPurge(groups.Length,groups.Length,true);
+                    purgeResult=store.PurgeSelected(groups,days,token,entry=>{
+                        audit.Record(entry.SizeBytes);
+                        deletedFiles+=entry.FileCount;
+                        deletedBytes+=entry.SizeBytes;
+                    },(done,total)=>EmitPurge(done,total,done>=total),deleted=>completedGroups=deleted);
+                    EmitPurge(groups.Length-purgeResult.NotProcessed,groups.Length,true);
                     return;
                 }
                 using var batch=verb is ToolVerb.QuarantineDisk or ToolVerb.QuarantineFile?store.BeginBatch():null;
@@ -415,7 +435,7 @@ internal sealed partial class Shell {
             }).ToArray();
             return new {
                 delta,
-                purged=purgeResult.Deleted,
+                deletedBytes,deletedFiles,purged=purgeResult.Deleted,
                 entriesDeleted=purgeResult.EntriesDeleted,
                 locked=purgeResult.Locked,
                 unverified=purgeResult.Unverified,

@@ -8,3 +8,5 @@ ui/bundle/
 release/
 *.user
 _testroot/
+CleanupE2E-*/
+tests/**/stress-vault/

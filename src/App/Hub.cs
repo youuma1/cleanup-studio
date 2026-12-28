@@ -22,13 +22,14 @@ internal sealed partial class Shell {
         }
         internal static bool ValidRows(HubAction action,object[] rows)=>rows.Length>0 && action switch {
             HubAction.Rollback=>rows.Length==1&&rows[0] is UndoRow,
-            HubAction.Show=>rows.Length==1&&rows[0] is Package,
+            HubAction.Show=>rows.Length==1&&rows[0] is Package {Manager:"WinGet"},
             HubAction.Export=>rows.Length==1&&rows[0] is "export",
-            HubAction.Update=>rows.All(r=>r is Package),
+            HubAction.Update=>rows.All(r=>r is Package) &&
+                (rows.Length==1||rows.All(r=>r is Package {PinsUnknown:false} pkg && (pkg.Manager=="WinGet"||!string.IsNullOrEmpty(pkg.Available)))),
             HubAction.Uninstall=>rows.Length==1&&rows[0] is InstalledAppEntry,
             HubAction.Move=>rows.All(r=>r is ScanEntry),
             HubAction.Toggle=>rows.Length==1&&rows[0] is StartupItem,
-            HubAction.Pin=>rows.Length==1&&rows[0] is Package,
+            HubAction.Pin=>rows.Length==1&&rows[0] is Package {Manager:"WinGet"},
             HubAction.Unpin=>rows.Length==1&&rows[0] is PinnedPackage,
             HubAction.Remove=>rows.All(r=>r is StoreApp),
             _=>false
@@ -69,14 +70,19 @@ internal sealed partial class Shell {
                     reason=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
             }).ToArray(),
             "left"=>Leftovers(items,token),
-            "startup"=>new StartupManager().LoadAll().Select(x=>new {id=AddRow(items,x),name=x.Name,
+            "startup"=>new StartupManager().LoadAll().Select(x=>new {id=AddRow(items,x),name=x.Name,publisher=x.Publisher,
                 info=string.IsNullOrWhiteSpace(x.Publisher)?x.Source.ToString()+" · "+x.Command:x.Source.ToString()+" · "+x.Publisher+" · "+x.Command,
                 on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray(),
             "appx"=>(await StoreApp.Query(token)).Select(x=>new {id=AddRow(items,x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray(),
             "storage"=>new {rows=Array.Empty<object>(),storage=SystemStorageAnalyzer.Explain(token),readiness=Readiness.Check()},
             "pins"=>await ListPins(items,token),
-            "history"=>WinGet.ReadHistory().OrderByDescending(x=>x.Utc).Select(x=>new {id=AddRow(items,x),name=x.Name,
-                info=x.Id+" · "+x.FromVersion+" → "+x.ToVersion,date=x.Utc,on=x.Success,key=x.Id}).ToArray(),
+            "history"=>WinGet.ReadHistory().OrderByDescending(x=>x.Utc).Select(x=>{
+                var reverse=UpdateSources.Reverse(x);
+                return new {id=AddRow(items,(object)reverse??x),name=x.Name,
+                    info=x.Source+" · "+x.Id+" · "+x.FromVersion+(string.IsNullOrEmpty(x.ToVersion)?"":" → "+x.ToVersion),
+                    date=x.Utc,on=x.Success,key=(x.Manager??"WinGet")+"|"+x.Source+"|"+x.Id,
+                    reversible=reverse!=null,source=x.Source,installed=x.ToVersion,available=x.FromVersion};
+            }).ToArray(),
             "winget"=>await ListWinGet(items,showUnknown,token),
             _=>throw new FormatException()
         };
@@ -87,15 +93,57 @@ internal sealed partial class Shell {
         if(!pins.Supported)throw new IOException();
         return pins.Pins.Select(x=>new {id=AddRow(items,x),name=x.Name,info=x.Id+" · "+x.Version}).ToArray();
     }
+    static object PackageRow(Package x,Guid id)=>new {id,name=x.Name,key=x.Key,idText=x.Id,
+        info=x.Installed+" → "+x.Available,installed=x.Installed,available=x.Available,
+        source=x.Source,manager=x.Manager,pinsUnknown=x.PinsUnknown,pinned=x.Pinned,on=x.Pinned};
+    static async Task<PackageScan> ScanWindows(bool unknown,CancellationToken token){
+        var scan=await WinGet.Check(token,unknown);
+        if(scan.Packages.Count==0)return scan;
+        var pins=await WinGet.ListPinnedAsync(token);
+        var ids=pins.Pins.Select(x=>x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach(var package in scan.Packages){
+            package.Pinned=ids.Contains(package.Id);
+            package.PinsUnknown=!pins.Supported||pins.Incomplete;
+        }
+        if(!pins.Supported||pins.Incomplete)scan.Partial=true;
+        return scan;
+    }
     static async Task<object> ListWinGet(Dictionary<Guid,object> items,bool showUnknown,CancellationToken token){
         if(WinGet.PathToExe==null)
             return new {worker=AddRow(items,"export"),rows=Array.Empty<object>(),state="missing",status="",partial=false};
-        var scan=await WinGet.Check(token,showUnknown);
+        var scan=await ScanWindows(showUnknown,token);
         string state=scan.Failed?"error":scan.Packages.Count>0?"updates":"current";
         return new {worker=AddRow(items,"export"),state,status=scan.Status??"",partial=scan.Partial,
-            rows=scan.Packages.Select(x=>new {id=AddRow(items,x),name=x.Name,key=x.Id,idText=x.Id,
-                info=x.Installed+" → "+x.Available,installed=x.Installed,available=x.Available,
-                source=x.Source,scope=x.Scope,pinned=x.Pinned,on=x.Pinned}).ToArray()};
+            rows=scan.Packages.Select(x=>PackageRow(x,AddRow(items,x))).ToArray()};
+    }
+    async Task<object> Center(int requestId,bool unknown,CancellationToken token){
+        var items=new Dictionary<Guid,object>();
+        var batches=new List<object>();
+        IProgress<object> progress=new Progress<object>(batch=>{
+            if(operations.Active(requestId))Notify("source.ready",batch,requestId);
+        });
+        void Publish(UpdateSources.Report report){
+            token.ThrowIfCancellationRequested();
+            lock(items){
+                var batch=new {name=report.Name,error=report.Error,
+                    rows=report.Rows.Select(x=>PackageRow(x,AddRow(items,x))).ToArray()};
+                batches.Add(batch);
+                progress.Report(batch);
+            }
+        }
+        async Task Windows(){
+            if(WinGet.PathToExe==null)return;
+            try{
+                var scan=await ScanWindows(unknown,token);
+                Publish(new("WinGet",scan.Packages.ToArray(),scan.Failed?"Failed":scan.Partial?"Partial":null));
+            }catch(Exception e) when(e is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
+                Publish(new("WinGet",[],"Failed"));
+            }
+        }
+        await Task.WhenAll(Task.Run(Windows,token),Task.Run(()=>UpdateSources.Scan(Publish,token),token));
+        token.ThrowIfCancellationRequested();
+        hubItems=items;
+        return new {batches};
     }
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
@@ -107,6 +155,7 @@ internal sealed partial class Shell {
             bool showUnknown=p.GetProperty("unknown").GetBoolean();
             includeUnknown=showUnknown;
             string tab=p.GetProperty("tab").GetString();
+            if(tab=="center")return await Center(req.Id,showUnknown,token);
             var (snapshot,payload)=await Task.Run(()=>ListHub(tab,showUnknown,token),token);
             token.ThrowIfCancellationRequested();
             hubItems=snapshot;
@@ -143,9 +192,6 @@ internal sealed partial class Shell {
         if(action==HubAction.Update){
             if(!p.TryGetProperty("confirmed",out var ok)||!ok.GetBoolean())throw new OperationCanceledException();
             var packages=rows.Cast<Package>().ToArray();
-            string preview=prefs.Privacy?"":string.Join("\n",packages.Take(12).Select(x=>x.Id));
-            if(!Ask("WinGet · "+L.T("Update")+" × "+packages.Length+"?\n"+preview)||plan.IsExpired(Environment.TickCount64))
-                throw new OperationCanceledException();
             token.ThrowIfCancellationRequested();
             hubItems=new();
             post=false;
@@ -155,13 +201,13 @@ internal sealed partial class Shell {
                 if(!operations.Active(req.Id))return;
                 try {
                     bar?.Report($"{p.step-1}/{p.total}");
-                    Notify("package",new{p.step,p.total,name=prefs.Privacy?"••••":p.name},req.Id);
+                    Notify("package",new{p.step,p.total,key=packages[p.step-1].Key,name=prefs.Privacy?"••••":p.name},req.Id);
                 } catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
             }),includeUnknown:includeUnknown);
             var session=Guid.NewGuid().ToString();
             var entries=updates.Select(u=>new WinGetHistoryEntry{Utc=DateTime.UtcNow.ToString("O"),SessionId=session,
                 Id=u.Package.Id,Name=u.Package.Name,FromVersion=u.Package.Installed,ToVersion=u.Package.Available,
-                Source=u.Package.Source,Success=u.State is PackageUpdateState.Updated or PackageUpdateState.Current ||
+                Manager=u.Package.Manager,Source=u.Package.Source,Success=u.State is PackageUpdateState.Completed or PackageUpdateState.Updated or PackageUpdateState.Current ||
                     (u.State==PackageUpdateState.RebootRequired && u.ErrorCode is WinGet.RebootRequiredToFinish or WinGet.ErrorSuccessRebootRequired),
                 Message=u.State.ToString()}).ToArray();
             bool historySaved=true;
@@ -171,7 +217,7 @@ internal sealed partial class Shell {
                 System.Diagnostics.Debug.WriteLine(error.GetType().Name);
             }
             return new {historySaved,done=entries.Count(x=>x.Success),results=rows.Cast<Package>().Select((pkg,i)=>new {
-                id=pkg.Id,key=pkg.Id,name=prefs.Privacy?"••••":pkg.Name,state=updates.ElementAtOrDefault(i)?.State.ToString()??"Skipped",
+                id=pkg.Id,key=pkg.Key,name=prefs.Privacy?"••••":pkg.Name,state=updates.ElementAtOrDefault(i)?.State.ToString()??"Skipped",
                 code=updates.ElementAtOrDefault(i)?.ErrorCode,success=i<entries.Length&&entries[i].Success}).ToArray()};
         }
         string title=action switch {
@@ -184,7 +230,7 @@ internal sealed partial class Shell {
         };
         var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,
             StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
-        if(!Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
+        if(action is not (HubAction.Move or HubAction.Toggle)&&!Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
         if(plan.IsExpired(Environment.TickCount64))throw new OperationCanceledException();
         bool allowRecent=post;
         hubItems=new();

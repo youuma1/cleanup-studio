@@ -1,5 +1,5 @@
 <script lang="ts">
- import {FileOutput,FolderLock,Check,Pencil,Plus,X,Trash2,ShieldCheck,Settings2} from '@lucide/svelte'
+ import {FileOutput,FolderLock,Pencil,Plus,X,Trash2,ShieldCheck,Settings2} from '@lucide/svelte'
  import {onMount} from 'svelte'
  import {call} from './rpc'
  import Trust from './Trust.svelte'
@@ -17,6 +17,14 @@
   Midnight:{bg:'#0a0d22',side:'#131736',card:'#1d234d',accent:'#b9a4ff'},
   Graphite:{bg:'#141518',side:'#1e2024',card:'#282b30',accent:'#9fd2ff'},
   AMOLED:{bg:'#000000',side:'#080a0d',card:'#12161b',accent:'#54f0d4'}
+ }
+ function saveGeneral(event:Event){
+  const fields=event.currentTarget as HTMLFieldSetElement
+  if(fields.querySelector(':invalid')){
+   message=t('Cancelled or invalid settings')
+   return
+  }
+  queueMicrotask(()=>void edit('settings.save'))
  }
  function reset(){path='';index=-1;kind='Directory'}
  async function edit(method='settings',params={},files?:File[]){
@@ -37,7 +45,10 @@
     reset()
    }
    if(method!=='settings')message=t('Saved')
-  }catch{message=t('Cancelled or invalid settings')}finally{busy=''}
+  }catch{
+   message=t('Cancelled or invalid settings')
+   if(method==='settings.save')s=await call<Settings>('settings').catch(()=>s)
+  }finally{busy=''}
  }
  export function drop(files:File[]){if(s&&!s.recovery&&tab==='general')void edit('rules.drop',{},files)}
  export function openTrust(){tab='trust'}
@@ -57,13 +68,12 @@
 {#if message}<p role="status">{message}</p>{/if}
 {#if s}
 <article class="settings-group">
- <strong>{t('Saved immediately')}</strong>
+ <strong>{t('Theme')} · {t('Language')}</strong>
  <label class="s-row"><span>{t('Language')}</span><select class="lang-select" value={prefs.choice} onchange={e=>save({lang:e.currentTarget.value})}><option value="auto">{t('Same as Windows')}</option>{#each Object.entries(prefs.languages) as [id,name]}<option value={id}>{name}</option>{/each}</select></label>
- <label class="s-row"><span>{t('Theme')}</span><select class="theme-select" value={prefs.theme} onchange={e=>save({theme:e.currentTarget.value})}>{#each themes as theme}<option value={theme}>{t(theme)}</option>{/each}</select></label>
  <div class="theme-grid" role="group" aria-label={t('Theme')}>
   {#each themes as theme}
    {const sw=$derived(themeSwatches[theme]??themeSwatches.Dark)}
-   <button type="button" class={['theme-tile', { active: prefs.theme===theme }]} aria-pressed={prefs.theme===theme} onclick={()=>save({theme})}>
+   <button type="button" data-theme-option={theme} class={['theme-tile', { active: prefs.theme===theme }]} aria-pressed={prefs.theme===theme} onclick={()=>save({theme})}>
     <span class="theme-mini" style:background={sw.bg} aria-hidden="true">
      <i class="tm-side" style:background={sw.side}></i>
      <i class="tm-body">
@@ -78,12 +88,13 @@
  <label class="s-row"><span>{t('Privacy Mode')}</span><input type="checkbox" role="switch" class="switch" data-privacy checked={prefs.privacy} disabled={!!busy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/></label>
 </article>
 <article class="settings-group">
- <strong>{t('Save with Apply')}</strong>
+ <fieldset disabled={!!busy} onchange={saveGeneral}>
+ <strong>{t('General')}</strong>
  <label class="s-row"><span>{t('Disable photo previews')}</span><input type="checkbox" role="switch" class="switch" bind:checked={s.hidePhotos}/></label>
  <label class="s-row"><span>{t('Windows accent')}</span><input type="checkbox" role="switch" class="switch" bind:checked={s.accent}/></label>
  <label class="s-row"><span>{t('Minimize to tray')}</span><input type="checkbox" role="switch" class="switch" bind:checked={s.tray}/></label>
- <label class="s-row"><span>{t('Low disk warning (%)')}</span><input class="field num-field" type="number" min="1" max="90" bind:value={s.threshold}/></label>
- <label class="s-row"><span>{t('Quarantine (days)')}</span><input class="field num-field" type="number" min="0" max="365" bind:value={s.ttl}/></label>
+ <label class="s-row"><span>{t('Low disk warning (%)')}</span><input class="field num-field" type="number" required min="1" max="90" bind:value={s.threshold}/></label>
+ <label class="s-row"><span>{t('Quarantine (days)')}</span><input class="field num-field" type="number" required min="0" max="365" bind:value={s.ttl}/></label>
  <div class="s-row">
   <span>{t('Automatic cleanup')}</span>
   <div class="inline-controls">
@@ -92,9 +103,7 @@
    <input class="field time-field" aria-label={t('Daily')} type="time" disabled={s.schedule==="Off"} bind:value={s.time}/>
   </div>
  </div>
- <div class="group-footer">
-  <button class="primary" disabled={!!busy} onclick={()=>edit('settings.save')}><Check/>{t('Apply')}</button>
- </div>
+ </fieldset>
 </article>
 <article class="settings-group">
  <div class="s-row no-border">
@@ -152,7 +161,8 @@
  .inline-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
  .num-field{width:96px}
  .time-field{width:112px}
- .group-footer{display:flex;justify-content:flex-end;padding-top:10px;border-top:1px solid var(--hairline)}
+ fieldset{margin:0;padding:0;border:0;min-width:0}
+ input:invalid{outline:2px solid #e58268}
  .presets{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
  .presets button{height:42px;padding:8px 18px;border:0;background:var(--surface-recessed);justify-content:center}
  .presets button:hover:not(:disabled){background:var(--hover)}

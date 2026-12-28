@@ -106,6 +106,7 @@
 {/if}
 
 <div class="filters sweep-filters">
+ {#if visible.length&&!selected.length}<button disabled={!!busy} onclick={()=>selected=visible.map(r=>r.id)}>{t('Select all')}</button>{/if}
  <input class="field" type="search" disabled={privacy||!!busy} placeholder={t('Search')} bind:value={query} oninput={()=>selected=[]}/>
  <select aria-label={t('Sort by')} bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest')}</option><option value="name">{t('Name')}</option></select>
  <label><input type="checkbox" class="switch" disabled={privacy} bind:checked={grouped}/>{t('Group similar names')}</label>
@@ -155,13 +156,11 @@
    {/if}
   {/each}
  </article>
- {#if visible.length}
+ {#if selected.length}
   <div class="action-dock sweep-dock">
    <div class="dock-start">
     <b>{t("Selected")} · {selected.length.toLocaleString()} · {size(selectedBytes)}</b>
-    <button disabled={!!busy} onclick={()=>selected=selected.length?[]:visible.map(r=>r.id)}>
-     {selected.length?t('Clear'):t('Select all')}
-    </button>
+    <button disabled={!!busy} onclick={()=>selected=[]}>{t('Clear')}</button>
    </div>
    <div class="dock-center">
     <button class="primary hero" disabled={!selected.length||!!busy} onclick={quarantine}>

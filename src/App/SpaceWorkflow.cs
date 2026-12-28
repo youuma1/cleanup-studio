@@ -54,11 +54,12 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     object Node(DiskNode n)=>new {id=Register(n),alias=Label(n.FullPath),name=n.Name,bytes=n.TotalBytes,files=n.FileCount,
         delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
     ProtectedPaths.ProtectedRootsSnapshot protectedSnapshot;
-    Dictionary<string,ScanEntry> identities=new(StringComparer.OrdinalIgnoreCase);
     internal ScanEntry Capture(Guid id){
         var location=Location(id);
-        if(objects[id] is DiskFileItem file && identities.TryGetValue(file.FullPath,out var entry))
-            return LargestFiles.Capture(file,entry??throw new IOException());
+        if(objects[id] is DiskFileItem file){
+            if(file.Scanned is not {HasIdentity:true})throw new IOException();
+            return LargestFiles.Capture(file,file.Scanned);
+        }
         return FileGuard.Capture(location.path,location.directory);
     }
     object[] Trail(DiskNode node){
@@ -69,7 +70,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         return chain.Select(Node).ToArray();
     }
     object FileRow(DiskFileItem f)=>new {kind=LargestFiles.Kind(f.FullPath),
-        locked=identities.TryGetValue(f.FullPath,out var entry)&&entry==null||ProtectedPaths.IsVirtualDiskPath(f.FullPath)||
+        locked=f.Scanned is not {HasIdentity:true}||QuarantineStore.IsSystemRestoreTarget(f.FullPath)||ProtectedPaths.IsVirtualDiskPath(f.FullPath)||
         !(protectedSnapshot?.Complete??true)||ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedSnapshot?.Roots),id=Register(f),alias=Label(f.FullPath,false),name=f.Name,bytes=f.SizeBytes,
         physical=f.PhysicalBytes>=0&&f.PhysicalBytes<f.SizeBytes?(long?)f.PhysicalBytes:null,date=f.LastWriteUtc};
     object Branch(DiskNode n,int offset)=>new {node=Node(n),trail=Trail(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
@@ -114,11 +115,11 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                         Group(x=>x.Added),Group(x=>x.Removed)}};
                 }
                 case "disk.analyze":{
-                    var captured=new Dictionary<string,ScanEntry>(StringComparer.OrdinalIgnoreCase);
                     bool system=p.TryGetProperty("system",out var flag)&&flag.GetBoolean();
                     var root=p.TryGetProperty("drive",out var letter)
                         ?(await Task.Run(()=>DriveSummary.Ready(true).Single(d=>d.Letter==letter.GetString()).Letter,token))+@":\"
                         :system?(systemRoot?.Invoke()??Path.GetPathRoot(Environment.SystemDirectory)):pick();
+                    ProtectedPaths.ProtectedRootsSnapshot protection=null;
                     var result=await Task.Run(()=>{
                         var scan=DiskAnalyzer.Analyze(root,token,null,null,
                             Path.Combine(AppSettings.AppDataDirectory(snapshotRoot??local),"disk-snapshots"),
@@ -135,20 +136,16 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                                 scan.Totals.Errors++;
                             }
                         }
-                        foreach(var file in scan.TopFiles){
-                            token.ThrowIfCancellationRequested();
-                            try { captured[file.FullPath]=LargestFiles.Capture(file); }
-                            catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
-                                captured[file.FullPath]=null;
-                            }
-                        }
+                        protection=readProtectedRoots!=null
+                            ?new ProtectedPaths.ProtectedRootsSnapshot(readProtectedRoots(),true,null)
+                            :ProtectedPaths.DiscoverVirtualDiskRoots();
+                        var stats=scan.Totals;
+                        meter?.Report(new {phase="verify",files=stats.Files,directories=stats.Directories,bytes=stats.Bytes});
                         return scan;
                     },token);
                     token.ThrowIfCancellationRequested();
-                    protectedSnapshot=readProtectedRoots!=null
-                        ?new ProtectedPaths.ProtectedRootsSnapshot(readProtectedRoots(),true,null)
-                        :ProtectedPaths.DiscoverVirtualDiskRoots();
-                    disk=result;identities=captured;Diff=null;
+                    protectedSnapshot=protection;
+                    disk=result;Diff=null;
                     objects.Clear();ids.Clear();labels.Clear();
                     goto case "disk.current";
                 }
@@ -219,7 +216,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     if(plan!=Id("planId")||clock()>=planExpiry)throw new InvalidOperationException();
                     plan=Guid.Empty;
                     var question=(direct?(L.T("Delete permanently?")):(L.T("Quarantine?")))+"\n"+selected.Length+" • "+selected.Sum(a=>a.Recoverable)+" B\nnpm ci / cargo build / dotnet build / python -m venv .venv";
-                    if(!dry&&!(devConfirm?.Invoke(question)??confirm(selected.Sum(a=>a.Files.Count),selected.Sum(a=>a.Recoverable))))return new {declined=true};
+                    if(!dry&&(direct||selected.Length>1)&&!(devConfirm?.Invoke(question)??confirm(selected.Sum(a=>a.Files.Count),selected.Sum(a=>a.Recoverable))))return new {declined=true};
                     if(clock()>=planExpiry)throw new InvalidOperationException();
                     if(!dry)scan=Guid.Empty;
                     var watch=Stopwatch.StartNew();
@@ -271,8 +268,7 @@ internal sealed partial class Shell {
             Process.Start(Reveal(path))?.Dispose();
             return true;
         }
-        if(MessageBox.Show(this,(L.T("Exclude this location?"))+"\n"+(prefs.Privacy?"":path),
-            Program.Brand,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return false;
+        if(!Ask((L.T("Exclude this location?"))+"\n"+(prefs.Privacy?"":path)))return false;
         var rules=new Exclusions(Workflow.Local,Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
         rules.SaveRules(rules.TypedRules.Append(rules.CreateRule(path,dir?ExclusionKind.Directory:ExclusionKind.File)));
