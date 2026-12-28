@@ -17,6 +17,7 @@
  let batches=$state.raw<Batch[]>([])
  let missing=$state.raw<MissingSource[]>([])
  const selectedReason=$derived(source?batches.find(b=>b.name===source)?.reason??'':'')
+ const failedSources=$derived(batches.filter(b=>b.error==='Failed'||b.error==='TimedOut').map(b=>b.name))
  const isManual=(r:Row)=>!!r.manager&&r.manager!=='WinGet'&&!r.available
  function receive(batch:Batch){
   batches=[...batches.filter(b=>b.name!==batch.name),batch]
@@ -104,6 +105,21 @@
    note=t('Copied')
   })
  }
+ function retryFailedSources(){
+  const retry=failedSources
+  if(!retry.length||busy)return
+  return run(async()=>{
+   loading=true
+   const onBatch=(e:Event)=>receive((e as CustomEvent<Batch>).detail)
+   events.addEventListener('source.ready',onBatch)
+   try{
+    const response=await call<{batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown,sources:retry})
+    for(const b of response.batches)receive(b)
+    if(response.missing)missing=response.missing
+    data={worker:'',rows:[],state:actionable.length?'updates':'current'}
+   }finally{events.removeEventListener('source.ready',onBatch);loading=false}
+  })
+ }
  function retry(){
   const latest=new Map([...rows].reverse().map(x=>[x.key,x.on]))
   return run(async()=>{
@@ -154,6 +170,7 @@
    const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:{})})
    if(action==='update'){current=undefined;results=result.results??[]}
    if(action==='show'){details=mask(result.details);return}
+   if(action==='copy'){note=t('Copied');return}
    if(action==='uninstall'){
     reset('left')
     rows=result.rows??[]
@@ -235,6 +252,7 @@
    </button>
   {/each}
   {#if tools.length}<button disabled={!!busy&&!loading} aria-pressed={manual&&!source} onclick={()=>{manual=true;source='';picked=[];wingetFilter='all'}}>{t('On demand')} · {tools.length}</button>{/if}
+  {#if !loading&&failedSources.length}<button class="issue" data-retry-sources disabled={!!busy} onclick={retryFailedSources}><RefreshCw/>{t('Retry failed sources')} · {failedSources.length}</button>{/if}
   {#if loading}<button onclick={()=>call('cancel')}>{t('Checking…')} · {t('Cancel')}</button>{/if}
  </div>
  {#if manual}<p class="wg-warn">{t('No version comparison. The manager checks when you update.')}</p>{/if}
@@ -353,13 +371,16 @@
         <div class="inline-progress" role="status">{current.step} / {current.total}<progress aria-label={t('Progress')}></progress></div>
         <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
        {:else}
-        {#if !x.manager||x.manager==='WinGet'}<details class="more">
+        <details class="more">
          <summary aria-label={t('Details')+' · '+mask(x.name)}>•••</summary>
          <div class="menu">
-          <button disabled={!!busy} onclick={()=>act('show',[x.id])}><Info/>{t('Details')}</button>
-          <button disabled={!!busy||!!x.pinned} onclick={()=>act('pin',[x.id])}>{x.pinned?t('Pinned'):t('Pin')}</button>
+          {#if !x.manager||x.manager==='WinGet'}
+           <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('show',[x.id])}}><Info/>{t('Details')}</button>
+           <button disabled={!!busy||!!x.pinned} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('pin',[x.id])}}>{x.pinned?t('Pinned'):t('Pin')}</button>
+          {/if}
+          <button disabled={!!busy||!!(x.pinned&&x.manager&&x.manager!=='WinGet')} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('copy',[x.id])}}><FileOutput/>{t('Copy command')}</button>
          </div>
-        </details>{/if}
+        </details>
         <button type="button" disabled={!!busy||!!(x.pinned&&x.manager&&x.manager!=='WinGet')} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{t('Update')}</button>
        {/if}
       </div>

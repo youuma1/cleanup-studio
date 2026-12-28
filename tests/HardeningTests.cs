@@ -346,7 +346,7 @@ internal static class HardeningTests {
                 Path.Combine(r,"sys32"),k=>vars.TryGetValue(k,out var v)?v:null);
         }
         var emptyProbes=UpdateSources.Probe(MakeEnv("empty",new(){["NVM_SYMLINK"]="relative\\dir",["CARGO_HOME"]=""}));
-        check(emptyProbes.Length==11&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
+        check(emptyProbes.Length==13&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
             "empty discovery reports NotInstalled and ignores non-rooted env vars");
 
         var nvmVars=new Dictionary<string,string>();
@@ -438,12 +438,12 @@ internal static class HardeningTests {
         var diagReport=SupportDiagnostics.Collect("2.1.0","Lite",true,diagErrors,diagEnv,winGetAvailable:true);
         string diagText=SupportDiagnostics.FormatText(diagReport,diagEnv,secretUser,secretHost);
         string diagJson=SupportDiagnostics.FormatJson(diagReport,diagEnv,secretUser,secretHost);
-        check(diagReport.Sources.Length==12&&
+        check(diagReport.Sources.Length==14&&
               diagReport.Sources.Single(s=>s.Name=="WinGet") is {Status:"error",Reason:"TimedOut"}&&
               diagReport.Sources.Single(s=>s.Name=="npm") is {Status:"partial",Reason:"Partial",Location:"nvm"}&&
               diagReport.Sources.Single(s=>s.Name=="Skills") is {Status:"not_found",Reason:"MissingSkills",Location:null}&&
               diagReport.Sources.Single(s=>s.Name=="Cargo") is {Status:"found",Reason:"CargoOnDemand",Location:"cargo-home"},
-            "support diagnostics captures version, mode, all 12 sources and canonical statuses/reasons");
+            "support diagnostics captures version, mode, all 14 sources and canonical statuses/reasons");
         foreach(string secret in new[]{secretUser,secretHost,secretHome,secretNvm,secretCargo,"secret-leak","http://","127.0.0.1"})
             check(!diagText.Contains(secret,StringComparison.OrdinalIgnoreCase)&&!diagJson.Contains(secret,StringComparison.OrdinalIgnoreCase),
                 "support diagnostics excludes private token "+secret);
@@ -466,9 +466,9 @@ internal static class HardeningTests {
               !File.ReadAllText(cliTxt).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
             "CLI --support-diagnostics writes anonymized text report");
         check(Cli.Run(["--support-diagnostics","--json","--output",cliJson,"--silent"],inputs:cliInputs)==0&&
-              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==12&&
+              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==14&&
               !File.ReadAllText(cliJson).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
-            "CLI --support-diagnostics --json writes anonymized 12-source JSON report");
+            "CLI --support-diagnostics --json writes anonymized 14-source JSON report");
         check(Cli.Run(["--support-diagnostics","--unknown"],inputs:cliInputs)==2,
             "CLI --support-diagnostics rejects unknown flags");
         check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":91,"method":"trust.diagnostics","params":{"save":false}}""").Method=="trust.diagnostics",
@@ -515,6 +515,93 @@ internal static class HardeningTests {
               sysInfo.ArgumentList.SequenceEqual(["/Online","/English","/Cleanup-Image"])&&
               string.Equals(sysInfo.WorkingDirectory,Environment.SystemDirectory,StringComparison.OrdinalIgnoreCase),
             "SystemStorageAnalyzer uses ArgumentList and SystemDirectory without shell execution");
+
+        // pnpm & pipx adapters + Cargo/parser/discovery edge cases
+        var pnpmRows=Inventory("pnpm","""{"@scope/cli":{"current":"2.0.0","wanted":"2.1.0","latest":"3.0.0"},"bad":null,"same":{"current":"1.0.0","wanted":"1.0.0"}}""",1);
+        check(pnpmRows.Error=="Partial"&&pnpmRows.Rows.Single() is {Manager:"pnpm",Id:"@scope/cli",Installed:"2.0.0",Available:"2.1.0"},
+            "pnpm parses scoped packages, preserves valid siblings on bad row and skips equal versions");
+        check(UpdateSources.Arguments("pnpm",pnpmRows.Rows.Single()).SequenceEqual(["add","--global","@scope/cli@2.1.0"]),
+            "pnpm upgrade uses add --global with pinned wanted version");
+        check(Inventory("pnpm","   ",0) is {Rows.Length:0,Error:null},"pnpm empty output on exit 0 means up to date");
+        check(Inventory("pnpm","""{"error":{"code":"ERR_PNPM"}}""",1).Error=="Failed","pnpm error payload fails cleanly");
+        reject(()=>UpdateSources.Arguments("pnpm",new Package{Manager="pnpm",Source="pnpm",Id="--global",Installed="1",Available="2"}),"reject option-like pnpm id");
+        reject(()=>UpdateSources.Arguments("pnpm",new Package{Manager="pnpm",Source="pnpm",Id="pkg",Installed="1",Available=""}),"pnpm requires explicit version");
+
+        var pipxRows=Inventory("pipx","""{"venvs":{"black":{"metadata":{"main_package":{"package_version":"24.10.0"}}},"broken":null,"--bad":{"metadata":{"main_package":{"package_version":"1.0"}}}}}""");
+        check(pipxRows.Error=="Partial"&&pipxRows.Rows.Single() is {Manager:"pipx",Id:"black",Installed:"24.10.0",Available:""},
+            "pipx parses on-demand venvs and preserves valid siblings");
+        check(UpdateSources.Arguments("pipx",pipxRows.Rows.Single()).SequenceEqual(["upgrade","black"]),
+            "pipx upgrade uses upgrade with separate package argument");
+        check(Inventory("pipx","{}").Error=="Failed","pipx missing venvs object fails cleanly");
+        reject(()=>Inventory("pipx","""{"venvs":{"a":{"metadata":{"main_package":{"package_version":"1"}}},"a":{"metadata":{"main_package":{"package_version":"2"}}}}}"""),
+            "pipx rejects duplicate JSON keys");
+
+        check(Inventory("Cargo","   \nNo packages need updating.\nAll packages are up to date.\n",0) is {Rows.Length:0,Error:null},
+            "Cargo empty/up-to-date messages return zero rows without error");
+        check(Inventory("Cargo","Package Installed Latest Needs update\nripgrep v1 v2 Yes\nRIPGREP v1 v3 Yes\n",0) is {Rows.Length:0,Error:"Partial"},
+            "Cargo excludes conflicting duplicate crate rows");
+        check(UpdateSources.Parse("Cargo",new WinGetOutput{Output="ripgrep v1 v2 Yes",ExitCode=1}) is {Rows.Length:0,Error:"Failed"},
+            "Cargo non-zero exit code fails cleanly");
+        check(UpdateSources.Parse("Cargo",new WinGetOutput{TimedOut=true,Output="broken"}) is {Rows.Length:0,Error:"TimedOut"},
+            "Cargo timeout takes precedence over partial output");
+
+        var extraVars=new Dictionary<string,string>();
+        var extraEnv=MakeEnv("pnpm-pipx",extraVars);
+        string pnpmHome=Path.Combine(probeRoot,"pnpm-pipx","pnpm-home");
+        string pipxBin=Path.Combine(probeRoot,"pnpm-pipx","pipx-bin");
+        Touch(Path.Combine(pnpmHome,"pnpm.exe"));
+        Touch(Path.Combine(pipxBin,"pipx.exe"));
+        extraVars["PNPM_HOME"]=pnpmHome;
+        extraVars["PIPX_BIN_DIR"]=pipxBin;
+        var extraProbes=UpdateSources.Probe(extraEnv).ToDictionary(p=>p.Name);
+        check(extraProbes["pnpm"] is {Tool.Exe:var pe,Location:"pnpm-home",Reason:null}&&pe.EndsWith("pnpm.exe",StringComparison.OrdinalIgnoreCase)&&
+              extraProbes["pipx"] is {Tool.Exe:var pxe,Location:"standard",Reason:null}&&pxe.EndsWith("pipx.exe",StringComparison.OrdinalIgnoreCase),
+            "discovery resolves PNPM_HOME and PIPX_BIN_DIR");
+        // Node-hosted pnpm.cjs fallback when pnpm.exe is absent
+        var cjsVars=new Dictionary<string,string>();
+        var cjsEnv=MakeEnv("pnpm-cjs",cjsVars);
+        string cjsNode=Path.Combine(probeRoot,"pnpm-cjs","node");
+        Touch(Path.Combine(cjsNode,"node.exe"));
+        Touch(Path.Combine(cjsNode,@"node_modules\pnpm\bin\pnpm.cjs"));
+        cjsVars["NVM_SYMLINK"]=cjsNode;
+        var cjsPnpm=UpdateSources.Probe(cjsEnv).Single(p=>p.Name=="pnpm");
+        check(cjsPnpm.Tool!=null&&cjsPnpm.Tool.Prefix.Single().EndsWith("pnpm.cjs",StringComparison.OrdinalIgnoreCase)&&cjsPnpm.Location=="nvm",
+            "discovery falls back to node + pnpm.cjs without cmd.exe");
+
+        // CommandPreview & targeted source retry RPC contract
+        check(UpdateSources.CommandPreview(new Package{Manager="WinGet",Source="winget",Id="Demo.App",Installed="1",Available="2"})
+            .StartsWith("winget upgrade --id Demo.App --exact --source winget ",StringComparison.Ordinal),
+            "CommandPreview formats validated WinGet command");
+        check(UpdateSources.CommandPreview(new Package{Manager="npm",Source="npm",Id="@org/pkg",Installed="1.0",Available="1.1"})
+            =="npm install --global @org/pkg@1.1 --no-audit --no-fund",
+            "CommandPreview formats npm command without host paths");
+        check(UpdateSources.CommandPreview(new Package{Manager="Cargo",Source="Cargo",Id="ripgrep",Installed="14.0",Available="14.1"})
+            =="cargo install-update ripgrep"&&
+              UpdateSources.CommandPreview(new Package{Manager="Cargo",Source="Cargo",Id="ripgrep",Installed="14.0",Available=""})
+            =="cargo install ripgrep",
+            "CommandPreview distinguishes Cargo updater and on-demand modes");
+        check(UpdateSources.CommandPreview(new Package{Manager="pnpm",Source="pnpm",Id="@scope/cli",Installed="1.0",Available="1.1"})
+            =="pnpm add --global @scope/cli@1.1"&&
+              UpdateSources.CommandPreview(new Package{Manager="pipx",Source="pipx",Id="black",Installed="24.0",Available=""})
+            =="pipx upgrade black"&&
+              UpdateSources.CommandPreview(new Package{Manager="PowerShell",Source="PowerShell",Id="Demo.Mod",Installed="1.0",Available=""})
+            =="Update-Module -Name Demo.Mod -Scope CurrentUser -Confirm:$false",
+            "CommandPreview formats pnpm, pipx and PowerShell safely");
+        reject(()=>UpdateSources.CommandPreview(new Package{Manager="npm",Source="npm",Id="--bad",Installed="1",Available="2"}),
+            "CommandPreview rejects unsafe package ID");
+        reject(()=>UpdateSources.CommandPreview(new Package{Manager="Chocolatey",Source="Chocolatey",Id="demo",Installed="1",Available="2",Pinned=true}),
+            "CommandPreview rejects pinned non-WinGet package");
+        check(Shell.HubPlan.ValidRows(Shell.HubAction.Copy,[new Package{Manager="Cargo",Id="ripgrep",Installed="1",Available="2"}])&&
+              !Shell.HubPlan.ValidRows(Shell.HubAction.Copy,[new Package{Manager="Scoop",Id="foo",Installed="1",Available="2",Pinned=true}]),
+            "HubPlan.ValidRows enforces Copy action constraints");
+        check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":93,"method":"hub.list","params":{"tab":"center","unknown":false,"sources":["npm","Cargo"]}}""").Method=="hub.list",
+            "RPC accepts hub.list center with valid retry source list");
+        reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":94,"method":"hub.list","params":{"tab":"center","unknown":false,"sources":["UnknownMgr"]}}"""),
+            "RPC rejects unknown source name in hub.list retry");
+        reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":95,"method":"hub.list","params":{"tab":"winget","unknown":false,"sources":["WinGet"]}}"""),
+            "RPC rejects sources filter on non-center tab");
+        check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":96,"method":"hub.prepare","params":{"action":"copy","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare",
+            "RPC accepts hub.prepare copy action");
 
         if(Environment.GetEnvironmentVariable("CLEANUP_STRESS_VAULT")=="1")StressVault(dir,check);
         var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));

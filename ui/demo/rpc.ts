@@ -128,8 +128,8 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
 let plan:string[]=[],aiDirect=false,hubAction=''
 const wingetUpdated=new Set<string>()
 const extraPackages=[
- ['npm','@example/agent','1.2.0','1.3.0'],['uv','ruff','0.12.1','0.12.2'],['pip','httpx','0.27.0','0.28.1'],
- ['Skills','ui-review','a146ffe','cf90a14'],['Cargo','ripgrep','14.0.0','14.1.0'],['VS Code','example.theme','3.1.0',''],['.NET','dotnet-format','5.1.0','']
+ ['npm','@example/agent','1.2.0','1.3.0'],['pnpm','biome','1.9.3','1.9.4'],['uv','ruff','0.12.1','0.12.2'],['pip','httpx','0.27.0','0.28.1'],
+ ['Skills','ui-review','a146ffe','cf90a14'],['Cargo','ripgrep','14.0.0','14.1.0'],['VS Code','example.theme','3.1.0',''],['.NET','dotnet-format','5.1.0',''],['pipx','black','24.10.0','']
 ].map(([manager,name,installed,available])=>({id:manager+'|'+name,key:manager+'|'+name,manager,name,installed,available,source:manager,idText:name,pinned:false}))
 const demoMissingSources=[
  {name:'Chocolatey',reason:'NotInstalled'},
@@ -170,7 +170,7 @@ const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:f
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
-type Params={offset?:number,confirmed?:boolean,direct?:boolean,save?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={offset?:number,confirmed?:boolean,direct?:boolean,save?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -237,7 +237,9 @@ async function dispatch(method:string,p:Params){
      '- Scoop: not_found [NotInstalled]',
      '- PowerShell: not_found [NoUserModules]',
      '- VS Code: found (standard)',
-     '- Cargo: found (cargo-home)'
+     '- Cargo: found (cargo-home)',
+     '- pnpm: found (pnpm-home)',
+     '- pipx: found (standard)'
    ].join('\n')
    try{await navigator.clipboard?.writeText(text)}catch{}
    return true
@@ -314,6 +316,12 @@ async function dispatch(method:string,p:Params){
      return 'ok'
    }
    if(action==='uninstall')return {rows:leftoverEntries.filter(available),scanFailed:false}
+   if(action==='copy'){
+     const row=[...wingetBase.map(x=>({...x,manager:'WinGet'})),...extraPackages].find(x=>x.id===ids[0])
+     const cmd=row?(row.manager==='WinGet'?`winget upgrade --id ${row.idText} --exact --source ${row.source}`:`${row.manager.toLowerCase()} update ${row.name}`):''
+     try{await navigator.clipboard?.writeText(cmd)}catch{}
+     return {copied:true}
+   }
    if(action==='update'){
     const tokens=ids.map((id,index)=>String(id).replace(/-dry$/,''))
     return (async()=>{
@@ -361,11 +369,16 @@ async function dispatch(method:string,p:Params){
    if(p.tab==='center'){
     const start=generation
     const batches=[]
-    for(const name of ['WinGet',...new Set(extraPackages.map(x=>x.manager))]){
-     await new Promise(resolve=>setTimeout(resolve,85))
+    const hook=(globalThis as any).__centerMock??{}
+    const failSet=new Set<string>(Array.isArray(hook.fail)?hook.fail:[])
+    const allNames=['WinGet',...new Set(extraPackages.map(x=>x.manager))]
+    const names=Array.isArray(p.sources)&&p.sources.length?allNames.filter(n=>p.sources!.includes(n)):allNames
+    for(const name of names){
+     await new Promise(resolve=>setTimeout(resolve,hook.delay??65))
      if(start!==generation)throw -32800
-     const rows=(name==='WinGet'?wingetBase.map(x=>({...x,manager:name})):extraPackages.filter(x=>x.manager===name)).filter(x=>!wingetUpdated.has(x.id))
-     const batch={name,rows}
+     const failed=failSet.has(name)
+     const rows=failed?[]:(name==='WinGet'?wingetBase.map(x=>({...x,manager:name})):extraPackages.filter(x=>x.manager===name)).filter(x=>!wingetUpdated.has(x.id))
+     const batch=failed?{name,error:'TimedOut',rows:[]}:{name,rows}
      emit('source.ready',batch)
      batches.push(batch)
     }

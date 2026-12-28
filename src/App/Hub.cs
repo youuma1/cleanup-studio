@@ -2,13 +2,14 @@ using System.Collections.Generic;
 using System.Threading;
 namespace CleanupStudio;
 internal sealed partial class Shell {
-    internal enum HubAction { Rollback, Show, Export, Update, Uninstall, Move, Toggle, Pin, Unpin, Remove }
+    internal enum HubAction { Rollback, Show, Copy, Export, Update, Uninstall, Move, Toggle, Pin, Unpin, Remove }
     internal sealed record HubPlan(Guid Id,long ExpiresAtMs,HubAction Action,object[] Rows){
         internal bool IsExpired(long nowMs)=>ExpiresAtMs<=nowMs;
         internal static bool TryParseAction(string raw,out HubAction action){
             switch(raw){
                 case "rollback":action=HubAction.Rollback;return true;
                 case "show":action=HubAction.Show;return true;
+                case "copy":action=HubAction.Copy;return true;
                 case "export":action=HubAction.Export;return true;
                 case "update":action=HubAction.Update;return true;
                 case "uninstall":action=HubAction.Uninstall;return true;
@@ -23,6 +24,7 @@ internal sealed partial class Shell {
         internal static bool ValidRows(HubAction action,object[] rows)=>rows.Length>0 && action switch {
             HubAction.Rollback=>rows.Length==1&&rows[0] is UndoRow,
             HubAction.Show=>rows.Length==1&&rows[0] is Package {Manager:"WinGet"},
+            HubAction.Copy=>rows.Length==1&&rows[0] is Package pkg&&(pkg.Manager=="WinGet"||!pkg.Pinned),
             HubAction.Export=>rows.Length==1&&rows[0] is "export",
             HubAction.Update=>rows.All(r=>r is Package) &&
                 (rows.Length==1||rows.All(r=>r is Package {PinsUnknown:false} pkg && (pkg.Manager=="WinGet"||!string.IsNullOrEmpty(pkg.Available)))),
@@ -117,14 +119,18 @@ internal sealed partial class Shell {
         return new {worker=AddRow(items,"export"),state,status=scan.Status??"",partial=scan.Partial,
             rows=scan.Packages.Select(x=>PackageRow(x,AddRow(items,x))).ToArray()};
     }
-    async Task<object> Center(int requestId,bool unknown,CancellationToken token){
-        var items=new Dictionary<Guid,object>();
+    async Task<object> Center(int requestId,bool unknown,CancellationToken token,HashSet<string> onlySources=null){
+        var items=onlySources!=null
+            ?hubItems.Where(kv=>kv.Value is not Package pkg||!onlySources.Contains(pkg.Manager))
+                .ToDictionary(kv=>kv.Key,kv=>kv.Value)
+            :new Dictionary<Guid,object>();
         var batches=new List<object>();
         var probes=UpdateSources.Probe();
         var missing=new List<object>();
         if(WinGet.PathToExe==null)missing.Add(new {name="WinGet",reason="NotInstalled"});
         foreach(var probe in probes)
             if(probe.Tool==null)missing.Add(new {name=probe.Name,reason=probe.Reason??"NotInstalled"});
+        var selectedProbes=onlySources==null?probes:probes.Where(p=>onlySources.Contains(p.Name)).ToArray();
         IProgress<object> progress=new Progress<object>(batch=>{
             if(operations.Active(requestId))Notify("source.ready",batch,requestId);
         });
@@ -139,6 +145,7 @@ internal sealed partial class Shell {
             }
         }
         async Task Windows(){
+            if(onlySources!=null&&!onlySources.Contains("WinGet"))return;
             if(WinGet.PathToExe==null)return;
             try{
                 var scan=await ScanWindows(unknown,token);
@@ -147,7 +154,7 @@ internal sealed partial class Shell {
                 Publish(new("WinGet",[],"Failed"));
             }
         }
-        await Task.WhenAll(Task.Run(Windows,token),Task.Run(()=>UpdateSources.Scan(Publish,token,probes),token));
+        await Task.WhenAll(Task.Run(Windows,token),Task.Run(()=>UpdateSources.Scan(Publish,token,selectedProbes),token));
         token.ThrowIfCancellationRequested();
         hubItems=items;
         return new {batches,missing};
@@ -157,12 +164,14 @@ internal sealed partial class Shell {
         var plan=hubPlan;
         hubPlan=null;
         if(req.Method=="hub.list"){
-            hubItems=new();
-            post=false;
             bool showUnknown=p.GetProperty("unknown").GetBoolean();
             includeUnknown=showUnknown;
             string tab=p.GetProperty("tab").GetString();
-            if(tab=="center")return await Center(req.Id,showUnknown,token);
+            HashSet<string> onlySources=tab=="center"&&p.TryGetProperty("sources",out var srcs)
+                ?srcs.EnumerateArray().Select(s=>s.GetString()).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                :null;
+            if(onlySources==null){hubItems=new();post=false;}
+            if(tab=="center")return await Center(req.Id,showUnknown,token,onlySources);
             var (snapshot,payload)=await Task.Run(()=>ListHub(tab,showUnknown,token),token);
             token.ThrowIfCancellationRequested();
             hubItems=snapshot;
@@ -189,6 +198,10 @@ internal sealed partial class Shell {
             var d=await WinGet.ShowPackageAsync(((Package)rows.Single()).Id,token);
             if(!d.Success)throw new IOException();
             return new {details=string.Join("\n",d.Publisher,d.Version,d.License,d.Homepage,d.Description)};
+        }
+        if(action==HubAction.Copy){
+            CopyTextToClipboard(UpdateSources.CommandPreview((Package)rows.Single(),includeUnknown));
+            return new {copied=true};
         }
         if(action==HubAction.Export&&rows.Single() is "export"){
             using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName="packages.json",DereferenceLinks=false};

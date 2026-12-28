@@ -882,5 +882,6 @@
   "Copy diagnostics": "Копировать диагностику",
   "Save TXT": "Сохранить TXT",
   "Diagnostics saved.": "Диагностика сохранена.",
-  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Только версия, ОС, режим и статусы источников. Без путей, имён пользователей и списка программ."
+  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Только версия, ОС, режим и статусы источников. Без путей, имён пользователей и списка программ.",
+  "Retry failed sources": "Повторить только сбои"
 }

@@ -882,5 +882,6 @@
   "Copy diagnostics": "Copiar diagnóstico",
   "Save TXT": "Guardar TXT",
   "Diagnostics saved.": "Diagnóstico guardado.",
-  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Solo versión, SO, modo y estado de fuentes. Sin rutas, usuarios ni aplicaciones."
+  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Solo versión, SO, modo y estado de fuentes. Sin rutas, usuarios ni aplicaciones.",
+  "Retry failed sources": "Reintentar fallidos"
 }

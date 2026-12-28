@@ -21,19 +21,19 @@ internal static class SupportDiagnostics {
         SourceEntry[] Sources);
 
     static readonly HashSet<string> AllowedSources=new(StringComparer.Ordinal){
-        "WinGet","npm","Skills","uv","pip","Chocolatey",".NET","GitHub CLI","Scoop","PowerShell","VS Code","Cargo"
+        "WinGet","npm","Skills","uv","pip","Chocolatey",".NET","GitHub CLI","Scoop","PowerShell","VS Code","Cargo","pnpm","pipx"
     };
     static readonly HashSet<string> AllowedReasons=new(StringComparer.Ordinal){
         "NotInstalled","MissingNpmCli","MissingSkills","NoGlobalTools","NoExtensions","NoUserModules",
         "CargoOnDemand","Partial","Failed","TimedOut"
     };
     static readonly HashSet<string> AllowedLocations=new(StringComparer.Ordinal){
-        "standard","nvm","fnm","volta","scoop","dotnet-root","venv","cargo-home","chocolatey-env"
+        "standard","nvm","fnm","volta","scoop","dotnet-root","venv","cargo-home","chocolatey-env","pnpm-home"
     };
     static readonly HashSet<string> ReservedWords=new(StringComparer.OrdinalIgnoreCase){
         "Cleanup","Studio","Windows","OS","Lite","Standalone","Unpacked","Portable","Standard","Sources",
         "found","not_found","partial","error","x64","arm64","x86","WinGet","npm","Skills","uv","pip",
-        "Chocolatey","Scoop","PowerShell","Code","Cargo","ok","no","id",
+        "Chocolatey","Scoop","PowerShell","Code","Cargo","pnpm","pipx","ok","no","id",
         "schemaVersion","mode","version","distribution","storageMode","arch","osArch","name","status","reason","location","support","diagnostics"
     };
 
