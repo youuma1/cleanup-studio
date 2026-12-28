@@ -135,14 +135,10 @@
  }
  let reversing=$state(false)
  function prepare(ids:string[],back=false){
-  const opener=document.activeElement
   return run(async()=>{
    reversing=back
    plan=await call('tweaks.prepare',{action:back?'undo':'apply',ids})
    await tick()
-   dialog.addEventListener('close',()=>{
-    if(opener instanceof HTMLElement)opener.focus()
-   },{once:true})
    dialog.showModal()
    dialog.scrollTop=0
   })
