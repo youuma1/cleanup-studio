@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -305,6 +306,112 @@ internal static class HardeningTests {
         check(UpdateSources.Reverse(savedUpdate) is {Installed:"2",Available:"1"},"restore exact previous version");
         savedUpdate.Success=false;
         check(UpdateSources.Reverse(savedUpdate)==null,"no reverse for failed install");
+
+        // Cargo updater and on-demand parsing + argument validation
+        const string cargoUpdateOut="Updating registry 'https://github.com/rust-lang/crates.io-index'\n\n"+
+            "Package        Installed  Latest   Needs update\n"+
+            "ripgrep        v14.0.0    v14.1.0  Yes\n"+
+            "bat            v0.24.0    v0.24.0  No\n"+
+            "git-tool       abcd123    ef56789  Yes\n";
+        var cargoOutdated=Inventory("Cargo",cargoUpdateOut);
+        check(cargoOutdated.Error==null&&cargoOutdated.Rows.Length==2&&
+              cargoOutdated.Rows.Any(r=>r.Id=="ripgrep"&&r.Installed=="v14.0.0"&&r.Available=="v14.1.0")&&
+              cargoOutdated.Rows.Any(r=>r.Id=="git-tool"&&r.Installed=="abcd123"&&r.Available=="ef56789"),
+            "Cargo install-update parses outdated crates and skips current rows");
+        check(UpdateSources.Arguments("Cargo",cargoOutdated.Rows.First(r=>r.Id=="ripgrep")).SequenceEqual(["install-update","ripgrep"]),
+            "Cargo updater upgrade uses install-update with separate crate argument");
+        var cargoMixed=Inventory("Cargo","Package Installed Latest Needs update\n--bad v1 v2 Yes\nfd-find v9.0.0 v10.0.0 Yes\n");
+        check(cargoMixed.Error=="Partial"&&cargoMixed.Rows.Single().Id=="fd-find",
+            "Cargo updater rejects option-like crate while preserving valid siblings");
+        var cargoOnDemand=UpdateSources.Parse("Cargo",new WinGetOutput{
+            Output="ripgrep v14.1.0:\n    rg.exe\nlocal-tool v0.1.0 (C:\\src\\local):\n    local.exe\n",ExitCode=0},cargoOnDemand:true);
+        check(cargoOnDemand.Error==null&&cargoOnDemand.Rows.Single() is {Id:"ripgrep",Installed:"14.1.0",Available:""},
+            "Cargo on-demand parses crates.io entries and skips binaries and local paths");
+        check(UpdateSources.Arguments("Cargo",cargoOnDemand.Rows.Single()).SequenceEqual(["install","ripgrep"]),
+            "Cargo on-demand upgrade uses cargo install");
+        check(UpdateSources.Parse("Cargo",new WinGetOutput{Output="--evil v1.0.0:\n    evil.exe\n",ExitCode=0},cargoOnDemand:true) is {Rows.Length:0,Error:"Partial"},
+            "Cargo on-demand rejects option-like crate");
+        reject(()=>UpdateSources.Arguments("Cargo",new Package{Manager="Cargo",Source="Cargo",Id="--all",Installed="1",Available="2"}),"reject option-like cargo crate");
+
+        // CLI path discovery across nvm, fnm, volta, DOTNET_ROOT, Python venv, Scoop shims and CARGO_HOME
+        string probeRoot=Path.Combine(dir,"cli-discovery");
+        static void Touch(string p){Directory.CreateDirectory(Path.GetDirectoryName(p)!);File.WriteAllText(p,"");}
+        UpdateSources.ProbeEnv MakeEnv(string name,Dictionary<string,string> vars){
+            string r=Path.Combine(probeRoot,name);
+            Directory.CreateDirectory(r);
+            return new UpdateSources.ProbeEnv(
+                Path.Combine(r,"home"),Path.Combine(r,"local"),Path.Combine(r,"roaming"),
+                Path.Combine(r,"programs"),Path.Combine(r,"programdata"),Path.Combine(r,"docs"),
+                Path.Combine(r,"sys32"),k=>vars.TryGetValue(k,out var v)?v:null);
+        }
+        var emptyProbes=UpdateSources.Probe(MakeEnv("empty",new(){["NVM_SYMLINK"]="relative\\dir",["CARGO_HOME"]=""}));
+        check(emptyProbes.Length==11&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
+            "empty discovery reports NotInstalled and ignores non-rooted env vars");
+
+        var nvmVars=new Dictionary<string,string>();
+        var nvmEnv=MakeEnv("nvm",nvmVars);
+        string nvmDir=Path.Combine(probeRoot,"nvm","active-node");
+        Touch(Path.Combine(nvmDir,"node.exe"));
+        Touch(Path.Combine(nvmDir,@"node_modules\npm\bin\npm-cli.js"));
+        nvmVars["NVM_SYMLINK"]=nvmDir;
+        var nvmProbes=UpdateSources.Probe(nvmEnv).ToDictionary(p=>p.Name);
+        check(nvmProbes["npm"] is {Tool.Exe:var ne,Location:"nvm",Reason:null}&&ne.Equals(Path.Combine(nvmDir,"node.exe"),StringComparison.OrdinalIgnoreCase)&&
+              nvmProbes["Skills"] is {Tool:null,Reason:"MissingSkills"},
+            "nvm symlink detects npm and reports MissingSkills when skills package is absent");
+
+        var fnmVars=new Dictionary<string,string>();
+        var fnmEnv=MakeEnv("fnm",fnmVars);
+        string fnmDir=Path.Combine(probeRoot,"fnm","fnm-root");
+        Touch(Path.Combine(fnmDir,@"node-versions\v9.0.0\installation\node.exe"));
+        Touch(Path.Combine(fnmDir,@"node-versions\v9.0.0\installation\node_modules\npm\bin\npm-cli.js"));
+        Touch(Path.Combine(fnmDir,@"node-versions\v22.1.0\installation\node.exe"));
+        Touch(Path.Combine(fnmDir,@"node-versions\v22.1.0\installation\node_modules\npm\bin\npm-cli.js"));
+        fnmVars["FNM_DIR"]=fnmDir;
+        var fnmNpm=UpdateSources.Probe(fnmEnv).Single(p=>p.Name=="npm");
+        check(fnmNpm.Location=="fnm"&&fnmNpm.Tool!.Exe.Contains("v22.1.0",StringComparison.OrdinalIgnoreCase),
+            "fnm version-aware sort picks v22.1.0 over v9.0.0");
+
+        var voltaVars=new Dictionary<string,string>();
+        var voltaEnv=MakeEnv("volta",voltaVars);
+        string voltaDir=Path.Combine(probeRoot,"volta","volta-home");
+        Touch(Path.Combine(voltaDir,@"tools\image\node\20.11.0\node.exe"));
+        Touch(Path.Combine(voltaDir,@"tools\image\node\20.11.0\node_modules\npm\bin\npm-cli.js"));
+        voltaVars["VOLTA_HOME"]=voltaDir;
+        var voltaNpm=UpdateSources.Probe(voltaEnv).Single(p=>p.Name=="npm");
+        check(voltaNpm.Location=="volta"&&voltaNpm.Tool!=null,"Volta image detects node and npm");
+
+        var devVars=new Dictionary<string,string>();
+        var devEnv=MakeEnv("dev",devVars);
+        string dotnetRoot=Path.Combine(probeRoot,"dev","custom-dotnet");
+        string venvRoot=Path.Combine(probeRoot,"dev","my-venv");
+        string scoopRoot=Path.Combine(probeRoot,"dev","scoop-root");
+        string cargoHome=Path.Combine(probeRoot,"dev","cargo-home");
+        Touch(Path.Combine(dotnetRoot,"dotnet.exe"));
+        Touch(Path.Combine(venvRoot,@"Scripts\python.exe"));
+        Touch(Path.Combine(scoopRoot,@"shims\uv.exe"));
+        Touch(Path.Combine(scoopRoot,@"shims\gh.exe"));
+        Touch(Path.Combine(scoopRoot,@"apps\scoop\current\bin\scoop.ps1"));
+        Touch(Path.Combine(devEnv.SystemDir,@"WindowsPowerShell\v1.0\powershell.exe"));
+        Touch(Path.Combine(cargoHome,@"bin\cargo.exe"));
+        devVars["DOTNET_ROOT"]=dotnetRoot;
+        devVars["VIRTUAL_ENV"]=venvRoot;
+        devVars["SCOOP"]=scoopRoot;
+        devVars["CARGO_HOME"]=cargoHome;
+        var devProbes=UpdateSources.Probe(devEnv).ToDictionary(p=>p.Name);
+        check(devProbes[".NET"] is {Tool:null,Reason:"NoGlobalTools",Location:"dotnet-root"}&&
+              devProbes["pip"] is {Tool.Variant:"venv",Location:"venv",Reason:null}&&
+              devProbes["uv"] is {Tool:not null,Location:"scoop"}&&
+              devProbes["GitHub CLI"] is {Tool:null,Reason:"NoExtensions",Location:"scoop"}&&
+              devProbes["Scoop"] is {Tool:not null,Location:"scoop"}&&
+              devProbes["PowerShell"] is {Tool:null,Reason:"NoUserModules"}&&
+              devProbes["Cargo"] is {Tool.Variant:"on-demand",Reason:"CargoOnDemand",Location:"cargo-home"},
+            "discovery resolves DOTNET_ROOT, venv, Scoop shims, Cargo on-demand and specific missing reasons");
+        Directory.CreateDirectory(Path.Combine(devEnv.Home,@".dotnet\tools"));
+        Touch(Path.Combine(cargoHome,@"bin\cargo-install-update.exe"));
+        var devProbes2=UpdateSources.Probe(devEnv).ToDictionary(p=>p.Name);
+        check(devProbes2[".NET"] is {Tool:not null,Reason:null,Location:"dotnet-root"}&&
+              devProbes2["Cargo"] is {Tool.Variant:"updater",Reason:null,Location:"cargo-home"},
+            "adding .dotnet/tools and cargo-install-update activates full modes");
 
         if(Environment.GetEnvironmentVariable("CLEANUP_STRESS_VAULT")=="1")StressVault(dir,check);
         var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));

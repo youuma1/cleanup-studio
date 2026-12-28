@@ -869,5 +869,13 @@
   "Managers contact registries and may run install scripts.": "Paketmanager greifen auf Paketquellen zu und können Installationsskripte ausführen.",
   "Scan all sources": "Alle Quellen prüfen",
   "On demand": "Auf Anfrage",
-  "No version comparison. The manager checks when you update.": "Kein Versionsvergleich. Der Paketmanager prüft beim Aktualisieren."
+  "No version comparison. The manager checks when you update.": "Kein Versionsvergleich. Der Paketmanager prüft beim Aktualisieren.",
+  "Unavailable sources": "Nicht verfügbare Quellen",
+  "NotInstalled": "Nicht installiert",
+  "MissingNpmCli": "Node gefunden; npm-CLI nicht gefunden",
+  "MissingSkills": "Node gefunden; globale skills-CLI nicht gefunden",
+  "NoGlobalTools": "Kein Ordner für globale Tools",
+  "NoExtensions": "Kein Erweiterungsordner",
+  "NoUserModules": "Kein Ordner für Benutzermodule",
+  "CargoOnDemand": "cargo-install-update nicht gefunden; Modus auf Anfrage"
 }

@@ -11,9 +11,12 @@
  type Listing={rows:Row[],worker:string,state?:string,status?:string,partial?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={id?:string,key?:string,name:string,state:string,code?:number,success?:boolean}
  import {t} from './locale.svelte'
- type Batch={name:string,error?:string,rows:Row[]}
+ type Batch={name:string,error?:string,reason?:string,rows:Row[]}
+ type MissingSource={name:string,reason:string}
  let extended=$state(false),source=$state(''),manual=$state(false)
  let batches=$state.raw<Batch[]>([])
+ let missing=$state.raw<MissingSource[]>([])
+ const selectedReason=$derived(source?batches.find(b=>b.name===source)?.reason??'':'')
  const isManual=(r:Row)=>!!r.manager&&r.manager!=='WinGet'&&!r.available
  function receive(batch:Batch){
   batches=[...batches.filter(b=>b.name!==batch.name),batch]
@@ -69,17 +72,18 @@
   tab=key;query='';filter='all';wingetFilter='all';picked=[];rows=[];data=undefined
  }
  async function load(key:string){
-  reset(key);source='';manual=false;batches=[];if(key==='tweaks')return
+  reset(key);source='';manual=false;batches=[];missing=[];if(key==='tweaks')return
   loading=true
   if(key==='winget'&&extended){
    const onBatch=(e:Event)=>receive((e as CustomEvent<Batch>).detail)
    events.addEventListener('source.ready',onBatch)
    try{
-    const response=await call<{batches:Batch[]}>('hub.list',{tab:'center',unknown})
+    const response=await call<{batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown})
     batches=response.batches
+    missing=response.missing??[]
     rows=batches.flatMap(b=>b.rows)
     data={worker:'',rows:[],state:actionable.length?'updates':'current'}
-   }catch(e){rows=[];batches=[];throw e}
+   }catch(e){rows=[];batches=[];missing=[];throw e}
    finally{events.removeEventListener('source.ready',onBatch);loading=false}
    return
   }
@@ -227,6 +231,17 @@
   {#if loading}<button onclick={()=>call('cancel')}>{t('Checking…')} · {t('Cancel')}</button>{/if}
  </div>
  {#if manual}<p class="wg-warn">{t('No version comparison. The manager checks when you update.')}</p>{/if}
+ {#if selectedReason}<p class="wg-warn">{t(selectedReason)}</p>{/if}
+ {#if !loading&&missing.length}
+  <details class="source-diag" data-source-diag>
+   <summary>{t('Unavailable sources')} · {missing.length}</summary>
+   <div class="source-diag-list">
+    {#each missing as item (item.name)}
+     <div class="source-diag-row"><b>{item.name}</b><span>{t(item.reason)}</span></div>
+    {/each}
+   </div>
+  </details>
+ {/if}
 {/if}
 <fieldset disabled={!!busy&&!current}>
  {#if results.length&&(tab==='history'||tab==='winget')}
@@ -441,6 +456,12 @@
  .sources b{color:var(--muted);font-variant-numeric:tabular-nums}
  .sources button[aria-pressed=true]{color:var(--mint);background:var(--tint);border-color:currentColor}
  .sources .issue{border-style:dashed}
+ .source-diag{margin:0 0 12px;padding:8px 12px;background:var(--panel);border:1px solid var(--hairline);border-radius:12px;font-size:12.5px}
+ .source-diag summary{cursor:pointer;color:var(--muted);font-weight:600}
+ .source-diag-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 14px;margin-top:8px}
+ .source-diag-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;overflow-wrap:anywhere}
+ .source-diag-row b{font-size:12.5px;white-space:nowrap}
+ .source-diag-row span{color:var(--muted);font-size:12px;text-align:right;overflow-wrap:anywhere}
  .wg-version{overflow-wrap:anywhere}
  dialog form{max-height:70vh;overflow:auto}
  dialog .confirm-actions{position:sticky;bottom:0;background:var(--panel)}

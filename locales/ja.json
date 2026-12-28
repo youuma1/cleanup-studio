@@ -869,5 +869,13 @@
   "Managers contact registries and may run install scripts.": "パッケージ管理ツールはレジストリに接続し、インストールスクリプトを実行することがあります。",
   "Scan all sources": "すべてのソースを確認",
   "On demand": "オンデマンド",
-  "No version comparison. The manager checks when you update.": "バージョンを比較できません。更新時にマネージャーが確認します。"
+  "No version comparison. The manager checks when you update.": "バージョンを比較できません。更新時にマネージャーが確認します。",
+  "Unavailable sources": "利用できないソース",
+  "NotInstalled": "未インストール",
+  "MissingNpmCli": "Node は検出されましたが npm CLI が見つかりません",
+  "MissingSkills": "Node は検出されましたがグローバル skills CLI が見つかりません",
+  "NoGlobalTools": "グローバルツール用フォルダーがありません",
+  "NoExtensions": "拡張機能フォルダーがありません",
+  "NoUserModules": "ユーザーモジュール用フォルダーがありません",
+  "CargoOnDemand": "cargo-install-update が見つかりません（オンデマンドモード）"
 }

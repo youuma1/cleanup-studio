@@ -119,13 +119,18 @@ internal sealed partial class Shell {
     async Task<object> Center(int requestId,bool unknown,CancellationToken token){
         var items=new Dictionary<Guid,object>();
         var batches=new List<object>();
+        var probes=UpdateSources.Probe();
+        var missing=new List<object>();
+        if(WinGet.PathToExe==null)missing.Add(new {name="WinGet",reason="NotInstalled"});
+        foreach(var probe in probes)
+            if(probe.Tool==null)missing.Add(new {name=probe.Name,reason=probe.Reason??"NotInstalled"});
         IProgress<object> progress=new Progress<object>(batch=>{
             if(operations.Active(requestId))Notify("source.ready",batch,requestId);
         });
         void Publish(UpdateSources.Report report){
             token.ThrowIfCancellationRequested();
             lock(items){
-                var batch=new {name=report.Name,error=report.Error,
+                var batch=new {name=report.Name,error=report.Error,reason=report.Reason,
                     rows=report.Rows.Select(x=>PackageRow(x,AddRow(items,x))).ToArray()};
                 batches.Add(batch);
                 progress.Report(batch);
@@ -140,10 +145,10 @@ internal sealed partial class Shell {
                 Publish(new("WinGet",[],"Failed"));
             }
         }
-        await Task.WhenAll(Task.Run(Windows,token),Task.Run(()=>UpdateSources.Scan(Publish,token),token));
+        await Task.WhenAll(Task.Run(Windows,token),Task.Run(()=>UpdateSources.Scan(Publish,token,probes),token));
         token.ThrowIfCancellationRequested();
         hubItems=items;
-        return new {batches};
+        return new {batches,missing};
     }
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;

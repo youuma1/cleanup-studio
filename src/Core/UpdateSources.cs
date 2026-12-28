@@ -12,41 +12,272 @@ namespace CleanupStudio;
 
 // Only the host chooses executables and argument templates. Never execute a renderer-supplied command.
 internal static class UpdateSources {
-    internal sealed record Tool(string Name,string Exe,string[] Prefix);
-    internal sealed record Report(string Name,Package[] Rows,string Error=null);
-    static string Folder(Environment.SpecialFolder folder)=>Environment.GetFolderPath(folder);
-    static readonly string Local=Folder(Environment.SpecialFolder.LocalApplicationData);
-    static readonly string Programs=Folder(Environment.SpecialFolder.ProgramFiles);
-    static readonly string Home=Folder(Environment.SpecialFolder.UserProfile);
-    internal static IEnumerable<Tool> Detect(){
-        string node=Path.Combine(Programs,@"nodejs\node.exe");
-        string npm=Path.Combine(Programs,@"nodejs\node_modules\npm\bin\npm-cli.js");
-        if(File.Exists(node)&&File.Exists(npm))yield return new("npm",node,[npm]);
-        var skills=Path.Combine(Folder(Environment.SpecialFolder.ApplicationData),@"npm\node_modules\skills\bin\cli.mjs");
-        if(File.Exists(node)&&File.Exists(skills))yield return new("Skills",node,[skills]);
-        var uv=Path.Combine(Home,@".local\bin\uv.exe");
-        if(File.Exists(uv))yield return new("uv",uv,[]);
-        var python=Enumerable.Range(9,8).Reverse().Select(v=>Path.Combine(Local,"Programs","Python","Python3"+v,"python.exe")).FirstOrDefault(File.Exists);
-        if(python!=null)yield return new("pip",python,["-I","-m","pip","--disable-pip-version-check","--no-input"]);
-        var choco=Path.Combine(Folder(Environment.SpecialFolder.CommonApplicationData),@"chocolatey\bin\choco.exe");
-        if(File.Exists(choco))yield return new("Chocolatey",choco,[]);
-        var dotnet=Path.Combine(Programs,@"dotnet\dotnet.exe");
-        if(File.Exists(dotnet)&&Directory.Exists(Path.Combine(Home,@".dotnet\tools")))yield return new(".NET",dotnet,[]);
-        var gh=Path.Combine(Programs,@"GitHub CLI\gh.exe");
-        if(File.Exists(gh)&&Directory.Exists(Path.Combine(Local,@"GitHub CLI\extensions")))yield return new("GitHub CLI",gh,[]);
-        var ps=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
-        if(File.Exists(ps)&&File.Exists(Path.Combine(Home,@"scoop\apps\scoop\current\bin\scoop.ps1")))
-            yield return new("Scoop",ps,["-NoLogo","-NoProfile","-NonInteractive","-File",Path.Combine(Home,@"scoop\apps\scoop\current\bin\scoop.ps1")]);
-        if(File.Exists(ps)&&Directory.Exists(Path.Combine(Folder(Environment.SpecialFolder.MyDocuments),@"WindowsPowerShell\Modules")))
-            yield return new("PowerShell",ps,["-NoLogo","-NoProfile","-NonInteractive","-Command"]);
-        foreach(string dir in new[]{Path.Combine(Local,@"Programs\Microsoft VS Code"),Path.Combine(Programs,"Microsoft VS Code")}){
-            string exe=Path.Combine(dir,"Code.exe");
-            if(!File.Exists(exe))continue;
-            var cli=Directory.EnumerateDirectories(dir).Where(x=>Regex.IsMatch(Path.GetFileName(x),"^[a-f0-9]{10}$"))
-                .Prepend(dir).Select(x=>Path.Combine(x,@"resources\app\out\cli.js")).FirstOrDefault(File.Exists);
-            if(cli!=null){yield return new("VS Code",exe,[cli]);break;}
+    internal sealed record Tool(string Name,string Exe,string[] Prefix,string Variant=null,string ExtraPath=null);
+    internal sealed record ProbeResult(string Name,Tool Tool,string Reason=null,string Location=null);
+    internal sealed record Report(string Name,Package[] Rows,string Error=null,string Reason=null);
+    internal sealed record ProbeEnv(
+        string Home,string Local,string Roaming,string Programs,string ProgramData,string Documents,string SystemDir,
+        Func<string,string> Env){
+        internal static ProbeEnv Current()=>new(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            Environment.SystemDirectory,
+            Environment.GetEnvironmentVariable);
+        internal string Var(string key){
+            string value=Env?.Invoke(key)?.Trim().Trim('"');
+            return IsRooted(value)?value:null;
         }
     }
+
+    static bool IsRooted(string path)=>!string.IsNullOrWhiteSpace(path)&&Path.IsPathFullyQualified(path);
+    static string Combine(string root,params string[] parts)=>IsRooted(root)?Path.Combine([root,..parts]):null;
+    static bool HasFile(string path){
+        if(!IsRooted(path))return false;
+        try{return File.Exists(path);}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PathTooLongException){return false;}
+    }
+    static bool HasDir(string path){
+        if(!IsRooted(path))return false;
+        try{return Directory.Exists(path);}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PathTooLongException){return false;}
+    }
+    static Version ParseDirVersion(string path){
+        string name=Path.GetFileName(path);
+        if(string.IsNullOrEmpty(name))return null;
+        if(name[0] is 'v' or 'V')name=name[1..];
+        int dash=name.IndexOfAny(['-','+']);
+        if(dash>0)name=name[..dash];
+        return Version.TryParse(name,out var version)?version:null;
+    }
+    static string[] ChildDirs(string path,int limit=32,bool versionSort=false){
+        if(!HasDir(path))return [];
+        try{
+            var dirs=Directory.EnumerateDirectories(path);
+            if(versionSort)
+                return dirs.OrderByDescending(ParseDirVersion)
+                    .ThenByDescending(Path.GetFileName,StringComparer.OrdinalIgnoreCase)
+                    .Take(limit).ToArray();
+            return dirs.OrderByDescending(Path.GetFileName,StringComparer.OrdinalIgnoreCase).Take(limit).ToArray();
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or PathTooLongException){return [];}
+    }
+    static string[] DistinctPaths(params string[] paths)=>paths.Where(IsRooted).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    static string[] ScoopRoots(ProbeEnv env)=>DistinctPaths(env.Var("SCOOP"),Combine(env.Home,"scoop"));
+    static string[] CargoBins(ProbeEnv env)=>DistinctPaths(
+        [Combine(env.Var("CARGO_HOME"),"bin"),Combine(env.Home,@".cargo\bin"),..ScoopRoots(env).Select(r=>Path.Combine(r,"shims"))]);
+
+    static (string Exe,string Dir,string Location) FindNode(ProbeEnv env,string[] scoopRoots,string voltaHome){
+        var candidates=new List<(string Dir,string Location)>();
+        void AddDir(string dir,string loc){if(IsRooted(dir))candidates.Add((dir,loc));}
+        AddDir(Combine(env.Programs,"nodejs"),"standard");
+        AddDir(env.Var("NVM_SYMLINK"),"nvm");
+        AddDir(env.Var("FNM_MULTISHELL_PATH"),"fnm");
+        foreach(string fnmRoot in DistinctPaths(env.Var("FNM_DIR"),Combine(env.Roaming,"fnm"),Combine(env.Local,"fnm"))){
+            AddDir(Path.Combine(fnmRoot,@"aliases\default\installation"),"fnm");
+            foreach(string ver in ChildDirs(Path.Combine(fnmRoot,"node-versions"),16,versionSort:true))
+                AddDir(Path.Combine(ver,"installation"),"fnm");
+        }
+        foreach(string nvmRoot in DistinctPaths(env.Var("NVM_HOME"),Combine(env.Roaming,"nvm"),Combine(env.Local,"nvm")))
+            foreach(string ver in ChildDirs(nvmRoot,16,versionSort:true))
+                if(ParseDirVersion(ver)!=null)AddDir(ver,"nvm");
+        if(IsRooted(voltaHome)){
+            foreach(string ver in ChildDirs(Path.Combine(voltaHome,@"tools\image\node"),16,versionSort:true))
+                AddDir(ver,"volta");
+            AddDir(Path.Combine(voltaHome,"bin"),"volta");
+        }
+        foreach(string scoop in scoopRoots){
+            AddDir(Path.Combine(scoop,@"apps\nodejs\current"),"scoop");
+            AddDir(Path.Combine(scoop,@"apps\nodejs-lts\current"),"scoop");
+            AddDir(Path.Combine(scoop,"shims"),"scoop");
+        }
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var (dir,loc) in candidates){
+            if(!seen.Add(dir))continue;
+            string exe=Path.Combine(dir,"node.exe");
+            if(HasFile(exe))return (exe,dir,loc);
+        }
+        return (null,null,null);
+    }
+
+    static (string Exe,string Location,string Variant) FindPython(ProbeEnv env,string[] scoopRoots){
+        foreach(int v in Enumerable.Range(9,8).Reverse()){
+            string userPy=Combine(env.Local,"Programs","Python","Python3"+v,"python.exe");
+            if(HasFile(userPy))return (userPy,"standard",null);
+            string sysPy=Combine(env.Programs,"Python3"+v,"python.exe");
+            if(HasFile(sysPy))return (sysPy,"standard",null);
+        }
+        foreach(string scoop in scoopRoots){
+            string scoopPy=Path.Combine(scoop,@"apps\python\current\python.exe");
+            if(HasFile(scoopPy))return (scoopPy,"scoop","scoop");
+        }
+        var venvs=new List<string>();
+        string activeVenv=Combine(env.Var("VIRTUAL_ENV"),@"Scripts\python.exe");
+        if(activeVenv!=null)venvs.Add(activeVenv);
+        string condaPy=Combine(env.Var("CONDA_PREFIX"),"python.exe");
+        if(condaPy!=null)venvs.Add(condaPy);
+        string dotVenv=Combine(env.Home,@".venv\Scripts\python.exe");
+        if(dotVenv!=null)venvs.Add(dotVenv);
+        string homeVenv=Combine(env.Home,@"venv\Scripts\python.exe");
+        if(homeVenv!=null)venvs.Add(homeVenv);
+        foreach(string dir in ChildDirs(Combine(env.Home,".virtualenvs"),16))
+            venvs.Add(Path.Combine(dir,@"Scripts\python.exe"));
+        foreach(string py in DistinctPaths(venvs.ToArray()))
+            if(HasFile(py))return (py,"venv","venv");
+        return (null,null,null);
+    }
+
+    internal static ProbeResult[] Probe(ProbeEnv env=null){
+        env??=ProbeEnv.Current();
+        var list=new List<ProbeResult>(11);
+        string[] scoopRoots=ScoopRoots(env);
+        string voltaHome=env.Var("VOLTA_HOME")??Combine(env.Local,"Volta");
+        var (nodeExe,nodeDir,nodeLoc)=FindNode(env,scoopRoots,voltaHome);
+
+        // npm
+        if(nodeExe==null)list.Add(new("npm",null,"NotInstalled"));
+        else{
+            var npmCandidates=new List<string>{
+                Path.Combine(nodeDir,@"node_modules\npm\bin\npm-cli.js"),
+                Combine(env.Roaming,@"npm\node_modules\npm\bin\npm-cli.js")
+            };
+            if(nodeLoc=="volta"&&IsRooted(voltaHome))
+                foreach(string ver in ChildDirs(Path.Combine(voltaHome,@"tools\image\npm"),8,versionSort:true))
+                    npmCandidates.Add(Path.Combine(ver,@"bin\npm-cli.js"));
+            foreach(string scoop in scoopRoots){
+                npmCandidates.Add(Path.Combine(scoop,@"apps\nodejs\current\node_modules\npm\bin\npm-cli.js"));
+                npmCandidates.Add(Path.Combine(scoop,@"apps\nodejs-lts\current\node_modules\npm\bin\npm-cli.js"));
+            }
+            string npmCli=npmCandidates.FirstOrDefault(HasFile);
+            list.Add(npmCli!=null
+                ?new("npm",new("npm",nodeExe,[npmCli]),null,nodeLoc)
+                :new("npm",null,"MissingNpmCli",nodeLoc));
+        }
+
+        // Skills
+        if(nodeExe==null)list.Add(new("Skills",null,"NotInstalled"));
+        else{
+            var skillCandidates=new List<string>{
+                Combine(env.Roaming,@"npm\node_modules\skills\bin\cli.mjs"),
+                Path.Combine(nodeDir,@"node_modules\skills\bin\cli.mjs"),
+                Combine(voltaHome,@"tools\image\packages\skills\node_modules\skills\bin\cli.mjs")
+            };
+            foreach(string scoop in scoopRoots){
+                skillCandidates.Add(Path.Combine(scoop,@"persist\nodejs\bin\node_modules\skills\bin\cli.mjs"));
+                skillCandidates.Add(Path.Combine(scoop,@"persist\nodejs-lts\bin\node_modules\skills\bin\cli.mjs"));
+            }
+            string skills=skillCandidates.FirstOrDefault(HasFile);
+            list.Add(skills!=null
+                ?new("Skills",new("Skills",nodeExe,[skills]),null,nodeLoc)
+                :new("Skills",null,"MissingSkills",nodeLoc));
+        }
+
+        // uv
+        var uvCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Home,@".local\bin\uv.exe"),"standard"),
+            (Combine(env.Var("CARGO_HOME"),@"bin\uv.exe"),"cargo-home"),
+            (Combine(env.Home,@".cargo\bin\uv.exe"),"cargo-home")
+        };
+        foreach(string scoop in scoopRoots)uvCandidates.Add((Path.Combine(scoop,@"shims\uv.exe"),"scoop"));
+        var uvHit=uvCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        list.Add(uvHit.Path!=null?new("uv",new("uv",uvHit.Path,[]),null,uvHit.Loc):new("uv",null,"NotInstalled"));
+
+        // pip
+        var (pyExe,pyLoc,pyVar)=FindPython(env,scoopRoots);
+        list.Add(pyExe!=null
+            ?new("pip",new("pip",pyExe,["-I","-m","pip","--disable-pip-version-check","--no-input"],pyVar),null,pyLoc)
+            :new("pip",null,"NotInstalled"));
+
+        // Chocolatey
+        var chocoHit=new (string Path,string Loc)[]{
+            (Combine(env.ProgramData,@"chocolatey\bin\choco.exe"),"standard"),
+            (Combine(env.Var("ChocolateyInstall"),@"bin\choco.exe"),"chocolatey-env")
+        }.FirstOrDefault(c=>HasFile(c.Path));
+        list.Add(chocoHit.Path!=null?new("Chocolatey",new("Chocolatey",chocoHit.Path,[]),null,chocoHit.Loc):new("Chocolatey",null,"NotInstalled"));
+
+        // .NET
+        var dotnetCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("DOTNET_ROOT"),"dotnet.exe"),"dotnet-root"),
+            (Combine(env.Programs,@"dotnet\dotnet.exe"),"standard"),
+            (Combine(env.Home,@".dotnet\dotnet.exe"),"standard")
+        };
+        foreach(string scoop in scoopRoots){
+            dotnetCandidates.Add((Path.Combine(scoop,@"apps\dotnet-sdk\current\dotnet.exe"),"scoop"));
+            dotnetCandidates.Add((Path.Combine(scoop,@"shims\dotnet.exe"),"scoop"));
+        }
+        var dotnetHit=dotnetCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        if(dotnetHit.Path==null)list.Add(new(".NET",null,"NotInstalled"));
+        else if(!HasDir(Combine(env.Home,@".dotnet\tools")))list.Add(new(".NET",null,"NoGlobalTools",dotnetHit.Loc));
+        else list.Add(new(".NET",new(".NET",dotnetHit.Path,[]),null,dotnetHit.Loc));
+
+        // GitHub CLI
+        var ghCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Programs,@"GitHub CLI\gh.exe"),"standard"),
+            (Combine(env.Local,@"Programs\GitHub CLI\gh.exe"),"standard")
+        };
+        foreach(string scoop in scoopRoots)ghCandidates.Add((Path.Combine(scoop,@"shims\gh.exe"),"scoop"));
+        var ghHit=ghCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        if(ghHit.Path==null)list.Add(new("GitHub CLI",null,"NotInstalled"));
+        else if(!HasDir(Combine(env.Local,@"GitHub CLI\extensions")))list.Add(new("GitHub CLI",null,"NoExtensions",ghHit.Loc));
+        else list.Add(new("GitHub CLI",new("GitHub CLI",ghHit.Path,[]),null,ghHit.Loc));
+
+        // Scoop & PowerShell
+        string ps=Combine(env.SystemDir,@"WindowsPowerShell\v1.0\powershell.exe");
+        string scoopPs1=scoopRoots.SelectMany(r=>new[]{
+            Path.Combine(r,@"apps\scoop\current\bin\scoop.ps1"),
+            Path.Combine(r,@"shims\scoop.ps1")
+        }).FirstOrDefault(HasFile);
+        list.Add(HasFile(ps)&&scoopPs1!=null
+            ?new("Scoop",new("Scoop",ps,["-NoLogo","-NoProfile","-NonInteractive","-File",scoopPs1]),null,"scoop")
+            :new("Scoop",null,"NotInstalled"));
+
+        if(!HasFile(ps))list.Add(new("PowerShell",null,"NotInstalled"));
+        else if(!HasDir(Combine(env.Documents,@"WindowsPowerShell\Modules")))list.Add(new("PowerShell",null,"NoUserModules","standard"));
+        else list.Add(new("PowerShell",new("PowerShell",ps,["-NoLogo","-NoProfile","-NonInteractive","-Command"]),null,"standard"));
+
+        // VS Code
+        var vsCandidates=new List<(string Dir,string Loc)>{
+            (Combine(env.Local,@"Programs\Microsoft VS Code"),"standard"),
+            (Combine(env.Programs,"Microsoft VS Code"),"standard")
+        };
+        foreach(string scoop in scoopRoots)vsCandidates.Add((Path.Combine(scoop,@"apps\vscode\current"),"scoop"));
+        Tool vscode=null;string vsLoc=null;
+        foreach(var (dir,loc) in vsCandidates){
+            if(!IsRooted(dir))continue;
+            string exe=Path.Combine(dir,"Code.exe");
+            if(!HasFile(exe))continue;
+            var cli=ChildDirs(dir,32).Where(x=>Regex.IsMatch(Path.GetFileName(x),"^[a-f0-9]{10}$"))
+                .Prepend(dir).Select(x=>Path.Combine(x,@"resources\app\out\cli.js")).FirstOrDefault(HasFile);
+            if(cli!=null){vscode=new("VS Code",exe,[cli]);vsLoc=loc;break;}
+        }
+        list.Add(vscode!=null?new("VS Code",vscode,null,vsLoc):new("VS Code",null,"NotInstalled"));
+
+        // Cargo
+        string[] cargoBins=CargoBins(env);
+        string cargoExe=null,cargoLoc=null;
+        foreach(string bin in cargoBins){
+            string candidate=Path.Combine(bin,"cargo.exe");
+            if(HasFile(candidate)){
+                cargoExe=candidate;
+                cargoLoc=scoopRoots.Any(r=>bin.StartsWith(r,StringComparison.OrdinalIgnoreCase))?"scoop":"cargo-home";
+                break;
+            }
+        }
+        if(cargoExe==null)list.Add(new("Cargo",null,"NotInstalled"));
+        else{
+            string updater=cargoBins.Select(b=>Path.Combine(b,"cargo-install-update.exe")).FirstOrDefault(HasFile);
+            if(updater!=null)
+                list.Add(new("Cargo",new("Cargo",cargoExe,[],"updater",Path.GetDirectoryName(updater)),null,cargoLoc));
+            else
+                list.Add(new("Cargo",new("Cargo",cargoExe,[],"on-demand"),"CargoOnDemand",cargoLoc));
+        }
+
+        return list.ToArray();
+    }
+
+    internal static IEnumerable<Tool> Detect(ProbeEnv env=null)=>Probe(env).Where(x=>x.Tool!=null).Select(x=>x.Tool);
 
     static bool Valid(string name,string id)=>id!=null&&id.Length<=180&&!id.Contains("..",StringComparison.Ordinal)
         &&Regex.IsMatch(id,name switch{
@@ -55,7 +286,7 @@ internal static class UpdateSources {
             "VS Code"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z0-9._-]+\z",
             _=>@"\A[a-zA-Z0-9][a-zA-Z0-9._-]*\z"});
     static bool VersionToken(string v)=>v!=null&&Regex.IsMatch(v,@"\A[0-9a-zA-Z][0-9a-zA-Z.+_-]{0,95}\z");
-    internal static string[] Arguments(string name,Package row=null){
+    internal static string[] Arguments(string name,Package row=null,bool onDemand=false){
         bool scan=row==null;
         string id=row?.Id,version=row?.Available;
         if(!scan&&(name is "npm" or "pip" or "Chocolatey"&&string.IsNullOrEmpty(version)||!Valid(name,id)||row.Pinned||row.Manager!=name||!string.IsNullOrEmpty(version)&&!VersionToken(version)))throw new InvalidOperationException();
@@ -69,6 +300,7 @@ internal static class UpdateSources {
             "GitHub CLI"=>scan?["extension","list"]:["extension","upgrade",id],
             "VS Code"=>scan?["--list-extensions","--show-versions"]:["--install-extension",id],
             "Scoop"=>scan?["status"]:["update",id],
+            "Cargo"=>scan?(onDemand?["install","--list"]:["install-update","--list"]):(string.IsNullOrEmpty(version)?["install",id]:["install-update",id]),
             "PowerShell"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\WindowsPowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
                 ["$ErrorActionPreference='Stop'; Update-Module -Name $env:CLEANUP_MODULE -Scope CurrentUser -Confirm:$false"],
             _=>throw new InvalidOperationException()
@@ -76,14 +308,14 @@ internal static class UpdateSources {
     }
 
     static readonly JsonDocumentOptions InventoryJson=new(){AllowDuplicateProperties=false};
-    internal static Report Parse(string name,WinGetOutput result){
+    internal static Report Parse(string name,WinGetOutput result,bool cargoOnDemand=false){
         if(result.TimedOut)return new(name,[],"TimedOut");
         if(result.Truncated||result.ExitCode!=0&&!(result.ExitCode==1&&name is "npm" or "Skills")&&!(result.ExitCode==2&&name=="Chocolatey"))
             return new(name,[],"Failed");
         var rows=new Dictionary<string,Package>(StringComparer.OrdinalIgnoreCase);
         var conflicts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool incomplete=false;
-        bool onDemand=name is "VS Code" or ".NET" or "GitHub CLI" or "PowerShell";
+        bool onDemand=name is "VS Code" or ".NET" or "GitHub CLI" or "PowerShell"||(name=="Cargo"&&cargoOnDemand);
         void Add(string id,string current,string target="",bool pinned=false){
             if(!Valid(name,id)||!VersionToken(current)||!(onDemand&&target=="")&&!VersionToken(target)){incomplete=true;return;}
             if(conflicts.Contains(id))return;
@@ -94,7 +326,28 @@ internal static class UpdateSources {
         }
         var output=result.Output??"";
         static string Read(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object&&e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
-        if(name is "npm" or "pip" or "Skills" or "PowerShell"){
+        if(name=="Cargo"&&cargoOnDemand){
+            foreach(string rawLine in output.Split('\n')){
+                if(string.IsNullOrWhiteSpace(rawLine))continue;
+                if(char.IsWhiteSpace(rawLine[0]))continue;
+                string line=rawLine.Trim();
+                var m=Regex.Match(line,@"^(\S+)\s+v(\S+)(?:\s+\(.+\))?:$");
+                if(!m.Success){incomplete=true;continue;}
+                if(line.Contains(" (",StringComparison.Ordinal))continue;
+                Add(m.Groups[1].Value,m.Groups[2].Value,"");
+            }
+        }else if(name=="Cargo"){
+            foreach(string line in output.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+                if(line.StartsWith("Updating ",StringComparison.OrdinalIgnoreCase)||
+                   line.StartsWith("No packages ",StringComparison.OrdinalIgnoreCase)||
+                   line.StartsWith("All packages ",StringComparison.OrdinalIgnoreCase)||
+                   Regex.IsMatch(line,@"^Package\s+Installed\s+Latest\s+Needs\s+update$",RegexOptions.IgnoreCase))continue;
+                var m=Regex.Match(line,@"^(\S+)\s+(\S+)\s+(\S+)\s+(Yes|No)$",RegexOptions.IgnoreCase);
+                if(!m.Success){incomplete=true;continue;}
+                if(string.Equals(m.Groups[4].Value,"No",StringComparison.OrdinalIgnoreCase))continue;
+                Add(m.Groups[1].Value,m.Groups[2].Value,m.Groups[3].Value);
+            }
+        }else if(name is "npm" or "pip" or "Skills" or "PowerShell"){
             using var doc=JsonDocument.Parse(output,InventoryJson);
             if(name=="npm"){
                 if(doc.RootElement.ValueKind!=JsonValueKind.Object)return new(name,[],"Failed");
@@ -139,14 +392,38 @@ internal static class UpdateSources {
 
     static WinGetOutput Invoke(Tool tool,CancellationToken token,Package row=null,string[] query=null){
         var info=new ProcessStartInfo(tool.Exe){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
-        foreach(var arg in tool.Prefix.Concat(query??Arguments(tool.Name,row)))info.ArgumentList.Add(arg);
+        bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
+        foreach(var arg in tool.Prefix.Concat(query??Arguments(tool.Name,row,cargoOnDemand)))info.ArgumentList.Add(arg);
         if(tool.Name=="PowerShell"&&row!=null)info.Environment["CLEANUP_MODULE"]=row.Id;
         // Isolated Python excludes user packages from sys.path. Inspect their metadata explicitly.
-        if(tool.Name=="pip"&&row==null){
-            info.ArgumentList.Remove("--user");
-            info.ArgumentList.Add("--path");
-            info.ArgumentList.Add(Path.Combine(Folder(Environment.SpecialFolder.ApplicationData),"Python",
-                Path.GetFileName(Path.GetDirectoryName(tool.Exe)),"site-packages"));
+        if(tool.Name=="pip"){
+            if(tool.Variant=="venv"){
+                info.ArgumentList.Remove("--user");
+                if(row==null){
+                    string scriptsDir=Path.GetDirectoryName(tool.Exe);
+                    string venvRoot=string.Equals(Path.GetFileName(scriptsDir),"Scripts",StringComparison.OrdinalIgnoreCase)
+                        ?Path.GetDirectoryName(scriptsDir):scriptsDir;
+                    string venvSite=Combine(venvRoot,@"Lib\site-packages");
+                    if(HasDir(venvSite)){info.ArgumentList.Add("--path");info.ArgumentList.Add(venvSite);}
+                }
+            }else if(row==null){
+                info.ArgumentList.Remove("--user");
+                string userSite=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Python",
+                    Path.GetFileName(Path.GetDirectoryName(tool.Exe)),"site-packages");
+                if(tool.Variant=="scoop"&&!HasDir(userSite)){
+                    string scoopSite=Combine(Path.GetDirectoryName(tool.Exe),@"Lib\site-packages");
+                    if(HasDir(scoopSite))userSite=scoopSite;
+                }
+                info.ArgumentList.Add("--path");
+                info.ArgumentList.Add(userSite);
+            }
+        }
+        if(tool.Name=="Cargo"){
+            var prepend=DistinctPaths(Path.GetDirectoryName(tool.Exe),tool.ExtraPath);
+            if(prepend.Length>0){
+                string existing=info.Environment.TryGetValue("PATH",out var p)?p:Environment.GetEnvironmentVariable("PATH")??"";
+                info.Environment["PATH"]=string.Join(Path.PathSeparator,prepend)+(string.IsNullOrEmpty(existing)?"":Path.PathSeparator+existing);
+            }
         }
         info.Environment["NO_COLOR"]="1";
         info.Environment["DISABLE_TELEMETRY"]="1";
@@ -160,16 +437,21 @@ internal static class UpdateSources {
         if(tool.Name=="VS Code")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
         return WinGet.Capture(info,TimeSpan.FromSeconds(row==null?45:900),token,row!=null);
     }
-    internal static Task Scan(Action<Report> publish,CancellationToken token)=>Parallel.ForEachAsync(Detect(),
-        new ParallelOptions{MaxDegreeOfParallelism=3,CancellationToken=token},(tool,ct)=>{
-            Report report;
-            try{report=Parse(tool.Name,Invoke(tool,ct));}
-            catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException){
-                report=new(tool.Name,[],"Failed");
-            }
-            publish(report);
-            return ValueTask.CompletedTask;
-        });
+    internal static Task Scan(Action<Report> publish,CancellationToken token,ProbeResult[] probes=null){
+        var active=(probes??Probe()).Where(x=>x.Tool!=null).ToArray();
+        return Parallel.ForEachAsync(active,
+            new ParallelOptions{MaxDegreeOfParallelism=3,CancellationToken=token},(probe,ct)=>{
+                var tool=probe.Tool;
+                bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
+                Report report;
+                try{report=Parse(tool.Name,Invoke(tool,ct),cargoOnDemand) with {Reason=probe.Reason};}
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException){
+                    report=new(tool.Name,[],"Failed",probe.Reason);
+                }
+                publish(report);
+                return ValueTask.CompletedTask;
+            });
+    }
 
     internal static Package Reverse(WinGetHistoryEntry entry){
         if(!entry.Success||entry.Manager is not ("npm" or "pip")||entry.Manager!=entry.Source||
@@ -196,9 +478,10 @@ internal static class UpdateSources {
     internal static WinGetOutput Apply(Package row,CancellationToken token){
         var tool=Detect().First(t=>t.Name==row.Manager);
         if(row.Pinned)throw new InvalidOperationException();
+        bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
         if(row.Manager is not ("npm" or "pip")){
             Report fresh;
-            try{fresh=Parse(tool.Name,Invoke(tool,token));}
+            try{fresh=Parse(tool.Name,Invoke(tool,token),cargoOnDemand);}
             catch(JsonException error){throw new InvalidOperationException("Invalid package metadata",error);}
             if(!fresh.Rows.Any(x=>x.Id==row.Id&&!x.Pinned&&x.Installed==row.Installed&&x.Available==row.Available))
                 throw new InvalidOperationException();

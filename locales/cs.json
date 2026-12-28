@@ -869,5 +869,13 @@
   "Managers contact registries and may run install scripts.": "Správci se připojují k registrům a mohou spouštět instalační skripty.",
   "Scan all sources": "Prověřit všechny zdroje",
   "On demand": "Na vyžádání",
-  "No version comparison. The manager checks when you update.": "Verze nelze porovnat. Správce je ověří při aktualizaci."
+  "No version comparison. The manager checks when you update.": "Verze nelze porovnat. Správce je ověří při aktualizaci.",
+  "Unavailable sources": "Nedostupné zdroje",
+  "NotInstalled": "Není nainstalováno",
+  "MissingNpmCli": "Node nalezen, ale npm CLI chybí",
+  "MissingSkills": "Node nalezen, ale globální skills CLI chybí",
+  "NoGlobalTools": "Chybí složka globálních nástrojů",
+  "NoExtensions": "Chybí složka rozšíření",
+  "NoUserModules": "Chybí složka uživatelských modulů",
+  "CargoOnDemand": "cargo-install-update nenalezen; režim na vyžádání"
 }
