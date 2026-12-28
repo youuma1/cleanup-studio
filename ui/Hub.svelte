@@ -55,11 +55,19 @@
  const tabs=$derived(mode==='apps'?['apps','winget','left']:mode==='tweaks'?['tweaks','appx']:[])
  const wing=$derived(['winget','pins','history'].includes(tab))
  let showSystem=$state(false)
- const protectedCount=$derived(rows.filter(x=>x.risk==='protected').length)
- const visible=$derived.by(()=>{
+ const matched=$derived.by(()=>{
   const matches=searchMatcher(query)
-  const list=rows.filter(x=>(tab!=='winget'||!extended||isManual(x)===manual&&(!source||source===x.manager))&&(tab!=='appx'||showSystem||x.risk!=='protected')&&matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??''))&&
-   (tab==='winget'?(wingetFilter==='all'||(wingetFilter==='pinned'?!!x.pinned:!x.pinned)):(filter==='all'||(filter==='broken'?x.broken:filter==='on'?x.on:!x.on))))
+  return rows.filter(x=>matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??'')))
+ })
+ const protectedCount=$derived(matched.filter(x=>x.risk==='protected').length)
+ const startupMatch=(x:Row,k:string)=>k==='all'||(k==='broken'?x.broken:k==='on'?x.on:!x.on)
+ const visible=$derived.by(()=>{
+  const list=matched.filter(x=>{
+   if(tab==='winget')return (!extended||isManual(x)===manual&&(!source||source===x.manager))&&
+    (wingetFilter==='all'||(wingetFilter==='pinned'?!!x.pinned:!x.pinned))
+   if(tab==='appx')return showSystem||x.risk!=='protected'
+   return tab!=='startup'||startupMatch(x,filter)
+  })
   if(tab==='appx')list.sort((a,b)=>Number(a.risk==='protected')-Number(b.risk==='protected'))
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
   return list
@@ -365,7 +373,12 @@
   <div class="bar searchbar">
    <input class="field" aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
    {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
-   {:else if tab==='startup'}<div class="segmented">{#each ['all','on','off','broken'] as k}<button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]}</button>{/each}</div>
+    {:else if tab==='startup'}
+    <div class="segmented" data-startup-filters>
+     {#each ['all','on','off','broken'] as k}
+      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
+     {/each}
+    </div>
    {/if}
   </div>
   {#if tab==='appx'}
@@ -483,7 +496,10 @@
  </article>{:else if !busy&&!note&&tab!=='storage'}
  <article class="empty-card">
   <Illustration kind="search"/>
-  {#if rows.length>0&&(query.trim()||filter!=='all')}
+  {#if tab==='appx'&&!showSystem&&protectedCount}
+   <p role="status">{t('Protected by Windows')} · {protectedCount}</p>
+   <button onclick={()=>showSystem=true}>{t('Show Windows system packages')}</button>
+  {:else if rows.length>0&&(query.trim()||filter!=='all')}
    <p role="status">{t('No matches')}</p>
    <button type="button" onclick={()=>{picked=[];query='';filter='all'}}>{t('Reset')}</button>
   {:else}
