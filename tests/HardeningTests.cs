@@ -271,6 +271,19 @@ internal static class HardeningTests {
         check(Inventory("npm","""{"error":{"code":"E401"}}""",1).Error=="Failed","registry error is not current");
         check(Inventory("npm","""{"error":"boom"}""",1).Error=="Failed","string npm error fails cleanly");
         check(Inventory("pip","{}").Error=="Failed","non-array pip json fails cleanly");
+        var process=WinGet.StartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
+            ["-NoProfile","-NonInteractive","-Command","[Console]::Write($env:CLEANUP_TEST_JSON); exit 1"]);
+        process.Environment["CLEANUP_TEST_JSON"]="""{"broken":null,"other":42,"ok":{"current":"1","wanted":"2"}}""";
+        var mixed=UpdateSources.Parse("npm",WinGet.Capture(process,TimeSpan.FromSeconds(15),default));
+        check(mixed.Error=="Partial"&&mixed.Rows.Single().Id=="ok","bad npm rows preserve valid siblings");
+        check(Inventory("npm","""{"bad":{"current":"1","wanted":""}}""",1) is {Rows.Length:0,Error:"Partial"},"empty npm target is not an on-demand action");
+        check(Inventory("pip","""[{"name":"bad","version":"1","latest_version":""}]""") is {Rows.Length:0,Error:"Partial"},"empty pip target is not an on-demand action");
+        check(Inventory("Chocolatey","test|1||false",2) is {Rows.Length:0,Error:"Partial"},"Chocolatey requires a target version");
+        check(Inventory("Skills","""[{"name":"demo","scope":"global","status":"outdated","modified":false,"hash":"abc","latestHash":""}]""",1) is {Rows.Length:0,Error:"Partial"},"Skills requires a target hash");
+        reject(()=>Inventory("npm","""{"pkg":{"current":"1","wanted":"2","wanted":"3"}}""",1),"reject ambiguous npm version fields");
+        reject(()=>Inventory("pip","[{"),"reject incomplete pip JSON");
+        check(UpdateSources.Parse("npm",new WinGetOutput{TimedOut=true,Output="{"}) is {Rows.Length:0,Error:"TimedOut"},"timeout takes precedence over broken JSON");
+        check(Inventory("npm","""{"error":{"current":"1","wanted":"2"}}""",1).Rows.Single().Id=="error","npm package named error remains valid");
         check(Inventory("npm","""{"@тест/pkg":{"current":"1","wanted":"2"}}""",1) is {Rows.Length:0,Error:"Partial"},"reject non-ascii npm scope");
         check(Inventory("GitHub CLI","gh bad  -owner/gh-ext  v1") is {Rows.Length:0,Error:"Partial"},"reject leading hyphen in gh owner");
         check(Inventory("VS Code","-pub.ext@1.2") is {Rows.Length:0,Error:"Partial"},"reject leading hyphen in vscode publisher");
