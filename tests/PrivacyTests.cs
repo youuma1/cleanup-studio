@@ -39,6 +39,19 @@ internal static class PrivacyTests {
                 throw new InvalidOperationException("Private response lost RPC id, model id or size");
         }
 
+        var winget=new PackageScan{Failed=true,Status=error,Partial=true};
+        string listing=JsonSerializer.Serialize(Shell.WinGetListing(new(),winget));
+        if(!listing.Contains(reason))throw new InvalidOperationException("Missing WinGet diagnostic");
+        string privateListing=PrivacyPolicy.FilterJson(listing);
+        CheckPrivate(privateListing,"WinGet stderr");
+        using(var response=JsonDocument.Parse(privateListing)){
+            var result=response.RootElement;
+            if(result.GetProperty("state").GetString()!="error"||!result.GetProperty("partial").GetBoolean())
+                throw new InvalidOperationException("Private WinGet response lost state");
+        }
+        winget.Failed=false;
+        CheckPrivate(JsonSerializer.Serialize(Shell.WinGetListing(new(),winget)),"successful WinGet check");
+
         var audit=new AuditLogStore(dir);
         audit.Append("ai",1,item.SizeBytes,"ok",true,item.Path);
         audit.Append("ai",0,0,error,false,item.Name);

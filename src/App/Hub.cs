@@ -113,10 +113,13 @@ internal sealed partial class Shell {
     }
     static async Task<object> ListWinGet(Dictionary<Guid,object> items,bool showUnknown,CancellationToken token){
         if(WinGet.PathToExe==null)
-            return new {worker=AddRow(items,"export"),rows=Array.Empty<object>(),state="missing",status="",partial=false};
-        var scan=await ScanWindows(showUnknown,token);
+            return new {worker=AddRow(items,"export"),rows=Array.Empty<object>(),state="missing",partial=false};
+        return WinGetListing(items,await ScanWindows(showUnknown,token));
+    }
+    internal static object WinGetListing(Dictionary<Guid,object> items,PackageScan scan){
         string state=scan.Failed?"error":scan.Packages.Count>0?"updates":"current";
-        return new {worker=AddRow(items,"export"),state,status=scan.Status??"",partial=scan.Partial,
+        // Status includes CLI stderr. Only send it on failure, in a field covered by PrivacyPolicy.
+        return new {worker=AddRow(items,"export"),state,detail=scan.Failed?scan.Status:null,partial=scan.Partial,
             rows=scan.Packages.Select(x=>PackageRow(x,AddRow(items,x))).ToArray()};
     }
     async Task<object> Center(int requestId,bool unknown,CancellationToken token,HashSet<string> onlySources=null){

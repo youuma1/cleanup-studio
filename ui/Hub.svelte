@@ -8,7 +8,7 @@
  import {call,events} from './rpc'
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
  type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean}
- type Listing={rows:Row[],worker:string,state?:string,status?:string,partial?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
+ type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={id?:string,key?:string,name:string,state:string,code?:number,success?:boolean}
  import {t} from './locale.svelte'
  type Batch={name:string,error?:string,reason?:string,rows:Row[]}
@@ -348,7 +348,7 @@
  {#if tab==='startup'}<p>{t('CompanyName comes from file metadata. The signature is unchecked.')}</p>{/if}
  {#if note}<article role="status">{note}</article>{/if}
  {#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}
- {#if details}<article><button onclick={()=>details=''}>{t('Close')}</button><pre>{details}</pre></article>{/if}
+ {#if details}<article><button onclick={()=>details=''}>{t('Close')}</button><pre>{mask(details)}</pre></article>{/if}
  {#if tab==='winget'}
   {#if data?.state==='missing'}
    <article class="empty-card" data-winget-state="missing">
@@ -362,7 +362,7 @@
     <Illustration kind="search"/>
     <h2>{t('WinGet check failed')}</h2>
     <p>{t('Check App Installer and available sources, then try again.')}</p>
-    {#if ru&&data.status}<p class="wg-diagnostic">{data.status}</p>{/if}
+    {#if ru&&!privacy&&data.detail}<p class="wg-diagnostic">{data.detail}</p>{/if}
     <button type="button" class="primary active" onclick={()=>open('winget')}><RefreshCw/>{t('Retry')}</button>
    </article>
   {:else if visible.length}

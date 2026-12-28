@@ -929,6 +929,27 @@ with sync_playwright() as pw:
     layout(page, 'en winget error')
     page.close()
 
+    ru = json.loads((root/'locales/ru.json').read_text(encoding='utf8'))
+    page = browser.new_page(viewport=dict(width=910, height=512))
+    page.set_default_timeout(5000)
+    page.goto(demo)
+    page.evaluate("window.__wingetMock={state:'error',detail:'C:/Users/PrivateCanary/file'}")
+    for private in [False, True]:
+        page.locator('[data-settings]').click()
+        if private:
+            page.get_by_role('switch', name=ru['Privacy Mode'], exact=True).click()
+        else:
+            page.locator('.lang-select').select_option('ru')
+        page.keyboard.press('Escape')
+        page.locator('header nav').get_by_role('button', name=ru['Apps'], exact=True).click()
+        page.get_by_role('button', name=ru['Updates'], exact=True).first.click()
+        card = page.locator('[data-winget-state="error"]')
+        expect(card).to_contain_text(ru['WinGet check failed'])
+        expect(card.get_by_role('button', name=ru['Retry'], exact=True)).to_be_enabled()
+        expect(page.get_by_text('PrivateCanary')).to_have_count(0 if private else 1)
+        layout(page, f'ru winget error privacy={private}')
+    page.close()
+
     page = browser.new_page(viewport=dict(width=1280, height=820))
     page.set_default_timeout(5000)
     page.goto(demo)
