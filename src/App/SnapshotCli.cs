@@ -23,7 +23,7 @@ internal static class SnapshotCli {
         }
         string sub=args[1];
         if(sub is not ("scan" or "diff" or "ai-report")){
-            Console.Error.WriteLine($"Unknown --snapshot subcommand '{sub}'. Expected: scan, diff, or ai-report.");
+            Console.Error.WriteLine("Unknown --snapshot subcommand. Expected: scan, diff, or ai-report.");
             return 2;
         }
 
@@ -38,8 +38,9 @@ internal static class SnapshotCli {
                     format=args[i].ToLowerInvariant();
                     break;
                 case "--output":
-                    if(++i>=args.Length){Console.Error.WriteLine("Missing value for --output.");return 2;}
-                    outputPath=args[i];
+                    if(!Cli.ReadOutput(args,ref i,ref outputPath)){
+                        Console.Error.WriteLine("Expected a single --output path.");return 2;
+                    }
                     break;
                 case "--root":
                     if(++i>=args.Length){Console.Error.WriteLine("Missing value for --root.");return 2;}
@@ -67,13 +68,13 @@ internal static class SnapshotCli {
                     silent=true;
                     break;
                 default:
-                    Console.Error.WriteLine($"Unknown option '{args[i]}' for --snapshot {sub}.");
+                    Console.Error.WriteLine($"Unknown option for --snapshot {sub}.");
                     return 2;
             }
         }
 
         if(format is not ("json" or "markdown")){
-            Console.Error.WriteLine($"Unsupported --format '{format}'. Expected: json or markdown.");
+            Console.Error.WriteLine("Unsupported --format. Expected: json or markdown.");
             return 2;
         }
         if(sub=="diff"&&(string.IsNullOrWhiteSpace(aArg)||string.IsNullOrWhiteSpace(bArg))){
@@ -158,7 +159,7 @@ internal static class SnapshotCli {
             Console.Error.WriteLine("Access denied.");
             return 1;
         }catch(IOException ex){
-            Console.Error.WriteLine($"I/O error: {ex.Message}");
+            Console.Error.WriteLine(redact?"Snapshot I/O error.":$"I/O error: {ex.Message}");
             return 1;
         }catch(Exception ex){
             Console.Error.WriteLine($"Error: {ex.GetType().Name}");
@@ -179,16 +180,16 @@ internal static class SnapshotCli {
         if(Guid.TryParse(query,out var id)){
             match=list.FirstOrDefault(x=>x.Id==id);
             if(match!=null)return true;
-            Console.Error.WriteLine($"No snapshot found for {flag} with id '{query}'.");
+            Console.Error.WriteLine($"No snapshot found for {flag} by id.");
             return false;
         }
         var matches=list.Where(x=>string.Equals(x.Name,query,StringComparison.OrdinalIgnoreCase)).ToArray();
         if(matches.Length==1){match=matches[0];return true;}
         if(matches.Length==0){
-            Console.Error.WriteLine($"No snapshot found for {flag} matching name '{query}'.");
+            Console.Error.WriteLine($"No snapshot found for {flag} by name.");
             return false;
         }
-        Console.Error.WriteLine($"Ambiguous snapshot name '{query}' for {flag}: matches {matches.Length} snapshots. Pass a snapshot GUID instead.");
+        Console.Error.WriteLine($"Ambiguous snapshot name for {flag}: matches {matches.Length} snapshots. Pass a snapshot GUID instead.");
         return false;
     }
 
@@ -234,7 +235,7 @@ internal static class SnapshotCli {
         var sb=new StringBuilder();
         sb.AppendLine("# Cleanup Studio - Disk Scan");
         sb.AppendLine();
-        sb.AppendLine(CultureInfo.InvariantCulture,$"- Root: `{MaskRoot(scan.RootPath,redact)}`");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Root: `{EscapeMd(MaskRoot(scan.RootPath,redact))}`");
         sb.AppendLine(CultureInfo.InvariantCulture,$"- Total: **{FormatSize(scan.Root?.TotalBytes??0)}** ({(scan.Root?.FileCount??0).ToString(CultureInfo.InvariantCulture)} files)");
         sb.AppendLine(CultureInfo.InvariantCulture,$"- Redacted: {(redact?"yes":"no")}");
         sb.AppendLine();
@@ -288,7 +289,7 @@ internal static class SnapshotCli {
         var sb=new StringBuilder();
         sb.AppendLine("# Cleanup Studio - Snapshot Diff");
         sb.AppendLine();
-        sb.AppendLine(CultureInfo.InvariantCulture,$"- Root: `{MaskRoot(root,redact)}`");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"- Root: `{EscapeMd(MaskRoot(root,redact))}`");
         sb.AppendLine(CultureInfo.InvariantCulture,$"- From: `{EscapeMd(MaskSnapName(a,redact))}` ({a.Date:u}, {FormatSize(a.Bytes)})");
         sb.AppendLine(CultureInfo.InvariantCulture,$"- To: `{EscapeMd(MaskSnapName(b,redact))}` ({b.Date:u}, {FormatSize(b.Bytes)})");
         sb.AppendLine(CultureInfo.InvariantCulture,$"- Delta: **{(diff.Delta>=0?"+":"")}{FormatSize(diff.Delta)}**");

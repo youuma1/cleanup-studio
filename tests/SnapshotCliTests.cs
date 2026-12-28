@@ -31,6 +31,20 @@ internal static class SnapshotCliTests {
         string local=Directory.CreateDirectory(Path.Combine(sandbox,"snapcli-local")).FullName;
         FileGuard.CreateSettingsDirectory(Path.Combine(local,"CleanupStudio"));
 
+        const string privateName="PrivateCanary";
+        var missing=Capture(()=>SnapshotCli.Run(["--snapshot","diff","--root",root,"--a",privateName,"--b","b","--privacy"],local));
+        check(missing.code==2&&missing.stderr.Contains("--a")&&!missing.stderr.Contains(privateName),
+            "Private diff errors identify the option without exposing the snapshot name");
+        var io=Capture(()=>SnapshotCli.Run(["--snapshot","scan","--root",root,"--redact"],local,
+            diskScannerOverride:_=>throw new IOException(privateName)));
+        check(io.code==1&&io.stderr.Length>0&&!io.stderr.Contains(privateName),"Redacted scan suppresses raw I/O messages");
+        var invalid=Capture(()=>SnapshotCli.Run(["--snapshot","scan","--root",root,"--output","--privacy"],local,
+            diskScannerOverride:_=>throw new InvalidOperationException()));
+        check(invalid.code==2,"A privacy flag cannot be consumed as an output path");
+        var ticks=Directory.CreateDirectory(Path.Combine(root,"report`folder")).FullName;
+        var markdown=Capture(()=>SnapshotCli.Run(["--snapshot","scan","--root",ticks,"--format","markdown"],local));
+        check(markdown.code==0&&markdown.stdout.Contains("report'folder"),"Escape Markdown delimiters in snapshot root");
+
         // 1. --snapshot scan JSON & Markdown + --redact
         var scanJson=Capture(()=>SnapshotCli.Run(["--snapshot","scan","--root",root,"--format","json","--redact"],snapshotRoot:local));
         check(scanJson.code==0&&string.IsNullOrEmpty(scanJson.stderr),"Snapshot CLI scan JSON exits 0 with clean stderr");

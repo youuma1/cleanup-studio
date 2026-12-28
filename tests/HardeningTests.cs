@@ -469,6 +469,11 @@ internal static class HardeningTests {
               JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==14&&
               !File.ReadAllText(cliJson).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
             "CLI --support-diagnostics --json writes anonymized 14-source JSON report");
+        string other=Path.Combine(diagRoot,"other.txt");
+        check(Cli.Run(["--support-diagnostics","--output","","--silent"],inputs:cliInputs)==2,
+            "CLI rejects empty destination instead of reporting success");
+        check(Cli.Run(["--support-diagnostics","--output",cliTxt,"--output",other],inputs:cliInputs)==2&&!File.Exists(other),
+            "CLI rejects duplicate destinations before writing");
         check(Cli.Run(["--support-diagnostics","--unknown"],inputs:cliInputs)==2,
             "CLI --support-diagnostics rejects unknown flags");
         check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":91,"method":"trust.diagnostics","params":{"save":false}}""").Method=="trust.diagnostics",
