@@ -48,7 +48,8 @@ with sync_playwright() as pw:
         page = browser.new_page(viewport=dict(width=920, height=680))
         page.set_default_timeout(3000)
         page.goto((root / os.environ.get('CLEANUP_DEMO_HTML','docs/demo/index.html')).as_uri())
-        page.locator('[data-settings]').click()
+        # Cold Edge on hosted runners can stall during the first input dispatch.
+        page.locator('[data-settings]').click(timeout=10000)
         page.locator('.lang-select').select_option(path.stem)
 
         def button(key):
