@@ -9,6 +9,29 @@ using CleanupStudio;
 
 internal static class LargeDiskTests {
     internal static void Benchmark() {
+        // Growth ranking only. Build the same synthetic index outside the timed section.
+        var disk=new DiskScanResult{Root=new DiskNode(),NodesByPath=new()};
+        var folders=new Dictionary<string,DiskNode>(StringComparer.OrdinalIgnoreCase);
+        var random=new Random(42);
+        for(int i=0;i<100_000;i++){
+            string path=@"C:\data\"+i;
+            var node=new DiskNode{Parent=disk.Root,Name=path,DeltaBytes=random.Next(1,10000),TotalBytes=20000};
+            folders.Add(path,node);
+            disk.NodesByPath.Add((disk.Root,path),node);
+        }
+        var times=new double[15];
+        var allocations=new long[15];
+        for(int i=-3;i<times.Length;i++){
+            long before=GC.GetAllocatedBytesForCurrentThread();
+            long start=Stopwatch.GetTimestamp();
+            disk.RebuildGrowthNodes(folders);
+            if(i<0)continue;
+            times[i]=Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            allocations[i]=GC.GetAllocatedBytesForCurrentThread()-before;
+            Require(disk.GrowthNodes.Count==DiskAnalyzer.DefaultGrowthNodesLimit,"growth ranking size");
+        }
+        Console.WriteLine($"Growth (100000 dirs) median ms={times.Order().ElementAt(7):F3} allocated={allocations.Order().ElementAt(7)}");
+
         // 1. PrivacyPolicy.FilterJson on a 2,000-row RPC payload (~350 KB)
         var rows=Enumerable.Range(0,2000).Select(i=>new {
             id=Guid.NewGuid(),

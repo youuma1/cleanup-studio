@@ -263,32 +263,35 @@ namespace CleanupStudio {
             });
         }
 
-        internal void RebuildGrowthNodes(Dictionary<string,DiskNode> scanned=null) {
-            if(GrowthNodes==null)GrowthNodes=new List<DiskNode>();
-            else GrowthNodes.Clear();
-            if(NodesByPath==null || Root==null)return;
-            if(scanned!=null){
-                // Use the scanner's path keys for ties. Never reconstruct paths in a sort comparator.
-                GrowthNodes.AddRange(scanned.Where(p=>p.Value!=Root&&p.Value.DeltaBytes>0)
-                    .OrderByDescending(p=>p.Value.DeltaBytes).ThenByDescending(p=>p.Value.TotalBytes)
-                    .ThenBy(p=>p.Key,StringComparer.OrdinalIgnoreCase)
-                    .Take(DiskAnalyzer.DefaultGrowthNodesLimit).Select(p=>p.Value));
-                return;
-            }
-            foreach(var node in NodesByPath.Values) {
-                if(node==null || node==Root || !node.DeltaBytes.HasValue || node.DeltaBytes.Value<=0)continue;
-                GrowthNodes.Add(node);
-            }
-            GrowthNodes.Sort((a,b)=>{
-                long da=a.DeltaBytes.HasValue?a.DeltaBytes.Value:0L;
-                long db=b.DeltaBytes.HasValue?b.DeltaBytes.Value:0L;
-                int cmp=db.CompareTo(da);
+        // Evict the smallest growth first. For equal sizes the last path ranks lowest.
+        static readonly IComparer<(DiskNode Node,string Path)> GrowthOrder=
+            Comparer<(DiskNode Node,string Path)>.Create((a,b)=>{
+                int cmp=Nullable.Compare(a.Node.DeltaBytes,b.Node.DeltaBytes);
                 if(cmp!=0)return cmp;
-                cmp=b.TotalBytes.CompareTo(a.TotalBytes);
-                return cmp!=0?cmp:StringComparer.OrdinalIgnoreCase.Compare(a.FullPath,b.FullPath);
+                cmp=a.Node.TotalBytes.CompareTo(b.Node.TotalBytes);
+                return cmp!=0?cmp:StringComparer.OrdinalIgnoreCase.Compare(b.Path??b.Node.FullPath,a.Path??a.Node.FullPath);
             });
-            if(GrowthNodes.Count>DiskAnalyzer.DefaultGrowthNodesLimit)
-                GrowthNodes.RemoveRange(DiskAnalyzer.DefaultGrowthNodesLimit,GrowthNodes.Count-DiskAnalyzer.DefaultGrowthNodesLimit);
+
+        internal void RebuildGrowthNodes(Dictionary<string,DiskNode> scanned=null,CancellationToken token=default) {
+            token.ThrowIfCancellationRequested();
+            GrowthNodes??=new List<DiskNode>();
+            if(NodesByPath==null || Root==null){GrowthNodes.Clear();return;}
+            var best=new PriorityQueue<DiskNode,(DiskNode,string)>(GrowthOrder);
+            void Consider(DiskNode node,string path){
+                token.ThrowIfCancellationRequested();
+                if(node==Root || node?.DeltaBytes is not >0)return;
+                if(best.Count<DiskAnalyzer.DefaultGrowthNodesLimit)best.Enqueue(node,(node,path));
+                else best.EnqueueDequeue(node,(node,path));
+            }
+            if(scanned!=null){
+                foreach(var (path,node) in scanned)Consider(node,path);
+            }else{
+                foreach(var node in NodesByPath.Values)Consider(node,null);
+            }
+            token.ThrowIfCancellationRequested();
+            GrowthNodes.Clear();
+            while(best.TryDequeue(out var node,out _))GrowthNodes.Add(node);
+            GrowthNodes.Reverse();
         }
     }
 
@@ -628,7 +631,7 @@ namespace CleanupStudio {
                 ApplyAndSaveSnapshot(result,nodes,snapshotDirectory,snapshotMinBytes,snapshotFolderLimit,maxSnapshots,token);
             }
             token.ThrowIfCancellationRequested();
-            result.RebuildGrowthNodes(nodes);
+            result.RebuildGrowthNodes(nodes,token);
 
             if(progress!=null && (!reported||reportClock.ElapsedMilliseconds>=100)) {
                 progress.Report(L.T("Files")+": "+stats.Files.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)+" · "+Engine.Size(stats.Bytes));
