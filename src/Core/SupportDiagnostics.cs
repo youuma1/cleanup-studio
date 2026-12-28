@@ -31,9 +31,10 @@ internal static class SupportDiagnostics {
         "standard","nvm","fnm","volta","scoop","dotnet-root","venv","cargo-home","chocolatey-env"
     };
     static readonly HashSet<string> ReservedWords=new(StringComparer.OrdinalIgnoreCase){
-        "Cleanup","Studio","Windows","Lite","Standalone","Unpacked","Portable","Standard","Sources",
+        "Cleanup","Studio","Windows","OS","Lite","Standalone","Unpacked","Portable","Standard","Sources",
         "found","not_found","partial","error","x64","arm64","x86","WinGet","npm","Skills","uv","pip",
-        "Chocolatey","Scoop","PowerShell","Code","Cargo"
+        "Chocolatey","Scoop","PowerShell","Code","Cargo","ok","no","id",
+        "schemaVersion","mode","version","distribution","storageMode","arch","osArch","name","status","reason","location","support","diagnostics"
     };
 
     static string SanitizeReason(string value)=>value!=null&&AllowedReasons.Contains(value)?value:null;
@@ -76,14 +77,27 @@ internal static class SupportDiagnostics {
             entries.ToArray());
     }
 
-    static readonly Regex UserDirPattern=new(@"\b[A-Za-z]:\\Users\\[^\\\s""'<>|]+",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex UserDirWithRest=new(@"\b[A-Za-z]:[\\/]Users[\\/][^\\/\r\n""'<>|]+(?=[\\/])",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex UserDirBare=new(@"\b[A-Za-z]:[\\/]Users[\\/][^\\/\s""'<>|]+",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex UncHostPattern=new(@"(?<![\w:\\/])\\\\(?![?.]\\)[^\\/\s""'<>|]+(?=\\)",RegexOptions.CultureInvariant);
+    static readonly Regex UrlPattern=new(@"https?://[^\s""'<>]+",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+    static readonly Regex Ipv4Pattern=new(@"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b",RegexOptions.CultureInvariant);
 
-    internal static string MaskPaths(string text,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
+    static string ReplaceToken(string text,string token,string replacement){
+        if(string.IsNullOrWhiteSpace(token))return text;
+        string trimmed=token.Trim();
+        if(trimmed.Length<2||ReservedWords.Contains(trimmed))return text;
+        return Regex.Replace(text,@"(?i)(?<![\p{L}\p{N}_])"+Regex.Escape(trimmed)+@"(?![\p{L}\p{N}_])",replacement);
+    }
+
+    internal static string MaskPaths(string text,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null,bool maskTokens=true){
         if(string.IsNullOrEmpty(text))return "";
         env??=UpdateSources.ProbeEnv.Current();
         userName??=Environment.UserName;
         machineName??=Environment.MachineName;
         var pairs=new (string Path,string Token)[]{
+            (env.Var("TEMP"),"%TEMP%"),
+            (env.Var("TMP"),"%TEMP%"),
             (env.Local,"%LOCALAPPDATA%"),
             (env.Roaming,"%APPDATA%"),
             (env.Documents,@"%USERPROFILE%\Documents"),
@@ -95,14 +109,21 @@ internal static class SupportDiagnostics {
          .ToArray();
         string output=text;
         foreach(var (path,token) in pairs){
-            string trimmed=path.TrimEnd('\\');
-            if(trimmed.Length>=3)output=output.Replace(trimmed,token,StringComparison.OrdinalIgnoreCase);
+            string trimmed=path.TrimEnd('\\','/');
+            if(trimmed.Length<3)continue;
+            output=output.Replace(trimmed,token,StringComparison.OrdinalIgnoreCase);
+            string slashed=trimmed.Replace('\\','/');
+            if(slashed!=trimmed)output=output.Replace(slashed,token,StringComparison.OrdinalIgnoreCase);
         }
-        output=UserDirPattern.Replace(output,"%USERPROFILE%");
-        if(!string.IsNullOrWhiteSpace(userName)&&userName.Length>=3&&!ReservedWords.Contains(userName))
-            output=Regex.Replace(output,@"(?i)\b"+Regex.Escape(userName)+@"\b","%USERNAME%");
-        if(!string.IsNullOrWhiteSpace(machineName)&&machineName.Length>=3&&!ReservedWords.Contains(machineName))
-            output=Regex.Replace(output,@"(?i)\b"+Regex.Escape(machineName)+@"\b","%COMPUTERNAME%");
+        output=UserDirWithRest.Replace(output,"%USERPROFILE%");
+        output=UserDirBare.Replace(output,"%USERPROFILE%");
+        output=UncHostPattern.Replace(output,@"\\<host>");
+        output=UrlPattern.Replace(output,"<url>");
+        output=Ipv4Pattern.Replace(output,"<ip>");
+        if(maskTokens){
+            output=ReplaceToken(output,userName,"%USERNAME%");
+            output=ReplaceToken(output,machineName,"%COMPUTERNAME%");
+        }
         return output;
     }
 
@@ -117,7 +138,7 @@ internal static class SupportDiagnostics {
             if(!string.IsNullOrEmpty(s.Location))sb.Append(" (").Append(s.Location).Append(')');
             sb.AppendLine();
         }
-        return MaskPaths(sb.ToString().TrimEnd(),env,userName,machineName);
+        return MaskPaths(sb.ToString().TrimEnd(),env,userName,machineName,maskTokens:false);
     }
 
     internal static string FormatJson(Report report,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
@@ -137,6 +158,6 @@ internal static class SupportDiagnostics {
                 location=s.Location
             }).ToArray()
         });
-        return MaskPaths(json,env,userName,machineName);
+        return MaskPaths(json,env,userName,machineName,maskTokens:false);
     }
 }
