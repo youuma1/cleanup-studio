@@ -99,7 +99,28 @@
   loading=false
  }
  function open(key:string){results=[];return run(()=>load(key))}
- function menuEscape(details:HTMLDetailsElement){
+ function attachMenu(details:HTMLDetailsElement){
+  const menu=details.querySelector<HTMLElement>('.menu')!
+  const outside=(e:Event)=>{if(!details.contains(e.target as Node))details.open=false}
+  function position(){
+   const rect=details.getBoundingClientRect()
+   const above=rect.top-8,below=innerHeight-rect.bottom-8
+   const up=below<menu.scrollHeight+2&&above>below
+   menu.classList.toggle('above',up)
+   menu.style.maxHeight=Math.max(0,up?above:below)+'px'
+  }
+  function detach(){
+   document.removeEventListener('pointerdown',outside,true)
+   document.removeEventListener('focusin',outside)
+   window.removeEventListener('resize',position)
+  }
+  function toggle(){
+   if(!details.open)return detach()
+   position()
+   document.addEventListener('pointerdown',outside,true)
+   document.addEventListener('focusin',outside)
+   window.addEventListener('resize',position)
+  }
   const onKey=(e:KeyboardEvent)=>{
    if(e.key!=='Escape'||!details.open)return
    e.preventDefault();e.stopPropagation()
@@ -107,7 +128,12 @@
    details.querySelector('summary')?.focus()
   }
   details.addEventListener('keydown',onKey)
-  return ()=>details.removeEventListener('keydown',onKey)
+  details.addEventListener('toggle',toggle)
+  return ()=>{
+   detach()
+   details.removeEventListener('keydown',onKey)
+   details.removeEventListener('toggle',toggle)
+  }
  }
  function copyDiagnostics(){
   return run(async()=>{
@@ -230,7 +256,7 @@
  {#if tab==='winget'}
     <div class="wg-summary-actions">
      <button class="scope" disabled={!!busy} aria-pressed={extended} onclick={center}>{extended?'WinGet':t('Scan all sources')}</button>
-     <details {@attach menuEscape} class="more">
+     <details {@attach attachMenu} class="more">
       <summary aria-label={t('Settings')}>•••</summary>
       <div class="menu">
        {#each ['pins','history'] as key}<button disabled={!!busy} onclick={()=>open(key)}>{labels[key]}</button>{/each}
@@ -381,7 +407,7 @@
         <div class="inline-progress" role="status">{current.step} / {current.total}<progress aria-label={t('Progress')}></progress></div>
         <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
        {:else}
-        <details {@attach menuEscape} class="more">
+        <details {@attach attachMenu} class="more">
          <summary aria-label={t('Details')+' · '+mask(x.name)}>•••</summary>
          <div class="menu">
           {#if !x.manager||x.manager==='WinGet'}
@@ -573,7 +599,8 @@
  .more{position:relative}
  .more summary{padding:9px;list-style:none;border-radius:9px;cursor:pointer;font-weight:650}
  .more summary:hover,.more[open] summary{background:var(--hover)}
- .menu{position:absolute;z-index:6;top:100%;right:0;min-width:190px;max-width:70vw;padding:8px;background:var(--panel);box-shadow:var(--shadow);border:1px solid var(--line);border-radius:12px}
+ .menu:global(.above){top:auto;bottom:100%}
+ .menu{overflow:auto;position:absolute;z-index:6;top:100%;right:0;min-width:190px;max-width:70vw;padding:8px;background:var(--panel);box-shadow:var(--shadow);border:1px solid var(--line);border-radius:12px}
  .menu button,.menu label{width:100%;padding:9px;font-size:13px;overflow-wrap:anywhere}
  .inline-progress{display:grid;gap:4px;min-width:100px}
  .inline-progress progress{width:110px}
