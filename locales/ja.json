@@ -877,5 +877,10 @@
   "NoGlobalTools": "グローバルツール用フォルダーがありません",
   "NoExtensions": "拡張機能フォルダーがありません",
   "NoUserModules": "ユーザーモジュール用フォルダーがありません",
-  "CargoOnDemand": "cargo-install-update が見つかりません（オンデマンドモード）"
+  "CargoOnDemand": "cargo-install-update が見つかりません（オンデマンドモード）",
+  "Anonymized diagnostics": "匿名診断レポート",
+  "Copy diagnostics": "診断をコピー",
+  "Save TXT": "TXT を保存",
+  "Diagnostics saved.": "診断レポートを保存しました。",
+  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "バージョン・OS・モード・ソース状態のみ。パス・ユーザー名・アプリ一覧は含みません。"
 }

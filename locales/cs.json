@@ -877,5 +877,10 @@
   "NoGlobalTools": "Chybí složka globálních nástrojů",
   "NoExtensions": "Chybí složka rozšíření",
   "NoUserModules": "Chybí složka uživatelských modulů",
-  "CargoOnDemand": "cargo-install-update nenalezen; režim na vyžádání"
+  "CargoOnDemand": "cargo-install-update nenalezen; režim na vyžádání",
+  "Anonymized diagnostics": "Anonymizovaná diagnostika",
+  "Copy diagnostics": "Kopírovat diagnostiku",
+  "Save TXT": "Uložit TXT",
+  "Diagnostics saved.": "Diagnostika uložena.",
+  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Pouze verze, OS, režim a stavy zdrojů. Bez cest, uživatelských jmen a seznamu aplikací."
 }

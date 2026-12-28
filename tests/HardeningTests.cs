@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 
 namespace CleanupStudio;
 internal static class HardeningTests {
@@ -412,6 +413,68 @@ internal static class HardeningTests {
         check(devProbes2[".NET"] is {Tool:not null,Reason:null,Location:"dotnet-root"}&&
               devProbes2["Cargo"] is {Tool.Variant:"updater",Reason:null,Location:"cargo-home"},
             "adding .dotnet/tools and cargo-install-update activates full modes");
+
+        // Anonymized support diagnostics: strict allowlist, path masking, CLI and RPC contract
+        const string secretUser="AliceSecretUser42",secretHost="ALICE-WORKSTATION-99";
+        string diagRoot=Path.Combine(dir,"support-diag");
+        string secretHome=Path.Combine(diagRoot,"Users",secretUser);
+        string secretLocal=Path.Combine(secretHome,"AppData","Local");
+        string secretRoaming=Path.Combine(secretHome,"AppData","Roaming");
+        string secretDocs=Path.Combine(secretHome,"Documents");
+        string secretNvm=Path.Combine(secretHome,"custom-nvm-secret");
+        string secretCargo=Path.Combine(secretHome,".cargo-secret");
+        Touch(Path.Combine(secretNvm,"node.exe"));
+        Touch(Path.Combine(secretNvm,@"node_modules\npm\bin\npm-cli.js"));
+        Touch(Path.Combine(secretCargo,@"bin\cargo.exe"));
+        var diagVars=new Dictionary<string,string>{["NVM_SYMLINK"]=secretNvm,["CARGO_HOME"]=secretCargo};
+        var diagEnv=new UpdateSources.ProbeEnv(secretHome,secretLocal,secretRoaming,
+            Path.Combine(diagRoot,"ProgramFiles"),Path.Combine(diagRoot,"ProgramData"),secretDocs,
+            Path.Combine(diagRoot,"System32"),k=>diagVars.TryGetValue(k,out var v)?v:null);
+        var diagErrors=new Dictionary<string,string>{
+            ["npm"]="Partial",
+            ["WinGet"]="TimedOut",
+            ["Cargo"]=@"C:\Users\"+secretUser+@"\secret-leak http://127.0.0.1:8080"
+        };
+        var diagReport=SupportDiagnostics.Collect("2.1.0","Lite",true,diagErrors,diagEnv,winGetAvailable:true);
+        string diagText=SupportDiagnostics.FormatText(diagReport,diagEnv,secretUser,secretHost);
+        string diagJson=SupportDiagnostics.FormatJson(diagReport,diagEnv,secretUser,secretHost);
+        check(diagReport.Sources.Length==12&&
+              diagReport.Sources.Single(s=>s.Name=="WinGet") is {Status:"error",Reason:"TimedOut"}&&
+              diagReport.Sources.Single(s=>s.Name=="npm") is {Status:"partial",Reason:"Partial",Location:"nvm"}&&
+              diagReport.Sources.Single(s=>s.Name=="Skills") is {Status:"not_found",Reason:"MissingSkills",Location:null}&&
+              diagReport.Sources.Single(s=>s.Name=="Cargo") is {Status:"found",Reason:"CargoOnDemand",Location:"cargo-home"},
+            "support diagnostics captures version, mode, all 12 sources and canonical statuses/reasons");
+        foreach(string secret in new[]{secretUser,secretHost,secretHome,secretNvm,secretCargo,"secret-leak","http://","127.0.0.1"})
+            check(!diagText.Contains(secret,StringComparison.OrdinalIgnoreCase)&&!diagJson.Contains(secret,StringComparison.OrdinalIgnoreCase),
+                "support diagnostics excludes private token "+secret);
+        string masked=SupportDiagnostics.MaskPaths(
+            $"Local={secretLocal}\\app Roaming={secretRoaming}\\cfg Home={secretHome}\\file Other=C:\\Users\\BobSecret\\Desktop\\doc.txt Host={secretHost} User={secretUser}",
+            diagEnv,secretUser,secretHost);
+        check(masked.Contains("%LOCALAPPDATA%\\app",StringComparison.Ordinal)&&
+              masked.Contains("%APPDATA%\\cfg",StringComparison.Ordinal)&&
+              masked.Contains("%USERPROFILE%\\file",StringComparison.Ordinal)&&
+              masked.Contains("%USERPROFILE%\\Desktop\\doc.txt",StringComparison.Ordinal)&&
+              !masked.Contains(secretUser,StringComparison.OrdinalIgnoreCase)&&
+              !masked.Contains("BobSecret",StringComparison.OrdinalIgnoreCase)&&
+              !masked.Contains(secretHost,StringComparison.OrdinalIgnoreCase),
+            "MaskPaths replaces profile directories, usernames and hostnames with environment tokens");
+        string cliTxt=Path.Combine(diagRoot,"diag.txt");
+        string cliJson=Path.Combine(diagRoot,"diag.json");
+        var cliInputs=new Cli.Inputs(secretHome,secretLocal,secretRoaming,()=>new{},(_, _)=>"",diagEnv,true,"Standalone");
+        check(Cli.Run(["--support-diagnostics","--output",cliTxt,"--silent"],inputs:cliInputs)==0&&
+              File.ReadAllText(cliTxt).Contains("(Standalone,",StringComparison.Ordinal)&&
+              !File.ReadAllText(cliTxt).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
+            "CLI --support-diagnostics writes anonymized text report");
+        check(Cli.Run(["--support-diagnostics","--json","--output",cliJson,"--silent"],inputs:cliInputs)==0&&
+              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==12&&
+              !File.ReadAllText(cliJson).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
+            "CLI --support-diagnostics --json writes anonymized 12-source JSON report");
+        check(Cli.Run(["--support-diagnostics","--unknown"],inputs:cliInputs)==2,
+            "CLI --support-diagnostics rejects unknown flags");
+        check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":91,"method":"trust.diagnostics","params":{"save":false}}""").Method=="trust.diagnostics",
+            "RPC accepts trust.diagnostics copy payload");
+        reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":92,"method":"trust.diagnostics","params":{}}"""),
+            "RPC rejects trust.diagnostics without save boolean");
 
         if(Environment.GetEnvironmentVariable("CLEANUP_STRESS_VAULT")=="1")StressVault(dir,check);
         var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));

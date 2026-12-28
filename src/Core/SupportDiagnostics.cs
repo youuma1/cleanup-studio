@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace CleanupStudio;
+
+internal static class SupportDiagnostics {
+    internal sealed record SourceEntry(string Name,string Status,string Reason=null,string Location=null);
+    internal sealed record Report(
+        string Version,
+        string Os,
+        string Arch,
+        string OsArch,
+        string Distribution,
+        string StorageMode,
+        SourceEntry[] Sources);
+
+    static readonly HashSet<string> AllowedSources=new(StringComparer.Ordinal){
+        "WinGet","npm","Skills","uv","pip","Chocolatey",".NET","GitHub CLI","Scoop","PowerShell","VS Code","Cargo"
+    };
+    static readonly HashSet<string> AllowedReasons=new(StringComparer.Ordinal){
+        "NotInstalled","MissingNpmCli","MissingSkills","NoGlobalTools","NoExtensions","NoUserModules",
+        "CargoOnDemand","Partial","Failed","TimedOut"
+    };
+    static readonly HashSet<string> AllowedLocations=new(StringComparer.Ordinal){
+        "standard","nvm","fnm","volta","scoop","dotnet-root","venv","cargo-home","chocolatey-env"
+    };
+    static readonly HashSet<string> ReservedWords=new(StringComparer.OrdinalIgnoreCase){
+        "Cleanup","Studio","Windows","Lite","Standalone","Unpacked","Portable","Standard","Sources",
+        "found","not_found","partial","error","x64","arm64","x86","WinGet","npm","Skills","uv","pip",
+        "Chocolatey","Scoop","PowerShell","Code","Cargo"
+    };
+
+    static string SanitizeReason(string value)=>value!=null&&AllowedReasons.Contains(value)?value:null;
+    static string SanitizeLocation(string value)=>value!=null&&AllowedLocations.Contains(value)?value:null;
+    static string SanitizeDistribution(string value)=>value is "Lite" or "Standalone" or "Unpacked"?value:"Unpacked";
+    static string SanitizeVersion(string value)=>!string.IsNullOrWhiteSpace(value)&&Regex.IsMatch(value.Trim(),@"\A\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]{1,32})?\z")?value.Trim():"0.0.0";
+
+    internal static Report Collect(
+        string version,
+        string distribution,
+        bool portable,
+        IReadOnlyDictionary<string,string> lastSourceErrors=null,
+        UpdateSources.ProbeEnv env=null,
+        bool? winGetAvailable=null){
+        env??=UpdateSources.ProbeEnv.Current();
+        bool hasWinGet=winGetAvailable??(WinGet.PathToExe!=null);
+        var entries=new List<SourceEntry>(12);
+
+        SourceEntry Build(string name,bool found,string probeReason,string location){
+            if(!AllowedSources.Contains(name))throw new InvalidOperationException("Unexpected source");
+            string safeLoc=found?SanitizeLocation(location):null;
+            if(!found)return new(name,"not_found",SanitizeReason(probeReason)??"NotInstalled",null);
+            string err=lastSourceErrors!=null&&lastSourceErrors.TryGetValue(name,out var rawErr)?SanitizeReason(rawErr):null;
+            if(err=="Partial")return new(name,"partial","Partial",safeLoc);
+            if(err is "Failed" or "TimedOut")return new(name,"error",err,safeLoc);
+            return new(name,"found",SanitizeReason(probeReason),safeLoc);
+        }
+
+        entries.Add(Build("WinGet",hasWinGet,hasWinGet?null:"NotInstalled",hasWinGet?"standard":null));
+        foreach(var probe in UpdateSources.Probe(env))
+            entries.Add(Build(probe.Name,probe.Tool!=null,probe.Reason,probe.Location));
+
+        return new(
+            SanitizeVersion(version),
+            "Windows "+Environment.OSVersion.Version.ToString(3),
+            RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant(),
+            RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant(),
+            SanitizeDistribution(distribution),
+            portable?"Portable":"Standard",
+            entries.ToArray());
+    }
+
+    static readonly Regex UserDirPattern=new(@"\b[A-Za-z]:\\Users\\[^\\\s""'<>|]+",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+
+    internal static string MaskPaths(string text,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
+        if(string.IsNullOrEmpty(text))return "";
+        env??=UpdateSources.ProbeEnv.Current();
+        userName??=Environment.UserName;
+        machineName??=Environment.MachineName;
+        var pairs=new (string Path,string Token)[]{
+            (env.Local,"%LOCALAPPDATA%"),
+            (env.Roaming,"%APPDATA%"),
+            (env.Documents,@"%USERPROFILE%\Documents"),
+            (env.Home,"%USERPROFILE%"),
+            (env.Programs,"%ProgramFiles%"),
+            (env.ProgramData,"%ProgramData%")
+        }.Where(p=>!string.IsNullOrWhiteSpace(p.Path))
+         .OrderByDescending(p=>p.Path.Length)
+         .ToArray();
+        string output=text;
+        foreach(var (path,token) in pairs){
+            string trimmed=path.TrimEnd('\\');
+            if(trimmed.Length>=3)output=output.Replace(trimmed,token,StringComparison.OrdinalIgnoreCase);
+        }
+        output=UserDirPattern.Replace(output,"%USERPROFILE%");
+        if(!string.IsNullOrWhiteSpace(userName)&&userName.Length>=3&&!ReservedWords.Contains(userName))
+            output=Regex.Replace(output,@"(?i)\b"+Regex.Escape(userName)+@"\b","%USERNAME%");
+        if(!string.IsNullOrWhiteSpace(machineName)&&machineName.Length>=3&&!ReservedWords.Contains(machineName))
+            output=Regex.Replace(output,@"(?i)\b"+Regex.Escape(machineName)+@"\b","%COMPUTERNAME%");
+        return output;
+    }
+
+    internal static string FormatText(Report report,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
+        var sb=new StringBuilder(512);
+        sb.AppendLine(CultureInfo.InvariantCulture,$"Cleanup Studio {report.Version} ({report.Distribution}, {report.StorageMode})");
+        sb.AppendLine(CultureInfo.InvariantCulture,$"OS: {report.Os} ({report.Arch}, OS {report.OsArch})");
+        sb.AppendLine("Sources:");
+        foreach(var s in report.Sources){
+            sb.Append("- ").Append(s.Name).Append(": ").Append(s.Status);
+            if(!string.IsNullOrEmpty(s.Reason))sb.Append(" [").Append(s.Reason).Append(']');
+            if(!string.IsNullOrEmpty(s.Location))sb.Append(" (").Append(s.Location).Append(')');
+            sb.AppendLine();
+        }
+        return MaskPaths(sb.ToString().TrimEnd(),env,userName,machineName);
+    }
+
+    internal static string FormatJson(Report report,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
+        string json=JsonSerializer.Serialize(new {
+            schemaVersion=1,
+            mode="support-diagnostics",
+            version=report.Version,
+            distribution=report.Distribution,
+            storageMode=report.StorageMode,
+            os=report.Os,
+            arch=report.Arch,
+            osArch=report.OsArch,
+            sources=report.Sources.Select(s=>new {
+                name=s.Name,
+                status=s.Status,
+                reason=s.Reason,
+                location=s.Location
+            }).ToArray()
+        });
+        return MaskPaths(json,env,userName,machineName);
+    }
+}

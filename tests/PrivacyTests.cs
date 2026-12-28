@@ -82,6 +82,12 @@ internal static class PrivacyTests {
                r.GetProperty("nested").GetProperty("kind").GetString()!="model")
                 throw new InvalidOperationException("Streaming FilterJson altered structure or missed redaction");
         }
+        var diagEnv=new UpdateSources.ProbeEnv(profile,Path.Combine(profile,"AppData","Local"),
+            Path.Combine(profile,"AppData","Roaming"),Path.Combine(dir,"PF"),Path.Combine(dir,"PD"),
+            Path.Combine(profile,"Documents"),Path.Combine(dir,"Sys32"),_=>null);
+        var diag=SupportDiagnostics.Collect("2.0.0","Lite",false,env:diagEnv,winGetAvailable:false);
+        CheckPrivate(SupportDiagnostics.FormatText(diag,diagEnv,user,"HOST-"+user),"support diagnostics text");
+        CheckPrivate(SupportDiagnostics.FormatJson(diag,diagEnv,user,"HOST-"+user),"support diagnostics json");
         Console.WriteLine("PASS Privacy Mode protects AI responses, audit history and exports");
     }
 }

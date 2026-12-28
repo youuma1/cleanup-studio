@@ -37,6 +37,7 @@ internal sealed partial class Shell {
     }
 
     Dictionary<Guid,object> hubItems=new();
+    readonly Dictionary<string,string> lastSourceErrors=new(StringComparer.OrdinalIgnoreCase);
     readonly TweakHistoryStore tweaks=new(Workflow.Local);
     HubPlan hubPlan;
     bool includeUnknown,post;
@@ -130,6 +131,7 @@ internal sealed partial class Shell {
         void Publish(UpdateSources.Report report){
             token.ThrowIfCancellationRequested();
             lock(items){
+                lastSourceErrors[report.Name]=report.Error??"";
                 var batch=new {name=report.Name,error=report.Error,reason=report.Reason,
                     rows=report.Rows.Select(x=>PackageRow(x,AddRow(items,x))).ToArray()};
                 batches.Add(batch);

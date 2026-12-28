@@ -877,5 +877,10 @@
   "NoGlobalTools": "No global tools folder",
   "NoExtensions": "No extensions folder",
   "NoUserModules": "No user modules folder",
-  "CargoOnDemand": "cargo-install-update not found; on-demand mode"
+  "CargoOnDemand": "cargo-install-update not found; on-demand mode",
+  "Anonymized diagnostics": "Anonymized diagnostics",
+  "Copy diagnostics": "Copy diagnostics",
+  "Save TXT": "Save TXT",
+  "Diagnostics saved.": "Diagnostics saved.",
+  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Version, OS, mode and source statuses only. No paths, usernames or apps."
 }
