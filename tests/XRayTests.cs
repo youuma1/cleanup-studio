@@ -10,7 +10,41 @@ internal static class XRayTests {
     sealed class Meter(Action<object> report):IProgress<object> {
         public void Report(object value)=>report(value);
     }
+    static void CheckGrowth(Action<bool,string> check){
+        var root=new DiskNode{FullPath=@"C:\data",DeltaBytes=long.MaxValue};
+        var result=new DiskScanResult{Root=root,NodesByPath=new()};
+        var scanned=new Dictionary<string,DiskNode>(StringComparer.OrdinalIgnoreCase){[root.FullPath]=root};
+        for(int i=999;i>=0;i--){
+            string name=(i%2==0?"Я":"a")+i.ToString("D4");
+            var child=new DiskNode{Name=name,Parent=root,DeltaBytes=i%4,TotalBytes=10+i%3};
+            scanned.Add(child.FullPath,child);
+            result.NodesByPath.Add((root,name),child);
+        }
+        var expected=scanned.Values.Where(n=>n!=root&&n.DeltaBytes>0)
+            .OrderByDescending(n=>n.DeltaBytes).ThenByDescending(n=>n.TotalBytes)
+            .ThenBy(n=>n.FullPath,StringComparer.OrdinalIgnoreCase).Take(DiskAnalyzer.DefaultGrowthNodesLimit).ToArray();
+        result.RebuildGrowthNodes(scanned);
+        check(result.GrowthNodes.SequenceEqual(expected),"Growth top 200 matches full ordering across ties");
+        result.RebuildGrowthNodes();
+        check(result.GrowthNodes.SequenceEqual(expected),"Growth refresh without scan keys preserves order");
+        check(result.GrowthNodes.Capacity<=2*DiskAnalyzer.DefaultGrowthNodesLimit,"Growth list retains bounded capacity");
+        bool cancelled=false;
+        try{result.RebuildGrowthNodes(scanned,new CancellationToken(true));}
+        catch(OperationCanceledException){cancelled=true;}
+        check(cancelled&&result.GrowthNodes.SequenceEqual(expected),"Growth cancellation preserves previous ranking");
+        foreach(var n in result.NodesByPath.Values)n.DeltaBytes=null;
+        expected[0].DeltaBytes=-1;
+        expected[1].DeltaBytes=0;
+        expected[2].DeltaBytes=1;
+        result.RebuildGrowthNodes(scanned);
+        check(result.GrowthNodes.SequenceEqual([expected[2]]),"Growth excludes root, missing and nonpositive deltas");
+        expected[2].DeltaBytes=0;
+        result.RebuildGrowthNodes();
+        check(result.GrowthNodes.Count==0,"Growth refresh clears stale results");
+    }
+
     internal static void Run(string sandbox,Action<bool,string> check) {
+        CheckGrowth(check);
         var root=Directory.CreateDirectory(Path.Combine(sandbox,"SecretRoot")).FullName;
         var local=Directory.CreateDirectory(Path.Combine(sandbox,"xray-data")).FullName;
         var now=DateTime.UtcNow.AddMinutes(-1);
