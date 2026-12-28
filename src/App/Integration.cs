@@ -10,6 +10,19 @@ internal static class Instance {
 }
 internal static class Cli {
     internal static bool Profile(string s)=>s is "Basic" or "GamerMedia" or "Developer" or "All";
+    internal static string DetectDistribution(){
+        try{
+            string exe=Environment.ProcessPath;
+            if(string.IsNullOrEmpty(exe)||!File.Exists(exe))return "Unpacked";
+            using var file=FileGuard.OpenRegularRead(exe,true);
+            string variant=UpdatePackage.Variant(file.Stream);
+            if(variant.StartsWith("Lite-",StringComparison.Ordinal))return "Lite";
+            if(variant.StartsWith("Standalone-",StringComparison.Ordinal))return "Standalone";
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or NotSupportedException){
+            System.Diagnostics.Debug.WriteLine(ex.GetType().Name);
+        }
+        return "Unpacked";
+    }
     static void WriteOutput(string content,string outputPath,string expectedExt,bool silent){
         if(!string.IsNullOrEmpty(outputPath)){
             FileGuard.WriteNewText(Path.GetFullPath(outputPath),expectedExt,content);
@@ -17,15 +30,17 @@ internal static class Cli {
         }
         if(!silent)Console.WriteLine(content);
     }
-    internal sealed record Inputs(string Home,string Local,string Roaming,Func<object> Diagnostics,Func<bool,bool,string> Report);
+    internal sealed record Inputs(string Home,string Local,string Roaming,Func<object> Diagnostics,Func<bool,bool,string> Report,
+        UpdateSources.ProbeEnv ProbeEnv=null,bool? WinGetAvailable=null,string Distribution=null);
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
         bool scanJson=args.Contains("--scan-json"),reportMode=args.Contains("--report"),vaultCheck=args.Contains("--quarantine-check");
+        bool supportDiag=args.Contains("--support-diagnostics");
         string profile="Basic";
         string format=null,outputPath=null;
         bool forcePrivacy=false;
@@ -55,8 +70,26 @@ internal static class Cli {
                 WriteOutput(json,outFile,".json",silent);
             }
             if(args is ["--diagnostics-json"]){Print(inputs==null?new Telemetry().Sample():inputs.Diagnostics(),redact:privacy);return 0;}
-            int modes=(scanJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(dry||args.Contains("--clean-caches")?1:0);
+            int modes=(scanJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
             if(modes>1)return 2;
+            if(supportDiag){
+                bool asJson=false;
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--support-diagnostics" or "--silent")continue;
+                    if(args[i]=="--json"){asJson=true;continue;}
+                    if(args[i]=="--output"){if(++i>=args.Length)return 2;outputPath=args[i];continue;}
+                    return 2;
+                }
+                var diag=SupportDiagnostics.Collect(
+                    Program.BuildVersion,
+                    inputs?.Distribution??DetectDistribution(),
+                    AppSettings.IsPortable,
+                    env:inputs?.ProbeEnv,
+                    winGetAvailable:inputs?.WinGetAvailable);
+                string body=asJson?SupportDiagnostics.FormatJson(diag,inputs?.ProbeEnv):SupportDiagnostics.FormatText(diag,inputs?.ProbeEnv);
+                WriteOutput(body,outputPath,asJson?".json":".txt",silent);
+                return 0;
+            }
             if(vaultCheck){
                 for(int i=0;i<args.Length;i++){
                     if(args[i] is "--quarantine-check" or "--silent")continue;

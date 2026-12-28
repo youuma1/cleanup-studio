@@ -877,5 +877,10 @@
   "NoGlobalTools": "Sin carpeta de herramientas globales",
   "NoExtensions": "Sin carpeta de extensiones",
   "NoUserModules": "Sin carpeta de módulos de usuario",
-  "CargoOnDemand": "cargo-install-update no encontrado; modo bajo demanda"
+  "CargoOnDemand": "cargo-install-update no encontrado; modo bajo demanda",
+  "Anonymized diagnostics": "Diagnóstico anonimizado",
+  "Copy diagnostics": "Copiar diagnóstico",
+  "Save TXT": "Guardar TXT",
+  "Diagnostics saved.": "Diagnóstico guardado.",
+  "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Solo versión, SO, modo y estado de fuentes. Sin rutas, usuarios ni aplicaciones."
 }

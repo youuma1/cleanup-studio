@@ -995,6 +995,9 @@ with sync_playwright() as pw:
     expect(cards).to_have_count(7)
     expect(cards.filter(has_text='@example/agent')).to_have_count(0)
     page.locator('.wg-summary-actions summary').click()
+    page.get_by_role('button', name=en['Copy diagnostics'], exact=True).click()
+    expect(page.get_by_role('status').filter(has_text=en['Copied'])).to_be_visible()
+    page.locator('.wg-summary-actions summary').click()
     page.get_by_role('button', name=en['History'], exact=True).click()
     page.get_by_role('button', name=en['Undo']+' · 1.2.0', exact=True).click()
     expect(modal).to_contain_text('1.3.0 → 1.2.0')
@@ -1002,6 +1005,13 @@ with sync_playwright() as pw:
     expect(page.get_by_role('button', name=en['Undo']+' · 1.2.0', exact=True)).to_have_count(0)
     page.get_by_role('button', name=en['Updates'], exact=True).first.click()
     expect(cards).to_have_count(8)
+    page.locator('[data-settings]').click()
+    page.get_by_role('button', name=en['Security & Transparency'], exact=True).click()
+    diag_card = page.locator('[data-support-diagnostics]')
+    expect(diag_card).to_be_visible()
+    diag_card.get_by_role('button', name=en['Copy diagnostics'], exact=True).click()
+    expect(diag_card.get_by_role('status')).to_contain_text(en['Copied'])
+    layout(page, 'en trust diagnostics 910x512')
     page.close()
     # Compact 910x512 Update Center + expanded missing-source diagnostics across all 9 locales.
     for path in sorted((root/'locales').glob('*.json')):

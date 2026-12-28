@@ -170,7 +170,7 @@ const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:f
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
-type Params={offset?:number,confirmed?:boolean,direct?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={offset?:number,confirmed?:boolean,direct?:boolean,save?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,a?:string,b?:string,drive?:string,ids?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -220,6 +220,28 @@ async function dispatch(method:string,p:Params){
  case 'report':
  case 'preset.export':
  case 'trust.export':simulated(prefs.dict['Demo only. No file was saved.']);return false
+ case 'trust.diagnostics':{
+   if(p.save){simulated(prefs.dict['Demo only. No file was saved.']);return false}
+   const text=[
+     `Cleanup Studio ${prefs.version} (Lite, Portable)`,
+     'OS: Windows 10.0.26100 (x64, OS x64)',
+     'Sources:',
+     '- WinGet: found (standard)',
+     '- npm: found (standard)',
+     '- Skills: found (standard)',
+     '- uv: found (standard)',
+     '- pip: found (standard)',
+     '- Chocolatey: not_found [NotInstalled]',
+     '- .NET: found (standard)',
+     '- GitHub CLI: not_found [NoExtensions]',
+     '- Scoop: not_found [NotInstalled]',
+     '- PowerShell: not_found [NoUserModules]',
+     '- VS Code: found (standard)',
+     '- Cargo: found (cargo-home)'
+   ].join('\n')
+   try{await navigator.clipboard?.writeText(text)}catch{}
+   return true
+ }
  case 'watch.enable':case 'watch.remove':case 'rules.edit':case 'rules.drop':case 'rules.reset':case 'rules.recover':
    simulated();return settings
  case 'share.png':simulated();return false

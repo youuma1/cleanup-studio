@@ -98,6 +98,12 @@
   loading=false
  }
  function open(key:string){results=[];return run(()=>load(key))}
+ function copyDiagnostics(){
+  return run(async()=>{
+   await call('trust.diagnostics',{save:false})
+   note=t('Copied')
+  })
+ }
  function retry(){
   const latest=new Map([...rows].reverse().map(x=>[x.key,x.on]))
   return run(async()=>{
@@ -203,6 +209,7 @@
        {#each ['pins','history'] as key}<button disabled={!!busy} onclick={()=>open(key)}>{labels[key]}</button>{/each}
        <label><input disabled={!!busy} type="checkbox" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
        <button disabled={!data||!!busy||extended} onclick={()=>act('export',[data!.worker])}><FileOutput/>{t('Export software')}</button>
+       <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void copyDiagnostics()}}><FileOutput/>{t('Copy diagnostics')}</button>
       </div>
      </details>
      {#if !manual}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{t('Update all')} · {unpinnedVisible.length}</button>{/if}

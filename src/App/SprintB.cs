@@ -501,6 +501,30 @@ internal sealed partial class Shell {
                 await Task.Run(()=>auditLog.SaveExport(destination,privacy,json),token);
                 return true;
             }
+            case "trust.diagnostics":{
+                bool save=p.GetProperty("save").GetBoolean();
+                Dictionary<string,string> errors;
+                lock(hubItems)errors=new(lastSourceErrors,StringComparer.OrdinalIgnoreCase);
+                string text=await Task.Run(()=>{
+                    var diag=SupportDiagnostics.Collect(Program.BuildVersion,Cli.DetectDistribution(),AppSettings.IsPortable,errors);
+                    return SupportDiagnostics.FormatText(diag);
+                },token);
+                token.ThrowIfCancellationRequested();
+                if(!save){
+                    CopyTextToClipboard(text);
+                    return true;
+                }
+                using var dialog=new SaveFileDialog{
+                    FileName=$"CleanupStudio-Diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
+                    Filter="TXT|*.txt",
+                    DefaultExt="txt",
+                    DereferenceLinks=false
+                };
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
+                string destination=dialog.FileName;
+                await Task.Run(()=>FileGuard.WriteNewText(destination,".txt",text),token);
+                return true;
+            }
             case "updates.check":return await CheckRelease(token);
             case "updates.auto":{
                 var next=AppSettings.Normalize(prefs);

@@ -20,6 +20,7 @@
  let update=$state<UpdateInfo>()
  let updateError=$state('')
  let exportMsg=$state('')
+ let diagMsg=$state('')
  let checking=$state(false)
 
  const neverTouches=$derived([t('Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)'),t('Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies'),t('Windows system directories (C:\\Windows, Program Files, System Volume Information)'),t('Junctions, symlinks, OneDrive cloud placeholders, hardlinks, and alternate data streams (ADS)'),t('Shared Ollama blobs still referenced by another installed model'),t('Anything matching your Exclusions list')])
@@ -95,6 +96,16 @@
    }finally{busy=''}
  }
 
+ async function exportDiagnostics(save:boolean){
+   if(busy)return
+   busy='trust.diagnostics';diagMsg=''
+   try{
+     if(await call<boolean>('trust.diagnostics',{save}))diagMsg=save?t('Diagnostics saved.'):t('Copied')
+   }catch{
+     diagMsg=save?t('Export failed.'):t('Copy failed')
+   }finally{busy=''}
+ }
+
  $effect(()=>{
    void privacy
    void load()
@@ -129,6 +140,18 @@
  <article class="card">
   <strong><Lock/>{t('Architectural invariant')}</strong>
   <p>{t('No telemetry. Startup checks are off by default.')}</p>
+ </article>
+
+ <article class="card" data-support-diagnostics>
+  <div class="row-between">
+   <strong><FileOutput/>{t('Anonymized diagnostics')}</strong>
+   <div class="bar">
+    <button disabled={!!busy} onclick={()=>exportDiagnostics(false)}>{t('Copy diagnostics')}</button>
+    <button disabled={!!busy} onclick={()=>exportDiagnostics(true)}>{t('Save TXT')}</button>
+   </div>
+  </div>
+  <p>{t('Version, OS, mode and source statuses only. No paths, usernames or apps.')}</p>
+  {#if diagMsg}<p role="status">{diagMsg}</p>{/if}
  </article>
 
  <article class="card">
