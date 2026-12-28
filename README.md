@@ -46,7 +46,7 @@ Get-FileHash -Algorithm SHA256 .\Standalone-x64.zip
 gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
 ```
 
-**VirusTotal (v1.9.0, 2026-12-27):** [Standalone-x64.zip (0/65)](https://www.virustotal.com/gui/file/0afc4b6381755e541ecaaa5c6d959d3434732263ef07ab47ce29903b382a3ac9) · [Standalone-arm64.zip (0/63)](https://www.virustotal.com/gui/file/fd5d19492e33f40d4d8bc355ee419a36c3f9bc2d4f54327e248c7ba32b45f27e) · [Lite-x64.zip (1/67)](https://www.virustotal.com/gui/file/c58bb5089eeb2514af992c7dcbc246aeec67b2753088cd72d763cf8d7f13053f) · [Lite-arm64.zip (0/66)](https://www.virustotal.com/gui/file/d9d0db3ec6928e638764db006c4fd22053ebacf6f4f916f8b79835e37200d603) · [Source.zip (0/59)](https://www.virustotal.com/gui/file/b99c1753b1b1df4f3b3cd5d2eeb6ed6692f8c56050f5b361739191755f62107d). Bkav Pro flagged Lite-x64.zip as `W32.Malware.B0F9E6FF`. The other 66 engines marked it Undetected.
+**VirusTotal (v2.0.0, 2026-12-28):** [Standalone-x64.zip (0/63)](https://www.virustotal.com/gui/file/b7c4b68bdd406806342417fe33d488dd52eafa88c7b13bc401158b524a68ce5f) · [Standalone-arm64.zip (0/49)](https://www.virustotal.com/gui/file/a7f93b05deb4b272ef8f9b695449c9abf09715752d0b0c1ebbf5d36686ab4f37) · [Lite-x64.zip (1/49)](https://www.virustotal.com/gui/file/43980ab73772f97f4a89a2b9edcd22d48a2e9272b23796a969488803aaa5dc70) · [Lite-arm64.zip (0/50)](https://www.virustotal.com/gui/file/3d93c99ea969e0f2d7814bd4d5dff18452934c541337b216b64d2441a2d31afd). Bkav Pro flagged Lite-x64.zip as `W32.Malware.3CD34C28`. This may be a false positive.
 
 ---
 
