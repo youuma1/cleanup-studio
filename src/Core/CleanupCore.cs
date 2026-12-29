@@ -32,13 +32,6 @@ namespace CleanupStudio {
         public bool Recommended {get;set;}
         public bool SystemCache {get;set;}
         public DateTime Cutoff {get;set;}
-        internal CleanupPlan WithItems(ScanEntry[] items) {
-            var next=(CleanupPlan)MemberwiseClone();
-            next.Items=items;
-            next.Bytes=items.Sum(f=>f.Length);
-            next.FileCount=items.Count(f=>!f.Directory);
-            return next;
-        }
     }
     internal sealed class CategoryResult {
         public string Category {get;set;}
