@@ -971,5 +971,10 @@
   "Tight fit": "ぎりぎり",
   "Too large": "容量超過",
   "Orphan blob": "孤立ブロブ",
-  "Approximate memory estimate (weights + KV cache + runtime overhead).": "メモリの概算（重み + KV キャッシュ + ランタイム負荷）。"
+  "Approximate memory estimate (weights + KV cache + runtime overhead).": "メモリの概算（重み + KV キャッシュ + ランタイム負荷）。",
+  "Signed": "署名済み",
+  "Unsigned": "未署名",
+  "Invalid signature": "署名が無効",
+  "Hide Microsoft": "Microsoft を隠す",
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "デジタル署名はオフラインで検証されます（通信なし）。タスク スケジューラと RunOnce は読み取り専用です。"
 }

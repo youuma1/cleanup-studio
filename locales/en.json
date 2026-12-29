@@ -971,5 +971,10 @@
   "Tight fit": "Tight fit",
   "Too large": "Too large",
   "Orphan blob": "Orphan blob",
-  "Approximate memory estimate (weights + KV cache + runtime overhead).": "Approximate memory estimate (weights + KV cache + runtime overhead)."
+  "Approximate memory estimate (weights + KV cache + runtime overhead).": "Approximate memory estimate (weights + KV cache + runtime overhead).",
+  "Signed": "Signed",
+  "Unsigned": "Unsigned",
+  "Invalid signature": "Invalid signature",
+  "Hide Microsoft": "Hide Microsoft",
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only."
 }

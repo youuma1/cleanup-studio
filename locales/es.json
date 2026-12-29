@@ -971,5 +971,10 @@
   "Tight fit": "Muy justo",
   "Too large": "Demasiado grande",
   "Orphan blob": "Blob huérfano",
-  "Approximate memory estimate (weights + KV cache + runtime overhead).": "Estimación aproximada de memoria (pesos + caché KV + sobrecarga de ejecución)."
+  "Approximate memory estimate (weights + KV cache + runtime overhead).": "Estimación aproximada de memoria (pesos + caché KV + sobrecarga de ejecución).",
+  "Signed": "Firmado",
+  "Unsigned": "Sin firma",
+  "Invalid signature": "Firma no válida",
+  "Hide Microsoft": "Ocultar Microsoft",
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "Las firmas digitales se comprueban sin conexión. Las tareas programadas y RunOnce son de solo lectura."
 }

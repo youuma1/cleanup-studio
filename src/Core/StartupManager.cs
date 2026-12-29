@@ -7,6 +7,7 @@ using System.Linq;
 using System.Security;
 using System.Security.Principal;
 using System.Threading.Tasks;
+using System.Xml;
 using Microsoft.Win32;
 
 namespace CleanupStudio {
@@ -15,7 +16,10 @@ namespace CleanupStudio {
         HklmRun,
         HklmRun32,
         UserStartupFolder,
-        CommonStartupFolder
+        CommonStartupFolder,
+        HkcuRunOnce,
+        HklmRunOnce,
+        ScheduledTask
     }
 
     internal sealed class StartupItem {
@@ -27,11 +31,21 @@ namespace CleanupStudio {
         internal string ExecutablePath {get;set;}
         internal string ResolvedPath {get;set;}
         internal string Publisher {get;set;}
+        internal string SignatureStatus {get;set;}="unchecked";
         internal bool Enabled {get;set;}
         internal bool FileExists {get;set;}
         internal bool RequiresAdmin {get;set;}
         internal bool IsCritical {get;set;}
         internal string CriticalReason {get;set;}
+        internal bool CanToggle=>Source is StartupSource.HkcuRun or StartupSource.HklmRun or StartupSource.HklmRun32
+            or StartupSource.UserStartupFolder or StartupSource.CommonStartupFolder;
+        internal bool IsMicrosoft=>
+            (string.Equals(SignatureStatus,"signed",StringComparison.Ordinal) &&
+             !string.IsNullOrEmpty(Publisher) &&
+             Publisher.Contains("Microsoft",StringComparison.OrdinalIgnoreCase)) ||
+            (Source==StartupSource.ScheduledTask &&
+             !string.IsNullOrEmpty(Location) &&
+             Location.StartsWith(@"\Microsoft\Windows\",StringComparison.OrdinalIgnoreCase));
     }
 
     internal sealed class StartupSourceConfig {
@@ -41,12 +55,14 @@ namespace CleanupStudio {
         internal string ApprovedSubKey;
         internal RegistryView ApprovedView;
         internal string FolderPath;
+        internal string TasksRootPath;
         internal StartupSource Source;
         internal bool RequiresAdmin;
     }
 
     internal sealed class StartupManager {
         const string RunKeyPath=@"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string RunOnceKeyPath=@"Software\Microsoft\Windows\CurrentVersion\RunOnce";
         const string ApprovedRunPath=@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
         const string ApprovedRun32Path=@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run32";
         const string ApprovedFolderPath=@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder";
@@ -132,6 +148,28 @@ namespace CleanupStudio {
                     ApprovedView=nativeView,
                     FolderPath=commonStartup,
                     Source=StartupSource.CommonStartupFolder,
+                    RequiresAdmin=true
+                });
+            }
+            list.Add(new StartupSourceConfig {
+                Hive=RegistryHive.CurrentUser,
+                View=nativeView,
+                RunSubKey=RunOnceKeyPath,
+                Source=StartupSource.HkcuRunOnce,
+                RequiresAdmin=false
+            });
+            list.Add(new StartupSourceConfig {
+                Hive=RegistryHive.LocalMachine,
+                View=nativeView,
+                RunSubKey=RunOnceKeyPath,
+                Source=StartupSource.HklmRunOnce,
+                RequiresAdmin=true
+            });
+            string tasksRoot=Path.Combine(Environment.SystemDirectory,"Tasks");
+            if(!String.IsNullOrEmpty(tasksRoot)) {
+                list.Add(new StartupSourceConfig {
+                    TasksRootPath=tasksRoot,
+                    Source=StartupSource.ScheduledTask,
                     RequiresAdmin=true
                 });
             }
@@ -381,6 +419,8 @@ namespace CleanupStudio {
                     LoadRegistrySource(cfg,items);
                 } else if(!String.IsNullOrEmpty(cfg.FolderPath)) {
                     LoadFolderSource(cfg,items);
+                } else if(!String.IsNullOrEmpty(cfg.TasksRootPath)) {
+                    LoadScheduledTasksSource(cfg,items);
                 }
             }
 
@@ -398,9 +438,16 @@ namespace CleanupStudio {
             var seenPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for(int i=0;i<items.Count;i++) {
                 var item=items[i];
-                if(!item.FileExists || String.IsNullOrWhiteSpace(item.ResolvedPath))continue;
+                if(!item.FileExists) {
+                    item.SignatureStatus="missing";
+                    continue;
+                }
+                if(String.IsNullOrWhiteSpace(item.ResolvedPath))continue;
                 string ext=Path.GetExtension(item.ResolvedPath);
-                if(!ext.Equals(".exe",StringComparison.OrdinalIgnoreCase) && !ext.Equals(".dll",StringComparison.OrdinalIgnoreCase))continue;
+                if(!ext.Equals(".exe",StringComparison.OrdinalIgnoreCase) &&
+                   !ext.Equals(".dll",StringComparison.OrdinalIgnoreCase) &&
+                   !ext.Equals(".msi",StringComparison.OrdinalIgnoreCase) &&
+                   !ext.Equals(".ps1",StringComparison.OrdinalIgnoreCase))continue;
                 if(seenPaths.Add(item.ResolvedPath))uniquePaths.Add(item.ResolvedPath);
             }
             if(uniquePaths.Count==0)return;
@@ -414,28 +461,164 @@ namespace CleanupStudio {
                     safeParents[parent]=FileGuard.SafeDirectory(parent);
             }
 
+            (string Pub,string Sig) InspectPath(string path,bool parentOk) {
+                if(!parentOk)return ("","unchecked");
+                string pub=ReadPublisherVerifiedParent(path);
+                string sig=ReadSignatureVerifiedParent(path);
+                return (pub,sig);
+            }
+
             if(uniquePaths.Count<4) {
-                var publishers=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                var meta=new Dictionary<string, (string Pub,string Sig)>(StringComparer.OrdinalIgnoreCase);
                 for(int i=0;i<uniquePaths.Count;i++) {
                     string p=uniquePaths[i];
-                    publishers[p]=ReadPublisher(p,publishers,safeParents);
+                    string parent=FileGuard.IsAbsoluteDrivePath(p)?Path.GetDirectoryName(p):null;
+                    bool ok=!String.IsNullOrEmpty(parent) && safeParents.TryGetValue(parent,out bool s) && s;
+                    meta[p]=InspectPath(p,ok);
                 }
                 for(int i=0;i<items.Count;i++) {
-                    if(items[i].FileExists && publishers.TryGetValue(items[i].ResolvedPath??"",out string pub))
-                        items[i].Publisher=pub;
+                    if(items[i].FileExists && meta.TryGetValue(items[i].ResolvedPath??"",out var info)) {
+                        if(String.IsNullOrEmpty(items[i].Publisher))items[i].Publisher=info.Pub;
+                        items[i].SignatureStatus=info.Sig;
+                    }
                 }
                 return;
             }
 
-            var parallelPublishers=new ConcurrentDictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+            var parallelMeta=new ConcurrentDictionary<string,(string Pub,string Sig)>(StringComparer.OrdinalIgnoreCase);
             Parallel.ForEach(uniquePaths,new ParallelOptions{MaxDegreeOfParallelism=Math.Clamp(Environment.ProcessorCount,2,6)},path=>{
                 string parent=FileGuard.IsAbsoluteDrivePath(path)?Path.GetDirectoryName(path):null;
                 bool parentOk=!String.IsNullOrEmpty(parent) && safeParents.TryGetValue(parent,out bool ok) && ok;
-                parallelPublishers[path]=parentOk?ReadPublisherVerifiedParent(path):"";
+                parallelMeta[path]=InspectPath(path,parentOk);
             });
             for(int i=0;i<items.Count;i++) {
-                if(items[i].FileExists && parallelPublishers.TryGetValue(items[i].ResolvedPath??"",out string pub))
-                    items[i].Publisher=pub;
+                if(items[i].FileExists && parallelMeta.TryGetValue(items[i].ResolvedPath??"",out var info)) {
+                    if(String.IsNullOrEmpty(items[i].Publisher))items[i].Publisher=info.Pub;
+                    items[i].SignatureStatus=info.Sig;
+                }
+            }
+        }
+
+        static string ReadSignatureVerifiedParent(string resolvedPath) {
+            try {
+                string nativePath=FileGuard.NativePath(resolvedPath);
+                var attrs=File.GetAttributes(nativePath);
+                if(!attrs.HasFlag(FileAttributes.Directory) && !attrs.HasFlag(FileAttributes.ReparsePoint) && !FileGuard.IsCloud((uint)attrs)) {
+                    return AuthenticodeVerifier.VerifyOffline(resolvedPath);
+                }
+            } catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+            return "unchecked";
+        }
+
+        internal static bool TryParseScheduledTaskXml(string xmlPath,string taskName,out StartupItem item) {
+            item=null;
+            try {
+                using var opened=FileGuard.OpenRegularRead(xmlPath,allowHardLinks:true);
+                if(opened.Stream.Length<=0 || opened.Stream.Length>256*1024)return false;
+                var settings=new XmlReaderSettings {
+                    DtdProcessing=DtdProcessing.Prohibit,
+                    XmlResolver=null,
+                    IgnoreComments=true,
+                    IgnoreWhitespace=true,
+                    MaxCharactersInDocument=256*1024
+                };
+                bool hasBootOrLogon=false;
+                bool enabled=true;
+                string execCommand="",execArgs="",author="";
+                bool inTriggers=false,inExec=false,inSettings=false,inRegInfo=false;
+
+                using var reader=XmlReader.Create(opened.Stream,settings);
+                while(reader.Read()) {
+                    if(reader.NodeType==XmlNodeType.Element) {
+                        string local=reader.LocalName;
+                        if(local=="Triggers")inTriggers=true;
+                        else if(local=="Exec")inExec=true;
+                        else if(local=="Settings")inSettings=true;
+                        else if(local=="RegistrationInfo")inRegInfo=true;
+                        else if(inTriggers && (local=="LogonTrigger" || local=="BootTrigger")) {
+                            hasBootOrLogon=true;
+                        } else if(inExec && local=="Command" && string.IsNullOrEmpty(execCommand)) {
+                            execCommand=reader.ReadElementContentAsString().Trim();
+                        } else if(inExec && local=="Arguments" && string.IsNullOrEmpty(execArgs)) {
+                            execArgs=reader.ReadElementContentAsString().Trim();
+                        } else if(inSettings && local=="Enabled") {
+                            string val=reader.ReadElementContentAsString().Trim();
+                            if(val.Equals("false",StringComparison.OrdinalIgnoreCase))enabled=false;
+                        } else if(inRegInfo && local=="Author" && string.IsNullOrEmpty(author)) {
+                            author=reader.ReadElementContentAsString().Trim();
+                        }
+                    } else if(reader.NodeType==XmlNodeType.EndElement) {
+                        string local=reader.LocalName;
+                        if(local=="Triggers")inTriggers=false;
+                        else if(local=="Exec")inExec=false;
+                        else if(local=="Settings")inSettings=false;
+                        else if(local=="RegistrationInfo")inRegInfo=false;
+                    }
+                }
+                if(!hasBootOrLogon || string.IsNullOrWhiteSpace(execCommand))return false;
+                string fullCmd=string.IsNullOrWhiteSpace(execArgs)?execCommand:execCommand+" "+execArgs;
+                string exePath=ExtractExecutablePath(execCommand);
+                bool exists=TryResolveTarget(exePath,out string resolved);
+                bool critical=IsCriticalSystemEntry(taskName,fullCmd,resolved,out string critReason) ||
+                    taskName.StartsWith(@"\Microsoft\Windows\",StringComparison.OrdinalIgnoreCase);
+                string shortName=taskName.Contains('\\')?taskName[(taskName.LastIndexOf('\\')+1)..]:taskName;
+                string cleanAuthor=author.StartsWith("$(@",StringComparison.Ordinal)?"":author;
+                item=new StartupItem {
+                    Name=shortName,
+                    ApprovedValueName="",
+                    Source=StartupSource.ScheduledTask,
+                    Location=taskName,
+                    Command=fullCmd,
+                    ExecutablePath=exePath,
+                    ResolvedPath=resolved,
+                    Publisher=cleanAuthor,
+                    Enabled=enabled,
+                    FileExists=exists,
+                    RequiresAdmin=true,
+                    IsCritical=critical,
+                    CriticalReason=critReason
+                };
+                return true;
+            } catch {
+                return false;
+            }
+        }
+
+        static void LoadScheduledTasksSource(StartupSourceConfig cfg,List<StartupItem> target) {
+            if(String.IsNullOrEmpty(cfg.TasksRootPath))return;
+            string root=cfg.TasksRootPath.TrimEnd('\\');
+            if(!Directory.Exists(root))return;
+            const int MaxTasks=400;
+            int found=0;
+            var stack=new Stack<(string Dir,int Depth)>();
+            stack.Push((root,0));
+            while(stack.Count>0 && found<MaxTasks) {
+                var (dir,depth)=stack.Pop();
+                if(depth>5)continue;
+                try {
+                    if(!FileGuard.SafeDirectory(dir))continue;
+                    foreach(string file in Directory.EnumerateFiles(dir)) {
+                        if(found>=MaxTasks)break;
+                        try {
+                            var attr=File.GetAttributes(file);
+                            if((attr & (FileAttributes.Directory | FileAttributes.ReparsePoint))!=0)continue;
+                            string rel=file.Length>root.Length?"\\"+file[(root.Length+1)..]:"\\"+Path.GetFileName(file);
+                            if(TryParseScheduledTaskXml(file,rel,out var taskItem)) {
+                                target.Add(taskItem);
+                                found++;
+                            }
+                        } catch { /* skip unreadable task */ }
+                    }
+                    foreach(string sub in Directory.EnumerateDirectories(dir)) {
+                        string subName=Path.GetFileName(sub);
+                        // Skip massive Windows servicing/telemetry internal trees under \Microsoft\Windows
+                        // unless at top level; third-party tasks live at root or vendor subfolders.
+                        if(depth==0 && subName.Equals("Microsoft",StringComparison.OrdinalIgnoreCase))continue;
+                        stack.Push((sub,depth+1));
+                    }
+                } catch(Exception ex) when(ex is UnauthorizedAccessException or SecurityException or IOException) {
+                    Debug.WriteLine(ex.GetType().Name);
+                }
             }
         }
 

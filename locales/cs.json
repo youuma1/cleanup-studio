@@ -971,5 +971,10 @@
   "Tight fit": "Těsně",
   "Too large": "Příliš velké",
   "Orphan blob": "Osiřelý blob",
-  "Approximate memory estimate (weights + KV cache + runtime overhead).": "Přibližný odhad paměti (váhy + KV mezipaměť + režie běhu)."
+  "Approximate memory estimate (weights + KV cache + runtime overhead).": "Přibližný odhad paměti (váhy + KV mezipaměť + režie běhu).",
+  "Signed": "Podepsáno",
+  "Unsigned": "Nepodepsáno",
+  "Invalid signature": "Neplatný podpis",
+  "Hide Microsoft": "Skrýt Microsoft",
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "Digitální podpisy se ověřují offline (bez sítě). Naplánované úlohy a RunOnce jsou jen pro čtení."
 }

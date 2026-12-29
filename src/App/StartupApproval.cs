@@ -92,6 +92,7 @@ internal static class StartupApproval {
         if(!IsDeadlineValid(deadline,DateTimeOffset.UtcNow))return 3;
         try {
             var configs=StartupManager.BuildDefaultConfigs().Where(c=>c.RequiresAdmin &&
+                !string.IsNullOrEmpty(c.ApprovedSubKey) &&
                 c.Hive==Microsoft.Win32.RegistryHive.LocalMachine).ToArray();
             var manager=new StartupManager(configs,StartupManager.IsCurrentProcessElevated);
             StartupItem Find()=>manager.LoadAll().Single(x=>!x.IsCritical && Fingerprint(x)==args[1]);

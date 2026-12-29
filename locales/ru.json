@@ -971,5 +971,10 @@
   "Tight fit": "Впритык",
   "Too large": "Не влезет",
   "Orphan blob": "Осиротевший blob",
-  "Approximate memory estimate (weights + KV cache + runtime overhead).": "Приближённая оценка памяти (веса + KV-кэш + накладные расходы среды)."
+  "Approximate memory estimate (weights + KV cache + runtime overhead).": "Приближённая оценка памяти (веса + KV-кэш + накладные расходы среды).",
+  "Signed": "Подписан",
+  "Unsigned": "Без подписи",
+  "Invalid signature": "Неверная подпись",
+  "Hide Microsoft": "Скрыть Microsoft",
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "Цифровые подписи проверяются офлайн (без сети). Задачи планировщика и RunOnce доступны только для просмотра."
 }

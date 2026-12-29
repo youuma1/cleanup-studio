@@ -7,7 +7,7 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string}
+ type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,canToggle?:boolean,isMicrosoft?:boolean}
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
@@ -108,7 +108,7 @@
  const labels=$derived(labelsFor(t))
  const tabs=$derived(mode==='apps'?['apps','winget','left']:mode==='tweaks'?['tweaks','appx']:[])
  const wing=$derived(['winget','pins','history'].includes(tab))
- let showSystem=$state(false)
+ let showSystem=$state(false),hideMicrosoft=$state(false)
  const matched=$derived.by(()=>{
   if(!query.trim())return rows
   const matches=searchMatcher(query)
@@ -124,7 +124,7 @@
   // Exclude numeric downgrades and equivalent versions. Opaque hashes still need manual review in the plan.
   return classifyChange(x)!=='unknown'||![x.installed,x.available].every(v=>/^[vV=]?[0-9]+(?:[.][0-9]+){1,3}$/.test(v!.trim()))
  }
- const startupMatch=(x:Row,k:string)=>k==='all'||(k==='critical'?x.critical:k==='broken'?x.broken:k==='on'?x.on:!x.on)
+ const startupMatch=(x:Row,k:string)=>(!hideMicrosoft||!x.isMicrosoft)&&(k==='all'||(k==='critical'?x.critical:k==='broken'?x.broken:k==='unsigned'?x.sig==='unsigned'||x.sig==='invalid':k==='on'?x.on:!x.on))
  const visible=$derived.by(()=>{
   const list=matched.filter(x=>{
    if(tab==='winget'){
@@ -605,17 +605,18 @@
      </select>
     {:else if tab==='startup'}
     <div class="segmented" data-startup-filters role="group" aria-label={t('Filter')}>
-     {#each ['all','on','off','broken','critical'] as k}
-      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{k==='critical'?t('Critical'):labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
+     {#each ['all','on','off','unsigned','broken','critical'] as k}
+      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{k==='critical'?t('Critical'):k==='unsigned'?t('Unsigned'):labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
      {/each}
     </div>
+    <label class="hide-ms"><input class="switch" type="checkbox" role="switch" aria-checked={hideMicrosoft} bind:checked={hideMicrosoft}/>{t('Hide Microsoft')}</label>
    {/if}
   </div>
   {#if tab==='appx'}
    <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem} onchange={()=>{filter='all';picked=[]}}/>{t('Show Windows system packages')} ({protectedCount})</label>
    <p>{t('Only safe packages can be removed. Reinstall via Store or WinGet.')}</p>{/if}
  {/if}
- {#if tab==='startup'}<p>{t('CompanyName comes from file metadata. The signature is unchecked.')}</p>{/if}
+ {#if tab==='startup'}<p>{t('Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.')}</p>{/if}
  {#if note}<article role="status">{note}</article>{/if}
  {#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}
  {#if details}<article><button onclick={()=>details=''}>{t('Close')}</button><pre>{mask(details)}</pre></article>{/if}
@@ -748,12 +749,19 @@
     {#if x.reversible}<button disabled={!!busy} onclick={()=>act('update',[x.id])}>{t('Undo')} · {x.available}</button>{/if}
    {:else if tab==='startup'}
     <div class="startup-ctrl">
+     {#if x.sig==='signed'}<span class="pill-badge" style:--tone="var(--c-emerald)">{t('Signed')}</span>
+     {:else if x.sig==='unsigned'}<span class="pill-badge warn">{t('Unsigned')}</span>
+     {:else if x.sig==='invalid'}<span class="pill-badge" style:--tone="var(--c-coral)">{t('Invalid signature')}</span>{/if}
      {#if x.broken}<span class="badge warn">{labels.broken}</span>{/if}
-     {#if x.critical}<span class="badge critical">{t('Critical')}</span>{:else if x.admin}<span class="badge uac">HKLM · UAC</span>{/if}
-     <label class="toggle" title={x.critical?t('Protected system startup entry'):x.on?t('Disable startup item'):t('Enable startup item')}>
-      <input type="checkbox" role="switch" class="switch" checked={!!x.on} aria-checked={!!x.on} disabled={x.critical||!!busy} aria-label={mask(x.name)} onchange={e=>{e.currentTarget.checked=!!x.on;void act('toggle',[x.id])}}/>
-      <span class={{ on: x.on }}>{x.on?labels.on:labels.off}</span>
-     </label>
+     {#if x.critical}<span class="badge critical">{t('Critical')}</span>{:else if x.admin&&x.canToggle!==false}<span class="badge uac">HKLM · UAC</span>{/if}
+     {#if x.canToggle===false}
+      <span class="badge">{t('Read only')}</span>
+     {:else}
+      <label class="toggle" title={x.critical?t('Protected system startup entry'):x.on?t('Disable startup item'):t('Enable startup item')}>
+       <input type="checkbox" role="switch" class="switch" checked={!!x.on} aria-checked={!!x.on} disabled={x.critical||!!busy} aria-label={mask(x.name)} onchange={e=>{e.currentTarget.checked=!!x.on;void act('toggle',[x.id])}}/>
+       <span class={{ on: x.on }}>{x.on?labels.on:labels.off}</span>
+      </label>
+     {/if}
     </div>
    {:else if tab==='appx'}{labels[x.risk!]}
 {/if}
@@ -905,6 +913,7 @@
  .inline-progress{display:grid;gap:4px;min-width:100px}
  .inline-progress progress{width:110px}
  [data-startup-filters]{flex-wrap:wrap}
+ .hide-ms{font-size:13px;color:var(--muted);gap:6px;white-space:nowrap}
  .startup-detail summary{cursor:pointer;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
  .startup-detail p{white-space:normal;overflow-wrap:anywhere;user-select:text}
  @media(max-width:1040px){

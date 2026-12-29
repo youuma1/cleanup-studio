@@ -971,5 +971,10 @@
   "Tight fit": "内存紧张",
   "Too large": "超出容量",
   "Orphan blob": "孤立数据块",
-  "Approximate memory estimate (weights + KV cache + runtime overhead).": "内存占用估算（权重 + KV 缓存 + 运行时开销，仅供参考）。"
+  "Approximate memory estimate (weights + KV cache + runtime overhead).": "内存占用估算（权重 + KV 缓存 + 运行时开销，仅供参考）。",
+  "Signed": "已签名",
+  "Unsigned": "未签名",
+  "Invalid signature": "签名无效",
+  "Hide Microsoft": "隐藏 Microsoft",
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "数字签名采用离线校验（无联网）。计划任务和 RunOnce 条目为只读。"
 }
