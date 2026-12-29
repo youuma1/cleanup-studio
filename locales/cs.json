@@ -958,5 +958,20 @@
   "Pause": "Pozastavit",
   "Resume": "Pokračovat",
   "Paused": "Pozastaveno",
-  "20 package sources + system updates": "20 zdrojů balíčků + aktualizace systému"
+  "20 package sources + system updates": "20 zdrojů balíčků + aktualizace systému",
+  "Managed": "Spravováno",
+  "Administrator approval required": "Vyžaduje schválení správce",
+  "Downloading update…": "Stahování aktualizace…",
+  "Preparing update…": "Příprava aktualizace…",
+  "Restarting to install…": "Restart pro instalaci…",
+  "Network error while downloading the update.": "Chyba sítě při stahování aktualizace.",
+  "This release does not include a package for this build.": "Toto vydání neobsahuje balíček pro tuto sestavu.",
+  "The downloaded update did not match SHA256SUMS.txt.": "Stažená aktualizace neodpovídá souboru SHA256SUMS.txt.",
+  "Not enough free space to download the update.": "Nedostatek volného místa pro stažení aktualizace.",
+  "Close running app instances and try again.": "Zavřete spuštěné instance aplikace a zkuste to znovu.",
+  "Administrator approval was cancelled.": "Schválení správce bylo zrušeno.",
+  "Rollback failed. Reinstall from the release page.": "Vrácení selhalo. Přeinstalujte ze stránky vydání.",
+  "This copy is managed by Scoop or WinGet. Use the command above.": "Tuto kopii spravuje Scoop nebo WinGet. Použijte příkaz výše.",
+  "Installation changed since the update check. Check again.": "Instalace se od kontroly aktualizací změnila. Zkontrolujte znovu.",
+  "Updates cannot be installed in this folder. Use the release page.": "Aktualizace nelze nainstalovat do této složky. Použijte stránku vydání."
 }

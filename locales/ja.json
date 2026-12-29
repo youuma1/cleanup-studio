@@ -958,5 +958,20 @@
   "Pause": "一時停止",
   "Resume": "再開",
   "Paused": "一時停止中",
-  "20 package sources + system updates": "20 個のパッケージソース + システム更新"
+  "20 package sources + system updates": "20 個のパッケージソース + システム更新",
+  "Managed": "管理対象",
+  "Administrator approval required": "管理者の承認が必要です",
+  "Downloading update…": "更新をダウンロード中…",
+  "Preparing update…": "更新を準備中…",
+  "Restarting to install…": "インストールのため再起動中…",
+  "Network error while downloading the update.": "更新のダウンロード中にネットワーク エラーが発生しました。",
+  "This release does not include a package for this build.": "このリリースにはこのビルド用のパッケージが含まれていません。",
+  "The downloaded update did not match SHA256SUMS.txt.": "ダウンロードした更新が SHA256SUMS.txt と一致しません。",
+  "Not enough free space to download the update.": "更新をダウンロードするための空き領域が不足しています。",
+  "Close running app instances and try again.": "実行中のアプリのインスタンスを閉じてから再試行してください。",
+  "Administrator approval was cancelled.": "管理者の承認がキャンセルされました。",
+  "Rollback failed. Reinstall from the release page.": "ロールバックに失敗しました。リリース ページから再インストールしてください。",
+  "This copy is managed by Scoop or WinGet. Use the command above.": "このコピーは Scoop または WinGet で管理されています。上のコマンドを使用してください。",
+  "Installation changed since the update check. Check again.": "更新確認後にインストールが変更されました。もう一度確認してください。",
+  "Updates cannot be installed in this folder. Use the release page.": "このフォルダーには更新をインストールできません。リリース ページを使用してください。"
 }

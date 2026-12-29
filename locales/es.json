@@ -958,5 +958,20 @@
   "Pause": "Pausar",
   "Resume": "Reanudar",
   "Paused": "En pausa",
-  "20 package sources + system updates": "20 fuentes de paquetes + sistema"
+  "20 package sources + system updates": "20 fuentes de paquetes + sistema",
+  "Managed": "Gestionado",
+  "Administrator approval required": "Se requiere aprobación de administrador",
+  "Downloading update…": "Descargando actualización…",
+  "Preparing update…": "Preparando actualización…",
+  "Restarting to install…": "Reiniciando para instalar…",
+  "Network error while downloading the update.": "Error de red al descargar la actualización.",
+  "This release does not include a package for this build.": "Esta versión no incluye un paquete para esta compilación.",
+  "The downloaded update did not match SHA256SUMS.txt.": "La actualización descargada no coincide con SHA256SUMS.txt.",
+  "Not enough free space to download the update.": "No hay suficiente espacio libre para descargar la actualización.",
+  "Close running app instances and try again.": "Cierra las instancias de la aplicación en ejecución y vuelve a intentarlo.",
+  "Administrator approval was cancelled.": "Se canceló la aprobación de administrador.",
+  "Rollback failed. Reinstall from the release page.": "La reversión falló. Vuelve a instalar desde la página de la versión.",
+  "This copy is managed by Scoop or WinGet. Use the command above.": "Esta copia la gestiona Scoop o WinGet. Usa el comando de arriba.",
+  "Installation changed since the update check. Check again.": "La instalación cambió desde la comprobación de actualizaciones. Vuelve a comprobar.",
+  "Updates cannot be installed in this folder. Use the release page.": "Las actualizaciones no se pueden instalar en esta carpeta. Usa la página de la versión."
 }

@@ -958,5 +958,20 @@
   "Pause": "暂停",
   "Resume": "继续",
   "Paused": "已暂停",
-  "20 package sources + system updates": "20 个软件源 + 系统更新"
+  "20 package sources + system updates": "20 个软件源 + 系统更新",
+  "Managed": "由包管理器管理",
+  "Administrator approval required": "需要管理员批准",
+  "Downloading update…": "正在下载更新…",
+  "Preparing update…": "正在准备更新…",
+  "Restarting to install…": "正在重启以安装…",
+  "Network error while downloading the update.": "下载更新时发生网络错误。",
+  "This release does not include a package for this build.": "此版本未包含适用于当前构建的安装包。",
+  "The downloaded update did not match SHA256SUMS.txt.": "下载的更新与 SHA256SUMS.txt 不匹配。",
+  "Not enough free space to download the update.": "没有足够的可用空间下载更新。",
+  "Close running app instances and try again.": "请关闭正在运行的应用实例并重试。",
+  "Administrator approval was cancelled.": "管理员批准已取消。",
+  "Rollback failed. Reinstall from the release page.": "回滚失败。请从发布页面重新安装。",
+  "This copy is managed by Scoop or WinGet. Use the command above.": "此副本由 Scoop 或 WinGet 管理。请使用上方命令。",
+  "Installation changed since the update check. Check again.": "安装自更新检查后已发生变化。请重新检查。",
+  "Updates cannot be installed in this folder. Use the release page.": "无法在此文件夹中安装更新。请使用发布页面。"
 }

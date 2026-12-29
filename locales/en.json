@@ -958,5 +958,20 @@
   "Pause": "Pause",
   "Resume": "Resume",
   "Paused": "Paused",
-  "20 package sources + system updates": "20 package sources + system updates"
+  "20 package sources + system updates": "20 package sources + system updates",
+  "Managed": "Managed",
+  "Administrator approval required": "Administrator approval required",
+  "Downloading update…": "Downloading update…",
+  "Preparing update…": "Preparing update…",
+  "Restarting to install…": "Restarting to install…",
+  "Network error while downloading the update.": "Network error while downloading the update.",
+  "This release does not include a package for this build.": "This release does not include a package for this build.",
+  "The downloaded update did not match SHA256SUMS.txt.": "The downloaded update did not match SHA256SUMS.txt.",
+  "Not enough free space to download the update.": "Not enough free space to download the update.",
+  "Close running app instances and try again.": "Close running app instances and try again.",
+  "Administrator approval was cancelled.": "Administrator approval was cancelled.",
+  "Rollback failed. Reinstall from the release page.": "Rollback failed. Reinstall from the release page.",
+  "This copy is managed by Scoop or WinGet. Use the command above.": "This copy is managed by Scoop or WinGet. Use the command above.",
+  "Installation changed since the update check. Check again.": "Installation changed since the update check. Check again.",
+  "Updates cannot be installed in this folder. Use the release page.": "Updates cannot be installed in this folder. Use the release page."
 }

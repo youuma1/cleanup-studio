@@ -19,8 +19,10 @@ const disk={name:root.name,system:true,total:drives[0].Total,free:drives[0].Free
 let autoUpdates=false
 let lastUpdate:ReturnType<typeof demoCheck>|undefined
 function demoCheck(){
+ const hook=(globalThis as any).__updateMock??{}
  return {checkedAt:new Date().toISOString(),versionOnly:true,currentVersion:prefs.version,latestVersion:prefs.version,
-  updateAvailable:false,releaseUrl:'',changelog:'',command:'',bytes:0,install:false,publishedAt:''}
+  updateAvailable:false,releaseUrl:'',changelog:'',command:'',bytes:0,install:false,publishedAt:'',
+  mode:'portable',scope:'user',arch:'x64',flavor:'Lite',file:'',needsAdmin:false,unavailable:'',...hook}
 }
 let generation=0
 let demoPaused=false
@@ -541,7 +543,32 @@ async function dispatch(method:string,p:Params){
  case 'duplicates.pick':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
  case 'unlock.pick':return {id:'sample',name:'Replay.mp4',rows:[]}
  case 'updates.auto':return autoUpdates=!autoUpdates
- case 'updates.check':return lastUpdate=demoCheck()
+ case 'updates.check':{
+   const hook=(globalThis as any).__updateMock??{}
+   if(hook.checkError)throw hook.checkError
+   return lastUpdate=demoCheck()
+ }
+ case 'updates.install':{
+   const hook=(globalThis as any).__updateMock??{}
+   return (async()=>{
+    const wait=()=>new Promise(resolve=>setTimeout(resolve,hook.delay??25))
+    emit('updates.stage',{stage:'download'})
+    await wait()
+    emit('updates.progress',Math.floor((hook.bytes??100)/2))
+    await wait()
+    emit('updates.progress',hook.bytes??100)
+    emit('updates.stage',{stage:'verify'})
+    await wait()
+    emit('updates.stage',{stage:'verify',hash:'a'.repeat(64)})
+    await wait()
+    if(hook.failCode){throw hook.failCode}
+    emit('updates.stage',{stage:'prepare'})
+    await wait()
+    emit('updates.stage',{stage:'restart'})
+    await wait()
+    return true
+   })()
+ }
  case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:auditEntries.map(e=>prefs.privacy?{...e,detail:'••••'}:e)}
  default:return simulated()
  }

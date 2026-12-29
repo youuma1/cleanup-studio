@@ -958,5 +958,20 @@
   "Pause": "Пауза",
   "Resume": "Продолжить",
   "Paused": "Приостановлено",
-  "20 package sources + system updates": "20 источников ПО + обновления системы"
+  "20 package sources + system updates": "20 источников ПО + обновления системы",
+  "Managed": "Управляется менеджером",
+  "Administrator approval required": "Требуется подтверждение администратора",
+  "Downloading update…": "Загрузка обновления…",
+  "Preparing update…": "Подготовка обновления…",
+  "Restarting to install…": "Перезапуск для установки…",
+  "Network error while downloading the update.": "Сетевая ошибка при загрузке обновления.",
+  "This release does not include a package for this build.": "В этом релизе нет пакета для вашей сборки.",
+  "The downloaded update did not match SHA256SUMS.txt.": "Загруженное обновление не совпало с SHA256SUMS.txt.",
+  "Not enough free space to download the update.": "Недостаточно свободного места для загрузки обновления.",
+  "Close running app instances and try again.": "Закройте запущенные экземпляры приложения и повторите.",
+  "Administrator approval was cancelled.": "Подтверждение администратора отменено.",
+  "Rollback failed. Reinstall from the release page.": "Откат не удался. Переустановите вручную со страницы релиза.",
+  "This copy is managed by Scoop or WinGet. Use the command above.": "Эта копия управляется Scoop или WinGet. Используйте команду выше.",
+  "Installation changed since the update check. Check again.": "Установка изменилась после проверки обновлений. Проверьте снова.",
+  "Updates cannot be installed in this folder. Use the release page.": "Обновления нельзя установить в эту папку. Используйте страницу релиза."
 }
