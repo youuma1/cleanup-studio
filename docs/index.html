@@ -49,7 +49,7 @@
       "AI Radar 3.1 (Ollama shared-blob protection, LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub & Xet, ComfyUI, sharded GGUF/Safetensors/ONNX bundles)",
       "Developer Storage Inspector 2.0 with strictly read-only WSL2/Docker virtual disks and 2026 dev/shader caches",
       "Smart Downloads Sweeper, Duplicate Finder, Tweaks 2.0 with Exact Snapshot Undo and Drift Detection",
-      "v2.2.0 release candidate: Universal Update Center with 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks, compact 910x512 layouts, localized failure guidance, Inno Setup installer and SHA-256 verified self-update with rollback",
+      "Cleanup Studio v2.2.0: Universal Update Center with 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks, compact 910x512 layouts, localized failure guidance, Inno Setup installer and SHA-256 verified self-update with rollback",
       "Read-only CLI (--scan-json, --report), Privacy Mode, FileGuard ACL security and 9 languages",
       "Zero background telemetry and non-admin WebView2 architecture"
     ]
@@ -301,7 +301,7 @@
         <div class="frame">
           <img id="hero-img" src="screenshots/dashboard.png" width="1440" height="900" alt="Cleanup Studio dashboard showing disk capacity, quick actions and storage changes" />
         </div>
-        <p class="sub-note" data-i18n="previewNote">Try the v2.2.0 release candidate demo with sample data: 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks and compact 910×512 layouts.</p>
+        <p class="sub-note" data-i18n="previewNote">Try the v2.2.0 demo with sample data: 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks and compact 910×512 layouts.</p>
       </div>
 
       <section id="demo">
@@ -317,8 +317,8 @@
       </section>
 
       <section id="nextgen">
-        <h2 data-i18n="nextHeading">New in 2.2.0 (release candidate)</h2>
-        <p class="sec-lead" data-i18n="nextLead">Release candidate v2.2.0 builds on the published v2.1.0. Download links below still resolve to the latest published release until v2.2.0 is published; Setup executables are built in CI and require a final CI/VM smoke test.</p>
+        <h2 data-i18n="nextHeading">New in 2.2.0</h2>
+        <p class="sec-lead" data-i18n="nextLead">New in the published v2.2.0 release. Setup executables and ARM64 artifacts were built and attested in CI; all downloads below are v2.2.0.</p>
         <div class="grid-2">
           <div class="card">
             <h3 data-i18n="next1t">Universal Update Center: 25 source groups</h3>
@@ -433,8 +433,8 @@
 
       <section id="download">
         <h2 data-i18n="dlHeading">Download Cleanup Studio v2.2.0</h2>
-        <p class="sub-note" data-i18n="dlPreview">Release candidate v2.2.0. The links below point to the latest published release (v2.1.0) until v2.2.0 is published; v2.2.0 adds Setup-x64.exe / Setup-arm64.exe built in CI. Binaries are not Authenticode-signed.</p>
-        <p class="sec-lead" data-i18n="dlLead">Choose Standalone for your Windows architecture, extract the ZIP, and open <strong>Cleanup Studio.exe</strong> — or use the upcoming v2.2.0 Setup-x64.exe / Setup-arm64.exe installer (per-user by default, optional all-users UAC). All builds require WebView2. Choose Lite if you already have the matching .NET 10 Desktop Runtime, or install with Scoop.</p>
+        <p class="sub-note" data-i18n="dlPreview">v2.2.0 is published. Setup-x64.exe / Setup-arm64.exe installers and portable ZIPs are available below. Binaries are not Authenticode-signed.</p>
+        <p class="sec-lead" data-i18n="dlLead">Choose Standalone for your Windows architecture, extract the ZIP, and open <strong>Cleanup Studio.exe</strong> — or use the v2.2.0 Setup-x64.exe / Setup-arm64.exe installer (per-user by default, optional all-users UAC). All builds require WebView2. Choose Lite (~1.12 MB) if you already have the matching .NET 10 Desktop Runtime, or install with Scoop.</p>
         <p class="sub-note" data-i18n="dlArch">Check your architecture in <strong>Settings → System → About → System type</strong>.</p>
 
         <table class="dl-table">
@@ -443,32 +443,42 @@
           </thead>
           <tbody>
             <tr>
-              <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip"><strong>Standalone-x64.zip</strong></a> · <a href="https://www.virustotal.com/gui/file/7bf2906547b450e91605e4371d095ff7fccb98262145a1c071b0924439b4c7b5" title="SHA-256 7bf2906547b450e91605e4371d095ff7fccb98262145a1c071b0924439b4c7b5" aria-label="VirusTotal Standalone-x64.zip">VirusTotal</a></td>
+              <td><a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/CleanupStudio-2.2.0-Setup-x64.exe"><strong>CleanupStudio-2.2.0-Setup-x64.exe</strong></a> — <a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/SHA256SUMS.txt">SHA-256</a></td>
               <td>x64</td>
-              <td data-i18n="bundled">.NET 10 bundled</td>
+              <td data-i18n="setupNote">Inno Setup installer (per-user default, optional all-users). 47.62 MB</td>
             </tr>
             <tr>
-              <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip"><strong>Standalone-arm64.zip</strong></a> · <a href="https://www.virustotal.com/gui/file/6ac73e1b08fc8fa7fd26dc2314eee08c3cd904cd19332a191056eee311f58633" title="SHA-256 6ac73e1b08fc8fa7fd26dc2314eee08c3cd904cd19332a191056eee311f58633" aria-label="VirusTotal Standalone-arm64.zip">VirusTotal</a></td>
+              <td><a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/CleanupStudio-2.2.0-Setup-arm64.exe"><strong>CleanupStudio-2.2.0-Setup-arm64.exe</strong></a> — <a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/SHA256SUMS.txt">SHA-256</a></td>
               <td>ARM64</td>
-              <td data-i18n="bundled">.NET 10 bundled</td>
+              <td data-i18n="setupNote">Inno Setup installer (per-user default, optional all-users). 45.63 MB</td>
             </tr>
             <tr>
-              <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip"><strong>Lite-x64.zip</strong></a> · <a href="https://www.virustotal.com/gui/file/f46f70d262ccf0fef2e3e26089153df67f5319ef632ec7086635a359561afeb3" title="SHA-256 f46f70d262ccf0fef2e3e26089153df67f5319ef632ec7086635a359561afeb3" aria-label="VirusTotal Lite-x64.zip">VirusTotal</a></td>
+              <td><a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Standalone-x64.zip"><strong>Standalone-x64.zip</strong></a> — <a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/SHA256SUMS.txt">SHA-256</a></td>
               <td>x64</td>
-              <td data-i18n="runtime">.NET 10 Desktop Runtime required</td>
+              <td data-i18n="bundled">.NET 10 bundled (47.06 MB)</td>
             </tr>
             <tr>
-              <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip"><strong>Lite-arm64.zip</strong></a> · <a href="https://www.virustotal.com/gui/file/3653eab0fe99e56153cb4cda1bccf97df6c63daf5c8e81e7f3351ab8ecefd7a8" title="SHA-256 3653eab0fe99e56153cb4cda1bccf97df6c63daf5c8e81e7f3351ab8ecefd7a8" aria-label="VirusTotal Lite-arm64.zip">VirusTotal</a></td>
+              <td><a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Standalone-arm64.zip"><strong>Standalone-arm64.zip</strong></a> — <a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/SHA256SUMS.txt">SHA-256</a></td>
               <td>ARM64</td>
-              <td data-i18n="runtime">.NET 10 Desktop Runtime required</td>
+              <td data-i18n="bundled">.NET 10 bundled (45.15 MB)</td>
             </tr>
             <tr>
-              <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt"><strong>SHA256SUMS.txt</strong></a></td>
+              <td><a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Lite-x64.zip"><strong>Lite-x64.zip</strong></a> — <a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/SHA256SUMS.txt">SHA-256</a></td>
+              <td>x64</td>
+              <td data-i18n="runtime">.NET 10 Desktop Runtime required (1.12 MB)</td>
+            </tr>
+            <tr>
+              <td><a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Lite-arm64.zip"><strong>Lite-arm64.zip</strong></a> — <a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/SHA256SUMS.txt">SHA-256</a></td>
+              <td>ARM64</td>
+              <td data-i18n="runtime">.NET 10 Desktop Runtime required (1.10 MB)</td>
+            </tr>
+            <tr>
+              <td><a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/SHA256SUMS.txt"><strong>SHA256SUMS.txt</strong></a></td>
               <td data-i18n="all">All</td>
-              <td data-i18n="hashes">SHA-256 list for every archive, <code>Source.zip</code>, and SBOM</td>
+              <td data-i18n="hashes">SHA-256 list for every archive, <code>Source.zip</code>, setup files and SBOM</td>
             </tr>
             <tr>
-              <td><a href="https://github.com/youuma1/cleanup-studio/releases/latest/download/inputs.cdx.json"><strong>inputs.cdx.json</strong></a></td>
+              <td><a href="https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/inputs.cdx.json"><strong>inputs.cdx.json</strong></a></td>
               <td data-i18n="all">All</td>
               <td data-i18n="sbom">CycloneDX SBOM of locked NuGet and npm inputs (73 components)</td>
             </tr>
@@ -481,7 +491,7 @@ scoop install cleanup-studio</pre>
           <button type="button" class="copy-btn" onclick="copyText('scoop-cmd','scoop-status')" data-i18n="copyScoop">Copy Scoop commands</button>
           <span id="scoop-status" role="status"></span>
         </div>
-        <p class="sub-note" data-i18n="vtLite">On 2026-12-29, Bkav Pro flagged Lite-x64.zip as W32.Malware.22154A28 (1/68).</p>
+        <p class="sub-note" data-i18n="vtLite">On 2026-12-29, Bkav Pro flagged the v2.1.0 Lite-x64.zip as W32.Malware.22154A28 (1/68). v2.2.0 files were not uploaded to VirusTotal for this release.</p>
         <p class="sub-note" data-i18n="winget">Follow the <a href="https://github.com/microsoft/winget-pkgs/pull/508663">WinGet submission</a> for package availability.</p>
 
       </section>
@@ -529,10 +539,10 @@ scoop install cleanup-studio</pre>
       heroTab3: "AI Radar",
       heroTab4: "Tweaks 2.0",
       heroTab5: "Светлая тема",
-      previewNote: "Попробуйте демо кандидата v2.2.0 на примерах: 20 источников ПО плюс Windows Update, драйверы, Defender, WSL и компоненты, 53 обратимых твика и компактные раскладки 910×512.",
+      previewNote: "Попробуйте демо v2.2.0 на примерах: 20 источников ПО плюс Windows Update, драйверы, Defender, WSL и компоненты, 53 обратимых твика и компактные раскладки 910×512.",
       navNext: "2.2.0",
-      nextHeading: "Новое в 2.2.0 (release candidate)",
-      nextLead: "Кандидат v2.2.0 развивает опубликованный v2.1.0. Ссылки на скачивание ниже ведут на последний опубликованный релиз, пока v2.2.0 не выпущен; Setup-сборки создаются в CI и требуют финальной проверки в CI/на ВМ.",
+      nextHeading: "Новое в 2.2.0",
+      nextLead: "Новое в опубликованном релизе v2.2.0. Setup-файлы и ARM64-артефакты собраны и подтверждены в CI; все ссылки ниже ведут на v2.2.0.",
       next1t: "Универсальный Центр обновлений: 25 групп источников",
       next1d: "20 источников ПО (WinGet и 19 CLI-менеджеров, включая VS Code Insiders) вместе с поиском обновлений Windows и драйверов через WUA COM, базами Defender, WSL 2 и системными компонентами; параллельный опрос, очередь с паузой/продолжением, приоритет безопасных обновлений, точечный UAC для одиночных системных действий, точная дедупликация, закрепления и понятные подсказки при ошибках.",
       next2t: "53 обратимых твика + 3 AI-диагностики",
@@ -581,6 +591,7 @@ scoop install cleanup-studio</pre>
       cpu: "ЦП",
       notes: "Требования",
       bundled: ".NET 10 в комплекте",
+      setupNote: "Установщик Inno Setup (по умолчанию для пользователя, опционально для всех).",
       runtime: "Нужен .NET 10 Desktop Runtime",
       all: "Все",
       hashes: ["Контрольные суммы архивов, включая ", { tag: "code", text: "Source.zip" }, ", и SBOM"],
@@ -592,7 +603,7 @@ scoop install cleanup-studio</pre>
       cmpDisk: [{ tag: "a", href: "https://diskanalyzer.com/", text: "WizTree" }, " строит карту через таблицу файлов NTFS. Cleanup Studio также сравнивает снимки и учитывает разрежённые и облачные файлы, модели и кэши разработчиков."],
       cmpCache: [{ tag: "a", href: "https://www.bleachbit.org/", text: "BleachBit" }, " очищает данные многих приложений. Cleanup Studio предлагает предварительный просмотр и обратимый перенос в карантин без прав администратора."],
       cmpSense: ["Настройте ", { tag: "a", href: "https://support.microsoft.com/en-us/windows/manage-drive-space-with-storage-sense-654f6ada-7bfc-45e5-966b-e24aded96ad5", text: "Контроль памяти" }, " в Windows для автоматической очистки. Space Watch ежедневно записывает доступное место без изменения файлов."],
-      vtLite: "29.12.2026 Bkav Pro отметил Lite-x64.zip как W32.Malware.22154A28 (1/68).",
+      vtLite: "29.12.2026 Bkav Pro отметил Lite-x64.zip версии v2.1.0 как W32.Malware.22154A28 (1/68). Файлы v2.2.0 не загружались в VirusTotal в рамках этого релиза.",
       winget: ["Следите за ", { tag: "a", href: "https://github.com/microsoft/winget-pkgs/pull/508663", text: "заявкой WinGet" }, ", чтобы узнать, когда пакет станет доступен."],
       footerReleases: "Релизы",
       footerArch: "Архитектура",
@@ -627,8 +638,8 @@ scoop install cleanup-studio</pre>
       feat8: ["Скриптовый read-only CLI: ", { tag: "code", text: "--scan-json" }, ", ", { tag: "code", text: "--quarantine-check" }, ", ", { tag: "code", text: "--report" }, " и ", { tag: "code", text: "--snapshot scan|diff|ai-report" }, " с маскировкой путей ", { tag: "code", text: "--privacy" }, "/", { tag: "code", text: "--redact" }, "."],
       cmpHeading: "Какой инструмент подходит для вашей задачи?",
       dlHeading: "Скачать Cleanup Studio v2.2.0",
-      dlPreview: "Кандидат v2.2.0. Ссылки ниже ведут на последний опубликованный релиз (v2.1.0), пока v2.2.0 не выпущен; в v2.2.0 добавляются Setup-x64.exe / Setup-arm64.exe, собираемые в CI. Бинарники не подписаны Authenticode.",
-      dlLead: ["Выберите Standalone под вашу архитектуру Windows, распакуйте ZIP и запустите ", { tag: "strong", text: "Cleanup Studio.exe" }, " — или используйте готовящийся в v2.2.0 установщик Setup-x64.exe / Setup-arm64.exe (по умолчанию для текущего пользователя, опционально для всех с UAC). Для всех сборок нужен WebView2. Выберите Lite, если уже установлен .NET 10 Desktop Runtime, или установите через Scoop."],
+      dlPreview: "Релиз v2.2.0 опубликован. Доступны установщики Setup-x64.exe / Setup-arm64.exe и портативные ZIP; бинарники не подписаны Authenticode.",
+      dlLead: ["Выберите Standalone под вашу архитектуру Windows, распакуйте ZIP и запустите ", { tag: "strong", text: "Cleanup Studio.exe" }, " — или используйте установщик v2.2.0 Setup-x64.exe / Setup-arm64.exe (по умолчанию для текущего пользователя, опционально для всех с UAC). Для всех сборок нужен WebView2. Выберите Lite (~1,12 МБ), если уже установлен .NET 10 Desktop Runtime, или установите через Scoop."],
       dlArch: ["Узнать архитектуру: ", { tag: "strong", text: "Параметры → Система → О системе → Тип системы" }, "."],
       faqHeading: "Частые вопросы · SmartScreen и проверка сборок",
       faq1t: "Почему Windows SmartScreen предупреждает при первом запуске?",
