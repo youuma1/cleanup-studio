@@ -24,7 +24,6 @@ public sealed class UpdateIgnoreRule {
 internal sealed record BundleEntry(string Manager,string Source,string Id,string Name,string Installed,string Available,string Command);
 
 internal static class UpdateAdvisor {
-    static readonly Regex AnsiEscape=new(@"\x1B\[[0-?]*[ -/]*[@-~]",RegexOptions.CultureInvariant);
     static readonly Regex NumericVersion=new(@"\A[vV=]?([0-9]+(?:\.[0-9]+){1,3})\z",RegexOptions.CultureInvariant);
 
     static readonly HashSet<string> AmbiguousTokens=new(StringComparer.OrdinalIgnoreCase){
@@ -212,7 +211,7 @@ internal static class UpdateAdvisor {
 
     internal static ErrorDiagnosis ClassifyError(Package pkg,PackageUpdateState state,int? exitCode,string stderr,string status=null){
         string combined=((stderr??"")+"\n"+(status??""));
-        string clean=AnsiEscape.Replace(combined,"").Trim();
+        string clean=WinGet.Escape.Replace(combined,"").Trim();
         string masked=string.IsNullOrEmpty(clean)?"":SupportDiagnostics.MaskPaths(clean);
         string lower=masked.ToLowerInvariant();
         string safeDetail=masked.Length>220?string.Concat(masked.AsSpan(0,220),"…"):masked;

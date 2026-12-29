@@ -146,6 +146,14 @@ internal static class UpdateAdvisorTests {
         var falseRate=UpdateAdvisor.ClassifyError(pkgs[1],PackageUpdateState.Failed,1,"Install error code 0x80070429");
         check(falseAdmin.ReasonCode!="adminRequired"&&!falseAdmin.SafeDetail.Contains("Administrator")&&falseRate.ReasonCode!="rateLimited",
             "ClassifyError masks paths before matching adminRequired and avoids non-HTTP 429 false positives");
+        foreach(string user in new[]{"Admin","Administrator","Denied","Error"}){
+            var diagnosis=UpdateAdvisor.ClassifyError(pkgs[1],PackageUpdateState.Failed,1,$@"Failed at C:\Users\{user}\cache\pkg.bin");
+            check(diagnosis.ReasonCode!="adminRequired"&&!diagnosis.SafeDetail.Contains(user,StringComparison.Ordinal),"Mask before classification "+user);
+        }
+        var color=UpdateSources.Parse("VS Code",new WinGetOutput{Output="\ufeff\u001b[33mpublisher.test@1.2.3-beta\u001b[0m",Error="warning"});
+        check(color.Error==null&&color.Rows.Single().Installed=="1.2.3-beta","Strip BOM and terminal colors before parsing editor inventory");
+        var pip=UpdateSources.Parse("pip",new WinGetOutput{Output="\u001b[32m[]\u001b[0m",Error="warning"});
+        check(pip.Error==null&&pip.Rows.Length==0,"ANSI wrappers do not break JSON or merge stderr");
         var scoopOk=UpdateSources.Parse("Scoop",new WinGetOutput{ExitCode=0,Output="Scoop is up to date.\r\nEverything is ok!\r\n"});
         check(scoopOk.Error==null&&scoopOk.Rows.Length==0,
             "Scoop status prose lines do not trigger parse errors");

@@ -464,7 +464,8 @@ internal static class UpdateSources {
             }
             rows[id]=new Package{Manager=name,Source=name,Id=id,Name=id,Installed=current,Available=target,Pinned=pinned};
         }
-        var output=result.Output??"";
+        var output=WinGet.Escape.Replace(result.Output??"","").TrimStart('\uFEFF');
+        if(output.Contains('\uFFFD'))incomplete=true;
         static string Read(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object&&e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
         if(name=="Cargo"&&cargoOnDemand){
             foreach(string rawLine in output.Split('\n')){

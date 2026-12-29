@@ -211,7 +211,7 @@ namespace CleanupStudio {
             }
         }
         static readonly Regex Token = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z",RegexOptions.CultureInvariant);
-        static readonly Regex Escape = new Regex(@"\x1B\[[0-?]*[ -/]*[@-~]");
+        internal static readonly Regex Escape = new Regex(@"\x1B\[[0-?]*[ -/]*[@-~]");
         const int NoUpdate = unchecked((int)0x8A15002B); // -1978335189 APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE
         const int PinDoesNotExist = unchecked((int)0x8A150063); // -1978335133 APPINSTALLER_CLI_ERROR_PIN_DOES_NOT_EXIST
         internal const int RebootRequiredToFinish = unchecked((int)0x8A150109); // APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_REQUIRED_TO_FINISH
