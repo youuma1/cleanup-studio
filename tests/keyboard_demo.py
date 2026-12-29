@@ -1213,6 +1213,11 @@ with sync_playwright() as pw:
     diag_card.get_by_role('button', name=en['Copy diagnostics'], exact=True).click()
     expect(diag_card.get_by_role('status')).to_contain_text(en['Copied'])
     layout(page, 'en trust diagnostics 910x512')
+    # The all-sources choice is remembered across navigation in the same session.
+    page.locator('header nav').get_by_role('button', name=en['Apps'], exact=True).click()
+    page.get_by_role('button', name=en['Updates'], exact=True).first.click()
+    expect(page.locator('.wg-card')).to_have_count(9)
+    expect(page.locator('.scope')).to_have_text(en['WinGet only'])
     page.close()
     # Compact 910x512 Update Center + expanded missing-source diagnostics + Escape menu close + Trust diagnostics across all 9 locales.
     for path in sorted((root/'locales').glob('*.json')):

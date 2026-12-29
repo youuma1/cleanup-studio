@@ -606,15 +606,18 @@ internal static class UpdateSources {
         if(tool.Name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
         return WinGet.Capture(info,TimeSpan.FromSeconds(row==null?45:900),token,row!=null);
     }
+    // Up to six local managers are polled at once: enough to hide slow network-bound
+    // checks behind fast ones without flooding the machine with child processes.
+    internal const int MaxParallelScans=6;
     internal static Task Scan(Action<Report> publish,CancellationToken token,ProbeResult[] probes=null){
         var active=(probes??Probe()).Where(x=>x.Tool!=null).ToArray();
         return Parallel.ForEachAsync(active,
-            new ParallelOptions{MaxDegreeOfParallelism=3,CancellationToken=token},(probe,ct)=>{
+            new ParallelOptions{MaxDegreeOfParallelism=MaxParallelScans,CancellationToken=token},(probe,ct)=>{
                 var tool=probe.Tool;
                 bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
                 Report report;
                 try{report=Parse(tool.Name,Invoke(tool,ct),cargoOnDemand) with {Reason=probe.Reason};}
-                catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException){
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException or FormatException or ArgumentException or OverflowException){
                     report=new(tool.Name,[],"Failed",probe.Reason);
                 }
                 publish(report);

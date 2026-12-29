@@ -15,6 +15,7 @@
  type Batch={manager:string,state?:string,reason?:string,rows:Row[]}
  type MissingSource={manager:string,reason:string}
  let extended=$state(false),source=$state(''),manual=$state(false)
+ try{extended=localStorage.getItem('cleanup-studio-all-sources')==='1'}catch{}
  let batches=$state.raw<Batch[]>([])
  let missing=$state.raw<MissingSource[]>([])
  let planned=$state.raw<string[]>([])
@@ -59,6 +60,7 @@
  }
  function center(){
   extended=!extended
+  try{localStorage.setItem('cleanup-studio-all-sources',extended?'1':'0')}catch{}
   return open('winget')
  }
  let current=$state<{step:number,total:number,name:string,key?:string}>()
