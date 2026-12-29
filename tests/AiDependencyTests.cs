@@ -639,6 +639,81 @@ internal static class AiDependencyTests {
                 "WSL/Docker protected path cannot be deleted directly");
             check(File.Exists(wslModel),"WSL/Docker protected file survives rejected deletion");
         } finally {ProtectedPaths.LxssBasePathsProvider=oldLxss;}
+
+        // 15. GGUF binary header parser, HardwareCapacity fit estimator, and Ollama orphan blob detection
+        {
+            static byte[] BuildGgufSample(string arch,string sizeLabel,uint fileType,uint ctx,uint blocks,uint heads,uint headsKv,uint embed){
+                using var ms=new MemoryStream();
+                using var bw=new BinaryWriter(ms,System.Text.Encoding.UTF8,true);
+                void WriteStr(string s){var b=System.Text.Encoding.UTF8.GetBytes(s);bw.Write((ulong)b.Length);bw.Write(b);}
+                void WriteKvStr(string k,string v){WriteStr(k);bw.Write(8u);WriteStr(v);}
+                void WriteKvU32(string k,uint v){WriteStr(k);bw.Write(4u);bw.Write(v);}
+                bw.Write(0x46554747u); // "GGUF"
+                bw.Write(3u);          // v3
+                bw.Write(0UL);         // tensor_count
+                bw.Write(8UL);         // kv_count
+                WriteKvStr("general.architecture",arch);
+                WriteKvStr("general.size_label",sizeLabel);
+                WriteKvU32("general.file_type",fileType);
+                WriteKvU32(arch+".context_length",ctx);
+                WriteKvU32(arch+".block_count",blocks);
+                WriteKvU32(arch+".attention.head_count",heads);
+                WriteKvU32(arch+".attention.head_count_kv",headsKv);
+                WriteKvU32(arch+".embedding_length",embed);
+                bw.Flush();
+                return ms.ToArray();
+            }
+
+            byte[] ggufBytes=BuildGgufSample("llama","8B",15u,8192u,32u,32u,8u,4096u);
+            var parsedGguf=GgufHeader.TryParse(ggufBytes);
+            check(parsedGguf!=null&&parsedGguf.Architecture=="llama"&&parsedGguf.Quant=="Q4_K_M"&&
+                parsedGguf.ParamLabel=="8B"&&parsedGguf.ContextLength==8192&&parsedGguf.BlockCount==32&&
+                parsedGguf.HeadCountKv==8&&parsedGguf.HeadDim==128&&
+                parsedGguf.KvBytesPer1kFp16==32L*8L*128L*4096L,
+                "GGUF v3 header extracts architecture, quant, params, and exact KV cache per 1K tokens");
+            check(GgufHeader.TryParse("NOT_GGUF_DATA_1234567890"u8)==null,"Invalid GGUF magic rejected cleanly");
+
+            var hw16=new HardwareSnapshot(32L*1024*1024*1024,16L*1024*1024*1024,16L*1024*1024*1024,16L*1024*1024*1024,1,"Test GPU");
+            var fitSmall=HardwareCapacity.EstimateFit(5L*1024*1024*1024,parsedGguf.KvBytesPer1kFp16,8,true,hw16);
+            var fitMid=HardwareCapacity.EstimateFit(22L*1024*1024*1024,parsedGguf.KvBytesPer1kFp16,8,true,hw16);
+            var fitHuge=HardwareCapacity.EstimateFit(60L*1024*1024*1024,parsedGguf.KvBytesPer1kFp16,8,true,hw16);
+            check(fitSmall.Fit=="vram"&&fitMid.Fit=="hybrid"&&fitHuge.Fit=="too-large",
+                "HardwareCapacity classifies vram, hybrid, and too-large models accurately");
+
+            // Ollama orphan blob + GGUF metadata on Ollama primary weight
+            string orphProf=Directory.CreateDirectory(Path.Combine(sandbox,"ai-ollama-orphan")).FullName;
+            string orphModels=Path.Combine(orphProf,".ollama","models");
+            string orphBlobs=Directory.CreateDirectory(Path.Combine(orphModels,"blobs")).FullName;
+            string orphMan=Directory.CreateDirectory(Path.Combine(orphModels,"manifests","registry.ollama.ai","library","llama3")).FullName;
+            string liveHex=Convert.ToHexString(SHA256.HashData(ggufBytes)).ToLowerInvariant();
+            string liveBlob=Path.Combine(orphBlobs,"sha256-"+liveHex);
+            File.WriteAllBytes(liveBlob,ggufBytes);
+            File.WriteAllText(Path.Combine(orphMan,"8b"),JsonSerializer.Serialize(new{layers=new[]{new{digest="sha256:"+liveHex}}}));
+            string orphanHex=new string('a',64);
+            string orphanBlob=Path.Combine(orphBlobs,"sha256-"+orphanHex);
+            File.WriteAllBytes(orphanBlob,new byte[2048]);
+            File.SetLastWriteTimeUtc(orphanBlob,DateTime.UtcNow.AddHours(-2));
+
+            var orphScan=AiRadar.Scan(new AiRadarOptions{
+                UserProfile=orphProf,LocalAppData=Path.Combine(sandbox,"ai-orph-local"),
+                IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],HardwareProvider=()=>hw16,MinModelBytes=100
+            },CancellationToken.None);
+            var liveItem=orphScan.Items.SingleOrDefault(x=>x.Platform=="Ollama"&&x.Kind=="model");
+            var orphItem=orphScan.Items.SingleOrDefault(x=>x.Platform=="Ollama"&&x.Format=="ollama-orphan");
+            check(liveItem?.Gguf?.Architecture=="llama"&&liveItem.Gguf.Quant=="Q4_K_M",
+                "Ollama model populates GGUF metadata from primary weight blob");
+            check(orphItem!=null&&orphItem.Kind=="incomplete"&&orphItem.Reviewable&&orphScan.Hardware==hw16,
+                "Ollama unreferenced orphan blob detected and reviewable when manifest scan is complete");
+
+            // If a manifest becomes corrupted/unreadable, orphan detection fails closed (never flags unknown blobs)
+            File.WriteAllText(Path.Combine(orphMan,"corrupt"),"{broken");
+            var partialOrphScan=AiRadar.Scan(new AiRadarOptions{
+                UserProfile=orphProf,LocalAppData=Path.Combine(sandbox,"ai-orph-local"),
+                IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],HardwareProvider=()=>hw16,MinModelBytes=100
+            },CancellationToken.None);
+            check(!partialOrphScan.Items.Any(x=>x.Format=="ollama-orphan"),
+                "Ollama orphan detection fails closed if any manifest failed to parse");
+        }
     }
 }
 

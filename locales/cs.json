@@ -960,5 +960,16 @@
   "Updates cannot be installed in this folder. Use the release page.": "Aktualizace nelze nainstalovat do této složky. Použijte stránku vydání.",
   "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.": "Cesta ke složce aplikace je pro automatickou aktualizaci příliš dlouhá. Přesuňte Cleanup Studio na kratší cestu nebo stáhněte nový archiv ručně.",
   "Important": "Důležité",
-  "Treemap": "Mapa"
+  "Treemap": "Mapa",
+  "VRAM": "VRAM",
+  "RAM": "RAM",
+  "Context": "Kontext",
+  "KV cache": "KV mezipaměť",
+  "Fits VRAM": "Vejde se do VRAM",
+  "GPU + RAM": "GPU + RAM",
+  "CPU RAM": "Jen RAM",
+  "Tight fit": "Těsně",
+  "Too large": "Příliš velké",
+  "Orphan blob": "Osiřelý blob",
+  "Approximate memory estimate (weights + KV cache + runtime overhead).": "Přibližný odhad paměti (váhy + KV mezipaměť + režie běhu)."
 }

@@ -162,10 +162,13 @@ export const system={
 export const models=['Atlas-Q6.gguf','Atlas-copy.gguf','Nebula.gguf','Nebula-copy.gguf','Orbit:latest','Orbit:stable'].map((name,i)=>{
  const bytes=[28,28,14,14,20,20][i]*GB
  const platform=['LM Studio','Hugging Face','Hugging Face','LM Studio','Ollama','Ollama'][i]
+ const gguf=i<2?{arch:'qwen2',quant:'Q6_K',paramsLabel:'32B',ctx:32768,layers:64,kvPer1k:268435456}
+  :i<4?{arch:'llama',quant:'Q4_K_M',paramsLabel:'24B',ctx:16384,layers:48,kvPer1k:201326592}
+  :{arch:'llama',quant:'Q4_K_M',paramsLabel:'32B',ctx:32768,layers:64,kvPer1k:268435456}
  return {cloudOnly:false,logicalBytes:bytes,id:'model'+i,name,platform,bytes,uniqueBytes:i>=4?0:bytes,
    exclusiveBytes:i>=4?0:bytes,otherModelRefs:i>=4?1:0,relation:i>=4?'shared-blob':'independent-copy',
    sharedBlobs:i>=4?1:0,blocked:false,canQuarantine:true,canDelete:true,directOnly:false,blockReason:null as string|null,linked:false,kind:'model',format:i>=4?'Ollama':'GGUF',path:'C:\\Models\\'+(i>=4?'Ollama':name),
-   lastUsed:ago(i*11+1),isDirectory:false,busy:false}
+   lastUsed:ago(i*11+1),isDirectory:false,busy:false,gguf:gguf as {arch:string,quant:string,paramsLabel:string,ctx:number,layers:number,kvPer1k:number}|null}
 })
 
 for(const [i,part] of ['checkpoints','loras','vae','controlnet','TorchHub'].entries()){
@@ -175,7 +178,7 @@ for(const [i,part] of ['checkpoints','loras','vae','controlnet','TorchHub'].entr
  const base=i===4?'C:\\.cache\\torch\\hub\\':'C:\\ComfyUI\\models\\'+part+'\\'
  models.push({...models[0],id:'extra'+i,name,platform,path:base+name,bytes,uniqueBytes:bytes,
    exclusiveBytes:i===4?0:bytes,otherModelRefs:0,relation:i===4?'hardlink':'unique',
-   linked:i===4,blocked:false,canQuarantine:true,canDelete:true,directOnly:false,blockReason:null,format:i===4?'BIN':'SafeTensors'})
+   linked:i===4,blocked:false,canQuarantine:true,canDelete:true,directOnly:false,blockReason:null,format:i===4?'BIN':'SafeTensors',gguf:null})
 }
 models.push({...models[0],id:'cloud',name:'Aurora.gguf',path:'C:\\Cloud\\Aurora.gguf',
  platform:'Local',cloudOnly:true,blocked:true,canQuarantine:false,canDelete:false,directOnly:false,blockReason:'cloud',logicalBytes:20*GB,bytes:0,uniqueBytes:0,

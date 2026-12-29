@@ -960,5 +960,16 @@
   "Updates cannot be installed in this folder. Use the release page.": "Atualizações não podem ser instaladas nesta pasta. Use a página da versão.",
   "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.": "O caminho da pasta do aplicativo é longo demais para atualização automática. Mova o Cleanup Studio para um caminho mais curto ou baixe o novo arquivo manualmente.",
   "Important": "Importante",
-  "Treemap": "Mapa"
+  "Treemap": "Mapa",
+  "VRAM": "VRAM",
+  "RAM": "RAM",
+  "Context": "Contexto",
+  "KV cache": "Cache KV",
+  "Fits VRAM": "Cabe na VRAM",
+  "GPU + RAM": "GPU + RAM",
+  "CPU RAM": "Apenas RAM",
+  "Tight fit": "No limite",
+  "Too large": "Grande demais",
+  "Orphan blob": "Blob órfão",
+  "Approximate memory estimate (weights + KV cache + runtime overhead).": "Estimativa aproximada de memória (pesos + cache KV + sobrecarga)."
 }

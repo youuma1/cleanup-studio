@@ -960,5 +960,16 @@
   "Updates cannot be installed in this folder. Use the release page.": "このフォルダーには更新をインストールできません。リリース ページを使用してください。",
   "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.": "アプリのフォルダー パスが長すぎるため自動更新できません。Cleanup Studio を短いパスに移動するか、新しいアーカイブを手動でダウンロードしてください。",
   "Important": "重要",
-  "Treemap": "ツリーマップ"
+  "Treemap": "ツリーマップ",
+  "VRAM": "VRAM",
+  "RAM": "RAM",
+  "Context": "コンテキスト",
+  "KV cache": "KV キャッシュ",
+  "Fits VRAM": "VRAM に収まる",
+  "GPU + RAM": "GPU + RAM",
+  "CPU RAM": "CPU RAM",
+  "Tight fit": "ぎりぎり",
+  "Too large": "容量超過",
+  "Orphan blob": "孤立ブロブ",
+  "Approximate memory estimate (weights + KV cache + runtime overhead).": "メモリの概算（重み + KV キャッシュ + ランタイム負荷）。"
 }

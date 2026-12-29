@@ -7,10 +7,12 @@
  import {searchMatcher} from './command-search'
 
  type BlobNode={k:string,b:number,ext:number,m:string[]}
- type Row={inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean}
+ type GgufMeta={arch:string,quant:string,paramsLabel:string,ctx:number,layers:number,kvPer1k:number}
+ type Hardware={ramBytes:number,vramBytes:number,gpuCount:number,gpuName:string}
+ type Row={inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
- type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
+ type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,hardware?:Hardware|null,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
  type Outcome={declined?:boolean,direct?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number,errorCode?:string,errorPath?:string|null}
 
  let {deferScan=false,privacy,size,badge,busy=$bindable(),disabled}:{deferScan?:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
@@ -27,9 +29,26 @@
   if(k.includes('llama'))return 'var(--c-cyan)'
   return 'var(--c-indigo)'
  }
- function detectQuant(name:string){
+ function detectQuant(name:string,gguf?:GgufMeta|null){
+  if(gguf?.quant)return gguf.quant
   const m=/(?:^|[._\-:\s])(IQ[1-4]_(?:XXS|XS|S|M|NL)|Q[2-8]_(?:K_(?:S|M|L)|[01K])|Q[2-8]|FP16|BF16|FP8|F16|F32|INT[48])(?=$|[._\-:\s])/i.exec(name)
   return m?m[1].toUpperCase():''
+ }
+ let ctxK=$state(8),kvQ8=$state(true)
+ function estimateFit(r:Row,hw?:Hardware|null){
+  if(r.kind!=='model'||!hw||(hw.ramBytes<=0&&hw.vramBytes<=0))return null
+  const w=r.cloudOnly?(r.logicalBytes??0):r.bytes
+  if(w<=0)return null
+  const kvPer1k=r.gguf?.kvPer1k&&r.gguf.kvPer1k>0?r.gguf.kvPer1k:Math.max(32*1024*1024,Math.round(w/64))
+  const kv=Math.round(kvPer1k*ctxK*(kvQ8?0.53:1))
+  const est=Math.round(w*1.06)+kv+256*1024*1024
+  const usableVram=hw.vramBytes*0.9
+  const usableRam=hw.ramBytes*0.8
+  if(hw.vramBytes>=1024**3&&est<=usableVram)return {est,label:t('Fits VRAM'),tone:'var(--c-emerald)'}
+  if(hw.vramBytes>=1024**3&&est<=usableVram+usableRam)return {est,label:t('GPU + RAM'),tone:'var(--c-sky)'}
+  if(est<=usableRam)return {est,label:t('CPU RAM'),tone:'var(--c-amber)'}
+  if(est<=hw.ramBytes+hw.vramBytes)return {est,label:t('Tight fit'),tone:'var(--c-amber)'}
+  return {est,label:t('Too large'),tone:'var(--c-coral)'}
  }
 
  let scan=$state<Scan>()
@@ -317,6 +336,32 @@
   </div>
  </div>
 
+ {#if scan.hardware&&(scan.hardware.ramBytes>0||scan.hardware.vramBytes>0)}
+  <div class="hw-bar">
+   <div class="hw-specs">
+    {#if scan.hardware.vramBytes>0}
+     <span class="pill-badge" style:--tone="var(--c-emerald)">{t('VRAM')} · {size(scan.hardware.vramBytes)}{#if !privacy&&scan.hardware.gpuName} · {scan.hardware.gpuName}{/if}</span>
+    {/if}
+    {#if scan.hardware.ramBytes>0}
+     <span class="pill-badge" style:--tone="var(--c-sky)">{t('RAM')} · {size(scan.hardware.ramBytes)}</span>
+    {/if}
+   </div>
+   <div class="hw-controls">
+    <label class="hw-ctl"><span>{t('Context')}</span>
+     <select aria-label={t('Context')} bind:value={ctxK}>
+      {#each [4,8,16,32] as n}<option value={n}>{n+'K'}</option>{/each}
+     </select>
+    </label>
+    <label class="hw-ctl"><span>{t('KV cache')}</span>
+     <select aria-label={t('KV cache')} value={kvQ8?'q8':'fp16'} onchange={e=>kvQ8=e.currentTarget.value==='q8'}>
+      {#each [['q8','Q8_0'],['fp16','FP16']] as [val,lbl]}<option value={val}>{lbl}</option>{/each}
+     </select>
+    </label>
+   </div>
+   <small class="hw-note">{t('Approximate memory estimate (weights + KV cache + runtime overhead).')}</small>
+  </div>
+ {/if}
+
  {#if hasShared}
   <details class="blob-card" bind:open={graphOpen}><summary>{t('Shared layer graph')} · {size(scan.sharedBytes)}</summary>
    {#if graphOpen}
@@ -410,7 +455,8 @@
    {const group=$derived(visible.filter(r=>r.kind===kind||(kind==='model'&&r.kind==='incomplete')))}
    {#if group.length}<h3>{kind==='cache'?t('Tool and GPU caches'):kind==='component'?t('Model components'):t('Local AI models')} · {group.length}</h3>{/if}
    {#each group as r (r.id)}
-   {const quant=$derived(privacy?'':detectQuant(r.label??r.name))}
+   {const quant=$derived(privacy&&!r.gguf?.quant?'':detectQuant(r.label??r.name,r.gguf))}
+   {const fit=$derived(estimateFit(r,scan.hardware))}
    <div class={['model-row', { busyrow: r.busy }]}>
     <label>
      <input type="checkbox" disabled={!!busy||!canDeleteRow(r)||!!(r.duplicateGroup&&keepers[r.duplicateGroup]===r.id)} bind:group={selected} value={r.id}/>
@@ -418,7 +464,10 @@
       <div class="title">
        <strong title={privacy?undefined:r.path}>{r.label??r.name}</strong>
        <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
+       {#if r.gguf?.arch}<span class="tag muted">{r.gguf.arch}{#if r.gguf.paramsLabel} · {r.gguf.paramsLabel}{/if}</span>{/if}
        {#if quant}<span class="pill-badge" style:--tone="var(--c-violet)">{quant}</span>{/if}
+       {#if fit}<span class="pill-badge" style:--tone={fit.tone} title={t('Approximate memory estimate (weights + KV cache + runtime overhead).')}>{fit.label} · ~{size(fit.est)}</span>{/if}
+       {#if r.format==='ollama-orphan'}<span class="tag warn-tag">{t('Orphan blob')}</span>{/if}
        <span class="tag muted">{r.format}</span>
        {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
        {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
@@ -542,6 +591,12 @@
  .summary-grid div{display:flex;align-items:baseline;gap:6px}
  .summary-grid small{font-size:12px}
  .summary-grid b{font-size:14px;color:var(--ink);white-space:nowrap}
+ .hw-bar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px 14px;margin:6px 0 10px;border-radius:14px;background:var(--panel);border:1px solid var(--hairline)}
+ .hw-specs,.hw-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .hw-controls{margin-left:auto}
+ .hw-ctl{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+ .hw-ctl select{margin:0;padding:4px 8px;min-height:30px;font-size:12.5px}
+ .hw-note{flex:1 0 100%;font-size:11.5px;color:var(--muted)}
  .model-path{font-variant-numeric:tabular-nums}
  .keep-btn{padding:7px 12px;font-size:12.5px;border:0;background:var(--surface-recessed);color:var(--ink);white-space:nowrap;min-height:34px}
  .row-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}

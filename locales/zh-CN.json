@@ -960,5 +960,16 @@
   "Updates cannot be installed in this folder. Use the release page.": "无法在此文件夹中安装更新。请使用发布页面。",
   "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.": "应用文件夹路径过长，无法自动更新。请将 Cleanup Studio 移到更短的路径，或手动下载新压缩包。",
   "Important": "重要",
-  "Treemap": "矩形树图"
+  "Treemap": "矩形树图",
+  "VRAM": "显存",
+  "RAM": "内存",
+  "Context": "上下文",
+  "KV cache": "KV 缓存",
+  "Fits VRAM": "适配显存",
+  "GPU + RAM": "显存 + 内存",
+  "CPU RAM": "仅内存",
+  "Tight fit": "内存紧张",
+  "Too large": "超出容量",
+  "Orphan blob": "孤立数据块",
+  "Approximate memory estimate (weights + KV cache + runtime overhead).": "内存占用估算（权重 + KV 缓存 + 运行时开销，仅供参考）。"
 }

@@ -95,7 +95,16 @@ internal static partial class AiRadar {
         return "io-error";
     }
 
-    static void ScanOllama(string root,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token){
+    static bool IsValidSha256BlobName(string name){
+        if(string.IsNullOrEmpty(name)||name.Length!=71||!name.StartsWith("sha256-",StringComparison.OrdinalIgnoreCase))return false;
+        for(int i=7;i<71;i++){
+            char c=name[i];
+            if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F')))return false;
+        }
+        return true;
+    }
+
+    static void ScanOllama(string root,long minModelBytes,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token){
         if(!FileGuard.SafeDirectory(root)){result.Skipped++;return;}
         string manifestsDir=Path.Combine(root,"manifests");
         string blobsDir=Path.Combine(root,"blobs");
@@ -111,14 +120,16 @@ internal static partial class AiRadar {
 
         var parsed=new List<(ScanEntry entry,List<string> blobs)>();
         var refCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+        int skippedManifests=0;
         foreach(var entry in manifestEntries){
             token.ThrowIfCancellationRequested();
-            if(!TryParseOllamaManifest(entry.Path,blobsDir,out var blobs)){result.Skipped++;continue;}
+            if(!TryParseOllamaManifest(entry.Path,blobsDir,out var blobs)){result.Skipped++;skippedManifests++;continue;}
             parsed.Add((entry,blobs));
             foreach(var b in blobs){
                 refCounts[b]=refCounts.TryGetValue(b,out var n)?n+1:1;
             }
         }
+        bool completeManifestScan=totals.Errors==0&&totals.Skipped==0&&!totals.RootUnavailable&&skippedManifests==0;
 
         foreach(var (entry,blobs) in parsed){
             token.ThrowIfCancellationRequested();
@@ -176,19 +187,22 @@ internal static partial class AiRadar {
             });
         }
 
-        // Detect interrupted/partial Ollama downloads in blobs/ (e.g. sha256-<hex>-partial) not referenced by any manifest.
+        // Detect interrupted/partial and unreferenced orphan Ollama blobs in blobs/.
+        long minOrphanBytes=Math.Min(Math.Max(1L,minModelBytes),1024L*1024L);
         var blobTotals=new ScanTotals();
         foreach(var blob in FastScanner.Walk(blobsDir,blobTotals,token,false,false,DateTime.MinValue,false)){
             token.ThrowIfCancellationRequested();
             if(blob.Directory||blob.Length<=0)continue;
-            if(!blob.Name.StartsWith("sha256-",StringComparison.OrdinalIgnoreCase)||
-               !blob.Name.Contains("-partial",StringComparison.OrdinalIgnoreCase))continue;
+            if(!blob.Name.StartsWith("sha256-",StringComparison.OrdinalIgnoreCase))continue;
+            bool isPartial=blob.Name.Contains("-partial",StringComparison.OrdinalIgnoreCase);
+            bool isOrphan=!isPartial&&completeManifestScan&&blob.Length>=minOrphanBytes&&IsValidSha256BlobName(blob.Name);
+            if(!isPartial&&!isOrphan)continue;
             if(refCounts.ContainsKey(blob.Path)||!seenPaths.Add(blob.Path))continue;
             result.Items.Add(new AiRadarItem{
                 Platform="Ollama",
                 Kind="incomplete",
-                Format="ollama-partial",
-                Name="Ollama · "+blob.Name,
+                Format=isPartial?"ollama-partial":"ollama-orphan",
+                Name=isPartial?"Ollama · "+blob.Name:"Ollama · "+blob.Name[..Math.Min(19,blob.Name.Length)],
                 Expected=blob,Path=blob.Path,
                 OllamaRoot=root,
                 SizeBytes=blob.Length,

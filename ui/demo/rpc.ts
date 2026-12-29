@@ -77,6 +77,7 @@ function radar(){
    totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0)+(sharedIds.length?20*GB:0),
    sharedBytes:sharedIds.length>1?20*GB:0,duplicateBytes,
    duplicateGroupCount:pairs.length,crossEcosystemDuplicateGroups:pairs.length,skipped:0,errors:0,errorDetails:[],
+   hardware:{ramBytes:64*GB,vramBytes:16*GB,gpuCount:1,gpuName:prefs.privacy?'':'Sample GPU 16 GB'},
    locations:['Ollama','LM Studio','Hugging Face','ComfyUI','TorchHub'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:prefs.privacy?'••••':'C:\\Models\\'+platform}))}
 }
 const caches=([
