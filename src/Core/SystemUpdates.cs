@@ -99,24 +99,29 @@ internal static class SystemUpdates {
         };
     }
 
-    internal static async Task<SystemScanResult> ScanAsync(CancellationToken token, bool online = true, ISystemProbe probe = null) {
+    internal static async Task<SystemScanResult> ScanAsync(CancellationToken token, bool online = true, ISystemProbe probe = null, IReadOnlySet<string> sources = null) {
         probe ??= new NativeSystemProbe(online);
-        var win = Task.Run(() => probe.ScanWindows(token), token);
-        var defender = Task.Run(() => probe.ScanDefender(token), token);
-        var wsl = Task.Run(() => probe.ScanWsl(token), token);
-        var runtimes = Task.Run(() => probe.ScanRuntimes(token), token);
+        bool Want(string source) => sources == null || sources.Contains(source);
+        bool wantWin = Want(SourceWindows) || Want(SourceDrivers);
+        var win = wantWin ? Task.Run(() => probe.ScanWindows(token), token) : Task.FromResult(new SystemProbeResult());
+        var defender = Want(SourceDefender) ? Task.Run(() => probe.ScanDefender(token), token) : Task.FromResult(new SystemProbeResult());
+        var wsl = Want(SourceWsl) ? Task.Run(() => probe.ScanWsl(token), token) : Task.FromResult(new SystemProbeResult());
+        var runtimes = Want(SourceRuntimes) ? Task.Run(() => probe.ScanRuntimes(token), token) : Task.FromResult(new SystemProbeResult());
         await Task.WhenAll(win, defender, wsl, runtimes).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var result = new SystemScanResult();
         var winResult = await win.ConfigureAwait(false);
-        result.Rows[SourceWindows] = winResult.Rows;
-        result.Rows[SourceDrivers] = winResult.Drivers;
-        if(winResult.State != null) {
-            result.States[SourceWindows] = winResult;
-            result.States[SourceDrivers] = winResult;
+        if(Want(SourceWindows)) {
+            result.Rows[SourceWindows] = winResult.Rows;
+            if(winResult.State != null)result.States[SourceWindows] = winResult;
+        }
+        if(Want(SourceDrivers)) {
+            result.Rows[SourceDrivers] = winResult.Drivers;
+            if(winResult.State != null)result.States[SourceDrivers] = winResult;
         }
         result.RebootRequired = winResult.RebootRequired;
         void Add(string source, SystemProbeResult report) {
+            if(!Want(source))return;
             result.Rows[source] = report.Rows;
             if(report.State != null)result.States[source] = report;
         }
@@ -139,9 +144,17 @@ internal static class SystemUpdates {
         var result = new NativeSystemProbe().Apply(row, CancellationToken.None, directOnly: true);
         if(result.Success)return result.RebootRequired ? 3010 : 0;
         if(result.Cancelled)return 1223;
-        if(result.Reason == "adminRequired")return 5;
-        return 1;
+        return result.Reason switch {
+            "adminRequired" => 5,
+            "timedOut" => 1460,
+            "network" => 1231,
+            "wuDisabled" => 1058,
+            "wuUnavailable" => 1062,
+            _ => 1
+        };
     }
+
+    internal static IEnumerable<object> ReadComCollection(object collection) => NativeSystemProbe.Items(collection);
 
     sealed class NativeSystemProbe : ISystemProbe {
         const string WuaSessionId = "Microsoft.Update.Session";
@@ -152,8 +165,8 @@ internal static class SystemUpdates {
         internal NativeSystemProbe(bool online = true) => this.online = online;
         public bool IsElevated() => SystemStorageAnalyzer.IsElevated();
 
-        static object Get(object target, string name) =>
-            target.GetType().InvokeMember(name, BindingFlags.GetProperty, null, target, null, CultureInfo.InvariantCulture);
+        static object Get(object target, string name, params object[] args) =>
+            target.GetType().InvokeMember(name, BindingFlags.GetProperty, null, target, args.Length == 0 ? null : args, CultureInfo.InvariantCulture);
         static object Call(object target, string name, params object[] args) =>
             target.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, target, args, CultureInfo.InvariantCulture);
         static void Set(object target, string name, object value) =>
@@ -181,7 +194,7 @@ internal static class SystemUpdates {
             try { return value != null && Convert.ToBoolean(value, CultureInfo.InvariantCulture); }
             catch(Exception error) when(error is InvalidCastException or FormatException) { return false; }
         }
-        static IEnumerable<object> Items(object collection) {
+        internal static IEnumerable<object> Items(object collection) {
             if(collection == null)return Array.Empty<object>();
             int count;
             try { count = Convert.ToInt32(Get(collection, "Count"), CultureInfo.InvariantCulture); }
@@ -190,9 +203,9 @@ internal static class SystemUpdates {
                 return Array.Empty<object>();
             }
             var list = new List<object>(Math.Max(0, count));
-            for(int i = 1; i <= count; i++) {
+            for(int i = 0; i < count; i++) {
                 object item = null;
-                try { item = Call(collection, "Item", i); }
+                try { item = Get(collection, "Item", i); }
                 catch(Exception error) when(error is COMException or TargetInvocationException or MissingMethodException or InvalidOperationException or ArgumentException) {
                     Debug.WriteLine("WUA collection item: " + error.GetType().Name);
                 }
@@ -221,7 +234,7 @@ internal static class SystemUpdates {
         }
 
         static string NormalizeUpdateId(object update) {
-            var identity = TryGet(update, "UpdateID");
+            var identity = TryGet(update, "Identity");
             string raw = identity == null ? "" : Text(identity, "UpdateID");
             if(Guid.TryParse(raw, out var parsed))return parsed.ToString("N", CultureInfo.InvariantCulture);
             return "";
@@ -235,11 +248,11 @@ internal static class SystemUpdates {
         static List<SystemUpdate> SearchWua(string type, bool online) {
             var result = new List<SystemUpdate>();
             object session = CreateCom(WuaSessionId);
+            try { Set(session, "ClientApplicationID", "Cleanup Studio"); }
+            catch(Exception error) when(error is COMException or TargetInvocationException or MissingMethodException or InvalidOperationException or ArgumentException) { Debug.WriteLine("WUA ClientApplicationID: " + error.GetType().Name); }
             object searcher = Call(session, "CreateUpdateSearcher");
             try { Set(searcher, "Online", online); }
             catch(Exception error) when(error is COMException or TargetInvocationException or MissingMethodException or InvalidOperationException) { Debug.WriteLine("WUA Online: " + error.GetType().Name); }
-            try { Set(searcher, "ClientApplicationID", "Cleanup Studio"); }
-            catch(Exception error) when(error is COMException or TargetInvocationException or MissingMethodException or InvalidOperationException or ArgumentException) { Debug.WriteLine("WUA ClientApplicationID: " + error.GetType().Name); }
             string criteria = "IsInstalled=0 and IsHidden=0 and Type='" + type + "'";
             object search = Call(searcher, "Search", criteria);
             object updates = Get(search, "Updates");
@@ -256,7 +269,8 @@ internal static class SystemUpdates {
                 string severity = Clean(Text(update, "MsrcSeverity"), 40);
                 bool mandatory = Bool(update, "IsMandatory");
                 if(severity.Length == 0 && mandatory)severity = "Important";
-                int rebootBehavior = Int(update, "RebootBehavior");
+                var behavior = TryGet(update, "InstallationBehavior");
+                int rebootBehavior = behavior == null ? 0 : Int(behavior, "RebootBehavior");
                 string description = Clean(Text(update, "Description"), 320);
                 string driverClass = Clean(Text(update, "DriverClass"), 60);
                 string hardware = Clean(Text(update, "DriverHardwareID"), 100);
@@ -373,6 +387,7 @@ internal static class SystemUpdates {
             try {
                 if(File.Exists(exe)) {
                     var info = WinGet.StartInfo(exe, ["--version"]);
+                    info.Environment.Remove("WSL_UTF8");
                     var output = WinGet.Capture(info, TimeSpan.FromSeconds(12), token, encoding: Encoding.Unicode);
                     if(output.ExitCode == 0 && !output.TimedOut) {
                         version = ParseWslVersion(output.Output + "\n" + output.Error);
@@ -424,11 +439,15 @@ internal static class SystemUpdates {
                     using var uninstall = baseKey.OpenSubKey(path);
                     if(uninstall == null)continue;
                     foreach(string sub in uninstall.GetSubKeyNames()) {
-                        using var entry = uninstall.OpenSubKey(sub);
-                        string name = Convert.ToString(entry?.GetValue("DisplayName"), CultureInfo.InvariantCulture) ?? "";
-                        if(!name.Contains("Visual C++", StringComparison.OrdinalIgnoreCase))continue;
-                        string version = Convert.ToString(entry?.GetValue("DisplayVersion"), CultureInfo.InvariantCulture)?.Trim() ?? "";
-                        if(version.Length > 0 && Version.TryParse(version, out _))versions.Add(version);
+                        try {
+                            using var entry = uninstall.OpenSubKey(sub);
+                            string name = Convert.ToString(entry?.GetValue("DisplayName"), CultureInfo.InvariantCulture) ?? "";
+                            if(!name.Contains("Visual C++", StringComparison.OrdinalIgnoreCase))continue;
+                            string version = Convert.ToString(entry?.GetValue("DisplayVersion"), CultureInfo.InvariantCulture)?.Trim() ?? "";
+                            if(version.Length > 0 && Version.TryParse(version, out _))versions.Add(version);
+                        } catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) {
+                            Debug.WriteLine("Vcpp subkey: " + error.GetType().Name);
+                        }
                     }
                 } catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException) {
                     Debug.WriteLine("Vcpp registry: " + error.GetType().Name);
@@ -545,6 +564,7 @@ internal static class SystemUpdates {
         static SystemApplyResult RunCommand(SystemUpdate row, string exe, string[] args, TimeSpan timeout, Encoding encoding, CancellationToken token) {
             if(string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))return Failure("failed", "Tool unavailable", retryable: false);
             var info = WinGet.StartInfo(exe, args);
+            if(row.Kind == "wsl")info.Environment.Remove("WSL_UTF8");
             var output = WinGet.Capture(info, timeout, token, mutating: true, encoding: encoding);
             if(output.TimedOut)return Failure("timedOut", "", retryable: true);
             if(output.ExitCode == 0)return Success(false, row.Kind);
@@ -592,6 +612,10 @@ internal static class SystemUpdates {
                 if(code is 3010 or 1641)return Success(true, row.Kind, code);
                 if(code == 1223)return Failure("cancelled", "", code, cancelled: true, retryable: true);
                 if(code == 5)return Failure("adminRequired", "", code, retryable: false);
+                if(code == 1460)return Failure("timedOut", "", code, retryable: true);
+                if(code == 1231)return Failure("network", "", code, retryable: true);
+                if(code == 1058)return Failure("wuDisabled", "", code, retryable: false);
+                if(code == 1062)return Failure("wuUnavailable", "", code, retryable: true);
                 return Failure("failed", "", code, retryable: true);
             } catch(Win32Exception error) {
                 if(error.NativeErrorCode == 1223)return Failure("cancelled", "", 1223, cancelled: true, retryable: true);

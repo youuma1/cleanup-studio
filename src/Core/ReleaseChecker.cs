@@ -109,7 +109,8 @@ internal static class ReleaseChecker {
         string currentVersion=CurrentVersion,
         string slug=RepoSlug,
         HttpMessageHandler handler=null){
-        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
+        var callerToken=token;
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(callerToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
         token=timeout.Token;
         var apiUri=BuildApiUri(slug);
@@ -143,6 +144,8 @@ internal static class ReleaseChecker {
             }
             string json=System.Text.Encoding.UTF8.GetString(ms.ToArray());
             return ParseRelease(json,currentVersion,slug);
+        }catch(OperationCanceledException error) when(!callerToken.IsCancellationRequested){
+            throw new TimeoutException("Release check timed out.",error);
         }finally{
             if(disposeHandler)effectiveHandler.Dispose();
         }

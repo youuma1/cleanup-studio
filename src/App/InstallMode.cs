@@ -121,6 +121,11 @@ internal static class InstallMode {
         return context.ArchiveVariant;
     }
 
+    static string NormalizeInstallDir(string baseDir) {
+        string trimmed = baseDir.TrimEnd('\\');
+        return trimmed.Length == 2 && trimmed[1] == ':' ? trimmed + "\\" : trimmed;
+    }
+
     internal static string[] SetupArguments(InstallContext context, string baseDir) {
         if(!context.IsInstaller || string.IsNullOrWhiteSpace(baseDir) || !Path.IsPathFullyQualified(baseDir) ||
             baseDir.Any(c => c is '"' or '\r' or '\n' or '\0'))
@@ -129,7 +134,7 @@ internal static class InstallMode {
             "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS",
             "/CLEANUPRELAUNCH=1",
             context.Scope == "machine" ? "/ALLUSERS" : "/CURRENTUSER",
-            "/DIR=" + baseDir.TrimEnd('\\')
+            "/DIR=" + NormalizeInstallDir(baseDir)
         ];
     }
 
@@ -138,9 +143,13 @@ internal static class InstallMode {
         var quoted = new string[args.Length];
         for(int i = 0; i < args.Length; i++) {
             string arg = args[i];
-            quoted[i] = arg.StartsWith("/DIR=", StringComparison.Ordinal)
-                ? "/DIR=\"" + arg[5..].TrimEnd('\\') + "\""
-                : arg;
+            if(arg.StartsWith("/DIR=", StringComparison.Ordinal)) {
+                string dir = arg[5..];
+                if(dir.EndsWith('\\'))dir += "\\";
+                quoted[i] = "/DIR=\"" + dir + "\"";
+            } else {
+                quoted[i] = arg;
+            }
         }
         return string.Join(" ", quoted);
     }

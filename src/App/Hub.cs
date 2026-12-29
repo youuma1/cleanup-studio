@@ -29,7 +29,7 @@ internal sealed partial class Shell {
             HubAction.Copy=>rows.Length==1&&rows[0] is Package pkg&&(pkg.Manager=="WinGet"||!pkg.Pinned),
             HubAction.Export=>rows.Length==1&&rows[0] is "export" or "bundle",
             HubAction.Import=>rows.Length==1&&rows[0] is "bundle",
-            HubAction.Update=>rows.All(r=>r is Package or SystemUpdate) &&
+            HubAction.Update=>rows.All(r=>r is Package or SystemUpdate {CanInstall:true,ReadOnly:false}) &&
                 (rows.Length==1||rows.All(r=>r is Package {PinsUnknown:false} pkg && (pkg.Manager=="WinGet"||!string.IsNullOrEmpty(pkg.Available)))),
             HubAction.Uninstall=>rows.Length==1&&rows[0] is InstalledAppEntry,
             HubAction.Move=>rows.All(r=>r is ScanEntry),
@@ -208,8 +208,8 @@ internal sealed partial class Shell {
         });
         void Publish(UpdateSources.Report report){
             token.ThrowIfCancellationRequested();
+            lock(lastSourceErrors)lastSourceErrors[report.Name]=report.Error??"";
             lock(items){
-                lastSourceErrors[report.Name]=report.Error??"";
                 var entries=report.Rows.Select(x=>(AddRow(items,x),x)).ToArray();
                 rawBatches.Add((report.Name,report.Error,report.Reason,entries));
                 var batch=new SourceBatch(report.Name,report.Error,report.Reason,
@@ -239,8 +239,9 @@ internal sealed partial class Shell {
         }
         async Task SystemScan(){
             if(systemSources.Length==0)return;
+            var requested=new HashSet<string>(systemSources,StringComparer.OrdinalIgnoreCase);
             SystemScanResult scan;
-            try{scan=await SystemUpdates.ScanAsync(token);}
+            try{scan=await SystemUpdates.ScanAsync(token,sources:requested);}
             catch(OperationCanceledException){throw;}
             catch(Exception e) when(e is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException){
                 scan=new SystemScanResult();
@@ -345,6 +346,9 @@ internal sealed partial class Shell {
             return new {pinned=true};
         }
         if(action==HubAction.Unpin&&rows.Single() is UpdateIgnoreRule or Package){
+            if(rows.Single() is Package wingetPkg&&wingetPkg.Manager=="WinGet"&&wingetPkg.Pinned){
+                if(await WinGet.UnpinPackageAsync(wingetPkg.Id,token)!=null)throw new IOException();
+            }
             string key=rows.Single() is UpdateIgnoreRule r?r.Key:((Package)rows.Single()).Key;
             await Task.Run(()=>updateIgnores.Remove(key),token);
             return new {unpinned=true};
@@ -356,7 +360,7 @@ internal sealed partial class Shell {
                 hubItems=new();
                 post=false;
                 activity?.Report("0/1");
-                if(operations.Active(req.Id))Notify("package",new{step=1,total=1,key=system.Key,name=prefs.Privacy?"????":system.Name},req.Id);
+                if(operations.Active(req.Id))Notify("package",new{step=1,total=1,key=system.Key,name=prefs.Privacy?"••••":system.Name},req.Id);
                 var applied=await Task.Run(()=>SystemUpdates.Apply(system,token),token);
                 try{auditLog.Append("system-update",1,0,applied.Success?"ok":"failed",false,system.Kind);}
                 catch(Exception error) when(error is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
@@ -372,7 +376,7 @@ internal sealed partial class Shell {
                     System.Diagnostics.Debug.WriteLine(error.GetType().Name);
                 }
                 return new {historySaved=systemHistorySaved,done=applied.Success?1:0,results=new[]{
-                    new {id=system.Id,key=system.Key,name=prefs.Privacy?"????":system.Name,state=applied.State,
+                    new {id=system.Id,key=system.Key,name=prefs.Privacy?"••••":system.Name,state=applied.State,
                         code=applied.Code,reason=applied.Reason,retryable=applied.Retryable,
                         detail=prefs.Privacy?null:applied.Detail,success=applied.Success}
                 }};

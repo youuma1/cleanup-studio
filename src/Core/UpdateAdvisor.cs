@@ -136,7 +136,9 @@ internal static class UpdateAdvisor {
             default:return null;
         }
         if(id.Length<2||AmbiguousTokens.Contains(id))return null;
-        return id+"|"+pkg.Installed.Trim();
+        string installed=pkg.Installed.Trim();
+        if(installed.Length>1&&installed[0] is 'v' or 'V'&&char.IsAsciiDigit(installed[1]))installed=installed[1..];
+        return id+"|"+installed;
     }
 
     internal static Dictionary<string,string> AnnotateDuplicates(IEnumerable<Package> packages){
@@ -211,9 +213,9 @@ internal static class UpdateAdvisor {
     internal static ErrorDiagnosis ClassifyError(Package pkg,PackageUpdateState state,int? exitCode,string stderr,string status=null){
         string combined=((stderr??"")+"\n"+(status??""));
         string clean=AnsiEscape.Replace(combined,"").Trim();
-        string lower=clean.ToLowerInvariant();
-        string safeDetail=string.IsNullOrEmpty(clean)?"":SupportDiagnostics.MaskPaths(
-            clean.Length>220?string.Concat(clean.AsSpan(0,220),"…"):clean);
+        string masked=string.IsNullOrEmpty(clean)?"":SupportDiagnostics.MaskPaths(clean);
+        string lower=masked.ToLowerInvariant();
+        string safeDetail=masked.Length>220?string.Concat(masked.AsSpan(0,220),"…"):masked;
 
         if(state==PackageUpdateState.Cancelled)return new("cancelled",true,false,safeDetail);
         if(state==PackageUpdateState.TimedOut)return new("timedOut",true,false,safeDetail);
@@ -257,7 +259,7 @@ internal static class UpdateAdvisor {
            lower.Contains("sha256",StringComparison.Ordinal)&&lower.Contains("fail",StringComparison.Ordinal)||
            lower.Contains("eintegrity",StringComparison.Ordinal))
             return new("hashMismatch",true,false,safeDetail);
-        if(lower.Contains("429",StringComparison.Ordinal)||
+        if(Regex.IsMatch(lower,@"(?:http|status|code|error)\s*[:=]?\s*429\b|\(429\)")||
            lower.Contains("rate limit",StringComparison.Ordinal)||
            lower.Contains("too many requests",StringComparison.Ordinal))
             return new("rateLimited",true,false,safeDetail);
@@ -268,7 +270,11 @@ internal static class UpdateAdvisor {
            lower.Contains("econnreset",StringComparison.Ordinal)||
            lower.Contains("could not resolve",StringComparison.Ordinal)||
            lower.Contains("no internet",StringComparison.Ordinal)||
-           lower.Contains("network",StringComparison.Ordinal))
+           lower.Contains("network error",StringComparison.Ordinal)||
+           lower.Contains("network is unreachable",StringComparison.Ordinal)||
+           lower.Contains("network failure",StringComparison.Ordinal)||
+           lower.Contains("no network",StringComparison.Ordinal)||
+           lower.Contains("connection timed out",StringComparison.Ordinal))
             return new("network",true,false,safeDetail);
         if(lower.Contains("eresolve",StringComparison.Ordinal)||
            lower.Contains("peer dep",StringComparison.Ordinal)||

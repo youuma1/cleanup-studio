@@ -14,7 +14,7 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
     const string Repo=ReleaseChecker.RepoSlug;
     internal static string Manager(string path){
         string p=path.Replace('/','\\').ToLowerInvariant();
-        if(p.Contains(@"\scoop\apps\")||p.Contains(@"\apps\cleanup-studio\"))return "scoop update cleanup-studio";
+        if(p.Contains(@"\scoop\apps\"))return "scoop update cleanup-studio";
         if(p.Contains(@"\winget\packages\")||p.Contains(@"\winget\links\")||p.Contains(@"\youuma1.cleanupstudio_"))
             return "winget upgrade --id youuma1.CleanupStudio --exact";
         return "";
@@ -184,12 +184,14 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
     }
 
     internal async Task Download(Stream file,Action<long> progress,CancellationToken token,HttpMessageHandler handler=null,Action<string> stage=null,Action<string> verified=null){
-        using var client=new HttpClient(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false});
+        bool disposeHandler=handler==null;
+        var effective=handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false};
+        using var client=new HttpClient(effective,disposeHandler);
         using var sums=new MemoryStream();
         stage?.Invoke("download");
         await Fetch(client,Sums,sums,null,token);
         await Fetch(client,Zip,file,progress,token);
-        progress(-1);
+        progress?.Invoke(-1);
         stage?.Invoke("verify");
         string hash=await Verify(file,Encoding.ASCII.GetString(sums.ToArray()),Zip.Name,token);
         verified?.Invoke(hash);

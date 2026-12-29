@@ -639,9 +639,9 @@ internal static class HardeningTests {
         var codiumRows=Inventory("VSCodium","esbenp.prettier-vscode@11.0.0\n");
         var ps7Rows=Inventory("PowerShell 7","""[{"name":"PSReadLine","version":"2.3.5"}]""");
         check(cursorRows.Rows.Single() is {Manager:"Cursor",Id:"ms-python.python",Installed:"2026.2.0",Available:""}&&
-              UpdateSources.CommandPreview(cursorRows.Rows.Single())=="cursor --install-extension ms-python.python"&&
+              UpdateSources.CommandPreview(cursorRows.Rows.Single())=="cursor --install-extension ms-python.python --force"&&
               codiumRows.Rows.Single() is {Manager:"VSCodium",Id:"esbenp.prettier-vscode",Installed:"11.0.0",Available:""}&&
-              UpdateSources.CommandPreview(codiumRows.Rows.Single())=="codium --install-extension esbenp.prettier-vscode"&&
+              UpdateSources.CommandPreview(codiumRows.Rows.Single())=="codium --install-extension esbenp.prettier-vscode --force"&&
               ps7Rows.Rows.Single() is {Manager:"PowerShell 7",Id:"PSReadLine",Installed:"2.3.5",Available:""}&&
               UpdateSources.CommandPreview(ps7Rows.Rows.Single()).StartsWith("pwsh -NoProfile -Command \"Update-Module -Name PSReadLine ",StringComparison.Ordinal),
             "Cursor, VSCodium and PowerShell 7 parse inventories and build safe command previews");
@@ -673,9 +673,9 @@ internal static class HardeningTests {
             "Insiders requires a matching CLI beside the editor");
         Touch(Path.Combine(insiders,@"abcdef0123\resources\app\out\cli.js"));
         var ext=Inventory("VS Code Insiders","ms-python.python@2026.1.0\n").Rows.Single();
-        check(UpdateSources.CommandPreview(ext)=="code-insiders --install-extension ms-python.python"&&
-            UpdateSources.InstallPreview(ext.Manager,ext.Id)==UpdateSources.CommandPreview(ext)&&
-            UpdateSources.Arguments(ext.Manager,ext).SequenceEqual(new[]{"--install-extension","ms-python.python"}),
+        check(UpdateSources.CommandPreview(ext)=="code-insiders --install-extension ms-python.python --force"&&
+            UpdateSources.InstallPreview(ext.Manager,ext.Id)=="code-insiders --install-extension ms-python.python"&&
+            UpdateSources.Arguments(ext.Manager,ext).SequenceEqual(new[]{"--install-extension","ms-python.python","--force"}),
             "Insiders inventory uses a separate editor and exact arguments");
         check(Inventory("VS Code Insiders","--bad.option@1.2.3\n") is {Rows.Length:0,Error:"Partial"},
             "Insiders rejects option-like extension names");

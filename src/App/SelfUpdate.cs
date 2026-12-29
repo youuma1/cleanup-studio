@@ -40,20 +40,30 @@ internal static class SelfUpdate {
     static void WrapIo(Exception error) {
         if(error is OperationCanceledException)throw error;
         if(error is UpdateException)throw error;
+        if(error is TimeoutException)throw new UpdateException("network", error);
+        if(error is PathTooLongException)throw new UpdateException("pathTooLong", error);
         if(error is Win32Exception native) {
             if(native.NativeErrorCode == 1223)throw new UpdateException("uacCancelled", error);
             if(native.NativeErrorCode is 5 or 740)throw new UpdateException("adminRequired", error);
             if(native.NativeErrorCode == 112)throw new UpdateException("disk", error);
             if(native.NativeErrorCode is 32 or 33)throw new UpdateException("busy", error);
+            if(native.NativeErrorCode == 206)throw new UpdateException("pathTooLong", error);
             throw new UpdateException("installFailed", error);
         }
-        if(error is HttpRequestException || error is IOException && error is not FileNotFoundException)throw new UpdateException("network", error);
+        if(error is IOException io && error is not FileNotFoundException) {
+            int code = io.HResult & 0xFFFF;
+            if(code == 112)throw new UpdateException("disk", error);
+            if(code is 32 or 33)throw new UpdateException("busy", error);
+            if(code == 206)throw new UpdateException("pathTooLong", error);
+            throw new UpdateException("network", error);
+        }
+        if(error is HttpRequestException)throw new UpdateException("network", error);
         if(error is InvalidDataException)throw new UpdateException("checksum", error);
         if(error is UnauthorizedAccessException)throw new UpdateException("adminRequired", error);
         throw new UpdateException("installFailed", error);
     }
 
-    internal static async Task ApplyInstaller(UpdatePackage plan, InstallContext context, Action<long> progress, Action<string, string> stage, CancellationToken token) {
+    internal static async Task ApplyInstaller(UpdatePackage plan, InstallContext context, Action<long> progress, Action<string, string> stage, CancellationToken token, HttpMessageHandler handler = null, Func<ProcessStartInfo, bool> starter = null) {
         if(!context.IsInstaller || plan == null)throw new UpdateException("installFailed");
         string baseDir = context.AppDir;
         if(string.IsNullOrWhiteSpace(baseDir) || !Path.IsPathFullyQualified(baseDir) || !Directory.Exists(FileGuard.NativePath(baseDir)))
@@ -67,18 +77,18 @@ internal static class SelfUpdate {
             FileGuard.ValidateSettingsDirectory(dir);
             using(var handle = FileGuard.CreateExclusiveNewFile(setup))
             using(var file = new FileStream(handle, FileAccess.ReadWrite)) {
-                FileGuard.DeleteOpenHandle(handle);
-                await plan.Download(file, progress, token, null, s => stage(s, ""), hash => stage("verify", hash)).ConfigureAwait(false);
+                await plan.Download(file, progress, token, handler, s => stage(s, ""), hash => stage("verify", hash)).ConfigureAwait(false);
                 file.Position = 0;
                 Span<byte> magic = stackalloc byte[2];
                 if(file.Read(magic) != 2 || magic[0] != (byte)'M' || magic[1] != (byte)'Z')
                     throw new InvalidDataException();
+                file.Flush(true);
             }
             token.ThrowIfCancellationRequested();
             stage("prepare", "");
             bool elevate = InstallMode.NeedsRunAs(context);
             var info = new ProcessStartInfo(setup) {
-                WorkingDirectory = dir, UseShellExecute = elevate, CreateNoWindow = !elevate,
+                WorkingDirectory = Path.GetTempPath(), UseShellExecute = elevate, CreateNoWindow = !elevate,
                 WindowStyle = ProcessWindowStyle.Hidden
             };
             if(elevate) {
@@ -87,7 +97,11 @@ internal static class SelfUpdate {
             } else {
                 foreach(string arg in InstallMode.SetupArguments(context, baseDir))info.ArgumentList.Add(arg);
             }
-            using var child = Process.Start(info) ?? throw new IOException("Installer start failed.");
+            if(starter != null) {
+                if(!starter(info))throw new UpdateException("installFailed");
+            } else {
+                using var child = Process.Start(info) ?? throw new UpdateException("installFailed");
+            }
             stage("restart", "");
         } catch(Exception error) {
             Cleanup(dir);
@@ -95,7 +109,7 @@ internal static class SelfUpdate {
         }
     }
 
-    internal static async Task ApplyPortable(UpdatePackage plan, InstallContext context, Action<long> progress, Action<string, string> stage, CancellationToken token) {
+    internal static async Task ApplyPortable(UpdatePackage plan, InstallContext context, Action<long> progress, Action<string, string> stage, CancellationToken token, HttpMessageHandler handler = null, Func<ProcessStartInfo, bool> starter = null) {
         if(!context.IsPortable)throw new UpdateException("installFailed");
         string baseDir = context.AppDir;
         if(string.IsNullOrWhiteSpace(baseDir) || !Path.IsPathFullyQualified(baseDir))throw new UpdateException("installFailed");
@@ -114,8 +128,7 @@ internal static class SelfUpdate {
             using(var handle = FileGuard.CreateExclusiveNewFile(archive))
             using(var file = new FileStream(handle, FileAccess.ReadWrite)) {
                 FileGuard.DeleteOpenHandle(handle);
-                await plan.Download(file, progress, token, null, s => stage(s, ""), hash => stage("verify", hash)).ConfigureAwait(false);
-                if(UpdatePackage.Variant(file) != context.ArchiveVariant)throw new InvalidDataException();
+                await plan.Download(file, progress, token, handler, s => stage(s, ""), hash => stage("verify", hash)).ConfigureAwait(false);
                 file.Position = 0;
                 token.ThrowIfCancellationRequested();
                 stage("prepare", "");
@@ -124,19 +137,23 @@ internal static class SelfUpdate {
             using(var extracted = FileGuard.OpenRegularRead(Path.Combine(payload, Exe), true)) {
                 if(UpdatePackage.Variant(extracted.Stream) != context.ArchiveVariant)throw new InvalidDataException();
             }
-            File.WriteAllText(helper, PortableScript, new UTF8Encoding(false));
+            File.WriteAllText(helper, PortableScript, new UTF8Encoding(true));
             string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
             if(!File.Exists(powershell))throw new InvalidOperationException();
             string logDir = AppSettings.AppDataDirectory(Workflow.Local);
             var info = new ProcessStartInfo(powershell) {
-                UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = dir
+                UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = Path.GetTempPath()
             };
             foreach(string arg in new[] {
                 "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper,
                 Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 payload, baseDir, Exe, AppSettings.IsPortable ? "1" : "0", id.ToString("N"), logDir
             }) info.ArgumentList.Add(arg);
-            using var child = Process.Start(info) ?? throw new IOException("Update helper start failed.");
+            if(starter != null) {
+                if(!starter(info))throw new UpdateException("installFailed");
+            } else {
+                using var child = Process.Start(info) ?? throw new UpdateException("installFailed");
+            }
             launched = true;
             stage("restart", "");
         } catch(Exception error) {
@@ -164,7 +181,7 @@ function LongPath([string]$Path) {
 }
 $Work = Split-Path -Parent $PSCommandPath
 $Backup = Join-Path $Work 'backup'
-$Payload = Join-Path $Work 'payload'
+$Payload = $PayloadDir
 $TargetExe = Join-Path $TargetDir $ExeName
 $LogFile = Join-Path $LogDir ('update-' + $UpdateId + '.txt')
 function Write-Log([string]$Text) {
@@ -174,10 +191,18 @@ function Write-Log([string]$Text) {
     } catch { }
 }
 function Copy-Retry([string]$Source, [string]$Destination) {
+    $SrcLong = LongPath $Source
+    $DstLong = LongPath $Destination
     for ($i = 0; $i -lt 40; $i++) {
         try {
             [IO.Directory]::CreateDirectory((LongPath (Split-Path -Parent $Destination))) | Out-Null
-            [IO.File]::Copy((LongPath $Source), (LongPath $Destination), $true)
+            if ([IO.File]::Exists($DstLong)) {
+                $Attr = [IO.File]::GetAttributes($DstLong)
+                if (($Attr -band [IO.FileAttributes]::ReadOnly) -ne 0) {
+                    [IO.File]::SetAttributes($DstLong, $Attr -band (-bnot [IO.FileAttributes]::ReadOnly))
+                }
+            }
+            [IO.File]::Copy($SrcLong, $DstLong, $true)
             return
         } catch {
             if ($i -eq 39) { throw }
@@ -240,7 +265,12 @@ try {
 } catch {
     $ErrorText = $_.ToString()
     if ($Copied.Count -eq 0) {
+        if ([IO.File]::Exists((LongPath $TargetExe))) {
+            try { [void](Start-App $TargetExe @('--update-rolled-back', $UpdateId)) }
+            catch { $ErrorText = $ErrorText + "`r`nRelaunch failed: " + $_.ToString() }
+        }
         Write-Log ('Update could not start: ' + $ErrorText)
+        try { [IO.Directory]::Delete((LongPath $Work), $true) } catch { }
         exit 2
     }
     $RollbackOk = $true

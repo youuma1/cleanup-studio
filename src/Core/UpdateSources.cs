@@ -233,7 +233,7 @@ internal static class UpdateSources {
             Path.Combine(r,@"shims\scoop.ps1")
         }).FirstOrDefault(HasFile);
         list.Add(HasFile(ps)&&scoopPs1!=null
-            ?new("Scoop",new("Scoop",ps,["-NoLogo","-NoProfile","-NonInteractive","-File",scoopPs1]),null,"scoop")
+            ?new("Scoop",new("Scoop",ps,["-NoLogo","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",scoopPs1]),null,"scoop")
             :new("Scoop",null,"NotInstalled"));
 
         if(!HasFile(ps))list.Add(new("PowerShell",null,"NotInstalled"));
@@ -436,11 +436,11 @@ internal static class UpdateSources {
             "Skills"=>scan?["check","-g","--json"]:["update",id,"-g","-y","--json"],
             ".NET"=>scan?["tool","list","--global"]:["tool","update","--global",id],
             "GitHub CLI"=>scan?["extension","list"]:["extension","upgrade",id],
-            "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium"=>scan?["--list-extensions","--show-versions"]:["--install-extension",id],
+            "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium"=>scan?["--list-extensions","--show-versions"]:["--install-extension",id,"--force"],
             "Scoop"=>scan?["status"]:["update",id],
             "Cargo"=>scan?(onDemand?["install","--list"]:["install-update","--list"]):(string.IsNullOrEmpty(version)?["install",id]:["install-update",id]),
             "PowerShell"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\WindowsPowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
-                ["$ErrorActionPreference='Stop'; Update-Module -Name $env:CLEANUP_MODULE -Scope CurrentUser -Confirm:$false"],
+                ["$ErrorActionPreference='Stop'; $u=@{Name=$env:CLEANUP_MODULE;Confirm=$false}; if((Get-Command Update-Module).Parameters.ContainsKey('Scope')){$u.Scope='CurrentUser'}; Update-Module @u"],
             "PowerShell 7"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\PowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
                 ["$ErrorActionPreference='Stop'; Update-Module -Name $env:CLEANUP_MODULE -Scope CurrentUser -Confirm:$false"],
             _=>throw new InvalidOperationException()
@@ -544,6 +544,11 @@ internal static class UpdateSources {
             }
             if(name=="uv"&&line.StartsWith("- ",StringComparison.Ordinal))continue;
             if(name is ".NET" or "Scoop"&&(line.StartsWith("--",StringComparison.Ordinal)||line.StartsWith("Name ",StringComparison.Ordinal)))continue;
+            if(name=="Scoop"&&(line.StartsWith("Scoop is ",StringComparison.OrdinalIgnoreCase)||
+                line.StartsWith("Everything is ok",StringComparison.OrdinalIgnoreCase)||
+                line.StartsWith("Updates are available",StringComparison.OrdinalIgnoreCase)||
+                line.StartsWith("WARN ",StringComparison.OrdinalIgnoreCase)||
+                line.StartsWith("These app manifests",StringComparison.OrdinalIgnoreCase)))continue;
             var match=Regex.Match(line,name switch{
                 "uv"=>@"^(\S+) v(\S+) \[latest: ([^\]]+)\]$",
                 "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium"=>@"^([^@]+)@(\S+)$",
@@ -575,16 +580,16 @@ internal static class UpdateSources {
                     string venvSite=Combine(venvRoot,@"Lib\site-packages");
                     if(HasDir(venvSite)){info.ArgumentList.Add("--path");info.ArgumentList.Add(venvSite);}
                 }
-            }else if(row==null){
-                info.ArgumentList.Remove("--user");
+            }else{
                 string userSite=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Python",
                     Path.GetFileName(Path.GetDirectoryName(tool.Exe)),"site-packages");
-                if(tool.Variant=="scoop"&&!HasDir(userSite)){
-                    string scoopSite=Combine(Path.GetDirectoryName(tool.Exe),@"Lib\site-packages");
-                    if(HasDir(scoopSite))userSite=scoopSite;
+                string scoopSite=tool.Variant=="scoop"?Combine(Path.GetDirectoryName(tool.Exe),@"Lib\site-packages"):null;
+                bool useScoopSite=scoopSite!=null&&!HasDir(userSite)&&HasDir(scoopSite);
+                if(useScoopSite||row==null)info.ArgumentList.Remove("--user");
+                if(row==null){
+                    info.ArgumentList.Add("--path");
+                    info.ArgumentList.Add(useScoopSite?scoopSite:userSite);
                 }
-                info.ArgumentList.Add("--path");
-                info.ArgumentList.Add(userSite);
             }
         }
         if(tool.Name=="Cargo"){
@@ -634,6 +639,8 @@ internal static class UpdateSources {
             Installed=entry.ToVersion,Available=entry.FromVersion};
     }
 
+    static string NormalizePipName(string name)=>Regex.Replace(name??"","[-_.]+","-").ToLowerInvariant();
+
     static bool Matches(Tool tool,Package row,string version,CancellationToken token){
         var result=Invoke(tool,token,query:tool.Name=="npm"?["list","--global","--depth=0","--json"]:["list","--format=json"]);
         if(result.ExitCode!=0||result.TimedOut||result.Truncated)return false;
@@ -642,8 +649,9 @@ internal static class UpdateSources {
             var root=doc.RootElement;
             if(tool.Name=="npm")return root.TryGetProperty("dependencies",out var deps)&&deps.TryGetProperty(row.Id,out var dep)
                 &&!dep.TryGetProperty("link",out _)&&dep.GetProperty("version").GetString()==version;
+            string expected=NormalizePipName(row.Id);
             return root.EnumerateArray().Any(e=>!e.TryGetProperty("editable_project_location",out _)&&
-                e.GetProperty("name").GetString()==row.Id&&e.GetProperty("version").GetString()==version);
+                NormalizePipName(e.GetProperty("name").GetString())==expected&&e.GetProperty("version").GetString()==version);
         }catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException){return false;}
     }
 
@@ -725,10 +733,10 @@ internal static class UpdateSources {
             try{fresh=Parse(tool.Name,Invoke(tool,token),cargoOnDemand);}
             catch(JsonException error){throw new InvalidOperationException("Invalid package metadata",error);}
             if(!fresh.Rows.Any(x=>x.Id==row.Id&&!x.Pinned&&x.Installed==row.Installed&&x.Available==row.Available))
-                throw new InvalidOperationException();
+                throw new InvalidOperationException("staleItem");
         }
         bool exact=row.Manager is "npm" or "pip";
-        if(exact&&!Matches(tool,row,row.Installed,token))throw new InvalidOperationException();
+        if(exact&&!Matches(tool,row,row.Installed,token))throw new InvalidOperationException("staleItem");
         var result=Invoke(tool,token,row);
         if(exact&&!result.TimedOut&&result.ExitCode==0&&!Matches(tool,row,row.Available,token))
             throw new InvalidOperationException("versionUnchanged");

@@ -503,7 +503,7 @@ internal sealed partial class Shell {
             }
             case "trust.diagnostics":{
                 Dictionary<string,string> errors;
-                lock(hubItems)errors=new(lastSourceErrors,StringComparer.OrdinalIgnoreCase);
+                lock(lastSourceErrors)errors=new(lastSourceErrors,StringComparer.OrdinalIgnoreCase);
                 string text=await Task.Run(()=>{
                     var diag=SupportDiagnostics.Collect(Program.BuildVersion,Cli.DetectDistribution(),AppSettings.IsPortable,errors);
                     return SupportDiagnostics.FormatText(diag);

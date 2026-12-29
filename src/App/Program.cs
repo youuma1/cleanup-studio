@@ -259,8 +259,12 @@ internal sealed partial class Shell:NativeWindow {
         await Task.Delay(9000);
         if(closing||owner!=web)return;
         try{
-            if(await Task.Run(()=>UpdateSwap.HasRecoveryCopy(Path.GetDirectoryName(Environment.ProcessPath)))&&
-               !closing&&owner==web)Notify("updates.recovery",true);
+            string appDir=Path.GetDirectoryName(Environment.ProcessPath);
+            bool hasRecovery=await Task.Run(()=>{
+                UpdateSwap.PruneStaleArtifacts(appDir,Path.GetTempPath(),TimeSpan.FromHours(24));
+                return UpdateSwap.HasRecoveryCopy(appDir);
+            });
+            if(hasRecovery&&!closing&&owner==web)Notify("updates.recovery",true);
         }catch(Exception e){Debug.WriteLine(e.GetType().Name);}
     }
     async void Reveal(){

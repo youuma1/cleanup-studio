@@ -82,11 +82,13 @@ internal static class SystemUpdatesTests {
         var applied = SystemUpdates.Apply(update, CancellationToken.None, fake);
         check(applied.Success && ReferenceEquals(fake.Applied, update),
             "System apply delegates the exact validated row to the probe");
-        var systemRow = new SystemUpdate { Kind = "windows", Id = Guid.NewGuid().ToString("N"), Name = "x" };
-        var driverRow = new SystemUpdate { Kind = "driver", Id = Guid.NewGuid().ToString("N"), Name = "y" };
+        var systemRow = new SystemUpdate { Kind = "windows", Id = Guid.NewGuid().ToString("N"), Name = "x", CanInstall = true };
+        var driverRow = new SystemUpdate { Kind = "driver", Id = Guid.NewGuid().ToString("N"), Name = "y", CanInstall = true };
+        var readonlyRow = new SystemUpdate { Kind = "runtime", Id = "webview2", Name = "WebView2", CanInstall = false, ReadOnly = true };
         var pkg = new Package { Manager = "WinGet", Id = "Demo.App", Source = "winget", Name = "Demo" };
         check(Shell.HubPlan.ValidRows(Shell.HubAction.Update, [systemRow]) &&
               Shell.HubPlan.ValidRows(Shell.HubAction.Update, [pkg]) &&
+              !Shell.HubPlan.ValidRows(Shell.HubAction.Update, [readonlyRow]) &&
               !Shell.HubPlan.ValidRows(Shell.HubAction.Update, [systemRow, driverRow]) &&
               !Shell.HubPlan.ValidRows(Shell.HubAction.Update, [systemRow, pkg]) &&
               !Shell.HubPlan.ValidRows(Shell.HubAction.Copy, [systemRow]),
