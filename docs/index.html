@@ -49,7 +49,7 @@
       "AI Radar 3.1 (Ollama shared-blob protection, LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub & Xet, ComfyUI, sharded GGUF/Safetensors/ONNX bundles)",
       "Developer Storage Inspector 2.0 with strictly read-only WSL2/Docker virtual disks and 2026 dev/shader caches",
       "Smart Downloads Sweeper, Duplicate Finder, Tweaks 2.0 with Exact Snapshot Undo and Drift Detection",
-      "Cleanup Studio v2.2.0: Universal Update Center with 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks, compact 910x512 layouts, localized failure guidance, Inno Setup installer and SHA-256 verified self-update with rollback",
+      "Cleanup Studio v2.2.0: Universal Update Center with 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks, compact 910x512 layouts, localized failure guidance, Inno Setup installer and portable ZIP downloads",
       "Read-only CLI (--scan-json, --report), Privacy Mode, FileGuard ACL security and 9 languages",
       "Zero background telemetry and non-admin WebView2 architecture"
     ]
@@ -323,15 +323,15 @@
           </div>
           <div class="card">
             <h3 data-i18n="next3t">Compact, calm, keyboard-friendly UI</h3>
-            <p data-i18n="next3d">910×512 and 1280×800 layouts checked across 9 languages, one-row filters, focus restoration, reduced-motion support and 972 synced locale keys.</p>
+            <p data-i18n="next3d">910×512 and 1280×800 layouts checked across 9 languages, one-row filters, focus restoration, reduced-motion support and 962 synced keys in the preview.</p>
           </div>
           <div class="card">
             <h3 data-i18n="next4t">Review-first disk, AI and cleanup</h3>
             <p data-i18n="next4d">Extension filter and sorted sizes in Disk X-Ray, on-demand shared-layer graph in AI Radar, cleanup search and selected-only view, reversible Quarantine with SHA-256 checks.</p>
           </div>
           <div class="card">
-            <h3 data-i18n="next5t">Inno Setup installer &amp; verified self-update</h3>
-            <p data-i18n="next5d">Per-user or all-users Setup.exe with UAC only when chosen, SHA-256 verified self-update for installed and portable builds with rollback, managed Scoop/WinGet command hint, staged progress and localized errors.</p>
+            <h3 data-i18n="next5t">Updating from v2.2.0</h3>
+            <p data-i18n="next5d">Install v2.2.1 manually when it ships. Run the matching Setup or replace the portable program files while keeping Data. Use Scoop or WinGet for managed copies.</p>
           </div>
         </div>
       </section>
@@ -404,7 +404,7 @@
             <tbody>
               <tr><td data-i18n="compareOpen">Open source (MIT) &amp; zero telemetry</td><td data-i18n="yes">Yes</td><td>GPL v3</td><td data-i18n="closed">Closed</td><td>GPL v3</td><td>GPL v3</td><td data-i18n="closed">Closed</td></tr>
               <tr><td data-i18n="compareAdmin">Runs without admin (<code>asInvoker</code>)</td><td data-i18n="yes">Yes</td><td data-i18n="partial">Partial</td><td data-i18n="mft">MFT needs UAC</td><td data-i18n="partial">Partial</td><td data-i18n="partial">Partial</td><td>UAC</td></tr>
-              <tr><td data-i18n="compareUpdates">20 package sources + Windows Update, drivers, Defender, WSL, runtimes</td><td data-i18n="compareUpdatesCell">Yes — 25 source groups + self-update</td><td data-i18n="compareUpdatesUni">Dedicated package GUI</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+              <tr><td data-i18n="compareUpdates">20 package sources + Windows Update, drivers, Defender, WSL, runtimes</td><td data-i18n="compareUpdatesCell">Yes — 25 source groups</td><td data-i18n="compareUpdatesUni">Dedicated package GUI</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
               <tr><td data-i18n="compareDisk">Disk treemap + snapshot diffs</td><td data-i18n="yes">Yes</td><td>—</td><td data-i18n="compareDiskWiz">Faster raw NTFS MFT</td><td data-i18n="compareDiskWds">Treemap only</td><td>—</td><td>—</td></tr>
               <tr><td data-i18n="compareAi">Local AI Model Radar &amp; shared-blob graph</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
               <tr><td data-i18n="compareVault">Journaled Quarantine &amp; HKCU Snapshot Undo</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td data-i18n="deleteOnly">Delete</td><td data-i18n="limited">Limited</td></tr>
@@ -541,11 +541,11 @@ scoop install cleanup-studio</pre>
       next2t: "53 обратимых твика + 3 AI-диагностики",
       next2d: "Новые настройки Проводника и ввода, пометки и фильтр осторожности, точные снимки реестра, обнаружение дрейфа и безопасные профили без агрессивных хаков завершения работы.",
       next3t: "Компактный, спокойный, клавиатурный интерфейс",
-      next3d: "Раскладки 910×512 и 1280×800 проверены на 9 языках, фильтры в одну строку, возврат фокуса, поддержка reduced-motion и 972 синхронизированных ключей.",
+      next3d: "Раскладки 910×512 и 1280×800 проверены на 9 языках, фильтры в одну строку, возврат фокуса, поддержка reduced-motion и 962 ключа в демоверсии.",
       next4t: "Диск, AI и очистка с предпросмотром",
       next4d: "Фильтр расширений и сортировка размеров в Disk X-Ray, граф общих слоёв по требованию в AI Radar, поиск и просмотр выбранных категорий очистки, обратимый карантин с проверкой SHA-256.",
-      next5t: "Установщик Inno Setup и проверяемое самообновление",
-      next5d: "Setup.exe для текущего пользователя или всех пользователей с UAC только по выбору, проверяемое по SHA-256 самообновление установленной и портативной сборок с откатом, подсказка команды для Scoop/WinGet, этапы прогресса и локализованные ошибки.",
+      next5t: "Обновление с v2.2.0",
+      next5d: "После выхода v2.2.1 установите её вручную. Запустите подходящий Setup или замените файлы портативной версии, сохранив Data. Для копий из Scoop и WinGet используйте свой менеджер.",
       demo5t: "Проверить все источники обновлений",
       demo5d: "Откройте Центр обновлений и сравните WinGet с CLI-менеджерами.",
       titleTweaks: "Tweaks 2.0 и точный откат",
@@ -558,7 +558,7 @@ scoop install cleanup-studio</pre>
       compareOpen: "Открытый код (MIT) и отсутствие телеметрии",
       compareAdmin: ["Работа без прав администратора (", { tag: "code", text: "asInvoker" }, ")"],
       compareUpdates: "20 источников ПО + Windows Update, драйверы, Defender, WSL, компоненты",
-      compareUpdatesCell: "Да — 25 групп источников + самообновление",
+      compareUpdatesCell: "Да — 25 групп источников",
       compareUpdatesUni: "Отдельный GUI пакетов",
       compareDisk: "Карта диска и сравнение снимков",
       compareDiskWiz: "Быстрее через NTFS MFT",

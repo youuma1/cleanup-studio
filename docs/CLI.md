@@ -59,7 +59,16 @@ Options:
 
 Use an existing folder on a local fixed drive. Report, scan JSON and preset exports write to an exclusive temporary file in that folder, flush it, then rename it without replacing an existing file. A competing writer keeps its file. A process crash can leave a temporary file containing report data. Use a private folder and choose `--privacy` before sharing. Dates, byte totals and row counts remain visible.
 
-### Live Telemetry Snapshot (`--diagnostics-json`)
+### Support diagnostics (`--support-diagnostics`)
+
+```powershell
+& ".\Cleanup Studio.exe" --support-diagnostics
+& ".\Cleanup Studio.exe" --support-diagnostics --json --output "C:\Reports\sources.json"
+```
+
+This local report describes the app build, OS, architecture and discovery status for 20 package sources. It omits package lists, raw commands and profile paths. The five system groups in Updates are separate. A missing tool differs from a failed online check. Review the report before sharing it.
+
+### Local runtime snapshot (`--diagnostics-json`)
 ```powershell
 & ".\Cleanup Studio.exe" --diagnostics-json
 ```
