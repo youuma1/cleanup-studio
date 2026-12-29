@@ -375,7 +375,7 @@
  {/if}
  {#if tab==='winget'}
     <div class="wg-summary-actions">
-     <button class="scope" disabled={!!busy} aria-pressed={extended} onclick={center}>{extended?'← WinGet':t('Scan all sources')}</button>
+     <button class="scope" disabled={!!busy} aria-pressed={extended} onclick={center}>{extended?t('WinGet only'):t('Scan all sources')}</button>
      <details {@attach attachMenu} class="more">
       <summary aria-label={t('Settings')}>•••</summary>
       <div class="menu">

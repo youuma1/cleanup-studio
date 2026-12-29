@@ -867,6 +867,7 @@
   "Confirm": "確認",
   "Stop": "停止",
   "Managers contact registries and may run install scripts.": "パッケージ管理ツールはレジストリに接続し、インストールスクリプトを実行することがあります。",
+  "WinGet only": "WinGet のみ",
   "Scan all sources": "すべてのソースを確認",
   "On demand": "オンデマンド",
   "No version comparison. The manager checks when you update.": "バージョンを比較できません。更新時にマネージャーが確認します。",

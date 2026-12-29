@@ -867,6 +867,7 @@
   "Confirm": "Confirmar",
   "Stop": "Parar",
   "Managers contact registries and may run install scripts.": "Os gerenciadores acessam repositórios e podem executar scripts de instalação.",
+  "WinGet only": "Somente WinGet",
   "Scan all sources": "Verificar todas as fontes",
   "On demand": "Sob demanda",
   "No version comparison. The manager checks when you update.": "Sem comparação de versões. O gerenciador verificará a versão ao atualizar.",

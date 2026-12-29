@@ -867,6 +867,7 @@
   "Confirm": "Confirm",
   "Stop": "Stop",
   "Managers contact registries and may run install scripts.": "Managers contact registries and may run install scripts.",
+  "WinGet only": "WinGet only",
   "Scan all sources": "Scan all sources",
   "On demand": "On demand",
   "No version comparison. The manager checks when you update.": "No version comparison. The manager checks when you update.",

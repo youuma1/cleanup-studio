@@ -867,6 +867,7 @@
   "Confirm": "Potvrdit",
   "Stop": "Zastavit",
   "Managers contact registries and may run install scripts.": "Správci se připojují k registrům a mohou spouštět instalační skripty.",
+  "WinGet only": "Pouze WinGet",
   "Scan all sources": "Prověřit všechny zdroje",
   "On demand": "Na vyžádání",
   "No version comparison. The manager checks when you update.": "Verze nelze porovnat. Správce je ověří při aktualizaci.",
