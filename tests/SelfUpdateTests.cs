@@ -241,7 +241,7 @@ internal static class SelfUpdateTests {
               File.ReadAllText(Path.Combine(successTarget, "Data", "keep.txt")) == "keep" && !Directory.Exists(successWork),
             "Portable helper replaces allowlisted files, preserves Data and cleans its work folder");
 
-        string rollbackTarget = Path.Combine(helperRoot, "target-rollback");
+        string rollbackTarget = Path.Combine(helperRoot, "откат с пробелами");
         Directory.CreateDirectory(Path.Combine(rollbackTarget, "Data"));
         File.WriteAllText(Path.Combine(rollbackTarget, "Data", "keep.txt"), "keep-rollback");
         File.Copy(whoami, Path.Combine(rollbackTarget, UpdatePackage.Executable), true);
@@ -258,6 +258,11 @@ internal static class SelfUpdateTests {
               File.ReadAllText(Path.Combine(rollbackTarget, "Data", "keep.txt")) == "keep-rollback" &&
               Directory.GetFiles(logDir, "update-*").Any(f => f.Contains(rollbackId, StringComparison.Ordinal)),
             "Portable helper rolls back files and logs when new executable fails to start");
+        string rollbackLog = Path.Combine(logDir, $"update-{rollbackId}.txt");
+        UpdateSwap.PruneStaleArtifacts(rollbackTarget, helperRoot, TimeSpan.Zero);
+        check(!Directory.Exists(rollbackWork) && File.ReadAllText(rollbackLog).Contains("Update failed:") &&
+              !File.ReadAllText(rollbackLog).Contains(helperRoot) &&
+              !Directory.EnumerateFiles(rollbackTarget, "*.tmp").Any(), "Rollback log survives cleanup without disclosing paths");
         check(RollbackCodeIsMapped(), "Update error codes map to stable UI codes");
 
         // Regression tests: false-positive Scoop path, drive root escaping, E2E ApplyInstaller & ApplyPortable
@@ -326,6 +331,28 @@ internal static class SelfUpdateTests {
         var e2ePortablePkg = new UpdatePackage(
             new Asset("Lite-x64.zip", portableZipBytes.Length, new Uri("https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Lite-x64.zip"), new Uri("https://api.github.com/repos/youuma1/cleanup-studio/releases/assets/20")),
             new Asset("SHA256SUMS.txt", zipSums.Length, new Uri("https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/SHA256SUMS.txt"), new Uri("https://api.github.com/repos/youuma1/cleanup-studio/releases/assets/21")));
+        foreach(string mode in new[]{"target","temp","cancel","prepare","duplicate"}) {
+            using var cancel = new CancellationTokenSource();
+            using var fake = new FakeUpdateHandler(new Dictionary<string, byte[]> {
+                ["Lite-x64.zip"] = portableZipBytes,
+                ["SHA256SUMS.txt"] = Encoding.UTF8.GetBytes(mode=="duplicate" ? zipSums+zipSums : zipSums)
+            });
+            var pkg = mode=="duplicate" ? e2ePortablePkg with { Sums=e2ePortablePkg.Sums with {Size=zipSums.Length*2} } : e2ePortablePkg;
+            string work=null;
+            bool launched=false, expected=false;
+            try {
+                SelfUpdate.ApplyPortable(pkg,e2ePortableCtx, n=>{if(n>0&&mode=="cancel")cancel.Cancel();},
+                    (stage,_)=>{if(stage=="prepare"&&mode=="prepare")cancel.Cancel();},cancel.Token,fake,
+                    _=>launched=true, path=>{
+                        if(path==e2ePortableDir)return mode=="target"?0:long.MaxValue;
+                        work=path;
+                        return mode=="temp"?0:long.MaxValue;
+                    }).GetAwaiter().GetResult();
+            } catch(OperationCanceledException) { expected=mode is "cancel" or "prepare"; }
+              catch(UpdateException e) { expected=e.Code==(mode=="duplicate"?"checksum":"disk"); }
+            check(expected&&!launched&&work!=null&&!Directory.Exists(work)&&File.ReadAllText(roLicense)=="old-ro-license",
+                "Portable failure before launch leaves no staging or target changes: "+mode);
+        }
         string helperWorkDir = null;
         string helperWorkingDir = null;
         using(var handler = new FakeUpdateHandler(new Dictionary<string, byte[]> {

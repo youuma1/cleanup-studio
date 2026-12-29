@@ -120,7 +120,12 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
     }
 
     internal static async Task<string> Verify(Stream file,string sums,string name,CancellationToken token){
-        string line=sums.Replace("\r\n","\n").Split('\n').SingleOrDefault(l=>l.Length>=66&&l[64..]=="  "+name);
+        string line=null;
+        foreach(var entry in sums.Replace("\r\n","\n").Split('\n')){
+            if(!entry.EndsWith("  "+name,StringComparison.Ordinal))continue;
+            if(entry.Length!=66+name.Length||line!=null)throw new InvalidDataException();
+            line=entry;
+        }
         file.Position=0;
         string hash=Convert.ToHexString(await SHA256.HashDataAsync(file,token).ConfigureAwait(false));
         if(line==null||!line[..64].All(char.IsAsciiHexDigit)||
@@ -156,15 +161,17 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
         await Copy(input,output,exe.Length,null,token).ConfigureAwait(false);
     }
 
-    internal static async Task ExtractToDirectory(Stream archive,string destination,CancellationToken token){
+    internal static async Task ExtractToDirectory(Stream archive,string destination,CancellationToken token,Action<List<ZipArchiveEntry>> preflight=null){
         if(string.IsNullOrWhiteSpace(destination)||!Path.IsPathFullyQualified(destination))throw new InvalidDataException();
         if(Directory.Exists(FileGuard.NativePath(destination))&&
            (new DirectoryInfo(destination).Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
         using var zip=new ZipArchive(archive,ZipArchiveMode.Read,true);
         var entries=ValidatedEntries(zip);
+        preflight?.Invoke(entries);
         string root=Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)+Path.DirectorySeparatorChar;
         Directory.CreateDirectory(FileGuard.NativePath(destination));
         foreach(var entry in entries){
+            token.ThrowIfCancellationRequested();
             string relative=entry.FullName.Replace('/',Path.DirectorySeparatorChar);
             string full=Path.GetFullPath(Path.Combine(destination,relative));
             if(!full.StartsWith(root,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
