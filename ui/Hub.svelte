@@ -23,7 +23,14 @@
  const sourceBatch=$derived(source?batches.find(b=>b.manager===source):undefined)
  const selectedReason=$derived(sourceBatch?.reason??'')
  const failedSources=$derived(batches.filter(b=>b.state==='Failed'||b.state==='TimedOut').map(b=>b.manager))
- const pendingSources=$derived(planned.filter(name=>!batches.some(b=>b.manager===name)))
+ let pendingSources=$state.raw<string[]>([])
+ let now=$state(Date.now())
+ $effect(()=>{
+  if(tab!=='winget'||!checkedAt)return
+  now=Date.now()
+  const timer=setInterval(()=>now=Date.now(),60000)
+  return ()=>clearInterval(timer)
+ })
  const isManual=(r:Row)=>!!r.manager&&r.manager!=='WinGet'&&!r.available
  function classifyChange(r:Row){
   if(r.change)return r.change
@@ -41,7 +48,7 @@
  }
  function ageLabel(ts:number|null){
   if(!ts)return ''
-  const mins=Math.max(0,Math.floor((Date.now()-ts)/60000))
+  const mins=Math.max(0,Math.floor((now-ts)/60000))
   return mins<1?t('Just checked'):t('Checked {0}m ago',mins)
  }
  function receive(batch:Batch){
@@ -125,25 +132,9 @@
   rows=batches.flatMap(b=>b.rows)
  }
  async function load(key:string){
-  reset(key);source='';manual=false;batches=[];missing=[];planned=[];if(key==='tweaks')return
+  reset(key);checkedAt=null;source='';manual=false;batches=[];missing=[];planned=[];if(key==='tweaks')return
   loading=true
-  if(key==='winget'&&extended){
-   const onPlan=(e:Event)=>{planned=(e as CustomEvent<{sources:string[]}>).detail?.sources??[]}
-   const onBatch=(e:Event)=>receive((e as CustomEvent<Batch>).detail)
-   events.addEventListener('source.plan',onPlan)
-   events.addEventListener('source.ready',onBatch)
-   try{
-    const response=await call<{worker?:string,checkedAt?:string,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown})
-    batches=response.batches
-    missing=response.missing??[]
-    rows=batches.flatMap(b=>b.rows)
-    applyCenterMeta(response.duplicates,response.running)
-    checkedAt=response.checkedAt?Date.parse(response.checkedAt):Date.now()
-    data={worker:response.worker??'',rows:[],state:actionable.length?'updates':'current'}
-   }catch(e){rows=[];batches=[];missing=[];throw e}
-   finally{events.removeEventListener('source.plan',onPlan);events.removeEventListener('source.ready',onBatch);planned=[];loading=false}
-   return
-  }
+  if(key==='winget'&&extended)return scanCenter()
   const result=await call<Row[]|Listing>('hub.list',{tab:key,unknown})
   if(Array.isArray(result))rows=result
   else {
@@ -200,24 +191,39 @@
    note=t('Copied')
   },true)
  }
+ async function scanCenter(targets?:string[]){
+  loading=true
+  planned=pendingSources=targets??[]
+  const onPlan=(e:Event)=>{planned=pendingSources=(e as CustomEvent<{sources:string[]}>).detail.sources}
+  const onBatch=(e:Event)=>{
+   const batch=(e as CustomEvent<Batch>).detail
+   pendingSources=pendingSources.filter(name=>name!==batch.manager)
+   // During a retry the bridge keeps the previous IDs until the request commits.
+   if(!targets)receive(batch)
+  }
+  events.addEventListener('source.plan',onPlan)
+  events.addEventListener('source.ready',onBatch)
+  try{
+   const response=await call<{worker:string,checkedAt?:string,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown,sources:targets})
+   const next=response.batches
+   batches=targets?[...batches.filter(b=>!targets.includes(b.manager)),...next]:next
+   if(source&&!batches.some(b=>b.manager===source)){source='';manual=false}
+   missing=response.missing??[]
+   rows=batches.flatMap(b=>b.rows)
+   applyCenterMeta(response.duplicates,response.running)
+   if(!targets)checkedAt=response.checkedAt?Date.parse(response.checkedAt):Date.now()
+   data={worker:response.worker,rows:[],state:actionable.length?'updates':'current'}
+  }catch(e){
+   if(!targets){rows=[];batches=[];missing=[]}
+   throw e
+  }finally{
+   events.removeEventListener('source.plan',onPlan)
+   events.removeEventListener('source.ready',onBatch)
+   planned=pendingSources=[];loading=false
+  }
+ }
  function refreshSources(targets:string[]){
-  if(!targets.length||busy)return
-  return run(async()=>{
-   loading=true
-   planned=targets
-   const onPlan=(e:Event)=>{planned=(e as CustomEvent<{sources:string[]}>).detail?.sources??targets}
-   const onBatch=(e:Event)=>receive((e as CustomEvent<Batch>).detail)
-   events.addEventListener('source.plan',onPlan)
-   events.addEventListener('source.ready',onBatch)
-   try{
-    const response=await call<{worker?:string,checkedAt?:string,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown,sources:targets})
-    for(const b of response.batches)receive(b)
-    if(response.missing)missing=response.missing
-    applyCenterMeta(response.duplicates,response.running)
-    checkedAt=response.checkedAt?Date.parse(response.checkedAt):Date.now()
-    data={worker:response.worker??data?.worker??'',rows:[],state:actionable.length?'updates':'current'}
-   }finally{events.removeEventListener('source.plan',onPlan);events.removeEventListener('source.ready',onBatch);planned=[];loading=false}
-  })
+  if(targets.length)return run(()=>scanCenter(targets))
  }
  function retryFailedSources(){return refreshSources(failedSources)}
  function copyText(text:string){
@@ -395,7 +401,7 @@
   {#if !loading&&failedSources.length}<button class="issue" data-retry-sources disabled={!!busy} onclick={retryFailedSources}><RefreshCw/>{t('Retry failed sources')} · {failedSources.length}</button>{/if}
   {#if loading}
    <button data-scan-progress onclick={()=>call('cancel')}>
-    {planned.length?t('Checking {0}/{1}: {2}',batches.length,planned.length,pendingSources.slice(0,2).join(', ')||'…'):t('Checking…')} · {t('Cancel')}
+    {planned.length?t('Checking {0}/{1}: {2}',planned.length-pendingSources.length,planned.length,pendingSources.slice(0,2).join(', ')||'…'):t('Checking…')} · {t('Cancel')}
    </button>
   {/if}
  </div>
