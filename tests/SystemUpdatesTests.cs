@@ -9,14 +9,17 @@ using CleanupStudio;
 internal static class SystemUpdatesTests {
     sealed class FakeProbe : ISystemProbe {
         internal SystemUpdate Applied;
+        internal int WindowsScans, DefenderScans;
         public bool IsElevated() => false;
         public SystemProbeResult ScanWindows(CancellationToken token) {
+            WindowsScans++;
             var result = new SystemProbeResult { RebootRequired = true };
             result.Rows.Add(new SystemUpdate { Kind = "windows", Id = Guid.NewGuid().ToString("N"), Name = "Cumulative update", Kb = "KB5000001", RequiresAdmin = true, CanInstall = true });
             result.Drivers.Add(new SystemUpdate { Kind = "driver", Id = Guid.NewGuid().ToString("N"), Name = "Wi-Fi driver", RequiresAdmin = true, CanInstall = true });
             return result;
         }
         public SystemProbeResult ScanDefender(CancellationToken token) {
+            DefenderScans++;
             var result = new SystemProbeResult();
             result.Rows.Add(new SystemUpdate { Kind = "defender", Id = "defender", Name = "Microsoft Defender Antivirus", DetailCode = "defenderReady", RequiresAdmin = true, CanInstall = true });
             return result;
@@ -108,5 +111,26 @@ internal static class SystemUpdatesTests {
         try { Rpc.Parse(Rpc.Origin, body.Replace("Windows Update", "Unknown Source", StringComparison.Ordinal)); }
         catch(FormatException) { unknownRejected = true; }
         check(unknownRejected, "RPC rejects unknown update sources");
+
+        // Targeted system source scan must skip unrequested probes (e.g. skip slow WUA when refreshing Defender only)
+        var targetedProbe = new FakeProbe();
+        var defenderOnly = SystemUpdates.ScanAsync(CancellationToken.None,
+            sources: new HashSet<string>(StringComparer.Ordinal) { SystemUpdates.SourceDefender },
+            probe: targetedProbe).GetAwaiter().GetResult();
+        check(targetedProbe.DefenderScans == 1 && targetedProbe.WindowsScans == 0 &&
+              defenderOnly.Rows.ContainsKey(SystemUpdates.SourceDefender) &&
+              !defenderOnly.Rows.ContainsKey(SystemUpdates.SourceWindows),
+            "Targeted SystemUpdates.ScanAsync runs only requested source probes");
+
+        // Live Windows WUA COM collection indexing (0-based GetProperty Item)
+        var strCollType = Type.GetTypeFromProgID("Microsoft.Update.StringColl", false);
+        if(strCollType != null) {
+            object coll = Activator.CreateInstance(strCollType);
+            strCollType.InvokeMember("Add", System.Reflection.BindingFlags.InvokeMethod, null, coll, new object[] { "KB5000001" });
+            strCollType.InvokeMember("Add", System.Reflection.BindingFlags.InvokeMethod, null, coll, new object[] { "KB5000002" });
+            var items = SystemUpdates.ReadComCollection(coll).Select(x => Convert.ToString(x)).ToArray();
+            check(items.SequenceEqual(["KB5000001", "KB5000002"]),
+                "WUA COM collection reader uses 0-based GetProperty Item indexing");
+        }
     }
 }

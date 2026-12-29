@@ -190,6 +190,19 @@ function Write-Log([string]$Text) {
         [IO.File]::WriteAllText((LongPath $LogFile), $Text, [Text.Encoding]::UTF8)
     } catch { }
 }
+function Remove-Work([string]$Path) {
+    $Long = LongPath $Path
+    if (-not [IO.Directory]::Exists($Long)) { return }
+    try {
+        foreach ($File in [IO.Directory]::GetFiles($Long, '*', [IO.SearchOption]::AllDirectories)) {
+            $Attr = [IO.File]::GetAttributes($File)
+            if (($Attr -band [IO.FileAttributes]::ReadOnly) -ne 0) {
+                [IO.File]::SetAttributes($File, $Attr -band (-bnot [IO.FileAttributes]::ReadOnly))
+            }
+        }
+        [IO.Directory]::Delete($Long, $true)
+    } catch { }
+}
 function Copy-Retry([string]$Source, [string]$Destination) {
     $SrcLong = LongPath $Source
     $DstLong = LongPath $Destination
@@ -260,7 +273,7 @@ try {
     }
     [void](Start-App $TargetExe @())
     $Ok = $true
-    try { [IO.Directory]::Delete((LongPath $Work), $true) } catch { }
+    Remove-Work $Work
     exit 0
 } catch {
     $ErrorText = $_.ToString()
@@ -270,7 +283,7 @@ try {
             catch { $ErrorText = $ErrorText + "`r`nRelaunch failed: " + $_.ToString() }
         }
         Write-Log ('Update could not start: ' + $ErrorText)
-        try { [IO.Directory]::Delete((LongPath $Work), $true) } catch { }
+        Remove-Work $Work
         exit 2
     }
     $RollbackOk = $true
@@ -294,7 +307,7 @@ try {
     }
     Write-Log $ErrorText
     if ($RollbackOk) {
-        try { [IO.Directory]::Delete((LongPath $Work), $true) } catch { }
+        Remove-Work $Work
         exit 1
     }
     exit 3

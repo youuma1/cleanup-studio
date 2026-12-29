@@ -88,7 +88,7 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
             using var request=new HttpRequestMessage(HttpMethod.Get,url);
             request.Headers.UserAgent.ParseAdd("CleanupStudio/"+ReleaseChecker.CurrentVersion);
             request.Headers.Accept.ParseAdd("application/octet-stream");
-            using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token);
+            using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
             int status=(int)response.StatusCode;
             if(status is 301 or 302 or 303 or 307 or 308){
                 if(++hops>5||response.Headers.Location==null)throw new InvalidDataException();
@@ -99,8 +99,8 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
                 url=asset.Api;fallback=true;continue;
             }
             if(status!=200||response.Content.Headers.ContentLength is long n&&n!=asset.Size)throw new IOException();
-            using var input=await response.Content.ReadAsStreamAsync(token);
-            await Copy(input,output,asset.Size,progress,token);
+            using var input=await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            await Copy(input,output,asset.Size,progress,token).ConfigureAwait(false);
             return;
         }
     }
@@ -110,9 +110,9 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
         try{
             long total=0;
             int n;
-            while((n=await input.ReadAsync(buffer.AsMemory(0,262144),token))!=0){
+            while((n=await input.ReadAsync(buffer.AsMemory(0,262144),token).ConfigureAwait(false))!=0){
                 if((total+=n)>expected)throw new InvalidDataException();
-                await output.WriteAsync(buffer.AsMemory(0,n),token);
+                await output.WriteAsync(buffer.AsMemory(0,n),token).ConfigureAwait(false);
                 progress?.Invoke(total);
             }
             if(total!=expected)throw new InvalidDataException();
@@ -122,7 +122,7 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
     internal static async Task<string> Verify(Stream file,string sums,string name,CancellationToken token){
         string line=sums.Replace("\r\n","\n").Split('\n').SingleOrDefault(l=>l.Length>=66&&l[64..]=="  "+name);
         file.Position=0;
-        string hash=Convert.ToHexString(await SHA256.HashDataAsync(file,token));
+        string hash=Convert.ToHexString(await SHA256.HashDataAsync(file,token).ConfigureAwait(false));
         if(line==null||!line[..64].All(char.IsAsciiHexDigit)||
             !hash.Equals(line[..64],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
         file.Position=0;
@@ -153,7 +153,7 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
         var entries=ValidatedEntries(zip);
         var exe=zip.GetEntry(Executable)??throw new InvalidDataException();
         using var input=exe.Open();
-        await Copy(input,output,exe.Length,null,token);
+        await Copy(input,output,exe.Length,null,token).ConfigureAwait(false);
     }
 
     internal static async Task ExtractToDirectory(Stream archive,string destination,CancellationToken token){
@@ -177,7 +177,7 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
             }
             using var input=entry.Open();
             using var output=new FileStream(FileGuard.NativePath(full),FileMode.CreateNew,FileAccess.Write,FileShare.None);
-            await Copy(input,output,entry.Length,null,token);
+            await Copy(input,output,entry.Length,null,token).ConfigureAwait(false);
             output.Flush(true);
         }
         if(!File.Exists(FileGuard.NativePath(Path.Combine(destination,Executable))))throw new InvalidDataException();
@@ -189,11 +189,11 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
         using var client=new HttpClient(effective,disposeHandler);
         using var sums=new MemoryStream();
         stage?.Invoke("download");
-        await Fetch(client,Sums,sums,null,token);
-        await Fetch(client,Zip,file,progress,token);
+        await Fetch(client,Sums,sums,null,token).ConfigureAwait(false);
+        await Fetch(client,Zip,file,progress,token).ConfigureAwait(false);
         progress?.Invoke(-1);
         stage?.Invoke("verify");
-        string hash=await Verify(file,Encoding.ASCII.GetString(sums.ToArray()),Zip.Name,token);
+        string hash=await Verify(file,Encoding.ASCII.GetString(sums.ToArray()),Zip.Name,token).ConfigureAwait(false);
         verified?.Invoke(hash);
     }
 }
