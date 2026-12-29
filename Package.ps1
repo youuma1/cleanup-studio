@@ -114,7 +114,8 @@ try {
                     if($LiteOnly -and $kind -ne 'Lite'){continue}
                     $files=@{'Cleanup Studio.exe'=(Resolve-Path -LiteralPath "$inputDirectory/$kind-$arch/Cleanup Studio.exe").Path}
                     foreach($key in $source.Keys){
-                        if($key -in 'LICENSE','THIRD-PARTY-NOTICES.md' -or $key -like 'packaging/licenses/*'){$files[$key]=$source[$key]}
+                        if($key -cin 'LICENSE','THIRD-PARTY-NOTICES.md' -or $key -cmatch '^packaging/licenses/[a-zA-Z0-9-]+\.txt\z'){$files[$key]=$source[$key]}
+                        elseif($key -like 'packaging/licenses/*'){throw "Unsupported portable license path: $key"}
                     }
                     Write-ReleaseZip "$kind-$arch" $files
                 }
