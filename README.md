@@ -11,7 +11,7 @@
 [![Lite x64 ~1.08 MB](https://img.shields.io/badge/Lite%20x64-~1.08%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Interactive Demo](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
-> **Branch status:** this is the `local/next-gen` development branch on top of the public **v2.1.0** release. The download links below install the published v2.1.0 binaries. The interactive demo and the "Next-gen preview" section describe what is being prepared in this branch — release binaries for it are not published yet.
+> **Release candidate v2.2.0:** this branch prepares **v2.2.0** on top of the published **v2.1.0** release. Download links below still resolve to the latest published v2.1.0 binaries until v2.2.0 is published. The browser demo is rebuilt from this branch; the v2.2.0 Setup executables are built in CI and have not been run through a live install/update VM test yet. Binaries remain unsigned (no Authenticode); see [RELEASE_NOTES_2.2.0.md](RELEASE_NOTES_2.2.0.md).
 
 **In 30 seconds:** extract the ZIP, open **Cleanup Studio.exe**, and choose a task. Nothing is moved or changed until you review and confirm it. Prefer to look first? [Try the offline browser demo](https://youuma1.github.io/cleanup-studio/demo/) with synthetic data.
 
@@ -35,7 +35,7 @@
 | ARM64 PC that already has **.NET 10 Desktop Runtime (ARM64)** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | Same app in about **1.05 MB**; uses your installed runtime. |
 | Scoop user | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` then `scoop install cleanup-studio` | Installs the Standalone package. |
 | WinGet user | [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663) | Validated manifests live in [`packaging/winget/`](packaging/winget/); submission is still under review. |
-| Prefer a classic installer (next-gen CI build) | `CleanupStudio-<version>-Setup-x64.exe` / `-Setup-arm64.exe` | Inno Setup installer: per-user by default with no UAC, optional all-users install, Start Menu shortcuts, uninstaller that preserves user data by default. Not present in the published v2.1.0 release yet; CI builds it with `.\Build.ps1 -BuildInstallers`. |
+| Prefer a classic installer (v2.2.0 CI build) | `CleanupStudio-2.2.0-Setup-x64.exe` / `-Setup-arm64.exe` | Inno Setup installer: per-user by default with no UAC, optional all-users install, Start Menu shortcuts, uninstaller that preserves user data by default. Not present in the published v2.1.0 release; CI builds it with `.\Build.ps1 -BuildInstallers` for v2.2.0. |
 
 Check your architecture in **Settings → System → About → System type**. Extract the ZIP and open **Cleanup Studio.exe** — there is no installer and no registry footprint required. All builds need the Microsoft Edge **WebView2 Runtime** (preinstalled on Windows 11 and current Windows 10; if missing, install it from Microsoft).
 
@@ -48,7 +48,7 @@ Check your architecture in **Settings → System → About → System type**. Ex
 
 > **VirusTotal** · On 2026-12-29, Bkav Pro flagged Lite-x64.zip as W32.Malware.22154A28 (1/68). No cause has been confirmed; it is reported here without guessing.
 >
-> **Signing & SmartScreen:** `v2.1.0` binaries are **not Authenticode-signed**, so SmartScreen may warn on first run. You can verify the exact archive with SHA-256 and GitHub Artifact Attestations below. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
+> **Signing & SmartScreen:** both the published `v2.1.0` and the upcoming `v2.2.0` binaries are **not Authenticode-signed**, so SmartScreen may warn on first run. Verify the exact archive or Setup executable with SHA-256 and GitHub Artifact Attestations below. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
 
 ### What `asInvoker` and “zero telemetry” mean here
 
@@ -84,9 +84,9 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 
 ---
 
-## Next-gen preview (unreleased branch)
+## New in 2.2.0 (release candidate)
 
-These improvements live in `local/next-gen` on top of v2.1.0. The browser demo is rebuilt from this branch; release archives are not published yet.
+Release candidate v2.2.0 builds on the published v2.1.0. Download links in this README resolve to the latest published release (v2.1.0) until v2.2.0 is published; Setup executables and ARM64 artifacts are produced by CI and still need a final CI/VM smoke test. The browser demo is rebuilt from this branch. Self-update inside the app is supported starting with **2.2.0 → 2.3.0+**; the new Setup.exe installer and portable PowerShell helper are documented below. The packaging manifests are version-bumped for v2.2.0, but their final Standalone SHA-256 hashes must be pinned from the CI `SHA256SUMS.txt` before publishing/tagging.
 
 - **Universal Update Center — 25 source groups:** 20 package sources (WinGet plus 19 CLI managers including **VS Code Insiders**, Cursor, VSCodium, Bun, Composer, pnpm, pipx, PowerShell 7, Skills, etc.) **and** read-only Windows Update software + driver discovery through the native Windows Update Agent COM API, Microsoft Defender signature status/update, WSL 2 version/update, and detected WebView2, .NET and Visual C++ runtimes. Up to six package managers are polled concurrently and the “Scan all sources” choice is remembered.
 - **System update safety:** Windows Update and driver updates are listed separately with severity, KB, size and “may restart” badges; drivers are never included in bulk updates and require a dedicated warning; one confirmed system action at a time, with a single point UAC elevation via a validated, hidden `--system-action` child; pending Windows restart warning; Defender disabled/third-party state is reported honestly; system results are recorded in History.
