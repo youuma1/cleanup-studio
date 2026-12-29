@@ -192,13 +192,24 @@
     'bin':t('Recycle Bin'),
     'user-temp-files':t('Temporary files'),
     'user-temp-folders':t('Temporary folders'),
+    'user-temp-logs':t('Temporary logs'),
     'windows-thumbnails':t('Thumbnail cache'),
+    'windows-wer-reports':t('Error reports'),
+    'windows-inet-cache':t('Windows web cache'),
     'app-crash-dumps':t('Crash dumps')
    }
    const match=/^(?:game|app|media|dev|gpu)-(.+)-(cache|shaders|logs|webcache)$/.exec(id)
    if(match)return match[1].replaceAll('-',' ').toUpperCase()+' · '+(match[2]==='shaders'?t('Shaders'):match[2]==='logs'?t('Logs'):t('Cache'))
    if(id==='scan')return t('Scanning')
    return names[id]??id.replace('browser-',t('Browser cache · ')).replace(/\b[a-z]/g,c=>c.toUpperCase())
+ }
+ function explainCleanup(r:Row){
+   if(r.id==='bin')return t('Permanently empties items currently inside the Windows Recycle Bin.')
+   if(r.id.startsWith('browser-'))return t('Keeps bookmarks, passwords, and logins. Cached media reloads once.')
+   if(r.id.startsWith('gpu-')||r.id.endsWith('-shaders'))return t('Games recompile shaders on next launch (brief stutter once).')
+   if(r.id.startsWith('dev-'))return t('Package managers re-download cached packages on next build or install.')
+   if(r.id.startsWith('app-')||r.id.startsWith('media-')||r.id.startsWith('game-'))return t('Apps recreate cached previews and media thumbnails automatically.')
+   return t('Safe temporary and diagnostic files. Apps recreate them automatically if needed.')
  }
  function size(bytes:number){return formatSize(bytes,prefs?.lang??'en',t)}
  function apply(p:Prefs){
@@ -471,6 +482,8 @@
   <button class="dismiss" aria-label={t('Dismiss')} title={t('Dismiss')} onclick={()=>result=undefined}><X/></button>
   <div class="result-footer">
    <button onclick={()=>result&&share(result)}><Copy/>{t('Copy summary')}</button>
+   <button disabled={!!busy} title={t('Export report')} onclick={()=>report(false,true)}>HTML ↗</button>
+   <button disabled={!!busy} title={t('Export report')} onclick={()=>report(true,true)}>JSON ↗</button>
    <Share bytes={result.bytes} seconds={result.seconds} groups={result.groups} mode={result.quarantined?"quarantine":"delete"}/>
   </div>
  </article>
@@ -619,6 +632,10 @@
       <span class="pill-badge" style:--tone={safetyBadge(inspectedRow).tone}>{safetyBadge(inspectedRow).label}</span>
       <b>{size(inspectedRow.bytes)}</b>
       <small>{items(inspectedRow.count)}</small>
+     </div>
+     <div class="inspector-explain">
+      <strong>{t('What resets')}</strong>
+      <p>{explainCleanup(inspectedRow)}</p>
      </div>
      <small>{direct?t('Permanent deletion after confirmation. Selection expires in 5 minutes.'):t('Quarantined · space is freed after permanent deletion')}</small>
      {#if inspectedRow.files.length&&!prefs.privacy}

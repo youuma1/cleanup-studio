@@ -976,5 +976,15 @@
   "Unsigned": "未署名",
   "Invalid signature": "署名が無効",
   "Hide Microsoft": "Microsoft を隠す",
-  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "デジタル署名はオフラインで検証されます（通信なし）。タスク スケジューラと RunOnce は読み取り専用です。"
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "デジタル署名はオフラインで検証されます（通信なし）。タスク スケジューラと RunOnce は読み取り専用です。",
+  "Error reports": "エラー報告",
+  "Temporary logs": "一時ログ",
+  "Windows web cache": "Windows Web キャッシュ",
+  "What resets": "リセットされる内容",
+  "Keeps bookmarks, passwords, and logins. Cached media reloads once.": "ブックマーク、パスワード、ログインは保持されます。キャッシュ済みメディアのみ再読み込みされます。",
+  "Games recompile shaders on next launch (brief stutter once).": "次回起動時にシェーダーが再コンパイルされます（初回のみ一時的な引っかかり）。",
+  "Package managers re-download cached packages on next build or install.": "次回のビルドまたはインストール時に、パッケージマネージャーが自動で再ダウンロードします。",
+  "Safe temporary and diagnostic files. Apps recreate them automatically if needed.": "安全な一時ファイルと診断ファイルです。必要に応じてアプリが自動再生成します。",
+  "Apps recreate cached previews and media thumbnails automatically.": "キャッシュされたプレビューやサムネイルはアプリが自動で再生成します。",
+  "Permanently empties items currently inside the Windows Recycle Bin.": "現在 Windows のごみ箱にある項目を完全に削除します。"
 }

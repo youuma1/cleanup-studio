@@ -976,5 +976,15 @@
   "Unsigned": "未签名",
   "Invalid signature": "签名无效",
   "Hide Microsoft": "隐藏 Microsoft",
-  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "数字签名采用离线校验（无联网）。计划任务和 RunOnce 条目为只读。"
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "数字签名采用离线校验（无联网）。计划任务和 RunOnce 条目为只读。",
+  "Error reports": "错误报告",
+  "Temporary logs": "临时日志",
+  "Windows web cache": "Windows 网页缓存",
+  "What resets": "影响说明",
+  "Keeps bookmarks, passwords, and logins. Cached media reloads once.": "保留书签、密码和登录状态；缓存的网页资源将在下次访问时重新加载一次。",
+  "Games recompile shaders on next launch (brief stutter once).": "下次启动游戏时会重新编译着色器（仅首次可能出现短暂卡顿）。",
+  "Package managers re-download cached packages on next build or install.": "下次构建或安装时，包管理器会自动重新下载所需依赖包。",
+  "Safe temporary and diagnostic files. Apps recreate them automatically if needed.": "安全的临时与诊断文件；应用需要时会自动重新生成。",
+  "Apps recreate cached previews and media thumbnails automatically.": "应用会在需要时自动重建缓存的预览图与媒体缩略图。",
+  "Permanently empties items currently inside the Windows Recycle Bin.": "永久清空当前位于 Windows 回收站中的项目。"
 }

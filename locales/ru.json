@@ -976,5 +976,15 @@
   "Unsigned": "Без подписи",
   "Invalid signature": "Неверная подпись",
   "Hide Microsoft": "Скрыть Microsoft",
-  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "Цифровые подписи проверяются офлайн (без сети). Задачи планировщика и RunOnce доступны только для просмотра."
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "Цифровые подписи проверяются офлайн (без сети). Задачи планировщика и RunOnce доступны только для просмотра.",
+  "Error reports": "Отчёты об ошибках",
+  "Temporary logs": "Временные журналы",
+  "Windows web cache": "Веб-кэш Windows",
+  "What resets": "Что сбросится",
+  "Keeps bookmarks, passwords, and logins. Cached media reloads once.": "Закладки, пароли и сессии сохраняются. Кэшированные картинки и скрипты загрузятся заново один раз.",
+  "Games recompile shaders on next launch (brief stutter once).": "При следующем запуске игры заново скомпилируют шейдеры (краткая задержка один раз).",
+  "Package managers re-download cached packages on next build or install.": "Пакетные менеджеры автоматически скачают нужные пакеты при следующей сборке или установке.",
+  "Safe temporary and diagnostic files. Apps recreate them automatically if needed.": "Безопасные временные и диагностические файлы. При необходимости программы создадут их заново.",
+  "Apps recreate cached previews and media thumbnails automatically.": "Приложения автоматически восстановят кэшированные превью и медиа-миниатюры.",
+  "Permanently empties items currently inside the Windows Recycle Bin.": "Безвозвратно очищает файлы, находящиеся сейчас в Корзине Windows."
 }

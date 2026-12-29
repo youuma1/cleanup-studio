@@ -976,5 +976,15 @@
   "Unsigned": "Sem assinatura",
   "Invalid signature": "Assinatura inválida",
   "Hide Microsoft": "Ocultar Microsoft",
-  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "Assinaturas digitais são verificadas offline (sem rede). Tarefas agendadas e RunOnce são somente leitura."
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "Assinaturas digitais são verificadas offline (sem rede). Tarefas agendadas e RunOnce são somente leitura.",
+  "Error reports": "Relatórios de erro",
+  "Temporary logs": "Logs temporários",
+  "Windows web cache": "Cache web do Windows",
+  "What resets": "O que será redefinido",
+  "Keeps bookmarks, passwords, and logins. Cached media reloads once.": "Mantém favoritos, senhas e sessões. Mídias em cache serão recarregadas uma vez.",
+  "Games recompile shaders on next launch (brief stutter once).": "Os jogos recompilarão shaders na próxima execução (breve travamento único).",
+  "Package managers re-download cached packages on next build or install.": "Os gerenciadores baixarão novamente os pacotes na próxima compilação ou instalação.",
+  "Safe temporary and diagnostic files. Apps recreate them automatically if needed.": "Arquivos temporários e de diagnóstico seguros. Os apps os recriam automaticamente.",
+  "Apps recreate cached previews and media thumbnails automatically.": "Os aplicativos recriam automaticamente miniaturas e pré-visualizações em cache.",
+  "Permanently empties items currently inside the Windows Recycle Bin.": "Esvazia permanentemente os itens que estão na Lixeira do Windows."
 }

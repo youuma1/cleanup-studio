@@ -179,7 +179,7 @@ internal static class Rpc {
             case "cleanup.prepare":
                 Require((count==2 || count==3 && p.GetProperty("direct").ValueKind is JsonValueKind.True or JsonValueKind.False) && p.GetProperty("scanId").GetGuid()!=Guid.Empty);
                 var ids=p.GetProperty("ids");
-                Require(ids.GetArrayLength() is >0 and <=64 && ids.EnumerateArray().All(i=>i.GetString() is {Length:>0 and <=64}));
+                Require(ids.GetArrayLength() is >0 and <=128 && ids.EnumerateArray().All(i=>i.GetString() is {Length:>0 and <=64}));
                 break;
             case "readiness.open":Require(count==1&&Readiness.Uri(p.GetProperty("key").GetString())!=null);break;
             case "duplicates.preview":case "games.move":case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;

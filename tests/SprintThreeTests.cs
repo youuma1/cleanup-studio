@@ -589,6 +589,19 @@ internal static class SprintThreeTests {
                                       t.RelativePath.EndsWith(@"\GPUCache",StringComparison.OrdinalIgnoreCase)),
                 $"CleanupCatalog contains safe cache-only rule {id}");
         }
+
+        // Expanded 2026 system, media, game & developer cache rules
+        var expandedIds=new[]{
+            "windows-wer-reports","user-temp-logs","windows-inet-cache",
+            "media-blender-cache","media-capcut-cache","game-roblox-cache","game-riot-cache",
+            "app-zoom-cache","app-viber-cache",
+            "dev-maven-cache","dev-playwright-cache","dev-deno-cache","dev-flutter-pub-cache",
+            "dev-conda-pkgs-cache","dev-sccache-cache","dev-composer-cache"
+        };
+        check(expandedIds.All(id=>CleanupCatalog.Rules.Any(r=>r.Id==id&&!r.DefaultChecked&&r.Targets.Length>0)),
+            "CleanupCatalog includes all 16 expanded safe opt-in system, media and dev cache rules");
+        check(CleanupCatalog.Rules.Select(r=>r.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count()==CleanupCatalog.Rules.Length,
+            "CleanupCatalog rule IDs remain strictly unique");
     }
 
     static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){

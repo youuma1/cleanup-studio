@@ -465,7 +465,7 @@ internal static class SprintBTests {
         var basicReq=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="cleanup.scan",@params=new{profile=0}}));
         var basicRes=JsonSerializer.SerializeToElement(Task.Run(()=>basicWf.Dispatch(basicReq,(_,_)=>false,_=>{})).GetAwaiter().GetResult());
         var basicIds=basicRes.GetProperty("rows").EnumerateArray().Select(r=>r.GetProperty("id").GetString()).ToHashSet();
-        check(basicIds.Count==15&&basicIds.Contains("bin")&&basicIds.Contains("user-temp-files")&&
+        check(basicIds.Count==CleanupCatalog.Rules.Count(r=>CleanupCatalog.MatchesProfile(r.Profile,CleanupProfile.Basic))+1&&basicIds.Contains("bin")&&basicIds.Contains("user-temp-files")&&
               !basicIds.Contains("dev-npm-cache")&&!basicIds.Contains("media-telegram-cache"),
               "Cleanup profile scan scans only selected profile categories");
         reject(()=>Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="cleanup.scan",@params=new{profile=9}})),

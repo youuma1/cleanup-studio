@@ -976,5 +976,15 @@
   "Unsigned": "Nepodepsáno",
   "Invalid signature": "Neplatný podpis",
   "Hide Microsoft": "Skrýt Microsoft",
-  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "Digitální podpisy se ověřují offline (bez sítě). Naplánované úlohy a RunOnce jsou jen pro čtení."
+  "Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.": "Digitální podpisy se ověřují offline (bez sítě). Naplánované úlohy a RunOnce jsou jen pro čtení.",
+  "Error reports": "Zprávy o chybách",
+  "Temporary logs": "Dočasné protokoly",
+  "Windows web cache": "Webová mezipaměť Windows",
+  "What resets": "Co se resetuje",
+  "Keeps bookmarks, passwords, and logins. Cached media reloads once.": "Záložky, hesla i přihlášení zůstanou zachována. Mezipaměť se jednou načte znovu.",
+  "Games recompile shaders on next launch (brief stutter once).": "Hry při příštím spuštění znovu zkompilují shadery (jednorázové krátké zpomalení).",
+  "Package managers re-download cached packages on next build or install.": "Správci balíčků si potřebné balíčky při dalším sestavení či instalaci znovu stáhnou.",
+  "Safe temporary and diagnostic files. Apps recreate them automatically if needed.": "Bezpečné dočasné a diagnostické soubory. Aplikace si je v případě potřeby znovu vytvoří.",
+  "Apps recreate cached previews and media thumbnails automatically.": "Aplikace si náhledy a miniatury v mezipaměti automaticky znovu vytvoří.",
+  "Permanently empties items currently inside the Windows Recycle Bin.": "Trvale vyprázdní položky aktuálně v Koši Windows."
 }
