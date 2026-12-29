@@ -932,5 +932,6 @@
   "Update failed without a clear reason": "Aktualizace selhala bez jasného důvodu",
   "Update cancelled before completion": "Aktualizace zrušena před dokončením",
   "Update timed out before finishing": "Aktualizace před dokončením vypršela",
-  "Restart Windows to finish the update": "Dokončete aktualizaci restartem Windows"
+  "Restart Windows to finish the update": "Dokončete aktualizaci restartem Windows",
+  "Nothing to clean in this profile. Try another profile or scan again.": "V tomto profilu není co vyčistit. Zkuste jiný profil nebo skenujte znovu."
 }

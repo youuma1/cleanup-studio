@@ -350,7 +350,8 @@ dialog kbd{margin-left:auto}
  background:linear-gradient(125deg,color-mix(in srgb,var(--mint) 14%,var(--panel)),color-mix(in srgb,var(--blue) 9%,var(--panel)) 58%,var(--panel));
  border:1px solid color-mix(in srgb,var(--mint) 28%,var(--hairline));
 }
-.welcome-body{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.welcome-body{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.welcome-lead{font-size:13px;line-height:1.45;color:var(--muted)}
 .welcome-pills{display:flex;flex-wrap:wrap;gap:6px}
 .welcome-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 
@@ -469,6 +470,8 @@ section progress.critical::-webkit-progress-value{background:#ff818a}
 .filters .cleanup-search{flex:1 1 132px;min-width:110px}
 .cleanup-split{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px;align-items:start}
 .cleanup-split.single{grid-template-columns:minmax(0,1fr)}
+.cleanup-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 12px;text-align:center}
+.cleanup-empty p{max-width:46ch;margin:0}
 .cleanup-row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hairline);padding:4px 0}
 .cleanup-row:first-of-type{border-top:0}
 .cleanup-row label{flex:1;border-top:0!important;padding:9px 0}

@@ -932,5 +932,6 @@
   "Update failed without a clear reason": "Обновление не удалось без понятной причины",
   "Update cancelled before completion": "Обновление отменено до завершения",
   "Update timed out before finishing": "Обновление не завершилось вовремя",
-  "Restart Windows to finish the update": "Перезапустите Windows, чтобы завершить обновление"
+  "Restart Windows to finish the update": "Перезапустите Windows, чтобы завершить обновление",
+  "Nothing to clean in this profile. Try another profile or scan again.": "В этом профиле чистить нечего. Выберите другой профиль или просканируйте снова."
 }

@@ -932,5 +932,6 @@
   "Update failed without a clear reason": "更新は原因を明示せず失敗しました",
   "Update cancelled before completion": "更新は完了前にキャンセルされました",
   "Update timed out before finishing": "更新が時間内に完了しませんでした",
-  "Restart Windows to finish the update": "更新を完了するには Windows を再起動してください"
+  "Restart Windows to finish the update": "更新を完了するには Windows を再起動してください",
+  "Nothing to clean in this profile. Try another profile or scan again.": "このプロファイルにクリーンアップする項目はありません。別のプロファイルを選ぶか再スキャンしてください。"
 }

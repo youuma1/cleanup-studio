@@ -932,5 +932,6 @@
   "Update failed without a clear reason": "更新失败，但未说明具体原因",
   "Update cancelled before completion": "更新在完成前已取消",
   "Update timed out before finishing": "更新超时，未完成",
-  "Restart Windows to finish the update": "请重启 Windows 以完成更新"
+  "Restart Windows to finish the update": "请重启 Windows 以完成更新",
+  "Nothing to clean in this profile. Try another profile or scan again.": "此配置文件中没有可清理的内容。请尝试其他配置文件或重新扫描。"
 }

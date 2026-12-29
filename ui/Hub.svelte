@@ -417,7 +417,7 @@
      <button type="button" class="wg-check" aria-label={t('Check again')} title={t('Check again')} disabled={!!busy} onclick={()=>open('winget')}><RefreshCw/></button>
     </div>
  {:else if tab!=='tweaks'}<button disabled={!!busy} title={t('Refresh')} aria-label={t('Refresh')} onclick={()=>open(tab)}><RefreshCw/></button>{/if}</div>
- {#if busy&&!current&&!(extended&&loading&&tab==='winget')}<article class="meter" aria-live="polite">{loading?(labels[tab]??t('Apps'))+' · '+t('Scanning…'):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{#if loading}<div class="skeleton"></div>{/if}{/if}
+ {#if busy&&!current&&!(extended&&loading&&tab==='winget')}<article class="meter" aria-live="polite">{loading?(labels[tab]??t('Apps'))+' · '+t('Scanning…'):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{#if loading}<div class="skeleton-list" aria-hidden="true">{#each [0,1,2] as _}<div class="skeleton skeleton-row"></div>{/each}</div>{/if}{/if}
 <dialog {@attach confirmationKeys} bind:this={confirmation} aria-label={t('Update')}>
  <form method="dialog">
   <strong>{tab==='history'?t('Undo'):t('Update')} ({confirmRows.length})?</strong>
@@ -774,6 +774,8 @@
  .row-btn{padding:6px 11px;font-size:12.5px;border-radius:10px;background:var(--surface-recessed);color:var(--ink)}
  .row-btn:hover:not(:disabled){background:var(--hover)}
  .row-btn.danger-subtle:hover:not(:disabled){background:color-mix(in srgb,#e58268 18%,var(--panel));color:#e58268}
+ .skeleton-list{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+ .skeleton-row{min-height:58px;border-radius:14px}
  .empty-card{padding:32px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
  .empty-card p{margin:0;font-size:14px}
  .app-avatar{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--tone,var(--mint)) 16%,var(--surface-recessed));color:var(--tone,var(--mint));border:1px solid color-mix(in srgb,var(--tone,var(--mint)) 28%,transparent)}

@@ -476,6 +476,7 @@
   <Illustration kind="welcome"/>
   <div class="welcome-body">
    <strong>{t('Welcome to Cleanup Studio')}</strong>
+   <p class="welcome-lead">{t('Scan first, review every item, and confirm before anything moves or changes.')}</p>
    <div class="welcome-pills">
     <span class="pill-badge" style:--tone="var(--c-emerald)">{t('No admin required')}</span>
     <span class="pill-badge" style:--tone="var(--c-sky)">{t('Offline & zero telemetry')}</span>
@@ -511,7 +512,7 @@
  <div class="shortcuts">
   <button disabled={!!busy||prefs.probe} onclick={()=>space='ai'}><span class="sc-icon"><BrainCircuit/></span><span class="sc-text"><strong>{t('AI Radar')}</strong><small>{t('Local LLM weights and caches')}</small></span></button>
   <button disabled={!!busy||prefs.probe} onclick={()=>plan?home=false:run()}><span class="sc-icon"><Brush/></span><span class="sc-text"><strong>{plan?t('Review'):t('Smart Scan')}</strong><small>{t('Caches, temp files and Recycle Bin')}</small></span></button>
-  <button disabled={!!busy||prefs.probe} onclick={()=>{space='apps';void tick().then(()=>hub?.jump('tab','winget'))}}><span class="sc-icon"><PanelsTopLeft/></span><span class="sc-text"><strong>{t('Updates')}</strong><small>{'WinGet'}</small></span></button>
+  <button disabled={!!busy||prefs.probe} onclick={()=>{space='apps';void tick().then(()=>hub?.jump('tab','winget'))}}><span class="sc-icon"><PanelsTopLeft/></span><span class="sc-text"><strong>{t('Updates')}</strong><small>{t('20 sources + self-update')}</small></span></button>
   <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><span class="sc-icon"><Copy/></span><span class="sc-text"><strong>{t('Duplicates')}</strong><small>{t('Exact SHA-256 copy finder')}</small></span></button>
  </div>
  <details class="diagnostics"><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
@@ -599,7 +600,7 @@
      {#if group>=0||cleanupQuery||reviewOnly}
       <p role="status">{t('No matches')}</p>
       <button onclick={()=>{group=-1;cleanupQuery='';reviewOnly=false}}>{t('Reset')}</button>
-     {:else}<p role="status">{t("No results")}</p>{/if}
+     {:else}<div class="cleanup-empty"><Illustration kind="search"/><p role="status">{t('Nothing to clean in this profile. Try another profile or scan again.')}</p></div>{/if}
     {/if}
    </article>
    {#if inspectedRow&&rows.some(r=>r.id===inspectedRow?.id)}

@@ -932,5 +932,6 @@
   "Update failed without a clear reason": "La mise à jour a échoué sans raison précise",
   "Update cancelled before completion": "Mise à jour annulée avant la fin",
   "Update timed out before finishing": "La mise à jour a expiré avant la fin",
-  "Restart Windows to finish the update": "Redémarrez Windows pour terminer la mise à jour"
+  "Restart Windows to finish the update": "Redémarrez Windows pour terminer la mise à jour",
+  "Nothing to clean in this profile. Try another profile or scan again.": "Rien à nettoyer dans ce profil. Essayez un autre profil ou relancez l’analyse."
 }
