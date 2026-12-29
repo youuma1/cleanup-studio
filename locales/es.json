@@ -907,6 +907,12 @@
   "hashMismatch": "La suma de comprobación no coincide",
   "rateLimited": "Límite de solicitudes alcanzado; inténtalo luego",
   "dependencyConflict": "Conflicto de dependencias",
+  "explorer.ntfsColor": "Colorear archivos comprimidos y cifrados",
+  "explorer.ntfsColor.effect": "El Explorador muestra la compresión NTFS en azul y el cifrado en verde. Los archivos no cambian.",
+  "explorer.showAllFolders": "Mostrar todas las carpetas en el panel de navegación",
+  "explorer.showAllFolders.effect": "El árbol del escritorio incluye el Panel de control y la Papelera de reciclaje.",
+  "input.focusScroll": "Desplazar solo la ventana activa",
+  "input.focusScroll.effect": "Pasar el puntero sobre otra ventana ya no redirige la rueda del ratón.",
   "File extension": "Extensión",
   "Still offered after refresh": "Sigue disponible tras comprobar",
   "versionUnchanged": "El instalador terminó, pero la versión no cambió"

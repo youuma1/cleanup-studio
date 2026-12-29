@@ -907,6 +907,12 @@
   "hashMismatch": "Installer checksum mismatch",
   "rateLimited": "Rate limit reached — try later",
   "dependencyConflict": "Dependency conflict",
+  "explorer.ntfsColor": "Color compressed and encrypted files",
+  "explorer.ntfsColor.effect": "Explorer shows NTFS compression in blue and encryption in green. File contents stay unchanged.",
+  "explorer.showAllFolders": "Show all folders in the navigation pane",
+  "explorer.showAllFolders.effect": "Show the full folder tree under Desktop, including Control Panel and Recycle Bin.",
+  "input.focusScroll": "Scroll only the active window",
+  "input.focusScroll.effect": "Hovering over another window will no longer redirect the mouse wheel.",
   "File extension": "File extension",
   "Still offered after refresh": "Still offered after refresh",
   "versionUnchanged": "Installer finished, but version did not change"

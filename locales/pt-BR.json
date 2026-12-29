@@ -907,6 +907,12 @@
   "hashMismatch": "Checksum do instalador não confere",
   "rateLimited": "Limite de requisições atingido — tente depois",
   "dependencyConflict": "Conflito de dependências",
+  "explorer.ntfsColor": "Colorir arquivos compactados e criptografados",
+  "explorer.ntfsColor.effect": "O Explorador mostra a compactação NTFS em azul e a criptografia em verde. Os arquivos não mudam.",
+  "explorer.showAllFolders": "Mostrar todas as pastas no painel de navegação",
+  "explorer.showAllFolders.effect": "A árvore da área de trabalho inclui o Painel de Controle e a Lixeira.",
+  "input.focusScroll": "Rolar apenas a janela ativa",
+  "input.focusScroll.effect": "Passar o ponteiro sobre outra janela não redireciona mais a roda do mouse.",
   "File extension": "Extensão",
   "Still offered after refresh": "Ainda disponível após verificar",
   "versionUnchanged": "O instalador terminou, mas a versão não mudou"

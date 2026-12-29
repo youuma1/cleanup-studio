@@ -907,6 +907,12 @@
   "hashMismatch": "Somme de contrôle invalide",
   "rateLimited": "Limite de requêtes atteinte — réessayez plus tard",
   "dependencyConflict": "Conflit de dépendances",
+  "explorer.ntfsColor": "Colorer les fichiers compressés et chiffrés",
+  "explorer.ntfsColor.effect": "L’Explorateur affiche la compression NTFS en bleu et le chiffrement en vert, sans modifier les fichiers.",
+  "explorer.showAllFolders": "Afficher tous les dossiers du volet de navigation",
+  "explorer.showAllFolders.effect": "L’arborescence du Bureau inclut le Panneau de configuration et la Corbeille.",
+  "input.focusScroll": "Faire défiler uniquement la fenêtre active",
+  "input.focusScroll.effect": "La molette ne fait plus défiler les autres fenêtres au survol.",
   "File extension": "Extension",
   "Still offered after refresh": "Toujours proposée après vérification",
   "versionUnchanged": "L’installeur a fini, mais la version n’a pas changé"

@@ -126,7 +126,18 @@ internal static class TweakTests {
         check(Diff(io.Read(policy),true).Contains("\"next\":\"missingValue\""),"undo previews absent value");
         Undo(search);
         // Expanded Windows 11/10 HKCU tweaks round-trip (including Classic Menu empty default value & ancestor cleanup)
-        check(TweakCatalog.All.Length==53&&TweakCatalog.All.Count(x=>x.Scope==TweakScope.Hkcu)==50,"50 HKCU tweaks and 3 AI diagnostics");
+        check(TweakCatalog.All.Length==56&&TweakCatalog.All.Count(x=>x.Scope==TweakScope.Hkcu)==53,"53 HKCU tweaks and 3 AI diagnostics");
+        string[] navigation=["explorer.ntfsColor","explorer.showAllFolders","input.focusScroll"];
+        using(var desktop=root.CreateSubKey(Target("input.focusScroll").SubKey)){
+            desktop.SetValue("MouseWheelRouting",2);
+            var prior=navigation.Select(id=>io.Read(Target(id))).ToArray();
+            Apply(navigation);
+            check((int)explorer.GetValue("ShowEncryptCompressedColor")==1&&(int)explorer.GetValue("NavPaneShowAllFolders")==1,
+                "Explorer controls are independent HKCU DWORDs");
+            check((int)desktop.GetValue("MouseWheelRouting")==0,"wheel stays on focused window");
+            Undo(navigation);
+            check(prior.SequenceEqual(navigation.Select(id=>io.Read(Target(id)))),"restore missing and existing values exactly");
+        }
         var classicTarget=Target("explorer.classicMenu");
         check(!io.Read(classicTarget).KeyExists,"classic menu key initially absent");
         Apply("explorer.classicMenu","explorer.noClipchampMenu","ux.snappyMenus","ux.fastShutdown","ux.disableTransparency",

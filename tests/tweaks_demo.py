@@ -40,23 +40,28 @@ def audit(page):
 
     button('Tweaks').click()
     cards = page.locator('[data-id]')
-    expect(cards).to_have_count(53)
-    assert cards.locator('input').count() == 50
+    expect(cards).to_have_count(56)
+    assert cards.locator('input').count() == 53
     assert cards.locator(':checked').count() == 0
     assert not row('ai.recall').locator('input').count()
     expect(row('ai.recall')).to_contain_text('HKLM')
     category, quick, preset = page.locator('.overview select').all()
-    for group, count in [('Explorer', 16), ('Taskbar', 15), ('Input', 8),
-                         ('Start & privacy', 11), ('Windows AI diagnostics', 3), ('', 53)]:
+    for group, count in [('Explorer', 18), ('Taskbar', 15), ('Input', 9),
+                         ('Start & privacy', 11), ('Windows AI diagnostics', 3), ('', 56)]:
         category.select_option(group)
         expect(cards).to_have_count(count)
+    quick.select_option('Caution')
+    expect(row('ux.fastShutdown')).to_be_visible()
+    expect(row('explorer.ntfsColor')).to_have_count(0)
     quick.select_option('Zero UAC')
-    expect(cards).to_have_count(50)
+    expect(cards).to_have_count(53)
     quick.select_option('')
-    for key, count in [('Clean & Safe', 6), ('Windows 11 Classic', 8), ('Performance & Visuals', 6),
-                       ('Fewer recommendations', 12), ('Developer', 10), ('Gaming & Speed', 9)]:
+    for key, count in [('Clean & Safe', 6), ('Windows 11 Classic', 8), ('Performance & Visuals', 5),
+                       ('Fewer recommendations', 12), ('Developer', 10), ('Gaming & Speed', 7)]:
         preset.select_option(label=ru[key])
         expect(cards.locator(':checked')).to_have_count(count)
+        expect(row('ux.fastShutdown').locator('input')).not_to_be_checked()
+        expect(row('gaming.disableFsoGlobal').locator('input')).not_to_be_checked()
         expect(page.locator('dialog[open]')).to_have_count(0)
         button('Clear').click()
     button('Recheck').click()

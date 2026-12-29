@@ -907,6 +907,12 @@
   "hashMismatch": "Prüfsumme stimmt nicht überein",
   "rateLimited": "Anfragelimit erreicht — später erneut versuchen",
   "dependencyConflict": "Abhängigkeitskonflikt",
+  "explorer.ntfsColor": "Komprimierte und verschlüsselte Dateien farbig anzeigen",
+  "explorer.ntfsColor.effect": "Der Explorer zeigt NTFS-Komprimierung blau und Verschlüsselung grün an. Die Dateien bleiben unverändert.",
+  "explorer.showAllFolders": "Alle Ordner im Navigationsbereich anzeigen",
+  "explorer.showAllFolders.effect": "Der Desktop-Baum enthält auch Systemsteuerung und Papierkorb.",
+  "input.focusScroll": "Nur das aktive Fenster scrollen",
+  "input.focusScroll.effect": "Das Mausrad scrollt kein anderes Fenster mehr, wenn der Zeiger darüber liegt.",
   "File extension": "Dateiendung",
   "Still offered after refresh": "Nach erneuter Prüfung weiter verfügbar",
   "versionUnchanged": "Installer beendet, aber Version unverändert"

@@ -907,6 +907,12 @@
   "hashMismatch": "インストーラーのチェックサム不一致",
   "rateLimited": "リクエスト制限に達しました。後で再試行してください",
   "dependencyConflict": "依存関係の競合",
+  "explorer.ntfsColor": "圧縮ファイルと暗号化ファイルを色分け",
+  "explorer.ntfsColor.effect": "エクスプローラーで NTFS 圧縮を青、暗号化を緑で表示します。ファイルは変更しません。",
+  "explorer.showAllFolders": "ナビゲーションにすべてのフォルダーを表示",
+  "explorer.showAllFolders.effect": "デスクトップのツリーにコントロール パネルとごみ箱も表示します。",
+  "input.focusScroll": "アクティブなウィンドウだけをスクロール",
+  "input.focusScroll.effect": "別のウィンドウにポインターを合わせても、ホイールの操作先は変わりません。",
   "File extension": "拡張子",
   "Still offered after refresh": "再確認後も同じ更新が表示されています",
   "versionUnchanged": "インストーラー完了後もバージョンが変わりませんでした"

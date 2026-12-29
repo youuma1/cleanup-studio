@@ -907,6 +907,12 @@
   "hashMismatch": "安装包校验和不匹配",
   "rateLimited": "请求过于频繁，请稍后重试",
   "dependencyConflict": "依赖冲突",
+  "explorer.ntfsColor": "用颜色区分压缩和加密文件",
+  "explorer.ntfsColor.effect": "资源管理器用蓝色显示 NTFS 压缩文件，用绿色显示加密文件。文件内容不变。",
+  "explorer.showAllFolders": "在导航窗格显示所有文件夹",
+  "explorer.showAllFolders.effect": "桌面目录树将包含控制面板和回收站。",
+  "input.focusScroll": "仅滚动活动窗口",
+  "input.focusScroll.effect": "鼠标悬停在其他窗口时，滚轮不再滚动该窗口。",
   "File extension": "文件扩展名",
   "Still offered after refresh": "刷新后仍提供相同更新",
   "versionUnchanged": "安装程序已结束，但版本未变化"

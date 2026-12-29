@@ -907,6 +907,12 @@
   "hashMismatch": "Kontrolní součet instalátoru nesouhlasí",
   "rateLimited": "Dosažen limit požadavků — zkuste později",
   "dependencyConflict": "Konflikt závislostí",
+  "explorer.ntfsColor": "Barevně odlišit komprimované a šifrované soubory",
+  "explorer.ntfsColor.effect": "Průzkumník zobrazí kompresi NTFS modře a šifrování zeleně. Obsah souborů se nezmění.",
+  "explorer.showAllFolders": "Zobrazit všechny složky v navigačním podokně",
+  "explorer.showAllFolders.effect": "Strom plochy bude zahrnovat i Ovládací panely a Koš.",
+  "input.focusScroll": "Posouvat pouze aktivní okno",
+  "input.focusScroll.effect": "Při najetí na jiné okno se kolečko myši nepřesměruje.",
   "File extension": "Přípona",
   "Still offered after refresh": "Po kontrole stále k dispozici",
   "versionUnchanged": "Instalátor skončil, ale verze se nezměnila"
