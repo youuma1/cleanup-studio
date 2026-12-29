@@ -254,6 +254,8 @@ internal static class AiDependencyTests {
         string onnxData=Path.Combine(foundryDir,"model.onnx.data");
         File.WriteAllBytes(onnxGraph,new byte[200]);
         File.WriteAllBytes(onnxData,new byte[5000]);
+        string unrelated=Path.Combine(foundryDir,"other.onnx.data");
+        File.WriteAllBytes(unrelated,new byte[5500]);
 
         // 4. Sharded Safetensors + index.json in ModelScope
         string msDir=Directory.CreateDirectory(Path.Combine(prof,".cache","modelscope","hub","qwen3")).FullName;
@@ -322,6 +324,7 @@ internal static class AiDependencyTests {
         check(sharedComp is {Kind:"component",InventoryOnly:false,Reviewable:true}&&orphanComp is {Kind:"component",InventoryOnly:false,Reviewable:true},
             "Shared and orphaned mmproj components are both reviewable and deletable");
 
+        check(!scan.Items.Any(x=>x.Blocks?.Any(b=>b.Path==unrelated)==true),"ONNX never attaches another graph’s data to the sole visible graph");
         var foundry=scan.Items.SingleOrDefault(x=>x.Platform=="Foundry Local"&&x.Format=="onnx");
         check(foundry!=null&&foundry.Blocks.Length==1&&foundry.SizeBytes==5200&&foundry.Reviewable,
             "Foundry Local bundles tiny .onnx graph with external .onnx.data weights");

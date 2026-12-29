@@ -610,9 +610,9 @@ internal static partial class AiRadar {
         fileName.EndsWith(".onnx.data",StringComparison.OrdinalIgnoreCase)||
         fileName.EndsWith(".onnx_data",StringComparison.OrdinalIgnoreCase);
 
+    static readonly string[] PartialSuffixes=[".part",".download",".tmp",".incomplete"];
     static bool IsPartialWeightDownload(string fileName){
-        string[] partialSuffixes=[".part",".download",".tmp",".incomplete"];
-        foreach(string suffix in partialSuffixes){
+        foreach(string suffix in PartialSuffixes){
             if(!fileName.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))continue;
             string inner=fileName.Substring(0,fileName.Length-suffix.Length);
             if(IsOnnxDataFile(inner))return true;
@@ -689,14 +689,16 @@ internal static partial class AiRadar {
             bool attachProjectors=!inventoryOnly&&ggufModels==1&&projectors.Count>0;
 
             void AddBundle(ScanEntry primary,List<ScanEntry> companions,string format,string displayName,bool isComponent=false,bool forceReadOnly=false){
-                var all=new List<ScanEntry>(1+companions.Count){primary};
-                all.AddRange(companions);
-                foreach(var f in all)if(seenPaths.Contains(f.Path))return;
-                foreach(var f in all){seenPaths.Add(f.Path);consumed.Add(f.Path);}
-                long diskBytes=0,logicalBytes=0;
+                if(seenPaths.Contains(primary.Path))return;
+                foreach(var f in companions)if(seenPaths.Contains(f.Path))return;
+                seenPaths.Add(primary.Path);
+                consumed.Add(primary.Path);
+                long diskBytes=primary.Length,logicalBytes=primary.LogicalBytes;
                 DateTime latest=primary.Written;
-                bool anyCloud=false;
-                foreach(var f in all){
+                bool anyCloud=primary.CloudOnly;
+                foreach(var f in companions){
+                    seenPaths.Add(f.Path);
+                    consumed.Add(f.Path);
                     diskBytes+=f.Length;
                     logicalBytes+=f.LogicalBytes;
                     if(f.Written>latest)latest=f.Written;
@@ -750,13 +752,15 @@ internal static partial class AiRadar {
             }
 
             // 2. ONNX models + external weight data (.onnx.data / .onnx_data / <stem>.data)
+            // Match sidecars by exact graph name. Even a single graph does not own every data file.
+            var weights = onnxFiles.Count==0 ? null : files.Where(f=>IsOnnxDataFile(f.Name)||
+                f.Name.EndsWith(".data",StringComparison.OrdinalIgnoreCase)).ToLookup(f=>f.Name,StringComparer.OrdinalIgnoreCase);
             foreach(var onnx in onnxFiles){
+                token.ThrowIfCancellationRequested();
                 string stem=Path.GetFileNameWithoutExtension(onnx.Name);
-                var dataFiles=files.Where(f=>!consumed.Contains(f.Path)&&(
-                    f.Name.Equals(onnx.Name+".data",StringComparison.OrdinalIgnoreCase)||
-                    f.Name.Equals(stem+".onnx_data",StringComparison.OrdinalIgnoreCase)||
-                    f.Name.Equals(stem+".data",StringComparison.OrdinalIgnoreCase)||
-                    (onnxFiles.Count==1&&IsOnnxDataFile(f.Name)))).ToList();
+                var dataFiles=new List<ScanEntry>();
+                foreach(string name in new[]{onnx.Name+".data",stem+".onnx_data",stem+".data"})
+                    foreach(var f in weights[name])if(!consumed.Contains(f.Path))dataFiles.Add(f);
                 long combinedLogical=onnx.LogicalBytes+dataFiles.Sum(d=>d.LogicalBytes);
                 if(combinedLogical<minBytes)continue;
                 string label=dataFiles.Count>0?$"{onnx.Name} (+ data)":onnx.Name;
@@ -764,10 +768,10 @@ internal static partial class AiRadar {
             }
 
             // 3. Standalone weights (+ exclusive mmproj for single GGUF in directory)
+            List<ScanEntry> empty=[];
             foreach(var (entry,format) in standalone){
-                var companions=new List<ScanEntry>();
                 bool withMmproj=attachProjectors&&format=="gguf";
-                if(withMmproj)companions.AddRange(projectors);
+                var companions=withMmproj?projectors:empty;
                 string label=withMmproj?$"{entry.Name} (+ mmproj)":entry.Name;
                 AddBundle(entry,companions,format,label);
             }

@@ -30,6 +30,22 @@ internal static class StorageBench {
             Measure("Disk",()=>DiskAnalyzer.Analyze(tree,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files);
             var options=new AiRadarOptions{CustomFolders=[tree],IncludeDefaultCaches=false,MinModelBytes=1,ActiveProcessProvider=()=>[]};
             Measure("AI",()=>AiRadar.Scan(options,default).Items.Count);
+            Measure("Cleanup",()=>CleanupCore.CreatePlan("fixture",[tree],[],[],"",true,DateTime.MaxValue,Count+1,_=>false,default,true).FileCount);
+            var rules=new Exclusions(Path.Combine(root,"rules"),Path.Combine(root,"profile"));
+            Measure("Dev traversal",()=>{var dev=new DevSpace();dev.Scan(tree,rules,default);return dev.Items.Count;},0);
+            string models=Directory.CreateDirectory(Path.Combine(root,"models")).FullName;
+            for(int i=0;i<500;i++){
+                File.WriteAllBytes(Path.Combine(models,i+".onnx"),[1]);
+                File.WriteAllBytes(Path.Combine(models,i+".onnx.data"),[2]);
+            }
+            options.CustomFolders=[models];
+            Measure("ONNX pairs",()=>AiRadar.Scan(options,default).Items.Count(x=>x.SizeBytes==2),500);
+            var mock=new WinGetOutput{Output=JsonSerializer.Serialize(Enumerable.Range(0,200).Select(i=>new{name="lib"+i,version="1.0",latest_version="2.0"}))};
+            Measure("Parallel parse",()=>Enumerable.Range(0,20).AsParallel().WithDegreeOfParallelism(UpdateSources.MaxParallelScans)
+                .Sum(_=>UpdateSources.Parse("pip",mock).Rows.Length),4000);
+            var rpc=records.Select(x=>new {id=x.Id,bytes=x.SizeBytes,count=x.FileCount}).ToArray();
+            int wireSize=JsonSerializer.SerializeToUtf8Bytes(rpc).Length;
+            Measure("JSON bytes",()=>JsonSerializer.SerializeToUtf8Bytes(rpc).Length,wireSize);
             Measure("Manifest",()=>store.ListEntries(out _).Length);
             Measure("Groups",()=>records.GroupBy(QuarantineStore.GroupKey).Sum(g=>QuarantineStore.Summarize(g.ToArray()).Count));
         }finally{Directory.Delete(root,true);}
