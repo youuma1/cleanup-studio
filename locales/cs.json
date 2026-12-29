@@ -907,6 +907,7 @@
   "hashMismatch": "Kontrolní součet instalátoru nesouhlasí",
   "rateLimited": "Dosažen limit požadavků — zkuste později",
   "dependencyConflict": "Konflikt závislostí",
+  "File extension": "Přípona",
   "Still offered after refresh": "Po kontrole stále k dispozici",
   "versionUnchanged": "Instalátor skončil, ale verze se nezměnila"
 }

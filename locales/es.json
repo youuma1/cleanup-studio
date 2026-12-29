@@ -907,6 +907,7 @@
   "hashMismatch": "La suma de comprobación no coincide",
   "rateLimited": "Límite de solicitudes alcanzado; inténtalo luego",
   "dependencyConflict": "Conflicto de dependencias",
+  "File extension": "Extensión",
   "Still offered after refresh": "Sigue disponible tras comprobar",
   "versionUnchanged": "El instalador terminó, pero la versión no cambió"
 }

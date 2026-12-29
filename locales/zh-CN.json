@@ -907,6 +907,7 @@
   "hashMismatch": "安装包校验和不匹配",
   "rateLimited": "请求过于频繁，请稍后重试",
   "dependencyConflict": "依赖冲突",
+  "File extension": "文件扩展名",
   "Still offered after refresh": "刷新后仍提供相同更新",
   "versionUnchanged": "安装程序已结束，但版本未变化"
 }

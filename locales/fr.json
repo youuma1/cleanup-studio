@@ -907,6 +907,7 @@
   "hashMismatch": "Somme de contrôle invalide",
   "rateLimited": "Limite de requêtes atteinte — réessayez plus tard",
   "dependencyConflict": "Conflit de dépendances",
+  "File extension": "Extension",
   "Still offered after refresh": "Toujours proposée après vérification",
   "versionUnchanged": "L’installeur a fini, mais la version n’a pas changé"
 }

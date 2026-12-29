@@ -907,6 +907,7 @@
   "hashMismatch": "Installer checksum mismatch",
   "rateLimited": "Rate limit reached — try later",
   "dependencyConflict": "Dependency conflict",
+  "File extension": "File extension",
   "Still offered after refresh": "Still offered after refresh",
   "versionUnchanged": "Installer finished, but version did not change"
 }
