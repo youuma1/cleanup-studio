@@ -89,7 +89,17 @@ internal static class UpdateAdvisorTests {
         File.WriteAllText(Path.Combine(AppSettings.AppDataDirectory(storeRoot),"update-ignores.json"),"{corrupt");
         check(store.Load().Length==0,"Corrupt update-ignores.json falls back cleanly to empty list");
 
+        reject(()=>store.Set(cargoPkg),"A failed read cannot silently overwrite local pins");
+        check(File.ReadAllText(Path.Combine(AppSettings.AppDataDirectory(storeRoot),"update-ignores.json"))=="{corrupt",
+            "A malformed pin store is preserved");
+
         // 6. Portable multi-source bundle export & import validation
+        var privatePkg=new Package{Manager="npm",Id="example",Name=@"C:\Users\PrivateCanary",Installed="PrivateCanary"};
+        string compact=UpdateAdvisor.ExportBundleJson([privatePkg,privatePkg]);
+        check(!compact.Contains("PrivateCanary")&&UpdateAdvisor.ParseBundleJson(compact).Length==1,
+            "Bundle omits free-form names and versions and deduplicates entries");
+        reject(()=>UpdateAdvisor.ExportBundleJson(Enumerable.Range(0,501).Select(i=>new Package{Manager="npm",Id="example"+i})),
+            "Bundle refuses oversized selection instead of truncating");
         string bundle=UpdateAdvisor.ExportBundleJson(pkgs);
         var imported=UpdateAdvisor.ParseBundleJson(bundle);
         check(imported.Length==pkgs.Length&&

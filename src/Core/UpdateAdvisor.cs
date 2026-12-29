@@ -272,25 +272,29 @@ internal static class UpdateAdvisor {
     const int MaxBundleItems=500;
 
     internal static string ExportBundleJson(IEnumerable<Package> packages){
+        // A transfer list needs identifiers, not display names or free-form CLI output.
         var list=(packages??[])
-            .Where(p=>p!=null&&UpdateSources.IsKnownSource(p.Manager)&&UpdateSources.IsValidPackageId(p.Manager,p.Id))
-            .OrderBy(p=>p.Manager,StringComparer.OrdinalIgnoreCase)
-            .ThenBy(p=>p.Id,StringComparer.OrdinalIgnoreCase)
-            .Take(MaxBundleItems)
-            .Select(p=>new{
-                manager=p.Manager,
-                source=string.IsNullOrWhiteSpace(p.Source)?p.Manager:p.Source,
-                id=p.Id,
-                name=string.IsNullOrWhiteSpace(p.Name)?p.Id:p.Name,
-                installed=p.Installed??"",
-                available=p.Available??""
-            }).ToArray();
-        return JsonSerializer.Serialize(new{
+            .Select(p=>{
+                if(p==null||!UpdateSources.IsKnownSource(p.Manager)||!UpdateSources.IsValidPackageId(p.Manager,p.Id))
+                    throw new InvalidDataException();
+                string source=p.Manager=="WinGet"?p.Source:p.Manager;
+                if(p.Manager=="WinGet"&&!WinGet.IsValidPackageId(source))throw new InvalidDataException();
+                return new {manager=p.Manager,source,id=p.Id};
+            })
+            .DistinctBy(p=>p.manager+"|"+p.source+"|"+p.id,StringComparer.OrdinalIgnoreCase)
+            .Take(MaxBundleItems+1)
+            .OrderBy(p=>p.manager,StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p=>p.id,StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if(list.Length>MaxBundleItems)throw new InvalidDataException();
+        string json=JsonSerializer.Serialize(new{
             schemaVersion=1,
             exportedUtc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture),
             count=list.Length,
             packages=list
         },BundleJson);
+        if(Encoding.UTF8.GetByteCount(json)>MaxBundleBytes)throw new InvalidDataException();
+        return json;
     }
 
     internal static BundleEntry[] ParseBundleJson(string json){
@@ -378,7 +382,7 @@ internal sealed class UpdateIgnoreStore {
                 Version=cleanVer,
                 Utc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture)
             });
-            if(list.Count>MaxRules)list.RemoveRange(0,list.Count-MaxRules);
+            if(list.Count>MaxRules)throw new InvalidDataException();
         });
     }
 
@@ -398,12 +402,9 @@ internal sealed class UpdateIgnoreStore {
         var list=new List<UpdateIgnoreRule>();
         if(existing!=null){
             FileGuard.ValidateSettingsFile(existing);
-            if(existing.Stream.Length>0&&existing.Stream.Length<=MaxBytes){
-                try{
-                    var parsed=JsonSerializer.Deserialize<List<UpdateIgnoreRule>>(existing.Stream);
-                    if(parsed!=null)list.AddRange(parsed.Where(r=>r!=null&&!string.IsNullOrWhiteSpace(r.Key)));
-                }catch{list.Clear();}
-            }
+            if(existing.Stream.Length<=0||existing.Stream.Length>MaxBytes)throw new InvalidDataException();
+            list=JsonSerializer.Deserialize<List<UpdateIgnoreRule>>(existing.Stream)??throw new InvalidDataException();
+            if(list.Any(r=>r==null||string.IsNullOrWhiteSpace(r.Key)))throw new InvalidDataException();
         }
         mutate(list);
         string json=JsonSerializer.Serialize(list);
