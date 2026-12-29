@@ -803,6 +803,7 @@ UpdaterTests.Run(sandbox,Check,Reject);
     RegressionTests.Run(sandbox,Check,Reject);
     EdgeCaseFuzzTests.Run(sandbox,Check,Reject);
     UpdateAdvisorTests.Run(sandbox,Check,Reject);
+    SystemUpdatesTests.Run(Check);
 if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");Check(true,"Renderer crash recovery and HWND shutdown");}
 Console.WriteLine($"{passed} passed");
 

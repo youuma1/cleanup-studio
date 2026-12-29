@@ -731,14 +731,14 @@ namespace CleanupStudio {
             foreach(string argument in arguments)info.ArgumentList.Add(argument);
             return info;
         }
-        internal static WinGetOutput Capture(ProcessStartInfo info,TimeSpan timeout,CancellationToken cancel,bool mutating=false) {
+        internal static WinGetOutput Capture(ProcessStartInfo info,TimeSpan timeout,CancellationToken cancel,bool mutating=false,Encoding encoding=null) {
             cancel.ThrowIfCancellationRequested();
             info.UseShellExecute=false;
             info.CreateNoWindow=true;
             info.RedirectStandardOutput=true;
             info.RedirectStandardError=true;
-            info.StandardOutputEncoding=Encoding.UTF8;
-            info.StandardErrorEncoding=Encoding.UTF8;
+            info.StandardOutputEncoding=encoding??Encoding.UTF8;
+            info.StandardErrorEncoding=encoding??Encoding.UTF8;
             using(var process=new Process{StartInfo=info}) {
                 if(!process.Start())throw new InvalidOperationException("WinGet не запустился.");
                 using(var job=mutating?null:ChildProcessJob.Attach(process))

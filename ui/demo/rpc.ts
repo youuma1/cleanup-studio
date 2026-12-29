@@ -151,6 +151,18 @@ const wingetBase=[
  {id:'w1',name:'Vector Tools',key:'Atelier.VectorTools',idText:'Atelier.VectorTools',info:'1.9.4 → 2.0.1',installed:'1.9.4',available:'2.0.1',source:'winget',scope:'user',mayNeedAdmin:false,running:false,pinned:false,on:false},
  {id:'w2',name:'Orbit Launcher',key:'Orbit.Launcher',idText:'Orbit.Launcher',info:'2.8.0 → 2.9.0',installed:'2.8.0',available:'2.9.0',source:'msstore',scope:'user',mayNeedAdmin:false,running:false,pinned:true,on:true}
 ]
+const systemSources=['Windows Update','Drivers','Defender','WSL','Runtimes']
+const systemBase=[
+ {id:'sys-wu-1',key:'sys|windows|demo-cumulative',name:'Cumulative Update for Windows 11 (KB5039999)',idText:'KB5039999',kb:'KB5039999',info:'Security and quality rollup for Windows 11. Requires a restart.',source:'Windows Update',manager:'Windows Update',installed:'',available:'',change:'system',system:true,kind:'windows',severity:'Important',sizeBytes:420*MB,requiresAdmin:true,rebootRequired:true,canInstall:true,readOnly:false,pinned:false},
+ {id:'sys-wu-2',key:'sys|windows|demo-net',name:'Security Update for .NET Framework (KB5040001)',idText:'KB5040001',kb:'KB5040001',info:'Fixes a remote code execution issue in the .NET runtime.',source:'Windows Update',manager:'Windows Update',installed:'',available:'',change:'system',system:true,kind:'windows',severity:'Critical',sizeBytes:86*MB,requiresAdmin:true,rebootRequired:true,canInstall:true,readOnly:false,pinned:false},
+ {id:'sys-driver-1',key:'sys|driver|demo-wifi',name:'Wi-Fi 7 Network Adapter Driver',idText:'',kb:'',info:'Network adapters · PCI\\VEN_8086&DEV_272B',source:'Drivers',manager:'Drivers',installed:'',available:'',change:'system',system:true,kind:'driver',severity:'',sizeBytes:38*MB,requiresAdmin:true,rebootRequired:false,canInstall:true,readOnly:false,pinned:false},
+ {id:'sys-defender',key:'sys|defender|defender',name:'Microsoft Defender Antivirus',idText:'',kb:'',info:'',source:'Defender',manager:'Defender',installed:'1.425.88.0',available:'',change:'component',system:true,kind:'defender',severity:'',sizeBytes:0,requiresAdmin:true,rebootRequired:false,canInstall:true,readOnly:false,detailCode:'defenderReady',pinned:false},
+ {id:'sys-wsl',key:'sys|wsl|wsl',name:'WSL 2',idText:'',kb:'',info:'',source:'WSL',manager:'WSL',installed:'2.7.11.0',available:'',change:'component',system:true,kind:'wsl',severity:'',sizeBytes:0,requiresAdmin:false,rebootRequired:false,canInstall:true,readOnly:false,detailCode:'wslReady',pinned:false},
+ {id:'sys-webview2',key:'sys|runtime|webview2',name:'Microsoft Edge WebView2 Runtime',idText:'',kb:'',info:'',source:'Runtimes',manager:'Runtimes',installed:'159.0.4402.78',available:'',change:'component',system:true,kind:'runtime',severity:'',sizeBytes:0,requiresAdmin:false,rebootRequired:false,canInstall:false,readOnly:true,detailCode:'runtimeManaged',pinned:false},
+ {id:'sys-dotnet',key:'sys|runtime|dotnet-desktop',name:'.NET Desktop Runtime',idText:'',kb:'',info:'',source:'Runtimes',manager:'Runtimes',installed:'11.0.1',available:'',change:'component',system:true,kind:'runtime',severity:'',sizeBytes:0,requiresAdmin:false,rebootRequired:false,canInstall:false,readOnly:true,detailCode:'runtimeManaged',pinned:false},
+ {id:'sys-vcpp',key:'sys|runtime|vcpp',name:'Microsoft Visual C++ Redistributable',idText:'',kb:'',info:'',source:'Runtimes',manager:'Runtimes',installed:'14.52.37029.0',available:'',change:'component',system:true,kind:'runtime',severity:'',sizeBytes:0,requiresAdmin:false,rebootRequired:false,canInstall:false,readOnly:true,detailCode:'runtimeManaged',pinned:false}
+]
+const systemUpdated=new Set<string>()
 function decorateDemoRow<T extends Record<string,any>>(row:T){
  const ig=localIgnores.get(row.key)
  const localPin=!!ig&&(!ig.version||ig.version===row.available)
@@ -389,6 +401,20 @@ async function dispatch(method:string,p:Params){
    }
    if(action==='update'){
     const tokens=ids.map((id,index)=>String(id).replace(/-dry$/,''))
+    const system=systemBase.find(x=>x.id===tokens[0])
+    if(system){
+     return (async()=>{
+      const hook=(globalThis as any).__wingetMock??{}
+      const fail=new Set<string>(Array.isArray(hook.fail)?hook.fail:[])
+      emit('package',{step:1,total:1,name:system.name,key:system.key})
+      await new Promise(resolve=>setTimeout(resolve,hook.delay??350))
+      if(fail.has(system.key)||fail.has(system.id))return {historySaved:true,done:0,results:[{id:system.id,key:system.key,name:system.name,state:'Failed',code:hook.code??5,reason:hook.reason??'adminRequired',retryable:true,detail:hook.detail??null,success:false}]}
+      systemUpdated.add(system.id)
+      recordAudit('system-update',1,system.sizeBytes,false,system.kind)
+      const reboot=!!system.rebootRequired
+      return {historySaved:true,done:1,results:[{id:system.id,key:system.key,name:system.name,state:reboot?'RebootRequired':system.kind==='windows'||system.kind==='driver'?'Updated':'Completed',reason:reboot?'rebootRequired':'ok',success:true}]}
+     })()
+    }
     return (async()=>{
      const results:{id:string,key:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success:boolean}[]=[]
      const hook=(globalThis as any).__wingetMock??{}
@@ -436,19 +462,21 @@ async function dispatch(method:string,p:Params){
     const batches=[]
     const hook=(globalThis as any).__centerMock??{}
     const failSet=new Set<string>(Array.isArray(hook.fail)?hook.fail:[])
-    const allNames=['WinGet',...new Set(extraPackages.map(x=>x.manager))]
+    const allNames=['WinGet',...new Set(extraPackages.map(x=>x.manager)),...systemSources]
     const names=Array.isArray(p.sources)&&p.sources.length?allNames.filter(n=>p.sources!.includes(n)):allNames
     emit('source.plan',{sources:names,total:names.length})
     for(const name of names){
      await new Promise(resolve=>setTimeout(resolve,hook.delay??65))
      if(start!==generation)throw -32800
      const failed=failSet.has(name)
-     const rows=failed?[]:(name==='WinGet'?wingetBase.map(x=>({...x,manager:name})):extraPackages.filter(x=>x.manager===name)).filter(x=>!wingetUpdated.has(x.id)).map(decorateDemoRow)
+     const rows=failed?[]:(systemSources.includes(name)
+      ?systemBase.filter(x=>x.manager===name&&!systemUpdated.has(x.id))
+      :(name==='WinGet'?wingetBase.map(x=>({...x,manager:name})):extraPackages.filter(x=>x.manager===name)).filter(x=>!wingetUpdated.has(x.id)).map(decorateDemoRow))
      const batch=failed?{manager:name,state:'TimedOut',rows:[]}:{manager:name,rows}
      emit('source.ready',batch)
      batches.push(batch)
     }
-    return {worker:'bundle',checkedAt:new Date().toISOString(),batches,missing:demoMissingSources}
+    return {worker:'bundle',checkedAt:new Date().toISOString(),batches,missing:demoMissingSources,rebootRequired:systemBase.some(x=>x.kind==='windows'&&!systemUpdated.has(x.id))}
    }
    if(p.tab==='winget'){
     const hook=(globalThis as any).__wingetMock??{}
