@@ -43,7 +43,10 @@ internal sealed class AuditLogStore {
             if(file.Stream.Length<=0||file.Stream.Length>MaxBytes)return [];
             var list=JsonSerializer.Deserialize<List<AuditEntry>>(file.Stream)??new List<AuditEntry>();
             return list
-                .Where(e=>e!=null&&!string.IsNullOrWhiteSpace(e.Utc)&&!string.IsNullOrWhiteSpace(e.Kind))
+                .Where(e=>e!=null&&!string.IsNullOrWhiteSpace(e.Kind)&&
+                    e.Id?.Length==32&&Guid.TryParseExact(e.Id,"N",out _)&&
+                    DateTime.TryParseExact(e.Utc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out _))
+                .TakeLast(MaxEntries)
                 .OrderByDescending(e=>e.Utc,StringComparer.Ordinal)
                 .Select(e=>privacy?Mask(e):e)
                 .ToArray();
