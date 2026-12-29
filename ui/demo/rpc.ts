@@ -23,6 +23,8 @@ function demoCheck(){
   updateAvailable:false,releaseUrl:'',changelog:'',command:'',bytes:0,install:false,publishedAt:''}
 }
 let generation=0
+let demoPaused=false
+let pauseWaiters:(()=>void)[]=[]
 function emit(type:string,detail:unknown){events.dispatchEvent(new CustomEvent(type,{detail}))}
 async function analyze(){
  const token=++generation
@@ -211,7 +213,9 @@ async function dispatch(method:string,p:Params){
    document.documentElement.lang=lang
    return prefs
  }
- case 'cancel':generation++;return
+ case 'cancel':demoPaused=false;pauseWaiters.splice(0).forEach(f=>f());generation++;return
+ case 'queue.pause':demoPaused=true;return true
+ case 'queue.resume':demoPaused=false;pauseWaiters.splice(0).forEach(f=>f());return true
  case 'disk.report':{
    const mask=prefs.privacy||p.private
    const row=(section:string,label:string,bytes:number,allocated?:number)=>({section,label:mask?'••••':label,bytes,allocated})
@@ -421,6 +425,7 @@ async function dispatch(method:string,p:Params){
      const fail=new Set<string>(Array.isArray(hook.fail)?hook.fail:[])
      let done=0
      for(let i=0;i<ids.length;i++){
+      if(demoPaused)await new Promise<void>(resolve=>pauseWaiters.push(resolve))
       const undo=tokens[i].startsWith('undo:')
       const row=[...wingetBase,...extraPackages].find(x=>x.id===(undo?tokens[i].slice(5):tokens[i]))
       const key=row?.key??tokens[i],name=row?.name??key
@@ -444,6 +449,7 @@ async function dispatch(method:string,p:Params){
        results.push({id:key,key,name,state:row?.available?'Updated':'Completed',reason:'ok',success:true})
       }
      }
+     demoPaused=false
      return {historySaved:true,done,results}
     })()
    }

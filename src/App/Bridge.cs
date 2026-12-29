@@ -165,7 +165,7 @@ internal sealed partial class Shell {
     }
     readonly OperationCoordinator operations=new();
     internal static bool NeedsOperationSlot(string method)=> method is not (
-        "init" or "ready" or "folders.preview" or "cancel" or "preferences" or "disk.drives" or "disk.forecast" or "disk.changes" or
+        "init" or "ready" or "folders.preview" or "cancel" or "queue.pause" or "queue.resume" or "preferences" or "disk.drives" or "disk.forecast" or "disk.changes" or
         "disk.getNode" or "disk.getCategories" or "disk.getLargest" or "disk.getStale" or "disk.getGrowth");
     void Notify(string method,object data,int operationId=0){
         if(operationId==0||operations.Active(operationId))
@@ -279,6 +279,10 @@ internal sealed partial class Shell {
                     try{using var cancel=toolCancel=new();result=req.Method.StartsWith("tweaks.",StringComparison.Ordinal)?await TweakRpc(req,cancel.Token):req.Method.StartsWith("hub.",StringComparison.Ordinal)?await Hub(req,cancel.Token):await Tools(req,e,cancel.Token);}
                     finally{toolBusy=false;toolCancel=null;}
                     break;
+                case "queue.pause":
+                    activeGate?.Pause();result=true;break;
+                case "queue.resume":
+                    activeGate?.Resume();result=true;break;
                 case "cancel":
                     if(operations.Cancel(p.GetProperty("operationId").GetInt32())){
                         toolCancel?.Cancel();workflow.Cancel();space.Cancel();

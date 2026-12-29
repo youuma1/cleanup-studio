@@ -955,5 +955,8 @@
   "wuDisabled": "Служба Windows Update отключена или недоступна",
   "wuUnavailable": "Windows Update не вернул результат",
   "Enable the Windows Update service or check Windows Update settings.": "Включите службу Windows Update или проверьте параметры обновления Windows.",
-  "Check Windows Update settings or retry later.": "Проверьте параметры Windows Update или повторите позже."
+  "Check Windows Update settings or retry later.": "Проверьте параметры Windows Update или повторите позже.",
+  "Pause": "Пауза",
+  "Resume": "Продолжить",
+  "Paused": "Приостановлено"
 }

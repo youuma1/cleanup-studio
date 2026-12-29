@@ -157,6 +157,12 @@ internal static class UpdateAdvisor {
         return result;
     }
 
+    internal static int QueueRank(Package pkg){
+        if(pkg==null)return 1;
+        string change=ClassifyVersion(pkg.Installed,pkg.Available,pkg.Manager);
+        return change switch { "patch" or "minor"=>0, "major"=>2, _=>1 };
+    }
+
     internal static bool MayNeedAdmin(Package pkg){
         if(pkg==null)return false;
         if(pkg.Manager=="Chocolatey")return true;

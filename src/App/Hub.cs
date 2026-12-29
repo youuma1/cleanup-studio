@@ -43,6 +43,7 @@ internal sealed partial class Shell {
     }
 
     Dictionary<Guid,object> hubItems=new();
+    UpdateQueueGate activeGate;
     readonly Dictionary<string,string> lastSourceErrors=new(StringComparer.OrdinalIgnoreCase);
     readonly TweakHistoryStore tweaks=new(Workflow.Local);
     readonly UpdateIgnoreStore updateIgnores=new(Workflow.Local);
@@ -86,9 +87,11 @@ internal sealed partial class Shell {
             "pins"=>await ListPins(items,token),
             "history"=>WinGet.ReadHistory().OrderByDescending(x=>x.Utc).Select(x=>{
                 var reverse=UpdateSources.Reverse(x);
+                string info=(x.Manager??"")=="System"
+                    ?x.Source+(string.IsNullOrEmpty(x.ToVersion)?"":" · "+x.FromVersion+" → "+x.ToVersion)
+                    :x.Source+" · "+x.Id+" · "+x.FromVersion+(string.IsNullOrEmpty(x.ToVersion)?"":" → "+x.ToVersion);
                 return new {id=AddRow(items,(object)reverse??x),name=x.Name,
-                    info=x.Source+" · "+x.Id+" · "+x.FromVersion+(string.IsNullOrEmpty(x.ToVersion)?"":" → "+x.ToVersion),
-                    date=x.Utc,on=x.Success,key=(x.Manager??"WinGet")+"|"+x.Source+"|"+x.Id,
+                    info,date=x.Utc,on=x.Success,key=(x.Manager??"WinGet")+"|"+x.Source+"|"+x.Id,
                     reversible=reverse!=null,source=x.Source,installed=x.ToVersion,available=x.FromVersion};
             }).ToArray(),
             "winget"=>await ListWinGet(items,showUnknown,token),
@@ -357,25 +360,41 @@ internal sealed partial class Shell {
                 var applied=await Task.Run(()=>SystemUpdates.Apply(system,token),token);
                 try{auditLog.Append("system-update",1,0,applied.Success?"ok":"failed",false,system.Kind);}
                 catch(Exception error) when(error is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
-                return new {historySaved=true,done=applied.Success?1:0,results=new[]{
+                bool systemHistorySaved=true;
+                try{
+                    await Task.Run(()=>WinGet.AppendHistory([new WinGetHistoryEntry{
+                        Utc=DateTime.UtcNow.ToString("O"),SessionId=Guid.NewGuid().ToString(),
+                        Id=system.Id,Name=system.Name,FromVersion=system.Installed,ToVersion=system.Available,
+                        Manager="System",Source=system.Source,Success=applied.Success,Message=applied.Reason
+                    }]),CancellationToken.None);
+                }catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidOperationException){
+                    systemHistorySaved=false;
+                    System.Diagnostics.Debug.WriteLine(error.GetType().Name);
+                }
+                return new {historySaved=systemHistorySaved,done=applied.Success?1:0,results=new[]{
                     new {id=system.Id,key=system.Key,name=prefs.Privacy?"????":system.Name,state=applied.State,
                         code=applied.Code,reason=applied.Reason,retryable=applied.Retryable,
                         detail=prefs.Privacy?null:applied.Detail,success=applied.Success}
                 }};
             }
-            var packages=rows.Cast<Package>().ToArray();
+            var packages=rows.Cast<Package>().OrderBy(UpdateAdvisor.QueueRank).ToArray();
             token.ThrowIfCancellationRequested();
             hubItems=new();
             post=false;
             // Capture the UI synchronization context before starting the WinGet worker.
             var bar=activity;
-            var updates=await WinGet.Update(packages,token,new Progress<(int step,int total,string name)>(p=>{
+            using var gate=new UpdateQueueGate();
+            activeGate=gate;
+            List<PackageUpdate> updates;
+            try{
+                updates=await WinGet.Update(packages,token,new Progress<(int step,int total,string name)>(p=>{
                 if(!operations.Active(req.Id))return;
                 try {
                     bar?.Report($"{p.step-1}/{p.total}");
                     Notify("package",new{p.step,p.total,key=packages[p.step-1].Key,name=prefs.Privacy?"••••":p.name},req.Id);
                 } catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
-            }),includeUnknown:includeUnknown);
+                }),includeUnknown:includeUnknown,wait:gate.Wait);
+            }finally{activeGate=null;}
             var session=Guid.NewGuid().ToString();
             var entries=updates.Select(u=>new WinGetHistoryEntry{Utc=DateTime.UtcNow.ToString("O"),SessionId=session,
                 Id=u.Package.Id,Name=u.Package.Name,FromVersion=u.Package.Installed,ToVersion=u.Package.Available,
@@ -388,7 +407,7 @@ internal sealed partial class Shell {
                 historySaved=false;
                 System.Diagnostics.Debug.WriteLine(error.GetType().Name);
             }
-            return new {historySaved,done=entries.Count(x=>x.Success),results=rows.Cast<Package>().Select((pkg,i)=>{
+            return new {historySaved,done=entries.Count(x=>x.Success),results=packages.Select((pkg,i)=>{
                 var u=updates.ElementAtOrDefault(i);
                 return new {
                     id=pkg.Id,key=pkg.Key,name=prefs.Privacy?"••••":pkg.Name,

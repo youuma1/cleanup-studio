@@ -955,5 +955,8 @@
   "wuDisabled": "Windows 更新服务已禁用或不可用",
   "wuUnavailable": "Windows 更新未返回结果",
   "Enable the Windows Update service or check Windows Update settings.": "请启用 Windows 更新服务或检查 Windows 更新设置。",
-  "Check Windows Update settings or retry later.": "请检查 Windows 更新设置或稍后重试。"
+  "Check Windows Update settings or retry later.": "请检查 Windows 更新设置或稍后重试。",
+  "Pause": "暂停",
+  "Resume": "继续",
+  "Paused": "已暂停"
 }

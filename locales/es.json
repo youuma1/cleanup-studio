@@ -955,5 +955,8 @@
   "wuDisabled": "El servicio Windows Update está desactivado o no disponible",
   "wuUnavailable": "Windows Update no devolvió ningún resultado",
   "Enable the Windows Update service or check Windows Update settings.": "Habilita el servicio Windows Update o revisa la configuración de Windows Update.",
-  "Check Windows Update settings or retry later.": "Revisa la configuración de Windows Update o inténtalo más tarde."
+  "Check Windows Update settings or retry later.": "Revisa la configuración de Windows Update o inténtalo más tarde.",
+  "Pause": "Pausar",
+  "Resume": "Reanudar",
+  "Paused": "En pausa"
 }

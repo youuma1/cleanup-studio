@@ -955,5 +955,8 @@
   "wuDisabled": "Služba Windows Update je vypnutá nebo nedostupná",
   "wuUnavailable": "Windows Update nevrátil výsledek",
   "Enable the Windows Update service or check Windows Update settings.": "Zapněte službu Windows Update nebo zkontrolujte nastavení Windows Update.",
-  "Check Windows Update settings or retry later.": "Zkontrolujte nastavení Windows Update nebo to zkuste později."
+  "Check Windows Update settings or retry later.": "Zkontrolujte nastavení Windows Update nebo to zkuste později.",
+  "Pause": "Pozastavit",
+  "Resume": "Pokračovat",
+  "Paused": "Pozastaveno"
 }

@@ -68,6 +68,18 @@ namespace CleanupStudio {
         public PackageUpdateState State;
         public int? ErrorCode;
     }
+    internal sealed class UpdateQueueGate : IDisposable {
+        readonly ManualResetEventSlim resume = new(true);
+        volatile bool paused;
+        internal bool Paused => paused;
+        internal void Pause() { paused = true; resume.Reset(); }
+        internal void Resume() { paused = false; resume.Set(); }
+        internal void Wait(CancellationToken token) {
+            if(paused)resume.Wait(token);
+            else token.ThrowIfCancellationRequested();
+        }
+        public void Dispose() => resume.Dispose();
+    }
     internal sealed class WinGetOutput {
         internal int ExitCode;
         internal string Output, Error;
@@ -360,15 +372,17 @@ namespace CleanupStudio {
             },token);
         }
         public static Task<List<PackageUpdate>> Update(IEnumerable<Package> chosen,CancellationToken token,IProgress<(int step,int total,string name)> progress,
-            Action<int,int> onProgress=null,bool includeUnknown=false) {
-            return Task.Run(()=>RunQueue(chosen,token,progress,(args,cancel)=>Execute(args,cancel,false),onProgress,includeUnknown));
+            Action<int,int> onProgress=null,bool includeUnknown=false,Action<CancellationToken> wait=null) {
+            return Task.Run(()=>RunQueue(chosen,token,progress,(args,cancel)=>Execute(args,cancel,false),onProgress,includeUnknown,wait));
         }
         internal static List<PackageUpdate> RunQueue(IEnumerable<Package> chosen,CancellationToken token,IProgress<(int step,int total,string name)> progress,
-            Func<string[],CancellationToken,WinGetOutput> run,Action<int,int> onProgress=null,bool includeUnknown=false) {
+            Func<string[],CancellationToken,WinGetOutput> run,Action<int,int> onProgress=null,bool includeUnknown=false,Action<CancellationToken> wait=null) {
             var results=new List<PackageUpdate>();
             var queue=chosen.ToList();
             if(onProgress!=null && queue.Count>0)onProgress(0,queue.Count);
             for(int index=0;index<queue.Count;index++) {
+                if(token.IsCancellationRequested)break;
+                wait?.Invoke(token);
                 if(token.IsCancellationRequested)break;
                 var package=queue[index];
                 progress?.Report((index+1,queue.Count,package.Name));

@@ -955,5 +955,8 @@
   "wuDisabled": "Windows Update サービスが無効または利用できません",
   "wuUnavailable": "Windows Update から結果が返されませんでした",
   "Enable the Windows Update service or check Windows Update settings.": "Windows Update サービスを有効にするか、Windows Update の設定を確認してください。",
-  "Check Windows Update settings or retry later.": "Windows Update の設定を確認するか、後で再試行してください。"
+  "Check Windows Update settings or retry later.": "Windows Update の設定を確認するか、後で再試行してください。",
+  "Pause": "一時停止",
+  "Resume": "再開",
+  "Paused": "一時停止中"
 }

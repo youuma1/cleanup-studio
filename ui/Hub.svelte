@@ -75,6 +75,14 @@
   return open('winget')
  }
  let current=$state<{step:number,total:number,name:string,key?:string}>()
+ let paused=$state(false)
+ async function togglePause(){
+  if(!current||busy!=='hub')return
+  try{
+   await call(paused?'queue.resume':'queue.pause')
+   paused=!paused
+  }catch{note=t('Operation unavailable or failed')}
+ }
  $effect(()=>{
   const update=(e:Event)=>current=(e as CustomEvent).detail
   events.addEventListener('package',update)
@@ -143,7 +151,7 @@
   if(busy)return
   busy='hub';note=details='';refreshError=false
   try{await fn()}catch(e){note=e===-32800?t('Cancelled'):copy?t('Copy failed'):t('Operation unavailable or failed')}
-  finally{current=undefined;busy='';loading=false}
+  finally{current=undefined;busy='';loading=false;paused=false}
  }
  function reset(key:string){
   tab=key;query='';filter='all';wingetFilter='all';picked=[];rows=[];data=undefined;bundlePreview=[]
@@ -657,7 +665,8 @@
       <p class="wg-version">{#if x.system}{#if known(x.installed)}<span class="old">{x.installed}</span>{:else if x.canInstall}<span class="new">{t('Available')}</span>{/if}{#if x.sizeBytes&&x.sizeBytes>0}<small>{size(x.sizeBytes)}</small>{/if}{:else if manual}{x.installed}{:else if known(x.installed)&&known(x.available)}<span class="old">{x.installed}</span><span aria-hidden="true">→</span><span class="new">{x.available}</span>{:else}{known(x.installed)?x.installed:t('Unknown')} · {known(x.available)?x.available:t('Unknown')}{/if}</p>
       <div class="wg-actions">
        {#if current&&(current.key?current.key===x.key:current.name===x.name)}
-        <div class="inline-progress" role="status">{current.step} / {current.total}<progress aria-label={t('Progress')}></progress></div>
+        <div class="inline-progress" role="status">{#if paused}<small>{t('Paused')}</small>{/if}{current.step} / {current.total}<progress aria-label={t('Progress')}></progress></div>
+        {#if current.total>1&&busy==='hub'}<button type="button" onclick={togglePause}>{paused?t('Resume'):t('Pause')}</button>{/if}
         <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
        {:else if x.system}
         {#if x.canInstall}
