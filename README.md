@@ -11,7 +11,7 @@
 [![Lite x64 ~1.08 MB](https://img.shields.io/badge/Lite%20x64-~1.08%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Interactive Demo](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
-> **Release candidate v2.2.0:** this branch prepares **v2.2.0** on top of the published **v2.1.0** release. Download links below still resolve to the latest published v2.1.0 binaries until v2.2.0 is published. The browser demo is rebuilt from this branch; the v2.2.0 Setup executables are built in CI and have not been run through a live install/update VM test yet. Binaries remain unsigned (no Authenticode); see [RELEASE_NOTES_2.2.0.md](RELEASE_NOTES_2.2.0.md).
+> **v2.2.0 is published:** download links below resolve to the v2.2.0 release. Installed and portable v2.2.0 copies can self-update to 2.3.0+ with SHA-256 verification and rollback; portable folders whose executable path reaches `MAX_PATH` are rejected before download. Binaries are unsigned (no Authenticode) — verify SHA-256 and GitHub Artifact Attestations. See [Release notes](RELEASE_NOTES_2.2.0.md).
 
 **In 30 seconds:** extract the ZIP, open **Cleanup Studio.exe**, and choose a task. Nothing is moved or changed until you review and confirm it. Prefer to look first? [Try the offline browser demo](https://youuma1.github.io/cleanup-studio/demo/) with synthetic data.
 
@@ -29,26 +29,31 @@
 
 | Your Windows PC | Download | Why |
 | --- | --- | --- |
-| Windows 10/11 on a normal Intel/AMD PC (**recommended**) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** | Self-contained; nothing else to install except the WebView2 Runtime that ships with Windows 11 and most Windows 10 PCs. |
-| Windows on ARM (Snapdragon, Surface Pro X etc.) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | Self-contained build for ARM64. CI-built and layout-verified; physical ARM64 hardware is not yet tested. |
-| x64 PC that already has **.NET 10 Desktop Runtime (x64)** | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | Same app in about **1.08 MB**; uses your installed runtime. |
-| ARM64 PC that already has **.NET 10 Desktop Runtime (ARM64)** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | Same app in about **1.05 MB**; uses your installed runtime. |
-| Scoop user | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` then `scoop install cleanup-studio` | Installs the Standalone package. |
+| Windows 10/11 on a normal Intel/AMD PC (**recommended**) | **[CleanupStudio-2.2.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/CleanupStudio-2.2.0-Setup-x64.exe)** | Inno Setup installer. Per-user by default without UAC; optional all-users install with one UAC prompt. Start Menu shortcuts; uninstaller keeps data unless you choose to remove it. Requires WebView2. |
+| Windows on ARM (Snapdragon, Surface Pro X etc.) | **[CleanupStudio-2.2.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/CleanupStudio-2.2.0-Setup-arm64.exe)** | ARM64 installer (CI-built and attested; physical ARM64 hardware testing pending). |
+| Portable x64, self-contained | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Standalone-x64.zip)** | Extract and run Cleanup Studio.exe. Bundles .NET 10; requires WebView2. |
+| Portable ARM64, self-contained | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Standalone-arm64.zip)** | Self-contained portable ARM64 build. |
+| x64 PC that already has **.NET 10 Desktop Runtime (x64)** | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Lite-x64.zip)** | Same app in about **1.12 MB**; uses your installed runtime. |
+| ARM64 PC that already has **.NET 10 Desktop Runtime (ARM64)** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Lite-arm64.zip)** | Same app for ARM64 in about **1.10 MB**; uses your installed runtime. |
+| Scoop user | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` then `scoop install cleanup-studio` | Installs the Standalone package; manifests pin the v2.2.0 Standalone SHA-256 hashes. |
 | WinGet user | [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663) | Validated manifests live in [`packaging/winget/`](packaging/winget/); submission is still under review. |
-| Prefer a classic installer (v2.2.0 CI build) | `CleanupStudio-2.2.0-Setup-x64.exe` / `-Setup-arm64.exe` | Inno Setup installer: per-user by default with no UAC, optional all-users install, Start Menu shortcuts, uninstaller that preserves user data by default. Not present in the published v2.1.0 release; CI builds it with `.\Build.ps1 -BuildInstallers` for v2.2.0. |
 
 Check your architecture in **Settings → System → About → System type**. Extract the ZIP and open **Cleanup Studio.exe** — there is no installer and no registry footprint required. All builds need the Microsoft Edge **WebView2 Runtime** (preinstalled on Windows 11 and current Windows 10; if missing, install it from Microsoft).
 
-| Build | Arch | Published v2.1.0 size | Notes |
+| Build | Arch | v2.2.0 size | Notes |
 | --- | --- | ---: | --- |
-| **Standalone-x64.zip** | x64 | 47,020,145 B (~47.02 MB) | Self-contained (.NET 10 bundled). [VirusTotal](https://www.virustotal.com/gui/file/7bf2906547b450e91605e4371d095ff7fccb98262145a1c071b0924439b4c7b5) |
-| **Standalone-arm64.zip** | ARM64 | 45,104,009 B (~45.10 MB) | Self-contained for Windows ARM64. [VirusTotal](https://www.virustotal.com/gui/file/6ac73e1b08fc8fa7fd26dc2314eee08c3cd904cd19332a191056eee311f58633) |
-| **Lite-x64.zip** | x64 | 1,080,467 B (~1.08 MB) | Requires .NET 10 Desktop Runtime (x64) + WebView2. [VirusTotal](https://www.virustotal.com/gui/file/f46f70d262ccf0fef2e3e26089153df67f5319ef632ec7086635a359561afeb3) |
-| **Lite-arm64.zip** | ARM64 | 1,051,842 B (~1.05 MB) | Requires .NET 10 Desktop Runtime (ARM64) + WebView2. [VirusTotal](https://www.virustotal.com/gui/file/3653eab0fe99e56153cb4cda1bccf97df6c63daf5c8e81e7f3351ab8ecefd7a8) |
+| **CleanupStudio-2.2.0-Setup-x64.exe** | x64 | 47,617,151 B (~47.62 MB) | Inno Setup installer (per-user default, optional all-users). Requires WebView2. |
+| **CleanupStudio-2.2.0-Setup-arm64.exe** | ARM64 | 45,633,098 B (~45.63 MB) | ARM64 installer. Requires WebView2. |
+| **Standalone-x64.zip** | x64 | 47,061,977 B (~47.06 MB) | Portable, .NET 10 bundled. |
+| **Standalone-arm64.zip** | ARM64 | 45,146,834 B (~45.15 MB) | Portable ARM64, .NET 10 bundled. |
+| **Lite-x64.zip** | x64 | 1,120,967 B (~1.12 MB) | Portable; requires .NET 10 Desktop Runtime (x64) + WebView2. |
+| **Lite-arm64.zip** | ARM64 | 1,095,846 B (~1.10 MB) | Portable ARM64; requires .NET 10 Desktop Runtime (ARM64) + WebView2. |
 
-> **VirusTotal** · On 2026-12-29, Bkav Pro flagged Lite-x64.zip as W32.Malware.22154A28 (1/68). No cause has been confirmed; it is reported here without guessing.
+Exact hashes for every archive, Setup executable and SBOM are in [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/SHA256SUMS.txt).
+
+> **VirusTotal** · On 2026-12-29, Bkav Pro flagged the v2.1.0 `Lite-x64.zip` as W32.Malware.22154A28 (1/68). No cause has been confirmed; v2.2.0 files were not uploaded to VirusTotal as part of this release.
 >
-> **Signing & SmartScreen:** both the published `v2.1.0` and the upcoming `v2.2.0` binaries are **not Authenticode-signed**, so SmartScreen may warn on first run. Verify the exact archive or Setup executable with SHA-256 and GitHub Artifact Attestations below. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
+> **Signing & SmartScreen:** the `v2.2.0` binaries are **not Authenticode-signed**, so SmartScreen may warn on first run. Verify the exact archive or Setup executable with SHA-256 and GitHub Artifact Attestations below. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
 
 ### What `asInvoker` and “zero telemetry” mean here
 
@@ -84,9 +89,9 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 
 ---
 
-## New in 2.2.0 (release candidate)
+## New in 2.2.0
 
-Release candidate v2.2.0 builds on the published v2.1.0. Download links in this README resolve to the latest published release (v2.1.0) until v2.2.0 is published; Setup executables and ARM64 artifacts are produced by CI and still need a final CI/VM smoke test. The browser demo is rebuilt from this branch. Self-update inside the app is supported starting with **2.2.0 → 2.3.0+**; the new Setup.exe installer and portable PowerShell helper are documented below. The packaging manifests are version-bumped for v2.2.0, but their final Standalone SHA-256 hashes must be pinned from the CI `SHA256SUMS.txt` before publishing/tagging.
+Cleanup Studio v2.2.0 is published. Setup executables and ARM64 artifacts were built and attested in CI; the packaged Scoop/WinGet manifests pin the v2.2.0 Standalone SHA-256 values from `SHA256SUMS.txt`. Self-update inside the app is supported starting with **2.2.0 → 2.3.0+**; v2.1.0 portable users can update with the existing updater or download v2.2.0 manually, and Setup.exe installers are new in 2.2.0.
 
 - **Universal Update Center — 25 source groups:** 20 package sources (WinGet plus 19 CLI managers including **VS Code Insiders**, Cursor, VSCodium, Bun, Composer, pnpm, pipx, PowerShell 7, Skills, etc.) **and** read-only Windows Update software + driver discovery through the native Windows Update Agent COM API, Microsoft Defender signature status/update, WSL 2 version/update, and detected WebView2, .NET and Visual C++ runtimes. Up to six package managers are polled concurrently and the “Scan all sources” choice is remembered.
 - **System update safety:** Windows Update and driver updates are listed separately with severity, KB, size and “may restart” badges; drivers are never included in bulk updates and require a dedicated warning; one confirmed system action at a time, with a single point UAC elevation via a validated, hidden `--system-action` child; pending Windows restart warning; Defender disabled/third-party state is reported honestly; system results are recorded in History.
@@ -97,7 +102,7 @@ Release candidate v2.2.0 builds on the published v2.1.0. Download links in this 
 - **53 reversible Windows tweaks + 3 read-only AI diagnostics:** new Explorer and input options (NTFS colors, all folders in the navigation pane, scroll only the active window), caution badges, a **Caution** filter, review-before-apply with exact registry snapshots, drift detection, and profiles that avoid aggressive shutdown tweaks.
 - **Cleaner daily UX:** compact 910×512 layouts for Updates, Cleanup and Disk X-Ray; profile/search/selection controls on one row; cleanup search, selected-only view, category sorting and clearer Quarantine wording; Disk X-Ray extension filter with sorted extension sizes; AI Radar bulk selection and duplicate-safe “Keep one” helpers.
 - **AI Radar and other views:** shared-layer graph renders only on demand, largest layers first, 20 rows per page (about 89% fewer DOM nodes on a 2,000-layer graph); Startup critical filter and expandable launch commands; Store risk filter; localized accessible controls and reduced-motion support.
-- **Verified on this branch:** Release build with 0 warnings, Svelte/TypeScript/Vite checks, 1,441 C# console checks, 1,444 native WebView2 `-Live` checks, JavaScript tests, Playwright at 910×512 and 1280×800 across all 9 languages.
+- **Verified:** Release build with 0 warnings, Svelte/TypeScript/Vite checks, 1,441 C# console checks, 1,444 native WebView2 `-Live` checks, JavaScript tests, Playwright at 910×512 and 1280×800 across all 9 languages.
 
 ## New in 2.1.0 (published)
 
@@ -144,7 +149,7 @@ Multi-manager update center with **19 external sources** plus Cleanup Studio's o
 - Dev Space inventories custom cache roots taken from tool environment variables; overlapping or AI-referenced paths stay read-only and outside totals.
 - Quarantine shows 100 groups per page; changing search or type clears checked rows. Up to 10,000 groups can be purged in one batch after explicit confirmation.
 - AI Radar accepts up to 1,000 items per operation. **Delete permanently** opens a review of every selected item before Windows asks for final confirmation; shared layers are accounted for in estimates. A failed operation can leave a partly removed model — rescan before retrying.
-- Real installations, uninstalls, user-file cleanup and Windows registry tweaks are exercised only on isolated fixtures in the test suite; they were not run against live user data on the development machine. System update scanning is read-only against Windows Update Agent/registry/`wsl --version`; installs are mocked in tests and were not triggered on the developer machine. Store/AppX app updates continue through the WinGet `msstore` source when available. Inno Setup (`ISCC.exe`) was not installed on the local development machine, so Setup executables were not compiled locally; installer scripts, release workflow, asset selection, archive extraction and the portable PowerShell rollback helper were validated with sandbox tests, and CI supplies Inno Setup. Portable self-update refuses folders whose executable path reaches `MAX_PATH` (260 characters) before any download; move the folder to a shorter path or update manually. Physical ARM64 hardware, ReFS volumes and elevated DISM remain untested.
+- Real installations, uninstalls, user-file cleanup and Windows registry tweaks are exercised only on isolated fixtures in the test suite; they were not run against live user data on the development machine. System update scanning is read-only against Windows Update Agent/registry/`wsl --version`; installs are mocked in tests and were not triggered on the developer machine. Store/AppX app updates continue through the WinGet `msstore` source when available. Setup executables were compiled and attested in CI with Inno Setup 6.7.1; a live Setup install/self-update check on an isolated Windows VM is still pending. Portable self-update refuses folders whose executable path reaches `MAX_PATH` (260 characters) before any download; move the folder to a shorter path or update manually. Physical ARM64 hardware, ReFS volumes and elevated DISM remain untested.
 
 ## CLI
 
