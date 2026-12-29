@@ -12,18 +12,18 @@
  type UpdateResult={id?:string,key?:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
  import {t} from './locale.svelte'
- type Batch={name:string,error?:string,reason?:string,rows:Row[]}
- type MissingSource={name:string,reason:string}
+ type Batch={manager:string,state?:string,reason?:string,rows:Row[]}
+ type MissingSource={manager:string,reason:string}
  let extended=$state(false),source=$state(''),manual=$state(false)
  let batches=$state.raw<Batch[]>([])
  let missing=$state.raw<MissingSource[]>([])
  let planned=$state.raw<string[]>([])
  let checkedAt=$state<number|null>(null)
  let bundlePreview=$state.raw<BundleRow[]>([])
- const sourceBatch=$derived(source?batches.find(b=>b.name===source):undefined)
+ const sourceBatch=$derived(source?batches.find(b=>b.manager===source):undefined)
  const selectedReason=$derived(sourceBatch?.reason??'')
- const failedSources=$derived(batches.filter(b=>b.error==='Failed'||b.error==='TimedOut').map(b=>b.name))
- const pendingSources=$derived(planned.filter(name=>!batches.some(b=>b.name===name)))
+ const failedSources=$derived(batches.filter(b=>b.state==='Failed'||b.state==='TimedOut').map(b=>b.manager))
+ const pendingSources=$derived(planned.filter(name=>!batches.some(b=>b.manager===name)))
  const isManual=(r:Row)=>!!r.manager&&r.manager!=='WinGet'&&!r.available
  function classifyChange(r:Row){
   if(r.change)return r.change
@@ -45,7 +45,7 @@
   return mins<1?t('Just checked'):t('Checked {0}m ago',mins)
  }
  function receive(batch:Batch){
-  batches=[...batches.filter(b=>b.name!==batch.name),batch]
+  batches=[...batches.filter(b=>b.manager!==batch.manager),batch]
   rows=batches.flatMap(b=>b.rows)
  }
  function center(){
@@ -344,8 +344,8 @@
       <div class="menu">
        {#each ['pins','history'] as key}<button disabled={!!busy} onclick={()=>open(key)}>{labels[key]}</button>{/each}
        <label><input disabled={!!busy} type="checkbox" checked={unknown} onchange={()=>{unknown=!unknown;open(tab)}}/>{t('Include unknown versions')}</label>
-       <button disabled={!data?.worker||!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('export',[data!.worker])}}><FileOutput/>{t('Export software')}</button>
-       {#if extended}<button disabled={!data?.worker||!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('import',[data!.worker])}}><FileOutput/>{t('Import bundle')}</button>{/if}
+       <button disabled={privacy||!data?.worker||!!busy} title={privacy?t('Privacy Mode'):undefined} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('export',[data!.worker])}}><FileOutput/>{t('Export software')}</button>
+       {#if extended}<button disabled={privacy||!data?.worker||!!busy} title={privacy?t('Privacy Mode'):undefined} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('import',[data!.worker])}}><FileOutput/>{t('Import bundle')}</button>{/if}
        <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void copyDiagnostics()}}><FileOutput/>{t('Copy diagnostics')}</button>
       </div>
      </details>
@@ -384,10 +384,10 @@
 {#if tab==='winget'&&extended}
  <div class="sources" aria-live="polite">
   <button disabled={!!busy&&!loading} aria-pressed={!source&&!manual} onclick={()=>{source='';manual=false;picked=[];wingetFilter='all'}}>{t('All')} · {actionable.length}</button>
-  {#each batches as b (b.name)}
-   <button class={{issue:!!b.error}} aria-pressed={source===b.name} disabled={!!busy&&!loading}
-    onclick={()=>{source=source===b.name?'':b.name;manual=!!source&&b.rows.some(isManual);picked=[];wingetFilter='all'}}>
-    {b.name} <b>{b.rows.length}</b>{#if b.error} · {t(b.error)}{/if}
+  {#each batches as b (b.manager)}
+   <button class={{issue:!!b.state}} aria-pressed={source===b.manager} disabled={!!busy&&!loading}
+    onclick={()=>{source=source===b.manager?'':b.manager;manual=!!source&&b.rows.some(isManual);picked=[];wingetFilter='all'}}>
+    {b.manager} <b>{b.rows.length}</b>{#if b.state} · {t(b.state)}{/if}
    </button>
   {/each}
   {#if tools.length}<button disabled={!!busy&&!loading} aria-pressed={manual&&!source} onclick={()=>{manual=true;source='';picked=[];wingetFilter='all'}}>{t('On demand')} · {tools.length}</button>{/if}
@@ -405,8 +405,8 @@
   <details class="source-diag" data-source-diag>
    <summary>{t('Unavailable sources')} · {missing.length}</summary>
    <div class="source-diag-list">
-    {#each missing as item (item.name)}
-     <div class="source-diag-row"><b>{item.name}</b><span>{t(item.reason)}</span></div>
+    {#each missing as item (item.manager)}
+     <div class="source-diag-row"><b>{item.manager}</b><span>{t(item.reason)}</span></div>
     {/each}
    </div>
   </details>
@@ -433,7 +433,7 @@
     <strong>{t('Package bundle')} · {bundlePreview.length}</strong>
     <button type="button" onclick={()=>bundlePreview=[]}>{t('Close')}</button>
    </div>
-   {#each bundlePreview as item (item.manager+'|'+item.id)}
+   {#each bundlePreview as item (item.manager+'|'+item.source+'|'+item.id)}
     <div class="bundle-row">
      <div><b>{mask(item.name)}</b> <small>{item.manager} · {mask(item.id)}</small></div>
      <button type="button" class="row-btn" disabled={!!busy} onclick={()=>copyText(item.command)}><FileOutput/>{t('Copy command')}</button>
@@ -575,12 +575,12 @@
     {/each}
    </div>
   {:else if extended&&!busy&&sourceBatch&&!sourceBatch.rows.length}
-   <p role="status">{sourceBatch.name} · {sourceBatch.error?t(sourceBatch.error):t('No updates were found. Check again later or include unknown versions.')}</p>
+   <p role="status">{sourceBatch.manager} · {sourceBatch.state?t(sourceBatch.state):t('No updates were found. Check again later or include unknown versions.')}</p>
   {:else if rows.length>0&&!busy&&(actionable.length||source||manual||query)}
    <article class="empty-card"><Illustration kind="search"/><p role="status">{t('No matches')}</p>
     <button type="button" onclick={()=>{picked=[];source='';manual=false;query='';wingetFilter='all'}}>{t('Reset')}</button></article>
-  {:else if extended&&!busy&&(!batches.length||batches.some(b=>b.error)||source||manual)}
-   <p role="status">{!batches.length?t('Unavailable'):batches.some(b=>b.error)?t('Partial list: some rows could not be read.'):t('No matches')}</p>
+  {:else if extended&&!busy&&(!batches.length||batches.some(b=>b.state)||source||manual)}
+   <p role="status">{!batches.length?t('Unavailable'):batches.some(b=>b.state)?t('Partial list: some rows could not be read.'):t('No matches')}</p>
   {:else if data?.state==='current'&&!busy}
    <article class="empty-card" data-winget-state="current">
     <Illustration kind="vault"/>

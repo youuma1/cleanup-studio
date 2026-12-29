@@ -165,6 +165,8 @@ internal sealed partial class Shell {
             checkedAt=DateTime.UtcNow,
             rows=scan.Packages.Select(x=>PackageRow(x,AddRow(items,x),ignores,null,running)).ToArray()};
     }
+    // Keep source identifiers and fixed status codes separate from private package names and error text.
+    internal sealed record SourceBatch(string manager,string state,string reason,object[] rows);
     async Task<object> Center(int requestId,bool unknown,CancellationToken token,HashSet<string> onlySources=null){
         var items=onlySources!=null
             ?hubItems.Where(kv=>kv.Value is not string && (kv.Value is not Package pkg||!onlySources.Contains(pkg.Manager)))
@@ -173,9 +175,9 @@ internal sealed partial class Shell {
         var rawBatches=new List<(string Name,string Error,string Reason,(Guid Id,Package Pkg)[] Entries)>();
         var probes=UpdateSources.Probe();
         var missing=new List<object>();
-        if(WinGet.PathToExe==null)missing.Add(new {name="WinGet",reason="NotInstalled"});
+        if(WinGet.PathToExe==null)missing.Add(new {manager="WinGet",reason="NotInstalled"});
         foreach(var probe in probes)
-            if(probe.Tool==null)missing.Add(new {name=probe.Name,reason=probe.Reason??"NotInstalled"});
+            if(probe.Tool==null)missing.Add(new {manager=probe.Name,reason=probe.Reason??"NotInstalled"});
         var selectedProbes=onlySources==null?probes:probes.Where(p=>onlySources.Contains(p.Name)).ToArray();
         var activeNames=new List<string>();
         if(WinGet.PathToExe!=null&&(onlySources==null||onlySources.Contains("WinGet")))activeNames.Add("WinGet");
@@ -191,8 +193,8 @@ internal sealed partial class Shell {
                 lastSourceErrors[report.Name]=report.Error??"";
                 var entries=report.Rows.Select(x=>(AddRow(items,x),x)).ToArray();
                 rawBatches.Add((report.Name,report.Error,report.Reason,entries));
-                var batch=new {name=report.Name,error=report.Error,reason=report.Reason,
-                    rows=entries.Select(e=>PackageRow(e.Item2,e.Item1,ignores)).ToArray()};
+                var batch=new SourceBatch(report.Name,report.Error,report.Reason,
+                    entries.Select(e=>PackageRow(e.Item2,e.Item1,ignores)).ToArray());
                 progress.Report(batch);
             }
         }
@@ -212,10 +214,8 @@ internal sealed partial class Shell {
         var duplicates=UpdateAdvisor.AnnotateDuplicates(allPackages);
         var running=UpdateAdvisor.FindRunningApps(allPackages).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var worker=AddRow(items,"bundle");
-        var batches=rawBatches.Select(b=>new {
-            name=b.Name,error=b.Error,reason=b.Reason,
-            rows=b.Entries.Select(e=>PackageRow(e.Pkg,e.Id,ignores,duplicates,running)).ToArray()
-        }).ToArray();
+        var batches=rawBatches.Select(b=>new SourceBatch(b.Name,b.Error,b.Reason,
+            b.Entries.Select(e=>PackageRow(e.Pkg,e.Id,ignores,duplicates,running)).ToArray())).ToArray();
         hubItems=items;
         return new {worker,checkedAt=DateTime.UtcNow,duplicates,running=running.ToArray(),batches,missing};
     }
@@ -263,6 +263,7 @@ internal sealed partial class Shell {
             CopyTextToClipboard(UpdateSources.CommandPreview((Package)rows.Single(),includeUnknown));
             return new {copied=true};
         }
+        if(prefs.Privacy&&action is HubAction.Export or HubAction.Import)throw new InvalidOperationException();
         if(action==HubAction.Export&&rows.Single() is "export" or "bundle"){
             bool bundle=rows.Single() is "bundle";
             using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName=bundle?"CleanupStudio-packages.json":"packages.json",DereferenceLinks=false};

@@ -134,10 +134,10 @@ const extraPackages=[
  ['Skills','ui-review','a146ffe','cf90a14'],['Cargo','ripgrep','14.0.0','14.1.0'],['VS Code','example.theme','3.1.0',''],['.NET','dotnet-format','5.1.0',''],['pipx','black','24.10.0','']
 ].map(([manager,name,installed,available])=>({id:manager+'|'+name,key:manager+'|'+name,manager,name,installed,available,source:manager,idText:name,pinned:false}))
 const demoMissingSources=[
- {name:'Chocolatey',reason:'NotInstalled'},
- {name:'GitHub CLI',reason:'NoExtensions'},
- {name:'Scoop',reason:'NotInstalled'},
- {name:'PowerShell',reason:'NoUserModules'}
+ {manager:'Chocolatey',reason:'NotInstalled'},
+ {manager:'GitHub CLI',reason:'NoExtensions'},
+ {manager:'Scoop',reason:'NotInstalled'},
+ {manager:'PowerShell',reason:'NoUserModules'}
 ]
 const recentUpdates:Record<string,unknown>[]=[]
 const wingetBase=[
@@ -435,7 +435,7 @@ async function dispatch(method:string,p:Params){
      if(start!==generation)throw -32800
      const failed=failSet.has(name)
      const rows=failed?[]:(name==='WinGet'?wingetBase.map(x=>({...x,manager:name})):extraPackages.filter(x=>x.manager===name)).filter(x=>!wingetUpdated.has(x.id)).map(decorateDemoRow)
-     const batch=failed?{name,error:'TimedOut',rows:[]}:{name,rows}
+     const batch=failed?{manager:name,state:'TimedOut',rows:[]}:{manager:name,rows}
      emit('source.ready',batch)
      batches.push(batch)
     }

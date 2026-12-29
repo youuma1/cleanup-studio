@@ -5,6 +5,11 @@ using CleanupStudio;
 
 internal static class UpdateAdvisorTests {
     internal static void Run(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        var batch=new Shell.SourceBatch("npm","TimedOut",null,[new {name="PrivatePackage",detail="PrivateError"}]);
+        var filtered=PrivacyPolicy.FilterJson(System.Text.Json.JsonSerializer.Serialize(batch));
+        check(filtered.Contains("npm")&&filtered.Contains("TimedOut")&&!filtered.Contains("Private"),
+            "Private center keeps manager and retry state but hides package and detail");
+
         // 1. Semver / version classification
         check(UpdateAdvisor.ClassifyVersion("1.2.3","1.2.4")=="patch"&&
               UpdateAdvisor.ClassifyVersion("v1.2.3","v1.3.0")=="minor"&&
