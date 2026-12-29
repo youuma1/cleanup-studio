@@ -78,14 +78,6 @@ internal static class UpdateAdvisor {
 
     internal static int ManagerPriority(string manager)=>manager switch{
         "Cargo"=>10,
-        "uv"=>11,
-        "pipx"=>12,
-        "pnpm"=>13,
-        "npm"=>14,
-        "Bun"=>15,
-        "pip"=>16,
-        ".NET"=>17,
-        "Composer"=>18,
         "Scoop"=>20,
         "WinGet"=>30,
         "Chocolatey"=>40,
@@ -123,28 +115,44 @@ internal static class UpdateAdvisor {
         return CleanToken(candidate)??CleanToken(pkg.Name);
     }
 
+    // Process-name matching is deliberately fuzzy. Bulk exclusion needs stronger evidence:
+    // keep scoped IDs, release channels and independent runtimes separate.
+    static string OfferIdentity(Package pkg){
+        if(pkg==null||!IsKnownVersion(pkg.Installed)||!IsKnownVersion(pkg.Available))return null;
+        string id=pkg.Id?.Trim();
+        if(string.IsNullOrEmpty(id))return null;
+        switch(pkg.Manager){
+            case "WinGet":
+                if(!string.Equals(pkg.Source,"winget",StringComparison.OrdinalIgnoreCase))return null;
+                if(id.EndsWith(".MSVC",StringComparison.OrdinalIgnoreCase))id=id[..^5];
+                int dot=id.IndexOf('.');
+                if(dot<1||dot!=id.LastIndexOf('.'))return null;
+                id=id[(dot+1)..];
+                break;
+            case "Chocolatey":
+                if(id.EndsWith(".install",StringComparison.OrdinalIgnoreCase))id=id[..^8];
+                break;
+            case "Scoop":case "Cargo":break;
+            default:return null;
+        }
+        if(id.Length<2||AmbiguousTokens.Contains(id))return null;
+        return id+"|"+pkg.Installed.Trim();
+    }
+
     internal static Dictionary<string,string> AnnotateDuplicates(IEnumerable<Package> packages){
         var result=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         if(packages==null)return result;
-        var groups=new Dictionary<string,List<Package>>(StringComparer.OrdinalIgnoreCase);
-        foreach(var pkg in packages){
-            string token=CanonicalToken(pkg);
-            if(token==null)continue;
-            if(!groups.TryGetValue(token,out var list))groups[token]=list=[];
-            list.Add(pkg);
-        }
-        foreach(var list in groups.Values){
-            if(list.Count<2)continue;
-            var managers=new HashSet<string>(list.Select(p=>p.Manager),StringComparer.OrdinalIgnoreCase);
-            if(managers.Count<2)continue;
-            var primary=list.OrderBy(p=>ManagerPriority(p.Manager))
-                .ThenBy(p=>string.IsNullOrWhiteSpace(p.Available)?1:0)
-                .ThenBy(p=>p.Key,StringComparer.OrdinalIgnoreCase)
-                .First();
-            foreach(var pkg in list){
-                if(!string.Equals(pkg.Manager,primary.Manager,StringComparison.OrdinalIgnoreCase))
-                    result[pkg.Key]=primary.Manager;
+        foreach(var group in packages.GroupBy(OfferIdentity,StringComparer.OrdinalIgnoreCase)){
+            if(group.Key==null)continue;
+            var managers=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Package primary=null;
+            foreach(var pkg in group){
+                // Multiple publishers or channels in a single manager are ambiguous.
+                if(!managers.Add(pkg.Manager)){primary=null;break;}
+                if(primary==null||ManagerPriority(pkg.Manager)<ManagerPriority(primary.Manager))primary=pkg;
             }
+            if(primary==null||managers.Count<2)continue;
+            foreach(var pkg in group)if(pkg!=primary)result[pkg.Key]=primary.Manager;
         }
         return result;
     }

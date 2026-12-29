@@ -42,6 +42,18 @@ internal static class UpdateAdvisorTests {
         check(!dups.ContainsKey(pkgs[5].Key)&&!dups.ContainsKey(pkgs[6].Key),
             "Editor extensions in VS Code and Cursor are never merged as duplicates");
 
+        Package Offer(string manager,string id,string installed="2.47.0",string available="2.48.0")=>
+            new(){Manager=manager,Source=manager,Id=id,Installed=installed,Available=available};
+        bool Separate(params Package[] offers)=>UpdateAdvisor.AnnotateDuplicates(offers).Count==0;
+        check(Separate(pkgs[2],Offer("WinGet","Git.Git","2.44.0")),"independent versions stay separate");
+        check(Separate(pkgs[2],Offer("WinGet","Git.Git.Preview")),"preview is not a stable duplicate");
+        check(Separate(pkgs[2],pkgs[3],Offer("WinGet","Other.Git")),"ambiguous publisher does not suppress updates");
+        check(Separate(Offer("npm","@a/theme"),Offer("pnpm","@b/theme")),"preserve distinct scopes");
+        check(Separate(Offer("pip","black"),Offer("uv","black")),"isolated Python tools are independent");
+        check(Separate(pkgs[3],Offer("Cargo","git",available:"")),"on-demand action cannot hide a real update");
+        check(Separate(Offer("Scoop","foo-bar"),Offer("Chocolatey","foobar")),"preserve punctuation in package IDs");
+        check(Separate(Offer("Scoop","git","Unknown"),Offer("WinGet","Git.Git","Unknown")),"unknown versions cannot prove identity");
+
         // 3. Running-app preflight & admin hint
         var runningHits=UpdateAdvisor.FindRunningApps(
             [pkgs[0],new Package{Manager="WinGet",Source="winget",Id="Discord.Discord",Name="Discord",Installed="1.0",Available="1.1"}],
