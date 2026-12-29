@@ -94,8 +94,15 @@
   return rows.filter(x=>matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??'')+' '+(tab==='winget'?classifyChange(x):'')+' '+(x.duplicateOf??'')))
  })
  const protectedCount=$derived(matched.filter(x=>x.risk==='protected').length)
- const hasMajor=$derived(actionable.some(x=>classifyChange(x)==='major'))
- const hasDuplicates=$derived(actionable.some(x=>!!x.duplicateOf))
+ // Remember exact repeated offers only for the lifetime of this view.
+ let repeated=$state.raw(new Set<string>())
+ const offer=(x:Row)=>JSON.stringify([x.key,x.installed,x.available])
+ const repeats=(x:Row)=>!!repeated.size&&repeated.has(offer(x))
+ function bulkCandidate(x:Row){
+  if(x.pinned||x.pinsUnknown||x.duplicateOf||x.running||repeats(x)||!known(x.installed)||!known(x.available))return false
+  // Exclude numeric downgrades and equivalent versions. Opaque hashes still need manual review in the plan.
+  return classifyChange(x)!=='unknown'||![x.installed,x.available].every(v=>/^[vV=]?[0-9]+(?:[.][0-9]+){1,3}$/.test(v!.trim()))
+ }
  const startupMatch=(x:Row,k:string)=>k==='all'||(k==='critical'?x.critical:k==='broken'?x.broken:k==='on'?x.on:!x.on)
  const visible=$derived.by(()=>{
   const list=matched.filter(x=>{
@@ -103,7 +110,8 @@
     if(extended&&(isManual(x)!==manual||(source&&source!==x.manager)))return false
     if(wingetFilter==='pinned')return !!x.pinned
     if(wingetFilter==='unpinned')return !x.pinned
-    if(wingetFilter==='safe')return !x.running&&!x.pinned&&!x.duplicateOf&&!x.pinsUnknown&&['patch','minor'].includes(classifyChange(x))
+    if(wingetFilter==='safe')return bulkCandidate(x)&&['patch','minor'].includes(classifyChange(x))
+    if(wingetFilter==='review')return repeats(x)||classifyChange(x)==='unknown'
     if(wingetFilter==='major')return classifyChange(x)==='major'
     if(wingetFilter==='running')return !!x.running
     if(wingetFilter==='dup')return !!x.duplicateOf
@@ -211,7 +219,11 @@
    const response=await call<{worker:string,checkedAt?:string,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown,sources:targets})
    const next=response.batches
    batches=targets?[...batches.filter(b=>!targets.includes(b.manager)),...next]:next
-   if(source&&!batches.some(b=>b.manager===source)){source='';manual=false}
+   if(source){
+    const active=batches.find(b=>b.manager===source)
+    if(!active)source=''
+    manual=!!active?.rows.some(isManual)
+   }else if(!batches.some(b=>b.rows.some(isManual)))manual=false
    missing=response.missing??[]
    rows=batches.flatMap(b=>b.rows)
    applyCenterMeta(response.duplicates,response.running)
@@ -254,8 +266,7 @@
   if(ids.length)return act('update',ids)
   return open('winget')
  }
- const unpinnedVisible=$derived(visible.filter(x=>!x.running&&!x.pinsUnknown&&!x.pinned&&!x.duplicateOf&&known(x.installed)&&known(x.available)))
- const safeVisible=$derived(unpinnedVisible.filter(x=>['patch','minor'].includes(classifyChange(x))))
+ const unpinnedVisible=$derived(visible.filter(bulkCandidate))
  const confirmMajorCount=$derived(confirmRows.filter(x=>classifyChange(x)==='major').length)
  const confirmAdminCount=$derived(confirmRows.filter(x=>!!x.mayNeedAdmin).length)
  const confirmRunning=$derived(confirmRows.filter(x=>!!x.running))
@@ -323,7 +334,11 @@
        return result.success&&result.state==='Updated'&&prev&&next&&prev.installed===next.installed&&prev.available===next.available
         ?{...result,stillOffered:true}:result
       })
-      if(results.some(r=>r.stillOffered)&&result.historySaved!==false)note=t('Review')
+      const unchanged=results.filter(r=>r.stillOffered)
+      if(unchanged.length){
+       repeated=new Set([...repeated,...unchanged.map(r=>offer(after.get(r.key)!))])
+       if(result.historySaved!==false)note=t('Review')
+      }
      }catch{refreshError=true}
      return
     }
@@ -360,7 +375,7 @@
  {/if}
  {#if tab==='winget'}
     <div class="wg-summary-actions">
-     <button class="scope" disabled={!!busy} aria-pressed={extended} onclick={center}>{extended?'WinGet':t('Scan all sources')}</button>
+     <button class="scope" disabled={!!busy} aria-pressed={extended} onclick={center}>{extended?'← WinGet':t('Scan all sources')}</button>
      <details {@attach attachMenu} class="more">
       <summary aria-label={t('Settings')}>•••</summary>
       <div class="menu">
@@ -371,10 +386,7 @@
        <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void copyDiagnostics()}}><FileOutput/>{t('Copy diagnostics')}</button>
       </div>
      </details>
-     {#if !manual&&safeVisible.length&&safeVisible.length<unpinnedVisible.length}
-      <button type="button" class="safe-btn" data-safe-updates disabled={!!busy} onclick={()=>act('update',safeVisible.map(x=>x.id))}>{t('Patch + minor')} · {safeVisible.length}</button>
-     {/if}
-     {#if !manual}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{t('Update all')} · {unpinnedVisible.length}</button>{/if}
+     {#if !manual&&!selection.length}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{source||query.trim()||wingetFilter!=='all'?t('Update'):t('Update all')} · {unpinnedVisible.length}</button>{/if}
      <button type="button" class="wg-check" aria-label={t('Check again')} title={t('Check again')} disabled={!!busy} onclick={()=>open('winget')}><RefreshCw/></button>
     </div>
  {:else if tab!=='tweaks'}<button disabled={!!busy} title={t('Refresh')} aria-label={t('Refresh')} onclick={()=>open(tab)}><RefreshCw/></button>{/if}</div>
@@ -405,14 +417,6 @@
 </dialog>
 {#if tab==='winget'&&extended}
  <div class="sources" aria-live="polite">
-  <button disabled={!!busy&&!loading} aria-pressed={!source&&!manual} onclick={()=>{source='';manual=false;picked=[];wingetFilter='all'}}>{t('All')} · {actionable.length}</button>
-  {#each batches as b (b.manager)}
-   <button class={{issue:!!b.state}} aria-pressed={source===b.manager} disabled={!!busy&&!loading}
-    onclick={()=>{source=source===b.manager?'':b.manager;manual=!!source&&b.rows.some(isManual);picked=[];wingetFilter='all'}}>
-    {b.manager} <b>{b.rows.length}</b>{#if b.state} · {t(b.state)}{/if}
-   </button>
-  {/each}
-  {#if tools.length}<button disabled={!!busy&&!loading} aria-pressed={manual&&!source} onclick={()=>{manual=true;source='';picked=[];wingetFilter='all'}}>{t('On demand')} · {tools.length}</button>{/if}
   {#if !loading&&source}<button type="button" data-refresh-source disabled={!!busy} onclick={()=>refreshSources([source])}><RefreshCw/>{t('Refresh source')}</button>{/if}
   {#if !loading&&failedSources.length}<button class="issue" data-retry-sources disabled={!!busy} onclick={retryFailedSources}><RefreshCw/>{t('Retry failed sources')} · {failedSources.length}</button>{/if}
   {#if loading}
@@ -475,17 +479,29 @@
    <h2 class="wg-count">{t('Available updates: {0}', actionable.length.toLocaleString(document.documentElement.lang))}</h2>
    {#if data?.state!=='missing'&&data?.state!=='error'}
     <div class="wg-controls" inert={!!busy}>
-     {#if !manual&&visible.length&&!selection.length}<button disabled={wingetFilter!=='pinned'&&!unpinnedVisible.length} onclick={()=>picked=(wingetFilter==='pinned'?visible.filter(eligible):unpinnedVisible).map(x=>x.id)}>{t('Select all')}</button>{/if}
+     {#if !manual&&!selection.length}<button disabled={!visible.length||wingetFilter!=='pinned'&&!unpinnedVisible.length} onclick={()=>picked=(wingetFilter==='pinned'?visible.filter(eligible):unpinnedVisible).map(x=>x.id)}>{t('Select all')}</button>{/if}
      <input class="field" data-search aria-label={t('Search')} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>
-     {#if !manual}<div class="segmented" role="group" aria-label={t('Source')}>
-      <button type="button" class={{ active: wingetFilter==='all' }} aria-pressed={wingetFilter==='all'} onclick={()=>wingetFilter='all'}>{t('All')}</button>
-      {#if actionable.length}<button type="button" class={{ active: wingetFilter==='safe' }} aria-pressed={wingetFilter==='safe'} onclick={()=>wingetFilter='safe'}>{t('Patch + minor')}</button>{/if}
-      {#if hasMajor||wingetFilter==='major'}<button type="button" class={{ active: wingetFilter==='major' }} aria-pressed={wingetFilter==='major'} onclick={()=>wingetFilter='major'}>{t('Major')}</button>{/if}
-      <button type="button" class={{ active: wingetFilter==='pinned' }} aria-pressed={wingetFilter==='pinned'} onclick={()=>wingetFilter='pinned'}>{t('Pinned')}</button>
-      <button type="button" class={{ active: wingetFilter==='unpinned' }} aria-pressed={wingetFilter==='unpinned'} onclick={()=>wingetFilter='unpinned'}>{t('Not pinned')}</button>
-      {#if actionable.some(x=>x.running)||wingetFilter==='running'}<button aria-pressed={wingetFilter==='running'} onclick={()=>wingetFilter='running'}>{t('Running now')}</button>{/if}
-      {#if hasDuplicates||wingetFilter==='dup'}<button type="button" class={{ active: wingetFilter==='dup' }} aria-pressed={wingetFilter==='dup'} onclick={()=>wingetFilter='dup'}>{t('Duplicates')}</button>{/if}
-     </div>{/if}
+     {#if extended}
+      <select class="manager-filter" aria-label={t('Source')} value={source||(manual?'manual':'')} onchange={e=>{
+       const key=e.currentTarget.value
+       source=key==='manual'?'':key
+       manual=key==='manual'||!!batches.find(b=>b.manager===key)?.rows.some(isManual)
+       picked=[];wingetFilter='all'
+      }}>
+       <option value="">{t('Source')} · {t('All')}</option>
+       {#if tools.length}<option value="manual">{t('On demand')} · {tools.length}</option>{/if}
+       {#each batches as b (b.manager)}
+        <option value={b.manager}>{b.manager} · {b.rows.length}{b.state?' · '+t(b.state):''}</option>
+       {/each}
+      </select>
+     {/if}
+     {#if !manual}
+      <select class="update-filter" aria-label={t('Filter')} bind:value={wingetFilter} onchange={()=>picked=[]}>
+       {#each [['all','All'],['safe','Patch + minor'],['major','Major'],['review','Needs review'],['pinned','Pinned'],['unpinned','Not pinned'],['running','Running now'],['dup','Duplicates']] as [value,label]}
+        <option {value}>{value==='all'?t('Filter')+' · ':''}{t(label)}</option>
+       {/each}
+      </select>
+     {/if}
      {#if checkedAt&&!loading}<small class="checked-age">{ageLabel(checkedAt)}</small>{/if}
     </div>
     {#if data?.partial}<p class="wg-warn" role="status">{t('Partial list: some rows could not be read.')}</p>{/if}
@@ -568,6 +584,7 @@
         <b>{mask(x.name)}</b>
         {#if ch==='major'}<span class="pill-badge warn">{t('Major')}</span>{:else if ch==='minor'||ch==='patch'}<span class="pill-badge">{changeLabel(ch)}</span>{/if}
         {#if x.duplicateOf}<span class="pill-badge">{t('Duplicate of {0}',x.duplicateOf)}</span>{/if}
+        {#if repeats(x)}<span class="pill-badge warn">{t('Still offered after refresh')}</span>{/if}
         {#if x.running}<span class="pill-badge warn">{t('Running now')}</span>{/if}
         {#if x.mayNeedAdmin}<span class="pill-badge">UAC</span>{/if}
         {#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.ignoredVersion}<span class="pill-badge">{t('Skipped {0}',x.ignoredVersion)}</span>{:else if x.pinned}<span class="pill-badge">{t('Pinned')}</span>{/if}
@@ -706,9 +723,10 @@
 </fieldset>
 <style>
  .sources{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 12px}
- .sources button,.scope,.safe-btn{min-height:34px;background:var(--panel);border:1px solid var(--hairline);font-size:13px;border-radius:12px}
- .sources b{color:var(--muted);font-variant-numeric:tabular-nums}
- .sources button[aria-pressed=true]{color:var(--mint);background:var(--tint);border-color:currentColor}
+ .sources button,.scope{min-height:34px;background:var(--panel);border:1px solid var(--hairline);font-size:13px;border-radius:12px}
+ .sources:not(:has(button)){display:none}
+ .wg-controls select{max-width:190px;min-width:0;flex:0 1 155px}
+ @media(max-width:980px){.wg-controls select{flex-basis:135px}}
  .sources .issue{border-style:dashed}
  .source-diag{margin:0 0 12px;padding:8px 12px;background:var(--panel);border:1px solid var(--hairline);border-radius:12px;font-size:12.5px}
  .source-diag summary{cursor:pointer;color:var(--muted);font-weight:600}
@@ -766,7 +784,7 @@
  .wg-check{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface-recessed);color:var(--ink);font-weight:600;font-size:13px}
  .wg-check:hover:not(:disabled){background:var(--hover)}
  .wg-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
- .wg-controls .field{flex:1 1 220px;min-width:0;width:auto}
+ .wg-controls .field{flex:1 1 115px;min-width:0;width:auto}
  .wg-warn{margin:0;padding:8px 12px;border-radius:10px;background:var(--tint);color:var(--ink);font-size:12.5px}
  .wg-list{display:flex;flex-direction:column;gap:0;margin:12px 0;border-radius:16px;background:var(--panel)}
  .wg-card{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border:0;border-radius:0;background:none}
