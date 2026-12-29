@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- Updates: localized human explanations and next-step hints for every failure reason, with raw exit codes tucked into Details; up to six package managers polled concurrently; the Scan all sources choice is remembered across navigation.
+- Updates UI: contradictory Completed 0/N status removed under failed results, and update failure cards now separate the human reason from technical details.
+- Dashboard and Cleanup: welcome card explains the review-before-action promise, the Updates tile reflects 20 sources + self-update, Hub tables use multi-row loading skeletons, and an empty cleanup profile has an illustrated state.
+- Tweaks: overview states that all 53 per-user tweaks are reversible and the 3 AI checks are read-only; 936 locale keys stay synced across all 9 languages.
+- Demo and showcase: offline demo lists all 20 update sources (10 active batches + 10 unavailable diagnostics), adds an `#updates` route, README/README.ru and the landing page document the next-gen preview with honest UniGetUI/WizTree/BleachBit comparisons, and the landing hero explains the 30-second start, `asInvoker` and zero telemetry.
+- Tests: 1,397 C# console checks including a guard for localized update reason keys; release build, Svelte, JavaScript and Playwright suites remain green.
+
 ## [2.1.0] - 2026-12-29
 
 - Updates now covers 19 external sources plus Cleanup Studio's own update check. Cargo, pnpm, pipx, Bun, Composer, PowerShell 7, Cursor and VSCodium join the existing sources. Some actions run on demand. Results stream in as each check finishes. Retry one source or just the failures without losing results on cancellation.
