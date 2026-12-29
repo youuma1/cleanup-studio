@@ -591,10 +591,13 @@ namespace CleanupStudio {
             internal VerifiedRead(FileStream stream,DirectoryLease lease) {Stream=stream;parents=lease;}
             public void Dispose() {try {Stream.Dispose();}finally{parents?.Dispose();}}
         }
-        internal static VerifiedRead OpenRegularRead(string path,bool allowReplace=false,bool allowHardLinks=false,bool sequentialScan=false) {
+        internal static VerifiedRead OpenRegularRead(string path,bool allowReplace=false,bool allowHardLinks=false,bool sequentialScan=false,DirectoryLease pinnedParent=null) {
             if(!IsAbsoluteDrivePath(path))throw new IOException("Ожидался обычный путь к файлу.");
             path=NormalizePath(path);
-            var parents=HoldDirectory(Path.GetDirectoryName(path));
+            string parent=Path.GetDirectoryName(path);
+            if(pinnedParent!=null&&(pinnedParent.Last.IsClosed||!String.Equals(parent,pinnedParent.PinnedPath,StringComparison.Ordinal)))
+                throw new IOException("Invalid pinned parent");
+            var parents=pinnedParent==null?HoldDirectory(parent):null;
             SafeFileHandle handle=null;
             try {
                 uint flags=OpenReparsePoint|(sequentialScan?0x08000000u:0u);
@@ -607,7 +610,7 @@ namespace CleanupStudio {
                 if((data.Attributes&0x441410)!=0 || (data.Links!=1 && !allowHardLinks) || !SamePath(path,handle))
                     throw new IOException("Файл перенаправлен или недоступен: "+path);
                 return new VerifiedRead(new FileStream(handle,FileAccess.Read,sequentialScan?65536:4096),parents);
-            } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
+            } catch {if(handle!=null)handle.Dispose();parents?.Dispose();throw;}
         }
         internal static void PublishRegularFile(string source,string destination,VerifiedRead existing) {
             PublishFile(source,destination,existing,false);

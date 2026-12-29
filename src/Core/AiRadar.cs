@@ -630,7 +630,8 @@ internal static partial class AiRadar {
         result.TotalModels=result.Items.Count(x=>x.Kind=="model");
         result.LogicalBytes=result.Items.Sum(x=>x.LogicalBytes);
         result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token,out result.SharedBytes,out var physicalEntries);
-        // Preserve directory locality until physical IDs have been read.
+        // Preserve directory locality for reads opened with pinned ancestry.
+        ReadGgufMetadata(result.Items,token);
         result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         DetectDuplicates(result,token);
         result.BlobGraph=AiBlobGraph.Build(result.Items,physicalEntries);
@@ -643,12 +644,30 @@ internal static partial class AiRadar {
                 if(item.Kind=="model"&&summary.SharedBlobCount>item.SharedBlobCount)
                     item.SharedBlobCount=summary.SharedBlobCount;
             }
-            if(item.Kind=="model"&&!item.CloudOnly&&!string.IsNullOrEmpty(item.PrimaryWeightPath)&&
-               (item.Format is "gguf" or "ollama" || item.PrimaryWeightPath.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase))){
-                item.Gguf=GgufHeader.TryRead(item.PrimaryWeightPath);
-            }
         }
         result.Hardware=(options.HardwareProvider??HardwareCapacity.Probe)();
         return result;
+    }
+
+    static void ReadGgufMetadata(IEnumerable<AiRadarItem> items,CancellationToken token){
+        FileGuard.DirectoryLease parent=null;
+        string directory=null;
+        try {
+            foreach(var item in items){
+                token.ThrowIfCancellationRequested();
+                string path=item.PrimaryWeightPath;
+                if(item.Kind!="model"||item.CloudOnly||string.IsNullOrEmpty(path)||
+                   (item.Format is not ("gguf" or "ollama")&&!path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase)))continue;
+                string next=Path.GetDirectoryName(path);
+                if(!string.Equals(next,directory,StringComparison.Ordinal)){
+                    parent?.Dispose();
+                    directory=next;
+                    parent=null;
+                    try{parent=FileGuard.HoldDirectory(directory);}
+                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){}
+                }
+                if(parent!=null)item.Gguf=GgufHeader.TryRead(path,parent);
+            }
+        } finally {parent?.Dispose();}
     }
 }

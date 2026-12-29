@@ -697,6 +697,8 @@ internal static class AiDependencyTests {
             string liveHex=Convert.ToHexString(SHA256.HashData(ggufBytes)).ToLowerInvariant();
             string liveBlob=Path.Combine(orphBlobs,"sha256-"+liveHex);
             File.WriteAllBytes(liveBlob,ggufBytes);
+            using(var wrongParent=FileGuard.HoldDirectory(orphMan))
+                check(GgufHeader.TryRead(liveBlob,wrongParent)==null,"GGUF reads reject a pin for an unrelated directory");
             File.WriteAllText(Path.Combine(orphMan,"8b"),JsonSerializer.Serialize(new{layers=new[]{new{digest="sha256:"+liveHex}}}));
             string orphanHex=new string('a',64);
             string orphanBlob=Path.Combine(orphBlobs,"sha256-"+orphanHex);

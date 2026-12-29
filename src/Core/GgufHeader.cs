@@ -24,10 +24,10 @@ internal static class GgufHeader {
     const int MaxStringLen = 4096;
     const int HeaderSize = 24;
 
-    internal static GgufInfo TryRead(string path) {
+    internal static GgufInfo TryRead(string path,FileGuard.DirectoryLease pinnedParent) {
         if(string.IsNullOrWhiteSpace(path))return null;
         try {
-            using var file = FileGuard.OpenRegularRead(path,allowHardLinks:true);
+            using var file = FileGuard.OpenRegularRead(path,allowHardLinks:true,pinnedParent:pinnedParent);
             return TryParse(file.Stream);
         } catch {
             return null;
