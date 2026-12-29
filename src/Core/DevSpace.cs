@@ -19,7 +19,10 @@ internal sealed class DevSpace {
         internal List<ScanEntry> Dirs=new();
         internal long Recoverable=>Files.Sum(f=>f.Length);
     }
-    static bool Is(string name,params string[] names)=>names.Contains(name,StringComparer.OrdinalIgnoreCase);
+    static bool Is(string name,params ReadOnlySpan<string> names) {
+        foreach(var candidate in names)if(string.Equals(candidate,name,StringComparison.OrdinalIgnoreCase))return true;
+        return false;
+    }
     static bool Manifest(string name,string kind)=>kind switch {
         "Node.js"=>Is(name,"package.json"),
         "Rust"=>Is(name,"Cargo.toml"),
@@ -62,13 +65,14 @@ internal sealed class DevSpace {
     }
     static bool Access(Exception ex)=>ex is IOException or UnauthorizedAccessException or Win32Exception;
     internal static bool Protected(string path) {
-        foreach(var folder in new[]{Environment.SpecialFolder.Windows,Environment.SpecialFolder.ProgramFiles,
-            Environment.SpecialFolder.ProgramFilesX86,Environment.SpecialFolder.CommonApplicationData,Environment.SpecialFolder.System}) {
+        foreach(var folder in SystemFolders) {
             var dir=Environment.GetFolderPath(folder);
             if(dir.Length>0 && (Is(path,dir)||path.StartsWith(dir+"\\",StringComparison.OrdinalIgnoreCase)))return true;
         }
         return false;
     }
+    static readonly Environment.SpecialFolder[] SystemFolders=[Environment.SpecialFolder.Windows,Environment.SpecialFolder.ProgramFiles,
+            Environment.SpecialFolder.ProgramFilesX86,Environment.SpecialFolder.CommonApplicationData,Environment.SpecialFolder.System];
     internal readonly List<Artifact> Items=new();
     internal readonly ScanTotals Stats=new();
     internal void Scan(string root,Exclusions rules,CancellationToken token) {
