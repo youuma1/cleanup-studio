@@ -717,7 +717,6 @@
   "Local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Select models to move them to reversible Quarantine or delete permanently to free disk space right away. Shared Ollama layers and ComfyUI output are preserved.": "Local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Select models to move them to reversible Quarantine or delete permanently to free disk space right away. Shared Ollama layers and ComfyUI output are preserved.",
   "Operation failed. Close running AI servers and rescan.": "Operation failed. Close running AI servers and rescan.",
   "Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.": "Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.",
-  "Shared component · read only": "Shared component · read only",
   "TTL expired": "TTL expired",
   "Windows 11 Classic": "Windows 11 Classic",
   "Gaming & Speed": "Gaming & Speed",
@@ -797,7 +796,6 @@
   "Caches, temp files and Recycle Bin": "Caches, temp files and Recycle Bin",
   "Local LLM weights and caches": "Local LLM weights and caches",
   "Exact SHA-256 copy finder": "Exact SHA-256 copy finder",
-  "Reversible Windows settings": "Reversible Windows settings",
   "See what takes up space. Scanning leaves your files in place.": "See what takes up space. Scanning leaves your files in place.",
   "Welcome to Cleanup Studio": "Welcome to Cleanup Studio",
   "No admin required": "No admin required",
@@ -923,7 +921,6 @@
   "Check your internet connection, proxy or DNS settings, then retry.": "Check your internet connection, proxy or DNS settings, then retry.",
   "Resolve the dependency conflict with the manager's own tools, then retry.": "Resolve the dependency conflict with the manager's own tools, then retry.",
   "Restart the app or clear the manager cache, then check for updates again.": "Restart the app or clear the manager cache, then check for updates again.",
-  "Restart Windows, then check for updates again.": "Restart Windows, then check for updates again.",
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Open Details for the manager output, or copy diagnostics when reporting the issue.",
   "Retry when the system is less busy, or update from the app itself.": "Retry when the system is less busy, or update from the app itself.",
   "Check the installed version before retrying.": "Check the installed version before retrying.",
@@ -960,7 +957,6 @@
   "Paused": "Paused",
   "20 package sources + system updates": "20 package sources + system updates",
   "Managed": "Managed",
-  "Administrator approval required": "Administrator approval required",
   "Downloading update…": "Downloading update…",
   "Preparing update…": "Preparing update…",
   "Restarting to install…": "Restarting to install…",
@@ -973,5 +969,6 @@
   "Rollback failed. Reinstall from the release page.": "Rollback failed. Reinstall from the release page.",
   "This copy is managed by Scoop or WinGet. Use the command above.": "This copy is managed by Scoop or WinGet. Use the command above.",
   "Installation changed since the update check. Check again.": "Installation changed since the update check. Check again.",
-  "Updates cannot be installed in this folder. Use the release page.": "Updates cannot be installed in this folder. Use the release page."
+  "Updates cannot be installed in this folder. Use the release page.": "Updates cannot be installed in this folder. Use the release page.",
+  "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.": "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually."
 }

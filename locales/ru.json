@@ -717,7 +717,6 @@
   "Local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Select models to move them to reversible Quarantine or delete permanently to free disk space right away. Shared Ollama layers and ComfyUI output are preserved.": "Локальные AI-модели (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) и кэши ML/vLLM. Выберите модели для обратимой отправки в карантин или безвозвратного удаления, чтобы сразу освободить место. Общие слои Ollama и папка ComfyUI output сохраняются.",
   "Operation failed. Close running AI servers and rescan.": "Операция не выполнена. Закройте запущенные AI-серверы и повторите сканирование.",
   "Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.": "Удалить выбранные AI-модели и кэши безвозвратно? ({0} · {1}) Это действие нельзя отменить. Общие слои Ollama будут сохранены.",
-  "Shared component · read only": "Общий компонент · только чтение",
   "TTL expired": "Срок истёк",
   "Windows 11 Classic": "Классическая Windows 11",
   "Gaming & Speed": "Игры и скорость",
@@ -797,7 +796,6 @@
   "Caches, temp files and Recycle Bin": "Кэши, временные файлы и Корзина",
   "Local LLM weights and caches": "Локальные веса и кэши LLM",
   "Exact SHA-256 copy finder": "Точный поиск копий по SHA-256",
-  "Reversible Windows settings": "Обратимые настройки Windows",
   "See what takes up space. Scanning leaves your files in place.": "Узнайте, что занимает место. Сканирование не меняет ваши файлы.",
   "Welcome to Cleanup Studio": "Добро пожаловать в Cleanup Studio",
   "No admin required": "Без прав администратора",
@@ -923,7 +921,6 @@
   "Check your internet connection, proxy or DNS settings, then retry.": "Проверьте подключение к интернету, прокси и DNS, затем повторите.",
   "Resolve the dependency conflict with the manager's own tools, then retry.": "Устраните конфликт зависимостей средствами самого менеджера и повторите.",
   "Restart the app or clear the manager cache, then check for updates again.": "Перезапустите приложение или очистите кэш менеджера, затем проверьте обновления снова.",
-  "Restart Windows, then check for updates again.": "Перезапустите Windows и проверьте обновления снова.",
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Откройте «Подробности», чтобы увидеть вывод менеджера, или скопируйте диагностику для сообщения о проблеме.",
   "Retry when the system is less busy, or update from the app itself.": "Повторите, когда система будет менее загружена, или обновите само приложение.",
   "Check the installed version before retrying.": "Проверьте установленную версию перед повтором.",
@@ -960,7 +957,6 @@
   "Paused": "Приостановлено",
   "20 package sources + system updates": "20 источников ПО + обновления системы",
   "Managed": "Управляется менеджером",
-  "Administrator approval required": "Требуется подтверждение администратора",
   "Downloading update…": "Загрузка обновления…",
   "Preparing update…": "Подготовка обновления…",
   "Restarting to install…": "Перезапуск для установки…",
@@ -973,5 +969,6 @@
   "Rollback failed. Reinstall from the release page.": "Откат не удался. Переустановите вручную со страницы релиза.",
   "This copy is managed by Scoop or WinGet. Use the command above.": "Эта копия управляется Scoop или WinGet. Используйте команду выше.",
   "Installation changed since the update check. Check again.": "Установка изменилась после проверки обновлений. Проверьте снова.",
-  "Updates cannot be installed in this folder. Use the release page.": "Обновления нельзя установить в эту папку. Используйте страницу релиза."
+  "Updates cannot be installed in this folder. Use the release page.": "Обновления нельзя установить в эту папку. Используйте страницу релиза.",
+  "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.": "Путь к папке программы слишком длинный для автоматического обновления. Перенесите Cleanup Studio в более короткий путь или скачайте новый архив вручную."
 }

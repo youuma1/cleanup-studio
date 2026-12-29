@@ -12,6 +12,8 @@ internal sealed record InstallContext(
     internal bool IsPortable => Kind == InstallKind.Portable;
     internal bool IsInstaller => Kind == InstallKind.Installer;
     internal bool IsManaged => Kind == InstallKind.Managed;
+    internal bool PortablePathTooLong => IsPortable &&
+        (string.IsNullOrWhiteSpace(AppDir) || !InstallMode.PortablePathAllowed(Path.Combine(AppDir, UpdatePackage.Executable)));
 }
 
 internal static class InstallMode {
@@ -125,6 +127,7 @@ internal static class InstallMode {
             throw new InvalidDataException();
         return [
             "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS",
+            "/CLEANUPRELAUNCH=1",
             context.Scope == "machine" ? "/ALLUSERS" : "/CURRENTUSER",
             "/DIR=" + baseDir.TrimEnd('\\')
         ];
@@ -143,6 +146,11 @@ internal static class InstallMode {
     }
 
     internal static bool NeedsRunAs(InstallContext context) => context.IsInstaller && context.Scope == "machine";
+
+    // PowerShell 5.1 cannot start an executable whose path reaches MAX_PATH (error 206).
+    internal const int PortablePathLimit = 260;
+    internal static bool PortablePathAllowed(string exePath) =>
+        !string.IsNullOrEmpty(exePath) && exePath.Length < PortablePathLimit;
 
     internal static void ValidateReleaseAsset(string name, InstallContext context) {
         if(string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name ||

@@ -33,7 +33,8 @@ internal sealed partial class Shell {
         UpdatePackage selected=null;
         string unavailable=null;
         if(result.UpdateAvailable&&!result.VersionOnly&&!context.IsManaged){
-            try{
+            if(context.PortablePathTooLong)unavailable="pathTooLong";
+            else try{
                 selected=await Task.Run(()=>UpdatePackage.SelectFor(result,context),token);
             }catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or ArgumentException){
                 unavailable=error is InvalidOperationException?"missingAsset":"releaseUnavailable";

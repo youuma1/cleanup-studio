@@ -717,7 +717,6 @@
   "Local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Select models to move them to reversible Quarantine or delete permanently to free disk space right away. Shared Ollama layers and ComfyUI output are preserved.": "ローカル AI モデル（Ollama、HuggingFace、LM Studio、ComfyUI、Jan、KoboldCpp）と ML/vLLM キャッシュ。モデルを選択して復元可能な隔離領域に移動するか、完全に削除してすぐに容量を解放できます。Ollama の共有レイヤーと ComfyUI の出力は保護されます。",
   "Operation failed. Close running AI servers and rescan.": "操作に失敗しました。実行中の AI サーバーを終了して再スキャンしてください。",
   "Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.": "選択した AI モデル／キャッシュを完全に削除しますか？（{0} · {1}）この操作は取り消せません。Ollama の共有ブロブは保護されます。",
-  "Shared component · read only": "共有コンポーネント · 読み取り専用",
   "TTL expired": "期限切れ",
   "Windows 11 Classic": "クラシック Windows 11",
   "Gaming & Speed": "ゲームと高速化",
@@ -797,7 +796,6 @@
   "Caches, temp files and Recycle Bin": "キャッシュ・一時ファイル・ごみ箱",
   "Local LLM weights and caches": "ローカル LLM の重みとキャッシュ",
   "Exact SHA-256 copy finder": "SHA-256 による完全一致検索",
-  "Reversible Windows settings": "元に戻せる Windows 設定",
   "See what takes up space. Scanning leaves your files in place.": "容量を占めているものを確認できます。スキャンでファイルが変更されることはありません。",
   "Welcome to Cleanup Studio": "Cleanup Studio へようこそ",
   "No admin required": "管理者権限は不要",
@@ -923,7 +921,6 @@
   "Check your internet connection, proxy or DNS settings, then retry.": "インターネット接続、プロキシ、DNS の設定を確認してから再試行してください。",
   "Resolve the dependency conflict with the manager's own tools, then retry.": "マネージャー自体のツールで依存関係の競合を解決してから、再試行してください。",
   "Restart the app or clear the manager cache, then check for updates again.": "アプリを再起動するかマネージャーのキャッシュを消去してから、更新を再確認してください。",
-  "Restart Windows, then check for updates again.": "Windows を再起動してから、更新を再確認してください。",
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "［詳細］を開いてマネージャーの出力を確認するか、問題を報告する際に診断情報をコピーしてください。",
   "Retry when the system is less busy, or update from the app itself.": "システムの負荷が低いときに再試行するか、アプリ自体から更新してください。",
   "Check the installed version before retrying.": "再試行する前に、インストール済みのバージョンを確認してください。",
@@ -960,7 +957,6 @@
   "Paused": "一時停止中",
   "20 package sources + system updates": "20 個のパッケージソース + システム更新",
   "Managed": "管理対象",
-  "Administrator approval required": "管理者の承認が必要です",
   "Downloading update…": "更新をダウンロード中…",
   "Preparing update…": "更新を準備中…",
   "Restarting to install…": "インストールのため再起動中…",
@@ -973,5 +969,6 @@
   "Rollback failed. Reinstall from the release page.": "ロールバックに失敗しました。リリース ページから再インストールしてください。",
   "This copy is managed by Scoop or WinGet. Use the command above.": "このコピーは Scoop または WinGet で管理されています。上のコマンドを使用してください。",
   "Installation changed since the update check. Check again.": "更新確認後にインストールが変更されました。もう一度確認してください。",
-  "Updates cannot be installed in this folder. Use the release page.": "このフォルダーには更新をインストールできません。リリース ページを使用してください。"
+  "Updates cannot be installed in this folder. Use the release page.": "このフォルダーには更新をインストールできません。リリース ページを使用してください。",
+  "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.": "アプリのフォルダー パスが長すぎるため自動更新できません。Cleanup Studio を短いパスに移動するか、新しいアーカイブを手動でダウンロードしてください。"
 }

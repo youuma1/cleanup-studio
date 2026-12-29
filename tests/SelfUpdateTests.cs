@@ -82,9 +82,23 @@ internal static class SelfUpdateTests {
         string spaced = Path.Combine(binRoot, "Program Files", "Cleanup Studio");
         var setup = InstallMode.SetupArguments(user, spaced);
         check(setup.Contains("/VERYSILENT") && setup.Contains("/CURRENTUSER") && setup.Contains("/DIR=" + spaced) &&
+              setup.Contains("/CLEANUPRELAUNCH=1") &&
               InstallMode.SetupCommandLine(user, spaced).Contains("/DIR=\"" + spaced + "\"") &&
               InstallMode.SetupArguments(machine, spaced).Contains("/ALLUSERS"),
-            "InstallMode builds silent current-user/all-users installer arguments");
+            "InstallMode builds silent current-user/all-users installer arguments with update-only relaunch");
+        string longDir = Path.Combine(root, new string('a', 245));
+        string longExe = Path.Combine(longDir, UpdatePackage.Executable);
+        var longContext = new InstallContext(InstallKind.Portable, "user", "x64", "Lite", "", "Lite-x64.zip", longDir, false);
+        check(longExe.Length >= InstallMode.PortablePathLimit && !InstallMode.PortablePathAllowed(longExe) &&
+              InstallMode.PortablePathAllowed(portableExe) && longContext.PortablePathTooLong,
+            "InstallMode blocks portable paths at MAX_PATH before update download");
+        bool longPathRejected = false;
+        try {
+            UpdatePackage dummy = new(new Asset("Lite-x64.zip", 1, new Uri("https://github.com/x"), new Uri("https://api.github.com/x")),
+                new Asset("SHA256SUMS.txt", 1, new Uri("https://github.com/x"), new Uri("https://api.github.com/x")));
+            SelfUpdate.ApplyPortable(dummy, longContext, _ => { }, (_, _) => { }, default).GetAwaiter().GetResult();
+        } catch(UpdateException error) { longPathRejected = error.Code == "pathTooLong"; }
+        check(longPathRejected, "Portable self-update rejects MAX_PATH folders before download or swap");
         reject(() => InstallMode.SetupArguments(user, "relative\\dir"), "InstallMode rejects relative install dirs");
         reject(() => InstallMode.SetupArguments(user, "C:\\bad\"dir"), "InstallMode rejects quotes in install dirs");
         InstallMode.ValidateReleaseAsset("CleanupStudio-2.2.0-Setup-x64.exe", user);
@@ -195,6 +209,7 @@ internal static class SelfUpdateTests {
                Shell.ErrorCode(new UpdateException("uacCancelled"), true, 1) == -32016 &&
                Shell.ErrorCode(new UpdateException("managed"), true, 1) == -32019 &&
                Shell.ErrorCode(new UpdateException("readOnly"), true, 1) == -32022 &&
+               Shell.ErrorCode(new UpdateException("pathTooLong"), true, 1) == -32026 &&
                Shell.ErrorCode(new InvalidDataException(), true, 1) == -32000;
     }
 }

@@ -96,9 +96,12 @@ internal static class SelfUpdate {
     }
 
     internal static async Task ApplyPortable(UpdatePackage plan, InstallContext context, Action<long> progress, Action<string, string> stage, CancellationToken token) {
-        if(!context.IsPortable || plan == null)throw new UpdateException("installFailed");
+        if(!context.IsPortable)throw new UpdateException("installFailed");
         string baseDir = context.AppDir;
+        if(string.IsNullOrWhiteSpace(baseDir) || !Path.IsPathFullyQualified(baseDir))throw new UpdateException("installFailed");
         string targetExe = Path.Combine(baseDir, Exe);
+        if(!InstallMode.PortablePathAllowed(targetExe))throw new UpdateException("pathTooLong");
+        if(plan == null)throw new UpdateException("installFailed");
         if(!UpdateSwap.Writable(targetExe))throw new UpdateException(context.NeedsAdmin ? "busy" : "readOnly");
         var id = Guid.NewGuid();
         string dir = TempDir(id);

@@ -61,6 +61,7 @@
    :code===-32019?t('This copy is managed by Scoop or WinGet. Use the command above.')
    :code===-32024?t('Installation changed since the update check. Check again.')
    :code===-32025?t('adminRequired')
+   :code===-32026?t('The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.')
    :code===-32022||code===-32023||code===-32012?t('Use the release page for manual installation.')
    :t('Update failed. Open the release page.')
  }
@@ -68,6 +69,7 @@
   return mode==='installer'?t('Installed'):mode==='managed'?t('Managed'):t('Portable')
  }
  function unavailableText(info:UpdateInfo){
+  if(info.unavailable==='pathTooLong')return t('The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.')
   if(info.unavailable==='missingAsset')return t('This release does not include a package for this build.')
   if(info.unavailable==='readOnly')return t('Updates cannot be installed in this folder. Use the release page.')
   return t('Use the release page for manual installation.')
@@ -95,7 +97,7 @@
      const err=typeof code==='number'?code:-32000
      if(err!==-32800){
        updateError=updateErrorText(err)
-       if([-32012,-32016,-32022,-32024].includes(err))await load().catch(()=>{})
+       if([-32012,-32016,-32022,-32024,-32026].includes(err))await load().catch(()=>{})
      }
      stage=''
    }

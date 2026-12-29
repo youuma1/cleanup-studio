@@ -182,7 +182,7 @@ internal sealed partial class Shell {
             "network"=>-32010,"rateLimited"=>-32011,"missingAsset"=>-32012,"checksum"=>-32013,"disk"=>-32014,
             "busy"=>-32015,"uacCancelled"=>-32016,"rolledBack"=>-32017,"rollbackFailed"=>-32018,
             "managed"=>-32019,"wrongVariant"=>-32020,"installFailed"=>-32021,
-            "readOnly"=>-32022,"releaseUnavailable"=>-32023,"changed"=>-32024,"adminRequired"=>-32025,_=>-32000
+            "readOnly"=>-32022,"releaseUnavailable"=>-32023,"changed"=>-32024,"adminRequired"=>-32025,"pathTooLong"=>-32026,_=>-32000
         }:ex.Message switch {
             "unexpectedStreams"=>-32003,"restoreConflict"=>-32002,"changedSinceScan"=>-32001,_=>-32000
         };

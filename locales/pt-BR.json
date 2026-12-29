@@ -717,7 +717,6 @@
   "Local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Select models to move them to reversible Quarantine or delete permanently to free disk space right away. Shared Ollama layers and ComfyUI output are preserved.": "Modelos de IA locais (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) e caches ML/vLLM. Selecione modelos para movê-los para a Quarentena reversível ou excluí-los permanentemente para liberar espaço agora. Camadas compartilhadas do Ollama e a saída do ComfyUI são preservadas.",
   "Operation failed. Close running AI servers and rescan.": "A operação falhou. Feche os servidores de IA em execução e escaneie novamente.",
   "Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.": "Excluir permanentemente os modelos/caches de IA selecionados? ({0} · {1}) Esta ação não pode ser desfeita. Blobs compartilhados do Ollama serão preservados.",
-  "Shared component · read only": "Componente compartilhado · somente leitura",
   "TTL expired": "TTL expirado",
   "Windows 11 Classic": "Windows 11 Clássico",
   "Gaming & Speed": "Jogos e velocidade",
@@ -797,7 +796,6 @@
   "Caches, temp files and Recycle Bin": "Caches, temporários e Lixeira",
   "Local LLM weights and caches": "Pesos e caches locais de LLM",
   "Exact SHA-256 copy finder": "Busca exata por SHA-256",
-  "Reversible Windows settings": "Ajustes reversíveis do Windows",
   "See what takes up space. Scanning leaves your files in place.": "Veja o que ocupa espaço. A análise mantém seus arquivos intactos.",
   "Welcome to Cleanup Studio": "Boas-vindas ao Cleanup Studio",
   "No admin required": "Sem privilégios de administrador",
@@ -923,7 +921,6 @@
   "Check your internet connection, proxy or DNS settings, then retry.": "Verifique sua conexão com a internet, proxy ou configurações de DNS e tente novamente.",
   "Resolve the dependency conflict with the manager's own tools, then retry.": "Resolva o conflito de dependências com as ferramentas do próprio gerenciador e tente novamente.",
   "Restart the app or clear the manager cache, then check for updates again.": "Reinicie o aplicativo ou limpe o cache do gerenciador e verifique atualizações novamente.",
-  "Restart Windows, then check for updates again.": "Reinicie o Windows e verifique atualizações novamente.",
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Abra “Detalhes” para ver a saída do gerenciador ou copie o diagnóstico ao relatar o problema.",
   "Retry when the system is less busy, or update from the app itself.": "Tente novamente quando o sistema estiver menos ocupado ou atualize pelo próprio aplicativo.",
   "Check the installed version before retrying.": "Verifique a versão instalada antes de tentar novamente.",
@@ -960,7 +957,6 @@
   "Paused": "Pausado",
   "20 package sources + system updates": "20 fontes de pacotes + sistema",
   "Managed": "Gerenciado",
-  "Administrator approval required": "Aprovação de administrador necessária",
   "Downloading update…": "Baixando atualização…",
   "Preparing update…": "Preparando atualização…",
   "Restarting to install…": "Reiniciando para instalar…",
@@ -973,5 +969,6 @@
   "Rollback failed. Reinstall from the release page.": "A reversão falhou. Reinstale pela página da versão.",
   "This copy is managed by Scoop or WinGet. Use the command above.": "Esta cópia é gerenciada pelo Scoop ou WinGet. Use o comando acima.",
   "Installation changed since the update check. Check again.": "A instalação mudou desde a verificação de atualizações. Verifique novamente.",
-  "Updates cannot be installed in this folder. Use the release page.": "Atualizações não podem ser instaladas nesta pasta. Use a página da versão."
+  "Updates cannot be installed in this folder. Use the release page.": "Atualizações não podem ser instaladas nesta pasta. Use a página da versão.",
+  "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.": "O caminho da pasta do aplicativo é longo demais para atualização automática. Mova o Cleanup Studio para um caminho mais curto ou baixe o novo arquivo manualmente."
 }

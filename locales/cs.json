@@ -717,7 +717,6 @@
   "Local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Select models to move them to reversible Quarantine or delete permanently to free disk space right away. Shared Ollama layers and ComfyUI output are preserved.": "Lokální modely AI (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) a mezipaměti ML/vLLM. Vyberte modely pro přesun do vratné karantény nebo trvalé smazání a okamžité uvolnění místa. Sdílené vrstvy Ollama a výstup ComfyUI zůstávají zachovány.",
   "Operation failed. Close running AI servers and rescan.": "Operace selhala. Ukončete běžící AI servery a znovu prohledejte disk.",
   "Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.": "Trvale smazat vybrané modely a mezipaměti AI? ({0} · {1}) Tuto akci nelze vrátit zpět. Sdílené bloky Ollama zůstanou zachovány.",
-  "Shared component · read only": "Sdílená komponenta · pouze ke čtení",
   "TTL expired": "Platnost vypršela",
   "Windows 11 Classic": "Klasické Windows 11",
   "Gaming & Speed": "Hry a rychlost",
@@ -797,7 +796,6 @@
   "Caches, temp files and Recycle Bin": "Mezipaměti, dočasné soubory a Koš",
   "Local LLM weights and caches": "Lokální váhy a mezipaměti LLM",
   "Exact SHA-256 copy finder": "Přesné hledání kopií SHA-256",
-  "Reversible Windows settings": "Vratná nastavení Windows",
   "See what takes up space. Scanning leaves your files in place.": "Zjistěte, co zabírá místo. Kontrola vaše soubory nijak nezmění.",
   "Welcome to Cleanup Studio": "Vítejte v Cleanup Studio",
   "No admin required": "Bez práv správce",
@@ -923,7 +921,6 @@
   "Check your internet connection, proxy or DNS settings, then retry.": "Zkontrolujte připojení k internetu, proxy a nastavení DNS a zkuste to znovu.",
   "Resolve the dependency conflict with the manager's own tools, then retry.": "Vyřešte konflikt závislostí nástroji samotného správce a zkuste to znovu.",
   "Restart the app or clear the manager cache, then check for updates again.": "Restartujte aplikaci nebo vymažte mezipaměť správce a poté znovu zkontrolujte aktualizace.",
-  "Restart Windows, then check for updates again.": "Restartujte Windows a poté znovu zkontrolujte aktualizace.",
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Otevřete „Podrobnosti“ a zobrazte výstup správce, nebo při hlášení problému zkopírujte diagnostiku.",
   "Retry when the system is less busy, or update from the app itself.": "Zkuste to znovu, až bude systém méně vytížený, nebo aktualizujte samotnou aplikaci.",
   "Check the installed version before retrying.": "Před dalším pokusem zkontrolujte nainstalovanou verzi.",
@@ -960,7 +957,6 @@
   "Paused": "Pozastaveno",
   "20 package sources + system updates": "20 zdrojů balíčků + aktualizace systému",
   "Managed": "Spravováno",
-  "Administrator approval required": "Vyžaduje schválení správce",
   "Downloading update…": "Stahování aktualizace…",
   "Preparing update…": "Příprava aktualizace…",
   "Restarting to install…": "Restart pro instalaci…",
@@ -973,5 +969,6 @@
   "Rollback failed. Reinstall from the release page.": "Vrácení selhalo. Přeinstalujte ze stránky vydání.",
   "This copy is managed by Scoop or WinGet. Use the command above.": "Tuto kopii spravuje Scoop nebo WinGet. Použijte příkaz výše.",
   "Installation changed since the update check. Check again.": "Instalace se od kontroly aktualizací změnila. Zkontrolujte znovu.",
-  "Updates cannot be installed in this folder. Use the release page.": "Aktualizace nelze nainstalovat do této složky. Použijte stránku vydání."
+  "Updates cannot be installed in this folder. Use the release page.": "Aktualizace nelze nainstalovat do této složky. Použijte stránku vydání.",
+  "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.": "Cesta ke složce aplikace je pro automatickou aktualizaci příliš dlouhá. Přesuňte Cleanup Studio na kratší cestu nebo stáhněte nový archiv ručně."
 }

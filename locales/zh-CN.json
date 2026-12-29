@@ -717,7 +717,6 @@
   "Local AI models (Ollama, HuggingFace, LM Studio, ComfyUI, Jan, KoboldCpp) and ML/vLLM caches. Select models to move them to reversible Quarantine or delete permanently to free disk space right away. Shared Ollama layers and ComfyUI output are preserved.": "本地 AI 模型（Ollama、HuggingFace、LM Studio、ComfyUI、Jan、KoboldCpp）与 ML/vLLM 缓存。选择模型可移入可恢复的隔离区，或永久删除以立即释放空间。Ollama 共享层与 ComfyUI 输出目录会保留。",
   "Operation failed. Close running AI servers and rescan.": "操作失败。请关闭正在运行的 AI 服务后重新扫描。",
   "Permanently delete selected AI models/caches? ({0} · {1}) This cannot be undone. Shared Ollama blobs will be preserved.": "确定要永久删除所选的 AI 模型/缓存吗？（{0} · {1}）此操作无法撤销，Ollama 共享数据块将会保留。",
-  "Shared component · read only": "共享组件 · 只读",
   "TTL expired": "已过期",
   "Windows 11 Classic": "经典 Windows 11",
   "Gaming & Speed": "游戏与速度",
@@ -797,7 +796,6 @@
   "Caches, temp files and Recycle Bin": "缓存、临时文件与回收站",
   "Local LLM weights and caches": "本地大语言模型权重与缓存",
   "Exact SHA-256 copy finder": "SHA-256 精确副本查找",
-  "Reversible Windows settings": "可撤销的 Windows 设置",
   "See what takes up space. Scanning leaves your files in place.": "查看哪些内容占用空间。扫描不会更改您的文件。",
   "Welcome to Cleanup Studio": "欢迎使用 Cleanup Studio",
   "No admin required": "无需管理员权限",
@@ -923,7 +921,6 @@
   "Check your internet connection, proxy or DNS settings, then retry.": "请检查网络连接、代理或 DNS 设置，然后重试。",
   "Resolve the dependency conflict with the manager's own tools, then retry.": "请使用包管理器自身的工具解决依赖冲突，然后重试。",
   "Restart the app or clear the manager cache, then check for updates again.": "请重启应用或清除包管理器缓存，然后重新检查更新。",
-  "Restart Windows, then check for updates again.": "请重启 Windows，然后重新检查更新。",
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "请打开“详细信息”查看包管理器输出，或在反馈问题时复制诊断信息。",
   "Retry when the system is less busy, or update from the app itself.": "请在系统负载较低时重试，或直接从应用内更新。",
   "Check the installed version before retrying.": "重试前请检查已安装的版本。",
@@ -960,7 +957,6 @@
   "Paused": "已暂停",
   "20 package sources + system updates": "20 个软件源 + 系统更新",
   "Managed": "由包管理器管理",
-  "Administrator approval required": "需要管理员批准",
   "Downloading update…": "正在下载更新…",
   "Preparing update…": "正在准备更新…",
   "Restarting to install…": "正在重启以安装…",
@@ -973,5 +969,6 @@
   "Rollback failed. Reinstall from the release page.": "回滚失败。请从发布页面重新安装。",
   "This copy is managed by Scoop or WinGet. Use the command above.": "此副本由 Scoop 或 WinGet 管理。请使用上方命令。",
   "Installation changed since the update check. Check again.": "安装自更新检查后已发生变化。请重新检查。",
-  "Updates cannot be installed in this folder. Use the release page.": "无法在此文件夹中安装更新。请使用发布页面。"
+  "Updates cannot be installed in this folder. Use the release page.": "无法在此文件夹中安装更新。请使用发布页面。",
+  "The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.": "应用文件夹路径过长，无法自动更新。请将 Cleanup Studio 移到更短的路径，或手动下载新压缩包。"
 }
