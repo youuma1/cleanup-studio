@@ -25,7 +25,7 @@ internal sealed record BundleEntry(string Manager,string Source,string Id,string
 
 internal static class UpdateAdvisor {
     static readonly Regex AnsiEscape=new(@"\x1B\[[0-?]*[ -/]*[@-~]",RegexOptions.CultureInvariant);
-    static readonly Regex NumericPrefix=new(@"\A[vV=]*(\d+(?:\.\d+){0,3})",RegexOptions.CultureInvariant);
+    static readonly Regex NumericVersion=new(@"\A[vV=]?([0-9]+(?:\.[0-9]+){1,3})\z",RegexOptions.CultureInvariant);
 
     static readonly HashSet<string> AmbiguousTokens=new(StringComparer.OrdinalIgnoreCase){
         "cli","app","pro","core","sdk","tool","tools","runtime","studio","code","server","client",
@@ -52,7 +52,7 @@ internal static class UpdateAdvisor {
 
     static int[] ParseVersionParts(string raw){
         if(!IsKnownVersion(raw))return null;
-        var m=NumericPrefix.Match(raw.Trim());
+        var m=NumericVersion.Match(raw.Trim());
         if(!m.Success)return null;
         string[] segs=m.Groups[1].Value.Split('.');
         var parts=new int[4];
@@ -66,7 +66,7 @@ internal static class UpdateAdvisor {
         if(manager!="WinGet"&&string.IsNullOrWhiteSpace(available))return "manual";
         var a=ParseVersionParts(installed);
         var b=ParseVersionParts(available);
-        if(a==null||b==null)return "unknown";
+        if(a==null||b==null||b.AsSpan().SequenceCompareTo(a)<=0)return "unknown";
         if(a[0]!=b[0])return "major";
         if(a[1]!=b[1])return "minor";
         return "patch";

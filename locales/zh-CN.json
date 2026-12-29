@@ -885,7 +885,7 @@
   "Version, OS, mode and source statuses only. No paths, usernames or apps.": "仅包含版本、系统、模式与来源状态，不含路径、用户名或已安装应用。",
   "Retry failed sources": "重试失败来源",
   "NoGlobalPackages": "无全局包清单",
-  "Safe updates": "安全更新",
+  "Patch + minor": "补丁和次版本",
   "Major": "主版本",
   "Minor": "次版本",
   "Patch": "补丁",

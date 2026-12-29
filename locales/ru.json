@@ -885,7 +885,7 @@
   "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Только версия, ОС, режим и статусы источников. Без путей, имён пользователей и списка программ.",
   "Retry failed sources": "Повторить только сбои",
   "NoGlobalPackages": "Нет глобальных пакетов",
-  "Safe updates": "Безопасные",
+  "Patch + minor": "Патчи и минорные",
   "Major": "Мажорные",
   "Minor": "Минорные",
   "Patch": "Патчи",

@@ -885,7 +885,7 @@
   "Version, OS, mode and source statuses only. No paths, usernames or apps.": "バージョン・OS・モード・ソース状態のみ。パス・ユーザー名・アプリ一覧は含みません。",
   "Retry failed sources": "失敗したソースを再試行",
   "NoGlobalPackages": "グローバルパッケージなし",
-  "Safe updates": "安全な更新",
+  "Patch + minor": "パッチとマイナー",
   "Major": "メジャー",
   "Minor": "マイナー",
   "Patch": "パッチ",

@@ -36,9 +36,11 @@
   if(r.change)return r.change
   if(isManual(r))return 'manual'
   if(!known(r.installed)||!known(r.available))return 'unknown'
-  const parse=(v:string)=>/^[vV=]*(\d+(?:\.\d+){0,3})/.exec(v.trim())?.[1].split('.').map(Number)
+  const parse=(v:string)=>/^[vV=]?(\d+(?:\.\d+){1,3})$/.exec(v.trim())?.[1].split('.').map(Number)
   const a=parse(r.installed!),b=parse(r.available!)
-  if(!a||!b)return 'unknown'
+  if(!a||!b||[...a,...b].some(n=>n>2147483647))return 'unknown'
+  const first=[0,1,2,3].find(i=>(a[i]??0)!==(b[i]??0))
+  if(first===undefined||(b[first]??0)<(a[first]??0))return 'unknown'
   if((a[0]??0)!==(b[0]??0))return 'major'
   if((a[1]??0)!==(b[1]??0))return 'minor'
   return 'patch'
@@ -274,7 +276,7 @@
   if(action==='update'){
    const wanted=new Set(ids)
    confirmRows=rows.filter(x=>wanted.has(x.id))
-   if(extended||!single||confirmRows.length!==1||confirmRows[0].pinsUnknown||confirmRows[0].pinned||confirmRows[0].running||classifyChange(confirmRows[0])==='major'||!known(confirmRows[0].installed)||!known(confirmRows[0].available)){
+   if(extended||!single||confirmRows.length!==1||confirmRows[0].pinsUnknown||confirmRows[0].pinned||confirmRows[0].running||!['minor','patch'].includes(classifyChange(confirmRows[0]))||!known(confirmRows[0].installed)||!known(confirmRows[0].available)){
     confirmation.returnValue=''
    const accepted=await new Promise<boolean>(resolve=>{
     confirmation.onclose=()=>{
@@ -356,7 +358,7 @@
       </div>
      </details>
      {#if !manual&&hasMajor&&safeVisible.length&&safeVisible.length<unpinnedVisible.length}
-      <button type="button" class="safe-btn" data-safe-updates disabled={!!busy} onclick={()=>act('update',safeVisible.map(x=>x.id))}>{t('Safe updates')} · {safeVisible.length}</button>
+      <button type="button" class="safe-btn" data-safe-updates disabled={!!busy} onclick={()=>act('update',safeVisible.map(x=>x.id))}>{t('Patch + minor')} · {safeVisible.length}</button>
      {/if}
      {#if !manual}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{t('Update all')} · {unpinnedVisible.length}</button>{/if}
      <button type="button" class="wg-check" aria-label={t('Check again')} title={t('Check again')} disabled={!!busy} onclick={()=>open('winget')}><RefreshCw/></button>
@@ -463,7 +465,7 @@
      <input class="field" data-search aria-label={t('Search')} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>
      {#if !manual}<div class="segmented" role="group" aria-label={t('Source')}>
       <button type="button" class={{ active: wingetFilter==='all' }} aria-pressed={wingetFilter==='all'} onclick={()=>wingetFilter='all'}>{t('All')}</button>
-      {#if hasMajor}<button type="button" class={{ active: wingetFilter==='safe' }} aria-pressed={wingetFilter==='safe'} onclick={()=>wingetFilter='safe'}>{t('Safe updates')}</button>{/if}
+      {#if hasMajor}<button type="button" class={{ active: wingetFilter==='safe' }} aria-pressed={wingetFilter==='safe'} onclick={()=>wingetFilter='safe'}>{t('Patch + minor')}</button>{/if}
       {#if hasMajor}<button type="button" class={{ active: wingetFilter==='major' }} aria-pressed={wingetFilter==='major'} onclick={()=>wingetFilter='major'}>{t('Major')}</button>{/if}
       <button type="button" class={{ active: wingetFilter==='pinned' }} aria-pressed={wingetFilter==='pinned'} onclick={()=>wingetFilter='pinned'}>{t('Pinned')}</button>
       <button type="button" class={{ active: wingetFilter==='unpinned' }} aria-pressed={wingetFilter==='unpinned'} onclick={()=>wingetFilter='unpinned'}>{t('Not pinned')}</button>

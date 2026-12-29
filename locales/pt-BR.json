@@ -885,7 +885,7 @@
   "Version, OS, mode and source statuses only. No paths, usernames or apps.": "Apenas versão, SO, modo e status das fontes. Sem caminhos, usuários ou aplicativos.",
   "Retry failed sources": "Tentar falhas novamente",
   "NoGlobalPackages": "Sem pacotes globais",
-  "Safe updates": "Seguras",
+  "Patch + minor": "Patches e menores",
   "Major": "Principais",
   "Minor": "Menores",
   "Patch": "Correções",

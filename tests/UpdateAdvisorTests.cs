@@ -14,11 +14,15 @@ internal static class UpdateAdvisorTests {
         check(UpdateAdvisor.ClassifyVersion("1.2.3","1.2.4")=="patch"&&
               UpdateAdvisor.ClassifyVersion("v1.2.3","v1.3.0")=="minor"&&
               UpdateAdvisor.ClassifyVersion("1.9.9","2.0.0")=="major"&&
-              UpdateAdvisor.ClassifyVersion("1.2.0-rc1","1.2.0")=="patch"&&
+              UpdateAdvisor.ClassifyVersion("1.2.0-rc1","1.2.0")=="unknown"&&
               UpdateAdvisor.ClassifyVersion("Unknown","2.0.0")=="unknown"&&
               UpdateAdvisor.ClassifyVersion("< 3.0.0","3.1.0")=="unknown"&&
               UpdateAdvisor.ClassifyVersion("24.10.0","","pipx")=="manual",
             "UpdateAdvisor classifies patch, minor, major, unknown and manual versions");
+
+        foreach(string value in new[]{"1.2.3","1.2.2","1.3.0-beta","1.3.0.4.5","9abc01","1.3.x","0.9"})
+            check(UpdateAdvisor.ClassifyVersion("1.2.3",value)=="unknown","Exclude ambiguous or non-forward update "+value);
+        check(UpdateAdvisor.ClassifyVersion("1.2.3.8","1.2.3.10")=="patch","Compare fourth Windows version part numerically");
 
         // 2. Cross-source deduplication & owner priority
         var pkgs=new[]{

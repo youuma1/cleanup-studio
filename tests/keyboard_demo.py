@@ -1135,6 +1135,7 @@ with sync_playwright() as pw:
     safe_modal = page.locator('dialog[open]')
     expect(safe_modal).to_contain_text('Studio Editor')
     expect(safe_modal).not_to_contain_text('Vector Tools')
+    expect(safe_modal).not_to_contain_text('ui-review')
     page.keyboard.press('Escape')
     # Multi-source Import bundle preview + command copy.
     page.locator('.wg-summary-actions summary').click()
