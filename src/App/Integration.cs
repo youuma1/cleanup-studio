@@ -37,16 +37,17 @@ internal static class Cli {
         if(!silent)Console.WriteLine(content);
     }
     internal sealed record Inputs(string Home,string Local,string Roaming,Func<object> Diagnostics,Func<bool,bool,string> Report,
-        UpdateSources.ProbeEnv ProbeEnv=null,bool? WinGetAvailable=null,string Distribution=null);
+        UpdateSources.ProbeEnv ProbeEnv=null,bool? WinGetAvailable=null,string Distribution=null,
+        Func<InstalledAppEntry[]> AppsProvider=null,Func<StartupItem[]> StartupProvider=null);
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
         bool scanJson=args.Contains("--scan-json"),reportMode=args.Contains("--report"),vaultCheck=args.Contains("--quarantine-check");
-        bool supportDiag=args.Contains("--support-diagnostics");
+        bool supportDiag=args.Contains("--support-diagnostics"),appsJson=args.Contains("--apps-json"),startupJson=args.Contains("--startup-json");
         string profile="Basic";
         string format=null,outputPath=null;
         bool forcePrivacy=false;
@@ -76,8 +77,62 @@ internal static class Cli {
                 WriteOutput(json,outFile,".json",silent);
             }
             if(args is ["--diagnostics-json"]){Print(inputs==null?new Telemetry().Sample():inputs.Diagnostics(),redact:privacy);return 0;}
-            int modes=(scanJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
+            int modes=(scanJson?1:0)+(appsJson?1:0)+(startupJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
             if(modes>1)return 2;
+            if(appsJson){
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--apps-json" or "--silent")continue;
+                    if(args[i]=="--privacy"){forcePrivacy=true;continue;}
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
+                    return 2;
+                }
+                privacy|=forcePrivacy;
+                var apps=(inputs?.AppsProvider??(()=>InstalledAppsManager.LoadAll(default)))();
+                Print(new {
+                    schemaVersion=1,
+                    mode="apps",
+                    privacy,
+                    count=apps.Length,
+                    totalEstimatedBytes=apps.Sum(a=>Math.Max(0,a.EstimatedSizeBytes)),
+                    entries=apps.Select((a,i)=>new {
+                        name=privacy?$"App #{i+1}":a.DisplayName,
+                        publisher=privacy?"":a.Publisher,
+                        version=a.DisplayVersion,
+                        scope=a.Scope,
+                        installDate=a.InstallDateFormatted,
+                        estimatedBytes=a.EstimatedSizeBytes
+                    }).ToArray()
+                },outputPath,redact:privacy);
+                return 0;
+            }
+            if(startupJson){
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--startup-json" or "--silent")continue;
+                    if(args[i]=="--privacy"){forcePrivacy=true;continue;}
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
+                    return 2;
+                }
+                privacy|=forcePrivacy;
+                var startup=(inputs?.StartupProvider??(()=>new StartupManager().LoadAll()))();
+                Print(new {
+                    schemaVersion=1,
+                    mode="startup",
+                    privacy,
+                    count=startup.Length,
+                    entries=startup.Select((s,i)=>new {
+                        name=privacy?$"Startup #{i+1}":s.Name,
+                        source=s.Source.ToString(),
+                        publisher=privacy?"":s.Publisher,
+                        signature=s.SignatureStatus,
+                        enabled=s.Enabled,
+                        fileExists=s.FileExists,
+                        canToggle=s.CanToggle,
+                        isCritical=s.IsCritical,
+                        isMicrosoft=s.IsMicrosoft
+                    }).ToArray()
+                },outputPath,redact:privacy);
+                return 0;
+            }
             if(supportDiag){
                 bool asJson=false;
                 for(int i=0;i<args.Length;i++){

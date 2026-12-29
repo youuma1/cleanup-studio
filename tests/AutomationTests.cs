@@ -67,5 +67,19 @@ internal static class AutomationTests {
         check(new Exclusions(local,sandbox).Rules.Length==2,"Rejected imports preserve exclusions");
         var xml=TaskSchedulerClient.BuildTaskXml("studio.exe","Basic","Daily","09:00",true,true);
         check(xml.Contains("LeastPrivilege")&&xml.Contains("InteractiveToken")&&xml.Contains("--snapshot --portable")&&!xml.Contains("--clean"),"Watch is unprivileged and snapshot-only");
+
+        // Read-only CLI exports: --apps-json and --startup-json with privacy redaction
+        string appsOut=Path.Combine(exports,"apps-cli.json");
+        string startupOut=Path.Combine(exports,"startup-cli.json");
+        var cliInputs=new Cli.Inputs(sandbox,local,local,()=>new{},(_, _)=>"{}",
+            AppsProvider:()=>[new InstalledAppEntry{DisplayName="PrivateTool",Publisher="Acme",DisplayVersion="3.1",Scope="HKCU",InstallDate="20261201",EstimatedSizeBytes=1024}],
+            StartupProvider:()=>[new StartupItem{Name="PrivateAgent",Source=StartupSource.ScheduledTask,Publisher="Acme",SignatureStatus="unsigned",Enabled=true,FileExists=true}]);
+        check(Cli.Run(["--apps-json","--privacy","--output",appsOut,"--silent"],local,inputs:cliInputs)==0&&
+              File.Exists(appsOut)&&!File.ReadAllText(appsOut).Contains("PrivateTool")&&File.ReadAllText(appsOut).Contains("\"mode\":\"apps\""),
+            "CLI --apps-json exports redacted inventory safely");
+        check(Cli.Run(["--startup-json","--privacy","--output",startupOut,"--silent"],local,inputs:cliInputs)==0&&
+              File.Exists(startupOut)&&!File.ReadAllText(startupOut).Contains("PrivateAgent")&&File.ReadAllText(startupOut).Contains("\"signature\":\"unsigned\""),
+            "CLI --startup-json exports redacted startup inventory with signature status");
+        check(Cli.Run(["--apps-json","--startup-json"],local,inputs:cliInputs)==2,"CLI rejects combining mutually exclusive export flags");
     }
 }

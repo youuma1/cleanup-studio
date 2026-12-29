@@ -283,11 +283,11 @@
    <button disabled={trail.length<2} title={t('Back')+' (Backspace)'} onclick={()=>show(0,0,trail.slice(0,-1))}><ChevronLeft/>{t('Back')}</button>
    {#each trail as n,i}<button class={{ crumb: true, current: i===trail.length-1 }} onclick={()=>show(0,0,trail.slice(0,i+1))}>/ {title(n)}</button>{/each}
    <b>{size(current.bytes)}</b>
-   {#if onFindDuplicates&&!disabled&&!privacy&&trail.length>1}<button type="button" disabled={!!busy} onclick={()=>onFindDuplicates?.(current.id)}>{t('Find duplicates here')}</button>{/if}
   </div>
   <div class="bar tree-meta">
    <p>{t('Direct files')} · {size(current.self??0)}</p>
    {#if page.rows.length>3}<input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={treeQuery}/>{/if}
+   {#if onFindDuplicates&&!disabled&&!privacy&&trail.length>1}<button type="button" disabled={!!busy} onclick={()=>onFindDuplicates?.(current.id)}>{t('Find duplicates here')}</button>{/if}
   </div>
  {:else if category}
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>

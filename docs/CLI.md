@@ -73,6 +73,21 @@ This local report describes the app build, OS, architecture and discovery status
 & ".\Cleanup Studio.exe" --diagnostics-json
 ```
 
+### Installed Apps & Startup Inventory (`--apps-json`, `--startup-json`)
+Read-only JSON exports of installed applications (for clean-Windows backup/migration) and startup entries (Run, Startup folders, RunOnce, Logon/Boot Scheduled Tasks with offline Authenticode signature status).
+
+```powershell
+& ".\Cleanup Studio.exe" --apps-json --output C:\Reports\apps.json
+& ".\Cleanup Studio.exe" --apps-json --privacy --silent --output C:\Reports\apps-redacted.json
+& ".\Cleanup Studio.exe" --startup-json --output C:\Reports\startup.json
+& ".\Cleanup Studio.exe" --startup-json --privacy --silent --output C:\Reports\startup-redacted.json
+```
+
+Options:
+- `--privacy` — replaces app/entry names with ordinals and omits publishers
+- `--output <path.json>` — writes to a brand-new JSON file via `FileGuard`
+- `--silent` — suppresses stdout output
+
 ### Dry Run (`--dry-run`)
 ```powershell
 & ".\Cleanup Studio.exe" --dry-run --profile Basic --json
