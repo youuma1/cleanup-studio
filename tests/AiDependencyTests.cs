@@ -606,7 +606,8 @@ internal static class AiDependencyTests {
         var roOut=AiRadar.QuarantineSelected([roQ],rules,roVault,CancellationToken.None,()=>[]);
         check(roOut.QuarantinedCount==1&&!File.Exists(roQuarantine),"ReadOnly model quarantines cleanly");
         roVault.RestoreEntry(roVault.ListEntries().Single().Id,CancellationToken.None);
-        check(File.Exists(roQuarantine),"ReadOnly model restores from quarantine");
+        check(File.Exists(roQuarantine)&&File.GetAttributes(roQuarantine).HasFlag(FileAttributes.ReadOnly),"ReadOnly model restores with its original attribute");
+        File.SetAttributes(roQuarantine,FileAttributes.Normal);
         var roDelOut=AiRadar.DeleteSelected([roD],rules,CancellationToken.None,()=>[]);
         check(roDelOut.QuarantinedCount==1&&!File.Exists(roDelete),"ReadOnly model deletes directly");
 

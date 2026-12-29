@@ -777,6 +777,19 @@ internal static class HardeningTests {
         if(linkCreated){
             var hlScan=FastScanner.Walk(hlDir,new ScanTotals(),default,false,false,DateTime.MinValue,false)
                 .Single(e=>!e.Directory&&e.Path.Equals(hlOriginal,StringComparison.OrdinalIgnoreCase));
+            File.SetAttributes(hlOriginal,FileAttributes.ReadOnly);
+            try {
+                reject(()=>hlVault.QuarantineFile(hlScan,null,QuarantineKind.DiskAnalyzer,default,allowHardLinks:true,allowReadOnly:true),
+                    "Reject shared read-only attributes before mutation");
+                check(File.GetAttributes(hlAlias).HasFlag(FileAttributes.ReadOnly),"Read-only sibling stays protected");
+            } finally {File.SetAttributes(hlOriginal,FileAttributes.Normal);}
+            using(var abort=new System.Threading.CancellationTokenSource()){
+                bool cancelled=false;
+                try {hlVault.QuarantineFile(hlScan,null,QuarantineKind.DiskAnalyzer,abort.Token,allowHardLinks:true,verifyReferences:abort.Cancel);}
+                catch(OperationCanceledException){cancelled=true;}
+                check(cancelled&&File.Exists(hlOriginal)&&File.Exists(hlAlias)&&!Directory.EnumerateFiles(hlVault.ItemsDirectory).Any(),
+                    "Cancellation at hardlink commit preserves both names and removes staging");
+            }
             var hlEntry=hlVault.QuarantineFile(hlScan,null,QuarantineKind.DiskAnalyzer,default,allowHardLinks:true);
             string hlPayload=Path.Combine(hlVault.ItemsDirectory,hlEntry.Id);
             check(!File.Exists(hlOriginal)&&File.Exists(hlAlias)&&File.Exists(hlPayload)&&
@@ -798,6 +811,9 @@ internal static class HardeningTests {
               SystemStorageAnalyzer.TryParseHumanSize("1 024 \u041c\u0411",out long ru1024)&&ru1024==1024L*1024*1024&&
               SystemStorageAnalyzer.TryParseHumanSize("2,5 Go",out long fr25)&&fr25==(long)(2.5*1024*1024*1024),
             "SystemStorageAnalyzer parses thousands separators and French Go units");
+        foreach(var (unit,shift) in new[]{("Ko",10),("Mo",20),("Go",30),("To",40)})
+            check(SystemStorageAnalyzer.TryParseHumanSize("1\u202f024\u00a0"+unit,out var bytesFr)&&bytesFr==(1024L<<shift),
+                "French thin and nonbreaking space "+unit);
         string deVss="Schattenkopie-Speicherassoziation\r\n   F\u00fcr Volume: (C:)\\\\?\\Volume{00000000-0000-0000-0000-000000000001}\\\r\n   Schattenkopie-Speichervolume: (C:)\\\\?\\Volume{00000000-0000-0000-0000-000000000001}\\\r\n   Verwendeter Schattenkopie-Speicherbereich: 512 MB (1%)\r\n   Zugewiesener Schattenkopie-Speicherbereich: 1 GB (2%)\r\n   Maximaler Schattenkopie-Speicherbereich: UNBEGRENZT\r\n";
         var parsedDeVss=SystemStorageAnalyzer.ParseVssShadowStorage(deVss);
         check(parsedDeVss.Available&&parsedDeVss.Volumes.Count==1&&parsedDeVss.Volumes[0].Volume=="C:\\"&&

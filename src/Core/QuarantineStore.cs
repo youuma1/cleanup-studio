@@ -468,6 +468,7 @@ namespace CleanupStudio {
                 using(var targetLease=FileGuard.HoldDirectory(targetDir,reportPathErrors:true)) {
                     if(!forceCrossVolume && source.Links==1 && source.Volume==targetLease.Id.Volume) {
                         verifyReferences?.Invoke();
+                        cancel.ThrowIfCancellationRequested();
                         if(FileGuard.RenameOpenHandle(source.Handle,destination,false))return;
                     }
                     EnsureCrossVolumeFreeSpace(targetDir,source.Length);
@@ -513,10 +514,17 @@ namespace CleanupStudio {
                             NamedStreams.WriteZoneIdentifier(destHandle,zoneData);
                         }
                         verifyReferences?.Invoke();
+                        cancel.ThrowIfCancellationRequested();
                         if(!FileGuard.RenameOpenHandle(destHandle,destination,false))
                             throw new IOException("Не удалось опубликовать файл после переноса между томами: "+destination);
-                        FileGuard.ClearReadOnlyOnHandle(source.Handle,source.Attributes,source.NormalizedPath);
-                        FileGuard.DeleteOpenHandle(source.Handle);
+                        try {
+                            FileGuard.ClearReadOnlyOnHandle(source.Handle,source.Attributes,source.NormalizedPath);
+                            FileGuard.DeleteOpenHandle(source.Handle);
+                        } catch {
+                            if(hasBasicInfo&&(source.Attributes&1u)!=0)FileGuard.TryApplyBasicInfo(source.Handle,basicInfo,true);
+                            FileGuard.DeleteOpenHandle(destHandle);
+                            throw;
+                        }
                         committed=true;
                         if(hasBasicInfo) {
                             FileGuard.TryApplyBasicInfo(destHandle,basicInfo,includeReadOnly:true);

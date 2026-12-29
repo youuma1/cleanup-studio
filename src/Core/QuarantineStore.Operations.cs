@@ -39,7 +39,6 @@ namespace CleanupStudio {
                 int lockLookups=0;
                 try {
                     using(var source=FileGuard.OpenForQuarantine(normalized,expected,allowReadOnly,allowHardLinks)) {
-                        if((source.Attributes&1u)!=0)FileGuard.ClearReadOnlyOnHandle(source.Handle,source.Attributes,normalized);
                         record=new QuarantineEntry {
                             Id=id,
                             Kind=String.IsNullOrEmpty(kind)?QuarantineKind.Duplicate:kind,
@@ -142,7 +141,6 @@ namespace CleanupStudio {
                         string fileHash;
                         try {
                             using(var open=FileGuard.OpenForQuarantine(file.Path,file,true,allowHardLinks)) {
-                                if(allowReadOnly&&(open.Attributes&1u)!=0)FileGuard.ClearReadOnlyOnHandle(open.Handle,open.Attributes,file.Path);
                                 MoveOpenFileToDestination(open,targetFile,null,false,cancel,out fileHash);
                             }
                         } catch(Exception error) {
