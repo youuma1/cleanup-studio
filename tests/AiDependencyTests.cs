@@ -672,6 +672,11 @@ internal static class AiDependencyTests {
                 parsedGguf.KvBytesPer1kFp16==32L*8L*128L*4096L,
                 "GGUF v3 header extracts architecture, quant, params, and exact KV cache per 1K tokens");
             check(GgufHeader.TryParse("NOT_GGUF_DATA_1234567890"u8)==null,"Invalid GGUF magic rejected cleanly");
+            using var invalidHeader=new MemoryStream(new byte[512*1024]);
+            check(GgufHeader.TryParse(invalidHeader)==null&&invalidHeader.Position==24,
+                "GGUF scan rejects a mislabeled file after reading only the fixed header");
+            using var modelHeader=new MemoryStream(ggufBytes);
+            check(GgufHeader.TryParse(modelHeader)==parsedGguf,"Stream and span GGUF parsers agree");
 
             var hw16=new HardwareSnapshot(32L*1024*1024*1024,16L*1024*1024*1024,16L*1024*1024*1024,16L*1024*1024*1024,1,"Test GPU");
             var fitSmall=HardwareCapacity.EstimateFit(5L*1024*1024*1024,parsedGguf.KvBytesPer1kFp16,8,true,hw16);
@@ -679,6 +684,10 @@ internal static class AiDependencyTests {
             var fitHuge=HardwareCapacity.EstimateFit(60L*1024*1024*1024,parsedGguf.KvBytesPer1kFp16,8,true,hw16);
             check(fitSmall.Fit=="vram"&&fitMid.Fit=="hybrid"&&fitHuge.Fit=="too-large",
                 "HardwareCapacity classifies vram, hybrid, and too-large models accurately");
+            var hugeKv=GgufHeader.TryParse(BuildGgufSample("llama","8B",15u,8192u,int.MaxValue,1u,int.MaxValue,int.MaxValue));
+            check(hugeKv.KvBytesPer1kFp16==long.MaxValue&&
+                HardwareCapacity.EstimateFit(1,hugeKv.KvBytesPer1kFp16,128,false,hw16)==(long.MaxValue,"too-large"),
+                "Oversized GGUF metadata cannot wrap into a small memory estimate");
 
             // Ollama orphan blob + GGUF metadata on Ollama primary weight
             string orphProf=Directory.CreateDirectory(Path.Combine(sandbox,"ai-ollama-orphan")).FullName;

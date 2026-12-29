@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO;
 using System.Text;
@@ -21,6 +22,7 @@ internal static class GgufHeader {
     const int MaxKvCount = 1024;
     const int MaxReadBytes = 512 * 1024;
     const int MaxStringLen = 4096;
+    const int HeaderSize = 24;
 
     internal static GgufInfo TryRead(string path) {
         if(string.IsNullOrWhiteSpace(path))return null;
@@ -33,30 +35,25 @@ internal static class GgufHeader {
     }
 
     internal static GgufInfo TryParse(Stream stream) {
-        if(stream==null || !stream.CanRead || stream.Length<24)return null;
+        if(stream==null || !stream.CanRead || stream.Length<HeaderSize)return null;
+        Span<byte> header = stackalloc byte[HeaderSize];
+        if(stream.ReadAtLeast(header,HeaderSize,false)!=HeaderSize ||
+           !HasSupportedHeader(header))return null;
         int toRead = (int)Math.Min(stream.Length,MaxReadBytes);
-        byte[] buf = new byte[toRead];
-        int filled = 0;
-        while(filled<toRead) {
-            int n = stream.Read(buf,filled,toRead-filled);
-            if(n<=0)break;
-            filled+=n;
-        }
-        return TryParse(buf.AsSpan(0,filled));
+        if(toRead<=HeaderSize)return null;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(toRead);
+        try {
+            header.CopyTo(buffer);
+            int filled=HeaderSize+stream.ReadAtLeast(buffer.AsSpan(HeaderSize,toRead-HeaderSize),
+                toRead-HeaderSize,false);
+            return TryParse(buffer.AsSpan(0,filled));
+        } finally {ArrayPool<byte>.Shared.Return(buffer);}
     }
 
     internal static GgufInfo TryParse(ReadOnlySpan<byte> data) {
-        if(data.Length<24)return null;
-        int pos = 0;
-        if(BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(pos,4))!=Magic)return null;
-        pos+=4;
-        uint version = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(pos,4));
-        pos+=4;
-        if(version is <2 or >3)return null;
-        // tensor_count (u64), metadata_kv_count (u64)
-        pos+=8;
-        ulong kvCountRaw = BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(pos,8));
-        pos+=8;
+        if(data.Length<HeaderSize || !HasSupportedHeader(data))return null;
+        ulong kvCountRaw = BinaryPrimitives.ReadUInt64LittleEndian(data[16..]);
+        int pos = HeaderSize;
         int kvCount = (int)Math.Min(kvCountRaw,(ulong)MaxKvCount);
 
         string arch = null, paramLabel = null;
@@ -100,7 +97,9 @@ internal static class GgufHeader {
         long kvPer1kFp16 = 0;
         if(blocks>0 && effHeadsKv>0 && effHeadDim>0) {
             // 2 (K+V) * layers * kv_heads * head_dim * 1024 tokens * 2 bytes (FP16)
-            kvPer1kFp16 = (long)blocks * effHeadsKv * effHeadDim * 4096L;
+            long layerHeads = (long)blocks * effHeadsKv;
+            long bytesPerHead = effHeadDim * 4096L;
+            kvPer1kFp16 = layerHeads>long.MaxValue/bytesPerHead ? long.MaxValue : layerHeads*bytesPerHead;
         }
 
         return new GgufInfo(
@@ -114,6 +113,10 @@ internal static class GgufHeader {
             effHeadDim,
             kvPer1kFp16);
     }
+
+    static bool HasSupportedHeader(ReadOnlySpan<byte> header) =>
+        BinaryPrimitives.ReadUInt32LittleEndian(header)==Magic &&
+        BinaryPrimitives.ReadUInt32LittleEndian(header[4..]) is 2 or 3;
 
     static bool MatchArchKey(string key,string arch,string suffix) {
         if(!key.EndsWith(suffix,StringComparison.Ordinal))return false;

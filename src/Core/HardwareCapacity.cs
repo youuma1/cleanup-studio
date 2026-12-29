@@ -128,9 +128,9 @@ internal static class HardwareCapacity {
             return (0,"unknown");
         long kvPer1k = kvPer1kFp16>0 ? kvPer1kFp16 : Math.Max(32L*1024*1024,weightBytes/64);
         double kvScale = kvQ8 ? 0.53 : 1.0;
-        long kvBytes = (long)(kvPer1k * Math.Max(1,contextK) * kvScale);
-        long overhead = 256L*1024*1024;
-        long estimated = (long)(weightBytes * 1.06) + kvBytes + overhead;
+        double estimate = weightBytes * 1.06 + kvPer1k * kvScale * Math.Max(1,contextK) + 256L*1024*1024;
+        if(estimate>=long.MaxValue)return (long.MaxValue,"too-large");
+        long estimated = (long)estimate;
 
         // Usable VRAM leaves ~10% headroom for OS/compositor; usable RAM leaves ~20% for OS.
         long usableVram = (long)(hw.MaxVramBytes * 0.90);
