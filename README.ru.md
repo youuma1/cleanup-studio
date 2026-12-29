@@ -2,13 +2,13 @@
 
 # Cleanup Studio — анализатор диска и AI-моделей для Windows
 
-Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v2.0.0**.
+Утилита с открытым исходным кодом для Windows 10/11 (`.NET 10`, `Svelte 5`, `WebView2`, portable, без прав администратора, MIT, без телеметрии) — **v2.1.0**.
 
 [![Последний релиз](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release)](https://github.com/youuma1/cleanup-studio/releases/latest)
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11%20(x64%20%7C%20ARM64)-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64 ~1,04 МБ](https://img.shields.io/badge/Lite%20x64-~1.04%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
+[![Lite x64 ~1,08 МБ](https://img.shields.io/badge/Lite%20x64-~1.08%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Интерактивное демо](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
 Узнайте, что занимает место на диске. Найдите самые большие папки, сравните снимки диска и проверьте копии локальных ИИ-моделей. Перед очисткой просмотрите файлы и переместите нужные в **карантин**, откуда их можно восстановить.
@@ -26,16 +26,16 @@
 Выберите **Standalone** для вашей архитектуры Windows, распакуйте ZIP и откройте **Cleanup Studio.exe**. Всем сборкам нужен WebView2. Выберите **Lite**, если у вас уже установлен .NET 10 Desktop Runtime нужной архитектуры.
 Архитектура указана в разделе **Параметры → Система → О системе → Тип системы**.
 
-| Сборка / канал | Архитектура | Размер (`v2.0.0`) | Требования и особенности |
+| Сборка / канал | Архитектура | Размер (`v2.1.0`) | Требования и особенности |
 | --- | --- | ---: | --- |
-| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~44,8 МиБ (`46 976 691` Б) | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~43,0 МиБ (`45 060 564` Б) | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~1,04 МБ** (`1 035 151` Б) | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~1,01 МБ** (`1 010 012` Б) | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
+| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~47,02 МБ | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
+| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~45,10 МБ | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
+| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | ~1,08 МБ | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
+| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | ~1,05 МБ | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(на рассмотрении)* | x64 / ARM64 | Standalone | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/); заявка на рассмотрении в [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663). |
 
-> **Подпись и SmartScreen:** Бинарники `v2.0.0` **не подписаны Authenticode**, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Приложение не собирает телеметрию и не делает фоновых сетевых запросов по умолчанию. Подробнее — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
+> **Подпись и SmartScreen:** Бинарники `v2.1.0` **не подписаны Authenticode**, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Приложение не собирает телеметрию и не делает фоновых сетевых запросов по умолчанию. Подробнее — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
 
 ### Проверка контрольных сумм и происхождения сборки
 
@@ -45,8 +45,6 @@
 Get-FileHash -Algorithm SHA256 .\Standalone-x64.zip
 gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
 ```
-
-**VirusTotal (v2.0.0, 2026-12-28):** [Standalone-x64.zip (0/63)](https://www.virustotal.com/gui/file/b7c4b68bdd406806342417fe33d488dd52eafa88c7b13bc401158b524a68ce5f) · [Standalone-arm64.zip (0/49)](https://www.virustotal.com/gui/file/a7f93b05deb4b272ef8f9b695449c9abf09715752d0b0c1ebbf5d36686ab4f37) · [Lite-x64.zip (1/49)](https://www.virustotal.com/gui/file/43980ab73772f97f4a89a2b9edcd22d48a2e9272b23796a969488803aaa5dc70) · [Lite-arm64.zip (0/50)](https://www.virustotal.com/gui/file/3d93c99ea969e0f2d7814bd4d5dff18452934c541337b216b64d2441a2d31afd). Bkav Pro отметил Lite-x64.zip как `W32.Malware.3CD34C28`. Возможно ложное срабатывание.
 
 ---
 
@@ -59,11 +57,21 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 | Локальный AI Radar (`Ollama`, `LM Studio`, `ComfyUI`, `HF`) + граф общих блобов | Да | — | — | — | — |
 | Устойчивая «Корзина» и Exact HKCU Snapshot Undo | Да | — | — | Удаление / шредер | Ограниченно |
 | Защита Docker / WSL2 `.vhdx` (read-only) + кэши разработчика 2026 | Да | — | — | Частично | — |
-| Portable ~1,04 МБ Lite + CycloneDX SBOM + GitHub Attestations + онлайн-демо | Да | Portable | Portable | Portable | — |
+| Portable ~1,08 МБ Lite + CycloneDX SBOM + GitHub Attestations + онлайн-демо | Да | Portable | Portable | Portable | — |
 
 > **Честное сравнение:** **WizTree** всё ещё быстрее при прямом чтении NTFS MFT, но для этого требуются права администратора (UAC). Cleanup Studio осознанно работает с правами `asInvoker` и объединяет визуальный анализ диска (`PhysicalBytes`, Treemap 2.0, сравнение снимков) с AI Radar, безопасными кэшами разработчика/шейдеров и обратимым откатом.
 
 ---
+
+## Новое в 2.1.0
+
+Центр обновлений поддерживает **19 внешних источников** и отдельно проверяет обновления Cleanup Studio. Часть инструментов работает только по запросу.
+
+Можно повторить проверку одного источника без повторного опроса остальных. **Patch + minor** выбирает только повышение числовых версий и пропускает крупные обновления, понижения и предварительные версии. Перед установкой проверьте план.
+
+В переносимый список попадает до 500 пакетов из результатов проверки. Файл содержит только идентификаторы пакетов, менеджеров и источников. Импорт ничего не устанавливает. В режиме приватности импорт и экспорт списка недоступны.
+
+Размеры архивов и число зависимостей выше относятся к опубликованному выпуску. Локальная сборка с той же версией может отличаться. Проверяйте её по собственным файлам SHA256SUMS.txt и inputs.cdx.json. Для менеджеров пакетов сохраняйте хеши опубликованных архивов.
 
 ## Новое в 2.0.0
 
@@ -124,8 +132,6 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 ---
 
 ## Локальные сборки
-
-Размеры архивов и число зависимостей выше относятся к опубликованному выпуску. Локальная сборка с той же версией может отличаться. Проверяйте её по собственным файлам SHA256SUMS.txt и inputs.cdx.json. Для менеджеров пакетов сохраняйте хеши опубликованных архивов.
 
 В Disk X-Ray дерево и категории показывают логический размер, включая облачные файлы. Сжатые и разрежённые файлы могут занимать меньше места на диске. Размер перемещённых в карантин файлов не показывает, сколько места освободилось. Если восстановление не завершено, закройте программы, использующие эти файлы, и обновите список карантина. Проверка целостности через CLI сохраняет журналы без изменений.
 

@@ -346,8 +346,8 @@ internal static class HardeningTests {
                 Path.Combine(r,"sys32"),k=>vars.TryGetValue(k,out var v)?v:null);
         }
         var emptyProbes=UpdateSources.Probe(MakeEnv("empty",new(){["NVM_SYMLINK"]="relative\\dir",["CARGO_HOME"]=""}));
-        check(emptyProbes.Length==13&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
-            "empty discovery reports NotInstalled and ignores non-rooted env vars");
+        check(emptyProbes.Length==18&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
+            "empty discovery reports NotInstalled across all 18 external probes and ignores non-rooted env vars");
 
         var nvmVars=new Dictionary<string,string>();
         var nvmEnv=MakeEnv("nvm",nvmVars);
@@ -438,12 +438,12 @@ internal static class HardeningTests {
         var diagReport=SupportDiagnostics.Collect("2.1.0","Lite",true,diagErrors,diagEnv,winGetAvailable:true);
         string diagText=SupportDiagnostics.FormatText(diagReport,diagEnv,secretUser,secretHost);
         string diagJson=SupportDiagnostics.FormatJson(diagReport,diagEnv,secretUser,secretHost);
-        check(diagReport.Sources.Length==14&&
+        check(diagReport.Sources.Length==19&&
               diagReport.Sources.Single(s=>s.Name=="WinGet") is {Status:"error",Reason:"TimedOut"}&&
               diagReport.Sources.Single(s=>s.Name=="npm") is {Status:"partial",Reason:"Partial",Location:"nvm"}&&
               diagReport.Sources.Single(s=>s.Name=="Skills") is {Status:"not_found",Reason:"MissingSkills",Location:null}&&
               diagReport.Sources.Single(s=>s.Name=="Cargo") is {Status:"found",Reason:"CargoOnDemand",Location:"cargo-home"},
-            "support diagnostics captures version, mode, all 14 sources and canonical statuses/reasons");
+            "support diagnostics captures version, mode, all 19 sources and canonical statuses/reasons");
         foreach(string secret in new[]{secretUser,secretHost,secretHome,secretNvm,secretCargo,"secret-leak","http://","127.0.0.1"})
             check(!diagText.Contains(secret,StringComparison.OrdinalIgnoreCase)&&!diagJson.Contains(secret,StringComparison.OrdinalIgnoreCase),
                 "support diagnostics excludes private token "+secret);
@@ -466,13 +466,24 @@ internal static class HardeningTests {
               !File.ReadAllText(cliTxt).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
             "CLI --support-diagnostics writes anonymized text report");
         check(Cli.Run(["--support-diagnostics","--json","--output",cliJson,"--silent"],inputs:cliInputs)==0&&
-              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==14&&
+              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==19&&
               !File.ReadAllText(cliJson).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
-            "CLI --support-diagnostics --json writes anonymized 14-source JSON report");
+            "CLI --support-diagnostics --json writes anonymized 19-source JSON report");
+        string other=Path.Combine(diagRoot,"other.txt");
+        check(Cli.Run(["--support-diagnostics","--output","","--silent"],inputs:cliInputs)==2,
+            "CLI rejects empty destination instead of reporting success");
+        check(Cli.Run(["--support-diagnostics","--output",cliTxt,"--output",other],inputs:cliInputs)==2&&!File.Exists(other),
+            "CLI rejects duplicate destinations before writing");
         check(Cli.Run(["--support-diagnostics","--unknown"],inputs:cliInputs)==2,
             "CLI --support-diagnostics rejects unknown flags");
         check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":91,"method":"trust.diagnostics","params":{"save":false}}""").Method=="trust.diagnostics",
             "RPC accepts trust.diagnostics copy payload");
+        check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":93,"method":"trust.diagnostics","params":{"preview":true}}""").Method=="trust.diagnostics",
+            "Diagnostics preview without clipboard or save flag");
+        reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":94,"method":"trust.diagnostics","params":{"preview":true,"save":false}}"""),
+            "Diagnostics preview cannot also copy");
+        reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":95,"method":"trust.diagnostics","params":{"preview":false}}"""),
+            "Disabled preview cannot implicitly copy");
         reject(()=>Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":92,"method":"trust.diagnostics","params":{}}"""),
             "RPC rejects trust.diagnostics without save boolean");
 
@@ -602,6 +613,73 @@ internal static class HardeningTests {
             "RPC rejects sources filter on non-center tab");
         check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":96,"method":"hub.prepare","params":{"action":"copy","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare",
             "RPC accepts hub.prepare copy action");
+
+        // Bun, Composer, PowerShell 7, Cursor & VSCodium adapters + discovery + command preview
+        var bunRows=Inventory("Bun","C:\\Users\\x\\.bun\\install\\global node_modules (2)\n├── @biomejs/biome@1.9.4\n└── typescript@5.7.2\n");
+        check(bunRows.Error==null&&bunRows.Rows.Length==2&&bunRows.Rows.Any(r=>r.Id=="@biomejs/biome"&&r.Installed=="1.9.4"&&r.Available==""),
+            "Bun parses global packages in on-demand mode");
+        check(UpdateSources.Arguments("Bun",bunRows.Rows.First(r=>r.Id=="@biomejs/biome")).SequenceEqual(["update","--global","@biomejs/biome"])&&
+              UpdateSources.CommandPreview(bunRows.Rows.First(r=>r.Id=="typescript"))=="bun update --global typescript",
+            "Bun update args and command preview are validated");
+        reject(()=>UpdateSources.Arguments("Bun",new Package{Manager="Bun",Source="Bun",Id="--evil",Installed="1",Available=""}),
+            "Bun rejects option-like package id");
+
+        var compRows=Inventory("Composer","""{"installed":[{"name":"laravel/installer","version":"v5.8.0","latest":"v5.11.0"},{"name":"same/pkg","version":"1.0.0","latest":"1.0.0"},{"name":"bad;cmd","version":"1","latest":"2"}]}""");
+        check(compRows.Error=="Partial"&&compRows.Rows.Single() is {Manager:"Composer",Id:"laravel/installer",Installed:"v5.8.0",Available:"v5.11.0"},
+            "Composer parses outdated JSON, skips equal versions and isolates invalid vendor/name");
+        check(UpdateSources.Arguments("Composer",compRows.Rows.Single()).SequenceEqual(["global","require","laravel/installer:v5.11.0","--no-interaction","--no-ansi"])&&
+              UpdateSources.CommandPreview(compRows.Rows.Single())=="composer global require laravel/installer:v5.11.0 --no-interaction --no-ansi",
+            "Composer update args and command preview require explicit target version");
+        reject(()=>UpdateSources.Arguments("Composer",new Package{Manager="Composer",Source="Composer",Id="laravel/installer",Installed="1.0",Available=""}),
+            "Composer rejects missing target version");
+        reject(()=>UpdateSources.Arguments("Composer",new Package{Manager="Composer",Source="Composer",Id="no-vendor",Installed="1.0",Available="2.0"}),
+            "Composer rejects non vendor/package id");
+
+        var cursorRows=Inventory("Cursor","ms-python.python@2026.2.0\n");
+        var codiumRows=Inventory("VSCodium","esbenp.prettier-vscode@11.0.0\n");
+        var ps7Rows=Inventory("PowerShell 7","""[{"name":"PSReadLine","version":"2.3.5"}]""");
+        check(cursorRows.Rows.Single() is {Manager:"Cursor",Id:"ms-python.python",Installed:"2026.2.0",Available:""}&&
+              UpdateSources.CommandPreview(cursorRows.Rows.Single())=="cursor --install-extension ms-python.python"&&
+              codiumRows.Rows.Single() is {Manager:"VSCodium",Id:"esbenp.prettier-vscode",Installed:"11.0.0",Available:""}&&
+              UpdateSources.CommandPreview(codiumRows.Rows.Single())=="codium --install-extension esbenp.prettier-vscode"&&
+              ps7Rows.Rows.Single() is {Manager:"PowerShell 7",Id:"PSReadLine",Installed:"2.3.5",Available:""}&&
+              UpdateSources.CommandPreview(ps7Rows.Rows.Single()).StartsWith("pwsh -NoProfile -Command \"Update-Module -Name PSReadLine ",StringComparison.Ordinal),
+            "Cursor, VSCodium and PowerShell 7 parse inventories and build safe command previews");
+
+        var newSrcVars=new Dictionary<string,string>();
+        var newSrcEnv=MakeEnv("new-sources",newSrcVars);
+        string newRoot=Path.Combine(probeRoot,"new-sources");
+        string bunHome=Path.Combine(newRoot,"bun-home");
+        string phpHome=Path.Combine(newRoot,"php-home");
+        string compHome=Path.Combine(newRoot,"comp-home");
+        string uvDir=Path.Combine(newRoot,"uv-bin");
+        Touch(Path.Combine(bunHome,@"bin\bun.exe"));
+        Touch(Path.Combine(phpHome,"php.exe"));
+        Touch(Path.Combine(compHome,"composer.phar"));
+        Touch(Path.Combine(uvDir,"uv.exe"));
+        Touch(Path.Combine(newRoot,@"local\Programs\cursor\Cursor.exe"));
+        Touch(Path.Combine(newRoot,@"local\Programs\cursor\resources\app\out\cli.js"));
+        Touch(Path.Combine(newRoot,@"local\Programs\VSCodium\VSCodium.exe"));
+        Touch(Path.Combine(newRoot,@"local\Programs\VSCodium\resources\app\out\cli.js"));
+        Touch(Path.Combine(newRoot,@"programs\PowerShell\7\pwsh.exe"));
+        Directory.CreateDirectory(Path.Combine(newRoot,@"docs\PowerShell\Modules"));
+        newSrcVars["BUN_INSTALL"]=bunHome;
+        newSrcVars["PHP_HOME"]=phpHome;
+        newSrcVars["COMPOSER_HOME"]=compHome;
+        newSrcVars["UV_INSTALL_DIR"]=uvDir;
+        var newProbes1=UpdateSources.Probe(newSrcEnv).ToDictionary(p=>p.Name);
+        check(newProbes1["Bun"] is {Tool:null,Reason:"NoGlobalPackages",Location:"bun-install"}&&
+              newProbes1["Composer"] is {Tool:null,Reason:"NoGlobalPackages",Location:"composer-home"}&&
+              newProbes1["uv"] is {Tool.Exe:var uve,Location:"uv-env"}&&uve.EndsWith("uv.exe",StringComparison.OrdinalIgnoreCase)&&
+              newProbes1["Cursor"].Tool!=null&&newProbes1["VSCodium"].Tool!=null&&newProbes1["PowerShell 7"].Tool!=null,
+            "discovery finds Cursor, VSCodium, PowerShell 7, UV_INSTALL_DIR and distinguishes NoGlobalPackages for Bun/Composer");
+        Touch(Path.Combine(bunHome,@"install\global\package.json"));
+        Touch(Path.Combine(compHome,"composer.json"));
+        var newProbes2=UpdateSources.Probe(newSrcEnv).ToDictionary(p=>p.Name);
+        check(newProbes2["Bun"] is {Tool.Exe:var be,Reason:null,Location:"bun-install"}&&be.EndsWith("bun.exe",StringComparison.OrdinalIgnoreCase)&&
+              newProbes2["Composer"] is {Tool.Exe:var pe2,Reason:null,Location:"composer-home"}&&pe2.EndsWith("php.exe",StringComparison.OrdinalIgnoreCase)&&
+              newProbes2["Composer"].Tool.Prefix.Single().EndsWith("composer.phar",StringComparison.OrdinalIgnoreCase),
+            "Bun and Composer activate via direct executables once global manifests exist");
 
         if(Environment.GetEnvironmentVariable("CLEANUP_STRESS_VAULT")=="1")StressVault(dir,check);
         var batchVault=new QuarantineStore(Path.Combine(dir,"batch-purge"));

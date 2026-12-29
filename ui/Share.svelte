@@ -33,7 +33,7 @@
    if(snapshot!==input||!png)return
    pending=true;status=''
    try{if(await call<boolean>('share.png',{png,save}))status=save?t('Saved'):t('Copied')}
-   catch{status=t('Export failed')}finally{pending=false}
+   catch{status=save?t('Export failed'):t('Copy failed')}finally{pending=false}
  }
 </script>
 <div class="share-wrap">

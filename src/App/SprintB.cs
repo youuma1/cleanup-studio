@@ -248,7 +248,7 @@ internal sealed partial class Shell {
                 } catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException) {
                     audit.Complete(true);
                     var (code,path)=DescribeAiFailure(error);
-                    return new {declined=false,direct,errorCode=code,errorPath=path};
+                    return new {declined=false,direct,errorCode=code,errorPath=prefs.Privacy?null:path};
                 }
                 aiScanId=Guid.Empty;
                 audit.Complete(outcome.Skipped>0);
@@ -502,7 +502,6 @@ internal sealed partial class Shell {
                 return true;
             }
             case "trust.diagnostics":{
-                bool save=p.GetProperty("save").GetBoolean();
                 Dictionary<string,string> errors;
                 lock(hubItems)errors=new(lastSourceErrors,StringComparer.OrdinalIgnoreCase);
                 string text=await Task.Run(()=>{
@@ -510,7 +509,8 @@ internal sealed partial class Shell {
                     return SupportDiagnostics.FormatText(diag);
                 },token);
                 token.ThrowIfCancellationRequested();
-                if(!save){
+                if(p.TryGetProperty("preview",out _))return text;
+                if(!p.GetProperty("save").GetBoolean()){
                     CopyTextToClipboard(text);
                     return true;
                 }
@@ -536,7 +536,7 @@ internal sealed partial class Shell {
             case "updates.copy":{
                 string command=UpdatePackage.Manager(Environment.ProcessPath);
                 if(command=="")throw new InvalidOperationException();
-                Clipboard.SetText(command);
+                CopyTextToClipboard(command);
                 return true;
             }
             case "updates.install":

@@ -110,12 +110,12 @@ internal static class Rpc {
                 p.GetProperty("unknown").GetBoolean();
                 if(count==3){
                     Require(hubTab=="center"&&p.TryGetProperty("sources",out var srcs)&&srcs.ValueKind==JsonValueKind.Array&&
-                        srcs.GetArrayLength() is >0 and <=16&&srcs.EnumerateArray().All(s=>UpdateSources.IsKnownSource(s.GetString())));
+                        srcs.GetArrayLength() is >0 and <=24&&srcs.EnumerateArray().All(s=>UpdateSources.IsKnownSource(s.GetString())));
                 }else Require(count==2);
                 break;
             }
             case "hub.prepare":
-                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "unpin" or "show" or "copy" or "update" or "export" or "move" or "toggle" or "remove");
+                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
                 var items=p.GetProperty("ids");
                 Require(items.GetArrayLength() is >0 and <=10000&&items.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "vault.inspect":
@@ -204,7 +204,10 @@ internal static class Rpc {
             case "report":case "trust.export":
                 Require(count==2);p.GetProperty("privacy").GetBoolean();p.GetProperty("json").GetBoolean();break;
             case "trust.diagnostics":
-                Require(count==1);p.GetProperty("save").GetBoolean();break;
+                Require(count==1);
+                if(p.TryGetProperty("preview",out var preview))Require(preview.GetBoolean());
+                else p.GetProperty("save").GetBoolean();
+                break;
             case "utility":Require(count==1&&p.GetProperty("name").GetString() is "taskmgr" or "msinfo32" or "resmon");break;
             case "share.preview":Require(count==5);break;
             case "share.png":

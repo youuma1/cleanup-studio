@@ -80,7 +80,7 @@ internal sealed class Workflow:IDisposable {
             return new {preview,scanId,profile=(int)(profileFilter??CleanupProfile.All), rows=plans.Select(p=>new {
                 direct=Cache(p.Id),id=p.Id,group=Array.IndexOf(CleanupGroups.Ordered,p.Group),profile=(int)p.Profile,files=p.Items.Take(50).Select(x=>x.Path).ToArray(),bytes=p.Bytes,count=p.Items.Length,selected=!preview && p.Recommended && Eligible(p),
                 enabled=!preview && Eligible(p),status=p.Busy?"busy":p.Limited || p.Errors>0 || p.SkippedRoots.Length>0?"partial":"ok"
-            }).Cast<object>().Append(new {direct=true,id="bin",group=0,profile=0,files=Array.Empty<string>(),bytes=bin.Bytes,count=bin.Count,selected=false,enabled=!preview&&bin.Count>0&&bin.Errors.Count==0,status=bin.Errors.Count>0?"partial":"ok"}).ToArray()};
+            }).Cast<object>().Append(new {direct=true,id="bin",group=5,profile=0,files=Array.Empty<string>(),bytes=bin.Bytes,count=bin.Count,selected=false,enabled=!preview&&bin.Count>0&&bin.Errors.Count==0,status=bin.Errors.Count>0?"partial":"ok"}).ToArray()};
         } finally {
             if(Interlocked.CompareExchange(ref operation,null,cts)==cts)cts.Dispose();
             Busy=false;

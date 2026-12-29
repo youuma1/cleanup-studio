@@ -20,7 +20,7 @@
  function report(markdown:boolean){run(async()=>{
    await call('disk.report',{markdown,private:privacy||redact})
    message=t('Copied')
- })}
+ },true)}
  type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
@@ -39,7 +39,7 @@
  type Drive={Letter:string,Name:string,Format:string,Used:number,Total:number,Free:number,Percent:number,LastSnapshotUtc?:string|null,SnapshotCount?:number}
  type Shot={id:string,name:string,date:string,path:string,bytes:number}
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
- let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),diff=$state<Diff>()
+ let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),shotsLoaded=$state(false),diff=$state<Diff>()
  let drivesFailed=$state(false),driveRetry=$state(0)
  let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state(''),minSize=$state(0),viewMode=$state<'treemap'|'sunburst'|'list'>('treemap')
  let sortBy=$state<'size'|'name'|'kind'|'date'>('size'),sortDir=$state<'asc'|'desc'>('desc')
@@ -65,7 +65,7 @@
  const signed=(n:number)=>(n>0?'+':n<0?'−':'')+size(Math.abs(n))
  $effect(()=>{
    void privacy;void refreshKey
-   shots=[];diff=undefined;label=query=kind=a=b=''
+   shots=[];diff=undefined;label=query=kind=a=b='';minSize=0
  })
  $effect(()=>{
    void privacy;void refreshKey;void driveRetry
@@ -80,6 +80,7 @@
  })
  function snapshots(save=false){run(async()=>{
    shots=save?await call<Shot[]>('disk.saveSnapshot',{name:label.trim()}):await call<Shot[]>('disk.snapshots')
+   shotsLoaded=true
    a=shots[1]?.id??'';b=shots[0]?.id??'';diff=undefined
    if(save)label=''
  })}
@@ -90,16 +91,17 @@
  }
  let tiles=$derived(tab===0&&!offset?map:tab===4?page.rows.map(r=>({...r,bytes:r.delta??0})):
    tab===0||tab===5||tab===1&&!category?page.rows:[])
+ let hasMap=$derived(tiles.some(r=>r.bytes>0))
  let current=$derived(trail.at(-1)),choice=$derived(rows.find(r=>r.id===selected))
  let projects=$state<Projects>(),days=$state(0),ids=$state<string[]>([]),result=$state<Outcome>()
  let visible=$derived(projects?.page.rows.filter(a=>!days||a.days>days)??[])
  let kinds=$derived([...new Set(visible.map(a=>a.kind))])
  let sum=$derived(visible.reduce((s,a)=>s+(ids.includes(a.id)?a.eligible:0),0))
  let stats=$derived(projects??disk)
- async function run(fn:()=>Promise<void>){
+ async function run(fn:()=>Promise<void>,copy=false){
    if(busy)return
    busy='space';message=''
-   try{await fn()}catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable. Check access and scan again.')}
+   try{await fn()}catch(e){message=e===-32800?t('Cancelled'):copy?t('Copy failed'):t('Operation unavailable. Check access and scan again.')}
    finally{busy=''}
  }
  export function resume(path:Row[]){run(async()=>{
@@ -115,7 +117,7 @@
      projects=await call<Projects>('dev.scan',folder?{folder}:{})
    }else{
      disk=await call<Disk>('disk.analyze',dropId?{dropId}:drive?{drive}:{system})
-     shots=[];a=b=label='';diff=undefined
+     shots=[];shotsLoaded=false;a=b=label='';diff=undefined
      trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
      refreshKey++
    }
@@ -142,9 +144,9 @@
    })
    else show(tab,start,trail,category)
  }
- function action(method:string){run(async()=>{
-   if(await call<boolean>(method,{id:selected}))message=t('Done')
- })}
+ function action(method:string){const copy=method==='shell.copyPath';run(async()=>{
+   if(await call<boolean>(method,{id:selected}))message=t(copy?'Copied':'Done')
+ },copy)}
  function execute(dryRun:boolean){run(async()=>{
    result=undefined
    const plan=await call<{planId:string}>('dev.prepare',{scanId:projects!.scanId,ids,dryRun})
@@ -190,9 +192,10 @@
  <div class="drives">
  {#each drives as d}
   <button disabled={disabled||!!busy} onclick={()=>scan(false,undefined,d.Letter)}>
-   <b>{d.Letter}: {privacy?'••••':d.Name} · {d.Format} · {t('X-Ray')} →</b>
+   <b>{d.Letter}: {privacy?'••••':d.Name} · {d.Format}</b>
+   <div class="drive-meter"><span>{t('X-Ray')} →</span>{d.Percent.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})}%</div>
    <progress class={{ warn: d.Percent>85, critical: d.Percent>95 }} max="100" value={d.Percent}></progress>
-   <span>{t("Used")} · {size(d.Used)} / {size(d.Total)} · {d.Percent.toLocaleString(document.documentElement.lang,{maximumFractionDigits:1})}%</span>
+   <span>{t("Used")} · {size(d.Used)} / {size(d.Total)}</span>
    <span>{t('Free space')} · {size(d.Free)}</span>
    <small>{d.LastSnapshotUtc?t('Last snapshot')+': '+new Date(d.LastSnapshotUtc).toLocaleDateString(document.documentElement.lang)+' ('+(d.SnapshotCount??1)+')':t('No snapshot yet')}</small>
   </button>
@@ -236,11 +239,13 @@
   </div>
   {#each [2,3] as i}<button class={{ active: tab===i }} aria-pressed={tab===i} onclick={()=>show(i)}>{tabs[i]}</button>{/each}
   <div class="toolbar-right">
+   {#if hasMap}
    <div class="segmented" role="group" aria-label={t('Preview')}>
     <button type="button" class={{ active: viewMode==='treemap' }} aria-pressed={viewMode==='treemap'} onclick={()=>viewMode='treemap'}>{'Treemap'}</button>
     <button type="button" class={{ active: viewMode==='sunburst' }} aria-pressed={viewMode==='sunburst'} onclick={()=>viewMode='sunburst'}>{t('Sunburst')}</button>
     <button type="button" class={{ active: viewMode==='list' }} aria-pressed={viewMode==='list'} onclick={()=>viewMode='list'}>{t('List')}</button>
    </div>
+   {/if}
    <Share mode="disk" bytes={disk.branch.node.bytes} count={disk.branch.node.files} groups={disk.categories.map(c=>({group:Object.keys(categories).indexOf(c.code),bytes:c.bytes}))}/>
   </div>
  </div>
@@ -256,7 +261,7 @@
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
  {:else if tab===2&&disk.largest}
   <div class="bar">
-   <input type="search" aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
+   <input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
    <div class="segmented" style="flex-wrap:wrap">
     <button class={{ active: !kind }} aria-pressed={!kind} onclick={()=>kind=''}>{t('All')}</button>
     {#each Object.entries(fileKinds) as [key,text]}
@@ -264,7 +269,7 @@
     {/each}
    </div>
    <div class="segmented">
-    {#each [[0,t('All sizes')],[100_000_000,'> 100 MB'],[1_000_000_000,'> 1 GB']] as [limit,lbl]}
+    {#each [[0,t('All sizes')],[100_000_000,'> 100 '+t('MB')],[1_000_000_000,'> 1 '+t('GB')]] as [limit,lbl]}
      <button type="button" class={{ active: minSize===limit }} aria-pressed={minSize===limit} onclick={()=>minSize=Number(limit)}>{lbl}</button>
     {/each}
    </div>
@@ -288,7 +293,7 @@
   <p>{disk.previous?t('Growth since ')+new Date(disk.previous).toLocaleString(document.documentElement.lang):t('First snapshot. Scan this folder again to compare.')}</p>
   <p>{t('Parent totals include subfolders. New means absent from the previous top 200 (10 MiB minimum).')}</p>
  {/if}
-  {#if viewMode!=='list'&&tiles.some(r=>r.bytes>0)}
+  {#if viewMode!=='list'&&hasMap}
    {#key viewMode+':'+tab+':'+tiles[0]?.id}
    {#if viewMode==='sunburst'}
     <Sunburst items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
@@ -306,7 +311,7 @@
  <div class="list">
  {#each rows as r}
   <div class={['entry', { chosen: selected===r.id }]}>
-   <button class="item" id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
+   <button class="item" aria-pressed={selected===r.id} title={title(r)} id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
     {#if r.category||tab===4}
      <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={Math.max(0,Math.min(100,100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk.branch.node.bytes)||1)))+'%'}/></svg>
@@ -315,15 +320,21 @@
     {#if r.fresh}<em>{t('New')}</em>{:else if r.delta}<em>{signed(r.delta)}</em>{/if}
     <b>{size(r.bytes)}{#if r.physical!=null&&r.physical<r.bytes} ({t('On disk')} {size(r.physical)}){/if}</b>
    </button>
-   {#if tab>=2&&tab!==4&&!privacy&&!r.locked}
-    <button onclick={()=>{selected=r.id;action('shell.copyPath')}}>{t('Copy path')}</button>
-    <button onclick={()=>{selected=r.id;action('shell.openApprovedLocation')}}>{t('Explorer')}</button>
-    <button onclick={()=>{selected=r.id;action('disk.exclude')}}>{t('Exclude')}</button>
-    <button disabled={r.locked} onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;message=t('Quarantined · space not freed');await badge().catch(()=>{})})}>{t('Move to Quarantine')}</button>
+   {#if selected===r.id&&tab>=2&&tab!==4&&!privacy&&!r.locked}
+    <div class="file-actions">
+     <button onclick={()=>action('shell.openApprovedLocation')}>{t('Explorer')}</button>
+     <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
+     <button onclick={()=>action('disk.exclude')}>{t('Exclude')}</button>
+     <button onclick={()=>run(async()=>{await perform('disk',[r.id]);disk=undefined;message=t('Quarantined · space not freed');await badge().catch(()=>{})})}>{t('Move to Quarantine')}</button>
+    </div>
    {/if}
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>
- {:else}<p>{t(tab===2&&(query.trim()||kind||minSize)?'No matches':'No entries')}</p>{/each}
+ {:else}
+  {#if tab===2&&(query.trim()||kind||minSize)}
+   <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{query='';kind='';minSize=0}}>{t('Reset')}</button></div>
+  {:else}<p>{t('No entries')}</p>{/if}
+ {/each}
  </div>
  {#if choice}
   <aside class="xray-inspector" aria-label={t('Inspector')}>
@@ -341,7 +352,7 @@
    </div>
    <div class="xi-actions">
     {#if choice.category||choice.folder}<button class="primary" onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
-    {#if !privacy&&!choice.category&&!choice.locked&&tab!==4}
+    {#if !privacy&&!choice.category&&!choice.locked&&tab<2}
      <button onclick={()=>action('shell.openApprovedLocation')}>{t('Show in Explorer')}</button>
      <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
      <button onclick={()=>action('disk.exclude')}>{t('Exclude')}</button>
@@ -376,18 +387,24 @@
   </div>
   {#if shots.length}
    <p>{privacy?'••••':shots[0].path}</p>
-   <div class="bar">
-    {#snippet options()}
-     <option value="">—</option>
-     {#each shots as s,i}
-      <option value={s.id}>{privacy?'#'+(shots.length-i):s.name} · {new Date(s.date).toLocaleString()} · {size(s.bytes)}</option>
-     {/each}
-    {/snippet}
-    <label>① <select bind:value={a} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
-    <label>→ ② <select bind:value={b} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
-    <button disabled={!!busy||!a||!b||a===b} onclick={()=>run(async()=>{diff=await call<Diff>('disk.diff',{a,b})})}>{t('Compare')}</button>
-    {#if diff}<button disabled={!!busy} onclick={()=>{diff=undefined}}>{t('Clear')}</button>{/if}
-   </div>
+   {#if shots.length===1}
+    <p role="status">{t('One saved snapshot found. Scan the same folder again to compare.')}</p>
+   {:else}
+    <div class="bar">
+     {#snippet options()}
+      <option value="">—</option>
+      {#each shots as s,i}
+       <option value={s.id}>{privacy?'#'+(shots.length-i):s.name} · {new Date(s.date).toLocaleString(document.documentElement.lang)} · {size(s.bytes)}</option>
+      {/each}
+     {/snippet}
+     <label>① <select bind:value={a} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
+     <label>→ ② <select bind:value={b} onchange={()=>diff=undefined} disabled={!!busy}>{@render options()}</select></label>
+     <button disabled={!!busy||!a||!b||a===b} onclick={()=>run(async()=>{diff=await call<Diff>('disk.diff',{a,b})})}>{t('Compare')}</button>
+     {#if diff}<button disabled={!!busy} onclick={()=>{diff=undefined}}>{t('Clear')}</button>{/if}
+    </div>
+   {/if}
+  {:else if shotsLoaded}
+   <p role="status">{t('No saved folder snapshots yet. Analyze a folder to save a baseline snapshot.')}</p>
   {/if}
   {#if diff}
    <strong>Δ {signed(diff.delta)}</strong>
@@ -399,7 +416,7 @@
        <button class="item" disabled={!item.id||!!busy} onclick={()=>item.id&&show(0,0,[{id:item.id,name:item.path,bytes:0}])}>
         <span>{privacy?item.alias:item.path}</span><b>{signed(item.delta)}</b>
        </button>
-      {/each}
+      {:else}<p>{t('No entries')}</p>{/each}
      </div>
     </details>
    {/each}
@@ -473,14 +490,20 @@
  em,code,h3,.summary b{color:var(--mint);font-style:normal}
  .summary b{font-size:25px}
  .list{max-height:335px;overflow:auto;margin-top:16px}
- .entry{border-bottom:1px solid var(--hairline)}
+ .drive-meter{display:flex;color:var(--mint);align-items:center}
+ .file-search{flex:1 1 190px;min-width:160px}
+ .file-actions{order:1;display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;padding:0 10px 10px}
+ .entry{flex-wrap:wrap;border-bottom:1px solid var(--hairline)}
  .chosen{background:var(--tint)}
  .item{flex:1;min-width:0;color:var(--ink);background:transparent}
  span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
  .drives span{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;flex:none}
  label span{white-space:normal;overflow-wrap:anywhere}
  label b{width:auto}
- .item b{width:110px;text-align:right}
+ .item b{min-width:90px;text-align:right}
+ .item time,.item em{white-space:nowrap}
+ .item[aria-pressed=true] span{white-space:normal;overflow-wrap:anywhere}
+ @media(max-width:1150px){.item{flex-wrap:wrap}.item span{flex-basis:40%}}
  svg{color:var(--blue)}
  .breadcrumbs .crumb.current{background:var(--tint);color:var(--mint);font-weight:620}
  .xray-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}

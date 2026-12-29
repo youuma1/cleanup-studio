@@ -27,16 +27,20 @@ internal static class PrivacyTests {
         string raw=JsonSerializer.Serialize(new{
             id=47,result=new{
                 rows=new[]{new{id=item.Id,name=item.Name,path=item.Path,bytes=item.SizeBytes}},
+                errorCode="fileBusy",errorPath=path,
                 errorDetails=new[]{new{path,error,detail=item.Name}}
             }
         });
         string payload=PrivacyPolicy.FilterJson(raw);
         CheckPrivate(payload,"AI response");
         using(var response=JsonDocument.Parse(payload)){
-            var row=response.RootElement.GetProperty("result").GetProperty("rows")[0];
+            var res=response.RootElement.GetProperty("result");
+            var row=res.GetProperty("rows")[0];
             if(response.RootElement.GetProperty("id").GetInt32()!=47||
+               res.GetProperty("errorCode").GetString()!="fileBusy"||
+               res.GetProperty("errorPath").GetString()!="••••"||
                row.GetProperty("id").GetGuid()!=item.Id||row.GetProperty("bytes").GetInt64()!=4096)
-                throw new InvalidOperationException("Private response lost RPC id, model id or size");
+                throw new InvalidOperationException("Private response lost RPC id, errorCode, model id or size, or missed errorPath redaction");
         }
 
         var winget=new PackageScan{Failed=true,Status=error,Partial=true};

@@ -5,6 +5,7 @@ let cachedLanguage:string|undefined
 let integral:Intl.NumberFormat,decimal:Intl.NumberFormat
 
 export function formatSize(bytes:number,lang:string,t:(key:string)=>string){
+ if(!Number.isFinite(bytes))bytes=0
  const n=Math.min(4,Math.max(0,Math.floor(Math.log10(Math.abs(bytes)||1)/3)))
  if(cachedLanguage!==lang){
   integral=new Intl.NumberFormat(lang,{maximumFractionDigits:0})

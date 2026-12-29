@@ -32,10 +32,13 @@
  }
  const days=(n:number)=>new Intl.NumberFormat(lang,{style:'unit',unit:'day',unitDisplay:'long'}).format(n)
  let groups=$state<Group[]>(),file=$state<Target>(),error=$state('')
+ let expiredOnly=$state(false)
+ let filtered=$derived(!!(query.trim()||kind||expiredOnly))
+ let expiredCount=$derived(entries.filter(e=>e.expired).length)
  let visible=$derived.by(()=>{
   const term=privacy?'':query
   const matches=searchMatcher(term)
-  return entries.filter(e=>(!kind||kind===e.kind)&&matches(e.name??''))
+  return entries.filter(e=>(!expiredOnly||e.expired)&&(!kind||kind===e.kind)&&matches(e.name??''))
    .sort((a,b)=>order==='bytes'?b.bytes-a.bytes:(b.date??'').localeCompare(a.date??''))
  })
  const pageSize=100,batchSize=4096
@@ -308,10 +311,10 @@
 {/snippet}
 <div class="heading"><h1>{#if dup}<CopyIcon/>{:else if mode==='vault'}<ShieldCheck/>{:else}<LockOpen/>{/if}{dup?t('Duplicates'):mode==='vault'?t('Quarantine'):t('Unlocker')}</h1>
 {#if mode==='vault'&&onNavigate}
- <small>{total(entries,'count').toLocaleString(lang)} · {size(total(entries,'bytes'))}</small>
+ <small>{total(visible,'count').toLocaleString(lang)} · {size(total(visible,'bytes'))}</small>
  <button class="vault-history" disabled={!!busy||!!review} onclick={()=>onNavigate('undo')}>{t('Undo Center')}</button>
  <button class="danger-cta" data-empty-vault disabled={unresolved||!!busy||!!review||!visible.length}
-  onclick={e=>previewPurge(e.currentTarget,0,visible)}><Trash2/>{query||kind?t('Delete filtered'):t('Empty quarantine')} · {visible.length}</button>
+  onclick={e=>previewPurge(e.currentTarget,0,visible)}><Trash2/>{filtered?t('Delete filtered'):t('Empty quarantine')} · {visible.length}</button>
 {/if}</div>
 {#if error}<p role="alert">{error}</p>{/if}
 {#if feedback}<p role="status">{feedback}</p>{/if}
@@ -373,6 +376,9 @@
     {#each [...new Set(entries.map(e=>e.kind))] as k}<option value={k}>{typeName(k)}</option>{/each}
    </select>
    <select aria-label={t('Sort by')} bind:value={order} onchange={()=>offset=0}><option value="date">{t('Date')} ↓</option><option value="bytes">{t('Largest first')}</option></select>
+   {#if expiredCount||expiredOnly}
+    <button data-expired aria-pressed={expiredOnly} class={{active:expiredOnly}} onclick={()=>{expiredOnly=!expiredOnly;resetSelection()}}>{t('TTL expired')} · {expiredCount}</button>
+   {/if}
    <button onclick={()=>run(refresh)}><RefreshCw/>{unresolved?t('Retry recovery'):t('Refresh')}</button>
   </div>
   <div class="actions selection-bar">
@@ -433,7 +439,7 @@
   {#if busy}<article class="empty-card"><p role="status">{t('Working…')}</p></article>
   {:else if !review&&!error&&!unresolved}
    <article class="empty-card"><Illustration kind={entries.length?'search':'vault'}/><p role="status">{entries.length?t('No matches'):t('No entries')}</p>
-    {#if entries.length&&(query.trim()||kind)}<button type="button" onclick={()=>{query='';kind='';resetSelection()}}>{t('Reset')}</button>{/if}
+    {#if filtered}<button type="button" onclick={()=>{query='';kind='';expiredOnly=false;resetSelection()}}>{t('Reset')}</button>{/if}
    </article>
   {/if}
  {/if}

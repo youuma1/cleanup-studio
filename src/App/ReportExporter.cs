@@ -3,14 +3,21 @@ using System.Net;
 namespace CleanupStudio;
 internal static class ReportExporter {
     internal record Row(string Name,string Detail);
+    static Row[] TryRows(Func<Row[]> read){
+        try { return read(); }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or System.ComponentModel.Win32Exception or System.Security.SecurityException){
+            System.Diagnostics.Debug.WriteLine("ReportExporter: "+ex.GetType().Name);
+            return [];
+        }
+    }
     internal static string Export(bool privacy,bool json,StorageForecastResult forecast,AiRadarResult ai){
         var d=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
         var samples=DiagnosticsService.ReadSpaceSnapshots(Workflow.Local,d.Name,d.TotalSize,DateTime.Today).Samples;
         var reserves=SystemStorageAnalyzer.ReportReserves(default);
         return Render(privacy,json,samples,reserves,new(){
-            ["Startup"]=new StartupManager().LoadAll().Select(x=>new Row(x.Name,L.T(x.Enabled?"Enabled":"Disabled"))).ToArray(),
-            ["WinGet"]=WinGet.ReadHistory().Select(x=>new Row(x.Name,$"{x.Utc:u} · {x.Success}")).ToArray(),
-            ["Quarantine"]=QuarantineStore.Default().ListEntries(out _,presentOnly:true).Select(x=>new Row(x.OriginalPath,$"{x.QuarantinedAtUtc} · {x.SizeBytes} B")).ToArray()
+            ["Startup"]=TryRows(()=>new StartupManager().LoadAll().Select(x=>new Row(x.Name,L.T(x.Enabled?"Enabled":"Disabled"))).ToArray()),
+            ["WinGet"]=TryRows(()=>WinGet.ReadHistory().Select(x=>new Row(x.Name,$"{x.Utc:u} · {x.Success}")).ToArray()),
+            ["Quarantine"]=TryRows(()=>QuarantineStore.Default().ListEntries(out _,presentOnly:true).Select(x=>new Row(x.OriginalPath,$"{x.QuarantinedAtUtc} · {x.SizeBytes} B")).ToArray())
         },forecast,ai);
     }
     static readonly JsonSerializerOptions PrettyJson=new(){WriteIndented=true};

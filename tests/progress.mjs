@@ -29,6 +29,8 @@ assert.equal(formatSize(1250000000,'en',key=>key),'1.25 GB')
 assert.equal(formatSize(1250000000,'de',key=>key),'1,25 GB')
 assert.equal(formatSize(15,'de',key=>key),'15 B')
 assert.equal(formatSize(1250000000,'en',key=>key),'1.25 GB')
+assert.equal(formatSize(Number.NaN,'en',key=>key),'0 B')
+assert.equal(formatSize(Number.POSITIVE_INFINITY,'ru',key=>ru[key]),'0 Б')
 assert.equal(quarantineSize(0,3,'ru',key=>ru[key]),'< 1 КБ')
 assert.equal(quarantineSize(6,3,'ru',key=>ru[key]),'< 1 КБ')
 assert.equal(quarantineSize(1000,1,'ru',key=>ru[key]),'1,00 КБ')
@@ -123,4 +125,30 @@ import {buildSunburstSlices,sunburstArcPath} from '../ui/sunburst-math.ts'
  assert.equal(partial.slices.length,2)
  assert.ok(Math.abs(partial.slices[0].frac-0.3)<1e-9)
  assert.ok(Math.abs(partial.slices[1].frac-0.7)<1e-9)
+}
+
+import {shortcut} from '../ui/shortcuts.ts'
+{
+ const key=(opts)=>({defaultPrevented:false,metaKey:false,isComposing:false,ctrlKey:false,altKey:false,shiftKey:false,target:null,key:'',code:'',...opts})
+ assert.equal(shortcut(key({key:'/',code:'Slash'})),'find')
+ assert.equal(shortcut(key({ctrlKey:true,key:'f',code:'KeyF'})),'find')
+ assert.equal(shortcut(key({ctrlKey:true,key:'k',code:'KeyK'})),'palette')
+ assert.equal(shortcut(key({key:'F5',code:'F5'})),'refresh')
+ assert.equal(shortcut(key({key:'?',shiftKey:true,code:'Slash'})),'help')
+ // Simulate editable element check
+ const prevHtml=globalThis.HTMLElement
+ class FakeEl{isContentEditable=false;closest(sel){return sel.includes('input')?this:null}}
+ globalThis.HTMLElement=FakeEl
+ try{
+  const input=new FakeEl()
+  assert.equal(shortcut(key({target:input,key:'/',code:'Slash'})),undefined)
+  assert.equal(shortcut(key({target:input,key:'?',shiftKey:true,code:'Slash'})),undefined)
+  assert.equal(shortcut(key({target:input,altKey:true,key:'ArrowLeft',code:'ArrowLeft'})),undefined)
+  assert.equal(shortcut(key({target:input,ctrlKey:true,key:'k',code:'KeyK'})),'palette')
+  assert.equal(shortcut(key({target:input,ctrlKey:true,key:'f',code:'KeyF'})),'find')
+  assert.equal(shortcut(key({target:input,key:'F5',code:'F5'})),'refresh')
+ }finally{
+  if(prevHtml===undefined)delete globalThis.HTMLElement
+  else globalThis.HTMLElement=prevHtml
+ }
 }

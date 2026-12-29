@@ -23,6 +23,12 @@ internal static class Cli {
         }
         return "Unpacked";
     }
+    internal static bool ReadOutput(string[] args,ref int i,ref string path){
+        if(path!=null||++i>=args.Length||string.IsNullOrWhiteSpace(args[i])||
+           args[i].StartsWith("--",StringComparison.Ordinal))return false;
+        path=args[i];
+        return true;
+    }
     static void WriteOutput(string content,string outputPath,string expectedExt,bool silent){
         if(!string.IsNullOrEmpty(outputPath)){
             FileGuard.WriteNewText(Path.GetFullPath(outputPath),expectedExt,content);
@@ -77,7 +83,7 @@ internal static class Cli {
                 for(int i=0;i<args.Length;i++){
                     if(args[i] is "--support-diagnostics" or "--silent")continue;
                     if(args[i]=="--json"){asJson=true;continue;}
-                    if(args[i]=="--output"){if(++i>=args.Length)return 2;outputPath=args[i];continue;}
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
                     return 2;
                 }
                 var diag=SupportDiagnostics.Collect(
@@ -94,7 +100,7 @@ internal static class Cli {
                 for(int i=0;i<args.Length;i++){
                     if(args[i] is "--quarantine-check" or "--silent")continue;
                     if(args[i]=="--privacy"){forcePrivacy=true;continue;}
-                    if(args[i]=="--output"){if(++i>=args.Length)return 2;outputPath=args[i];continue;}
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
                     return 2;
                 }
                 privacy|=forcePrivacy;
@@ -146,7 +152,7 @@ internal static class Cli {
                     if(args[i] is "--report" or "--silent")continue;
                     if(args[i]=="--privacy"){forcePrivacy=true;continue;}
                     if(args[i]=="--format"){if(++i>=args.Length)return 2;format=args[i];continue;}
-                    if(args[i]=="--output"){if(++i>=args.Length)return 2;outputPath=args[i];continue;}
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
                     return 2;
                 }
                 if(format is not ("json" or "html"))return 2;
@@ -167,7 +173,7 @@ internal static class Cli {
                     if(args[i] is "--scan-json" or "--silent")continue;
                     if(args[i]=="--privacy"){forcePrivacy=true;continue;}
                     if(args[i]=="--profile"){if(++i>=args.Length||!Profile(profile=args[i]))return 2;continue;}
-                    if(args[i]=="--output"){if(++i>=args.Length)return 2;outputPath=args[i];continue;}
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
                     return 2;
                 }
                 privacy|=forcePrivacy;

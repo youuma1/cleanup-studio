@@ -5,8 +5,9 @@
  let {id}:{id:string}=$props()
  let status=$state('')
  async function act(method:string){
-   try{status=await call<boolean>(method,{id})?'Done':'Skipped'}
-   catch{status='Skipped'}
+   const copy=method==='shell.copyPath'
+   try{status=await call<boolean>(method,{id})?(copy?'Copied':'Done'):'Skipped'}
+   catch{status=copy?'Copy failed':'Skipped'}
  }
 </script>
 <div class="quick">

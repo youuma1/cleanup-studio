@@ -61,6 +61,9 @@ namespace CleanupStudio {
     internal sealed class PackageUpdate {
         public Package Package;
         public string Status;
+        public string ReasonCode;
+        public string SafeDetail;
+        public bool Retryable;
         public bool StopQueue;
         public PackageUpdateState State;
         public int? ErrorCode;
@@ -383,6 +386,7 @@ namespace CleanupStudio {
                         update.Status=manual?"Выполнено":"Обновлено";
                     } else if(package.Manager!="WinGet"){
                         update.State=PackageUpdateState.Failed;
+                        update.Status=result.Error;
                     } else if(result.ExitCode==NoUpdate) {
                         update.State=PackageUpdateState.Current;
                         update.Status="Уже актуальна";
@@ -402,14 +406,23 @@ namespace CleanupStudio {
                         update.State=PackageUpdateState.Failed;
                         update.Status="Сбой 0x"+result.ExitCode.ToString("X8",CultureInfo.InvariantCulture)+Diagnostic(result.Error);
                     }
+                    var diag=UpdateAdvisor.ClassifyError(package,update.State,update.ErrorCode,result.Error,update.Status);
+                    update.ReasonCode=diag.ReasonCode;
+                    update.SafeDetail=diag.SafeDetail;
+                    update.Retryable=diag.Retryable;
                 } catch(Exception error) {
                     if(!(error is InvalidOperationException || error is IOException || error is System.ComponentModel.Win32Exception ||
                         error is OperationCanceledException || error is TimeoutException || error is UnauthorizedAccessException))throw;
                     update.ErrorCode=error is System.ComponentModel.Win32Exception native?native.NativeErrorCode:error.HResult;
-                    update.StopQueue=true;
+                    bool versionUnchanged=error is InvalidOperationException&&error.Message=="versionUnchanged";
+                    if(!versionUnchanged)update.StopQueue=true;
                     update.State=error is OperationCanceledException?PackageUpdateState.Cancelled:PackageUpdateState.Failed;
                     update.Status=error is OperationCanceledException?"Ожидание отменено. Установка может продолжаться в фоне — проверьте установленную версию позже.":
                         "Сбой выполнения: "+error.Message;
+                    var diag=UpdateAdvisor.ClassifyError(package,update.State,update.ErrorCode,error.Message,update.Status);
+                    update.ReasonCode=diag.ReasonCode;
+                    update.SafeDetail=diag.SafeDetail;
+                    update.Retryable=diag.Retryable;
                 }
                 results.Add(update);
                 if(onProgress!=null)onProgress(index+1,queue.Count);
