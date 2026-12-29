@@ -543,22 +543,26 @@ namespace CleanupStudio {
 
             DiskNode currentNode=rootNode;
             string currentDir=rootKey;
-            FastScanner.WalkDirect(rootKey,stats,token,includeCloud:true,dirPath=>{
-                currentDir=dirPath;
-                if(!nodes.TryGetValue(dirPath,out currentNode))
-                    currentNode=EnsureNode(dirPath,rootKey,rootNode,nodes);
-            },(dirName,dirKey)=>{
-                if(nodes.ContainsKey(dirKey))return;
-                var child=new DiskNode {Name=dirName,Parent=currentNode};
-                nodes.Add(dirKey,child);
-                currentNode.Children.Add(child);
-            },(ref ScanFileView view)=>{
+            void ReportProgress() {
                 if((progress!=null||meter!=null) && reportClock.ElapsedMilliseconds>=150) {
                     ReportMeter(currentDir);
                     progress?.Report(L.T("Files")+": "+stats.Files.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)+" · "+Engine.Size(stats.Bytes));
                     reported=true;
                     reportClock.Restart();
                 }
+            }
+            FastScanner.WalkDirect(rootKey,stats,token,includeCloud:true,dirPath=>{
+                currentDir=dirPath;
+                if(!nodes.TryGetValue(dirPath,out currentNode))
+                    currentNode=EnsureNode(dirPath,rootKey,rootNode,nodes);
+            },(dirName,dirKey)=>{
+                ReportProgress();
+                if(nodes.ContainsKey(dirKey))return;
+                var child=new DiskNode {Name=dirName,Parent=currentNode};
+                nodes.Add(dirKey,child);
+                currentNode.Children.Add(child);
+            },(ref ScanFileView view)=>{
+                ReportProgress();
                 // Cloud placeholders contribute their logical length without opening the content.
                 if(view.CloudOnly)stats.Bytes+=view.LogicalBytes-view.LocalBytes;
                 int catIdx=ClassifyCategoryIndex(view.Name);
