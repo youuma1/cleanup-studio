@@ -125,6 +125,12 @@ See [CHANGELOG.md](CHANGELOG.md) for earlier releases (`v1.7.0`, `v1.6.0`, `v1.5
 
 ## Local development builds
 
+The local build for 2.1.0 has a **1,080,447-byte Lite x64 ZIP**. Updates supports **19 external sources** plus a separate check for Cleanup Studio itself. Some tools only run on demand.
+
+Retry one source without rescanning the others. **Patch + minor** selects forward numeric changes and skips major upgrades, downgrades and prereleases. Review the plan before installing.
+
+The portable list contains up to 500 package IDs from scan results and their manager and source identifiers. It omits free-form names and logs. Importing the list does not install software. Privacy mode disables both import and export.
+
 The download sizes and dependency count above describe the published release. A local build can have the same version and different contents. Use its own SHA256SUMS.txt and inputs.cdx.json. Keep package manager hashes tied to the published files.
 
 Disk X-Ray totals are logical sizes, including cloud placeholders. Sparse and compressed files can occupy fewer bytes. Quarantining a file does not establish how much space was freed. If recovery is pending, close applications using the affected files and refresh Quarantine. The CLI integrity check leaves pending journals intact.
