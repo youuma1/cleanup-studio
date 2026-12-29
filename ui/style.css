@@ -477,6 +477,8 @@ section progress.critical::-webkit-progress-value{background:#ff818a}
 .drop-veil{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(8px);pointer-events:none}
 .drop-card{display:flex;align-items:center;gap:12px;padding:22px 30px;border-radius:18px;background:var(--panel);border:2px dashed var(--mint);box-shadow:var(--shadow-float);color:var(--ink)}
 .drop-card svg{width:26px;height:26px;color:var(--mint)}
+.insight-pill{border-radius:999px;background:var(--surface-recessed);border:1px solid var(--hairline);color:var(--ink);font-size:13px;padding:7px 13px}
+.insight-pill:hover:not(:disabled){background:var(--tint);color:var(--mint);border-color:color-mix(in srgb,var(--mint) 35%,var(--hairline))}
 @media(max-width:1040px){.cleanup-split{grid-template-columns:minmax(0,1fr)}.inspector-pane{position:static}}
 
 details{padding:6px 14px;overflow-wrap:anywhere;color:var(--muted)}

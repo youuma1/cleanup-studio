@@ -10,7 +10,7 @@
  type Preview={id:string,conflict?:boolean,diff:Change[]|null}
  type Row=Preview & {category:string,scope:string,refresh:string,user:string,machine:string,on:boolean,saved:boolean,
   blocked:boolean,reason:string,conflict:boolean,drift:boolean,buildChanged:boolean,stage:string}
- let {privacy,focusNonce=0,busy=$bindable(),query=$bindable()}:{privacy:boolean,focusNonce?:number,busy:string,query:string}=$props()
+ let {privacy,focusNonce=0,presetKey='',presetNonce=0,busy=$bindable(),query=$bindable()}:{privacy:boolean,focusNonce?:number,presetKey?:string,presetNonce?:number,busy:string,query:string}=$props()
  $effect(()=>{if(focusNonce){group='';filter=''}})
  const labels=$derived(labelsFor(t))
  const groups=['Explorer','Taskbar','Input','Start & privacy','Windows AI diagnostics']
@@ -24,6 +24,21 @@
   ['extensions','hidden','explorer.fullPath','explorer.classicMenu','explorer.statusBar','explorer.noSharingWizard','explorer.separateProcess','taskbar.endTask','taskbar.lastActiveClick','taskbar.clockSeconds'],
   ['input.noMouseAccel','input.noStickyKeysPrompt','input.noFilterKeysPrompt','input.noToggleKeysPrompt','gaming.disableGameDvr','gaming.hideGameBarTips','ux.snappyMenus']
  ]
+ const quickProfiles:[string,string,string[]][]=[
+  ['clean','Clean & Safe',sets[0]],
+  ['dev','Developer',sets[4]],
+  ['gaming','Gaming & Speed',sets[5]],
+  ['privacy','Fewer recommendations',sets[3]],
+  ['minimal','Minimalism',['explorer.compactMode','explorer.noSyncAds','explorer.noRecentFiles','taskbar.hideTaskView','taskbar.hideSearch','taskbar.hideWidgets','taskbar.noBadges','taskbar.hideCopilotButton']],
+  ['battery','Laptop & Battery',['ux.disableTransparency','ux.bestPerformanceVisuals','taskbar.hideWidgets','privacy.noTips','privacy.noLockTips','privacy.noSearchHighlights','gaming.disableGameDvr']]
+ ]
+ let appliedPresetNonce=0
+ $effect(()=>{
+  if(presetNonce&&presetNonce!==appliedPresetNonce&&rows.length&&presetKey){
+   const hit=quickProfiles.find(([k])=>k===presetKey)
+   if(hit){appliedPresetNonce=presetNonce;select(hit[2])}
+  }
+ })
  let rows=$state<Row[]>([]),picked=$state<string[]>([]),undo=$state(false),group=$state(''),filter=$state('')
  let notice=$state(''),profile=$state(''),feedback=$state(''),refresh=$state(false)
  let dialog:HTMLDialogElement
@@ -206,6 +221,18 @@
    <option disabled selected>{t('Profile')}</option>{#each presets as p}<option>{t(p)}</option>{/each}
   </select>
  </div>
+ {#if rows.length}
+ <div class="profile-strip" role="group" aria-label={t('Quick profiles')}>
+  {#each quickProfiles as [key,labelKey,ids] (key)}
+   {const onCount=$derived(rows.filter(r=>ids.includes(r.id)&&r.on).length)}
+   {const remCount=$derived(rows.filter(r=>ids.includes(r.id)&&available(r)).length)}
+   <button type="button" class="profile-chip" disabled={!!busy||!remCount} onclick={()=>select(ids)}>
+    <b>{t(labelKey)}</b>
+    <small>{onCount}/{ids.length}</small>
+   </button>
+  {/each}
+ </div>
+ {/if}
  <details>
   <summary>{t('Profile')} · JSON</summary>
   <textarea aria-label="JSON" rows="3" maxlength="32769" bind:value={profile}></textarea>
@@ -298,6 +325,11 @@
  .overview-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
  .overview-tools button{padding:6px 11px;font-size:12.5px}
  .overview .filter-bar{margin-top:8px;display:grid;grid-template-columns:1.55fr repeat(3,minmax(0,1fr))}
+ .profile-strip{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+ .profile-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;border:1px solid var(--hairline);background:var(--surface-recessed);color:var(--ink);font-size:12.5px}
+ .profile-chip:hover:not(:disabled){background:var(--tint);border-color:color-mix(in srgb,var(--mint) 40%,var(--hairline));color:var(--mint)}
+ .profile-chip b{font-weight:600;font-size:12.5px}
+ .profile-chip small{font-size:11.5px;color:var(--muted)}
  .safety-note{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
  .filter-bar select{min-width:0;width:100%}
  @media(max-width:800px){.overview .filter-bar{grid-template-columns:repeat(2,minmax(0,1fr))}}

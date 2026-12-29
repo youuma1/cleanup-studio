@@ -53,13 +53,17 @@
  }
  function summary(r:Result){return (r.quarantined?t('Quarantined · space not freed '):t('Deleted '))+size(r.bytes)+t(' in ')+r.seconds.toFixed(1)+t(' s')}
  function share(r:Result){call('share',{text:summary(r)+' · '+r.outcome+' · '+t('Errors')+' '+r.failed}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))}
- const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,winget:PanelsTopLeft,sidebar:PanelLeft,cleanup:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
+ const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,winget:PanelsTopLeft,sidebar:PanelLeft,cleanup:Brush,cleanprofile:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,preset:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
  const commands=$derived.by(()=>{
-  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),winget:t('Updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
+  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),winget:t('Updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',diagnostics:t('Copy diagnostics'),privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
   names['language/auto']=t('Language')+' · '+t('Same as Windows')
   for(const [code,name] of Object.entries(prefs?.languages??{}))names['language/'+code]=t('Language')+' · '+name
   for(const key of themes)names['theme/'+key]=t('Theme')+' · '+t(key)
   const labels=labelsFor(t)
+  for(const [k,lbl] of [['clean','Clean & Safe'],['dev','Developer'],['gaming','Gaming & Speed'],['privacy','Fewer recommendations'],['minimal','Minimalism'],['battery','Laptop & Battery']])
+   names['preset/'+k]=labels.tweaks+' · '+t(lbl)
+  for(const [idx,lbl] of [[0,'Basic'],[1,'Gaming and media'],[2,'Developer'],[3,'All safe']] as const)
+   names['cleanprofile/'+idx]=t('Cleanup')+' · '+t(lbl)
   for(const key of prefs?.tweaks??[])names['item/'+key]=labels.tweaks+' · '+labels[key]
   for(const key of ['appx','winget','pins','history','left'])names['tab/'+key]=(key==='appx'?'AppX':key==='left'?names.apps:'WinGet')+' · '+labels[key]
   return searchCommands(names,query)
@@ -72,8 +76,10 @@
   if(key==='language')return save({lang:value??'auto'})
   if(key==='privacy')return save({privacy:!prefs.privacy})
   if(key==='report'||key==='json')return report(key==='json')
+  if(key==='diagnostics')return call('trust.diagnostics',{save:false}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))
   if(['taskmgr','msinfo32','resmon'].includes(key))return call('utility',{name:key}).catch(()=>toast(t('Unavailable')))
   if(key==='scan'){space='';home=true;return run()}
+  if(key==='cleanprofile'){const i=Number(value);if(Number.isFinite(i))await save({profile:i});space='';home=false;return run()}
   if(key==='xray')return startDisk(true)
   if(key==='folder')return startDisk(false)
   if(key==='devInspector'){focus='developer';space='dev';return}
@@ -82,8 +88,8 @@
   if(key==='settings'){settingsTab='general';space='settings';return}
   if(key==='winget'){space='apps';await tick();hub?.jump('tab','winget');return}
   if(key==='home'||key==='cleanup'){space='';home=key==='home';return}
-  if(key==='item'||key==='tab'){
-    space=key==='item'||value==='appx'?'tweaks':'apps'
+  if(key==='item'||key==='tab'||key==='preset'){
+    space=key==='item'||key==='preset'||value==='appx'?'tweaks':'apps'
     await tick();hub?.jump(key,value);return
   }
   space=key
@@ -537,6 +543,8 @@
   <div class="bar">
    <button class="primary" disabled={!!busy||prefs.probe} onclick={()=>startDisk(true)}><ScanLine/>{t('X-Ray')} {disk?.label??''}</button>
    <button disabled={!!busy||prefs.probe} onclick={()=>startDisk(false)}>{t('Analyze folder')}</button>
+   {#if count&&count>0}<button type="button" class="insight-pill" disabled={!!busy||prefs.probe} onclick={()=>{badgeRevision++;space='vault'}}><ShieldCheck/>{t('Quarantine')} · {count}</button>{/if}
+   {#if !prefs.probe}<button type="button" class="insight-pill" disabled={!!busy} onclick={()=>space='undo'}><History/>{t('Undo Center')}</button>{/if}
   </div>
   <p class="scan-hint">{t('See what takes up space. Scanning leaves your files in place.')}</p>
  </article>

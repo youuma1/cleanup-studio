@@ -428,18 +428,22 @@
    try{await load(tab)}catch{refreshError=true}
   },action==='copy')
  }
- let pending='',pendingQuery='',focusNonce=$state(0)
+ let pending='',pendingQuery='',pendingPreset='',focusNonce=$state(0),presetKey=$state(''),presetNonce=$state(0)
  function flushPending(){
    if(!pending)return
-   const target=pending,q=pendingQuery
-   pending='';pendingQuery=''
-   const applyQuery=()=>{if(q){query=q;focusNonce++}}
+   const target=pending,q=pendingQuery,pr=pendingPreset
+   pending='';pendingQuery='';pendingPreset=''
+   const applyQuery=()=>{
+    if(q){query=q;focusNonce++}
+    if(pr){presetKey=pr;presetNonce++}
+   }
    if(target===tab)applyQuery()
    else void open(target).then(applyQuery)
  }
  export function jump(key:string,value:string){
-   pending=key==='item'?'tweaks':value
+   pending=key==='item'||key==='preset'?'tweaks':value
    pendingQuery=key==='item'?value:''
+   pendingPreset=key==='preset'?value:''
    if(!busy)flushPending()
  }
  onMount(()=>{void open(mode).then(flushPending)})
@@ -551,7 +555,7 @@
    {/each}
   </article>
  {/if}
- {#if tab==='tweaks'}<Tweaks {privacy} {focusNonce} bind:busy bind:query/>{:else}
+ {#if tab==='tweaks'}<Tweaks {privacy} {focusNonce} {presetKey} {presetNonce} bind:busy bind:query/>{:else}
  {#if wing&&tab!=='winget'}
   <div class="bar">
    <strong>{labels[tab]}</strong>
