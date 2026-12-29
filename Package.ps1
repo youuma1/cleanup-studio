@@ -123,6 +123,12 @@ try {
         if(!$LiteOnly){Write-ReleaseZip Source $source -IncludeInventory}
     )
     if(!$SourceOnly -and !$LiteOnly){
+        $version=([xml](Get-Content -Raw -LiteralPath 'Directory.Build.props')).Project.PropertyGroup.Version
+        $installerArches=if($Runtime -eq 'all'){'x64','arm64'}else{$Runtime.Substring(4)}
+        foreach($installerArch in $installerArches){
+            $installerName="CleanupStudio-$version-Setup-$installerArch.exe"
+            if(Test-Path -LiteralPath (Join-Path $ReleaseDirectory $installerName) -PathType Leaf){$archiveNames+=$installerName}
+        }
         $sbom=Join-Path $ReleaseDirectory 'inputs.cdx.json'
         Write-StagedOutput $sbom {
             param($stream)

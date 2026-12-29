@@ -51,6 +51,20 @@ jobs:
           with open('packaging/scoop/cleanup-studio.json', encoding='utf-8-sig') as source:
               jsonschema.validate(json.load(source), schema)
           '@ | python -
+      - name: Ensure Inno Setup compiler
+        shell: pwsh
+        run: |
+          $candidates = @(
+            (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'),
+            (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
+          ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }
+          if (-not $candidates) {
+            choco install innosetup --no-progress -y
+          }
+          if (-not ((Get-Command ISCC.exe -ErrorAction SilentlyContinue) -or ($candidates))) {
+            throw 'Inno Setup compiler is unavailable'
+          }
       - name: Inventory committed dependency locks before restore
         shell: pwsh
         run: |
@@ -67,7 +81,7 @@ jobs:
           $env:TMP = $env:TEMP
           $env:CLEANUP_TEST_ROOT = Join-Path $env:GITHUB_WORKSPACE '_testroot'
           New-Item -ItemType Directory -Force -Path $env:TEMP,$env:CLEANUP_TEST_ROOT | Out-Null
-          .\Build.ps1 -Runtime all -ReleaseDirectory release
+          .\Build.ps1 -Runtime all -ReleaseDirectory release -BuildInstallers
           .\tests\Lite.ps1
       - name: Verify both architectures in Lite and Standalone archives
         shell: pwsh
@@ -82,7 +96,10 @@ jobs:
           $hash = (Get-FileHash -LiteralPath release/inputs.cdx.json -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -ne $env:LOCKED_SBOM) { throw 'Build changed the dependency inventory' }
           $lines = Get-Content -LiteralPath release/SHA256SUMS.txt
-          if ($lines.Count -ne 6 -or $lines -cnotcontains "$hash  inputs.cdx.json") { throw 'Invalid release inventory' }
+          $version = ([xml](Get-Content -Raw -LiteralPath Directory.Build.props)).Project.PropertyGroup.Version
+          $setupNames = foreach ($arch in 'x64','arm64') { "CleanupStudio-$version-Setup-$arch.exe" }
+          if ($lines.Count -ne 8 -or $lines -cnotcontains "$hash  inputs.cdx.json" -or
+              @($setupNames | Where-Object { $lines -cnotmatch [regex]::Escape($_) }).Count) { throw 'Invalid release inventory' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -94,6 +111,7 @@ jobs:
             release/Standalone-arm64.zip
             release/Lite-arm64.zip
             release/Source.zip
+            release/CleanupStudio-*-Setup-*.exe
             release/SHA256SUMS.txt
             release/inputs.cdx.json
 
@@ -119,4 +137,5 @@ jobs:
             release/Standalone-arm64.zip
             release/Lite-arm64.zip
             release/Source.zip
+            release/CleanupStudio-*-Setup-*.exe
             release/SHA256SUMS.txt

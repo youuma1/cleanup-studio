@@ -1,5 +1,5 @@
 param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64',
-      [string]$ReleaseDirectory)
+      [string]$ReleaseDirectory,[switch]$BuildInstallers)
 $ErrorActionPreference='Stop'
 if(!$ReleaseDirectory){
     $ReleaseDirectory=Join-Path $PSScriptRoot "artifacts/local/$Runtime"
@@ -43,6 +43,10 @@ try {
             Copy-Item -LiteralPath "artifacts/$kind-$arch/App.exe" -Destination "$ReleaseDirectory/$kind-$arch/Cleanup Studio.exe" -Force
             Get-Item -LiteralPath "$ReleaseDirectory/$kind-$arch/Cleanup Studio.exe" | Select-Object FullName,Length
         }
+    }
+    if($BuildInstallers){
+        $installerArch=if($Runtime -eq 'all'){'all'}else{$Runtime.Substring(4)}
+        & (Join-Path $PSScriptRoot 'scripts\Build-Installer.ps1') -Architecture $installerArch -ReleaseDirectory $ReleaseDirectory
     }
     & (Join-Path $PSScriptRoot 'Package.ps1') -Runtime $Runtime -ReleaseDirectory $ReleaseDirectory
     if($Runtime -eq 'all'){
