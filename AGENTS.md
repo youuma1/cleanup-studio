@@ -45,11 +45,16 @@ python tests/tweaks_demo.py
 
 Always run `.\Test.ps1` after any C# change and report only failures if all pass. Do not commit builds, generated artifacts or personal logs. Keep changes consistent with the surrounding code style.
 
+## Token-saving defaults
+
+Skip generated, cached, third-party and scratch trees unless the task specifically needs them:
+`artifacts/`, `bin/`, `obj/`, `ui/node_modules/`, `ui/dist/`, `ui/bundle/`, `ui/artifacts/`, `release/`, `.local/`, `docs/demo/index.html`, `habr-v2-pack/`, `promo-v1.6.0/`, `__pycache__/`, `TestResults/`, and local logs/dumps (`*.log`, `CleanupE2E-*/`).
+Do not read all 9 `locales/*.json` files in full when translations are not involved; use `locales/en.json`, a targeted key lookup, or `locales/catalog.mjs`.
+
 ## Critical rules
 
 - Never modify `habr-v2-pack/` or `promo-v1.6.0/`.
 - Do not change the release version `2.2.0`, the `v2.2.0` tag, or `main` from a feature branch.
-- Do not scan or search `node_modules/`, `artifacts/`, `release/`, `bin/` or `obj/`.
 - Preserve `asInvoker` in `src/App/app.manifest` and keep `src/Core` zero-dependency.
 - Preserve extended-length (`\\?\`) path handling and system directory protections in `FileGuard.cs` and `Exclusions.cs`.
 - Keep 32-bit/64-bit registry view handling intact in `LeftoverScanner.cs`.
