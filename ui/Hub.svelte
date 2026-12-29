@@ -75,7 +75,16 @@
   return open('winget')
  }
  let current=$state<{step:number,total:number,name:string,key?:string}>()
- let paused=$state(false)
+ let paused=$state(false),queueStarted=$state<number|null>(null),queueElapsed=$state(0)
+ let leftoverPreview=$state<{appName:string,count:number,totalBytes:number,entries:{path:string,bytes:number,files:number}[]}|null>(null)
+ let appScope=$state('all')
+ $effect(()=>{
+  if(!current){queueStarted=null;queueElapsed=0;return}
+  if(queueStarted===null)queueStarted=Date.now()
+  const timer=setInterval(()=>{if(queueStarted)queueElapsed=Math.max(0,Math.floor((Date.now()-queueStarted)/1000))},1000)
+  return ()=>clearInterval(timer)
+ })
+ const fmtElapsed=(sec:number)=>Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')
  async function togglePause(){
   if(!current||busy!=='hub')return
   try{
@@ -140,6 +149,13 @@
     if(wingetFilter==='dup')return !!x.duplicateOf
     return true
    }
+   if(tab==='apps'){
+    if(appScope==='64')return x.scope==='HKLM 64'
+    if(appScope==='32')return x.scope==='HKLM 32'
+    if(appScope==='user')return x.scope==='HKCU'
+    if(appScope==='large')return x.bytes>=100*1024*1024
+    return true
+   }
    if(tab==='appx')return filter==='all'?(showSystem||x.risk!=='protected'):x.risk===filter
    return tab!=='startup'||startupMatch(x,filter)
   })
@@ -147,6 +163,7 @@
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
   return list
  })
+ const appsTotalBytes=$derived(tab==='apps'?visible.reduce((n,x)=>n+(x.bytes>0?x.bytes:0),0):0)
  async function run(fn:()=>Promise<void>,copy=false){
   if(busy)return
   busy='hub';note=details='';refreshError=false
@@ -154,7 +171,7 @@
   finally{current=undefined;busy='';loading=false;paused=false}
  }
  function reset(key:string){
-  tab=key;query='';filter='all';wingetFilter='all';picked=[];rows=[];data=undefined;bundlePreview=[]
+  tab=key;query='';filter='all';appScope='all';wingetFilter='all';picked=[];rows=[];data=undefined;bundlePreview=[];leftoverPreview=null
  }
  function applyCenterMeta(duplicates?:Record<string,string>,runningList?:string[]){
   const runSet=runningList?new Set(runningList):undefined
@@ -290,6 +307,8 @@
   return open('winget')
  }
  const unpinnedVisible=$derived(visible.filter(bulkCandidate))
+ const safeVisible=$derived(unpinnedVisible.filter(x=>['patch','minor'].includes(classifyChange(x))))
+ const hasMajorVisible=$derived(unpinnedVisible.some(x=>classifyChange(x)==='major'))
  const confirmMajorCount=$derived(confirmRows.filter(x=>classifyChange(x)==='major').length)
  const confirmAdminCount=$derived(confirmRows.filter(x=>!!x.mayNeedAdmin).length)
  const confirmRunning=$derived(confirmRows.filter(x=>!!x.running))
@@ -359,6 +378,7 @@
    const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:{})})
    if(action==='update'){current=undefined;results=result.results??[]}
    if(action==='show'){details=mask(result.details);return}
+   if(action==='preview'){leftoverPreview=result;return}
    if(action==='copy'){note=t('Copied');return}
    if(action==='import'){bundlePreview=result?.entries??[];note=t('Package bundle')+' · '+bundlePreview.length;return}
    if(action==='skip'){patchRow(ids[0],{pinned:true,localPin:true,ignoredVersion:result?.skipped??null,on:true});note=t('Skipped');return}
@@ -443,6 +463,7 @@
        <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void copyDiagnostics()}}><FileOutput/>{t('Copy diagnostics')}</button>
       </div>
      </details>
+     {#if !manual&&!selection.length&&safeVisible.length&&hasMajorVisible}<button type="button" disabled={!!busy} onclick={()=>act('update',safeVisible.map(x=>x.id))}><Download/>{t('Safe updates')} · {safeVisible.length}</button>{/if}
      {#if !manual&&!selection.length}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{source||query.trim()||wingetFilter!=='all'?t('Update'):t('Update all')} · {unpinnedVisible.length}</button>{/if}
      <button type="button" class="wg-check" aria-label={t('Check again')} title={t('Check again')} disabled={!!busy} onclick={()=>open('winget')}><RefreshCw/></button>
     </div>
@@ -596,7 +617,17 @@
  {:else if tab!=='winget'}
   <div class="bar searchbar">
    <input class="field" data-search aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
-   {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
+   {#if tab==='apps'}
+    <select aria-label={t('Filter')} bind:value={appScope}>
+     <option value="all">{t('All')}</option>
+     <option value="64">{t('64-bit')}</option>
+     <option value="32">{t('32-bit')}</option>
+     <option value="user">{t('User')}</option>
+     <option value="large">≥ 100 {t('MB')}</option>
+    </select>
+    <select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
+    {#if appsTotalBytes>0}<small class="checked-age">{size(appsTotalBytes)}</small>{/if}
+    {#if visible.length&&!privacy}<button type="button" class="row-btn" disabled={!!busy} onclick={()=>act('export',visible.map(x=>x.id))}><FileOutput/>{t('Export list')}</button>{/if}
     {:else if tab==='appx'}
      <select aria-label={t('Filter')} bind:value={filter} onchange={()=>picked=[]}>
       {#each ['all','safe','caution'] as risk}
@@ -620,6 +651,24 @@
  {#if note}<article role="status">{note}</article>{/if}
  {#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}
  {#if details}<article><button onclick={()=>details=''}>{t('Close')}</button><pre>{mask(details)}</pre></article>{/if}
+ {#if leftoverPreview&&tab==='apps'}
+  <article class="wg-results" aria-live="polite">
+   <div class="bar" style="justify-content:space-between;padding:0">
+    <strong>{t('Preview leftovers')} · {mask(leftoverPreview.appName)}{#if leftoverPreview.count>0} · {leftoverPreview.count} · {size(leftoverPreview.totalBytes)}{/if}</strong>
+    <button type="button" onclick={()=>leftoverPreview=null}>{t('Close')}</button>
+   </div>
+   {#if leftoverPreview.entries.length}
+    {#each leftoverPreview.entries as item}
+     <div class="bundle-row">
+      <small>{mask(item.path)}</small>
+      <span>{item.files} · {size(item.bytes)}</span>
+     </div>
+    {/each}
+   {:else}
+    <p>{t('No leftovers found for this app.')}</p>
+   {/if}
+  </article>
+ {/if}
  {#if tab==='winget'}
   {#if data?.state==='missing'}
    <article class="empty-card" data-winget-state="missing">
@@ -666,7 +715,7 @@
       <p class="wg-version">{#if x.system}{#if known(x.installed)}<span class="old">{x.installed}</span>{:else if x.canInstall}<span class="new">{t('Available')}</span>{/if}{#if x.sizeBytes&&x.sizeBytes>0}<small>{size(x.sizeBytes)}</small>{/if}{:else if manual}{x.installed}{:else if known(x.installed)&&known(x.available)}<span class="old">{x.installed}</span><span aria-hidden="true">→</span><span class="new">{x.available}</span>{:else}{known(x.installed)?x.installed:t('Unknown')} · {known(x.available)?x.available:t('Unknown')}{/if}</p>
       <div class="wg-actions">
        {#if current&&(current.key?current.key===x.key:current.name===x.name)}
-        <div class="inline-progress" role="status">{#if paused}<small>{t('Paused')}</small>{/if}{current.step} / {current.total}<progress aria-label={t('Progress')}></progress></div>
+        <div class="inline-progress" role="status">{#if paused}<small>{t('Paused')}</small>{/if}{current.step} / {current.total}{#if queueElapsed>0}{' · '+fmtElapsed(queueElapsed)}{/if}<progress aria-label={t('Progress')}></progress></div>
         {#if current.total>1&&busy==='hub'}<button type="button" onclick={togglePause}>{paused?t('Resume'):t('Pause')}</button>{/if}
         <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
        {:else if x.system}
@@ -739,6 +788,7 @@
    </div>
    {#if x.bytes!=null}<span>{x.bytes<0||(tab==='apps'&&!x.bytes)?'—':size(x.bytes)}</span>{/if}
    {#if tab==='apps'}
+    <button class="row-btn" disabled={!!busy} onclick={()=>act('preview',[x.id])} title={t('Preview leftovers')}><Info/>{t('Preview leftovers')}</button>
     {#if x.blocked}
      <button class="row-btn" onclick={()=>run(async()=>{await call('readiness.open',{key:'apps'})})} title={t('Settings')}><ExternalLink/>{t('Settings')}</button>
     {:else}

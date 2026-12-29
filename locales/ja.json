@@ -992,5 +992,12 @@
   "> 180 days": "180日以上前",
   "> 1 year": "1年以上前",
   "Find duplicates here": "ここで重複を検索",
-  "Drop folder to analyze or find duplicates": "フォルダをドロップして分析または重複検索"
+  "Drop folder to analyze or find duplicates": "フォルダをドロップして分析または重複検索",
+  "64-bit": "64 ビット",
+  "32-bit": "32 ビット",
+  "User": "ユーザー",
+  "Preview leftovers": "残留物を確認",
+  "Export list": "一覧をエクスポート",
+  "Safe updates": "安全な更新",
+  "No leftovers found for this app.": "このアプリの残留フォルダは見つかりませんでした。"
 }

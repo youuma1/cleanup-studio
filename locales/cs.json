@@ -992,5 +992,12 @@
   "> 180 days": "> 180 dní",
   "> 1 year": "> 1 rok",
   "Find duplicates here": "Najít duplicity zde",
-  "Drop folder to analyze or find duplicates": "Přetáhněte složku k analýze nebo hledání duplicit"
+  "Drop folder to analyze or find duplicates": "Přetáhněte složku k analýze nebo hledání duplicit",
+  "64-bit": "64bitové",
+  "32-bit": "32bitové",
+  "User": "Uživatel",
+  "Preview leftovers": "Náhled zbytků",
+  "Export list": "Exportovat seznam",
+  "Safe updates": "Bezpečné aktualizace",
+  "No leftovers found for this app.": "Pro tuto aplikaci nebyly nalezeny žádné zbytkové složky."
 }

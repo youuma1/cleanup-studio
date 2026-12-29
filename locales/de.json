@@ -992,5 +992,12 @@
   "> 180 days": "> 180 Tage",
   "> 1 year": "> 1 Jahr",
   "Find duplicates here": "Duplikate hier suchen",
-  "Drop folder to analyze or find duplicates": "Ordner ablegen zum Analysieren oder Duplikate suchen"
+  "Drop folder to analyze or find duplicates": "Ordner ablegen zum Analysieren oder Duplikate suchen",
+  "64-bit": "64-Bit",
+  "32-bit": "32-Bit",
+  "User": "Benutzer",
+  "Preview leftovers": "Reste prüfen",
+  "Export list": "Liste exportieren",
+  "Safe updates": "Sichere Updates",
+  "No leftovers found for this app.": "Keine Restordner für diese App gefunden."
 }

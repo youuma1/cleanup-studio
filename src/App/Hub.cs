@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 namespace CleanupStudio;
 internal sealed partial class Shell {
-    internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Move, Toggle, Pin, Skip, Unpin, Remove }
+    internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Preview, Move, Toggle, Pin, Skip, Unpin, Remove }
     internal sealed record HubPlan(Guid Id,long ExpiresAtMs,HubAction Action,object[] Rows){
         internal bool IsExpired(long nowMs)=>ExpiresAtMs<=nowMs;
         internal static bool TryParseAction(string raw,out HubAction action){
@@ -14,6 +14,7 @@ internal sealed partial class Shell {
                 case "import":action=HubAction.Import;return true;
                 case "update":action=HubAction.Update;return true;
                 case "uninstall":action=HubAction.Uninstall;return true;
+                case "preview":action=HubAction.Preview;return true;
                 case "move":action=HubAction.Move;return true;
                 case "toggle":action=HubAction.Toggle;return true;
                 case "pin":action=HubAction.Pin;return true;
@@ -27,11 +28,12 @@ internal sealed partial class Shell {
             HubAction.Rollback=>rows.Length==1&&rows[0] is UndoRow,
             HubAction.Show=>rows.Length==1&&rows[0] is Package {Manager:"WinGet"},
             HubAction.Copy=>rows.Length==1&&rows[0] is Package pkg&&(pkg.Manager=="WinGet"||!pkg.Pinned),
-            HubAction.Export=>rows.Length==1&&rows[0] is "export" or "bundle",
+            HubAction.Export=>(rows.Length==1&&rows[0] is "export" or "bundle") || rows.All(r=>r is InstalledAppEntry),
             HubAction.Import=>rows.Length==1&&rows[0] is "bundle",
             HubAction.Update=>rows.All(r=>r is Package or SystemUpdate {CanInstall:true,ReadOnly:false}) &&
                 (rows.Length==1||rows.All(r=>r is Package {PinsUnknown:false} pkg && (pkg.Manager=="WinGet"||!string.IsNullOrEmpty(pkg.Available)))),
             HubAction.Uninstall=>rows.Length==1&&rows[0] is InstalledAppEntry,
+            HubAction.Preview=>rows.Length==1&&rows[0] is InstalledAppEntry,
             HubAction.Move=>rows.All(r=>r is ScanEntry),
             HubAction.Toggle=>rows.Length==1&&rows[0] is StartupItem {CanToggle:true,IsCritical:false},
             HubAction.Pin=>rows.Length==1&&rows[0] is Package,
@@ -42,6 +44,7 @@ internal sealed partial class Shell {
         };
     }
 
+    static readonly JsonSerializerOptions IndentedJson=new(){WriteIndented=true};
     Dictionary<Guid,object> hubItems=new();
     UpdateQueueGate activeGate;
     readonly Dictionary<string,string> lastSourceErrors=new(StringComparer.OrdinalIgnoreCase);
@@ -73,7 +76,7 @@ internal sealed partial class Shell {
             "undo"=>Timeline(items),
             "apps"=>InstalledAppsManager.LoadAll(token).Select(x=>{
                 bool canLaunch=InstalledAppsManager.CanLaunchUninstall(x,out var blockReason);
-                return new {id=AddRow(items,x),name=x.DisplayName,
+                return new {id=AddRow(items,x),name=x.DisplayName,scope=x.Scope,
                     info=x.Publisher+" · "+x.DisplayVersion+" · "+x.Scope,date=x.InstallDateFormatted,sort=x.InstallDate,
                     bytes=x.EstimatedSizeBytes,blocked=!canLaunch,
                     reason=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
@@ -305,13 +308,52 @@ internal sealed partial class Shell {
         if(action==HubAction.Show){
             var d=await WinGet.ShowPackageAsync(((Package)rows.Single()).Id,token);
             if(!d.Success)throw new IOException();
-            return new {details=string.Join("\n",d.Publisher,d.Version,d.License,d.Homepage,d.Description)};
+            var parts=new[]{d.Publisher,d.Version,d.License,d.Homepage,d.ReleaseNotesUrl,d.Description,d.ReleaseNotes}
+                .Where(s=>!string.IsNullOrWhiteSpace(s));
+            return new {details=string.Join("\n",parts)};
+        }
+        if(action==HubAction.Preview){
+            var app=(InstalledAppEntry)rows.Single();
+            var found=await Task.Run(()=>{
+                var rules=new Exclusions(Workflow.Local,home);
+                return LeftoverScanner.ScanForRemovedApp(app,rules.Matches,token).Candidates;
+            },token);
+            return new {
+                appName=prefs.Privacy?"••••":app.DisplayName,
+                count=found.Length,
+                totalBytes=found.Sum(x=>x.SizeBytes),
+                entries=found.Take(40).Select(x=>new {
+                    path=prefs.Privacy?"••••":x.Path,
+                    bytes=x.SizeBytes,
+                    files=x.FileCount
+                }).ToArray()
+            };
         }
         if(action==HubAction.Copy){
             CopyTextToClipboard(UpdateSources.CommandPreview((Package)rows.Single(),includeUnknown));
             return new {copied=true};
         }
         if(prefs.Privacy&&action is HubAction.Export or HubAction.Import)throw new InvalidOperationException();
+        if(action==HubAction.Export&&rows.All(r=>r is InstalledAppEntry)){
+            var apps=rows.Cast<InstalledAppEntry>().ToArray();
+            using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName="CleanupStudio-apps.json",DereferenceLinks=false};
+            if(dialog.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
+            string json=JsonSerializer.Serialize(new {
+                schemaVersion=1,
+                generatedUtc=DateTime.UtcNow.ToString("O"),
+                count=apps.Length,
+                apps=apps.Select(a=>new {
+                    name=a.DisplayName,
+                    publisher=a.Publisher,
+                    version=a.DisplayVersion,
+                    scope=a.Scope,
+                    installDate=a.InstallDateFormatted,
+                    estimatedBytes=a.EstimatedSizeBytes
+                }).ToArray()
+            },IndentedJson);
+            await Task.Run(()=>FileGuard.WriteNewText(dialog.FileName,".json",json),token);
+            return true;
+        }
         if(action==HubAction.Export&&rows.Single() is "export" or "bundle"){
             bool bundle=rows.Single() is "bundle";
             using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName=bundle?"CleanupStudio-packages.json":"packages.json",DereferenceLinks=false};

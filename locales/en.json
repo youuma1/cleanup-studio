@@ -992,5 +992,12 @@
   "> 180 days": "> 180 days",
   "> 1 year": "> 1 year",
   "Find duplicates here": "Find duplicates here",
-  "Drop folder to analyze or find duplicates": "Drop folder to analyze or find duplicates"
+  "Drop folder to analyze or find duplicates": "Drop folder to analyze or find duplicates",
+  "64-bit": "64-bit",
+  "32-bit": "32-bit",
+  "User": "User",
+  "Preview leftovers": "Preview leftovers",
+  "Export list": "Export list",
+  "Safe updates": "Safe updates",
+  "No leftovers found for this app.": "No leftovers found for this app."
 }

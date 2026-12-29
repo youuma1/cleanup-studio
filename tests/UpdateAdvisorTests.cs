@@ -134,8 +134,18 @@ internal static class UpdateAdvisorTests {
               Shell.HubPlan.ValidRows(Shell.HubAction.Import,["bundle"]),
             "HubPlan validates skip, local pin/unpin and bundle export/import");
         check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":97,"method":"hub.prepare","params":{"action":"skip","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare"&&
-              Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":98,"method":"hub.prepare","params":{"action":"import","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare",
-            "RPC accepts hub.prepare skip and import actions");
+              Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":98,"method":"hub.prepare","params":{"action":"import","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare"&&
+              Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":99,"method":"hub.prepare","params":{"action":"preview","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare",
+            "RPC accepts hub.prepare skip, import and preview actions");
+
+        var appFixture=new InstalledAppEntry{DisplayName="DemoApp",Publisher="Acme",DisplayVersion="1.0",Scope="HKLM 64"};
+        check(Shell.HubPlan.ValidRows(Shell.HubAction.Preview,[appFixture])&&
+              Shell.HubPlan.ValidRows(Shell.HubAction.Export,[appFixture]),
+            "HubPlan validates read-only leftover preview and installed apps export");
+        var showParsed=WinGet.ParseShowOutput("Acme.App","Publisher: Acme\nVersion: 2.1.0\nRelease Notes Url: https://example.org/notes\nRelease Notes:\n  - Fixed crash\n  - Faster startup\nLicense: MIT\n",0);
+        check(showParsed.Success&&showParsed.ReleaseNotesUrl=="https://example.org/notes"&&
+              showParsed.ReleaseNotes.Contains("Fixed crash")&&showParsed.ReleaseNotes.Contains("Faster startup")&&showParsed.License=="MIT",
+            "WinGet.ParseShowOutput extracts multi-line Release Notes and ReleaseNotesUrl cleanly");
 
         // 8. Regression checks: Cargo v-prefix dedup, path-before-classification masking, Scoop status prose, localized WinGet rows/pins, queue resilience
         var cargoV=new Package{Manager="Cargo",Source="Cargo",Id="ripgrep",Name="ripgrep",Installed="v14.0.0",Available="v14.1.0"};

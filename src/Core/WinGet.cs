@@ -32,7 +32,7 @@ namespace CleanupStudio {
         public string Status;
     }
     internal sealed class PackageDetails {
-        public string Id, Publisher, Version, Homepage, License, ReleaseNotesUrl, Description, RawText, Error;
+        public string Id, Publisher, Version, Homepage, License, ReleaseNotesUrl, ReleaseNotes, Description, RawText, Error;
         public bool Success;
     }
     public sealed class WinGetHistoryEntry {
@@ -571,11 +571,26 @@ namespace CleanupStudio {
             details.RawText=clean;
             details.Success=true;
             var lines=clean.Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
+            bool inNotes=false;
+            var notesLines=new List<string>();
             foreach(string raw in lines) {
+                if(inNotes) {
+                    if(raw.Length>0 && (raw[0]==' ' || raw[0]=='\t') && notesLines.Count<15) {
+                        string line=raw.Trim();
+                        if(line.Length>0)notesLines.Add(line);
+                        continue;
+                    }
+                    inNotes=false;
+                }
                 int colon=raw.AsSpan().IndexOfAny(ColonChars);
                 if(colon<=0)continue;
                 string key=raw.Substring(0,colon).Trim().ToLowerInvariant();
                 string val=raw.Substring(colon+1).Trim();
+                if(key=="release notes" || key=="заметки о выпуске" || key=="примечания к выпуску" || key=="versionshinweise" || key=="notas de la versión" || key=="notes de publication" || key=="リリース ノート" || key=="发行说明") {
+                    inNotes=true;
+                    if(val.Length>0)notesLines.Add(val);
+                    continue;
+                }
                 if(String.IsNullOrEmpty(val))continue;
                 if((key=="publisher" || key=="издатель" || key=="herausgeber" || key=="éditeur" || key=="editor" || key=="vydavatel" || key=="発行元" || key=="发布者") && String.IsNullOrEmpty(details.Publisher))details.Publisher=val;
                 else if((key=="version" || key=="версия" || key=="versión" || key=="versão" || key=="verze" || key=="バージョン" || key=="版本") && String.IsNullOrEmpty(details.Version))details.Version=val;
@@ -583,6 +598,10 @@ namespace CleanupStudio {
                 else if((key=="license" || key=="лицензия" || key=="lizenz" || key=="licence" || key=="licencia" || key=="licença" || key=="ライセンス" || key=="许可证") && String.IsNullOrEmpty(details.License))details.License=val;
                 else if((key=="release notes url" || key=="url заметок о выпуске" || key=="url примечаний к выпуску") && String.IsNullOrEmpty(details.ReleaseNotesUrl))details.ReleaseNotesUrl=val;
                 else if((key=="description" || key=="описание" || key=="beschreibung" || key=="descripción" || key=="descrição" || key=="popis" || key=="説明" || key=="说明") && String.IsNullOrEmpty(details.Description))details.Description=val;
+            }
+            if(notesLines.Count>0) {
+                string joined=String.Join("\n",notesLines);
+                details.ReleaseNotes=joined.Length>1500?joined[..1500]+"…":joined;
             }
             return details;
         }

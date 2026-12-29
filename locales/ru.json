@@ -992,5 +992,12 @@
   "> 180 days": "> 180 дней",
   "> 1 year": "> 1 года",
   "Find duplicates here": "Найти дубликаты здесь",
-  "Drop folder to analyze or find duplicates": "Перетащите папку для анализа диска или поиска дубликатов"
+  "Drop folder to analyze or find duplicates": "Перетащите папку для анализа диска или поиска дубликатов",
+  "64-bit": "64-бит",
+  "32-bit": "32-бит",
+  "User": "Пользователь",
+  "Preview leftovers": "Проверить остатки",
+  "Export list": "Экспорт списка",
+  "Safe updates": "Безопасные обновления",
+  "No leftovers found for this app.": "Остаточные папки для этого приложения не найдены."
 }

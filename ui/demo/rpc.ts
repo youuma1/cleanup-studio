@@ -362,6 +362,7 @@ async function dispatch(method:string,p:Params){
      return 'ok'
    }
    if(action==='uninstall')return {rows:leftoverEntries.filter(available),scanFailed:false}
+   if(action==='preview')return {appName:'Studio Editor',count:1,totalBytes:420*MB,entries:[{path:'AppData\\Local\\StudioEditor',bytes:420*MB,files:84}]}
    if(action==='copy'){
      const row=[...wingetBase.map(x=>({...x,manager:'WinGet'})),...extraPackages].find(x=>x.id===ids[0])
      if(!row)throw new Error()
@@ -466,9 +467,9 @@ async function dispatch(method:string,p:Params){
    if(p.tab==='undo')return undoEntries.filter(available)
    if(p.tab==='storage')return {...system,worker:'',rows:[]}
    if(p.tab==='apps')return {worker:'',rows:[
-     {id:'a0',name:'Studio Editor',info:'Northwind Labs · 4.2.1',date:'2026-03-14',sort:'20260314',bytes:2*GB},
-     {id:'a1',name:'Orbit Launcher',info:'Orbit Interactive · 2.8.0',date:'2026-02-28',sort:'20260228',bytes:GB},
-     {id:'a2',name:'Vector Tools',info:'Atelier Software · 1.9.4',date:'2026-01-19',sort:'20260119',bytes:680*MB}
+     {id:'a0',name:'Studio Editor',scope:'HKLM 64',info:'Northwind Labs · 4.2.1 · HKLM 64',date:'2026-03-14',sort:'20260314',bytes:2*GB},
+     {id:'a1',name:'Orbit Launcher',scope:'HKCU',info:'Orbit Interactive · 2.8.0 · HKCU',date:'2026-02-28',sort:'20260228',bytes:GB},
+     {id:'a2',name:'Vector Tools',scope:'HKLM 32',info:'Atelier Software · 1.9.4 · HKLM 32',date:'2026-01-19',sort:'20260119',bytes:680*MB}
    ]}
    if(p.tab==='center'){
     const start=generation
