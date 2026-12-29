@@ -1,6 +1,6 @@
 <script lang="ts">
  import {onMount} from 'svelte'
- import {BrainCircuit,FolderPlus,RefreshCw,ShieldCheck,AlertTriangle,Trash2,X,ChevronDown,ChevronUp} from '@lucide/svelte'
+ import {BrainCircuit,FolderPlus,RefreshCw,ShieldCheck,AlertTriangle,Trash2,X,ChevronDown,ChevronUp,ChevronLeft,ChevronRight} from '@lucide/svelte'
  import {call} from './rpc'
  import Share from './Share.svelte'
  import {confirmationKeys} from './confirmation'
@@ -33,7 +33,11 @@
  }
 
  let scan=$state<Scan>()
- const sharedNodes=$derived((scan?.blobGraph??[]).filter(n=>n.m.length>1&&n.b>0))
+ let graphOpen=$state(false),graphStart=$state(0)
+ const graphPage=20
+ const hasShared=$derived(scan?.blobGraph?.some(n=>n.m.length>1&&n.b>0))
+ const sharedNodes=$derived((scan?.blobGraph??[]).filter(n=>n.m.length>1&&n.b>0).sort((a,b)=>b.b-a.b))
+ const modelIndex=$derived(new Map(scan?.rows.map(r=>[r.id,r])))
  let selected=$state<string[]>([])
  let filter=$state<'all'|'model'|'incomplete'|'cache'|'dup'>('all')
  let platformFilter=$state('')
@@ -144,7 +148,7 @@
    if(busy||disabled)return
    busy='ai';message='';showErrors=false;selected=[];keepers={};scan=undefined;outcome=undefined
    try{
-     scan=await call<Scan>(method,params)
+     graphStart=0;graphOpen=false;scan=await call<Scan>(method,params)
      selected=[]
      if(platformFilter&&!(scan?.rows??[]).some(r=>r.platform===platformFilter))platformFilter=''
    }catch(e){
@@ -242,7 +246,7 @@
      selected=[]
      keepers={}
      await badge()
-     scan=await call<Scan>('ai.scan')
+     graphStart=0;graphOpen=false;scan=await call<Scan>('ai.scan')
    }catch(e){
      retryable=false
      if(e===-32800)message=t('Cancelled')
@@ -313,18 +317,26 @@
   </div>
  </div>
 
- {#if sharedNodes.length}
-  <details class="blob-card"><summary>{t('Shared layer graph')} · {size(scan.sharedBytes)}</summary>
+ {#if hasShared}
+  <details class="blob-card" bind:open={graphOpen}><summary>{t('Shared layer graph')} · {size(scan.sharedBytes)}</summary>
+   {#if graphOpen}
    <div class="blob-head">
 
     <small>{t('Removing one alias frees 0 B; removing the whole group frees the shared layer.')}</small>
    </div>
    <div class="blob-list">
-    {#each sharedNodes as node}
+    {#if sharedNodes.length>graphPage}
+     <div class="bar">
+      <button aria-label={t('Previous page')} disabled={!graphStart} onclick={()=>graphStart-=graphPage}><ChevronLeft/></button>
+      <span role="status">{graphStart+1}–{Math.min(graphStart+graphPage,sharedNodes.length)} / {sharedNodes.length}</span>
+      <button aria-label={t('Next page')} disabled={graphStart+graphPage>=sharedNodes.length} onclick={()=>graphStart+=graphPage}><ChevronRight/></button>
+     </div>
+    {/if}
+    {#each sharedNodes.slice(graphStart,graphStart+graphPage) as node}
      <div class="blob-row">
       <div class="blob-models">
        {#each node.m as id}
-        {const item=$derived(scan.rows.find(r=>r.id===id))}
+        {const item=$derived(modelIndex.get(id))}
         {#if item}<span class="pill-badge" style:--tone={platformTone(item.platform)}>{privacy?'••••':(item.label??item.name)}</span>{/if}
        {/each}
       </div>
@@ -333,6 +345,7 @@
      </div>
     {/each}
    </div>
+   {/if}
   </details>
  {/if}
 
