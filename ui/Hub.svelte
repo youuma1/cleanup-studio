@@ -89,13 +89,14 @@
  const wing=$derived(['winget','pins','history'].includes(tab))
  let showSystem=$state(false)
  const matched=$derived.by(()=>{
+  if(!query.trim())return rows
   const matches=searchMatcher(query)
-  return rows.filter(x=>matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??'')+' '+classifyChange(x)+' '+(x.duplicateOf??'')))
+  return rows.filter(x=>matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??'')+' '+(tab==='winget'?classifyChange(x):'')+' '+(x.duplicateOf??'')))
  })
  const protectedCount=$derived(matched.filter(x=>x.risk==='protected').length)
  const hasMajor=$derived(actionable.some(x=>classifyChange(x)==='major'))
  const hasDuplicates=$derived(actionable.some(x=>!!x.duplicateOf))
- const startupMatch=(x:Row,k:string)=>k==='all'||(k==='broken'?x.broken:k==='on'?x.on:!x.on)
+ const startupMatch=(x:Row,k:string)=>k==='all'||(k==='critical'?x.critical:k==='broken'?x.broken:k==='on'?x.on:!x.on)
  const visible=$derived.by(()=>{
   const list=matched.filter(x=>{
    if(tab==='winget'){
@@ -108,7 +109,7 @@
     if(wingetFilter==='dup')return !!x.duplicateOf
     return true
    }
-   if(tab==='appx')return showSystem||x.risk!=='protected'
+   if(tab==='appx')return filter==='all'?(showSystem||x.risk!=='protected'):x.risk===filter
    return tab!=='startup'||startupMatch(x,filter)
   })
   if(tab==='appx')list.sort((a,b)=>Number(a.risk==='protected')-Number(b.risk==='protected'))
@@ -517,16 +518,22 @@
   <div class="bar searchbar">
    <input class="field" data-search aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
    {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
+    {:else if tab==='appx'}
+     <select aria-label={t('Filter')} bind:value={filter} onchange={()=>picked=[]}>
+      {#each ['all','safe','caution'] as risk}
+       <option value={risk}>{labels[risk]} · {matched.filter(x=>risk==='all'?(showSystem||x.risk!=='protected'):x.risk===risk).length}</option>
+      {/each}
+     </select>
     {:else if tab==='startup'}
-    <div class="segmented" data-startup-filters>
-     {#each ['all','on','off','broken'] as k}
-      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
+    <div class="segmented" data-startup-filters role="group" aria-label={t('Filter')}>
+     {#each ['all','on','off','broken','critical'] as k}
+      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{k==='critical'?t('Critical'):labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
      {/each}
     </div>
    {/if}
   </div>
   {#if tab==='appx'}
-   <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem}/>{t('Show Windows system packages')} ({protectedCount})</label>
+   <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem} onchange={()=>{filter='all';picked=[]}}/>{t('Show Windows system packages')} ({protectedCount})</label>
    <p>{t('Only safe packages can be removed. Reinstall via Store or WinGet.')}</p>{/if}
  {/if}
  {#if tab==='startup'}<p>{t('CompanyName comes from file metadata. The signature is unchecked.')}</p>{/if}
@@ -624,7 +631,12 @@
     <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
    {/if}
     <div class="text"><b>{tab==='storage'?x.name:mask(tab==='startup'&&x.name.includes('\\')?(x.publisher?.trim()||t('Startup')):x.name)}</b>
-     {#if x.info}<p class={{'startup-detail':tab==='startup'}} title={mask(x.info)}>{mask(tab==='startup'&&x.name.includes('\\')?x.name+' · '+x.info:x.info)}</p>{/if}
+     {#if tab==='startup'&&x.info&&!privacy}
+      <details class="startup-detail">
+       <summary>{x.publisher||x.info.split(' · ')[0]} · {t('Details')}</summary>
+       <p>{x.name.includes('\\')?x.name+' · ':''}{x.info}</p>
+      </details>
+     {:else if x.info}<p title={mask(x.info)}>{mask(x.info)}</p>{/if}
     {#if x.reason}<p>{t(x.reason)}</p>{:else if x.refresh}<p>{t(x.refresh)}</p>{/if}
     {#if x.date}<p>{x.date}</p>{/if}
     {#if x.files!=null}<p>{t('Items')} · {x.files} {x.days!=null?' · '+x.days+t(' days'):''}</p>{/if}
@@ -655,7 +667,7 @@
  </article>{:else if !busy&&!note&&tab!=='storage'}
  <article class="empty-card">
   <Illustration kind="search"/>
-  {#if tab==='appx'&&!showSystem&&protectedCount}
+  {#if tab==='appx'&&filter==='all'&&!showSystem&&protectedCount}
    <p role="status">{t('Protected by Windows')} · {protectedCount}</p>
    <button onclick={()=>showSystem=true}>{t('Show Windows system packages')}</button>
   {:else if rows.length>0&&(query.trim()||filter!=='all')}
@@ -791,7 +803,9 @@
  .menu button,.menu label{width:100%;padding:9px;font-size:13px;overflow-wrap:anywhere}
  .inline-progress{display:grid;gap:4px;min-width:100px}
  .inline-progress progress{width:110px}
- .startup-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ [data-startup-filters]{flex-wrap:wrap}
+ .startup-detail summary{cursor:pointer;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+ .startup-detail p{white-space:normal;overflow-wrap:anywhere;user-select:text}
  @media(max-width:1040px){
   .wg-card{gap:8px;padding:10px}
   .wg-actions{min-width:174px}

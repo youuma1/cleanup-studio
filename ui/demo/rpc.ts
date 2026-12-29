@@ -459,6 +459,7 @@ async function dispatch(method:string,p:Params){
    if(p.tab==='left')return {worker:'',rows:leftoverEntries.filter(available)}
    if(p.tab==='appx')return {worker:'',rows:[
      {id:'x0',name:'Clipchamp',info:'Clipchamp.Clipchamp',risk:'safe'},
+     {id:'x2',name:'Studio Notes',info:'Example.StudioNotes',risk:'caution'},
      {id:'x1',name:'Windows Security',info:'Microsoft.SecHealthUI',risk:'protected'}
    ]}
    return {...system,worker:'',rows:[]}
