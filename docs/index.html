@@ -294,7 +294,7 @@
         <div class="frame">
           <img id="hero-img" src="screenshots/dashboard.png" width="1440" height="900" alt="Cleanup Studio dashboard showing disk capacity, quick actions and storage changes" />
         </div>
-        <p class="sub-note" data-i18n="previewNote">Try the v2.2.0 demo with sample data: 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks and compact 910×512 layouts.</p>
+        <p class="sub-note" data-i18n="previewNote">Try the current offline demo with sample data: 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 72 cleanup categories, 53 reversible tweaks and compact 910×512 layouts.</p>
       </div>
 
       <section id="demo">
@@ -323,7 +323,7 @@
           </div>
           <div class="card">
             <h3 data-i18n="next3t">Compact, calm, keyboard-friendly UI</h3>
-            <p data-i18n="next3d">910×512 and 1280×800 layouts checked across 9 languages, one-row filters, focus restoration, reduced-motion support and 962 synced keys in the preview.</p>
+            <p data-i18n="next3d">910×512 and 1280×800 layouts checked across 9 languages, one-row filters, focus restoration, reduced-motion support and 1004 synced keys in the preview.</p>
           </div>
           <div class="card">
             <h3 data-i18n="next4t">Review-first disk, AI and cleanup</h3>
@@ -343,12 +343,12 @@
         <div class="grid-2" style="margin-bottom:16px">
           <div class="card">
             <h3 data-i18n="titleXray">Disk X-Ray &amp; Interactive Treemap</h3>
-            <p data-i18n="feat1">Map drives and folders with logical vs. physical (sparse/compressed) sizes, cloud-placeholder protection, multi-window snapshot diffs, and linear Storage Forecast.</p>
+            <p data-i18n="feat1">Map drives and folders with logical vs. physical (sparse/compressed) sizes, cloud-placeholder protection, live folder-tree and file-age filters, a one-click "Find duplicates here" pivot, drag-and-drop overlay, multi-window snapshot diffs, and linear Storage Forecast.</p>
             <a href="screenshots/disk-treemap.png"><img src="screenshots/disk-treemap.png" width="1440" height="900" loading="lazy" alt="Disk X-Ray multi-drive overview, storage spectrum and treemap" /></a>
           </div>
           <div class="card">
             <h3>AI Radar 3.1</h3>
-            <p data-i18n="feat2">Unified inventory for Ollama (shared-blob protection), LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub &amp; Xet, ComfyUI (<code>output</code> protected), Jan, and KoboldCpp. Full SHA-256 cross-ecosystem duplicate detection.</p>
+            <p data-i18n="feat2">Unified inventory for Ollama (shared-blob protection), LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub &amp; Xet, ComfyUI (<code>output</code> protected), Jan, and KoboldCpp. GGUF metadata and VRAM/RAM fit estimates, fail-closed orphan-blob detection, and full SHA-256 cross-ecosystem duplicate detection.</p>
             <a href="screenshots/ai-radar.png"><img src="screenshots/ai-radar.png" width="1440" height="900" loading="lazy" alt="AI Radar local model inventory and cross-ecosystem duplicate detection" /></a>
           </div>
         </div>
@@ -356,7 +356,7 @@
         <div class="grid">
           <div class="card">
             <h3 data-i18n="titleTweaks">Tweaks 2.0 &amp; Exact Snapshot Undo</h3>
-            <p data-i18n="feat3">Preview 53 per-user HKCU tweaks without UAC, inspect three read-only Windows AI policies, detect drift after Windows updates, flag sensitive choices with caution badges, and roll back exact raw registry bytes.</p>
+            <p data-i18n="feat3">Preview 53 per-user HKCU tweaks without UAC, apply quick-profile chips such as Minimalism and Laptop &amp; Battery, inspect three read-only Windows AI policies, detect drift after Windows updates, flag sensitive choices with caution badges, and roll back exact raw registry bytes.</p>
             <a href="screenshots/tweaks-undo.png"><img src="screenshots/tweaks-undo.png" width="1440" height="900" loading="lazy" alt="Tweaks 2.0 preview and exact snapshot undo" /></a>
           </div>
           <div class="card">
@@ -381,7 +381,7 @@
           </div>
           <div class="card">
             <h3 data-i18n="titleCli">Read-Only CLI &amp; Privacy Mode</h3>
-            <p data-i18n="feat8">Scriptable <code>--scan-json</code>, <code>--quarantine-check</code>, <code>--report</code>, and <code>--snapshot scan|diff|ai-report</code> commands with <code>--privacy</code>/<code>--redact</code> path masking.</p>
+            <p data-i18n="feat8">Scriptable <code>--scan-json</code>, <code>--quarantine-check</code>, <code>--report</code>, <code>--snapshot scan|diff|ai-report</code>, <code>--apps-json</code>, and <code>--startup-json</code> commands with <code>--privacy</code>/<code>--redact</code> path masking.</p>
           </div>
         </div>
       </section>
@@ -532,7 +532,7 @@ scoop install cleanup-studio</pre>
       heroTab3: "AI Radar",
       heroTab4: "Tweaks 2.0",
       heroTab5: "Светлая тема",
-      previewNote: "Попробуйте демо v2.2.0 на примерах: 20 источников ПО плюс Windows Update, драйверы, Defender, WSL и компоненты, 53 обратимых твика и компактные раскладки 910×512.",
+      previewNote: "Попробуйте актуальное офлайн-демо на примерах: 20 источников ПО плюс Windows Update, драйверы, Defender, WSL и компоненты, 72 категории очистки, 53 обратимых твика и компактные раскладки 910×512.",
       navNext: "2.2.0",
       nextHeading: "Новое в 2.2.0",
       nextLead: "Новое в опубликованном релизе v2.2.0. Setup-файлы и ARM64-артефакты собраны и подтверждены в CI; все ссылки ниже ведут на v2.2.0.",
@@ -541,7 +541,7 @@ scoop install cleanup-studio</pre>
       next2t: "53 обратимых твика + 3 AI-диагностики",
       next2d: "Новые настройки Проводника и ввода, пометки и фильтр осторожности, точные снимки реестра, обнаружение дрейфа и безопасные профили без агрессивных хаков завершения работы.",
       next3t: "Компактный, спокойный, клавиатурный интерфейс",
-      next3d: "Раскладки 910×512 и 1280×800 проверены на 9 языках, фильтры в одну строку, возврат фокуса, поддержка reduced-motion и 962 ключа в демоверсии.",
+      next3d: "Раскладки 910×512 и 1280×800 проверены на 9 языках, фильтры в одну строку, возврат фокуса, поддержка reduced-motion и 1004 ключа в демоверсии.",
       next4t: "Диск, AI и очистка с предпросмотром",
       next4d: "Фильтр расширений и сортировка размеров в Disk X-Ray, граф общих слоёв по требованию в AI Radar, поиск и просмотр выбранных категорий очистки, обратимый карантин с проверкой SHA-256.",
       next5t: "Обновление с v2.2.0",
@@ -621,14 +621,14 @@ scoop install cleanup-studio</pre>
       demo4t: "Настройки Windows", demo4d: "Изучите изменения реестра и точный откат до применения.",
       featHeading: "Возможности Cleanup Studio",
       featLead: ["Нажмите ", { tag: "kbd", text: "Ctrl+K" }, " для мгновенного поиска инструментов и настроек. Доступны 6 тем оформления и 9 языков."],
-      feat1: "Карта дисков и папок с логическим и физическим размером (sparse/сжатие), защитой облачных плейсхолдеров, сравнением снимков и прогнозом заполнения.",
-      feat2: ["Единый радар для Ollama (защита общих слоёв), LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub и Xet, ComfyUI (", { tag: "code", text: "output" }, " защищён), Jan и KoboldCpp. Проверка дубликатов по полному SHA-256."],
-      feat3: "Предпросмотр 53 пользовательских HKCU-твиков без UAC, три read-only диагностики Windows AI, обнаружение дрейфа после обновлений Windows, пометки осторожности и побайтовый откат реестра.",
+      feat1: "Карта дисков и папок с логическим и физическим размером (sparse/сжатие), защитой облачных плейсхолдеров, живым фильтром дерева и возраста файлов, переходом «Найти дубликаты здесь», подсказкой drag-and-drop, сравнением снимков и прогнозом заполнения.",
+      feat2: ["Единый радар для Ollama (защита общих слоёв), LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub и Xet, ComfyUI (", { tag: "code", text: "output" }, " защищён), Jan и KoboldCpp. Метаданные GGUF, оценка размещения в VRAM/RAM, fail-closed поиск осиротевших блобов и проверка дубликатов по полному SHA-256."],
+      feat3: "Предпросмотр 53 пользовательских HKCU-твиков без UAC, быстрые профили (Minimalism, Laptop & Battery), три read-only диагностики Windows AI, обнаружение дрейфа после обновлений Windows, пометки осторожности и побайтовый откат реестра.",
       feat4: "Поиск дублей игр, осиротевших модов Steam Workshop и кэшей шейдеров GPU. Открытие нераспознанных папок в Проводнике без риска для сохранений.",
       feat5: "Темы Light, Dark, Midnight, Graphite и AMOLED. Раздел готовности системы показывает локальную диагностику Windows и игровых параметров.",
       feat6: ["Строго read-only обзор виртуальных дисков WSL2/Docker ", { tag: "code", text: ".vhdx" }, " с командами обслуживания. Безопасная проверка и карантин кэшей Gradle, Cargo, NuGet, uv, Playwright, Unity, Unreal DDC и GPU-шейдеров."],
       feat7: "Проверка ACL с фиксацией дескрипторов, защита от reparse/junction/ADS, восстанавливаемые журналы и агрегированные PNG-карточки без личных путей.",
-      feat8: ["Скриптовый read-only CLI: ", { tag: "code", text: "--scan-json" }, ", ", { tag: "code", text: "--quarantine-check" }, ", ", { tag: "code", text: "--report" }, " и ", { tag: "code", text: "--snapshot scan|diff|ai-report" }, " с маскировкой путей ", { tag: "code", text: "--privacy" }, "/", { tag: "code", text: "--redact" }, "."],
+      feat8: ["Скриптовый read-only CLI: ", { tag: "code", text: "--scan-json" }, ", ", { tag: "code", text: "--quarantine-check" }, ", ", { tag: "code", text: "--report" }, ", ", { tag: "code", text: "--snapshot scan|diff|ai-report" }, ", ", { tag: "code", text: "--apps-json" }, " и ", { tag: "code", text: "--startup-json" }, " с маскировкой путей ", { tag: "code", text: "--privacy" }, "/", { tag: "code", text: "--redact" }, "."],
       cmpHeading: "Какой инструмент подходит для вашей задачи?",
       dlHeading: "Скачать Cleanup Studio v2.2.0",
       dlPreview: "Релиз v2.2.0 опубликован. Доступны установщики Setup-x64.exe / Setup-arm64.exe и портативные ZIP; бинарники не подписаны Authenticode.",
