@@ -439,7 +439,7 @@ internal sealed partial class Shell {
         bool allowRecent=post;
         hubItems=new();
         post=false;
-        if(action==HubAction.Toggle)return await Toggle((StartupItem)rows.Single(),null);
+        if(action==HubAction.Toggle)return await Toggle((StartupItem)rows.Single(),null,token);
         if(action==HubAction.Uninstall){
             var app=(InstalledAppEntry)rows.Single();
             var (snapshot,leftovers,scanFailed)=await Task.Run(async ()=>{

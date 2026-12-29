@@ -44,10 +44,10 @@ internal sealed partial class QuarantineStore {
         } catch {existing?.Dispose();throw;}
     }
 
-    static bool VerifyRecoveredFile(string path,QuarantineEntry entry) {
+    static bool VerifyRecoveredFile(string path,QuarantineEntry entry,bool allowHardLinks=false) {
         if(string.IsNullOrWhiteSpace(path)||string.IsNullOrWhiteSpace(entry.Sha256)||!FileGuard.ExistsForRecovery(path))return false;
         try {
-            using var verified=FileGuard.OpenRegularRead(path);
+            using var verified=FileGuard.OpenRegularRead(path,allowHardLinks:allowHardLinks);
             if(!NamedStreams.IsSafe(NamedStreams.Inspect(verified.Stream.SafeFileHandle)))return false;
             VerifyFile(verified.Stream,entry,default);
             return true;
@@ -227,14 +227,14 @@ internal sealed partial class QuarantineStore {
             string payload=Path.Combine(ItemsDirectory,entry.Id);
             string staging=payload+".partial";
             if(!entry.IsDirectory&&FileGuard.ExistsForRecovery(staging)) {
-                if(!VerifyRecoveredFile(entry.OriginalPath,entry)){unresolved=true;continue;}
+                if(!VerifyRecoveredFile(entry.OriginalPath,entry,allowHardLinks:true)){unresolved=true;continue;}
                 try {FileGuard.RemoveFileSafe(staging);}
                 catch {unresolved=true;}
             }
             if(!known.Add(entry.Id))continue;
             if(!entry.IsDirectory) {
                 if(!FileGuard.ExistsForRecovery(payload)){
-                    if(!VerifyRecoveredFile(entry.OriginalPath,entry))unresolved=true;
+                    if(!VerifyRecoveredFile(entry.OriginalPath,entry,allowHardLinks:true))unresolved=true;
                     continue;
                 }
                 if(complete.Contains(entry.Id)) {
@@ -252,7 +252,7 @@ internal sealed partial class QuarantineStore {
                 if(VerifyRecoveredFile(payload,entry)) {
                     entries.Add(entry);
                     changed=true;
-                } else if(VerifyRecoveredFile(entry.OriginalPath,entry)) {
+                } else if(VerifyRecoveredFile(entry.OriginalPath,entry,allowHardLinks:true)) {
                     try {FileGuard.RemoveFileSafe(payload);}
                     catch {unresolved=true;}
                 } else {
@@ -266,6 +266,11 @@ internal sealed partial class QuarantineStore {
             }
             if(complete.Contains(entry.Id)) {
                 if(trees.TryGetValue(entry.Id,out var hash))entry.Sha256=hash;
+                if(!string.IsNullOrEmpty(entry.Sha256)&&
+                   (entry.Sha256==new string('0',64)||!IsRestoredContent(entry,payload))){
+                    unresolved=true;
+                    continue;
+                }
                 entries.Add(entry);
                 changed=true;
                 continue;

@@ -324,9 +324,11 @@ namespace CleanupStudio {
                 return null;
             }
         }
+        ~ChildProcessJob() { Dispose(); }
         public void Dispose() {
             var current=Interlocked.Exchange(ref handle,IntPtr.Zero);
             if(current!=IntPtr.Zero)CloseHandle(current);
+            GC.SuppressFinalize(this);
         }
     }
 }

@@ -56,7 +56,15 @@ internal sealed partial class TweakHistoryStore {
         var saved=Operations();
         if(saved.Count!=log.Count||log.Any(x=>saved.GetValueOrDefault(x.Key)?.Checksum!=x.Value.Checksum))throw new IOException();
     }
-    static string LegacyId(string id)=>id=="explorer.searchHistory"?"web":id;
+    static string LegacyId(string id)=>id switch {
+        "explorer.searchHistory"=>"web",
+        "explorer.classicMenu"=>"classic",
+        "ux.snappyMenus"=>"animations",
+        "privacy.noTips"=>"settings",
+        "privacy.noLockTips"=>"lock",
+        "privacy.advertisingId"=>"ads",
+        _=>id
+    };
     static RegistryTarget LegacyTarget(Tweak t)=>new(t.Key,t.Name,Target(t).Kind,[]);
     Snapshot[] Capture(Definition d)=>d.Targets.Select(t=>RegistryIO.Read(t)).ToArray();
     bool Managed(RegistryTarget t){
@@ -232,7 +240,12 @@ internal sealed partial class TweakHistoryStore {
             if(now!=e.After){conflict=true;continue;}
             RegistryIO.Replace(d.Targets[i],e.After,e.Before);
         }
-        if(conflict){op.Stage="conflict";Commit(log);return new(id,"conflict");}
+        if(conflict){
+            op.Stage="conflict";
+            if(retry!=null)log[id].Stage="conflict";
+            Commit(log);
+            return new(id,"conflict");
+        }
         bool retained=false;
         foreach(var path in op.CreatedSubkeys.OrderByDescending(x=>x.Length)){
             var sibling=log.FirstOrDefault(x=>x.Key!=id&&x.Value.Stage=="applied"&&

@@ -217,7 +217,8 @@ namespace CleanupStudio {
         }
 
         static string MatchByKnownExtension(string expanded) {
-            int bestEnd=-1;
+            int earliestEnd=-1;
+            int existingEnd=-1;
             for(int i=0;i<KnownExtensions.Length;i++) {
                 string ext=KnownExtensions[i];
                 int searchFrom=0;
@@ -227,13 +228,16 @@ namespace CleanupStudio {
                     int end=pos+ext.Length;
                     bool boundary=end==expanded.Length || expanded[end]==' ' || expanded[end]=='\t' || expanded[end]=='"' || expanded[end]==',';
                     if(boundary) {
-                        if(bestEnd<0 || end<bestEnd)bestEnd=end;
-                        break;
+                        if(earliestEnd<0 || end<earliestEnd)earliestEnd=end;
+                        string candidate=expanded.Substring(0,end).Trim().Trim('"');
+                        if(Path.IsPathRooted(candidate) && FileExistsSafe(candidate) && (existingEnd<0 || end>existingEnd))
+                            existingEnd=end;
                     }
                     searchFrom=pos+1;
                 }
             }
-            if(bestEnd>0)return expanded.Substring(0,bestEnd).Trim().Trim('"');
+            int chosen=existingEnd>0?existingEnd:earliestEnd;
+            if(chosen>0)return expanded.Substring(0,chosen).Trim().Trim('"');
             return null;
         }
 

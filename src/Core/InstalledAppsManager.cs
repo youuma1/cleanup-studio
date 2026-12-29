@@ -153,11 +153,11 @@ namespace CleanupStudio {
                 if(kb>0)sizeBytes=(long)kb*1024L;
             } else if(estSize is long) {
                 long kb=(long)estSize;
-                if(kb>0)sizeBytes=kb*1024L;
+                if(kb>0)sizeBytes=kb>long.MaxValue/1024L?long.MaxValue:kb*1024L;
             } else if(estSize is string) {
                 long kb;
                 if(Int64.TryParse((string)estSize,NumberStyles.Integer,CultureInfo.InvariantCulture,out kb) && kb>0)
-                    sizeBytes=kb*1024L;
+                    sizeBytes=kb>long.MaxValue/1024L?long.MaxValue:kb*1024L;
             }
 
             string installLoc=LeftoverScanner.InstallPath(ReadString(product,"InstallLocation"))??"";

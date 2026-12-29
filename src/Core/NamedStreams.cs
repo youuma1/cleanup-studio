@@ -102,23 +102,14 @@ namespace CleanupStudio {
                     if(sid.Size>0) {
                         uint low=(uint)(sid.Size & 0xFFFFFFFFL);
                         uint high=(uint)((sid.Size>>32) & 0xFFFFFFFFL);
-                        if(!BackupSeek(handle,low,high,out uint seekLow,out uint seekHigh,ref ctx)) {
-                            // Fallback bounded read skip if BackupSeek is unsupported for this stream.
-                            long rem=sid.Size;
+                        bool sought=BackupSeek(handle,low,high,out uint seekLow,out uint seekHigh,ref ctx);
+                        long moved=((long)seekHigh<<32)|seekLow;
+                        if(!sought || moved<sid.Size) {
+                            long rem=Math.Max(0L,sid.Size-moved);
                             while(rem>0) {
                                 uint take=(uint)Math.Min(4096,rem);
                                 if(!BackupRead(handle,buffer,take,out read,false,false,ref ctx)||read==0)break;
                                 rem-=read;
-                            }
-                        } else {
-                            long moved=((long)seekHigh<<32)|seekLow;
-                            if(moved<sid.Size) {
-                                long rem=sid.Size-moved;
-                                while(rem>0) {
-                                    uint take=(uint)Math.Min(4096,rem);
-                                    if(!BackupRead(handle,buffer,take,out read,false,false,ref ctx)||read==0)break;
-                                    rem-=read;
-                                }
                             }
                         }
                     }

@@ -147,7 +147,7 @@ namespace CleanupStudio {
         static readonly TimeSpan VssTimeout=TimeSpan.FromSeconds(20);
 
         static readonly Regex SizePattern=new Regex(
-            @"(?<num>\d+(?:[.,]\d+)?)\s*(?<unit>ТБ|ГБ|МБ|КБ|ТиБ|ГиБ|МиБ|КиБ|Б|TB|GB|MB|KB|TiB|GiB|MiB|KiB|B|байт(?:а|ов)?|bytes?)\b",
+            @"(?<num>\d+(?:[ \u00A0\u202F.,]\d+)*)\s*(?<unit>ТБ|ГБ|МБ|КБ|ТиБ|ГиБ|МиБ|КиБ|Б|TB|GB|MB|KB|TiB|GiB|MiB|KiB|To|Go|Mo|Ko|B|octets?|байт(?:а|ов)?|bytes?)\b",
             RegexOptions.IgnoreCase|RegexOptions.Compiled);
         static readonly Regex PercentPattern=new Regex(
             @"(?<pct>\d+(?:[.,]\d+)?)\s*%",
@@ -168,22 +168,44 @@ namespace CleanupStudio {
             catch {return false;}
         }
 
+        static string NormalizeHumanNumber(string raw) {
+            string s=raw.Replace(" ","").Replace("\u00A0","").Replace("\u202F","");
+            int lastComma=s.LastIndexOf(','), lastDot=s.LastIndexOf('.');
+            if(lastComma>=0 && lastDot>=0) {
+                char dec=lastComma>lastDot?',':'.';
+                char thou=dec==','?'.':',';
+                return s.Replace(thou.ToString(),"").Replace(dec,'.');
+            }
+            if(lastComma>=0) {
+                int firstComma=s.IndexOf(',');
+                if(firstComma!=lastComma)return s.Replace(",","");
+                string before=s.Substring(0,lastComma), after=s.Substring(lastComma+1);
+                if(after.Length==3 && before!="0")return before+after;
+                return before+"."+after;
+            }
+            if(lastDot>=0) {
+                int firstDot=s.IndexOf('.');
+                if(firstDot!=lastDot)return s.Replace(".","");
+            }
+            return s;
+        }
+
         internal static bool TryParseHumanSize(string text,out long bytes) {
             bytes=0;
             if(String.IsNullOrWhiteSpace(text))return false;
-            string cleaned=text.Replace('\u00A0',' ').Trim();
+            string cleaned=text.Replace('\u00A0',' ').Replace('\u202F',' ').Trim();
             var match=SizePattern.Match(cleaned);
             if(!match.Success)return false;
-            string numText=match.Groups["num"].Value.Replace(',','.');
+            string numText=NormalizeHumanNumber(match.Groups["num"].Value);
             double value;
             if(!Double.TryParse(numText,NumberStyles.Float,CultureInfo.InvariantCulture,out value) || value<0)
                 return false;
             string unit=match.Groups["unit"].Value.ToLowerInvariant();
             double factor=1.0;
-            if(unit=="тб" || unit=="тиб" || unit=="tb" || unit=="tib")factor=1024.0*1024.0*1024.0*1024.0;
-            else if(unit=="гб" || unit=="гиб" || unit=="gb" || unit=="gib")factor=1024.0*1024.0*1024.0;
-            else if(unit=="мб" || unit=="миб" || unit=="mb" || unit=="mib")factor=1024.0*1024.0;
-            else if(unit=="кб" || unit=="киб" || unit=="kb" || unit=="kib")factor=1024.0;
+            if(unit=="тб" || unit=="тиб" || unit=="tb" || unit=="tib" || unit=="to")factor=1024.0*1024.0*1024.0*1024.0;
+            else if(unit=="гб" || unit=="гиб" || unit=="gb" || unit=="gib" || unit=="go")factor=1024.0*1024.0*1024.0;
+            else if(unit=="мб" || unit=="миб" || unit=="mb" || unit=="mib" || unit=="mo")factor=1024.0*1024.0;
+            else if(unit=="кб" || unit=="киб" || unit=="kb" || unit=="kib" || unit=="ko")factor=1024.0;
             double scaled=value*factor;
             if(scaled>=long.MaxValue)bytes=long.MaxValue;
             else bytes=(long)Math.Round(scaled);
@@ -252,12 +274,16 @@ namespace CleanupStudio {
             }
             string lowAll=output.ToLowerInvariant();
             if(lowAll.Contains("no items found") || lowAll.Contains("отсутствуют элементы") ||
-                lowAll.Contains("не найдены элементы")) {
+                lowAll.Contains("не найдены элементы") || lowAll.Contains("keine elemente") ||
+                lowAll.Contains("aucun \u00e9l\u00e9ment") || lowAll.Contains("no se encontraron elementos") ||
+                lowAll.Contains("nenhum item encontrado") || lowAll.Contains("nebyly nalezeny") ||
+                lowAll.Contains("項目が見つかりません") || lowAll.Contains("未找到")) {
                 result.Available=true;
                 return result;
             }
 
             VssDriveShadowInfo current=null;
+            int metricsInBlock=0;
             bool sawAny=false;
             string[] lines=output.Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
             for(int i=0;i<lines.Length;i++) {
@@ -267,38 +293,59 @@ namespace CleanupStudio {
                 string key=line.Substring(0,colon).Trim();
                 string val=line.Substring(colon+1).Trim();
                 string keyLow=key.ToLowerInvariant();
+                bool isVolumeLine=val.Contains(@"\\?\Volume{",StringComparison.OrdinalIgnoreCase) || DriveParenPattern.IsMatch(val);
 
-                if(keyLow=="for volume" || keyLow=="для тома") {
+                if(keyLow=="for volume" || keyLow=="для тома" || (isVolumeLine && (current==null || metricsInBlock>0))) {
                     current=new VssDriveShadowInfo();
+                    metricsInBlock=0;
                     var m=DriveParenPattern.Match(val);
                     current.Volume=m.Success?m.Groups["drive"].Value.ToUpperInvariant()+"\\":val;
                     result.Volumes.Add(current);
                     sawAny=true;
                     continue;
                 }
-                if(current==null)continue;
+                if(current==null || isVolumeLine)continue;
 
                 if(keyLow.Contains("used shadow copy") || keyLow.Contains("использовано")) {
-                    long bytes;
-                    if(TryParseHumanSize(StripParenSuffix(val),out bytes)) {
+                    if(TryParseHumanSize(StripParenSuffix(val),out long bytes)) {
                         current.UsedBytes=bytes;
+                        metricsInBlock=Math.Max(metricsInBlock,1);
                         sawAny=true;
                     }
                 } else if(keyLow.Contains("allocated shadow copy") || keyLow.Contains("выделено")) {
-                    long bytes;
-                    if(TryParseHumanSize(StripParenSuffix(val),out bytes)) {
+                    if(TryParseHumanSize(StripParenSuffix(val),out long bytes)) {
                         current.AllocatedBytes=bytes;
+                        metricsInBlock=Math.Max(metricsInBlock,2);
                         sawAny=true;
                     }
                 } else if(keyLow.Contains("maximum shadow copy") || keyLow.Contains("максимальн")) {
                     string valLow=val.ToLowerInvariant();
-                    if(valLow.Contains("unbounded") || valLow.Contains("не огранич") || valLow.Contains("без огранич")) {
+                    if(valLow.Contains("unbounded") || valLow.Contains("не огранич") || valLow.Contains("без огранич") ||
+                       valLow.Contains("unbegrenzt") || valLow.Contains("illimit") || valLow.Contains("sin l\u00edmite") ||
+                       valLow.Contains("ilimitad") || valLow.Contains("bez omezen") || valLow.Contains("無制限") || valLow.Contains("无限制")) {
                         current.MaxUnbounded=true;
+                        metricsInBlock=3;
                         sawAny=true;
-                    } else {
-                        long bytes;
-                        if(TryParseHumanSize(StripParenSuffix(val),out bytes)) {
-                            current.MaxBytes=bytes;
+                    } else if(TryParseHumanSize(StripParenSuffix(val),out long bytes)) {
+                        current.MaxBytes=bytes;
+                        metricsInBlock=3;
+                        sawAny=true;
+                    }
+                } else if(metricsInBlock<3) {
+                    string stripped=StripParenSuffix(val);
+                    if(TryParseHumanSize(stripped,out long bytes)) {
+                        if(metricsInBlock==0)current.UsedBytes=bytes;
+                        else if(metricsInBlock==1)current.AllocatedBytes=bytes;
+                        else current.MaxBytes=bytes;
+                        metricsInBlock++;
+                        sawAny=true;
+                    } else if(metricsInBlock==2) {
+                        string valLow=val.ToLowerInvariant();
+                        if(valLow.Contains("unbounded") || valLow.Contains("unbegrenzt") || valLow.Contains("illimit") ||
+                           valLow.Contains("sin l\u00edmite") || valLow.Contains("ilimitad") || valLow.Contains("bez omezen") ||
+                           valLow.Contains("無制限") || valLow.Contains("无限制")) {
+                            current.MaxUnbounded=true;
+                            metricsInBlock=3;
                             sawAny=true;
                         }
                     }
@@ -471,8 +518,10 @@ namespace CleanupStudio {
             using(var process=Process.Start(info)) {
                 if(process==null)throw new IOException("Не удалось запустить "+Path.GetFileName(exePath)+".");
                 using(var job=mutating?null:ChildProcessJob.Attach(process)) {
-                    var stdoutTask=ReadLinesBounded(process.StandardOutput,256*1024,onOutputLine);
-                    var stderrTask=ReadLinesBounded(process.StandardError,64*1024,null);
+                    var stdoutBuf=new StringBuilder();
+                    var stderrBuf=new StringBuilder();
+                    var stdoutTask=ReadLinesBounded(process.StandardOutput,256*1024,onOutputLine,stdoutBuf);
+                    var stderrTask=ReadLinesBounded(process.StandardError,64*1024,null,stderrBuf);
                     try {
                         var clock=Stopwatch.StartNew();
                         while(true) {
@@ -488,10 +537,13 @@ namespace CleanupStudio {
                             cancel.WaitHandle.WaitOne(20);
                         }
                         cancel.ThrowIfCancellationRequested();
+                        string stdOutText, stdErrText;
+                        lock(stdoutBuf)stdOutText=stdoutBuf.ToString();
+                        lock(stderrBuf)stdErrText=stderrBuf.ToString();
                         return new CommandRunResult {
                             ExitCode=process.ExitCode,
-                            StdOut=stdoutTask.IsCompleted?stdoutTask.GetAwaiter().GetResult():"",
-                            StdErr=stderrTask.IsCompleted?stderrTask.GetAwaiter().GetResult():"",
+                            StdOut=stdOutText,
+                            StdErr=stdErrText,
                             TimedOut=false
                         };
                     } finally {
@@ -509,23 +561,23 @@ namespace CleanupStudio {
             }
         }
 
-        static async Task<string> ReadLinesBounded(StreamReader reader,int maxChars,Action<string> onLine) {
-            var sb=new StringBuilder();
+        static async Task ReadLinesBounded(StreamReader reader,int maxChars,Action<string> onLine,StringBuilder sb) {
             try {
                 string line;
                 while((line=await reader.ReadLineAsync().ConfigureAwait(false))!=null) {
                     if(onLine!=null) {
                         try {onLine(line);} catch(Exception ex) when(ex is not OutOfMemoryException) { Debug.WriteLine(ex.GetType().Name); }
                     }
-                    if(sb.Length<maxChars) {
-                        int take=Math.Min(line.Length,maxChars-sb.Length);
-                        sb.Append(line,0,take);
-                        if(sb.Length<maxChars)sb.AppendLine();
+                    lock(sb) {
+                        if(sb.Length<maxChars) {
+                            int take=Math.Min(line.Length,maxChars-sb.Length);
+                            sb.Append(line,0,take);
+                            if(sb.Length<maxChars)sb.AppendLine();
+                        }
                     }
                 }
-                return sb.ToString();
-            } catch(IOException) {return sb.ToString();}
-            catch(ObjectDisposedException) {return sb.ToString();}
+            } catch(IOException ex) { Debug.WriteLine(ex.GetType().Name); }
+            catch(ObjectDisposedException ex) { Debug.WriteLine(ex.GetType().Name); }
         }
     }
 }

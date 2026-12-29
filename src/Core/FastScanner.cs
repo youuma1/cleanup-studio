@@ -115,18 +115,23 @@ namespace CleanupStudio {
         }
         static void ProbeSiblings<T>(List<T> batch,FileGuard.DirectoryLease parent,CancellationToken cancel,
             Func<T,string> getPath,Func<T,bool> hasId,Func<T,FileGuard.FileKey> getId,Action<T,bool> setProbed) {
-            Parallel.ForEach(batch,new ParallelOptions {CancellationToken=cancel,MaxDegreeOfParallelism=6},item=>{
-                setProbed(item,true);
-                try {
-                    string p=getPath(item);
-                    using var child=FileGuard.HoldDirectory(p,pinnedParent:parent);
-                    if(hasId(item) && getId(item)!=child.Id)return;
-                    var probe=new ScanTotals();
-                    setProbed(item,HasAnyEntry(p,child,probe,cancel) || probe.Errors!=0);
-                } catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception) {
-                    // Retry through the ordinary traversal for consistent error reporting.
-                }
-            });
+            const int probeCapacity=4096;
+            Parallel.ForEach(batch,new ParallelOptions {CancellationToken=cancel,MaxDegreeOfParallelism=6},
+                ()=>Marshal.AllocHGlobal(probeCapacity),
+                (item,_,buffer)=>{
+                    setProbed(item,true);
+                    try {
+                        string p=getPath(item);
+                        using var child=FileGuard.HoldDirectory(p,pinnedParent:parent);
+                        if(hasId(item) && getId(item)!=child.Id)return buffer;
+                        var probe=new ScanTotals();
+                        setProbed(item,HasAnyEntry(p,child,probe,cancel,buffer,probeCapacity) || probe.Errors!=0);
+                    } catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception) {
+                        // Retry through the ordinary traversal for consistent error reporting.
+                    }
+                    return buffer;
+                },
+                buffer=>Marshal.FreeHGlobal(buffer));
         }
         internal static void WalkDirect(string root,ScanTotals stats,CancellationToken cancel,bool includeCloud,
             Action<string> onEnterDirectory,Action<string,string> onDirectory,ScanFileVisitor onEntry) {
@@ -250,38 +255,32 @@ namespace CleanupStudio {
             }
             cancel.ThrowIfCancellationRequested();
         }
-        static bool HasAnyEntry(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel) {
-            const int capacity=65536;
+        static bool HasAnyEntry(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel,IntPtr buffer,int capacity) {
             int nameOffset=directory.Extended?88:104;
-            IntPtr buffer=Marshal.AllocHGlobal(capacity);
-            try {
-                int kind=directory.Extended?20:11;
-                while(true) {
-                    cancel.ThrowIfCancellationRequested();
-                    if(!GetFileInformationByHandleEx(directory.Last,kind,buffer,capacity))break;
-                    kind=directory.Extended?19:10;
-                    for(int offset=0;offset<=capacity-nameOffset;) {
-                        cancel.ThrowIfCancellationRequested();
-                        int next=Marshal.ReadInt32(buffer,offset), bytes=Marshal.ReadInt32(buffer,offset+60);
-                        if(bytes<=0 || (bytes&1)!=0 || bytes>capacity-offset-nameOffset ||
-                            (next!=0 && (next<nameOffset+bytes || next>capacity-offset-nameOffset))) {
-                            stats.Error(path,new IOException("Некорректная запись каталога."));
-                            return false;
-                        }
-                        bool isDot=(bytes==2 && Marshal.ReadInt16(buffer,offset+nameOffset)=='.') ||
-                            (bytes==4 && Marshal.ReadInt32(buffer,offset+nameOffset)==('.' | ('.'<<16)));
-                        if(!isDot)return true;
-                        if(next==0)break;
-                        offset+=next;
-                    }
-                }
-                int error=Marshal.GetLastWin32Error();
+            int kind=directory.Extended?20:11;
+            while(true) {
                 cancel.ThrowIfCancellationRequested();
-                if(error!=18 && error!=2)stats.Error(path,new Win32Exception(error));
-                return false;
-            } finally {
-                Marshal.FreeHGlobal(buffer);
+                if(!GetFileInformationByHandleEx(directory.Last,kind,buffer,(uint)capacity))break;
+                kind=directory.Extended?19:10;
+                for(int offset=0;offset<=capacity-nameOffset;) {
+                    cancel.ThrowIfCancellationRequested();
+                    int next=Marshal.ReadInt32(buffer,offset), bytes=Marshal.ReadInt32(buffer,offset+60);
+                    if(bytes<=0 || (bytes&1)!=0 || bytes>capacity-offset-nameOffset ||
+                        (next!=0 && (next<nameOffset+bytes || next>capacity-offset-nameOffset))) {
+                        stats.Error(path,new IOException("Некорректная запись каталога."));
+                        return false;
+                    }
+                    bool isDot=(bytes==2 && Marshal.ReadInt16(buffer,offset+nameOffset)=='.') ||
+                        (bytes==4 && Marshal.ReadInt32(buffer,offset+nameOffset)==('.' | ('.'<<16)));
+                    if(!isDot)return true;
+                    if(next==0)break;
+                    offset+=next;
+                }
             }
+            int error=Marshal.GetLastWin32Error();
+            cancel.ThrowIfCancellationRequested();
+            if(error!=18 && error!=2)stats.Error(path,new Win32Exception(error));
+            return false;
         }
         static void ReadDirectoryRaw(string path,FileGuard.DirectoryLease directory,ScanTotals stats,CancellationToken cancel,
             bool includeCloud,IntPtr buffer,char[] nameBuffer,ScanFileVisitor visit) {
@@ -294,7 +293,7 @@ namespace CleanupStudio {
                 int kind=directory.Extended?20:11;
                 while(true) {
                     cancel.ThrowIfCancellationRequested();
-                    if(!GetFileInformationByHandleEx(directory.Last,kind,buffer,capacity))break;
+                    if(!GetFileInformationByHandleEx(directory.Last,kind,buffer,(uint)capacity))break;
                     kind=directory.Extended?19:10;
                     for(int offset=0;offset<=capacity-nameOffset;) {
                         cancel.ThrowIfCancellationRequested();
@@ -485,7 +484,8 @@ namespace CleanupStudio {
             internal void SetCandidateCount(long count) {Interlocked.Exchange(ref candidateCount,count);}
             internal void Begin(string name,string initial) {
                 stage=name;
-                if(CanReport())output?.Report(stage+": "+initial);
+                Interlocked.Exchange(ref last,clock.ElapsedMilliseconds);
+                output?.Report(stage+": "+initial);
             }
             bool CanReport() {
                 if(output==null && onHash==null)return false;
@@ -494,7 +494,13 @@ namespace CleanupStudio {
             }
             internal static string FileCount(long count) {return count.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)+" "+L.T("Files");}
             internal void Files(long count,bool force=false) {
-                if(output!=null && CanReport())output.Report(stage+": "+FileCount(count));
+                if(output==null)return;
+                if(force) {
+                    Interlocked.Exchange(ref last,clock.ElapsedMilliseconds);
+                    output.Report(stage+": "+FileCount(count));
+                } else if(CanReport()) {
+                    output.Report(stage+": "+FileCount(count));
+                }
             }
             internal void Advance(int count) {
                 long total=Interlocked.Add(ref processed,count);

@@ -37,7 +37,11 @@ internal sealed class GameLibrary(CancellationToken token=default){
     }
     void Inspect(string source,string category,string path,bool download=false){
         int before=skipped;
-        var expected=download?FileGuard.Capture(path,true):null;
+        ScanEntry expected=null;
+        if(download){
+            try{expected=FileGuard.Capture(path,true);}
+            catch(Exception e) when(e is not OperationCanceledException){skipped++;return;}
+        }
         long bytes=Size(path);
         if(bytes==0&&(category=="Unmatched folders"||before==skipped))return;
         var item=new Finding(source,category,path,bytes,before!=skipped,download&&before==skipped&&bytes>0);
@@ -108,9 +112,6 @@ internal sealed class GameLibrary(CancellationToken token=default){
         previews.Remove(id);
         store.QuarantineDirectory(expected,entry=>{
             if(excluded(entry.Path))throw new IOException();
-            if(!entry.Directory){
-                using var check=File.Open(entry.Path,FileMode.Open,FileAccess.Read,FileShare.None);
-            }
         },cancel,QuarantineKind.Downloads);
     }
     internal static bool Local(string path)=>!string.IsNullOrWhiteSpace(path)&&Regex.IsMatch(path,@"\A[A-Za-z]:[\\/]")&&
@@ -260,7 +261,8 @@ internal sealed class GameLibrary(CancellationToken token=default){
             var apps=Path.Combine(folder,"steamapps");
             if(!Local(apps)||!steamRoots.Add(Path.GetFullPath(apps)))return;
             foreach(var file in Directory.EnumerateFiles(apps,"appmanifest_*.acf"))Read(()=>{
-                var data=Fields(file).ToDictionary(x=>x.key,x=>x.value);
+                var data=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+                foreach(var (k,v) in Fields(file))data[k]=v;
                 string id=data["appid"],dir=data["installdir"];
                 if(!Regex.IsMatch(id,@"\A[0-9]{1,10}\z")||Path.GetFileName(file)!="appmanifest_"+id+".acf"||
                     dir.Length==0||dir.IndexOfAny(Path.GetInvalidFileNameChars())>=0||dir.TrimEnd(' ','.')!=dir)throw new InvalidDataException();
@@ -294,6 +296,7 @@ internal sealed class GameLibrary(CancellationToken token=default){
         Read(()=>ReadSteamPath(Registry.CurrentUser,"SteamPath"));
         Read(()=>Steam(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),"Steam")));
         Read(()=>Epic(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),@"Epic\EpicGamesLauncher\Data\Manifests")));
+        var extraPending=new List<PendingGame>();
         foreach(var view in new[]{RegistryView.Registry32,RegistryView.Registry64}){
             using var hive=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,view);
             Read(()=>ReadSteamPath(hive,"InstallPath"));
@@ -301,16 +304,20 @@ internal sealed class GameLibrary(CancellationToken token=default){
                 using var parent=hive.OpenSubKey(@"SOFTWARE\"+key);
                 if(parent!=null)foreach(var k in parent.GetSubKeyNames())Read(()=>{
                     using var game=parent.OpenSubKey(k);
-                    if(game!=null)Add(label,game.GetValue(title) as string,game.GetValue(path) as string);
+                    if(game!=null)extraPending.Add(new(label,game.GetValue(title) as string,game.GetValue(path) as string,null,null,0));
                 });
             });
         }
-        foreach(var drive in DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed))Read(()=>{
-            Xbox(Path.Combine(drive.Name,"XboxGames"));
-            epicRoots.Add(Path.Combine(drive.Name,"Epic Games"));
+        Read(()=>{
+            foreach(var drive in DriveInfo.GetDrives())Read(()=>{
+                if(drive.DriveType!=DriveType.Fixed)return;
+                Xbox(Path.Combine(drive.Name,"XboxGames"));
+                epicRoots.Add(Path.Combine(drive.Name,"Epic Games"));
+            });
         });
         epicRoots.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Epic Games"));
-        foreach(var folder in folders)Read(()=>Add("Custom",null,folder));
+        foreach(var folder in folders)extraPending.Add(new("Custom",null,folder,null,null,0));
+        AddBatch(extraPending);
         Detect();
         long gpu=0;
         foreach(var cache in GpuCaches)Read(()=>gpu+=Shader("GPU",cache));

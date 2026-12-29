@@ -308,7 +308,12 @@ internal sealed partial class Shell {
         if(verb==ToolVerb.CloseOwner&&!Ask(L.T("Request window close? PID ")+(ownerSnapshot?.Pid??throw new InvalidOperationException())))
             throw new OperationCanceledException();
         if(plan.IsExpired(Environment.TickCount64))throw new OperationCanceledException();
-        if(vaultSnapshot!=null)foreach(var id in idsToUse)vault.Remove(id);
+        if(vaultSnapshot!=null){
+            var removedIds=idsToUse.ToHashSet();
+            foreach(var id in idsToUse)vault.Remove(id);
+            vaultOrder=vaultOrder.Where(id=>!removedIds.Contains(id)).ToArray();
+            if(vaultOrder.Length==0)vaultScan=Guid.Empty;
+        }
         if(verb==ToolVerb.QuarantineFile){targetId=Guid.Empty;owners.Clear();}
         var purgeUi=new Progress<object>(v=>Notify("vault.purge",v,request.Id));
         var meterUi=new Progress<object>(v=>Notify("meter",v,request.Id));
@@ -372,6 +377,7 @@ internal sealed partial class Shell {
                     return;
                 }
                 using var batch=verb is ToolVerb.QuarantineDisk or ToolVerb.QuarantineFile?store.BeginBatch():null;
+                Exclusions rules=verb is ToolVerb.QuarantineDisk or ToolVerb.QuarantineFile?new Exclusions(Workflow.Local,home):null;
                 int doneCount=0;
                 foreach(var id in idsToUse){
                     token.ThrowIfCancellationRequested();
@@ -394,26 +400,26 @@ internal sealed partial class Shell {
                         case ToolVerb.QuarantineDisk:
                         case ToolVerb.QuarantineFile:{
                             var entries=boundSnapshot??throw new InvalidOperationException();
-                            string path=verb==ToolVerb.QuarantineDisk?space.Location(id).path:id==targetIdSnapshot?targetSnapshot:throw new IOException();
-                            long fSize=File.Exists(path)?new FileInfo(path).Length:0;
+                            var entry=entries[id];
+                            string path=verb==ToolVerb.QuarantineDisk?entry.Path:id==targetIdSnapshot?targetSnapshot:throw new IOException();
+                            string nativePath=FileGuard.NativePath(path);
+                            long fSize=!entry.Directory&&File.Exists(nativePath)?new FileInfo(nativePath).Length:entry.Length;
                             EmitTransfer(doneCount,idsToUse.Length,0,fSize,Path.GetFileName(path));
-                            if(verb==ToolVerb.QuarantineDisk&&space.Location(id).directory){
+                            if(verb==ToolVerb.QuarantineDisk&&entry.Directory){
                                 path=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)).TrimEnd('\\');
                                 var parent=Path.GetDirectoryName(path);
                                 if(string.IsNullOrEmpty(parent)||!FileGuard.SafeDirectory(path)||
                                     Enum.GetValues<Environment.SpecialFolder>().Select(f=>Environment.GetFolderPath(f))
                                         .Any(p=>p.Equals(path,StringComparison.OrdinalIgnoreCase)||p.StartsWith(path+"\\",StringComparison.OrdinalIgnoreCase)))throw new IOException();
                                 ProtectedPaths.EnsureDirectoryAllowed(path);
-                                var rules=new Exclusions(Workflow.Local,home);
-                                var entry=entries[id];
                                 DuplicateQuarantineService.Check(rules,path);
                                 store.QuarantineDirectory(entry,f=>DuplicateQuarantineService.Check(rules,f.Path),token,QuarantineKind.DiskAnalyzer);
                                 break;
                             }
-                            if(!File.Exists(path)||verb==ToolVerb.QuarantineFile&&ProcessOwner.Owners(path).Length>0)throw new IOException();
+                            if(!File.Exists(nativePath)||verb==ToolVerb.QuarantineFile&&ProcessOwner.Owners(path).Length>0)throw new IOException();
                             ProtectedPaths.EnsureFileAllowed(path);
-                            DuplicateQuarantineService.Check(new Exclusions(Workflow.Local,home),path);
-                            store.QuarantineFile(entries[id],null,QuarantineKind.DiskAnalyzer,token,onBytesProgress:(copied,tot)=>EmitTransfer(doneCount,idsToUse.Length,copied,tot,Path.GetFileName(path)));
+                            DuplicateQuarantineService.Check(rules,path);
+                            store.QuarantineFile(entry,null,QuarantineKind.DiskAnalyzer,token,onBytesProgress:(copied,tot)=>EmitTransfer(doneCount,idsToUse.Length,copied,tot,Path.GetFileName(path)));
                             break;
                         }
                         default:throw new IOException();
@@ -424,7 +430,12 @@ internal sealed partial class Shell {
             });
         },token);
         if(verb==ToolVerb.QuarantineCopies)foreach(var id in idsToUse)matches.Remove(id);
-        audit.Complete();
+        if(verb==ToolVerb.Purge&&purgeResult!=null){
+            bool anyIssue=purgeResult.Locked>0||purgeResult.Unverified>0||purgeResult.Failed>0||purgeResult.NotProcessed>0;
+            if(purgeResult.Deleted>0||!anyIssue)audit.Complete(anyIssue);
+        }else{
+            audit.Complete();
+        }
         long? delta=before.HasValue?Free()-before:null;
         if(verb==ToolVerb.Purge&&purgeResult!=null){
             var mapped=purgeResult.Items.Select(i=>new {

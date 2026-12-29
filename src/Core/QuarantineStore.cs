@@ -197,6 +197,7 @@ namespace CleanupStudio {
         internal (long Count,long Bytes) ReadTotals(){
             if(!Directory.Exists(RootDirectory))return default;
             using var guard=FileGuard.LockSettings(RootDirectory);
+            if(!Directory.Exists(RootDirectory))return default;
             FileGuard.ValidateSettingsDirectory(RootDirectory);
             var entries=LoadManifestLocked(out var manifest);
             using(manifest){
@@ -465,7 +466,7 @@ namespace CleanupStudio {
                 prepare?.Invoke(sha256Hex);
                 string targetDir=Path.GetDirectoryName(destination);
                 using(var targetLease=FileGuard.HoldDirectory(targetDir,reportPathErrors:true)) {
-                    if(!forceCrossVolume && source.Volume==targetLease.Id.Volume) {
+                    if(!forceCrossVolume && source.Links==1 && source.Volume==targetLease.Id.Volume) {
                         verifyReferences?.Invoke();
                         if(FileGuard.RenameOpenHandle(source.Handle,destination,false))return;
                     }

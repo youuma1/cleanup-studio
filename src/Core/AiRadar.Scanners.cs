@@ -706,7 +706,7 @@ internal static partial class AiRadar {
                 result.Items.Add(new AiRadarItem{
                     Platform=platform,
                     Kind=isComponent?"component":"model",
-                    InventoryOnly=inventoryOnly,
+                    InventoryOnly=inventoryOnly||forceReadOnly,
                     Format=format,
                     Name=displayName,
                     Expected=primary,Path=primary.Path,
@@ -772,12 +772,11 @@ internal static partial class AiRadar {
                 AddBundle(entry,companions,format,label);
             }
 
-            // 4. Remaining projectors (shared across 2+ GGUFs -> read-only component; orphaned -> deletable component)
+            // 4. Remaining projectors are listed as standalone components so deleting one GGUF never removes a shared projector.
             if(!attachProjectors){
                 foreach(var proj in projectors){
                     if(consumed.Contains(proj.Path))continue;
-                    bool sharedWithModels=inventoryOnly||ggufModels>0;
-                    AddBundle(proj,[],"gguf",proj.Name,isComponent:true,forceReadOnly:sharedWithModels);
+                    AddBundle(proj,[],"gguf",proj.Name,isComponent:true);
                 }
             }
 

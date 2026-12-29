@@ -163,6 +163,10 @@ namespace CleanupStudio {
         static long Time(System.Runtime.InteropServices.ComTypes.FILETIME value) {
             return ((long)value.dwHighDateTime << 32) | (uint)value.dwLowDateTime;
         }
+        static DateTime SafeFileTime(System.Runtime.InteropServices.ComTypes.FILETIME value) {
+            long ticks=Time(value);
+            return ticks<=0 || ticks>2650467743999999999L ? DateTime.MinValue : DateTime.FromFileTimeUtc(ticks);
+        }
         static int DriveOffset(string path) {
             return path.StartsWith(ExtendedPathPrefix,StringComparison.Ordinal)?ExtendedPathPrefix.Length:0;
         }
@@ -180,6 +184,7 @@ namespace CleanupStudio {
             if(!IsAbsoluteDrivePath(path))
                 throw new IOException("Ожидался локальный фиксированный том: "+path);
             string full=NormalizePath(path);
+            if(full.Length>DriveOffset(full)+3)full=full.TrimEnd('\\');
             // A scanner keeps the full ancestor chain open without delete sharing.
             if(pinnedParent!=null && (pinnedParent.Last.IsClosed ||
                 !String.Equals(Path.GetDirectoryName(full),pinnedParent.PinnedPath,StringComparison.Ordinal)))
@@ -206,7 +211,7 @@ namespace CleanupStudio {
                         throw new IOException("Объект больше не является каталогом: "+parent);
                     if(!SamePath(parent,handle,reportPathErrors))
                         throw new IOException("Фактический путь каталога изменился: "+parent);
-                    lease.Written=DateTime.FromFileTimeUtc(Time(data.Written));if(lease.Count==parents.Count)lease.Id=Identity(handle,data,out lease.Extended);
+                    lease.Written=SafeFileTime(data.Written);if(lease.Count==parents.Count)lease.Id=Identity(handle,data,out lease.Extended);
                 }
                 lease.PinnedPath=full;
                 return lease;
@@ -238,6 +243,9 @@ namespace CleanupStudio {
         internal static void ValidateSettingsAcl(FileSystemSecurity acl) {
             var owner=acl.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
             if(owner==null || !TrustedSid(owner))throw new IOException("Недоверенный владелец хранилища настроек.");
+            var sd=new RawSecurityDescriptor(acl.GetSecurityDescriptorBinaryForm(),0);
+            if((sd.ControlFlags & ControlFlags.DiscretionaryAclPresent)==0 || sd.DiscretionaryAcl==null)
+                throw new IOException("ACL хранилища отсутствует (NULL DACL).");
             const FileSystemRights modify=(FileSystemRights)0x50000000 | FileSystemRights.WriteData | FileSystemRights.AppendData |
                 FileSystemRights.WriteExtendedAttributes | FileSystemRights.WriteAttributes |
                 FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
@@ -264,6 +272,7 @@ namespace CleanupStudio {
                 uint error=GetSecurityInfo(lease.Last,1,5,out owner,out group,out dacl,out sacl,out descriptor);
                 if(error!=0)throw new Win32Exception((int)error,"Не прочитаны права каталога: "+directory);
                 try {
+                    if(dacl==IntPtr.Zero)throw new IOException("ACL каталога отсутствует (NULL DACL): "+directory);
                     var bytes=new byte[GetSecurityDescriptorLength(descriptor)];
                     Marshal.Copy(descriptor,bytes,0,bytes.Length);
                     var acl=new DirectorySecurity();
@@ -400,8 +409,9 @@ namespace CleanupStudio {
             internal readonly uint Attributes;
             internal readonly string NormalizedPath;
             internal readonly StreamState Streams;
-            internal QuarantinableFile(SafeFileHandle handle,DirectoryLease lease,ulong volume,long length,uint attributes,string normalizedPath,StreamState streams=StreamState.DefaultOnly) {
-                Handle=handle;parents=lease;Volume=volume;Length=length;Attributes=attributes;NormalizedPath=normalizedPath;Streams=streams;
+            internal readonly uint Links;
+            internal QuarantinableFile(SafeFileHandle handle,DirectoryLease lease,ulong volume,long length,uint attributes,string normalizedPath,StreamState streams=StreamState.DefaultOnly,uint links=1) {
+                Handle=handle;parents=lease;Volume=volume;Length=length;Attributes=attributes;NormalizedPath=normalizedPath;Streams=streams;Links=links;
             }
             public void Dispose() {try {Handle.Dispose();}finally{parents.Dispose();}}
         }
@@ -433,7 +443,7 @@ namespace CleanupStudio {
                         Time(data.Created)!=expected.Created.ToFileTimeUtc() || !expected.HasIdentity || expected.Id!=id)
                         throw new IOException("changedSinceScan");
                 }
-                return new QuarantinableFile(handle,parents,id.Volume,length,data.Attributes,path,streams);
+                return new QuarantinableFile(handle,parents,id.Volume,length,data.Attributes,path,streams,data.Links);
             } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
         }
         // A snapshot link is itself the object being removed. Never follow it,
@@ -448,7 +458,7 @@ namespace CleanupStudio {
             if((data.Attributes&UnsafeAttributes)!=0x400u||data.Links!=1||!SamePath(path,handle,true))
                 throw new IOException("unsafeSnapshotLink");
             var entry=new ScanEntry{Path=path,Id=Identity(handle,data,out _),HasIdentity=true,
-                Written=DateTime.FromFileTimeUtc(Time(data.Written)),Created=DateTime.FromFileTimeUtc(Time(data.Created))};
+                Written=SafeFileTime(data.Written),Created=SafeFileTime(data.Created)};
             if(removeExpected!=null){
                 if(!removeExpected.HasIdentity||removeExpected.Id!=entry.Id||removeExpected.Written!=entry.Written||
                    removeExpected.Created!=entry.Created||!String.Equals(path,removeExpected.Path,StringComparison.Ordinal))
@@ -655,7 +665,7 @@ namespace CleanupStudio {
             if(!GetFileInformationByHandle(handle,out var data))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             return new ScanEntry {Path=path,Directory=false,Links=data.Links,Id=Identity(handle,data,out _),HasIdentity=true,Length=((long)data.SizeHigh<<32)|data.SizeLow,
-                Written=DateTime.FromFileTimeUtc(Time(data.Written)),Created=DateTime.FromFileTimeUtc(Time(data.Created))};
+                Written=SafeFileTime(data.Written),Created=SafeFileTime(data.Created)};
         }
 
         internal static VerifiedRead OpenVerifiedRead(ScanEntry entry,bool captureIdentity,bool sequentialScan=false) {
@@ -819,6 +829,9 @@ namespace CleanupStudio {
             if(acl==null)throw new IOException("Не удалось проверить права доступа к мьютексу.");
             var owner=acl.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
             if(owner==null || !FileGuard.TrustedSid(owner))throw new IOException("Недоверенный владелец мьютекса.");
+            var sd=new RawSecurityDescriptor(acl.GetSecurityDescriptorBinaryForm(),0);
+            if((sd.ControlFlags & ControlFlags.DiscretionaryAclPresent)==0 || sd.DiscretionaryAcl==null)
+                throw new IOException("ACL мьютекса отсутствует (NULL DACL).");
             foreach(MutexAccessRule rule in acl.GetAccessRules(true,true,typeof(SecurityIdentifier))) {
                 var sid=rule.IdentityReference as SecurityIdentifier;
                 if(rule.AccessControlType==AccessControlType.Allow && (sid==null || !FileGuard.TrustedSid(sid)))

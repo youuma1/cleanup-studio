@@ -150,10 +150,11 @@ namespace CleanupStudio {
                 }
             }
         }
-        static Inventory Installed(CancellationToken token,string excludeRegistryKey=null) {
+        static Inventory Installed(CancellationToken token,string excludeRegistryKey=null,string excludeScope=null) {
             var result=new Inventory();
             foreach(var hive in new[]{RegistryHive.LocalMachine,RegistryHive.CurrentUser})
                 foreach(var view in Environment.Is64BitOperatingSystem?new[]{RegistryView.Registry64,RegistryView.Registry32}:new[]{RegistryView.Registry32}) {
+                  string scopeLabel=hive==RegistryHive.CurrentUser?"HKCU":view==RegistryView.Registry64?"HKLM64":"HKLM32";
                   try {
                     using(var baseKey=RegistryKey.OpenBaseKey(hive,view))
                     using(var key=baseKey.OpenSubKey(Uninstall)) {
@@ -161,6 +162,7 @@ namespace CleanupStudio {
                         foreach(string name in key.GetSubKeyNames()) {
                             token.ThrowIfCancellationRequested();
                             if(!String.IsNullOrEmpty(excludeRegistryKey) &&
+                                (String.IsNullOrEmpty(excludeScope) || String.Equals(excludeScope,scopeLabel,StringComparison.OrdinalIgnoreCase)) &&
                                 String.Equals(name,excludeRegistryKey,StringComparison.OrdinalIgnoreCase))continue;
                             try {
                             using(var product=key.OpenSubKey(name)) {
@@ -271,7 +273,8 @@ namespace CleanupStudio {
             ICollection<string> names=otherInstalledNames;
             ICollection<string> paths=otherInstalledPaths;
             if(names==null || paths==null) {
-                var inv=Installed(token,app.RegistryKeyName);
+                var inv=Installed(token,app.RegistryKeyName,app.Scope);
+                ActiveApps(inv,token);
                 if(names==null)names=inv.Names;
                 if(paths==null)paths=inv.Paths;
             }

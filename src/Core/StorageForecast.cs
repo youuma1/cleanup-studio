@@ -40,17 +40,9 @@ internal static class StorageForecast {
             .ToList();
 
         if(currentFreeBytes==0)return new("full",drive??"C:\\",ordered.Count,0,0,totalBytes,0,0,null);
-        if(ordered.Count<2){
-            // With fewer than two measurements there is no honest trend to report.
-            return new("insufficient",drive??"C:\\",ordered.Count,0,Math.Max(0,currentFreeBytes),Math.Max(0,totalBytes),0,null,null);
-        }
-        if(ordered.Count<3){
-            return new("insufficient",drive??"C:\\",ordered.Count,0,Math.Max(0,currentFreeBytes),Math.Max(0,totalBytes),0,null,null);
-        }
-
-        DateTime origin=ordered[0].Date.Date;
-        int spanDays=(int)(ordered[^1].Date.Date-origin).TotalDays;
-        if(spanDays<2){
+        DateTime origin=ordered.Count>0?ordered[0].Date.Date:today;
+        int spanDays=ordered.Count>=2?(int)(ordered[^1].Date.Date-origin).TotalDays:0;
+        if(ordered.Count<3 || spanDays<2){
             return new("insufficient",drive??"C:\\",ordered.Count,spanDays,Math.Max(0,currentFreeBytes),Math.Max(0,totalBytes),0,null,null);
         }
 
@@ -115,8 +107,8 @@ internal static class StorageForecast {
 
                     DateTime captured=DateTime.MinValue;
                     if(root.TryGetProperty("CapturedAtUtc",out var cap)&&cap.ValueKind==JsonValueKind.String&&
-                       !DateTime.TryParse(cap.GetString(),System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out captured))
-                        captured=DateTime.MinValue;
+                       DateTime.TryParse(cap.GetString(),System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var parsed))
+                        captured=parsed.Kind==DateTimeKind.Unspecified?DateTime.SpecifyKind(parsed,DateTimeKind.Utc):parsed.ToUniversalTime();
                     if(captured<latestSnap)continue;
 
                     if(!root.TryGetProperty("Folders",out var folders)||folders.ValueKind!=JsonValueKind.Array)continue;

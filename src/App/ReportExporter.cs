@@ -10,10 +10,10 @@ internal static class ReportExporter {
             return [];
         }
     }
-    internal static string Export(bool privacy,bool json,StorageForecastResult forecast,AiRadarResult ai){
+    internal static string Export(bool privacy,bool json,StorageForecastResult forecast,AiRadarResult ai,System.Threading.CancellationToken token=default){
         var d=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
         var samples=DiagnosticsService.ReadSpaceSnapshots(Workflow.Local,d.Name,d.TotalSize,DateTime.Today).Samples;
-        var reserves=SystemStorageAnalyzer.ReportReserves(default);
+        var reserves=SystemStorageAnalyzer.ReportReserves(token);
         return Render(privacy,json,samples,reserves,new(){
             ["Startup"]=TryRows(()=>new StartupManager().LoadAll().Select(x=>new Row(x.Name,L.T(x.Enabled?"Enabled":"Disabled"))).ToArray()),
             ["WinGet"]=TryRows(()=>WinGet.ReadHistory().Select(x=>new Row(x.Name,$"{x.Utc:u} · {x.Success}")).ToArray()),

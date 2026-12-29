@@ -18,10 +18,10 @@ internal sealed record WindowsBuild(int Build,int Ubr) {
 }
 internal sealed record RegistryTarget(string SubKey,string ValueName,RegistryValueKind ValueKind,ImmutableArray<byte> TargetBytes,int ClearMask=0);
 internal sealed record Definition(string Id,TweakCategory Category,RefreshHint Refresh,ImmutableArray<RegistryTarget> Targets,
-    bool Windows11Only=false,TweakScope Scope=TweakScope.Hkcu,int Revision=1){
+    bool Windows11Only=false,TweakScope Scope=TweakScope.Hkcu,int Revision=1,int MinBuild=22000){
     internal string TitleKey=>Id;
     internal string HintKey=>Scope==TweakScope.Hkcu?Refresh.ToString():"Policy only";
-    internal bool Compatible(int build)=>build>=26100||(!Windows11Only&&build==19045);
+    internal bool Compatible(int build)=>Windows11Only?build>=MinBuild:build>=19044;
 }
 internal static class TweakCatalog {
     const string Advanced=@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
@@ -68,11 +68,11 @@ internal static class TweakCatalog {
         new("explorer.expandToCurrent",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("NavPaneExpandToCurrentFolder")]),
         new("explorer.ntfsColor",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("ShowEncryptCompressedColor")]),
         new("explorer.showAllFolders",TweakCategory.Explorer,RefreshHint.ExplorerRefresh,[D("NavPaneShowAllFolders")]),
-        new("taskbar.endTask",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("TaskbarEndTask",1,Advanced+@"\TaskbarDeveloperSettings")],true),
+        new("taskbar.endTask",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("TaskbarEndTask",1,Advanced+@"\TaskbarDeveloperSettings")],true,MinBuild:22631),
         new("taskbar.alignLeft",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("TaskbarAl",0)],true),
         new("taskbar.lastActiveClick",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("LastActiveClick")]),
         new("ux.disableShake",TweakCategory.Taskbar,RefreshHint.SignOut,[D("DisallowShaking")]),
-        new("taskbar.clockSeconds",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("ShowSecondsInSystemClock")],true),
+        new("taskbar.clockSeconds",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("ShowSecondsInSystemClock")],true,MinBuild:22621),
         new("taskbar.hideTaskView",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("ShowTaskViewButton",0)]),
         new("taskbar.hideSearch",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("SearchboxTaskbarMode",0,SearchKey)]),
         new("taskbar.hideWidgets",TweakCategory.Taskbar,RefreshHint.ExplorerRefresh,[D("TaskbarDa",0)],true),
@@ -115,8 +115,12 @@ internal static class TweakCatalog {
             D("RotatingLockScreenOverlayEnabled",0,Content),
             D("SubscribedContent-338387Enabled",0,Content)
         ]),
-        new("privacy.noConsumerFeatures",TweakCategory.Privacy,RefreshHint.SignOut,[D("DisableWindowsConsumerFeatures",1,Cloud)]),
-        new("privacy.noFeedbackPrompts",TweakCategory.Privacy,RefreshHint.SignOut,[D("NumberOfSIUFInPeriod",0,SiufRules),D("PeriodInNanoSeconds",0,SiufRules)]),
+        new("privacy.noConsumerFeatures",TweakCategory.Privacy,RefreshHint.SignOut,[
+            D("SilentInstalledAppsEnabled",0,Content),
+            D("PreInstalledAppsEnabled",0,Content),
+            D("OemPreInstalledAppsEnabled",0,Content)
+        ]),
+        new("privacy.noFeedbackPrompts",TweakCategory.Privacy,RefreshHint.SignOut,[D("NumberOfSIUFInPeriod",0,SiufRules)]),
         new("privacy.noFinishSetupNag",TweakCategory.Privacy,RefreshHint.SignOut,[D("ScoobeSystemSettingEnabled",0,Engagement)]),
         new("privacy.noSearchHighlights",TweakCategory.Privacy,RefreshHint.SignOut,[D("IsDynamicSearchBoxEnabled",0,SearchSettings)]),
         Policy("ai.recall","DisableAIDataAnalysis"),Policy("ai.clickToDo","DisableClickToDo"),

@@ -160,9 +160,11 @@ namespace CleanupStudio {
         }
         string DiskRevision() {
             if(!Exists(folder))return "missing";
-            if(!Exists(file))return null;
+            FileGuard.ValidateSettingsDirectory(folder);
+            if(!Exists(file))return "missing";
             using(var verified=FileGuard.OpenRegularRead(file))
             using(var stream=verified.Stream) {
+                FileGuard.ValidateSettingsFile(verified);
                 if(stream.Length>MaxBytes)return "oversized:"+stream.Length;
                 var bytes=new byte[stream.Length];
                 int offset=0;

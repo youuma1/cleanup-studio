@@ -81,10 +81,11 @@ internal static partial class AiRadar {
             doneItems++;
         }
         foreach(var root in roots){
+            var liveRefs=References(root.Key);
             foreach(var block in root.SelectMany(x=>x.Blocks).DistinctBy(x=>Normal(x.Path),StringComparer.OrdinalIgnoreCase)){
                 token.ThrowIfCancellationRequested();
                 if(rules.Matches(Normal(block.Path))){skipped++;continue;}
-                if(References(root.Key).Contains(Normal(block.Path))){preservedShared++;continue;}
+                if(liveRefs.Contains(Normal(block.Path))){preservedShared++;continue;}
                 long before=freed;
                 var rec=store.QuarantineFile(block,null,QuarantineKind.AiModel,token,
                     onBytesProgress:(copied,_)=>Report("Ollama",before+copied),groupId:group,verifyReferences:()=>{
@@ -135,7 +136,7 @@ internal static partial class AiRadar {
                 foreach(var member in members){
                     string mp=Normal(member.Path);
                     if(IsProtectedComfyOutput(mp,item.ProtectedComfyOutputs))throw new InvalidOperationException("ComfyUI output is protected user data.");
-                    if(rules.Matches(mp)||!File.Exists(mp)){valid=false;break;}
+                    if(rules.Matches(mp)||!File.Exists(FileGuard.NativePath(mp))){valid=false;break;}
                 }
                 if(!valid){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
                 string bundleGroup=Guid.NewGuid().ToString("N");
@@ -199,15 +200,43 @@ internal static partial class AiRadar {
             ProtectedPaths.EnsureEntryAllowed(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path)),item.IsDirectory);
         }
 
+        static string Normal(string path)=>FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path));
+        HashSet<string> References(string root,HashSet<string> excludeManifests=null){
+            var keep=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string manifests=Path.Combine(root,"manifests"),blocks=Path.Combine(root,"blobs");
+            if(!FileGuard.SafeDirectory(manifests)||!FileGuard.SafeDirectory(blocks))throw new IOException("incompleteScan");
+            var totals=new ScanTotals();
+            foreach(var entry in FastScanner.Walk(manifests,totals,token,false,false,DateTime.MinValue,false)){
+                if(entry.Directory)continue;
+                if(excludeManifests!=null&&excludeManifests.Contains(Normal(entry.Path)))continue;
+                if(!TryParseOllamaManifest(entry.Path,blocks,out var refs))throw new IOException("incompleteScan");
+                foreach(var path in refs)keep.Add(Normal(path));
+            }
+            if(totals.FirstError!=null||totals.RootUnavailable||totals.Errors!=0||totals.Skipped!=0)
+                throw new IOException("incompleteScan");
+            return keep;
+        }
+
+        var ollama=selected.Where(x=>x.Platform=="Ollama"&&x.Kind=="model").ToArray();
+        var final=ollama.Where(x=>!rules.Matches(Normal(x.Path))).ToArray();
+        var roots=final.GroupBy(x=>x.OllamaRoot,StringComparer.OrdinalIgnoreCase).ToArray();
+        var sharedBeforeDelete=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var selectedManifests=final.Select(x=>Normal(x.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach(var root in roots)
+            foreach(var keepBlob in References(root.Key,selectedManifests))
+                sharedBeforeDelete.Add(keepBlob);
+
         // Probe every member before starting an irreversible bundle. Each actual
         // removal repeats the identity, timestamps, link and stream checks.
         var checkedPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(var item in selected){
             if(item.IsDirectory||rules.Matches(Normal(item.Path)))continue;
+            bool isOllamaModel=item.Platform=="Ollama"&&item.Kind=="model";
             foreach(var member in item.Blocks.Prepend(item.Expected)){
                 token.ThrowIfCancellationRequested();
                 if(member==null||!member.HasIdentity)throw new IOException("changedSinceScan");
                 string path=Normal(member.Path);
+                if(isOllamaModel&&!ReferenceEquals(member,item.Expected)&&sharedBeforeDelete.Contains(path))continue;
                 if(rules.Matches(path)||!checkedPaths.Add(path))continue;
                 if(IsProtectedComfyOutput(path,item.ProtectedComfyOutputs)||ProtectedPaths.IsVirtualDiskPath(path))
                     throw new IOException("protectedPath");
@@ -244,28 +273,8 @@ internal static partial class AiRadar {
             onProgress(doneItems,selected.Length,Math.Clamp(currentBytes,0,Math.Max(0,totalPlanned)),totalPlanned,label);
         }
 
-        static string Normal(string path)=>FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path));
-        HashSet<string> References(string root){
-            var keep=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            string manifests=Path.Combine(root,"manifests"),blocks=Path.Combine(root,"blobs");
-            if(!FileGuard.SafeDirectory(manifests)||!FileGuard.SafeDirectory(blocks))throw new IOException("incompleteScan");
-            var totals=new ScanTotals();
-            foreach(var entry in FastScanner.Walk(manifests,totals,token,false,false,DateTime.MinValue,false)){
-                if(entry.Directory)continue;
-                if(!TryParseOllamaManifest(entry.Path,blocks,out var refs))throw new IOException("incompleteScan");
-                foreach(var path in refs)keep.Add(Normal(path));
-            }
-            if(totals.FirstError!=null||totals.RootUnavailable||totals.Errors!=0||totals.Skipped!=0)
-                throw new IOException("incompleteScan");
-            return keep;
-        }
-
-        var ollama=selected.Where(x=>x.Platform=="Ollama"&&x.Kind=="model").ToArray();
-        var final=ollama.Where(x=>!rules.Matches(Normal(x.Path))).ToArray();
         skipped+=ollama.Length-final.Length;
         doneItems+=ollama.Length-final.Length;
-        var roots=final.GroupBy(x=>x.OllamaRoot,StringComparer.OrdinalIgnoreCase).ToArray();
-        foreach(var root in roots)References(root.Key);
         foreach(var item in final){
             Report(item.Name,freed,force:true);
             Delete(item.Expected);
@@ -273,11 +282,12 @@ internal static partial class AiRadar {
             doneItems++;
         }
         foreach(var root in roots){
+            var liveRefs=References(root.Key);
             foreach(var block in root.SelectMany(x=>x.Blocks).DistinctBy(x=>Normal(x.Path),StringComparer.OrdinalIgnoreCase)){
                 token.ThrowIfCancellationRequested();
                 string bp=Normal(block.Path);
                 if(rules.Matches(bp)){skipped++;continue;}
-                if(References(root.Key).Contains(bp)){preservedShared++;continue;}
+                if(liveRefs.Contains(bp)||References(root.Key).Contains(bp)){preservedShared++;continue;}
                 Delete(block);
                 deleted++;
             }

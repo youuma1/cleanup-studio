@@ -10,6 +10,8 @@ namespace CleanupStudio;
 internal sealed class HistoryFile<T>(string dir,string name,JsonSerializerOptions options=null) {
     internal Dictionary<string,T> Load(){
         if(!Directory.Exists(dir))return new();
+        using var guard=FileGuard.LockSettings(dir);
+        if(!Directory.Exists(dir))return new();
         FileGuard.ValidateSettingsDirectory(dir);
         using var f=AppSettings.OpenExisting(Path.Combine(dir,name),false);
         if(f==null)return new();
