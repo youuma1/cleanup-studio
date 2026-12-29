@@ -9,7 +9,7 @@
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
  type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean}
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
- type UpdateResult={id?:string,key?:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
+ type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
  import {t} from './locale.svelte'
  type Batch={manager:string,state?:string,reason?:string,rows:Row[]}
@@ -102,8 +102,9 @@
     if(extended&&(isManual(x)!==manual||(source&&source!==x.manager)))return false
     if(wingetFilter==='pinned')return !!x.pinned
     if(wingetFilter==='unpinned')return !x.pinned
-    if(wingetFilter==='safe')return !x.pinned&&!x.duplicateOf&&!x.pinsUnknown&&['patch','minor'].includes(classifyChange(x))
+    if(wingetFilter==='safe')return !x.running&&!x.pinned&&!x.duplicateOf&&!x.pinsUnknown&&['patch','minor'].includes(classifyChange(x))
     if(wingetFilter==='major')return classifyChange(x)==='major'
+    if(wingetFilter==='running')return !!x.running
     if(wingetFilter==='dup')return !!x.duplicateOf
     return true
    }
@@ -252,7 +253,7 @@
   if(ids.length)return act('update',ids)
   return open('winget')
  }
- const unpinnedVisible=$derived(visible.filter(x=>!x.pinsUnknown&&!x.pinned&&!x.duplicateOf&&known(x.installed)&&known(x.available)))
+ const unpinnedVisible=$derived(visible.filter(x=>!x.running&&!x.pinsUnknown&&!x.pinned&&!x.duplicateOf&&known(x.installed)&&known(x.available)))
  const safeVisible=$derived(unpinnedVisible.filter(x=>['patch','minor'].includes(classifyChange(x))))
  const confirmMajorCount=$derived(confirmRows.filter(x=>classifyChange(x)==='major').length)
  const confirmAdminCount=$derived(confirmRows.filter(x=>!!x.mayNeedAdmin).length)
@@ -310,7 +311,19 @@
    picked=[];confirmRows=[]
    if(action==='update'){
     if(tab==='winget'){
-     try{await load('winget')}catch{refreshError=true}
+     // Reuse the normal refresh. A repeated offer is evidence for review,
+     // not proof of failure (some installers need a reboot).
+     const before=new Map(rows.filter(r=>r.key&&known(r.installed)&&known(r.available)).map(r=>[r.key,r]))
+     try{
+      await load('winget')
+      const after=new Map(rows.map(r=>[r.key,r]))
+      results=results.map(result=>{
+       const prev=before.get(result.key),next=after.get(result.key)
+       return result.success&&result.state==='Updated'&&prev&&next&&prev.installed===next.installed&&prev.available===next.available
+        ?{...result,stillOffered:true}:result
+      })
+      if(results.some(r=>r.stillOffered)&&result.historySaved!==false)note=t('Review')
+     }catch{refreshError=true}
      return
     }
     rows=[];data=undefined
@@ -357,7 +370,7 @@
        <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void copyDiagnostics()}}><FileOutput/>{t('Copy diagnostics')}</button>
       </div>
      </details>
-     {#if !manual&&hasMajor&&safeVisible.length&&safeVisible.length<unpinnedVisible.length}
+     {#if !manual&&safeVisible.length&&safeVisible.length<unpinnedVisible.length}
       <button type="button" class="safe-btn" data-safe-updates disabled={!!busy} onclick={()=>act('update',safeVisible.map(x=>x.id))}>{t('Patch + minor')} · {safeVisible.length}</button>
      {/if}
      {#if !manual}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{t('Update all')} · {unpinnedVisible.length}</button>{/if}
@@ -423,10 +436,10 @@
 <fieldset disabled={!!busy&&!current}>
  {#if results.length&&(tab==='history'||tab==='winget')}
   <article class="wg-results" data-update-results aria-live="polite">
-   <strong>{failedResults.length?t('Update failed')+' · '+failedResults.length+' / '+results.length:t('Completed')+' · '+results.length+' / '+results.length}</strong>
+   <strong>{failedResults.length?t('Update failed')+' · '+failedResults.length+' / '+results.length:results.some(r=>r.stillOffered)?t('Review')+' · '+results.filter(r=>r.stillOffered).length:t('Completed')+' · '+results.length+' / '+results.length}</strong>
    {#each results as result}
-    <div class="wg-res-row">
-     <p>{mask(result.name)} · {t(result.state)}{result.reason&&!['ok','failed','alreadyCurrent'].includes(result.reason)?' · '+t(result.reason):''} {result.code?'0x'+(result.code>>>0).toString(16):''}</p>
+    <div class={['wg-res-row',{'wg-warn':result.stillOffered}]}>
+     <p>{mask(result.name)} · {result.stillOffered?t('Still offered after refresh'):t(result.state)}{result.reason&&!['ok','failed','alreadyCurrent'].includes(result.reason)?' · '+t(result.reason):''} {result.code?'0x'+(result.code>>>0).toString(16):''}</p>
      {#if !privacy&&result.detail}
       <details class="res-detail"><summary>{t('Details')}</summary><pre>{result.detail}</pre></details>
      {/if}
@@ -465,11 +478,12 @@
      <input class="field" data-search aria-label={t('Search')} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>
      {#if !manual}<div class="segmented" role="group" aria-label={t('Source')}>
       <button type="button" class={{ active: wingetFilter==='all' }} aria-pressed={wingetFilter==='all'} onclick={()=>wingetFilter='all'}>{t('All')}</button>
-      {#if hasMajor}<button type="button" class={{ active: wingetFilter==='safe' }} aria-pressed={wingetFilter==='safe'} onclick={()=>wingetFilter='safe'}>{t('Patch + minor')}</button>{/if}
-      {#if hasMajor}<button type="button" class={{ active: wingetFilter==='major' }} aria-pressed={wingetFilter==='major'} onclick={()=>wingetFilter='major'}>{t('Major')}</button>{/if}
+      {#if actionable.length}<button type="button" class={{ active: wingetFilter==='safe' }} aria-pressed={wingetFilter==='safe'} onclick={()=>wingetFilter='safe'}>{t('Patch + minor')}</button>{/if}
+      {#if hasMajor||wingetFilter==='major'}<button type="button" class={{ active: wingetFilter==='major' }} aria-pressed={wingetFilter==='major'} onclick={()=>wingetFilter='major'}>{t('Major')}</button>{/if}
       <button type="button" class={{ active: wingetFilter==='pinned' }} aria-pressed={wingetFilter==='pinned'} onclick={()=>wingetFilter='pinned'}>{t('Pinned')}</button>
       <button type="button" class={{ active: wingetFilter==='unpinned' }} aria-pressed={wingetFilter==='unpinned'} onclick={()=>wingetFilter='unpinned'}>{t('Not pinned')}</button>
-      {#if hasDuplicates}<button type="button" class={{ active: wingetFilter==='dup' }} aria-pressed={wingetFilter==='dup'} onclick={()=>wingetFilter='dup'}>{t('Duplicates')}</button>{/if}
+      {#if actionable.some(x=>x.running)||wingetFilter==='running'}<button aria-pressed={wingetFilter==='running'} onclick={()=>wingetFilter='running'}>{t('Running now')}</button>{/if}
+      {#if hasDuplicates||wingetFilter==='dup'}<button type="button" class={{ active: wingetFilter==='dup' }} aria-pressed={wingetFilter==='dup'} onclick={()=>wingetFilter='dup'}>{t('Duplicates')}</button>{/if}
      </div>{/if}
      {#if checkedAt&&!loading}<small class="checked-age">{ageLabel(checkedAt)}</small>{/if}
     </div>

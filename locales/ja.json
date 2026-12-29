@@ -907,5 +907,6 @@
   "hashMismatch": "インストーラーのチェックサム不一致",
   "rateLimited": "リクエスト制限に達しました。後で再試行してください",
   "dependencyConflict": "依存関係の競合",
+  "Still offered after refresh": "再確認後も同じ更新が表示されています",
   "versionUnchanged": "インストーラー完了後もバージョンが変わりませんでした"
 }

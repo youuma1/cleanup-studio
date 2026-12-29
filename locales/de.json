@@ -907,5 +907,6 @@
   "hashMismatch": "Prüfsumme stimmt nicht überein",
   "rateLimited": "Anfragelimit erreicht — später erneut versuchen",
   "dependencyConflict": "Abhängigkeitskonflikt",
+  "Still offered after refresh": "Nach erneuter Prüfung weiter verfügbar",
   "versionUnchanged": "Installer beendet, aber Version unverändert"
 }

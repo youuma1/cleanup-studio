@@ -1017,6 +1017,13 @@ with sync_playwright() as pw:
     page.locator('dialog[open]').get_by_role('button', name=en['Update'], exact=True).click()
     expect(results).to_contain_text(en['Completed'])
     expect(page.locator('.wg-card')).to_have_count(2)
+    page.locator('.wg-controls').get_by_role('button', name='Patch + minor', exact=True).click()
+    expect(page.locator('.wg-card')).to_have_count(1)
+    page.evaluate("window.__wingetMock={unchanged:['Northwind.StudioEditor']}")
+    page.locator('.wg-card .wg-update').click()
+    if page.locator('dialog[open]').count():
+        page.locator('dialog[open]').get_by_role('button', name=en['Update'], exact=True).click()
+    expect(results).to_contain_text(en['Still offered after refresh'])
     page.close()
     assert not errors, errors
     print('PASS winget updates redesign: summary, filter, per-row/bulk update, pinned, states, retry, themes 910x512')

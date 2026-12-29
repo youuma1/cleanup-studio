@@ -402,7 +402,7 @@ async function dispatch(method:string,p:Params){
         const index=recentUpdates.findIndex(entry=>entry.id===tokens[i])
         if(index>=0)recentUpdates.splice(index,1)
        }else if(row){
-        if(row.available)wingetUpdated.add(row.id)
+        if(row.available&&!hook.unchanged?.includes(key))wingetUpdated.add(row.id)
         recentUpdates.unshift({...row,id:'undo:'+row.id,info:row.source+' · '+row.installed+(row.available?' → '+row.available:''),
           installed:row.available,available:row.installed,reversible:['pip','npm'].includes(row.source),on:true})
        }
