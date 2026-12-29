@@ -28,10 +28,10 @@
 
 | Сборка / канал | Архитектура | Размер (`v2.1.0`) | Требования и особенности |
 | --- | --- | ---: | --- |
-| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~47,02 МБ | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~45,10 МБ | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | ~1,08 МБ | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | ~1,05 МБ | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. |
+| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Рекомендуется)* | x64 | ~47,02 МБ (47 020 145 Б) | Автономная сборка (.NET 10 внутри). Нужен WebView2 Runtime. [VirusTotal](https://www.virustotal.com/gui/file/7bf2906547b450e91605e4371d095ff7fccb98262145a1c071b0924439b4c7b5) |
+| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~45,10 МБ (45 104 009 Б) | Автономная сборка для Windows ARM64 (собрана и проверена в CI; на физическом железе ARM64 пока не тестировалась). [VirusTotal](https://www.virustotal.com/gui/file/6ac73e1b08fc8fa7fd26dc2314eee08c3cd904cd19332a191056eee311f58633) |
+| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | ~1,08 МБ (1 080 467 Б) | Требует установленный .NET 10 Desktop Runtime (x64) + WebView2. [VirusTotal](https://www.virustotal.com/gui/file/f46f70d262ccf0fef2e3e26089153df67f5319ef632ec7086635a359561afeb3) |
+| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | ~1,05 МБ (1 051 842 Б) | Требует установленный .NET 10 Desktop Runtime (ARM64) + WebView2. [VirusTotal](https://www.virustotal.com/gui/file/3653eab0fe99e56153cb4cda1bccf97df6c63daf5c8e81e7f3351ab8ecefd7a8) |
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(на рассмотрении)* | x64 / ARM64 | Standalone | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/); заявка на рассмотрении в [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663). |
 
