@@ -916,5 +916,21 @@
   "input.focusScroll.effect": "La molette ne fait plus défiler les autres fenêtres au survol.",
   "File extension": "Extension",
   "Still offered after refresh": "Toujours proposée après vérification",
-  "versionUnchanged": "L’installeur a fini, mais la version n’a pas changé"
+  "versionUnchanged": "L’installeur a fini, mais la version n’a pas changé",
+  "Close the listed app completely, including tray icons, then retry.": "Fermez complètement l’application indiquée, y compris les icônes de la zone de notification, puis réessayez.",
+  "Close Cleanup Studio and run it as administrator, or update from the app's own updater.": "Fermez Cleanup Studio et relancez-le en tant qu’administrateur, ou mettez à jour depuis le programme de mise à jour de l’application.",
+  "Clear the package manager cache or download the installer again from the publisher.": "Videz le cache du gestionnaire de paquets ou téléchargez à nouveau l’installateur chez l’éditeur.",
+  "Check your internet connection, proxy or DNS settings, then retry.": "Vérifiez votre connexion Internet, votre proxy ou vos paramètres DNS, puis réessayez.",
+  "Resolve the dependency conflict with the manager's own tools, then retry.": "Résolvez le conflit de dépendances avec les outils du gestionnaire, puis réessayez.",
+  "Restart the app or clear the manager cache, then check for updates again.": "Redémarrez l’application ou videz le cache du gestionnaire, puis vérifiez à nouveau les mises à jour.",
+  "Restart Windows, then check for updates again.": "Redémarrez Windows, puis vérifiez à nouveau les mises à jour.",
+  "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Ouvrez « Détails » pour voir la sortie du gestionnaire ou copiez les diagnostics pour signaler le problème.",
+  "Retry when the system is less busy, or update from the app itself.": "Réessayez lorsque le système est moins sollicité ou mettez à jour depuis l’application elle-même.",
+  "Check the installed version before retrying.": "Vérifiez la version installée avant de réessayer.",
+  "20 sources + self-update": "20 sources + auto-mise à jour",
+  "Scan first, review every item, and confirm before anything moves or changes.": "Analysez d’abord, vérifiez chaque élément et confirmez avant tout déplacement ou modification.",
+  "Update failed without a clear reason": "La mise à jour a échoué sans raison précise",
+  "Update cancelled before completion": "Mise à jour annulée avant la fin",
+  "Update timed out before finishing": "La mise à jour a expiré avant la fin",
+  "Restart Windows to finish the update": "Redémarrez Windows pour terminer la mise à jour"
 }

@@ -45,11 +45,17 @@ internal static class LocalizationTests {
         SameKeys(languages,Read(Path.Combine(dir,"metadata.json")).Keys,"metadata");
         SameKeys(languages.Append("metadata"),Directory.GetFiles(dir,"*.json").Select(Path.GetFileNameWithoutExtension),"locales");
         var english=Read(Path.Combine(dir,"en.json"));
+        foreach(var key in new[]{"Update failed without a clear reason","Update cancelled before completion",
+            "Update timed out before finishing","Restart Windows to finish the update",
+            "adminRequired","appRunning","network","hashMismatch","rateLimited","dependencyConflict","versionUnchanged"})
+            Require(english.ContainsKey(key),"missing update reason key "+key);
         foreach(string lang in languages){
             Require(L.Resolve(lang)==lang,"explicit choice "+lang);
             var strings=Read(Path.Combine(dir,lang+".json"));
             SameKeys(english.Keys,strings.Keys,lang);
             if(lang!="en")foreach(var key in new[]{
+                "Update failed without a clear reason","Update cancelled before completion",
+                "Update timed out before finishing","Restart Windows to finish the update",
                 "Hard link \u00b7 read only",
                 "Equal sizes are sampled at the start, middle and end (64 KiB each). Copies require a full SHA-256 match.",
                 "Size on disk",

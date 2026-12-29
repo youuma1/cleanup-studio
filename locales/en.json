@@ -916,5 +916,21 @@
   "input.focusScroll.effect": "Hovering over another window will no longer redirect the mouse wheel.",
   "File extension": "File extension",
   "Still offered after refresh": "Still offered after refresh",
-  "versionUnchanged": "Installer finished, but version did not change"
+  "versionUnchanged": "Installer finished, but version did not change",
+  "Close the listed app completely, including tray icons, then retry.": "Close the listed app completely, including tray icons, then retry.",
+  "Close Cleanup Studio and run it as administrator, or update from the app's own updater.": "Close Cleanup Studio and run it as administrator, or update from the app's own updater.",
+  "Clear the package manager cache or download the installer again from the publisher.": "Clear the package manager cache or download the installer again from the publisher.",
+  "Check your internet connection, proxy or DNS settings, then retry.": "Check your internet connection, proxy or DNS settings, then retry.",
+  "Resolve the dependency conflict with the manager's own tools, then retry.": "Resolve the dependency conflict with the manager's own tools, then retry.",
+  "Restart the app or clear the manager cache, then check for updates again.": "Restart the app or clear the manager cache, then check for updates again.",
+  "Restart Windows, then check for updates again.": "Restart Windows, then check for updates again.",
+  "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Open Details for the manager output, or copy diagnostics when reporting the issue.",
+  "Retry when the system is less busy, or update from the app itself.": "Retry when the system is less busy, or update from the app itself.",
+  "Check the installed version before retrying.": "Check the installed version before retrying.",
+  "20 sources + self-update": "20 sources + self-update",
+  "Scan first, review every item, and confirm before anything moves or changes.": "Scan first, review every item, and confirm before anything moves or changes.",
+  "Update failed without a clear reason": "Update failed without a clear reason",
+  "Update cancelled before completion": "Update cancelled before completion",
+  "Update timed out before finishing": "Update timed out before finishing",
+  "Restart Windows to finish the update": "Restart Windows to finish the update"
 }

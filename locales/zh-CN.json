@@ -916,5 +916,21 @@
   "input.focusScroll.effect": "鼠标悬停在其他窗口时，滚轮不再滚动该窗口。",
   "File extension": "文件扩展名",
   "Still offered after refresh": "刷新后仍提供相同更新",
-  "versionUnchanged": "安装程序已结束，但版本未变化"
+  "versionUnchanged": "安装程序已结束，但版本未变化",
+  "Close the listed app completely, including tray icons, then retry.": "请完全关闭所列应用（包括托盘图标），然后重试。",
+  "Close Cleanup Studio and run it as administrator, or update from the app's own updater.": "请关闭 Cleanup Studio 并以管理员身份运行，或使用应用自带的更新程序。",
+  "Clear the package manager cache or download the installer again from the publisher.": "请清除包管理器缓存，或从发布者处重新下载安装程序。",
+  "Check your internet connection, proxy or DNS settings, then retry.": "请检查网络连接、代理或 DNS 设置，然后重试。",
+  "Resolve the dependency conflict with the manager's own tools, then retry.": "请使用包管理器自身的工具解决依赖冲突，然后重试。",
+  "Restart the app or clear the manager cache, then check for updates again.": "请重启应用或清除包管理器缓存，然后重新检查更新。",
+  "Restart Windows, then check for updates again.": "请重启 Windows，然后重新检查更新。",
+  "Open Details for the manager output, or copy diagnostics when reporting the issue.": "请打开“详细信息”查看包管理器输出，或在反馈问题时复制诊断信息。",
+  "Retry when the system is less busy, or update from the app itself.": "请在系统负载较低时重试，或直接从应用内更新。",
+  "Check the installed version before retrying.": "重试前请检查已安装的版本。",
+  "20 sources + self-update": "20 个来源 + 自更新",
+  "Scan first, review every item, and confirm before anything moves or changes.": "请先扫描、逐项检查并确认，之后才会移动或更改任何内容。",
+  "Update failed without a clear reason": "更新失败，但未说明具体原因",
+  "Update cancelled before completion": "更新在完成前已取消",
+  "Update timed out before finishing": "更新超时，未完成",
+  "Restart Windows to finish the update": "请重启 Windows 以完成更新"
 }

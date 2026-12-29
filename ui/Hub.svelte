@@ -271,7 +271,32 @@
  const confirmAdminCount=$derived(confirmRows.filter(x=>!!x.mayNeedAdmin).length)
  const confirmRunning=$derived(confirmRows.filter(x=>!!x.running))
  function known(value?:string){
-  return !!value?.trim()&&!['unknown','неизвестно','—','-','?'].includes(value.trim().toLowerCase())
+  return !!value?.trim()&&!['unknown','неизвестно','-','—','?'].includes(value.trim().toLowerCase())
+ }
+ function reasonLabel(reason?:string,state?:string){
+  const labels:Record<string,string>={
+   failed:"Update failed without a clear reason",
+   cancelled:"Update cancelled before completion",
+   timedOut:"Update timed out before finishing",
+   rebootRequired:"Restart Windows to finish the update"
+  }
+  if(reason&&labels[reason])return t(labels[reason])
+  if(reason&&!['ok','alreadyCurrent'].includes(reason))return t(reason)
+  return t(state??'Failed')
+ }
+ function reasonHint(reason?:string){
+  const hints:Record<string,string>={
+   adminRequired:"Close Cleanup Studio and run it as administrator, or update from the app's own updater.",
+   appRunning:"Close the listed app completely, including tray icons, then retry.",
+   hashMismatch:"Clear the package manager cache or download the installer again from the publisher.",
+   network:"Check your internet connection, proxy or DNS settings, then retry.",
+   dependencyConflict:"Resolve the dependency conflict with the manager's own tools, then retry.",
+   versionUnchanged:"Restart the app or clear the manager cache, then check for updates again.",
+   failed:"Open Details for the manager output, or copy diagnostics when reporting the issue.",
+   timedOut:"Retry when the system is less busy, or update from the app itself.",
+   cancelled:"Check the installed version before retrying."
+  }
+  return reason&&hints[reason]?t(hints[reason]):''
  }
  function eligible(x:Row){return tab==='left'||tab==='winget'&&!x.pinsUnknown&&!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')||tab==='appx'&&x.risk==='safe'}
  const selection=$derived.by(()=>{
@@ -444,9 +469,12 @@
    <strong>{failedResults.length?t('Update failed')+' · '+failedResults.length+' / '+results.length:results.some(r=>r.stillOffered)?t('Review')+' · '+results.filter(r=>r.stillOffered).length:t('Completed')+' · '+results.length+' / '+results.length}</strong>
    {#each results as result}
     <div class={['wg-res-row',{'wg-warn':result.stillOffered}]}>
-     <p>{mask(result.name)} · {result.stillOffered?t('Still offered after refresh'):t(result.state)}{result.reason&&!['ok','failed','alreadyCurrent'].includes(result.reason)?' · '+t(result.reason):''} {result.code?'0x'+(result.code>>>0).toString(16):''}</p>
-     {#if !privacy&&result.detail}
-      <details class="res-detail"><summary>{t('Details')}</summary><pre>{result.detail}</pre></details>
+     <p>{mask(result.name)} · {result.stillOffered?t('Still offered after refresh'):reasonLabel(result.reason,result.state)}</p>
+     {#if reasonHint(result.reason)}<small class="res-hint">{reasonHint(result.reason)}</small>{/if}
+     {#if !privacy&&(result.detail||result.code)}
+      <details class="res-detail"><summary>{t('Details')}{result.code?' · 0x'+(result.code>>>0).toString(16):''}</summary>
+       {#if result.detail}<pre>{result.detail}</pre>{/if}
+      </details>
      {/if}
     </div>
    {/each}
@@ -795,6 +823,7 @@
  .plan-badges{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
  .checked-age{font-size:12px;color:var(--muted);white-space:nowrap}
  .wg-res-row{display:flex;flex-direction:column;gap:2px}
+ .res-hint{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
  .res-detail summary{cursor:pointer;font-size:12px;color:var(--muted)}
  .res-detail pre{margin:4px 0;padding:8px;border-radius:8px;background:var(--surface-recessed);font-size:11.5px;max-height:110px;overflow:auto}
  .bundle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--hairline);flex-wrap:wrap}

@@ -916,5 +916,21 @@
   "input.focusScroll.effect": "Das Mausrad scrollt kein anderes Fenster mehr, wenn der Zeiger darüber liegt.",
   "File extension": "Dateiendung",
   "Still offered after refresh": "Nach erneuter Prüfung weiter verfügbar",
-  "versionUnchanged": "Installer beendet, aber Version unverändert"
+  "versionUnchanged": "Installer beendet, aber Version unverändert",
+  "Close the listed app completely, including tray icons, then retry.": "Schließen Sie die genannte App vollständig, auch Symbole im Infobereich, und versuchen Sie es erneut.",
+  "Close Cleanup Studio and run it as administrator, or update from the app's own updater.": "Schließen Sie Cleanup Studio und starten Sie es als Administrator, oder aktualisieren Sie über den eigenen Updater der App.",
+  "Clear the package manager cache or download the installer again from the publisher.": "Leeren Sie den Cache des Paketmanagers oder laden Sie den Installer erneut beim Herausgeber herunter.",
+  "Check your internet connection, proxy or DNS settings, then retry.": "Prüfen Sie Internetverbindung, Proxy- oder DNS-Einstellungen und versuchen Sie es erneut.",
+  "Resolve the dependency conflict with the manager's own tools, then retry.": "Lösen Sie den Abhängigkeitskonflikt mit den Werkzeugen des Managers und versuchen Sie es erneut.",
+  "Restart the app or clear the manager cache, then check for updates again.": "Starten Sie die App neu oder leeren Sie den Manager-Cache, und prüfen Sie dann erneut auf Updates.",
+  "Restart Windows, then check for updates again.": "Starten Sie Windows neu und prüfen Sie dann erneut auf Updates.",
+  "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Öffnen Sie „Details“ für die Ausgabe des Managers oder kopieren Sie die Diagnose für eine Fehlermeldung.",
+  "Retry when the system is less busy, or update from the app itself.": "Versuchen Sie es erneut, wenn das System weniger ausgelastet ist, oder aktualisieren Sie die App selbst.",
+  "Check the installed version before retrying.": "Prüfen Sie die installierte Version, bevor Sie es erneut versuchen.",
+  "20 sources + self-update": "20 Quellen + Selbstupdate",
+  "Scan first, review every item, and confirm before anything moves or changes.": "Scannen Sie zuerst, prüfen Sie jeden Eintrag und bestätigen Sie, bevor etwas verschoben oder geändert wird.",
+  "Update failed without a clear reason": "Update ohne klare Ursache fehlgeschlagen",
+  "Update cancelled before completion": "Update vor Abschluss abgebrochen",
+  "Update timed out before finishing": "Zeitüberschreitung beim Update",
+  "Restart Windows to finish the update": "Starten Sie Windows neu, um das Update abzuschließen"
 }

@@ -916,5 +916,21 @@
   "input.focusScroll.effect": "Pasar el puntero sobre otra ventana ya no redirige la rueda del ratón.",
   "File extension": "Extensión",
   "Still offered after refresh": "Sigue disponible tras comprobar",
-  "versionUnchanged": "El instalador terminó, pero la versión no cambió"
+  "versionUnchanged": "El instalador terminó, pero la versión no cambió",
+  "Close the listed app completely, including tray icons, then retry.": "Cierra por completo la aplicación indicada, incluidos los iconos de la bandeja, y vuelve a intentarlo.",
+  "Close Cleanup Studio and run it as administrator, or update from the app's own updater.": "Cierra Cleanup Studio y ejecútalo como administrador, o actualiza desde el actualizador de la propia aplicación.",
+  "Clear the package manager cache or download the installer again from the publisher.": "Limpia la caché del gestor de paquetes o descarga de nuevo el instalador del editor.",
+  "Check your internet connection, proxy or DNS settings, then retry.": "Comprueba la conexión a Internet, el proxy o la configuración de DNS y vuelve a intentarlo.",
+  "Resolve the dependency conflict with the manager's own tools, then retry.": "Resuelve el conflicto de dependencias con las herramientas del propio gestor y vuelve a intentarlo.",
+  "Restart the app or clear the manager cache, then check for updates again.": "Reinicia la aplicación o limpia la caché del gestor y vuelve a comprobar si hay actualizaciones.",
+  "Restart Windows, then check for updates again.": "Reinicia Windows y vuelve a comprobar si hay actualizaciones.",
+  "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Abre «Detalles» para ver la salida del gestor o copia el diagnóstico al informar del problema.",
+  "Retry when the system is less busy, or update from the app itself.": "Vuelve a intentarlo cuando el sistema esté menos ocupado o actualiza desde la propia aplicación.",
+  "Check the installed version before retrying.": "Comprueba la versión instalada antes de volver a intentarlo.",
+  "20 sources + self-update": "20 fuentes + autoactualización",
+  "Scan first, review every item, and confirm before anything moves or changes.": "Analiza primero, revisa cada elemento y confirma antes de mover o cambiar nada.",
+  "Update failed without a clear reason": "La actualización falló sin una causa clara",
+  "Update cancelled before completion": "Actualización cancelada antes de finalizar",
+  "Update timed out before finishing": "La actualización agotó el tiempo de espera",
+  "Restart Windows to finish the update": "Reinicia Windows para completar la actualización"
 }

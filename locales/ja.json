@@ -916,5 +916,21 @@
   "input.focusScroll.effect": "別のウィンドウにポインターを合わせても、ホイールの操作先は変わりません。",
   "File extension": "拡張子",
   "Still offered after refresh": "再確認後も同じ更新が表示されています",
-  "versionUnchanged": "インストーラー完了後もバージョンが変わりませんでした"
+  "versionUnchanged": "インストーラー完了後もバージョンが変わりませんでした",
+  "Close the listed app completely, including tray icons, then retry.": "一覧のアプリを通知領域のアイコンまで含めて完全に閉じてから、再試行してください。",
+  "Close Cleanup Studio and run it as administrator, or update from the app's own updater.": "Cleanup Studio を閉じて管理者として実行するか、アプリ自身の更新プログラムを使用してください。",
+  "Clear the package manager cache or download the installer again from the publisher.": "パッケージ マネージャーのキャッシュを消去するか、発行元からインストーラーを再ダウンロードしてください。",
+  "Check your internet connection, proxy or DNS settings, then retry.": "インターネット接続、プロキシ、DNS の設定を確認してから再試行してください。",
+  "Resolve the dependency conflict with the manager's own tools, then retry.": "マネージャー自体のツールで依存関係の競合を解決してから、再試行してください。",
+  "Restart the app or clear the manager cache, then check for updates again.": "アプリを再起動するかマネージャーのキャッシュを消去してから、更新を再確認してください。",
+  "Restart Windows, then check for updates again.": "Windows を再起動してから、更新を再確認してください。",
+  "Open Details for the manager output, or copy diagnostics when reporting the issue.": "［詳細］を開いてマネージャーの出力を確認するか、問題を報告する際に診断情報をコピーしてください。",
+  "Retry when the system is less busy, or update from the app itself.": "システムの負荷が低いときに再試行するか、アプリ自体から更新してください。",
+  "Check the installed version before retrying.": "再試行する前に、インストール済みのバージョンを確認してください。",
+  "20 sources + self-update": "20 個のソース + 自己更新",
+  "Scan first, review every item, and confirm before anything moves or changes.": "まずスキャンして各項目を確認し、移動や変更の前に承認してください。",
+  "Update failed without a clear reason": "更新は原因を明示せず失敗しました",
+  "Update cancelled before completion": "更新は完了前にキャンセルされました",
+  "Update timed out before finishing": "更新が時間内に完了しませんでした",
+  "Restart Windows to finish the update": "更新を完了するには Windows を再起動してください"
 }

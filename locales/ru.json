@@ -916,5 +916,21 @@
   "input.focusScroll.effect": "Колесо мыши больше не прокручивает соседнее окно при наведении.",
   "File extension": "Расширение",
   "Still offered after refresh": "После проверки доступно то же обновление",
-  "versionUnchanged": "Установщик завершился, но версия не изменилась"
+  "versionUnchanged": "Установщик завершился, но версия не изменилась",
+  "Close the listed app completely, including tray icons, then retry.": "Полностью закройте указанное приложение, включая значки в трее, и повторите.",
+  "Close Cleanup Studio and run it as administrator, or update from the app's own updater.": "Закройте Cleanup Studio и запустите от имени администратора либо обновите через собственный установщик приложения.",
+  "Clear the package manager cache or download the installer again from the publisher.": "Очистите кэш менеджера пакетов или скачайте установщик заново у издателя.",
+  "Check your internet connection, proxy or DNS settings, then retry.": "Проверьте подключение к интернету, прокси и DNS, затем повторите.",
+  "Resolve the dependency conflict with the manager's own tools, then retry.": "Устраните конфликт зависимостей средствами самого менеджера и повторите.",
+  "Restart the app or clear the manager cache, then check for updates again.": "Перезапустите приложение или очистите кэш менеджера, затем проверьте обновления снова.",
+  "Restart Windows, then check for updates again.": "Перезапустите Windows и проверьте обновления снова.",
+  "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Откройте «Подробности», чтобы увидеть вывод менеджера, или скопируйте диагностику для сообщения о проблеме.",
+  "Retry when the system is less busy, or update from the app itself.": "Повторите, когда система будет менее загружена, или обновите само приложение.",
+  "Check the installed version before retrying.": "Проверьте установленную версию перед повтором.",
+  "20 sources + self-update": "20 источников + самообновление",
+  "Scan first, review every item, and confirm before anything moves or changes.": "Сначала просканируйте, проверьте каждый пункт и подтвердите действие — до этого ничего не перемещается и не меняется.",
+  "Update failed without a clear reason": "Обновление не удалось без понятной причины",
+  "Update cancelled before completion": "Обновление отменено до завершения",
+  "Update timed out before finishing": "Обновление не завершилось вовремя",
+  "Restart Windows to finish the update": "Перезапустите Windows, чтобы завершить обновление"
 }

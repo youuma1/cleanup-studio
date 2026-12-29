@@ -916,5 +916,21 @@
   "input.focusScroll.effect": "Při najetí na jiné okno se kolečko myši nepřesměruje.",
   "File extension": "Přípona",
   "Still offered after refresh": "Po kontrole stále k dispozici",
-  "versionUnchanged": "Instalátor skončil, ale verze se nezměnila"
+  "versionUnchanged": "Instalátor skončil, ale verze se nezměnila",
+  "Close the listed app completely, including tray icons, then retry.": "Úplně zavřete uvedenou aplikaci včetně ikon v oznamovací oblasti a zkuste to znovu.",
+  "Close Cleanup Studio and run it as administrator, or update from the app's own updater.": "Zavřete Cleanup Studio a spusťte jej jako správce, nebo aktualizujte pomocí vlastního aktualizátoru aplikace.",
+  "Clear the package manager cache or download the installer again from the publisher.": "Vymažte mezipaměť správce balíčků nebo stáhněte instalační program znovu od vydavatele.",
+  "Check your internet connection, proxy or DNS settings, then retry.": "Zkontrolujte připojení k internetu, proxy a nastavení DNS a zkuste to znovu.",
+  "Resolve the dependency conflict with the manager's own tools, then retry.": "Vyřešte konflikt závislostí nástroji samotného správce a zkuste to znovu.",
+  "Restart the app or clear the manager cache, then check for updates again.": "Restartujte aplikaci nebo vymažte mezipaměť správce a poté znovu zkontrolujte aktualizace.",
+  "Restart Windows, then check for updates again.": "Restartujte Windows a poté znovu zkontrolujte aktualizace.",
+  "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Otevřete „Podrobnosti“ a zobrazte výstup správce, nebo při hlášení problému zkopírujte diagnostiku.",
+  "Retry when the system is less busy, or update from the app itself.": "Zkuste to znovu, až bude systém méně vytížený, nebo aktualizujte samotnou aplikaci.",
+  "Check the installed version before retrying.": "Před dalším pokusem zkontrolujte nainstalovanou verzi.",
+  "20 sources + self-update": "20 zdrojů + vlastní aktualizace",
+  "Scan first, review every item, and confirm before anything moves or changes.": "Nejprve proveďte sken, zkontrolujte každou položku a před přesunem či změnou vše potvrďte.",
+  "Update failed without a clear reason": "Aktualizace selhala bez jasného důvodu",
+  "Update cancelled before completion": "Aktualizace zrušena před dokončením",
+  "Update timed out before finishing": "Aktualizace před dokončením vypršela",
+  "Restart Windows to finish the update": "Dokončete aktualizaci restartem Windows"
 }
