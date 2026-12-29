@@ -35,6 +35,8 @@ Check your architecture in **Settings → System → About → System type**.
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(pending review)* | x64 / ARM64 | Standalone | Validated manifests live in [`packaging/winget/`](packaging/winget/); submission under review in [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663). |
 
+> **VirusTotal** · On 2026-12-29, Bkav Pro flagged Lite-x64.zip as W32.Malware.22154A28 (1/68).
+
 > **Signing & SmartScreen:** The `v2.1.0` binaries are **not Authenticode-signed**, so Windows SmartScreen may warn on first run. Zero telemetry and no background network requests run by default. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
 
 ### Verify checksums & build provenance

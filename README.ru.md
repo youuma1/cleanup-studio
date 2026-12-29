@@ -35,6 +35,8 @@
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(на рассмотрении)* | x64 / ARM64 | Standalone | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/); заявка на рассмотрении в [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663). |
 
+> **VirusTotal** · 29.12.2026 Bkav Pro отметил Lite-x64.zip как W32.Malware.22154A28 (1/68).
+
 > **Подпись и SmartScreen:** Бинарники `v2.1.0` **не подписаны Authenticode**, поэтому Windows SmartScreen может показать предупреждение при первом запуске. Приложение не собирает телеметрию и не делает фоновых сетевых запросов по умолчанию. Подробнее — в [политике подписи кода](docs/CODE_SIGNING_POLICY.md).
 
 ### Проверка контрольных сумм и происхождения сборки
