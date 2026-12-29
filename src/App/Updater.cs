@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -48,23 +49,33 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
         return (full?"Standalone-":"Lite-")+arch+".zip";
     }
 
-    internal static UpdatePackage Select(ReleaseCheckResult release,string variant){
+    internal static UpdatePackage Select(ReleaseCheckResult release,string variant) =>
+        SelectAsset(release,variant,variant.StartsWith("Lite-",StringComparison.Ordinal)?4L<<20:96L<<20);
+
+    internal static UpdatePackage SelectFor(ReleaseCheckResult release,InstallContext context){
+        if(context==null||context.IsManaged)throw new InvalidDataException();
+        string name=InstallMode.AssetName(release.LatestVersion,context);
+        long limit=context.IsInstaller?160L<<20:name.StartsWith("Lite-",StringComparison.Ordinal)?4L<<20:96L<<20;
+        return SelectAsset(release,name,limit);
+    }
+
+    static UpdatePackage SelectAsset(ReleaseCheckResult release,string name,long limit){
         if(release.VersionOnly)throw new InvalidDataException();
         using var doc=JsonDocument.Parse(release.Metadata);
         var root=doc.RootElement;
         string tag=root.GetProperty("tag_name").GetString();
         if(!release.UpdateAvailable||!Version.TryParse(release.LatestVersion,out var v)||tag!="v"+v.ToString(3)
             ||root.GetProperty("draft").GetBoolean()||root.GetProperty("prerelease").GetBoolean())throw new InvalidDataException();
-        Asset Pick(string name,long limit){
-            var a=root.GetProperty("assets").EnumerateArray().Single(x=>x.GetProperty("name").GetString()==name);
+        Asset Pick(string assetName,long max){
+            var a=root.GetProperty("assets").EnumerateArray().Single(x=>x.GetProperty("name").GetString()==assetName);
             long size=a.GetProperty("size").GetInt64();
-            string web=$"https://github.com/{Repo}/releases/download/{tag}/{name}";
+            string web=$"https://github.com/{Repo}/releases/download/{tag}/{assetName}";
             string api=$"https://api.github.com/repos/{Repo}/releases/assets/{a.GetProperty("id").GetInt64()}";
-            if(size<=0||size>limit||a.GetProperty("browser_download_url").GetString()!=web||a.GetProperty("url").GetString()!=api)
+            if(size<=0||size>max||a.GetProperty("browser_download_url").GetString()!=web||a.GetProperty("url").GetString()!=api)
                 throw new InvalidDataException();
-            return new(name,size,new(web),new(api));
+            return new(assetName,size,new(web),new(api));
         }
-        return new(Pick(variant,variant.StartsWith("Lite-",StringComparison.Ordinal)?4<<20:96<<20),Pick("SHA256SUMS.txt",65536));
+        return new(Pick(name,limit),Pick("SHA256SUMS.txt",65536));
     }
 
     internal static async Task Fetch(HttpClient client,Asset asset,Stream output,Action<long> progress,CancellationToken token){
@@ -108,19 +119,21 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
         }finally{System.Buffers.ArrayPool<byte>.Shared.Return(buffer,clearArray:true);}
     }
 
-    internal static async Task Verify(Stream file,string sums,string name,CancellationToken token){
+    internal static async Task<string> Verify(Stream file,string sums,string name,CancellationToken token){
         string line=sums.Replace("\r\n","\n").Split('\n').SingleOrDefault(l=>l.Length>=66&&l[64..]=="  "+name);
         file.Position=0;
+        string hash=Convert.ToHexString(await SHA256.HashDataAsync(file,token));
         if(line==null||!line[..64].All(char.IsAsciiHexDigit)||
-            !Convert.ToHexString(await SHA256.HashDataAsync(file,token)).Equals(line[..64],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+            !hash.Equals(line[..64],StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
         file.Position=0;
+        return hash;
     }
 
-    internal static async Task Extract(Stream archive,Stream output,CancellationToken token){
-        using var zip=new ZipArchive(archive,ZipArchiveMode.Read,true);
+    static List<ZipArchiveEntry> ValidatedEntries(ZipArchive zip){
         long total=0;
         if(zip.Entries.Count is 0 or >32)throw new InvalidDataException();
         var names=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var entries=new List<ZipArchiveEntry>();
         foreach(var entry in zip.Entries){
             string key=entry.FullName;
             if(!names.Add(key)||key is not (Executable or "LICENSE" or "THIRD-PARTY-NOTICES.md")&&
@@ -130,18 +143,55 @@ internal sealed record UpdatePackage(Asset Zip, Asset Sums) {
                 ||entry.Length<0||entry.Length>(160<<20)-total||entry.CompressedLength<0||entry.Length>100*entry.CompressedLength)
                 throw new InvalidDataException();
             total+=entry.Length;
+            entries.Add(entry);
         }
+        return entries;
+    }
+
+    internal static async Task Extract(Stream archive,Stream output,CancellationToken token){
+        using var zip=new ZipArchive(archive,ZipArchiveMode.Read,true);
+        var entries=ValidatedEntries(zip);
         var exe=zip.GetEntry(Executable)??throw new InvalidDataException();
         using var input=exe.Open();
         await Copy(input,output,exe.Length,null,token);
     }
 
-    internal async Task Download(Stream file,Action<long> progress,CancellationToken token,HttpMessageHandler handler=null){
+    internal static async Task ExtractToDirectory(Stream archive,string destination,CancellationToken token){
+        if(string.IsNullOrWhiteSpace(destination)||!Path.IsPathFullyQualified(destination))throw new InvalidDataException();
+        if(Directory.Exists(FileGuard.NativePath(destination))&&
+           (new DirectoryInfo(destination).Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+        using var zip=new ZipArchive(archive,ZipArchiveMode.Read,true);
+        var entries=ValidatedEntries(zip);
+        string root=Path.GetFullPath(destination).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)+Path.DirectorySeparatorChar;
+        Directory.CreateDirectory(FileGuard.NativePath(destination));
+        foreach(var entry in entries){
+            string relative=entry.FullName.Replace('/',Path.DirectorySeparatorChar);
+            string full=Path.GetFullPath(Path.Combine(destination,relative));
+            if(!full.StartsWith(root,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+            string parent=Path.GetDirectoryName(full);
+            if(!string.IsNullOrEmpty(parent)){
+                var info=new DirectoryInfo(parent);
+                for(var dir=info;dir!=null;dir=dir.Parent)
+                    if(dir.Exists&&(dir.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
+                Directory.CreateDirectory(FileGuard.NativePath(parent));
+            }
+            using var input=entry.Open();
+            using var output=new FileStream(FileGuard.NativePath(full),FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            await Copy(input,output,entry.Length,null,token);
+            output.Flush(true);
+        }
+        if(!File.Exists(FileGuard.NativePath(Path.Combine(destination,Executable))))throw new InvalidDataException();
+    }
+
+    internal async Task Download(Stream file,Action<long> progress,CancellationToken token,HttpMessageHandler handler=null,Action<string> stage=null,Action<string> verified=null){
         using var client=new HttpClient(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false});
         using var sums=new MemoryStream();
+        stage?.Invoke("download");
         await Fetch(client,Sums,sums,null,token);
         await Fetch(client,Zip,file,progress,token);
         progress(-1);
-        await Verify(file,Encoding.ASCII.GetString(sums.ToArray()),Zip.Name,token);
+        stage?.Invoke("verify");
+        string hash=await Verify(file,Encoding.ASCII.GetString(sums.ToArray()),Zip.Name,token);
+        verified?.Invoke(hash);
     }
 }

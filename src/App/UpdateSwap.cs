@@ -237,7 +237,7 @@ internal static class UpdateSwap {
             }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
         }
         Sweep(targetDir,".update-",[Exe,"previous.exe"]);
-        Sweep(tempDir,"CleanupUpdate-",[Exe]);
+        Sweep(tempDir,"CleanupUpdate-",[Exe,"setup.exe"]);
         return removed;
     }
 

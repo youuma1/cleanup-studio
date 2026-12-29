@@ -177,7 +177,13 @@ internal sealed partial class Shell {
     bool Confirm(int count,long bytes)=>Ask(L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes));
 
     internal static int ErrorCode(Exception ex,bool parsed,int? requestId)=>!parsed?(requestId.HasValue?-32602:-32600):
-        ex is OperationCanceledException?-32800:ex.Message switch {
+        ex is OperationCanceledException?-32800:
+        ex is UpdateException update?update.Code switch {
+            "network"=>-32010,"rateLimited"=>-32011,"missingAsset"=>-32012,"checksum"=>-32013,"disk"=>-32014,
+            "busy"=>-32015,"uacCancelled"=>-32016,"rolledBack"=>-32017,"rollbackFailed"=>-32018,
+            "managed"=>-32019,"wrongVariant"=>-32020,"installFailed"=>-32021,
+            "readOnly"=>-32022,"releaseUnavailable"=>-32023,"changed"=>-32024,"adminRequired"=>-32025,_=>-32000
+        }:ex.Message switch {
             "unexpectedStreams"=>-32003,"restoreConflict"=>-32002,"changedSinceScan"=>-32001,_=>-32000
         };
 
