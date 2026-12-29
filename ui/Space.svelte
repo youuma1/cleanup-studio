@@ -234,12 +234,14 @@
 {/if}
 {#if stats&&dev}<p>{t('Skipped')} {stats.skipped} · {t('Errors')} {stats.errors}</p>{/if}
 {#if disk&&current}
+ {#if tab===0||(tab===1&&!category)}
  <StorageSpectrum {size} segments={disk.categories.map(c=>({...c,label:categories[c.code]}))}
   choose={id=>{
    const c=disk?.categories.find(item=>item.id===id)
    if(c)open({...c,name:c.code,category:true})
    else show(1)
   }}/>
+ {/if}
  <div class="bar disk-toolbar">
   <div class="bar mapModes segmented" role="group" aria-label={tabs[0]}>
    <strong>{tabs[0]}</strong>
@@ -248,6 +250,7 @@
    {/each}
   </div>
   {#each [2,3] as i}<button class={{ active: tab===i }} aria-pressed={tab===i} onclick={()=>show(i)}>{tabs[i]}</button>{/each}
+  {#if hasMap||tab===0}
   <div class="toolbar-right">
    {#if hasMap}
    <div class="segmented" role="group" aria-label={t('Preview')}>
@@ -256,8 +259,9 @@
     <button type="button" class={{ active: viewMode==='list' }} aria-pressed={viewMode==='list'} onclick={()=>viewMode='list'}>{t('List')}</button>
    </div>
    {/if}
-   <Share mode="disk" bytes={disk.branch.node.bytes} count={disk.branch.node.files} groups={disk.categories.map(c=>({group:Object.keys(categories).indexOf(c.code),bytes:c.bytes}))}/>
+   {#if tab===0}<Share mode="disk" bytes={disk.branch.node.bytes} count={disk.branch.node.files} groups={disk.categories.map(c=>({group:Object.keys(categories).indexOf(c.code),bytes:c.bytes}))}/>{/if}
   </div>
+  {/if}
  </div>
  <article>
  {#if tab===0}
@@ -270,19 +274,17 @@
  {:else if category}
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
  {:else if tab===2&&disk.largest}
-  <div class="bar">
+  <div class="bar file-filters">
    <input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
-   <div class="segmented" style="flex-wrap:wrap">
-    <button class={{ active: !kind }} aria-pressed={!kind} onclick={()=>kind=''}>{t('All')}</button>
-    {#each Object.entries(fileKinds) as [key,text]}
-     <button class={{ active: key===kind }} aria-pressed={key===kind} onclick={()=>kind=key}>{text}</button>
-    {/each}
-   </div>
-   <div class="segmented">
-    {#each [[0,t('All sizes')],[100_000_000,'≥ 100 '+t('MB')],[1_000_000_000,'≥ 1 '+t('GB')]] as [limit,lbl]}
-     <button type="button" class={{ active: minSize===limit }} aria-pressed={minSize===limit} onclick={()=>minSize=Number(limit)}>{lbl}</button>
-    {/each}
-   </div>
+   <select class="file-kind" aria-label={t('Type')} bind:value={kind}>
+    <option value="">{t('All types')}</option>
+    {#each Object.entries(fileKinds) as [key,text]}<option value={key}>{text}</option>{/each}
+   </select>
+   <select class="file-min" aria-label={t('Size')} bind:value={minSize}>
+    <option value={0}>{t('All sizes')}</option>
+    <option value={100_000_000}>≥ 100 {t('MB')}</option>
+    <option value={1_000_000_000}>≥ 1 {t('GB')}</option>
+   </select>
    {#if extensions.length}
     <select class="extensions" aria-label={t('File extension')} bind:value={extension}>
      <option value="">{t('File extension')}</option>
@@ -507,8 +509,10 @@
  .summary b{font-size:25px}
  .list{max-height:335px;overflow:auto;margin-top:16px}
  .drive-meter{display:flex;color:var(--mint);align-items:center}
- .extensions{max-width:185px}
- .file-search{flex:1 1 190px;min-width:160px}
+ .file-filters{gap:6px}
+ .file-filters select{min-width:72px;max-width:18%}
+ .file-filters .extensions{max-width:23%}
+ .file-search{flex:1 1 150px;min-width:125px}
  .file-actions{order:1;display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;padding:0 10px 10px}
  .entry{flex-wrap:wrap;border-bottom:1px solid var(--hairline)}
  .chosen{background:var(--tint)}
