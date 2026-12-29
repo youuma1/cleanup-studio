@@ -1,15 +1,15 @@
 {
-    "version": "2.1.0",
+    "version": "2.2.0",
     "description": "Windows disk usage analyzer with reversible quarantine",
     "homepage": "https://github.com/youuma1/cleanup-studio",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/youuma1/cleanup-studio/releases/download/v2.1.0/Standalone-x64.zip",
+            "url": "https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Standalone-x64.zip",
             "hash": "7bf2906547b450e91605e4371d095ff7fccb98262145a1c071b0924439b4c7b5"
         },
         "arm64": {
-            "url": "https://github.com/youuma1/cleanup-studio/releases/download/v2.1.0/Standalone-arm64.zip",
+            "url": "https://github.com/youuma1/cleanup-studio/releases/download/v2.2.0/Standalone-arm64.zip",
             "hash": "6ac73e1b08fc8fa7fd26dc2314eee08c3cd904cd19332a191056eee311f58633"
         }
     },

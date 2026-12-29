@@ -1,4 +1,4 @@
-# Cleanup Studio 2.1.0
+# Cleanup Studio 2.2.0
 
 ## Stack
 
@@ -48,7 +48,7 @@ Always run `.\Test.ps1` after any C# change and report only failures if all pass
 ## Critical rules
 
 - Never modify `habr-v2-pack/` or `promo-v1.6.0/`.
-- Do not change the release version `1.8.0`, the `v1.8.0` tag, or `main` from a feature branch.
+- Do not change the release version `2.2.0`, the `v2.2.0` tag, or `main` from a feature branch.
 - Do not scan or search `node_modules/`, `artifacts/`, `release/`, `bin/` or `obj/`.
 - Preserve `asInvoker` in `src/App/app.manifest` and keep `src/Core` zero-dependency.
 - Preserve extended-length (`\\?\`) path handling and system directory protections in `FileGuard.cs` and `Exclusions.cs`.

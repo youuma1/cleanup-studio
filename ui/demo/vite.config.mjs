@@ -26,13 +26,13 @@ export default defineConfig({
      const html = '<!doctype html><html lang="en"><meta charset="utf-8">'+
        '<meta http-equiv="Content-Security-Policy" content="'+policy+'">'+
        '<meta name="viewport" content="width=device-width, initial-scale=1">'+
-       '<title>Cleanup Studio — Next-gen Preview Demo (v2.1.0 base) · Universal Update Center, 53 Tweaks</title>'+
-       '<meta name="description" content="Interactive browser demo of the Cleanup Studio next-gen preview: 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible Windows tweaks, Disk X-Ray, AI Radar and reversible Quarantine. Portable, no admin, MIT, zero telemetry.">'+
+       '<title>Cleanup Studio — v2.2.0 Release Candidate Demo (v2.2.0 Release Candidate) · Universal Update Center, 53 Tweaks</title>'+
+       '<meta name="description" content="Interactive browser demo of the Cleanup Studio v2.2.0 release candidate: 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible Windows tweaks, Disk X-Ray, AI Radar and reversible Quarantine. Portable, no admin, MIT, zero telemetry.">'+
        '<link rel="canonical" href="https://youuma1.github.io/cleanup-studio/demo/">'+
        '<meta property="og:type" content="website">'+
        '<meta property="og:url" content="https://youuma1.github.io/cleanup-studio/demo/">'+
-       '<meta property="og:title" content="Cleanup Studio — Next-gen Preview Demo · Universal Update Center">'+
-       '<meta property="og:description" content="Try the Cleanup Studio next-gen preview (Universal Update Center with Windows Update, drivers, Defender, WSL, runtimes and 20 package sources; 53 reversible tweaks; Disk X-Ray; AI Radar) with synthetic data in your browser.">'+
+       '<meta property="og:title" content="Cleanup Studio — v2.2.0 Release Candidate Demo · Universal Update Center">'+
+       '<meta property="og:description" content="Try the Cleanup Studio v2.2.0 release candidate (Universal Update Center with Windows Update, drivers, Defender, WSL, runtimes and 20 package sources; 53 reversible tweaks; Disk X-Ray; AI Radar) with synthetic data in your browser.">'+
        '<meta property="og:image" content="https://youuma1.github.io/cleanup-studio/assets/social-preview.png">'+
        '<meta name="twitter:card" content="summary_large_image">'+
        '<meta name="twitter:image" content="https://youuma1.github.io/cleanup-studio/assets/social-preview.png">'+
