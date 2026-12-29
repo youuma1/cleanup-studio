@@ -927,7 +927,6 @@
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Otevřete „Podrobnosti“ a zobrazte výstup správce, nebo při hlášení problému zkopírujte diagnostiku.",
   "Retry when the system is less busy, or update from the app itself.": "Zkuste to znovu, až bude systém méně vytížený, nebo aktualizujte samotnou aplikaci.",
   "Check the installed version before retrying.": "Před dalším pokusem zkontrolujte nainstalovanou verzi.",
-  "20 sources + self-update": "20 zdrojů + vlastní aktualizace",
   "Scan first, review every item, and confirm before anything moves or changes.": "Nejprve proveďte sken, zkontrolujte každou položku a před přesunem či změnou vše potvrďte.",
   "Update failed without a clear reason": "Aktualizace selhala bez jasného důvodu",
   "Update cancelled before completion": "Aktualizace zrušena před dokončením",
@@ -958,5 +957,6 @@
   "Check Windows Update settings or retry later.": "Zkontrolujte nastavení Windows Update nebo to zkuste později.",
   "Pause": "Pozastavit",
   "Resume": "Pokračovat",
-  "Paused": "Pozastaveno"
+  "Paused": "Pozastaveno",
+  "20 package sources + system updates": "20 zdrojů balíčků + aktualizace systému"
 }

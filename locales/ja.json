@@ -927,7 +927,6 @@
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "［詳細］を開いてマネージャーの出力を確認するか、問題を報告する際に診断情報をコピーしてください。",
   "Retry when the system is less busy, or update from the app itself.": "システムの負荷が低いときに再試行するか、アプリ自体から更新してください。",
   "Check the installed version before retrying.": "再試行する前に、インストール済みのバージョンを確認してください。",
-  "20 sources + self-update": "20 個のソース + 自己更新",
   "Scan first, review every item, and confirm before anything moves or changes.": "まずスキャンして各項目を確認し、移動や変更の前に承認してください。",
   "Update failed without a clear reason": "更新は原因を明示せず失敗しました",
   "Update cancelled before completion": "更新は完了前にキャンセルされました",
@@ -958,5 +957,6 @@
   "Check Windows Update settings or retry later.": "Windows Update の設定を確認するか、後で再試行してください。",
   "Pause": "一時停止",
   "Resume": "再開",
-  "Paused": "一時停止中"
+  "Paused": "一時停止中",
+  "20 package sources + system updates": "20 個のパッケージソース + システム更新"
 }

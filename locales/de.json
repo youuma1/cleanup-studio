@@ -927,7 +927,6 @@
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Öffnen Sie „Details“ für die Ausgabe des Managers oder kopieren Sie die Diagnose für eine Fehlermeldung.",
   "Retry when the system is less busy, or update from the app itself.": "Versuchen Sie es erneut, wenn das System weniger ausgelastet ist, oder aktualisieren Sie die App selbst.",
   "Check the installed version before retrying.": "Prüfen Sie die installierte Version, bevor Sie es erneut versuchen.",
-  "20 sources + self-update": "20 Quellen + Selbstupdate",
   "Scan first, review every item, and confirm before anything moves or changes.": "Scannen Sie zuerst, prüfen Sie jeden Eintrag und bestätigen Sie, bevor etwas verschoben oder geändert wird.",
   "Update failed without a clear reason": "Update ohne klare Ursache fehlgeschlagen",
   "Update cancelled before completion": "Update vor Abschluss abgebrochen",
@@ -958,5 +957,6 @@
   "Check Windows Update settings or retry later.": "Prüfen Sie die Windows Update-Einstellungen oder versuchen Sie es später erneut.",
   "Pause": "Pausieren",
   "Resume": "Fortsetzen",
-  "Paused": "Pausiert"
+  "Paused": "Pausiert",
+  "20 package sources + system updates": "20 Paketquellen + Systemupdates"
 }

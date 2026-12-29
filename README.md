@@ -72,7 +72,7 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 | --- | :---: | :---: | :---: | :---: | :---: |
 | Open source | MIT | GPL v3 | Closed | GPL v3 | GPL v3 |
 | Runs without admin (`asInvoker`) | Yes | Partial — installers may request UAC | MFT needs UAC | Partial | Partial |
-| Package updates across many managers | Yes — **20 sources** + self-update | Yes — dedicated package-manager GUI | — | — | — |
+| Updates: 20 package managers + Windows Update, drivers, Defender, WSL, runtimes | Yes — **25 source groups** + self-update | Yes — package managers only | — | — | — |
 | Disk treemap + snapshot diff | Yes | — | Yes — faster raw NTFS MFT scan | Yes | — |
 | Local AI model Radar + shared-blob graph | Yes | — | — | — | — |
 | Reversible Quarantine + exact HKCU tweak undo | Yes | — | — | — | Delete / shred |
@@ -87,13 +87,14 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 
 These improvements live in `local/next-gen` on top of v2.1.0. The browser demo is rebuilt from this branch; release archives are not published yet.
 
-- **Update Center — 20 sources + self-update:** WinGet plus 19 CLI managers (npm, pnpm, Bun, pip, pipx, uv, Cargo, Composer, Chocolatey, Scoop, .NET tools, PowerShell modules, PowerShell 7 modules, GitHub CLI extensions, Skills, VS Code, **VS Code Insiders**, Cursor, VSCodium). Up to six managers are polled concurrently and the “Scan all sources” choice is remembered.
-- **Safer update decisions:** deduplication requires matching installed versions and unambiguous identities; repeated identical offers are flagged and kept out of repeat bulk actions; running apps, pins and unknown versions are protected; **Patch + minor** and **Needs review** filters; per-source retry without losing healthy results.
-- **Human failure guidance:** every error reason has a localized title and a concrete next step (admin rights, running app, checksum, network/DNS, rate limit, dependency conflict, restart, timeout, unchanged version) with the raw exit code tucked into Details. All **936** locale keys are synced across 9 languages.
+- **Universal Update Center — 25 source groups:** 20 package sources (WinGet plus 19 CLI managers including **VS Code Insiders**, Cursor, VSCodium, Bun, Composer, pnpm, pipx, PowerShell 7, Skills, etc.) **and** read-only Windows Update software + driver discovery through the native Windows Update Agent COM API, Microsoft Defender signature status/update, WSL 2 version/update, and detected WebView2, .NET and Visual C++ runtimes. Up to six package managers are polled concurrently and the “Scan all sources” choice is remembered.
+- **System update safety:** Windows Update and driver updates are listed separately with severity, KB, size and “may restart” badges; drivers are never included in bulk updates and require a dedicated warning; one confirmed system action at a time, with a single point UAC elevation via a validated, hidden `--system-action` child; pending Windows restart warning; Defender disabled/third-party state is reported honestly; system results are recorded in History.
+- **Queue & list controls:** pause/resume and cancel a running package queue; safe patch/minor updates run before major ones; retry only failed items; instant search; unified source/filter row with System and Drivers filters; duplicate detection requires matching installed versions and unambiguous identities; repeated identical offers stay out of repeat bulk actions; running apps, pins and unknown versions are protected; per-source retry without losing healthy results.
+- **Human failure guidance:** every error reason has a localized title and a concrete next step (admin rights, running app, checksum, network/DNS, rate limit, dependency conflict, Windows Update disabled/unavailable, restart, timeout, unchanged version) with the raw exit code tucked into Details. All **960** locale keys are synced across 9 languages.
 - **53 reversible Windows tweaks + 3 read-only AI diagnostics:** new Explorer and input options (NTFS colors, all folders in the navigation pane, scroll only the active window), caution badges, a **Caution** filter, review-before-apply with exact registry snapshots, drift detection, and profiles that avoid aggressive shutdown tweaks.
 - **Cleaner daily UX:** compact 910×512 layouts for Updates, Cleanup and Disk X-Ray; profile/search/selection controls on one row; cleanup search, selected-only view, category sorting and clearer Quarantine wording; Disk X-Ray extension filter with sorted extension sizes; AI Radar bulk selection and duplicate-safe “Keep one” helpers.
 - **AI Radar and other views:** shared-layer graph renders only on demand, largest layers first, 20 rows per page (about 89% fewer DOM nodes on a 2,000-layer graph); Startup critical filter and expandable launch commands; Store risk filter; localized accessible controls and reduced-motion support.
-- **Verified on this branch:** Release build with 0 warnings, Svelte/TypeScript/Vite checks, 1,397 C# console checks, 1,400 native WebView2 `-Live` checks, JavaScript tests, Playwright at 910×512 and 1280×800 across all 9 languages.
+- **Verified on this branch:** Release build with 0 warnings, Svelte/TypeScript/Vite checks, 1,410 C# console checks, 1,400 native WebView2 `-Live` checks, JavaScript tests, Playwright at 910×512 and 1280×800 across all 9 languages.
 
 ## New in 2.1.0 (published)
 
@@ -121,7 +122,7 @@ Multi-manager update center with **19 external sources** plus Cleanup Studio's o
 
 | Area | Capabilities |
 | --- | --- |
-| **Updates Center** | WinGet plus 19 CLI managers (20 sources) and self-update; parallel polling, exact cross-manager deduplication, per-source retry, pins/skip-version, safe bulk selection, running-app and UAC warnings, human failure hints, portable package list export/import (up to 500 IDs). |
+| **Universal Update Center** | 20 package sources (WinGet + 19 CLI managers) plus Windows Update software/driver discovery via WUA COM, Defender signatures, WSL 2 and system runtime inventory (25 source groups total) and self-update; parallel polling, exact cross-manager deduplication, pause/resume/cancel queue with safe-first ordering, per-source retry, pins/skip-version, single-action system installs with explicit UAC, running-app and reboot warnings, human failure hints, persistent History for package and system results, portable package list export/import (up to 500 IDs). |
 | **Disk X-Ray & Forecast** | HiDPI Canvas Treemap, Sunburst, logical vs. physical (`PhysicalBytes`) sizes for sparse/compressed NTFS files, cloud-placeholder protection (no accidental OneDrive hydration), largest-files filtering by type/size/extension, **“Where did my space go?”** snapshot diffs (since last run / 7d / 30d), and linear Storage Forecast (≥ 3 daily snapshots). |
 | **AI Radar 3.1** | Unified radar for **Ollama**, **LM Studio 0.4+**, **`llama.cpp`**, **Foundry Local**, **ModelScope**, **HuggingFace Hub & Xet**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only OCI), **ComfyUI** (`output` strictly excluded), **Stability Matrix / InvokeAI / SwarmUI**, **Jan**, **KoboldCpp**, and **vLLM / PyTorch / Triton / CUDA / AI IDE** caches with shared-blob dependency graph (`AiBlobGraph`) and grouped multi-file bundles. |
 | **Developer Storage Inspector 2.0** | On-demand inspector in `Dev Space`: Docker Desktop & WSL2 `.vhdx` virtual disks are **strictly read-only** with copyable maintenance commands. Safe preview & Quarantine for Gradle, Android SDK, Unity, Unreal DDC, Conda/Mamba, Poetry, Ruff, Triton, pre-commit, Composer, sccache, JetBrains Toolbox, Playwright, vcpkg, Deno, Zig, Godot, Electron, Cypress, Puppeteer, Cursor/Windsurf/VS Code `CachedData`, and DirectX/NVIDIA/Optix/AMD/Intel shader caches (`PyTorch Hub` tracked as read-only `ai-radar-ref`). |
@@ -140,7 +141,7 @@ Multi-manager update center with **19 external sources** plus Cleanup Studio's o
 - Dev Space inventories custom cache roots taken from tool environment variables; overlapping or AI-referenced paths stay read-only and outside totals.
 - Quarantine shows 100 groups per page; changing search or type clears checked rows. Up to 10,000 groups can be purged in one batch after explicit confirmation.
 - AI Radar accepts up to 1,000 items per operation. **Delete permanently** opens a review of every selected item before Windows asks for final confirmation; shared layers are accounted for in estimates. A failed operation can leave a partly removed model — rescan before retrying.
-- Real installations, uninstalls, user-file cleanup and Windows registry tweaks are exercised only on isolated fixtures in the test suite; they were not run against live user data on the development machine. Physical ARM64 hardware, ReFS volumes and elevated DISM remain untested.
+- Real installations, uninstalls, user-file cleanup and Windows registry tweaks are exercised only on isolated fixtures in the test suite; they were not run against live user data on the development machine. System update scanning is read-only against Windows Update Agent/registry/`wsl --version`; installs are mocked in tests and were not triggered on the developer machine. Store/AppX app updates continue through the WinGet `msstore` source when available. Physical ARM64 hardware, ReFS volumes and elevated DISM remain untested.
 
 ## CLI
 
@@ -163,7 +164,7 @@ See [docs/architecture.md](docs/architecture.md) and [SECURITY.md](SECURITY.md):
 
 - **Zero-Network WebView2:** Serves embedded UI resources only for exact origin `https://app.cleanupstudio.localhost/` with strict CSP (`connect-src 'none'`, 0 CDNs), no `innerHTML` / `{@html}` / `eval`, and non-admin (`asInvoker`) execution.
 - **Single-use plans, `System32` P/Invoke & FileGuard ACLs:** Operations resolve opaque IDs against native state; P/Invoke DLL resolution is pinned to `DllImportSearchPath.System32`; `FileGuard` pins directory handles and rejects reparse points, junctions, and OneDrive cloud placeholders.
-- **Safe process launches:** External tools start with `UseShellExecute = false`, validated argument lists (never renderer-supplied command strings), and never force-kill an installer that is already running.
+- **Safe process launches:** External tools start with `UseShellExecute = false` and validated argument lists (never renderer-supplied command strings), and never force-kill an installer that is already running. The only `runas` launches are validated single-action system helpers (Windows Update, drivers, Defender, WSL or all-users startup approval) after explicit in-app confirmation and the Windows UAC prompt.
 - **Zero Background Telemetry:** No network calls at startup by default. Update checks run only when initiated or explicitly opted into (at most once per 24 hours) and verify the archive against the same release's `SHA256SUMS.txt`.
 
 ## Build from source
@@ -177,7 +178,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-
 | [src/App](src/App/) | Windows shell, CLI entry points, updater and WebView2 bridge |
 | [src/Core](src/Core/) | Zero-dependency disk analysis, update sources, AI Radar, FileGuard and cleanup safeguards |
 | [ui](ui/) | Svelte 5 interface and synthetic browser demo |
-| [locales](locales/) | 9 translation dictionaries (936 synced keys) |
-| [tests](tests/) | .NET regression suite (1,397 console checks, 1,400 native checks), layout & browser demo checks |
+| [locales](locales/) | 9 translation dictionaries (960 synced keys) |
+| [tests](tests/) | .NET regression suite (1,410 console checks, 1,400 native checks), layout & browser demo checks |
 | [packaging](packaging/) | WinGet and Scoop manifests, third-party licenses |
 | [docs](docs/) | Website, offline demo, architecture and CLI guides |

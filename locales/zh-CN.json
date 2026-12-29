@@ -927,7 +927,6 @@
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "请打开“详细信息”查看包管理器输出，或在反馈问题时复制诊断信息。",
   "Retry when the system is less busy, or update from the app itself.": "请在系统负载较低时重试，或直接从应用内更新。",
   "Check the installed version before retrying.": "重试前请检查已安装的版本。",
-  "20 sources + self-update": "20 个来源 + 自更新",
   "Scan first, review every item, and confirm before anything moves or changes.": "请先扫描、逐项检查并确认，之后才会移动或更改任何内容。",
   "Update failed without a clear reason": "更新失败，但未说明具体原因",
   "Update cancelled before completion": "更新在完成前已取消",
@@ -958,5 +957,6 @@
   "Check Windows Update settings or retry later.": "请检查 Windows 更新设置或稍后重试。",
   "Pause": "暂停",
   "Resume": "继续",
-  "Paused": "已暂停"
+  "Paused": "已暂停",
+  "20 package sources + system updates": "20 个软件源 + 系统更新"
 }

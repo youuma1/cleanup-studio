@@ -387,7 +387,7 @@ internal static class SystemUpdates {
                 Installed = version, Available = "",
                 CanInstall = found,
                 ReadOnly = !found,
-                RequiresAdmin = false,
+                RequiresAdmin = true,
                 DetailCode = found ? "wslReady" : "wslMissing"
             });
             return result;

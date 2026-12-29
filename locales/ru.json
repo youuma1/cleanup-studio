@@ -927,7 +927,6 @@
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Откройте «Подробности», чтобы увидеть вывод менеджера, или скопируйте диагностику для сообщения о проблеме.",
   "Retry when the system is less busy, or update from the app itself.": "Повторите, когда система будет менее загружена, или обновите само приложение.",
   "Check the installed version before retrying.": "Проверьте установленную версию перед повтором.",
-  "20 sources + self-update": "20 источников + самообновление",
   "Scan first, review every item, and confirm before anything moves or changes.": "Сначала просканируйте, проверьте каждый пункт и подтвердите действие — до этого ничего не перемещается и не меняется.",
   "Update failed without a clear reason": "Обновление не удалось без понятной причины",
   "Update cancelled before completion": "Обновление отменено до завершения",
@@ -958,5 +957,6 @@
   "Check Windows Update settings or retry later.": "Проверьте параметры Windows Update или повторите позже.",
   "Pause": "Пауза",
   "Resume": "Продолжить",
-  "Paused": "Приостановлено"
+  "Paused": "Приостановлено",
+  "20 package sources + system updates": "20 источников ПО + обновления системы"
 }

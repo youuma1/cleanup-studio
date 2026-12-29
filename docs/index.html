@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Cleanup Studio — Windows Disk, Updates &amp; AI Model Analyzer (v2.1.0 + next-gen demo)</title>
-  <meta name="description" content="See what fills your Windows drive, review updates from 20 sources, find duplicate local AI models, and quarantine safely. Free, open source and portable for Windows 10/11." />
+  <meta name="description" content="See what fills your Windows drive, review updates from 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, find duplicate local AI models, and quarantine safely. Free, open source and portable for Windows 10/11." />
   <link rel="canonical" href="https://youuma1.github.io/cleanup-studio/" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 32'%3E%3Cpath d='M2 9 15 2 28 9 15 16Z M2 16 15 23 28 16 M2 23 15 30 28 23' fill='none' stroke='%2363e1c4' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <meta name="google-site-verification" content="MiQ9DTJoAcdoKC02Y6csIWMS8LGSsQpF6IPYa3Wl69A" />
@@ -49,7 +49,7 @@
       "AI Radar 3.1 (Ollama shared-blob protection, LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub & Xet, ComfyUI, sharded GGUF/Safetensors/ONNX bundles)",
       "Developer Storage Inspector 2.0 with strictly read-only WSL2/Docker virtual disks and 2026 dev/shader caches",
       "Smart Downloads Sweeper, Duplicate Finder, Tweaks 2.0 with Exact Snapshot Undo and Drift Detection",
-      "Next-gen preview: 20 update sources, 53 reversible tweaks, compact 910x512 layouts and localized failure guidance",
+      "Next-gen preview: Universal Update Center with 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks, compact 910x512 layouts and localized failure guidance",
       "Read-only CLI (--scan-json, --report), Privacy Mode, FileGuard ACL security and 9 languages",
       "Zero background telemetry and non-admin WebView2 architecture"
     ]
@@ -279,7 +279,7 @@
       <div class="hero">
         <div class="pill-meta" data-i18n="pill"><i></i> v2.1.0 · Windows 10/11 · MIT · Zero Telemetry</div>
         <h1 data-i18n="heroTitle">Find what’s filling your Windows drive</h1>
-        <p class="lead" data-i18n="heroLead">Map large files, review updates from 20 package sources, see how disk usage changes over time, and find duplicate local AI models. Review every change before moving files to a quarantine you can restore from.</p>
+        <p class="lead" data-i18n="heroLead">Map large files, review updates from 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, see how disk usage changes over time, and find duplicate local AI models. Review every change before moving files to a quarantine you can restore from.</p>
         <div class="cta-row">
           <a class="btn primary" href="#download" data-i18n="ctaDownload">Download for Windows</a>
           <a class="btn" href="./demo/index.html" data-i18n="ctaDemo">Try the browser demo</a>
@@ -301,7 +301,7 @@
         <div class="frame">
           <img id="hero-img" src="screenshots/dashboard.png" width="1440" height="900" alt="Cleanup Studio dashboard showing disk capacity, quick actions and storage changes" />
         </div>
-        <p class="sub-note" data-i18n="previewNote">Try the next-gen preview demo with sample data: 20 update sources, 53 reversible tweaks and compact 910×512 layouts.</p>
+        <p class="sub-note" data-i18n="previewNote">Try the next-gen preview demo with sample data: 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks and compact 910×512 layouts.</p>
       </div>
 
       <section id="demo">
@@ -321,8 +321,8 @@
         <p class="sec-lead" data-i18n="nextLead">The interactive demo is built from the local/next-gen branch. Release downloads below still ship v2.1.0.</p>
         <div class="grid-2">
           <div class="card">
-            <h3 data-i18n="next1t">Update Center: 20 sources + self-update</h3>
-            <p data-i18n="next1d">WinGet plus 19 CLI managers including VS Code Insiders, up to six polled in parallel, exact cross-manager deduplication, pins, skip-version, per-source retry and human failure hints with a concrete next step.</p>
+            <h3 data-i18n="next1t">Universal Update Center: 25 source groups</h3>
+            <p data-i18n="next1d">20 package sources (WinGet plus 19 CLI managers including VS Code Insiders) alongside Windows Update software and driver discovery via WUA COM, Defender signatures, WSL 2 and runtime inventory; parallel polling, pause/resume queue, safe-first ordering, point UAC for single system actions, exact deduplication, pins and human failure hints.</p>
           </div>
           <div class="card">
             <h3 data-i18n="next2t">53 reversible tweaks + 3 AI diagnostics</h3>
@@ -330,7 +330,7 @@
           </div>
           <div class="card">
             <h3 data-i18n="next3t">Compact, calm, keyboard-friendly UI</h3>
-            <p data-i18n="next3d">910×512 and 1280×800 layouts checked across 9 languages, one-row filters, focus restoration, reduced-motion support and 936 synced locale keys.</p>
+            <p data-i18n="next3d">910×512 and 1280×800 layouts checked across 9 languages, one-row filters, focus restoration, reduced-motion support and 960 synced locale keys.</p>
           </div>
           <div class="card">
             <h3 data-i18n="next4t">Review-first disk, AI and cleanup</h3>
@@ -407,7 +407,7 @@
             <tbody>
               <tr><td data-i18n="compareOpen">Open source (MIT) &amp; zero telemetry</td><td data-i18n="yes">Yes</td><td>GPL v3</td><td data-i18n="closed">Closed</td><td>GPL v3</td><td>GPL v3</td><td data-i18n="closed">Closed</td></tr>
               <tr><td data-i18n="compareAdmin">Runs without admin (<code>asInvoker</code>)</td><td data-i18n="yes">Yes</td><td data-i18n="partial">Partial</td><td data-i18n="mft">MFT needs UAC</td><td data-i18n="partial">Partial</td><td data-i18n="partial">Partial</td><td>UAC</td></tr>
-              <tr><td data-i18n="compareUpdates">Package updates across 20 sources + self-update</td><td data-i18n="compareUpdatesCell">Yes — 20 sources + self-update</td><td data-i18n="compareUpdatesUni">Dedicated package GUI</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+              <tr><td data-i18n="compareUpdates">20 package sources + Windows Update, drivers, Defender, WSL, runtimes</td><td data-i18n="compareUpdatesCell">Yes — 25 source groups + self-update</td><td data-i18n="compareUpdatesUni">Dedicated package GUI</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
               <tr><td data-i18n="compareDisk">Disk treemap + snapshot diffs</td><td data-i18n="yes">Yes</td><td>—</td><td data-i18n="compareDiskWiz">Faster raw NTFS MFT</td><td data-i18n="compareDiskWds">Treemap only</td><td>—</td><td>—</td></tr>
               <tr><td data-i18n="compareAi">Local AI Model Radar &amp; shared-blob graph</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
               <tr><td data-i18n="compareVault">Journaled Quarantine &amp; HKCU Snapshot Undo</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td data-i18n="deleteOnly">Delete</td><td data-i18n="limited">Limited</td></tr>
@@ -525,16 +525,16 @@ scoop install cleanup-studio</pre>
       heroTab3: "AI Radar",
       heroTab4: "Tweaks 2.0",
       heroTab5: "Светлая тема",
-      previewNote: "Попробуйте демо next-gen на примерах: 20 источников обновлений, 53 обратимых твика и компактные раскладки 910×512.",
+      previewNote: "Попробуйте демо next-gen на примерах: 20 источников ПО плюс Windows Update, драйверы, Defender, WSL и компоненты, 53 обратимых твика и компактные раскладки 910×512.",
       navNext: "Next-gen",
       nextHeading: "Next-gen preview (неопубликованная ветка)",
       nextLead: "Интерактивное демо собрано из ветки local/next-gen. Архивы ниже пока относятся к релизу v2.1.0.",
-      next1t: "Центр обновлений: 20 источников + самообновление",
-      next1d: "WinGet и 19 CLI-менеджеров, включая VS Code Insiders: до шести опрашиваются параллельно, точная дедупликация между менеджерами, закрепления, пропуск версий, повтор источника и понятные подсказки при ошибках.",
+      next1t: "Универсальный Центр обновлений: 25 групп источников",
+      next1d: "20 источников ПО (WinGet и 19 CLI-менеджеров, включая VS Code Insiders) вместе с поиском обновлений Windows и драйверов через WUA COM, базами Defender, WSL 2 и системными компонентами; параллельный опрос, очередь с паузой/продолжением, приоритет безопасных обновлений, точечный UAC для одиночных системных действий, точная дедупликация, закрепления и понятные подсказки при ошибках.",
       next2t: "53 обратимых твика + 3 AI-диагностики",
       next2d: "Новые настройки Проводника и ввода, пометки и фильтр осторожности, точные снимки реестра, обнаружение дрейфа и безопасные профили без агрессивных хаков завершения работы.",
       next3t: "Компактный, спокойный, клавиатурный интерфейс",
-      next3d: "Раскладки 910×512 и 1280×800 проверены на 9 языках, фильтры в одну строку, возврат фокуса, поддержка reduced-motion и 936 синхронизированных ключей.",
+      next3d: "Раскладки 910×512 и 1280×800 проверены на 9 языках, фильтры в одну строку, возврат фокуса, поддержка reduced-motion и 960 синхронизированных ключей.",
       next4t: "Диск, AI и очистка с предпросмотром",
       next4d: "Фильтр расширений и сортировка размеров в Disk X-Ray, граф общих слоёв по требованию в AI Radar, поиск и просмотр выбранных категорий очистки, обратимый карантин с проверкой SHA-256.",
       demo5t: "Проверить все источники обновлений",
@@ -548,8 +548,8 @@ scoop install cleanup-studio</pre>
       capability: "Возможность",
       compareOpen: "Открытый код (MIT) и отсутствие телеметрии",
       compareAdmin: ["Работа без прав администратора (", { tag: "code", text: "asInvoker" }, ")"],
-      compareUpdates: "Обновления из 20 источников + самообновление",
-      compareUpdatesCell: "Да — 20 источников + самообновление",
+      compareUpdates: "20 источников ПО + Windows Update, драйверы, Defender, WSL, компоненты",
+      compareUpdatesCell: "Да — 25 групп источников + самообновление",
       compareUpdatesUni: "Отдельный GUI пакетов",
       compareDisk: "Карта диска и сравнение снимков",
       compareDiskWiz: "Быстрее через NTFS MFT",
@@ -596,7 +596,7 @@ scoop install cleanup-studio</pre>
       navFeatures: "Возможности", navDownload: "Скачать", navVerify: "Проверка", navDemo: "Демо",
       pill: [{ tag: "i", text: "" }, " v2.1.0 · Windows 10/11 · MIT · Ноль телеметрии"],
       heroTitle: "Узнайте, чем занят ваш диск в Windows",
-      heroLead: "Стройте карту крупных файлов, проверяйте обновления из 20 источников, сравнивайте снимки диска во времени и находите копии локальных AI-моделей. Просматривайте каждое изменение перед переносом в обратимый карантин.",
+      heroLead: "Стройте карту крупных файлов, проверяйте обновления из 20 источников ПО, а также Windows Update, драйверы, Defender, WSL и компоненты, сравнивайте снимки диска во времени и находите копии локальных AI-моделей. Просматривайте каждое изменение перед переносом в обратимый карантин.",
       ctaDownload: "Скачать для Windows", ctaDemo: "Попробовать в браузере",
       heroNote: ["Windows x64 и ARM64 · Портативный ZIP · ", { tag: "a", href: "#faq", text: "Про SmartScreen" }],
       trust1: [{ tag: "b", text: "asInvoker" }, " · без прав администратора"],

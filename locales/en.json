@@ -927,7 +927,6 @@
   "Open Details for the manager output, or copy diagnostics when reporting the issue.": "Open Details for the manager output, or copy diagnostics when reporting the issue.",
   "Retry when the system is less busy, or update from the app itself.": "Retry when the system is less busy, or update from the app itself.",
   "Check the installed version before retrying.": "Check the installed version before retrying.",
-  "20 sources + self-update": "20 sources + self-update",
   "Scan first, review every item, and confirm before anything moves or changes.": "Scan first, review every item, and confirm before anything moves or changes.",
   "Update failed without a clear reason": "Update failed without a clear reason",
   "Update cancelled before completion": "Update cancelled before completion",
@@ -958,5 +957,6 @@
   "Check Windows Update settings or retry later.": "Check Windows Update settings or retry later.",
   "Pause": "Pause",
   "Resume": "Resume",
-  "Paused": "Paused"
+  "Paused": "Paused",
+  "20 package sources + system updates": "20 package sources + system updates"
 }
