@@ -134,11 +134,16 @@ const extraPackages=[
  ['Skills','ui-review','a146ffe','cf90a14'],['Cargo','ripgrep','14.0.0','14.1.0'],['VS Code','example.theme','3.1.0',''],['.NET','dotnet-format','5.1.0',''],['pipx','black','24.10.0','']
 ].map(([manager,name,installed,available])=>({id:manager+'|'+name,key:manager+'|'+name,manager,name,installed,available,source:manager,idText:name,pinned:false}))
 const demoMissingSources=[
+ {manager:'PowerShell',reason:'NoUserModules'},
  {manager:'VS Code Insiders',reason:'NotInstalled'},
+ {manager:'Cursor',reason:'NotInstalled'},
+ {manager:'VSCodium',reason:'NotInstalled'},
+ {manager:'PowerShell 7',reason:'NotInstalled'},
+ {manager:'Bun',reason:'NotInstalled'},
+ {manager:'Composer',reason:'NoGlobalPackages'},
  {manager:'Chocolatey',reason:'NotInstalled'},
  {manager:'GitHub CLI',reason:'NoExtensions'},
- {manager:'Scoop',reason:'NotInstalled'},
- {manager:'PowerShell',reason:'NoUserModules'}
+ {manager:'Scoop',reason:'NotInstalled'}
 ]
 const recentUpdates:Record<string,unknown>[]=[]
 const wingetBase=[
@@ -349,8 +354,10 @@ async function dispatch(method:string,p:Params){
        Skills:'skills update '+name+' -g -y --json',Cargo:'cargo install-update '+name,
        '.NET':'dotnet tool update --global '+name,
        'VS Code':'code --install-extension '+name,
+       'VS Code Insiders':'code-insiders --install-extension '+name,
        Cursor:'cursor --install-extension '+name,
-       VSCodium:'codium --install-extension '+name
+       VSCodium:'codium --install-extension '+name,
+       'PowerShell 7':'pwsh -NoProfile -Command "Update-Module -Name '+name+' -Scope CurrentUser -Confirm:$false"'
      }
      await navigator.clipboard.writeText('# Demo: '+examples[row.manager])
      return {copied:true}

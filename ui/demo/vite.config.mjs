@@ -26,13 +26,13 @@ export default defineConfig({
      const html = '<!doctype html><html lang="en"><meta charset="utf-8">'+
        '<meta http-equiv="Content-Security-Policy" content="'+policy+'">'+
        '<meta name="viewport" content="width=device-width, initial-scale=1">'+
-       '<title>Cleanup Studio — Windows Disk &amp; AI Model Analyzer (v2.1.0) · Interactive Browser Demo</title>'+
-       '<meta name="description" content="Interactive browser demo of Cleanup Studio v2.1.0 — Windows Disk &amp; AI Model Analyzer for Windows 10/11 (.NET 10, Svelte 5, WebView2). Portable, no admin, MIT, zero telemetry.">'+
+       '<title>Cleanup Studio — Next-gen Preview Demo (v2.1.0 base) · 20 Sources, 53 Tweaks</title>'+
+       '<meta name="description" content="Interactive browser demo of the Cleanup Studio next-gen preview: 20 update sources, 53 reversible Windows tweaks, Disk X-Ray, AI Radar and reversible Quarantine. Portable, no admin, MIT, zero telemetry.">'+
        '<link rel="canonical" href="https://youuma1.github.io/cleanup-studio/demo/">'+
        '<meta property="og:type" content="website">'+
        '<meta property="og:url" content="https://youuma1.github.io/cleanup-studio/demo/">'+
-       '<meta property="og:title" content="Cleanup Studio v2.1.0 — Windows Disk &amp; AI Model Analyzer · Demo">'+
-       '<meta property="og:description" content="Try Cleanup Studio v2.1.0 (Disk X-Ray, AI Radar 3.1, Tweaks 2.0, Developer Storage Inspector 2.0) with synthetic data in your browser.">'+
+       '<meta property="og:title" content="Cleanup Studio — Next-gen Preview Demo · 20 Sources, 53 Tweaks">'+
+       '<meta property="og:description" content="Try the Cleanup Studio next-gen preview (updates center with 20 sources, 53 reversible tweaks, Disk X-Ray, AI Radar and Quarantine) with synthetic data in your browser.">'+
        '<meta property="og:image" content="https://youuma1.github.io/cleanup-studio/assets/social-preview.png">'+
        '<meta name="twitter:card" content="summary_large_image">'+
        '<meta name="twitter:image" content="https://youuma1.github.io/cleanup-studio/assets/social-preview.png">'+
