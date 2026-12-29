@@ -308,6 +308,20 @@ internal static class SelfUpdateTests {
             if(installerTempDir != null && Directory.Exists(installerTempDir)) Directory.Delete(installerTempDir, true);
         }
 
+        using(var refusal=new FakeUpdateHandler(new Dictionary<string,byte[]>{
+            [setupAssetName]=fakeSetup, ["SHA256SUMS.txt"]=Encoding.UTF8.GetBytes(setupSums)
+        })){
+            string refused=null;
+            bool cancelled=false;
+            try {
+                SelfUpdate.ApplyInstaller(installerPkg,user,_=>{},(_,_)=>{},default,refusal,info=>{
+                    refused=Path.GetDirectoryName(info.FileName);
+                    throw new System.ComponentModel.Win32Exception(1223);
+                }).GetAwaiter().GetResult();
+            } catch(UpdateException e){cancelled=e.Code=="uacCancelled";}
+            check(cancelled&&refused!=null&&!Directory.Exists(refused),"Setup refusal 1223 removes the staged installer");
+        }
+
         // End-to-end ApplyPortable: accepts valid .zip without PE-checking zip, sets WorkingDirectory to temp, cleans ReadOnly targets
         byte[] syntheticLiteExe = SyntheticSingleFileBundle(standalone: false);
         byte[] portableZipBytes;

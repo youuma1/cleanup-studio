@@ -72,6 +72,8 @@ internal static class SelfUpdate {
         string dir = TempDir(id);
         string setup = Path.Combine(dir, "setup.exe");
         RequireSpace(dir, plan.Zip.Size + (32L << 20));
+        RequireSpace(baseDir, plan.Zip.Size);
+        bool launched=false;
         try {
             FileGuard.CreateSettingsDirectory(dir);
             FileGuard.ValidateSettingsDirectory(dir);
@@ -103,9 +105,10 @@ internal static class SelfUpdate {
             } else {
                 using var child = Process.Start(info) ?? throw new UpdateException("installFailed");
             }
+            launched=true;
             stage("restart", "");
         } catch(Exception error) {
-            Cleanup(dir);
+            if(!launched)Cleanup(dir);
             WrapIo(error);
         }
     }
@@ -279,23 +282,21 @@ function Start-App([string]$ExePath, [string[]]$Extra) {
     $Info.Arguments = ($Flags -join ' ')
     $Process = [System.Diagnostics.Process]::Start($Info)
     if ($null -eq $Process) { throw 'start failed' }
-    if ($Process.WaitForExit(6000)) {
-        if ($Process.ExitCode -ne 0) { throw ('exit ' + $Process.ExitCode) }
-    }
-    return $Process
+    try {
+        if ($Process.WaitForExit(6000) -and $Process.ExitCode -ne 0) { throw ('exit ' + $Process.ExitCode) }
+    } finally { $Process.Dispose() }
 }
 function Get-RelativeFiles([string]$Root) {
-    $Root = $Root.TrimEnd('\')
-    $Files = @()
-    foreach ($File in [IO.Directory]::GetFiles((LongPath $Root), '*', [IO.SearchOption]::AllDirectories)) {
-        $Clean = $File
-        if ($Clean.StartsWith('\\?\')) { $Clean = $Clean.Substring(4) }
-        if ($Clean.Length -le $Root.Length) { continue }
-        $Rel = $Clean.Substring($Root.Length).TrimStart('\')
-        if ($Rel -eq $ExeName -or $Rel -eq 'LICENSE' -or $Rel -eq 'THIRD-PARTY-NOTICES.md' -or
-            ($Rel -like 'packaging\licenses\*.txt' -and $Rel -notmatch '\.\.')) { $Files += $Rel }
+    foreach ($Rel in $ExeName,'LICENSE','THIRD-PARTY-NOTICES.md') {
+        if ([IO.File]::Exists((LongPath (Join-Path $Root $Rel)))) { $Rel }
     }
-    return $Files
+    $Licenses = LongPath (Join-Path $Root 'packaging\licenses')
+    if ([IO.Directory]::Exists($Licenses)) {
+        foreach ($File in [IO.Directory]::GetFiles($Licenses)) {
+            $Name = [IO.Path]::GetFileName($File)
+            if ($Name -cmatch '^[A-Za-z0-9-]+\.txt$') { 'packaging\licenses\' + $Name }
+        }
+    }
 }
 $Files = @()
 $Copied = @()

@@ -225,6 +225,9 @@ internal static class UpdateSwap {
                         if(FileGuard.PathExists(Path.Combine(dir,RecoveryMarker)))continue;
                         FileGuard.ValidateSettingsDirectory(dir);
                         using(var lease=FileGuard.HoldDirectory(dir)){
+                            // A payload, backup, helper, log or extra file means this is not a disposable stub.
+                            if(Directory.EnumerateFileSystemEntries(dir).Any(path=>
+                                !allowedFiles.Contains(Path.GetFileName(path),StringComparer.OrdinalIgnoreCase)))continue;
                             foreach(string f in allowedFiles){
                                 string candidate=Path.Combine(dir,f);
                                 if(FileGuard.PathExists(candidate))Retry(()=>{FileGuard.RemoveFileSafe(candidate);return true;});

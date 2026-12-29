@@ -183,6 +183,11 @@ internal static class UpdaterTests {
         File.WriteAllBytes(Path.Combine(freshStage,exe),new byte[32]);
         File.WriteAllBytes(Path.Combine(oldHelper,exe),new byte[32]);
         var aged=DateTime.UtcNow.AddDays(-2);
+        string active=Path.Combine(pruneTemp,"CleanupUpdate-"+Guid.NewGuid().ToString("N"));
+        FileGuard.CreateSettingsDirectory(active);
+        File.WriteAllBytes(Path.Combine(active,"setup.exe"),[1]);
+        File.WriteAllText(Path.Combine(active,"update-recovery.txt"),"keep");
+        Directory.SetLastWriteTimeUtc(active,aged);
         Directory.SetLastWriteTimeUtc(oldStage,aged);
         Directory.SetLastWriteTimeUtc(oldHelper,aged);
         Directory.SetLastWriteTimeUtc(unrelatedStage,aged);
@@ -192,6 +197,8 @@ internal static class UpdaterTests {
             Directory.Exists(freshStage)&&Directory.Exists(unrelatedStage),
             "UpdateSwap.PruneStaleArtifacts removes only aged update folders and preserves fresh/unrelated directories");
 
+        check(File.Exists(Path.Combine(active,"setup.exe"))&&File.Exists(Path.Combine(active,"update-recovery.txt")),
+            "Even an aged helper directory with unrelated or recovery data is untouched");
         // Recovery marker protects previous.exe from being pruned even after 24 hours
         string markedStage=Path.Combine(pruneRoot,".update-"+Guid.NewGuid().ToString("N"));
         FileGuard.CreateSettingsDirectory(markedStage);
