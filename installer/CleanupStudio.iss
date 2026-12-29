@@ -9,7 +9,7 @@
   #define Arch "x64"
 #endif
 #ifndef ArchAllowed
-  #define ArchAllowed "x64compatible"
+  #define ArchAllowed "x64compatible and not arm64"
 #endif
 #ifndef ArchMode
   #define ArchMode "x64compatible"
@@ -91,7 +91,7 @@ const
 
 function RelaunchAfterSilentUpdate: Boolean;
 begin
-  Result := WizardSilent;
+  Result := WizardSilent and (ExpandConstant('{param:CLEANUPRELAUNCH|0}') = '1');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

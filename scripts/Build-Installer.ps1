@@ -41,13 +41,14 @@ try {
             throw "Standalone-$arch payload not found: $source. Run Build.ps1 first or pass -ReleaseDirectory."
         }
         Copy-Item -LiteralPath $source -Destination (Join-Path $payload 'Cleanup Studio.exe') -Force
-        $architecture=if($arch -eq 'x64'){'x64compatible'}else{'arm64'}
+        $archAllowed=if($arch -eq 'x64'){'x64compatible and not arm64'}else{'arm64'}
+        $archMode=if($arch -eq 'x64'){'x64compatible'}else{'arm64'}
         $arguments=@(
             '/Qp',
             "/DAppVersion=$Version",
             "/DArch=$arch",
-            "/DArchAllowed=$architecture",
-            "/DArchMode=$architecture",
+            "/DArchAllowed=$archAllowed",
+            "/DArchMode=$archMode",
             "/DPayloadDir=..\artifacts\installer\payload-$arch",
             '/DRepoRoot=..',
             "/DOutputDir=..\artifacts\installer\output-$arch",

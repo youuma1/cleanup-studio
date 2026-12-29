@@ -54,17 +54,26 @@ jobs:
       - name: Ensure Inno Setup compiler
         shell: pwsh
         run: |
-          $candidates = @(
-            (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'),
-            (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Inno Setup 6\ISCC.exe'),
-            (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
-          ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }
-          if (-not $candidates) {
+          function Find-Iscc {
+            $candidates = @(
+              (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'),
+              (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Inno Setup 6\ISCC.exe'),
+              (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
+            ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }
+            if (-not $candidates) {
+              $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+              if ($command) { $candidates = @($command.Source) }
+            }
+            return $candidates | Select-Object -First 1
+          }
+          $compiler = Find-Iscc
+          if (-not $compiler) {
             choco install innosetup --no-progress -y
+            if ($LASTEXITCODE) { throw 'Inno Setup installation failed' }
+            $compiler = Find-Iscc
           }
-          if (-not ((Get-Command ISCC.exe -ErrorAction SilentlyContinue) -or ($candidates))) {
-            throw 'Inno Setup compiler is unavailable'
-          }
+          if (-not $compiler) { throw 'Inno Setup compiler is unavailable' }
+          Write-Output "Inno Setup compiler: $compiler"
       - name: Inventory committed dependency locks before restore
         shell: pwsh
         run: |
