@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.1.0] - 2026-12-29
+
+- Updates now covers 19 external sources plus Cleanup Studio's own update check. Cargo, pnpm, pipx, Bun, Composer, PowerShell 7, Cursor and VSCodium join the existing sources. Some actions run on demand. Results stream in as each check finishes. Retry one source or just the failures without losing results on cancellation.
+- Review possible duplicates and the update plan, set local pins or select Patch + minor. This filter skips downgrades, prereleases and ambiguous versions. Transfer up to 500 package IDs from scan results without installing anything on import.
+- Preview anonymous support diagnostics or run `--support-diagnostics --json`. Privacy mode protects paths in AI Radar and CLI errors, hides raw WinGet errors and blocks package list transfers. Command copying retries a busy clipboard and reports failures.
+- Disk X-Ray streams scan results and limits growth ranking to 200 folders. Snapshot comparison handles missing data and read failures. Damaged pin files are protected against overwrite. Invalid audit entries are skipped. The CLI rejects conflicting output paths.
+- Filter expired quarantine groups, review Recycle Bin contents separately and find protected Store apps in search. Keyboard shortcuts, focus restoration and compact menus work more consistently across views.
+- Physical ARM64 hardware and real installations through every package manager have not been tested.
+
 ## [2.0.0] - 2026-12-28
 
 - Apps → Updates ([#38](https://github.com/youuma1/cleanup-studio/pull/38)) can now scan installed managers on request. Results arrive by source. Global npm, user pip, uv tools, Scoop, Chocolatey and global Skills join WinGet. VS Code, .NET tools, PowerShell modules and GitHub CLI extensions have separate on-demand actions. History can request a previous npm or pip version after checking the installed version.

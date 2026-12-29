@@ -2,13 +2,13 @@
 
 # Cleanup Studio — Windows Disk & AI Model Analyzer
 
-Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v2.0.0**.
+Open-source Windows 10/11 utility (`.NET 10`, `Svelte 5`, `WebView2`, portable, no admin, MIT, zero telemetry) — **v2.1.0**.
 
 [![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release)](https://github.com/youuma1/cleanup-studio/releases/latest)
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Platform Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11%20(x64%20%7C%20ARM64)-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64 ~1.04 MB](https://img.shields.io/badge/Lite%20x64-~1.04%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
+[![Lite x64 ~1.08 MB](https://img.shields.io/badge/Lite%20x64-~1.08%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Interactive Demo](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
 See what’s filling your Windows drive. Map large folders, compare snapshots over time, and find duplicate local AI models. Review files before moving them to **Quarantine**, where you can restore them.
@@ -26,16 +26,16 @@ Try a workflow with sample data. [Review a cleanup](https://youuma1.github.io/cl
 Choose **Standalone** for your Windows architecture, extract the ZIP, and open **Cleanup Studio.exe**. All builds require WebView2. Choose **Lite** if you already have the matching .NET 10 Desktop Runtime.
 Check your architecture in **Settings → System → About → System type**.
 
-| Build / Channel | Arch | Size (`v2.0.0`) | Requirements & notes |
+| Build / Channel | Arch | Size (`v2.1.0`) | Requirements & notes |
 | --- | --- | ---: | --- |
-| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Recommended)* | x64 | ~44.8 MiB (`46,976,691` B) | Self-contained (.NET 10 bundled). Requires WebView2 Runtime. |
-| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~43.0 MiB (`45,060,564` B) | Self-contained for Windows ARM64 (CI-built & layout-verified; not yet tested on physical ARM64 hardware). |
-| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | **~1.04 MB** (`1,035,151` B) | Requires installed .NET 10 Desktop Runtime (x64) + WebView2. |
-| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | **~1.01 MB** (`1,010,012` B) | Requires installed .NET 10 Desktop Runtime (ARM64) + WebView2. |
+| **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)** *(Recommended)* | x64 | ~47.02 MB | Self-contained (.NET 10 bundled). Requires WebView2 Runtime. |
+| **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-arm64.zip)** | ARM64 | ~45.10 MB | Self-contained for Windows ARM64 (CI-built & layout-verified; not yet tested on physical ARM64 hardware). |
+| **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)** | x64 | ~1.08 MB | Requires installed .NET 10 Desktop Runtime (x64) + WebView2. |
+| **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-arm64.zip)** | ARM64 | ~1.05 MB | Requires installed .NET 10 Desktop Runtime (ARM64) + WebView2. |
 | **[Scoop](https://scoop.sh)** (`youuma1/scoop-bucket`) | x64 / ARM64 | Standalone | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` → `scoop install cleanup-studio` |
 | **WinGet** *(pending review)* | x64 / ARM64 | Standalone | Validated manifests live in [`packaging/winget/`](packaging/winget/); submission under review in [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663). |
 
-> **Signing & SmartScreen:** The `v2.0.0` binaries are **not Authenticode-signed**, so Windows SmartScreen may warn on first run. Zero telemetry and no background network requests run by default. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
+> **Signing & SmartScreen:** The `v2.1.0` binaries are **not Authenticode-signed**, so Windows SmartScreen may warn on first run. Zero telemetry and no background network requests run by default. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
 
 ### Verify checksums & build provenance
 
@@ -45,8 +45,6 @@ Every release includes [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-stu
 Get-FileHash -Algorithm SHA256 .\Standalone-x64.zip
 gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
 ```
-
-**VirusTotal (v2.0.0, 2026-12-28):** [Standalone-x64.zip (0/63)](https://www.virustotal.com/gui/file/b7c4b68bdd406806342417fe33d488dd52eafa88c7b13bc401158b524a68ce5f) · [Standalone-arm64.zip (0/49)](https://www.virustotal.com/gui/file/a7f93b05deb4b272ef8f9b695449c9abf09715752d0b0c1ebbf5d36686ab4f37) · [Lite-x64.zip (1/49)](https://www.virustotal.com/gui/file/43980ab73772f97f4a89a2b9edcd22d48a2e9272b23796a969488803aaa5dc70) · [Lite-arm64.zip (0/50)](https://www.virustotal.com/gui/file/3d93c99ea969e0f2d7814bd4d5dff18452934c541337b216b64d2441a2d31afd). Bkav Pro flagged Lite-x64.zip as `W32.Malware.3CD34C28`. This may be a false positive.
 
 ---
 
@@ -59,11 +57,21 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 | Local AI Model Radar (`Ollama`, `LM Studio`, `ComfyUI`, `HF`) + shared-blob graph | Yes | — | — | — | — |
 | Crash-safe Quarantine & Exact HKCU Snapshot Undo | Yes | — | — | Delete / shred | Limited |
 | Docker / WSL2 `.vhdx` read-only guard + 2026 dev caches | Yes | — | — | Partial | — |
-| Portable ~1.04 MB Lite + CycloneDX SBOM + GitHub Attestations + Live browser demo | Yes | Portable | Portable | Portable | — |
+| Portable ~1.08 MB Lite + CycloneDX SBOM + GitHub Attestations + Live browser demo | Yes | Portable | Portable | Portable | — |
 
 > **Honest note:** **WizTree** is still faster for raw NTFS MFT scanning because it reads the MFT directly with administrator privileges. Cleanup Studio intentionally stays `asInvoker` (zero UAC) and combines visual disk analysis (`PhysicalBytes`, Treemap 2.0, snapshot diffs) with local AI Radar, safe developer/shader caches, and reversible Quarantine & Undo.
 
 ---
+
+## New in 2.1.0
+
+Updates supports **19 external sources** plus a separate check for Cleanup Studio itself. Some tools only run on demand.
+
+Retry one source without rescanning the others. **Patch + minor** selects forward numeric changes and skips major upgrades, downgrades and prereleases. Review the plan before installing.
+
+The portable list contains up to 500 package IDs from scan results and their manager and source identifiers. It omits free-form names and logs. Importing the list does not install software. Privacy mode disables both import and export.
+
+The download sizes and dependency count above describe the published release. A local build can have the same version and different contents. Use its own SHA256SUMS.txt and inputs.cdx.json. Keep package manager hashes tied to the published files.
 
 ## New in 2.0.0
 
@@ -124,14 +132,6 @@ See [CHANGELOG.md](CHANGELOG.md) for earlier releases (`v1.7.0`, `v1.6.0`, `v1.5
 ---
 
 ## Local development builds
-
-The local build for 2.1.0 has a **1,080,447-byte Lite x64 ZIP**. Updates supports **19 external sources** plus a separate check for Cleanup Studio itself. Some tools only run on demand.
-
-Retry one source without rescanning the others. **Patch + minor** selects forward numeric changes and skips major upgrades, downgrades and prereleases. Review the plan before installing.
-
-The portable list contains up to 500 package IDs from scan results and their manager and source identifiers. It omits free-form names and logs. Importing the list does not install software. Privacy mode disables both import and export.
-
-The download sizes and dependency count above describe the published release. A local build can have the same version and different contents. Use its own SHA256SUMS.txt and inputs.cdx.json. Keep package manager hashes tied to the published files.
 
 Disk X-Ray totals are logical sizes, including cloud placeholders. Sparse and compressed files can occupy fewer bytes. Quarantining a file does not establish how much space was freed. If recovery is pending, close applications using the affected files and refresh Quarantine. The CLI integrity check leaves pending journals intact.
 
