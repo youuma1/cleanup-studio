@@ -541,7 +541,7 @@
   {:else}
    {#if plan}<button aria-label={t('Rescan')} onclick={()=>run()}><RefreshCw/></button>{/if}
    {#if plan&&!home&&!plan.preview}
-    <span title={rows.reduce((n,r)=>n+r.bytes,0).toLocaleString(prefs.lang)+' '+t('B')}>{t('Detected')} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</span>
+    <span title={detectedTotal.toLocaleString(prefs.lang)+' '+t('B')}>{t('Detected')} · {size(detectedTotal)}</span>
     <label><input type="checkbox" class="switch" role="switch" aria-checked={direct} bind:checked={direct} onchange={()=>{reviewOnly=false;plan?.rows.forEach(r=>r.selected=false)}}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
    {/if}
    {#if !plan?.preview || home}<button class="primary hero" disabled={!!plan&&!home&&(!selected.length||prefs.probe)} onclick={()=>plan&&home?home=false:run(!!plan)}>
@@ -551,11 +551,14 @@
  {/if}
  {#if !home}
  <div class="filters">
-  <div class="segmented" role="group" aria-label={t('Profile')}>
-   {#each [t('Basic'),t('Gaming and media'),t('Developer'),t('All safe')] as p,i}
-    <button type="button" class={{ active: profile===i }} aria-pressed={profile===i} disabled={!!busy} onclick={()=>{if(plan&&plan.profile!==undefined&&plan.profile!==i&&plan.profile!==3)plan=undefined;save({profile:i})}}>{p}</button>
-   {/each}
-  </div>
+  <select value={profile} aria-label={t('Profile')} disabled={!!busy} onchange={e=>{
+   const i=Number(e.currentTarget.value)
+   if(plan&&plan.profile!==undefined&&plan.profile!==i&&plan.profile!==3)plan=undefined
+   reviewOnly=false
+   save({profile:i})
+  }}>
+   {#each [t('Basic'),t('Gaming and media'),t('Developer'),t('All safe')] as p,i}<option value={i}>{p}</option>{/each}
+  </select>
   {#if plan}
    <input class="cleanup-search" type={prefs.privacy?'password':'search'} data-search placeholder={t('Search')} aria-label={t('Search')} bind:value={cleanupQuery}/>
   {/if}

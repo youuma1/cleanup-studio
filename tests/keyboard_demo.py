@@ -539,6 +539,13 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='Start scan',exact=True).press('Enter')
     expect(page.locator('.list input[type=checkbox]:checked')).to_have_count(3)
     page.keyboard.press('Control+f')
+    profile = page.get_by_role('combobox', name='Profile', exact=True)
+    profile.select_option('3')
+    expect(profile).to_have_value('3')
+    expect(page.locator('.cleanup-search')).to_have_count(0)  # Previous scan covered only Basic.
+    profile.select_option('0')
+    expect(profile).to_have_value('0')
+    page.get_by_role('button',name='Start scan',exact=True).press('Enter')
     search = page.locator('.cleanup-search')
     expect(search).to_be_focused()
     search.fill('temporary files')

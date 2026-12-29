@@ -464,7 +464,9 @@ section progress.critical::-webkit-progress-value{background:#ff818a}
  border:1px solid color-mix(in srgb,var(--mint) 22%,var(--hairline));
  padding:8px 14px;border-radius:11px;margin:14px 0 4px;
 }
-.filters .cleanup-search{flex:1 1 152px;min-width:120px}
+.filters:has(.cleanup-search){gap:6px}
+.filters:has(.cleanup-search) select{flex:0 1 auto;min-width:105px;max-width:23%}
+.filters .cleanup-search{flex:1 1 132px;min-width:110px}
 .cleanup-split{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px;align-items:start}
 .cleanup-split.single{grid-template-columns:minmax(0,1fr)}
 .cleanup-row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--hairline);padding:4px 0}
