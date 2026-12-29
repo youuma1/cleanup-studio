@@ -49,7 +49,7 @@
       "AI Radar 3.1 (Ollama shared-blob protection, LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub & Xet, ComfyUI, sharded GGUF/Safetensors/ONNX bundles)",
       "Developer Storage Inspector 2.0 with strictly read-only WSL2/Docker virtual disks and 2026 dev/shader caches",
       "Smart Downloads Sweeper, Duplicate Finder, Tweaks 2.0 with Exact Snapshot Undo and Drift Detection",
-      "Next-gen preview: Universal Update Center with 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks, compact 910x512 layouts and localized failure guidance",
+      "Next-gen preview: Universal Update Center with 20 package sources plus Windows Update, drivers, Defender, WSL and runtimes, 53 reversible tweaks, compact 910x512 layouts, localized failure guidance, Inno Setup installer and SHA-256 verified self-update with rollback",
       "Read-only CLI (--scan-json, --report), Privacy Mode, FileGuard ACL security and 9 languages",
       "Zero background telemetry and non-admin WebView2 architecture"
     ]
@@ -330,11 +330,15 @@
           </div>
           <div class="card">
             <h3 data-i18n="next3t">Compact, calm, keyboard-friendly UI</h3>
-            <p data-i18n="next3d">910×512 and 1280×800 layouts checked across 9 languages, one-row filters, focus restoration, reduced-motion support and 960 synced locale keys.</p>
+            <p data-i18n="next3d">910×512 and 1280×800 layouts checked across 9 languages, one-row filters, focus restoration, reduced-motion support and 975 synced locale keys.</p>
           </div>
           <div class="card">
             <h3 data-i18n="next4t">Review-first disk, AI and cleanup</h3>
             <p data-i18n="next4d">Extension filter and sorted sizes in Disk X-Ray, on-demand shared-layer graph in AI Radar, cleanup search and selected-only view, reversible Quarantine with SHA-256 checks.</p>
+          </div>
+          <div class="card">
+            <h3 data-i18n="next5t">Inno Setup installer &amp; verified self-update</h3>
+            <p data-i18n="next5d">Per-user or all-users Setup.exe with UAC only when chosen, SHA-256 verified self-update for installed and portable builds with rollback, managed Scoop/WinGet command hint, staged progress and localized errors.</p>
           </div>
         </div>
       </section>
@@ -534,9 +538,11 @@ scoop install cleanup-studio</pre>
       next2t: "53 обратимых твика + 3 AI-диагностики",
       next2d: "Новые настройки Проводника и ввода, пометки и фильтр осторожности, точные снимки реестра, обнаружение дрейфа и безопасные профили без агрессивных хаков завершения работы.",
       next3t: "Компактный, спокойный, клавиатурный интерфейс",
-      next3d: "Раскладки 910×512 и 1280×800 проверены на 9 языках, фильтры в одну строку, возврат фокуса, поддержка reduced-motion и 960 синхронизированных ключей.",
+      next3d: "Раскладки 910×512 и 1280×800 проверены на 9 языках, фильтры в одну строку, возврат фокуса, поддержка reduced-motion и 975 синхронизированных ключей.",
       next4t: "Диск, AI и очистка с предпросмотром",
       next4d: "Фильтр расширений и сортировка размеров в Disk X-Ray, граф общих слоёв по требованию в AI Radar, поиск и просмотр выбранных категорий очистки, обратимый карантин с проверкой SHA-256.",
+      next5t: "Установщик Inno Setup и проверяемое самообновление",
+      next5d: "Setup.exe для текущего пользователя или всех пользователей с UAC только по выбору, проверяемое по SHA-256 самообновление установленной и портативной сборок с откатом, подсказка команды для Scoop/WinGet, этапы прогресса и локализованные ошибки.",
       demo5t: "Проверить все источники обновлений",
       demo5d: "Откройте Центр обновлений и сравните WinGet с CLI-менеджерами.",
       titleTweaks: "Tweaks 2.0 и точный откат",
