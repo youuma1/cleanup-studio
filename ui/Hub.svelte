@@ -275,6 +275,9 @@
  function known(value?:string){
   return !!value?.trim()&&!['unknown','неизвестно','-','—','?'].includes(value.trim().toLowerCase())
  }
+ function hexCode(code?:number){
+  return code===undefined||code===null?'':'0x'+(code>>>0).toString(16)
+ }
  function reasonLabel(reason?:string,state?:string){
   const labels:Record<string,string>={
    failed:"Update failed without a clear reason",
@@ -345,7 +348,11 @@
     if(result.scanFailed)refreshError=true
     return
    }
-   note=(result?.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result?.done==null?'':' · '+result.done+' / '+ids.length)
+   if(action==='update'){
+    const done=result?.done??0
+    note=result?.historySaved===false?t('History')+' · '+t('Failed')
+     :done===ids.length?'':done===0?t('Update failed')+' · '+done+' / '+ids.length:t('Completed')+' · '+done+' / '+ids.length
+   }else note=(result?.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result?.done==null?'':' · '+result.done+' / '+ids.length)
    if(action==='export')return
    picked=[];confirmRows=[]
    if(action==='update'){
@@ -474,7 +481,7 @@
      <p>{mask(result.name)} · {result.stillOffered?t('Still offered after refresh'):reasonLabel(result.reason,result.state)}</p>
      {#if reasonHint(result.reason)}<small class="res-hint">{reasonHint(result.reason)}</small>{/if}
      {#if !privacy&&(result.detail||result.code)}
-      <details class="res-detail"><summary>{t('Details')}{result.code?' · 0x'+(result.code>>>0).toString(16):''}</summary>
+      <details class="res-detail"><summary>{t('Details')}{result.code?' · '+hexCode(result.code):''}</summary>
        {#if result.detail}<pre>{result.detail}</pre>{/if}
       </details>
      {/if}
