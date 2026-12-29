@@ -14,7 +14,7 @@
  $effect(()=>{if(focusNonce){group='';filter=''}})
  const labels=$derived(labelsFor(t))
  const groups=['Explorer','Taskbar','Input','Start & privacy','Windows AI diagnostics']
- const filters=['Zero UAC','With history','Drift','After Windows update','Unavailable']
+ const filters=['Zero UAC','With history','Drift','After Windows update','Unavailable','Selected']
  const presets=['Clean & Safe','Windows 11 Classic','Performance & Visuals','Fewer recommendations','Developer','Gaming & Speed','Undo my changes']
  const sets:string[][]=[
   ['extensions','explorer.launchToPc','explorer.noSyncAds','privacy.noTips','privacy.noLockTips','privacy.noFinishSetupNag'],
@@ -90,15 +90,21 @@
  const saved=$derived(rows.filter(x=>x.saved))
  const desired=$derived(saved.filter(x=>x.stage))
  const matches=$derived(searchMatcher(query))
+ const pickedIds=$derived(new Set(picked))
  const visible=$derived(rows.filter(x=>{
   if(group&&group!==category(x))return false
-  if(filter&&![!ai(x),x.saved,x.drift,x.buildChanged,!!x.reason&&!ai(x)][filters.indexOf(filter)])return false
+  if(filter&&![!ai(x),x.saved,x.drift,x.buildChanged,!!x.reason&&!ai(x),pickedIds.has(x.id)][filters.indexOf(filter)])return false
   return matches([x.id,labels[x.id],description(x),privacy?'':x.diff?.map(d=>d.path.split('\\').pop()).join(' ')].join(' '))
  }))
- const hidden=$derived(picked.filter(id=>!visible.some(x=>x.id===id)).length)
+ const hidden=$derived(picked.length-visible.filter(x=>pickedIds.has(x.id)).length)
+ let filterSelect:HTMLSelectElement
+ function revealPicked(){
+  query='';group='';filter='Selected'
+  filterSelect.focus()
+ }
  const repair=$derived(rows.filter(x=>x.drift&&available(x)&&picked.includes(x.id)).map(x=>x.id))
  const value=(s:string)=>!s||s==='invalid'||s==='unavailable'?t('Unavailable'):s==='denied'?t('Access denied'):s.startsWith('missing')||s==='Unavailable'?t(s):s
- function clear(){picked=[];undo=false;feedback=''}
+ function clear(){if(filter==='Selected')filter='';picked=[];undo=false;feedback=''}
  function select(ids:string[]){
   clear()
   picked=rows.filter(x=>ids.includes(x.id)&&available(x)).map(x=>x.id)
@@ -117,7 +123,7 @@
  async function load(method='list'){
   rows=await call<Row[]>('tweaks.'+method)
   picked=picked.filter(id=>rows.some(x=>x.id===id&&(undo?x.saved:available(x))))
-  if(!picked.length)undo=false
+  if(!picked.length){undo=false;if(filter==='Selected')filter=''}
  }
  onMount(()=>{void tick().then(()=>run(()=>load()))})
  async function transfer(output:boolean){
@@ -195,7 +201,7 @@
  <div class="line filter-bar">
   <input class="field search-field" data-search aria-label={t('Search')} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>
   <select aria-label={t('Category')} bind:value={group}><option value="">{t('All')}</option>{#each groups as g}<option value={g}>{t(g)}</option>{/each}</select>
-  <select aria-label={t('Filter')} bind:value={filter}><option value="">{t('Filter')}</option>{#each filters as f}<option value={f}>{t(f)}</option>{/each}</select>
+  <select bind:this={filterSelect} aria-label={t('Filter')} bind:value={filter}><option value="">{t('Filter')}</option>{#each filters as f}<option value={f} disabled={f==='Selected'&&!picked.length}>{t(f)}{f==='Selected'?' · '+picked.length:''}</option>{/each}</select>
   <select aria-label={t('Profile')} onchange={e=>{preset(e.currentTarget.selectedIndex-1);e.currentTarget.selectedIndex=0}}>
    <option disabled selected>{t('Profile')}</option>{#each presets as p}<option>{t(p)}</option>{/each}
   </select>
@@ -234,7 +240,7 @@
       <div class="tweak-ctrl">
        <span class={['status-pill', { positive: x.on, warning: x.conflict||x.drift }]}>{t(statusKey(x))}</span>
        {#if x.saved}<button onclick={()=>prepare([x.id],true)}>{t('Undo')}</button>{/if}
-       <input id={'tw-'+x.id} class="switch" type="checkbox" role="switch" aria-checked={picked.includes(x.id)} disabled={undo?!x.saved:!available(x)} value={x.id} checked={picked.includes(x.id)} onchange={e=>{picked=e.currentTarget.checked?[...picked,x.id]:picked.filter(id=>id!==x.id);if(!picked.length)undo=false}}/>
+       <input id={'tw-'+x.id} class="switch" type="checkbox" role="switch" aria-checked={picked.includes(x.id)} disabled={undo?!x.saved:!available(x)} value={x.id} checked={picked.includes(x.id)} onchange={e=>{picked=e.currentTarget.checked?[...picked,x.id]:picked.filter(id=>id!==x.id);if(!picked.length)clear()}}/>
       </div>
      </div>
      {#if x.reason}{t(x.reason)}{/if}
@@ -259,7 +265,7 @@
  <div class="dock-start">
   {#if notice}<span role="status">{notice}</span>{/if}
   {#if refresh}<button onclick={()=>run(async()=>{if(!await call('tweaks.refresh'))throw Error();refresh=false})}>{t('ExplorerRefresh')}</button>{/if}
-  {#if hidden}<b>{t('Hidden by filter')} · {hidden}</b>{/if}
+  {#if hidden}<button onclick={revealPicked}>{t('Hidden by filter')} · {hidden}</button>{/if}
   {#if picked.length}<button onclick={clear}>{t('Clear')}</button>{/if}
  </div>
  {#if picked.length}<div class="dock-center">
