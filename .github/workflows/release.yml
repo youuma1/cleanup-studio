@@ -107,8 +107,13 @@ jobs:
           $lines = Get-Content -LiteralPath release/SHA256SUMS.txt
           $version = ([xml](Get-Content -Raw -LiteralPath Directory.Build.props)).Project.PropertyGroup.Version
           $setupNames = foreach ($arch in 'x64','arm64') { "CleanupStudio-$version-Setup-$arch.exe" }
-          if ($lines.Count -ne 8 -or $lines -cnotcontains "$hash  inputs.cdx.json" -or
-              @($setupNames | Where-Object { $lines -cnotmatch [regex]::Escape($_) }).Count) { throw 'Invalid release inventory' }
+          $missing = @($setupNames | Where-Object {
+            $name = $_
+            @($lines -cmatch ('  ' + [regex]::Escape($name) + '$')).Count -eq 0
+          })
+          if ($lines.Count -ne 8 -or $lines -cnotcontains "$hash  inputs.cdx.json" -or $missing.Count) {
+            throw 'Invalid release inventory'
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
