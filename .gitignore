@@ -10,3 +10,14 @@ release/
 _testroot/
 CleanupE2E-*/
 tests/**/stress-vault/
+__pycache__/
+*.pyc
+.pytest_cache/
+TestResults/
+playwright-report/
+test-results/
+*.log
+*.tmp
+*.bak
+*.old
+CleanupUpdate-*/
