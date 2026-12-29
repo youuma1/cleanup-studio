@@ -52,9 +52,9 @@
  }
  function summary(r:Result){return (r.quarantined?t('Quarantined · space not freed '):t('Deleted '))+size(r.bytes)+t(' in ')+r.seconds.toFixed(1)+t(' s')}
  function share(r:Result){call('share',{text:summary(r)+' · '+r.outcome+' · '+t('Errors')+' '+r.failed}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))}
- const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,sidebar:PanelLeft,cleanup:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
+ const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,winget:PanelsTopLeft,sidebar:PanelLeft,cleanup:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
  const commands=$derived.by(()=>{
-  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
+  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),winget:t('Updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
   names['language/auto']=t('Language')+' · '+t('Same as Windows')
   for(const [code,name] of Object.entries(prefs?.languages??{}))names['language/'+code]=t('Language')+' · '+name
   for(const key of themes)names['theme/'+key]=t('Theme')+' · '+key
@@ -79,6 +79,7 @@
   if(key==='sidebar'){manual=!compact;return}
   if(key==='trust'||key==='updates'){settingsTab='trust';space='settings';await tick();settings?.openTrust();return}
   if(key==='settings'){settingsTab='general';space='settings';return}
+  if(key==='winget'){space='apps';await tick();hub?.jump('tab','winget');return}
   if(key==='home'||key==='cleanup'){space='';home=key==='home';return}
   if(key==='item'||key==='tab'){
     space=key==='item'||value==='appx'?'tweaks':'apps'

@@ -6,7 +6,8 @@ const examples = new Map([
  ['#smart-scan','scan'],
  ['#disk-x-ray','xray'],
  ['#ai-radar','ai'],
- ['#windows-tweaks','tweaks']
+ ['#windows-tweaks','tweaks'],
+ ['#updates','winget']
 ])
 let canNavigate=false
 let currentView='home'

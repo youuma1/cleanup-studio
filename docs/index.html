@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Cleanup Studio — Windows Disk &amp; AI Model Analyzer (v2.1.0)</title>
-  <meta name="description" content="See what fills your Windows drive, find duplicate local AI models, and review files before quarantine. Free, open source and portable for Windows 10/11." />
+  <title>Cleanup Studio — Windows Disk, Updates &amp; AI Model Analyzer (v2.1.0 + next-gen demo)</title>
+  <meta name="description" content="See what fills your Windows drive, review updates from 20 sources, find duplicate local AI models, and quarantine safely. Free, open source and portable for Windows 10/11." />
   <link rel="canonical" href="https://youuma1.github.io/cleanup-studio/" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 32'%3E%3Cpath d='M2 9 15 2 28 9 15 16Z M2 16 15 23 28 16 M2 23 15 30 28 23' fill='none' stroke='%2363e1c4' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <meta name="google-site-verification" content="MiQ9DTJoAcdoKC02Y6csIWMS8LGSsQpF6IPYa3Wl69A" />
 
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://youuma1.github.io/cleanup-studio/" />
-  <meta property="og:title" content="Cleanup Studio — Windows Disk &amp; AI Model Analyzer (v2.1.0)" />
-  <meta property="og:description" content="Find what’s filling your Windows drive. Explore disk usage, spot duplicate AI models, and preview cleanup with sample data in your browser." />
+  <meta property="og:title" content="Cleanup Studio — Windows Disk, Updates &amp; AI Model Analyzer (v2.1.0 + next-gen demo)" />
+  <meta property="og:description" content="Find what's filling your Windows drive, review updates from 20 package sources, spot duplicate AI models, and preview cleanup with sample data in your browser." />
   <meta property="og:image" content="https://youuma1.github.io/cleanup-studio/assets/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
 
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Cleanup Studio — Windows Disk &amp; AI Model Analyzer (v2.1.0)" />
-  <meta name="twitter:description" content="Find what’s filling your Windows drive. Explore disk usage, spot duplicate AI models, and preview cleanup with sample data in your browser." />
+  <meta name="twitter:title" content="Cleanup Studio — Windows Disk, Updates &amp; AI Model Analyzer (v2.1.0 + next-gen demo)" />
+  <meta name="twitter:description" content="Find what's filling your Windows drive, review updates from 20 package sources, spot duplicate AI models, and preview cleanup with sample data in your browser." />
   <meta name="twitter:image" content="https://youuma1.github.io/cleanup-studio/assets/social-preview.png" />
 
   <script type="application/ld+json">
@@ -49,6 +49,7 @@
       "AI Radar 3.1 (Ollama shared-blob protection, LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub & Xet, ComfyUI, sharded GGUF/Safetensors/ONNX bundles)",
       "Developer Storage Inspector 2.0 with strictly read-only WSL2/Docker virtual disks and 2026 dev/shader caches",
       "Smart Downloads Sweeper, Duplicate Finder, Tweaks 2.0 with Exact Snapshot Undo and Drift Detection",
+      "Next-gen preview: 20 update sources, 53 reversible tweaks, compact 910x512 layouts and localized failure guidance",
       "Read-only CLI (--scan-json, --report), Privacy Mode, FileGuard ACL security and 9 languages",
       "Zero background telemetry and non-admin WebView2 architecture"
     ]
@@ -184,7 +185,7 @@
     .card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
     .card img { display: block; width: 100%; height: auto; border-radius: 12px; margin-top: 16px; border: 1px solid var(--hairline); }
     .demo-routes {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
       border-block: 1px solid var(--hairline);
     }
     .demo-routes a { display: grid; gap: 5px; padding: 18px 22px; }
@@ -207,7 +208,7 @@
     .copy-btn:hover { background: var(--hover); }
 
     .table-wrap { overflow-x: auto; border-radius: 16px; border: 1px solid var(--hairline); background: var(--panel); margin-bottom: 18px; }
-    .cmp-table { width: 100%; border-collapse: collapse; min-width: 600px; }
+    .cmp-table { width: 100%; border-collapse: collapse; min-width: 760px; }
     .cmp-table th, .cmp-table td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--hairline); font-size: 13.5px; color: var(--muted); }
     .cmp-table th { color: var(--ink); font-weight: 600; background: var(--recessed); }
     .cmp-table td:first-child { color: var(--ink); font-weight: 520; }
@@ -239,7 +240,7 @@
       .grid, .grid-2, .demo-routes { grid-template-columns: minmax(0, 1fr); }
       .demo-routes a + a { border-inline-start: 0; border-block-start: 1px solid var(--hairline); }
       .table-wrap { overflow-x: auto; border-radius: 16px; border: 1px solid var(--hairline); background: var(--panel); margin-bottom: 18px; }
-    .cmp-table { width: 100%; border-collapse: collapse; min-width: 600px; }
+    .cmp-table { width: 100%; border-collapse: collapse; min-width: 760px; }
     .cmp-table th, .cmp-table td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--hairline); font-size: 13.5px; color: var(--muted); }
     .cmp-table th { color: var(--ink); font-weight: 600; background: var(--recessed); }
     .cmp-table td:first-child { color: var(--ink); font-weight: 520; }
@@ -263,6 +264,7 @@
       </a>
       <nav class="nav">
         <a href="#features" data-i18n="navFeatures">Features</a>
+        <a href="#nextgen" data-i18n="navNext">Next-gen</a>
         <a href="#download" data-i18n="navDownload">Download</a>
         <a href="#faq" data-i18n="navVerify">Verify</a>
         <a href="#demo" data-i18n="navDemo">Demo</a>
@@ -276,8 +278,8 @@
     <div class="wrap">
       <div class="hero">
         <div class="pill-meta" data-i18n="pill"><i></i> v2.1.0 · Windows 10/11 · MIT · Zero Telemetry</div>
-        <h1 data-i18n="heroTitle">Find what’s filling your Windows drive</h1>
-        <p class="lead" data-i18n="heroLead">Map large files, see how disk usage changes over time, and find duplicate local AI models. Review files before moving them to a quarantine you can restore from.</p>
+        <h1 data-i18n="heroTitle">Find what's filling your Windows drive</h1>
+        <p class="lead" data-i18n="heroLead">Map large files, review updates from 20 package sources, see how disk usage changes over time, and find duplicate local AI models. Review every change before moving files to a quarantine you can restore from.</p>
         <div class="cta-row">
           <a class="btn primary" href="#download" data-i18n="ctaDownload">Download for Windows</a>
           <a class="btn" href="./demo/index.html" data-i18n="ctaDemo">Try the browser demo</a>
@@ -299,7 +301,7 @@
         <div class="frame">
           <img id="hero-img" src="screenshots/dashboard.png" width="1440" height="900" alt="Cleanup Studio dashboard showing disk capacity, quick actions and storage changes" />
         </div>
-        <p class="sub-note" data-i18n="previewNote">Try v2.1.0 with sample data. Updates supports 19 external sources plus self-update.</p>
+        <p class="sub-note" data-i18n="previewNote">Try the next-gen preview demo with sample data: 20 update sources, 53 reversible tweaks and compact 910×512 layouts.</p>
       </div>
 
       <section id="demo">
@@ -310,6 +312,30 @@
           <a href="./demo/index.html#disk-x-ray"><strong data-i18n="demo2t">Map disk usage</strong><span data-i18n="demo2d">Follow a scan and explore the largest folders in Disk X-Ray.</span></a>
           <a href="./demo/index.html#ai-radar"><strong data-i18n="demo3t">Review AI model copies</strong><span data-i18n="demo3d">See which models have duplicates and which share layers.</span></a>
           <a href="./demo/index.html#windows-tweaks"><strong data-i18n="demo4t">Preview a Windows tweak</strong><span data-i18n="demo4d">See the proposed change and how it can be undone.</span></a>
+          <a href="./demo/index.html#updates"><strong data-i18n="demo5t">Scan all update sources</strong><span data-i18n="demo5d">Open the Update Center and compare WinGet with CLI managers.</span></a>
+        </div>
+      </section>
+
+      <section id="nextgen">
+        <h2 data-i18n="nextHeading">Next-gen preview (unreleased branch)</h2>
+        <p class="sec-lead" data-i18n="nextLead">The interactive demo is built from the local/next-gen branch. Release downloads below still ship v2.1.0.</p>
+        <div class="grid-2">
+          <div class="card">
+            <h3 data-i18n="next1t">Update Center: 20 sources + self-update</h3>
+            <p data-i18n="next1d">WinGet plus 19 CLI managers including VS Code Insiders, up to six polled in parallel, exact cross-manager deduplication, pins, skip-version, per-source retry and human failure hints with a concrete next step.</p>
+          </div>
+          <div class="card">
+            <h3 data-i18n="next2t">53 reversible tweaks + 3 AI diagnostics</h3>
+            <p data-i18n="next2d">New Explorer and input settings, caution badges and filter, exact registry snapshots, drift detection and safe presets without aggressive shutdown hacks.</p>
+          </div>
+          <div class="card">
+            <h3 data-i18n="next3t">Compact, calm, keyboard-friendly UI</h3>
+            <p data-i18n="next3d">910×512 and 1280×800 layouts checked across 9 languages, one-row filters, focus restoration, reduced-motion support and 935 synced locale keys.</p>
+          </div>
+          <div class="card">
+            <h3 data-i18n="next4t">Review-first disk, AI and cleanup</h3>
+            <p data-i18n="next4d">Extension filter and sorted sizes in Disk X-Ray, on-demand shared-layer graph in AI Radar, cleanup search and selected-only view, reversible Quarantine with SHA-256 checks.</p>
+          </div>
         </div>
       </section>
 
@@ -333,7 +359,7 @@
         <div class="grid">
           <div class="card">
             <h3 data-i18n="titleTweaks">Tweaks 2.0 &amp; Exact Snapshot Undo</h3>
-            <p data-i18n="feat3">Preview 50 per-user HKCU tweaks without UAC, inspect three read-only Windows AI policies, detect drift after Windows updates, and roll back exact raw registry bytes.</p>
+            <p data-i18n="feat3">Preview 53 per-user HKCU tweaks without UAC, inspect three read-only Windows AI policies, detect drift after Windows updates, flag sensitive choices with caution badges, and roll back exact raw registry bytes.</p>
             <a href="screenshots/tweaks-undo.png"><img src="screenshots/tweaks-undo.png" width="1440" height="900" loading="lazy" alt="Tweaks 2.0 preview and exact snapshot undo" /></a>
           </div>
           <div class="card">
@@ -371,6 +397,7 @@
               <tr>
                 <th scope="col" data-i18n="capability">Capability</th>
                 <th scope="col">Cleanup Studio</th>
+                <th scope="col">UniGetUI</th>
                 <th scope="col">WizTree</th>
                 <th scope="col">WinDirStat</th>
                 <th scope="col">BleachBit</th>
@@ -378,15 +405,18 @@
               </tr>
             </thead>
             <tbody>
-              <tr><td data-i18n="compareOpen">Open source (MIT) &amp; zero telemetry</td><td data-i18n="yes">Yes</td><td data-i18n="closed">Closed</td><td>GPL v3</td><td>GPL v3</td><td data-i18n="closed">Closed</td></tr>
-              <tr><td data-i18n="compareAdmin">Runs without admin (<code>asInvoker</code>)</td><td data-i18n="yes">Yes</td><td data-i18n="mft">MFT needs UAC</td><td data-i18n="partial">Partial</td><td data-i18n="partial">Partial</td><td>UAC</td></tr>
-              <tr><td data-i18n="compareAi">Local AI Model Radar &amp; shared-blob graph</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-              <tr><td data-i18n="compareVault">Journaled Quarantine &amp; HKCU Snapshot Undo</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td data-i18n="deleteOnly">Delete</td><td data-i18n="limited">Limited</td></tr>
-              <tr><td data-i18n="compareVhd">WSL2 / Docker <code>.vhdx</code> read-only guard</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td data-i18n="partial">Partial</td><td>—</td></tr>
-              <tr><td data-i18n="compareLite">Portable Lite + SBOM + Live demo</td><td data-i18n="yes">Yes</td><td data-i18n="portable">Portable</td><td data-i18n="portable">Portable</td><td data-i18n="portable">Portable</td><td>—</td></tr>
+              <tr><td data-i18n="compareOpen">Open source (MIT) &amp; zero telemetry</td><td data-i18n="yes">Yes</td><td>GPL v3</td><td data-i18n="closed">Closed</td><td>GPL v3</td><td>GPL v3</td><td data-i18n="closed">Closed</td></tr>
+              <tr><td data-i18n="compareAdmin">Runs without admin (<code>asInvoker</code>)</td><td data-i18n="yes">Yes</td><td data-i18n="partial">Partial</td><td data-i18n="mft">MFT needs UAC</td><td data-i18n="partial">Partial</td><td data-i18n="partial">Partial</td><td>UAC</td></tr>
+              <tr><td data-i18n="compareUpdates">Package updates across 20 sources + self-update</td><td data-i18n="compareUpdatesCell">Yes — 20 sources + self-update</td><td data-i18n="compareUpdatesUni">Dedicated package GUI</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+              <tr><td data-i18n="compareDisk">Disk treemap + snapshot diffs</td><td data-i18n="yes">Yes</td><td>—</td><td data-i18n="compareDiskWiz">Faster raw NTFS MFT</td><td data-i18n="compareDiskWds">Treemap only</td><td>—</td><td>—</td></tr>
+              <tr><td data-i18n="compareAi">Local AI Model Radar &amp; shared-blob graph</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+              <tr><td data-i18n="compareVault">Journaled Quarantine &amp; HKCU Snapshot Undo</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td data-i18n="deleteOnly">Delete</td><td data-i18n="limited">Limited</td></tr>
+              <tr><td data-i18n="compareVhd">WSL2 / Docker <code>.vhdx</code> read-only guard</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td data-i18n="partial">Partial</td><td>—</td></tr>
+              <tr><td data-i18n="compareLite">Portable Lite + SBOM + Live demo</td><td data-i18n="yes">Yes</td><td data-i18n="installerOnly">Installer</td><td data-i18n="portable">Portable</td><td data-i18n="portable">Portable</td><td data-i18n="portable">Portable</td><td>—</td></tr>
             </tbody>
           </table>
         </div>
+        <p class="sub-note" data-i18n="compareNote">Honest note: WizTree is faster for raw NTFS MFT scans because it requests administrator privileges; UniGetUI is a dedicated package-manager GUI with broader install/uninstall workflows; BleachBit covers more application-specific cleaners. Cleanup Studio stays asInvoker and combines review-first updates, disk, AI, cleanup and tweaks in one portable app.</p>
         <details open><summary data-i18n="taskHistory">Compare folders over time or review local AI model copies</summary>
           <p data-i18n="cmpHistory">Use Cleanup Studio to diff two snapshots of the same location or inspect shared-blob AI model plans. Moving items to quarantine preserves recoverability until permanent deletion.</p></details>
         <details><summary data-i18n="taskDisk">Explore disk usage by file and folder</summary>
@@ -399,6 +429,7 @@
 
       <section id="download">
         <h2 data-i18n="dlHeading">Download Cleanup Studio v2.1.0</h2>
+        <p class="sub-note" data-i18n="dlPreview">Published v2.1.0 binaries. The next-gen preview in this branch is shown in the live demo and is not released yet.</p>
         <p class="sec-lead" data-i18n="dlLead">Choose Standalone for your Windows architecture, extract the ZIP, and open <strong>Cleanup Studio.exe</strong>. All builds require WebView2. Choose Lite (x64 ~1.08 MB) if you already have the matching .NET 10 Desktop Runtime, or install with Scoop.</p>
         <p class="sub-note" data-i18n="dlArch">Check your architecture in <strong>Settings → System → About → System type</strong>.</p>
 
@@ -494,7 +525,20 @@ scoop install cleanup-studio</pre>
       heroTab3: "AI Radar",
       heroTab4: "Tweaks 2.0",
       heroTab5: "Светлая тема",
-      previewNote: "Попробуйте v2.1.0 на примерах. В Центре обновлений 19 внешних источников и самообновление.",
+      previewNote: "Попробуйте демо next-gen на примерах: 20 источников обновлений, 53 обратимых твика и компактные раскладки 910×512.",
+      navNext: "Next-gen",
+      nextHeading: "Next-gen preview (неопубликованная ветка)",
+      nextLead: "Интерактивное демо собрано из ветки local/next-gen. Архивы ниже пока относятся к релизу v2.1.0.",
+      next1t: "Центр обновлений: 20 источников + самообновление",
+      next1d: "WinGet и 19 CLI-менеджеров, включая VS Code Insiders: до шести опрашиваются параллельно, точная дедупликация между менеджерами, закрепления, пропуск версий, повтор источника и понятные подсказки при ошибках.",
+      next2t: "53 обратимых твика + 3 AI-диагностики",
+      next2d: "Новые настройки Проводника и ввода, пометки и фильтр осторожности, точные снимки реестра, обнаружение дрейфа и безопасные профили без агрессивных хаков завершения работы.",
+      next3t: "Компактный, спокойный, клавиатурный интерфейс",
+      next3d: "Раскладки 910×512 и 1280×800 проверены на 9 языках, фильтры в одну строку, возврат фокуса, поддержка reduced-motion и 935 синхронизированных ключей.",
+      next4t: "Диск, AI и очистка с предпросмотром",
+      next4d: "Фильтр расширений и сортировка размеров в Disk X-Ray, граф общих слоёв по требованию в AI Radar, поиск и просмотр выбранных категорий очистки, обратимый карантин с проверкой SHA-256.",
+      demo5t: "Проверить все источники обновлений",
+      demo5d: "Откройте Центр обновлений и сравните WinGet с CLI-менеджерами.",
       titleTweaks: "Tweaks 2.0 и точный откат",
       titleGames: "Анализ библиотеки игр",
       titleThemes: "Темы и диагностика системы",
@@ -504,6 +548,14 @@ scoop install cleanup-studio</pre>
       capability: "Возможность",
       compareOpen: "Открытый код (MIT) и отсутствие телеметрии",
       compareAdmin: ["Работа без прав администратора (", { tag: "code", text: "asInvoker" }, ")"],
+      compareUpdates: "Обновления из 20 источников + самообновление",
+      compareUpdatesCell: "Да — 20 источников + самообновление",
+      compareUpdatesUni: "Отдельный GUI пакетов",
+      compareDisk: "Карта диска и сравнение снимков",
+      compareDiskWiz: "Быстрее через NTFS MFT",
+      compareDiskWds: "Только карта",
+      compareNote: "Честная пометка: WizTree быстрее при прямом чтении NTFS MFT, потому что требует права администратора; UniGetUI — специализированный GUI пакетных менеджеров с более широкими сценариями установки и удаления; BleachBit покрывает больше приложений-чистильщиков. Cleanup Studio работает как asInvoker и объединяет обновления с предпросмотром, диск, AI, очистку и твики в одном портативном приложении.",
+      installerOnly: "Установщик",
       compareAi: "Локальные ИИ-модели и граф общих слоёв",
       compareVault: "Карантин с журналом и откат настроек HKCU",
       compareVhd: ["Просмотр ", { tag: "code", text: ".vhdx" }, " WSL2 / Docker без записи"],
@@ -544,7 +596,7 @@ scoop install cleanup-studio</pre>
       navFeatures: "Возможности", navDownload: "Скачать", navVerify: "Проверка", navDemo: "Демо",
       pill: [{ tag: "i", text: "" }, " v2.1.0 · Windows 10/11 · MIT · Ноль телеметрии"],
       heroTitle: "Узнайте, чем занят ваш диск в Windows",
-      heroLead: "Стройте карту крупных файлов, сравнивайте снимки диска во времени и находите копии локальных AI-моделей. Проверяйте файлы перед переносом в обратимый карантин (с возможностью восстановления).",
+      heroLead: "Стройте карту крупных файлов, проверяйте обновления из 20 источников, сравнивайте снимки диска во времени и находите копии локальных AI-моделей. Просматривайте каждое изменение перед переносом в обратимый карантин.",
       ctaDownload: "Скачать для Windows", ctaDemo: "Попробовать в браузере",
       heroNote: ["Windows x64 и ARM64 · Портативный ZIP · ", { tag: "a", href: "#faq", text: "Про SmartScreen" }],
       trust1: [{ tag: "b", text: "asInvoker" }, " · без прав администратора"],
@@ -561,7 +613,7 @@ scoop install cleanup-studio</pre>
       featLead: ["Нажмите ", { tag: "kbd", text: "Ctrl+K" }, " для мгновенного поиска инструментов и настроек. Доступны 6 тем оформления и 9 языков."],
       feat1: "Карта дисков и папок с логическим и физическим размером (sparse/сжатие), защитой облачных плейсхолдеров, сравнением снимков и прогнозом заполнения.",
       feat2: ["Единый радар для Ollama (защита общих слоёв), LM Studio 0.4+, llama.cpp, Foundry Local, ModelScope, HuggingFace Hub и Xet, ComfyUI (", { tag: "code", text: "output" }, " защищён), Jan и KoboldCpp. Проверка дубликатов по полному SHA-256."],
-      feat3: "Предпросмотр 50 пользовательских HKCU-твиков без UAC, три read-only диагностики Windows AI, обнаружение дрейфа после обновлений Windows и побайтовый откат реестра.",
+      feat3: "Предпросмотр 53 пользовательских HKCU-твиков без UAC, три read-only диагностики Windows AI, обнаружение дрейфа после обновлений Windows, пометки осторожности и побайтовый откат реестра.",
       feat4: "Поиск дублей игр, осиротевших модов Steam Workshop и кэшей шейдеров GPU. Открытие нераспознанных папок в Проводнике без риска для сохранений.",
       feat5: "Темы Light, Dark, Midnight, Graphite и AMOLED. Раздел готовности системы показывает локальную диагностику Windows и игровых параметров.",
       feat6: ["Строго read-only обзор виртуальных дисков WSL2/Docker ", { tag: "code", text: ".vhdx" }, " с командами обслуживания. Безопасная проверка и карантин кэшей Gradle, Cargo, NuGet, uv, Playwright, Unity, Unreal DDC и GPU-шейдеров."],
@@ -569,6 +621,7 @@ scoop install cleanup-studio</pre>
       feat8: ["Скриптовый read-only CLI: ", { tag: "code", text: "--scan-json" }, ", ", { tag: "code", text: "--quarantine-check" }, ", ", { tag: "code", text: "--report" }, " и ", { tag: "code", text: "--snapshot scan|diff|ai-report" }, " с маскировкой путей ", { tag: "code", text: "--privacy" }, "/", { tag: "code", text: "--redact" }, "."],
       cmpHeading: "Какой инструмент подходит для вашей задачи?",
       dlHeading: "Скачать Cleanup Studio v2.1.0",
+      dlPreview: "Опубликованные сборки v2.1.0. Next-gen preview из этой ветки показан в онлайн-демо и ещё не выпущен.",
       dlLead: ["Выберите Standalone под вашу архитектуру Windows, распакуйте ZIP и запустите ", { tag: "strong", text: "Cleanup Studio.exe" }, ". Для всех сборок нужен WebView2. Выберите Lite (x64 ~1,08 МБ), если уже установлен .NET 10 Desktop Runtime, или установите через Scoop."],
       dlArch: ["Узнать архитектуру: ", { tag: "strong", text: "Параметры → Система → О системе → Тип системы" }, "."],
       faqHeading: "Частые вопросы · SmartScreen и проверка сборок",
