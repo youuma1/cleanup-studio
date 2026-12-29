@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {onMount} from 'svelte'
  import {HardDrive,ShieldCheck,Copy,AlertTriangle,RefreshCw,Layers,Cpu,X} from '@lucide/svelte'
  import {call} from './rpc'
  import QuickActions from './QuickActions.svelte'
@@ -46,6 +47,8 @@
  let message=$state('')
  let outcome=$state<Outcome>()
  let copied=$state('')
+ let copyTimer:number|undefined
+ onMount(()=>()=>clearTimeout(copyTimer))
 
  let vhdxRows=$derived((data?.rows??[]).filter(r=>r.category==='vhdx'&&(!focus||focus==='virtual')))
  let cacheRows=$derived((data?.rows??[]).filter(r=>r.category!=='vhdx'&&(!focus||r.category===focus)))
@@ -80,7 +83,8 @@
   try{
    await call('share',{text:cmd})
    copied=cmd
-   setTimeout(()=>{if(copied===cmd)copied=''},2000)
+   clearTimeout(copyTimer)
+   copyTimer=window.setTimeout(()=>{if(copied===cmd)copied=''},2000)
   }catch{message=t('Copy failed')}
  }
 

@@ -33,7 +33,8 @@
  }
  let viewport=$state(window.innerWidth),manual=$state<boolean>(),settingsTab=$state<'general'|'trust'>('general')
  let compact=$derived(manual??viewport<970)
- import {History,PanelLeft,Search,LayoutDashboard,Brush,Copy,CodeXml,LockOpen,PanelsTopLeft,Rocket,SlidersHorizontal,Gamepad2,Settings2,EyeOff,Eye,Sun,Moon,Cpu,MemoryStick,ScanLine,HardDrive,CheckCircle2,ShieldCheck,ArrowRight,RefreshCw,BrainCircuit,X} from '@lucide/svelte'
+ import {History,PanelLeft,Search,LayoutDashboard,Brush,Copy,CodeXml,LockOpen,PanelsTopLeft,Rocket,SlidersHorizontal,Gamepad2,Settings2,EyeOff,Moon,Cpu,MemoryStick,ScanLine,HardDrive,CheckCircle2,ShieldCheck,ArrowRight,RefreshCw,BrainCircuit,X} from '@lucide/svelte'
+ import {confirmationKeys} from './confirmation'
  import Library,{type LibraryData} from './Library.svelte'
  let library=$state<LibraryData>(),gameQuery=$state(''),gameSort=$state('size')
  import Settings from './Settings.svelte'
@@ -57,7 +58,7 @@
   const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),winget:t('Updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
   names['language/auto']=t('Language')+' · '+t('Same as Windows')
   for(const [code,name] of Object.entries(prefs?.languages??{}))names['language/'+code]=t('Language')+' · '+name
-  for(const key of themes)names['theme/'+key]=t('Theme')+' · '+key
+  for(const key of themes)names['theme/'+key]=t('Theme')+' · '+t(key)
   const labels=labelsFor(t)
   for(const key of prefs?.tweaks??[])names['item/'+key]=labels.tweaks+' · '+labels[key]
   for(const key of ['appx','winget','pins','history','left'])names['tab/'+key]=(key==='appx'?'AppX':key==='left'?names.apps:'WinGet')+' · '+labels[key]
@@ -268,8 +269,11 @@
      void call('ready').then(async()=>{
        revealed=true
      })
+   }).catch(()=>{
+     error=t('Unavailable')
    })
    return ()=>{
+     clearTimeout(timer)
      events.removeEventListener('updates.recovery',onRecovery)
      events.removeEventListener('updates.result',onUpdate)
      events.removeEventListener('changedSinceScan',onChanged)
@@ -356,19 +360,19 @@
   {/if}
   <button title={t('Tweaks')} aria-label={t('Tweaks')} disabled={!!busy||prefs.probe} class={{ active: space==='tweaks' }} aria-current={space==='tweaks'?'page':undefined} onclick={()=>space='tweaks'}><SlidersHorizontal/><span>{t('Tweaks')}</span></button>
  </nav>
- <button title={t('Quarantine')} aria-label={t('Quarantine')} class={['vault', { active: space==='vault'||space==='undo' }]} disabled={!!busy||prefs.probe} aria-current={space==='vault'?'page':undefined} onclick={()=>{badgeRevision++;space='vault'}}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count??'—'}</b></button>
+ <button title={t('Quarantine')} aria-label={t('Quarantine')} class={['vault', { active: space==='vault'||space==='undo' }]} disabled={!!busy||prefs.probe} aria-current={space==='vault'||space==='undo'?'page':undefined} onclick={()=>{badgeRevision++;space='vault'}}><ShieldCheck/><span>{t('Quarantine')}</span> <b>{count??'—'}</b></button>
  <button data-settings title={t('Settings')} aria-label={t('Settings')} disabled={!!busy||prefs.probe} class={{ active: space==='settings' }} aria-current={space==='settings'?'page':undefined} onclick={()=>space='settings'}><Settings2/><span>{t('Settings')}</span></button>
 </header>
 <ShortcutsDialog bind:this={help}/>
-<dialog class="command-dialog" bind:this={dialog} aria-label={finding?t('Find on page'):t('Commands')}>
+<dialog {@attach confirmationKeys} class="command-dialog" bind:this={dialog} aria-label={finding?t('Find on page'):t('Commands')}>
  <small class="keys">{#if !finding}↑ ↓ · {/if}↵ · {t("Close")} ⎋</small>
- <input bind:this={search} class="field" aria-label={finding?t('Find on page'):t('Search commands…')} placeholder={finding?t('Find on page'):t('Search commands…')} aria-describedby={!finding&&commands[cursor]?'active-command':undefined} bind:value={query} oninput={()=>cursor=0}/>
- {#if !finding}<div>{#each commands as c,i (c.id)}{const Icon=$derived(symbols[c.id.split("/")[0]]??ArrowRight)}<button class={{ active: cursor===i }} id={cursor===i?'active-command':undefined} onclick={()=>choose(c.id)}><Icon/>{c.name}{#if cursor===i}<kbd aria-hidden="true">↵</kbd>{/if}</button>{:else}<small role="status">{t('No matches')}</small>{/each}</div>{/if}
+ <input bind:this={search} class="field" role={finding?undefined:'combobox'} aria-expanded={finding?undefined:true} aria-controls={finding?undefined:'command-list'} aria-activedescendant={!finding&&commands[cursor]?'active-command':undefined} aria-label={finding?t('Find on page'):t('Search commands…')} placeholder={finding?t('Find on page'):t('Search commands…')} bind:value={query} oninput={()=>cursor=0}/>
+ {#if !finding}<div id="command-list" role="listbox">{#each commands as c,i (c.id)}{const Icon=$derived(symbols[c.id.split("/")[0]]??ArrowRight)}<button role="option" aria-selected={cursor===i} class={{ active: cursor===i }} id={cursor===i?'active-command':undefined} onclick={()=>choose(c.id)}><Icon/>{c.name}{#if cursor===i}<kbd aria-hidden="true">↵</kbd>{/if}</button>{:else}<small role="status">{t('No matches')}</small>{/each}</div>{/if}
 </dialog>
 {#if notice}<article class="toast" role="status">{notice}</article>{/if}
 <section>
 {#key revision}
- {#if space&&busy&&busy!=='hub'&&busy!=='games'&&busy!=='verifyVault'&&busy!=='purgeVault'&&busy!=='restoreVault'}
+ {#if space&&['space','ai','sweeper','dev-inspect','dup','unlock'].includes(busy)}
  <article class="meter">
   <strong class="scan-path" aria-live="polite">
    {#if meter.action==='transfer'}
@@ -401,10 +405,10 @@
  </article>
  {/if}
  {#if space==='storage'||space==='sweeper'}
-  <div class="heading"><div class="segmented" role="tablist">
-   <button disabled={!!busy} class={{ active: !space }} onclick={()=>space=''}>{t('Categories')}</button>
-   <button disabled={!!busy||prefs.probe} class={{ active: space==='sweeper' }} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
-   <button disabled={!!busy||prefs.probe} class={{ active: space==='storage' }} onclick={()=>space='storage'}>{t('System reserves')}</button>
+  <div class="heading"><div class="segmented" role="group" aria-label={t('Cleanup')}>
+   <button disabled={!!busy} aria-pressed={!space} class={{ active: !space }} onclick={()=>{space='';home=false}}>{t('Categories')}</button>
+   <button disabled={!!busy||prefs.probe} aria-pressed={space==='sweeper'} class={{ active: space==='sweeper' }} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
+   <button disabled={!!busy||prefs.probe} aria-pressed={space==='storage'} class={{ active: space==='storage' }} onclick={()=>space='storage'}>{t('System reserves')}</button>
   </div></div>
  {/if}
  {#if recoveryCopy}
@@ -421,7 +425,7 @@
    <p>{prefs.privacy?item.alias:item.name??item.alias} · {new Date(item.modified).toLocaleString(prefs.lang)}
     {#if item.kind==='folder'}
      <button disabled={!!busy} onclick={()=>startDisk(false,item.id)}>{t('Analyze folder')}</button>
-     <button disabled={!!busy} onclick={async()=>{space='dup';await tick();tools?.pick('duplicates.drop',[dropped[i]])}}>{t('Duplicates')}</button>
+     <button disabled={!!busy} onclick={async()=>{const file=dropped[i];previews=[];dropped=[];space='dup';await tick();tools?.pick('duplicates.drop',[file])}}>{t('Duplicates')}</button>
     {:else}
      · {size(item.bytes)} · {t('Read only')}
      {#if item.kind==='virtual'} · {t('Virtual disks expand dynamically and do not shrink automatically after deleting files inside Linux or Docker.')}
@@ -432,28 +436,28 @@
  </article>
  {/if}
  {#if space==='undo'}
-  <Undo bind:busy {badge} privacy={prefs.privacy} ru={prefs.lang==='ru'} onNavigate={next=>{space=next;home=false}}/>
+  <Undo bind:busy {badge} privacy={prefs.privacy} onNavigate={next=>{space=next;home=false}}/>
  {:else if space==='ai'}
-  <AiRadar deferScan={previews.some(x=>x.kind==='model')} {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
+  <AiRadar deferScan={previews.some(x=>x.kind==='model')} {badge} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='sweeper'}
-  <Sweeper {badge} ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
+  <Sweeper {badge} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='games'}
  <Library bind:data={library} bind:query={gameQuery} bind:sort={gameSort} {badge} lang={prefs.lang} {t} {size} privacy={prefs.privacy} bind:busy/>
  {:else if space==='settings'}
  <Settings bind:this={settings} {prefs} {save} {apply} {t} {themes} {report} {size} initialTab={settingsTab} bind:busy/>
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
-  {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy {badge}/>{/key}
+  {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} {size} bind:busy {badge}/>{/key}
  {:else if ['vault','dup','unlock'].includes(space)}
   {#key space}<Tools bind:this={tools} mode={space} lang={prefs.lang} privacy={prefs.privacy} {size} bind:busy bind:count {badge} onNavigate={next=>{space=next;home=false}}/>{/key}
  {:else if space}
-  {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} ru={prefs.lang==='ru'} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions}/>{/key}
+  {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions}/>{/key}
  {:else}
  <div class="heading"><h1>{home?t('Dashboard'):t('Cleanup')}</h1>
  {#if !home}
-  <div class="segmented" role="tablist">
-   <button disabled={!!busy} class={{ active: !space }} onclick={()=>space=''}>{t('Categories')}</button>
-   <button disabled={!!busy||prefs.probe} class={{ active: space==='sweeper' }} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
-   <button disabled={!!busy||prefs.probe} class={{ active: space==='storage' }} onclick={()=>space='storage'}>{t('System reserves')}</button>
+  <div class="segmented" role="group" aria-label={t('Cleanup')}>
+   <button disabled={!!busy} aria-pressed={!space} class={{ active: !space }} onclick={()=>space=''}>{t('Categories')}</button>
+   <button disabled={!!busy||prefs.probe} aria-pressed={space==='sweeper'} class={{ active: space==='sweeper' }} onclick={()=>space='sweeper'}>{t('Smart Downloads')}</button>
+   <button disabled={!!busy||prefs.probe} aria-pressed={space==='storage'} class={{ active: space==='storage' }} onclick={()=>space='storage'}>{t('System reserves')}</button>
   </div>
  {/if}
  {#if prefs.privacy||prefs.user}<small><i></i>{prefs.privacy?t('Private session'):prefs.user}</small>{/if}</div>
@@ -532,9 +536,9 @@
  {/each}
  </div>
  </details>
- {#if revealed}<StorageChangesCard onCount={value=>{if(!space&&home){badgeRevision++;count=value}}} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard ru={prefs.lang==='ru'} privacy={prefs.privacy} {size} disabled={prefs.probe}/><ImpactCard {size} disabled={prefs.probe||!!busy} refreshKey={count??0}/>{/if}
+ {#if revealed}<StorageChangesCard onCount={value=>{if(!space&&home){badgeRevision++;count=value}}} privacy={prefs.privacy} {size} disabled={prefs.probe||!!busy} onSafeActions={safeActions}/><ForecastCard privacy={prefs.privacy} {size} disabled={prefs.probe}/><ImpactCard {size} disabled={prefs.probe||!!busy} refreshKey={count??0}/>{/if}
  {/if}
- {#if !home||busy}
+ {#if !home||busy==='scan'||busy==='clean'}
  <article class={['action', { pinned: !!plan&&!home }]}>
   <div class="symbol"><ScanLine/></div>
   <div aria-live="polite"><b>{busy?busy==='scan'?t('Scanning…'):t('Cleaning…'):t('Smart Scan')}</b>
@@ -629,5 +633,10 @@
  {/if}
  <footer><ShieldCheck/>{t('Local processing')}{#if prefs.probe}<small>{'PROBE'}</small>{:else}<button type="button" class="footer-keys" disabled={!!busy} onclick={()=>help.show()}><kbd>?</kbd><span>{t('Shortcuts')}</span></button>{/if}</footer>
 {/key}
+</section>
+{:else if error}
+<section style="padding:2rem">
+ <p role="alert">{error}</p>
+ <button onclick={()=>location.reload()}>{t('Refresh')}</button>
 </section>
 {/if}

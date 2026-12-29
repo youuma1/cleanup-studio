@@ -5,7 +5,7 @@
 
  type Forecast={status:'declining'|'stable'|'insufficient'|'full',confidence:'low'|'medium'|'high',drive:string,sampleCount:number,spanDays:number,currentFreeBytes:number,totalBytes:number,bytesPerWeek:number,daysUntilFull:number|null,driverName:string|null}
 
- let {ru,privacy,size,disabled=false}:{ru:boolean,privacy:boolean,size:(n:number)=>string,disabled?:boolean}=$props()
+ let {privacy,size,disabled=false}:{privacy:boolean,size:(n:number)=>string,disabled?:boolean}=$props()
  import {t} from './locale.svelte'
  let data=$state<Forecast>()
  let error=$state('')

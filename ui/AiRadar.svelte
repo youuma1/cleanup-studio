@@ -13,7 +13,7 @@
  type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
  type Outcome={declined?:boolean,direct?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number,errorCode?:string,errorPath?:string|null}
 
- let {deferScan=false,ru,privacy,size,badge,busy=$bindable(),disabled}:{deferScan?:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
+ let {deferScan=false,privacy,size,badge,busy=$bindable(),disabled}:{deferScan?:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
  import QuickActions from './QuickActions.svelte'
  import Illustration from './Illustration.svelte'
  import {t} from './locale.svelte'

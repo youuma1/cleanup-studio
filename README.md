@@ -8,7 +8,7 @@
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Platform Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11%20(x64%20%7C%20ARM64)-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64 ~1.08 MB](https://img.shields.io/badge/Lite%20x64-~1.08%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
+[![Lite x64 ~1.12 MB](https://img.shields.io/badge/Lite%20x64-~1.12%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Interactive Demo](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
 > **v2.2.0 is published:** download links below resolve to the v2.2.0 release. Installed and portable v2.2.0 copies can self-update to 2.3.0+ with SHA-256 verification and rollback; portable folders whose executable path reaches `MAX_PATH` are rejected before download. Binaries are unsigned (no Authenticode) — verify SHA-256 and GitHub Artifact Attestations. See [Release notes](RELEASE_NOTES_2.2.0.md).

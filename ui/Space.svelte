@@ -24,7 +24,7 @@
  type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
- let {focus="",startingDisk=false,badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void}=$props()
+ let {focus="",startingDisk=false,badge,dev,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void}=$props()
  let refreshKey=$state(0)
  import {untrack} from 'svelte'
  let devTab=$state<'projects'|'inspector'>(untrack(()=>focus?'inspector':'projects'))
@@ -169,9 +169,9 @@
 <div class="heading">
  <h1>{#if dev}<CodeXml/>{t('Dev Space')}{:else}<ChartNoAxesCombined/>{t('Disk Space')}{/if}</h1>
  {#if dev}
-  <div class="segmented" role="tablist">
-   <button class={{ active: devTab==='projects' }} disabled={!!busy} onclick={()=>devTab='projects'}>{t('Project artifacts')}</button>
-   <button class={{ active: devTab==='inspector' }} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
+  <div class="segmented" role="group" aria-label={t('Dev Space')}>
+   <button aria-pressed={devTab==='projects'} class={{ active: devTab==='projects' }} disabled={!!busy} onclick={()=>devTab='projects'}>{t('Project artifacts')}</button>
+   <button aria-pressed={devTab==='inspector'} class={{ active: devTab==='inspector' }} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
   </div>
  {/if}
  {#if !busy&&(!dev||devTab==='projects')}
@@ -212,7 +212,7 @@
  {/each}
  </div></details>
 {/if}
-{#if !dev&&!disk}{#key refreshKey}<ForecastCard {ru} {privacy} {size} {disabled}/>{/key}{/if}
+{#if !dev&&!disk}{#key refreshKey}<ForecastCard {privacy} {size} {disabled}/>{/key}{/if}
 {#if !dev&&!disk&&!startingDisk&&!busy}<StorageChangesCard {privacy} {size} {disabled} {refreshKey} {onSafeActions}/>{/if}
 {#if result&&!result.declined}
  <article class="summary" role="status">
@@ -254,7 +254,7 @@
   <div class="toolbar-right">
    {#if hasMap}
    <div class="segmented" role="group" aria-label={t('Preview')}>
-    <button type="button" class={{ active: viewMode==='treemap' }} aria-pressed={viewMode==='treemap'} onclick={()=>viewMode='treemap'}>{'Treemap'}</button>
+    <button type="button" class={{ active: viewMode==='treemap' }} aria-pressed={viewMode==='treemap'} onclick={()=>viewMode='treemap'}>{t('Treemap')}</button>
     <button type="button" class={{ active: viewMode==='sunburst' }} aria-pressed={viewMode==='sunburst'} onclick={()=>viewMode='sunburst'}>{t('Sunburst')}</button>
     <button type="button" class={{ active: viewMode==='list' }} aria-pressed={viewMode==='list'} onclick={()=>viewMode='list'}>{t('List')}</button>
    </div>

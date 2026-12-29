@@ -135,7 +135,11 @@ header strong svg{color:var(--mint);width:24px;height:26px;filter:drop-shadow(0 
 }
 .trigger:hover:not(:disabled){background:var(--hover);color:var(--ink);border-color:color-mix(in srgb,var(--mint) 32%,var(--hairline))}
 kbd{font:11px 'Segoe UI Variable Text','Segoe UI',sans-serif;color:var(--muted);background:var(--panel);padding:2px 6px;border-radius:6px;border:1px solid var(--hairline);box-shadow:0 1px 0 var(--hairline)}
-header nav{flex:1 1 0;min-height:0;flex-direction:column;align-items:stretch;gap:2px;overflow-y:auto;scrollbar-width:thin;padding:2px 0 6px;border-bottom:1px solid var(--hairline);margin-bottom:2px}
+header nav{flex:1 1 0;min-height:0;flex-direction:column;align-items:stretch;gap:5px;overflow-y:auto;scrollbar-width:thin;padding:2px 0 6px;border-bottom:0;margin-bottom:2px}
+header nav .parent-active{color:var(--ink);font-weight:650}
+.subnav{display:grid;gap:3px;padding-left:16px;margin-left:19px;border-left:1px solid var(--hairline)}
+.subnav button{font-size:13px;min-height:32px}
+header.compact .subnav{margin:0;padding:0;border:0}
 header nav button,header>button.vault,header>button[data-settings]{
  position:relative;flex-shrink:0;padding:clamp(5px,.95vh,9px) 11px;min-height:35px;
  text-align:left;background:transparent;color:var(--muted);
@@ -156,10 +160,6 @@ header>button[data-settings].active::after{
  content:'';position:absolute;left:3px;top:7px;bottom:7px;width:3px;border-radius:99px;background:var(--mint);
 }
 header nav button.active svg{stroke-width:2.1}
-header nav button.nav-sep{margin-top:11px}
-header nav button.nav-sep::before{
- content:'';position:absolute;top:-6px;left:10px;right:10px;height:1px;background:var(--hairline);pointer-events:none;
-}
 .vault{justify-content:space-between}
 .vault b{margin-left:auto;background:var(--surface-recessed);color:var(--ink);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:630;border:1px solid var(--hairline)}
 .vault.active b{background:color-mix(in srgb,var(--mint) 20%,transparent);color:var(--mint);border-color:color-mix(in srgb,var(--mint) 30%,transparent)}
@@ -170,7 +170,6 @@ header.compact :is(span,kbd,small,b),header.compact strong>svg{display:none}
 header.compact button{width:100%;justify-content:center;padding:8px 0}
 header.compact button.active::after{left:2px}
 header.compact strong{margin:0;padding:0}
-header.compact nav button.nav-sep::before{left:6px;right:6px}
 
 /* Content canvas */
 section{
@@ -197,15 +196,6 @@ article{
  overflow-wrap:anywhere;
 }
 [role=alert]{color:var(--ink)}
-
-/* Semantic tinted icon capsules (macOS Sequoia / CleanMyMac) */
-.icon-cap{
- flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:11px;
- background:color-mix(in srgb,var(--cap,var(--mint)) 15%,var(--surface-recessed));
- color:var(--cap,var(--mint));
- border:1px solid color-mix(in srgb,var(--cap,var(--mint)) 24%,transparent);
-}
-.icon-cap svg{width:18px;height:18px;color:inherit}
 
 /* Safety & metadata badges */
 .pill-badge{
@@ -261,7 +251,7 @@ button.dismiss:hover:not(:disabled){background:var(--hover);color:var(--ink)}
  border:1px solid var(--hairline);border-radius:18px;
  box-shadow:inset 0 1px 0 var(--spec),var(--shadow-float);
 }
-.dock-start,.dock-end{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.dock-start{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .dock-center{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin-inline:auto;max-width:100%}
 @media(max-width:750px){
  .action-dock{padding:10px 12px;border-radius:14px}
@@ -502,10 +492,21 @@ summary{cursor:pointer;color:var(--ink)}
 
 /* Windows High Contrast / Forced Colors support */
 @media(forced-colors:active){
- :root,:root[data-theme=Light]{--bg:Canvas;--panel:Canvas;--panel-hi:Canvas;--surface-recessed:Canvas;--ink:CanvasText;--muted:GrayText;--hairline:ButtonText;--mint:Highlight;--blue:LinkText}
+ :root,:root[data-theme]{--bg:Canvas;--panel:Canvas;--panel-hi:Canvas;--surface-recessed:Canvas;--ink:CanvasText;--muted:GrayText;--hairline:ButtonText;--mint:Highlight;--blue:LinkText}
  article,.segmented,dialog,.action-dock,.welcome,.shortcuts button,button.primary{border:1px solid ButtonText!important;box-shadow:none!important}
  header nav button.active::after{background:Highlight}
+ button:focus-visible{outline:2px solid Highlight}
+ .subnav{border-color:CanvasText}
 }
+
+.heading{margin:16px 0 12px;gap:10px;align-items:center}
+.heading h1{font-size:25px;line-height:1.24;letter-spacing:-.03em}
+.action-dock{bottom:8px;z-index:4;margin-block:12px;padding:10px 12px;border-radius:16px}
+section:has(.action-dock){padding-bottom:32px;scroll-padding-bottom:104px}
+html:has(.action-dock){scroll-padding-bottom:110px}
+dialog:not(.command-dialog){margin:auto;width:min(510px,90vw);padding:18px;border-radius:18px}
+dialog .confirm-actions,dialog .actions,dialog .bar{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:8px}
+dialog:not(.command-dialog) button{width:auto;min-height:36px;justify-content:center}
 
 /* Responsive layout */
 @media(min-width:1650px){section{max-width:1860px}}
@@ -515,6 +516,9 @@ summary{cursor:pointer;color:var(--ink)}
  header{padding:10px 6px;gap:2px}
  header nav button,header>button.vault,header>button[data-settings]{min-height:30px;padding:4px 10px}
  header.compact button{padding:5px 0}
+ .heading{margin:8px 0}
+ .heading h1{font-size:21px}
+ .subnav{padding-left:0;margin-left:0}
 }
 @media(max-width:840px){header strong{display:none}}
 @media(max-width:620px){
@@ -531,32 +535,10 @@ summary{cursor:pointer;color:var(--ink)}
  .xray{padding:18px}.dial-svg{display:none}.xray meter{display:block}
  .list{padding:4px 12px}.list label{flex-wrap:wrap}.list label b{margin-left:auto}
  .action.pinned{position:static}
+ .action-dock{padding:10px 12px;border-radius:14px}
 }
 @media(max-width:600px){
  .action{padding:12px}.action>div{flex:1 1 100%}
  .xray .bar button{flex:1 1 auto}
  .heading small{margin-left:0}
-}
-
-header nav{gap:5px;border-bottom:0}
-header nav .parent-active{color:var(--ink);font-weight:650}
-.subnav{display:grid;gap:3px;padding-left:16px;margin-left:19px;border-left:1px solid var(--hairline)}
-.subnav button{font-size:13px;min-height:32px}
-header.compact .subnav{margin:0;padding:0;border:0}
-section .heading{margin:16px 0 12px;gap:10px;align-items:center}
-.heading h1{font-size:25px;line-height:1.24;letter-spacing:-.03em}
-section .action-dock{position:sticky;bottom:8px;z-index:4;margin-block:12px;padding:10px 12px;border-radius:16px}
-section:has(.action-dock){padding-bottom:32px;scroll-padding-bottom:104px}
-html:has(.action-dock){scroll-padding-bottom:110px}
-dialog:not(.command-dialog){margin:auto;width:min(510px,90vw);padding:18px;border-radius:18px}
-dialog .confirm-actions,dialog .actions,dialog .bar{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:8px}
-dialog:not(.command-dialog) button{width:auto;min-height:36px;justify-content:center}
-@media(max-height:600px){
- section .heading{margin:8px 0}
- .heading h1{font-size:21px}
- .subnav{padding-left:0;margin-left:0}
-}
-@media(forced-colors:active){
- button:focus-visible{outline:2px solid Highlight}
- .subnav{border-color:CanvasText}
 }

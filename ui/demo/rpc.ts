@@ -15,7 +15,8 @@ function locale(code:string):Dictionary{
 }
 let prefs={profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
  theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'2.2.0'}
-const disk={name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
+const disk={label:'C:',name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
+let devDryRun=false
 let autoUpdates=false
 let lastUpdate:ReturnType<typeof demoCheck>|undefined
 function demoCheck(){
@@ -199,7 +200,7 @@ const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:f
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
-type Params={offset?:number,confirmed?:boolean,direct?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -292,7 +293,9 @@ async function dispatch(method:string,p:Params){
    aiDirect=!!p.direct;plan=p.ids??[];return {planId:method,direct:aiDirect}
  case 'cleanup.prepare':
    cleanupDirect=!!p.direct;plan=p.ids??[];return {planId:method}
- case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
+ case 'dev.prepare':
+   devDryRun=!!p.dryRun;plan=p.ids??[];return {planId:method}
+ case 'dev.inspect.prepare':case 'sweeper.prepare':
    plan=p.ids??[];return {planId:method}
  case 'ai.execute':{
    const selected=new Set(plan)
@@ -531,7 +534,15 @@ async function dispatch(method:string,p:Params){
    return r
  }
  case 'dev.scan':return {errors:0,skipped:0,page:page(projects.filter(available)),scanId:'dev',containers:{disks:[]}}
- case 'dev.execute':return move(projects,plan,'Build')
+ case 'dev.execute':{
+   if(devDryRun){
+    const picked=projects.filter(x=>plan.includes(x.id)&&available(x))
+    devDryRun=false;plan=[]
+    return {bytes:sum(picked),skipped:0,dryRun:true,seconds:.2}
+   }
+   devDryRun=false
+   return move(projects,plan,'Build')
+ }
  case 'dev.inspect.execute':return move(devCaches.filter(x=>!x.readOnly),plan,'Build')
  case 'dev.inspect':{
    const caches=devCaches.filter(available)
@@ -540,8 +551,14 @@ async function dispatch(method:string,p:Params){
    return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(roots),
     skipped:0,errors:0,rows:[...virtual,...caches]}
  }
- case 'duplicates.pick':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
- case 'unlock.pick':return {id:'sample',name:'Replay.mp4',rows:[]}
+ case 'duplicates.pick':case 'downloads':case 'documents':case 'pictures':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
+ case 'unlock.pick':case 'unlock.refresh':return {id:'sample',name:'Replay.mp4',rows:[]}
+ case 'updates.copy':{
+   const cmd=lastUpdate?.command??''
+   if(!cmd)throw -32000
+   await navigator.clipboard?.writeText(cmd).catch(()=>{})
+   return true
+ }
  case 'updates.auto':return autoUpdates=!autoUpdates
  case 'updates.check':{
    const hook=(globalThis as any).__updateMock??{}

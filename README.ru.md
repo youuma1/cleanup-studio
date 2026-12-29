@@ -8,7 +8,7 @@
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
 [![Лицензия MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11%20(x64%20%7C%20ARM64)-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64 ~1,08 МБ](https://img.shields.io/badge/Lite%20x64-~1.08%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
+[![Lite x64 ~1,12 МБ](https://img.shields.io/badge/Lite%20x64-~1.12%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
 [![Интерактивное демо](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
 > **Релиз v2.2.0 опубликован:** ссылки на скачивание ниже ведут на релиз v2.2.0. Установленные и портативные копии v2.2.0 могут самообновляться до 2.3.0+ с проверкой SHA-256 и откатом; портативные папки с путём к exe длиной ≥260 символов отклоняются до загрузки. Бинарники без Authenticode-подписи — проверяйте SHA-256 и GitHub Artifact Attestations. См. [Release notes](RELEASE_NOTES_2.2.0.md).

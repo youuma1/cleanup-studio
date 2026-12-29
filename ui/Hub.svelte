@@ -6,7 +6,7 @@
  import Tweaks from './Tweaks.svelte'
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
- let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
+ let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
  type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string}
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
@@ -632,7 +632,7 @@
     <Illustration kind="search"/>
     <h2>{t('WinGet check failed')}</h2>
     <p>{t('Check App Installer and available sources, then try again.')}</p>
-    {#if ru&&!privacy&&data.detail}<p class="wg-diagnostic">{data.detail}</p>{/if}
+    {#if !privacy&&data.detail}<p class="wg-diagnostic">{data.detail}</p>{/if}
     <button type="button" class="primary active" onclick={()=>open('winget')}><RefreshCw/>{t('Retry')}</button>
    </article>
   {:else if visible.length}
@@ -646,7 +646,7 @@
        <div class="wg-title">
         <b>{mask(x.name)}</b>
         {#if x.system}<span class="pill-badge" style:--tone={x.kind==='driver'?'var(--c-amber)':x.kind==='windows'?'var(--c-sky)':'var(--c-violet)'}>{systemKindLabel(x.kind??'')}</span>{:else if ch==='major'}<span class="pill-badge warn">{t('Major')}</span>{:else if ch==='minor'||ch==='patch'}<span class="pill-badge">{changeLabel(ch)}</span>{/if}
-        {#if x.system&&x.severity}<span class="pill-badge warn">{x.severity}</span>{/if}
+        {#if x.system&&x.severity}<span class="pill-badge warn">{t(x.severity)}</span>{/if}
         {#if x.rebootRequired}<span class="pill-badge warn">{t('May restart')}</span>{/if}
         {#if x.duplicateOf}<span class="pill-badge">{t('Duplicate of {0}',x.duplicateOf)}</span>{/if}
         {#if repeats(x)}<span class="pill-badge warn">{t('Still offered after refresh')}</span>{/if}
