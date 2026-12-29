@@ -79,20 +79,6 @@ namespace CleanupStudio {
                 return Char.ToUpperInvariant(clean[0])+":\\";
             return null;
         }
-        internal static BinResult EmptyDrive(string rootPath,CancellationToken token=default(CancellationToken)) {
-            string normalized=NormalizeDriveRoot(rootPath);
-            if(normalized==null)throw new ArgumentException("Указан некорректный корень диска для очистки Корзины: "+rootPath);
-            var plan=new BinPlan();
-            plan.Roots.Add(normalized);
-            return Empty(plan,token);
-        }
-        internal static BinResult EmptyDrive(string rootPath,CancellationToken token,Func<string,int?> emptyVolume) {
-            string normalized=NormalizeDriveRoot(rootPath);
-            if(normalized==null)throw new ArgumentException("Указан некорректный корень диска для очистки Корзины: "+rootPath);
-            var plan=new BinPlan();
-            plan.Roots.Add(normalized);
-            return Empty(plan,token,emptyVolume);
-        }
         internal static BinPlan Scan(CancellationToken token) {
             var result=new BinPlan();
             foreach(var drive in DriveInfo.GetDrives()) {

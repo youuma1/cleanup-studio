@@ -18,7 +18,6 @@ namespace CleanupStudio {
         public string Group {get;set;}
         public string Mode {get;set;}
         public CleanupProfile Profile {get;set;}
-        public string Note {get;set;}
         public string[] Process {get;set;}
         public string[] Roots {get;set;}
         public ScanEntry[] Items {get;set;}
@@ -71,7 +70,7 @@ namespace CleanupStudio {
         readonly string local, roaming, profile, catalogProfile;
         readonly Func<string,IEnumerable<string>> enumerateProfiles;
         sealed class Category {
-            internal string Id, Name, Group, Note, Mode;
+            internal string Id, Name, Group, Mode;
             internal CleanupProfile Profile;
             internal string[] Roots, Processes, Extensions;
             internal readonly List<string> SkippedRoots=new List<string>();
@@ -155,7 +154,6 @@ namespace CleanupStudio {
                     Name=rule.Name,
                     Group=rule.Group,
                     Profile=rule.Profile,
-                    Note=rule.Note,
                     Roots=resolved.Roots,
                     Processes=rule.BlockingProcesses??NoNames,
                     Extensions=rule.Extensions??NoNames,
@@ -225,10 +223,8 @@ namespace CleanupStudio {
             var categories=Categories(cancel);
             if(includeSystem && Elevated())categories=categories.Concat(new[]{
                 new Category{Id="windows-temp",Name="Временные файлы Windows",Group=CleanupGroups.System,Profile=CleanupProfile.Basic,
-                    Note="Удаляются только старые временные файлы .tmp и .temp старше 14 дней в Windows\\Temp. Включается вручную.",
                     Roots=new[]{WindowsCacheRoot("Temp")},Processes=NoNames,Extensions=TempExts,Mode="",Days=14,SystemCache=true},
                 new Category{Id="windows-update-cache",Name="Кэш загрузок Windows Update",Group=CleanupGroups.System,Profile=CleanupProfile.Basic,
-                    Note="Удаляются старые файлы кэша загрузок Windows Update старше 30 дней, если службы обновления остановлены. Включается вручную.",
                     Roots=new[]{WindowsCacheRoot(@"SoftwareDistribution\Download")},Processes=NoNames,Extensions=NoNames,Mode="",Days=30,SystemCache=true}
             });
             var eligible=new List<Category>();
@@ -254,7 +250,6 @@ namespace CleanupStudio {
                 plan.Id=category.Id;
                 plan.Group=category.Group;
                 plan.Profile=category.Profile;
-                plan.Note=category.Note;
                 plan.SystemCache=category.SystemCache;
                 if(category.SkippedRoots.Count>0)plan.SkippedRoots=category.SkippedRoots.Concat(plan.SkippedRoots).ToArray();
                 if(category.DiscoveryError!=null) {
@@ -434,10 +429,17 @@ namespace CleanupStudio {
                         var ordered=quarantine==null || isOldFolders
                             ?plan.Items
                             :plan.Items.OrderBy(x=>x.Directory?0:1).ThenBy(x=>x.Directory?x.Path.Length:0).ToArray();
+                        long lastGuardTick=Environment.TickCount64-500;
+                        bool hasGuard=(plan.Process!=null && plan.Process.Length>0) || (plan.SystemCache && IsUpdatePlan(plan));
                         for(int i=0;i<ordered.Length;i++) {
-                            if(token.IsCancellationRequested || (i%25==0 && (BlockingNames(plan.Process).Length>0 ||
-                                (plan.SystemCache && IsUpdatePlan(plan) && WindowsUpdateActive())))) {
+                            if(token.IsCancellationRequested) {
                                 category.Skipped+=ordered.Length-i;break;
+                            }
+                            if(hasGuard && Environment.TickCount64-lastGuardTick>=500) {
+                                lastGuardTick=Environment.TickCount64;
+                                if(BlockingNames(plan.Process).Length>0 || (plan.SystemCache && IsUpdatePlan(plan) && WindowsUpdateActive())) {
+                                    category.Skipped+=ordered.Length-i;break;
+                                }
                             }
                             var item=ordered[i];
                             try {

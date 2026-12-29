@@ -133,6 +133,7 @@ try {
         Write-StagedOutput $sbom {
             param($stream)
             $proc=[Diagnostics.ProcessStartInfo]::new('node.exe','.github/sbom.mjs -')
+            $proc.WorkingDirectory=$PSScriptRoot
             $proc.UseShellExecute=$false
             $proc.RedirectStandardOutput=$true
             $child=[Diagnostics.Process]::Start($proc)

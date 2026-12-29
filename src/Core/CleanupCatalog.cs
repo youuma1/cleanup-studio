@@ -83,7 +83,6 @@ namespace CleanupStudio {
         internal string Group;
         internal CleanupProfile Profile;
         internal bool DefaultChecked;
-        internal string Note;
         internal string[] BlockingProcesses;
         internal CleanupTargetSpec[] Targets;
         internal string[] Extensions;
@@ -112,7 +111,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.System,
                 Profile=CleanupProfile.Basic,
                 DefaultChecked=true,
-                Note="Удаляются только старые временные файлы .tmp и .temp старше 7 дней в %LocalAppData%\\Temp. Активные и личные файлы не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"Temp")},
                 Extensions=new[]{".tmp",".temp"},
@@ -125,7 +123,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.System,
                 Profile=CleanupProfile.Basic,
                 DefaultChecked=false,
-                Note="Удаляются устаревшие подпапки в %LocalAppData%\\Temp старше 7 дней. Файлы в корне Temp и свежие папки сохраняются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"Temp")},
                 Extensions=EmptyStrings,
@@ -138,7 +135,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.System,
                 Profile=CleanupProfile.Basic,
                 DefaultChecked=false,
-                Note="Удаляются только файлы кэша эскизов thumbcache_*.db Проводника. Они автоматически пересоздаются при просмотре папок.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\Windows\Explorer")},
                 Extensions=EmptyStrings,
@@ -151,7 +147,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.System,
                 Profile=CleanupProfile.Basic,
                 DefaultChecked=false,
-                Note="Удаляются только диагностические файлы сбоев .dmp старше 30 дней из CrashDumps. Настройки и данные программ не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"CrashDumps")},
                 Extensions=new[]{".dmp"},
@@ -160,25 +155,18 @@ namespace CleanupStudio {
             },
 
             // Браузеры (Basic)
-            BrowserRule("browser-chrome","Chrome","chrome",CleanupTargetSpec.Chromium(@"Google\Chrome\User Data"),
-                "Удаляются только временные файлы кэша страниц Chrome (Cache, Code Cache, GPUCache). Закладки, пароли, история и авторизация не затрагиваются."),
-            BrowserRule("browser-edge","Edge","msedge",CleanupTargetSpec.Chromium(@"Microsoft\Edge\User Data"),
-                "Удаляются только временные файлы кэша страниц Microsoft Edge (Cache, Code Cache, GPUCache). Закладки, пароли и авторизация не затрагиваются."),
-            BrowserRule("browser-brave","Brave","brave",CleanupTargetSpec.Chromium(@"BraveSoftware\Brave-Browser\User Data"),
-                "Удаляются только временные файлы кэша страниц Brave (Cache, Code Cache, GPUCache). Закладки, пароли и авторизация не затрагиваются."),
-            BrowserRule("browser-vivaldi","Vivaldi","vivaldi",CleanupTargetSpec.Chromium(@"Vivaldi\User Data"),
-                "Удаляются только временные файлы кэша страниц Vivaldi (Cache, Code Cache, GPUCache). Закладки, пароли и авторизация не затрагиваются."),
-            BrowserRule("browser-yandex","Яндекс Браузер","browser",CleanupTargetSpec.Chromium(@"Yandex\YandexBrowser\User Data"),
-                "Удаляются только временные файлы кэша страниц Яндекс Браузера (Cache, Code Cache, GPUCache). Закладки, пароли и авторизация не затрагиваются."),
-            BrowserRule("browser-firefox","Firefox","firefox",CleanupTargetSpec.Firefox(@"Mozilla\Firefox\Profiles"),
-                "Удаляется только файловый кэш страниц Firefox (cache2). Закладки, пароли, история и авторизация не затрагиваются."),
+            BrowserRule("browser-chrome","Chrome","chrome",CleanupTargetSpec.Chromium(@"Google\Chrome\User Data")),
+            BrowserRule("browser-edge","Edge","msedge",CleanupTargetSpec.Chromium(@"Microsoft\Edge\User Data")),
+            BrowserRule("browser-brave","Brave","brave",CleanupTargetSpec.Chromium(@"BraveSoftware\Brave-Browser\User Data")),
+            BrowserRule("browser-vivaldi","Vivaldi","vivaldi",CleanupTargetSpec.Chromium(@"Vivaldi\User Data")),
+            BrowserRule("browser-yandex","Яндекс Браузер","browser",CleanupTargetSpec.Chromium(@"Yandex\YandexBrowser\User Data")),
+            BrowserRule("browser-firefox","Firefox","firefox",CleanupTargetSpec.Firefox(@"Mozilla\Firefox\Profiles")),
             new CleanupCategoryRule {
                 Id="browser-opera",
                 Name="Opera / Opera GX",
                 Group=CleanupGroups.Browsers,
                 Profile=CleanupProfile.Basic,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша страниц Opera и Opera GX (Cache, Code Cache, GPUCache). Закладки, пароли и авторизация не затрагиваются.",
                 BlockingProcesses=new[]{"opera"},
                 Targets=new[]{
                     CleanupTargetSpec.ChildSubdirs(CleanupRootBase.LocalAppData,"Opera Software","Cache","Code Cache","GPUCache"),
@@ -195,7 +183,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Browsers,
                 Profile=CleanupProfile.Basic,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша страниц Arc (Cache, Code Cache, GPUCache). Пространства, пароли и авторизация не затрагиваются.",
                 BlockingProcesses=new[]{"Arc"},
                 Targets=new[]{
                     CleanupTargetSpec.Chromium(@"Packages\TheBrowserCompany.Arc_ttt1ap7aakyb4\LocalCache\Local\Arc\User Data"),
@@ -205,10 +192,8 @@ namespace CleanupStudio {
                 Mode="",
                 Days=7
             },
-            BrowserRule("browser-zen","Zen Browser","zen",CleanupTargetSpec.Firefox(@"zen\Profiles"),
-                "Удаляется только файловый кэш страниц Zen Browser (cache2). Закладки, пароли, история и авторизация не затрагиваются."),
-            BrowserRule("browser-librewolf","LibreWolf","librewolf",CleanupTargetSpec.Firefox(@"LibreWolf\Profiles"),
-                "Удаляется только файловый кэш страниц LibreWolf (cache2). Закладки, пароли, история и авторизация не затрагиваются."),
+            BrowserRule("browser-zen","Zen Browser","zen",CleanupTargetSpec.Firefox(@"zen\Profiles")),
+            BrowserRule("browser-librewolf","LibreWolf","librewolf",CleanupTargetSpec.Firefox(@"LibreWolf\Profiles")),
 
             // Графика и игры (GamerMedia)
             new CleanupCategoryRule {
@@ -217,7 +202,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются скомпилированные шейдеры DirectX (D3DSCache). При запуске игр они пересоздаются автоматически; сохранения игр не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"D3DSCache")},
                 Extensions=EmptyStrings,
@@ -230,7 +214,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются временные кэши шейдеров NVIDIA (DXCache, GLCache, NV_Cache, OptixCache, PerDriverVersion\\DXCache). Настройки драйвера и сохранения игр не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NVIDIA\DXCache"),
@@ -249,7 +232,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются временные кэши шейдеров AMD (DxCache, GLCache, DxcCache, VkCache). Профили Radeon и сохранения игр не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"AMD\DxCache"),
@@ -267,7 +249,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляется только веб- и HTTP-кэш встроенного браузера Steam (htmlcache). Установленные игры, сохранения и авторизация не затрагиваются.",
                 BlockingProcesses=new[]{"steam","steamwebhelper"},
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Steam\htmlcache")},
                 Extensions=EmptyStrings,
@@ -280,7 +261,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только веб-кэш (webcache*) и журналы лаунчера Epic Games (Saved\\Logs). Установленные игры, сохранения и вход не затрагиваются.",
                 BlockingProcesses=new[]{"EpicGamesLauncher"},
                 Targets=new[]{
                     CleanupTargetSpec.WildcardChild(CleanupRootBase.LocalAppData,@"EpicGamesLauncher\Saved","webcache*"),
@@ -296,7 +276,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются временные кэши шейдеров Intel (ShaderCache, D3DSCache). Настройки графики и сохранения игр не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Intel\ShaderCache"),
@@ -312,7 +291,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляется только веб-кэш клиента Battle.net (BrowserCache, Cache). Установленные игры, сохранения и авторизация не затрагиваются.",
                 BlockingProcesses=new[]{"Battle.net"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Battle.net\BrowserCache"),
@@ -328,7 +306,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только веб-кэш и журналы EA App (cache, CEF\\Cache, Logs). Установленные игры, сохранения и вход не затрагиваются.",
                 BlockingProcesses=new[]{"EADesktop"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Electronic Arts\EA Desktop\cache"),
@@ -345,7 +322,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только веб-кэш и журналы Ubisoft Connect (cache, logs). Установленные игры, сохранения и авторизация не затрагиваются.",
                 BlockingProcesses=new[]{"upc"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Ubisoft Game Launcher\cache"),
@@ -361,7 +337,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляется только веб-кэш клиента GOG Galaxy (webcache, Cache). Игры, сохранения и библиотека не затрагиваются.",
                 BlockingProcesses=new[]{"GalaxyClient"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"GOG.com\Galaxy\webcache"),
@@ -377,7 +352,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только старые текстовые журналы OBS Studio старше 14 дней в %AppData%\\obs-studio\\logs. Сцены, профили и записи не затрагиваются.",
                 BlockingProcesses=new[]{"obs64","obs32"},
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"obs-studio\logs")},
                 Extensions=new[]{".txt",".log"},
@@ -390,7 +364,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.GraphicsAndGames,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются временные файлы кэша медиа Adobe (Media Cache, Media Cache Files). Проекты, пресеты и исходные файлы не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Adobe\Common\Media Cache"),
@@ -408,7 +381,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша Discord (Cache, Code Cache, GPUCache). Авторизация, чаты и настройки не затрагиваются.",
                 BlockingProcesses=new[]{"Discord"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discord\Cache"),
@@ -425,7 +397,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша Discord PTB (Cache, Code Cache, GPUCache). Авторизация и настройки не затрагиваются.",
                 BlockingProcesses=new[]{"DiscordPTB"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordptb\Cache"),
@@ -442,7 +413,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляется только локальный кэш медиафайлов Telegram (user_data\\cache и media_cache). Сессия tdata, авторизация и переписка не затрагиваются.",
                 BlockingProcesses=new[]{"Telegram"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Telegram Desktop\tdata\user_data\cache"),
@@ -458,7 +428,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только кэшированные треки и временные данные Spotify (Data, Storage). Авторизация, плейлисты и настройки не затрагиваются.",
                 BlockingProcesses=new[]{"Spotify"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Spotify\Data"),
@@ -474,7 +443,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша WebView2 (Cache, Code Cache, GPUCache). Авторизация и настройки приложений не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\EdgeWebView\User Data\Default\Cache"),
@@ -491,7 +459,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша Slack (Cache, Code Cache, GPUCache). Авторизация, рабочие пространства и переписка не затрагиваются.",
                 BlockingProcesses=new[]{"slack"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Slack\Cache"),
@@ -508,7 +475,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша WebView нового клиента Microsoft Teams (Cache, Code Cache, GPUCache). Авторизация и чаты не затрагиваются.",
                 BlockingProcesses=new[]{"ms-teams"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\Cache"),
@@ -525,7 +491,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша Notion (Cache, Code Cache, GPUCache). Авторизация, локальные базы и рабочие пространства не затрагиваются.",
                 BlockingProcesses=new[]{"Notion"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Notion\Cache"),
@@ -542,7 +507,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша Figma (Cache, Code Cache, GPUCache). Авторизация и макеты не затрагиваются.",
                 BlockingProcesses=new[]{"Figma"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Figma\Cache"),
@@ -559,7 +523,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша Obsidian (Cache, Code Cache, GPUCache). Хранилища заметок (vault), плагины и настройки не затрагиваются.",
                 BlockingProcesses=new[]{"obsidian"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"obsidian\Cache"),
@@ -576,7 +539,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша Claude Desktop (Cache, Code Cache, GPUCache). Авторизация, чаты и конфигурации MCP не затрагиваются.",
                 BlockingProcesses=new[]{"Claude"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Claude\Cache"),
@@ -593,7 +555,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.MessengersAndMedia,
                 Profile=CleanupProfile.GamerMedia,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша Discord Canary (Cache, Code Cache, GPUCache). Авторизация и настройки не затрагиваются.",
                 BlockingProcesses=new[]{"DiscordCanary"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordcanary\Cache"),
@@ -612,7 +573,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша VS Code (Cache, CachedData, GPUCache, Code Cache). Расширения, настройки и проекты не затрагиваются.",
                 BlockingProcesses=new[]{"Code"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code\Cache"),
@@ -630,7 +590,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша VS Code Insiders (Cache, CachedData, Code Cache, GPUCache). Расширения, настройки и проекты не затрагиваются.",
                 BlockingProcesses=new[]{"Code - Insiders"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code - Insiders\Cache"),
@@ -648,7 +607,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только локальный кэш загруженных пакетов npm (npm-cache). Проекты и папки node_modules не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"npm-cache"),
@@ -664,7 +622,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только кэш загруженных архивов pip (pip\\Cache). Установленные пакеты и виртуальные окружения не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"pip\Cache")},
                 Extensions=EmptyStrings,
@@ -677,7 +634,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляются только HTTP- и плагин-кэши NuGet (v3-cache, plugins-cache). Глобальные пакеты .nuget\\packages не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NuGet\v3-cache"),
@@ -693,7 +649,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляются только подпапки caches и log внутри каталогов IDE в %LocalAppData%\\JetBrains. Настройки, лицензии и проекты не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.ChildSubdirs(CleanupRootBase.LocalAppData,"JetBrains","caches","log")},
                 Extensions=EmptyStrings,
@@ -706,7 +661,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только локальный кэш загруженных пакетов uv (%LocalAppData%\\uv\\cache). Виртуальные окружения и проекты не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"uv\cache")},
                 Extensions=EmptyStrings,
@@ -719,7 +673,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только кэш загрузок pnpm (%LocalAppData%\\pnpm-cache). Проекты и node_modules не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"pnpm-cache")},
                 Extensions=EmptyStrings,
@@ -732,7 +685,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только локальный кэш пакетов Yarn (%LocalAppData%\\Yarn\\Cache). Проекты и node_modules не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Yarn\Cache")},
                 Extensions=EmptyStrings,
@@ -745,7 +697,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только кэш установщика пакетов Bun (%UserProfile%\\.bun\\install\\cache). Проекты и зависимости не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".bun\install\cache")},
                 Extensions=EmptyStrings,
@@ -758,7 +709,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только кэш компиляции Go (%LocalAppData%\\go-build). Исходный код и модули Go не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"go-build")},
                 Extensions=EmptyStrings,
@@ -771,7 +721,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляются только загруженные архивы крейтов Cargo (%UserProfile%\\.cargo\\registry\\cache). Установленные бинарники и проекты Rust не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".cargo\registry\cache")},
                 Extensions=EmptyStrings,
@@ -784,7 +733,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только кэш сборок и артефактов Gradle (%UserProfile%\\.gradle\\caches). Настройки gradle.properties и проекты не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".gradle\caches")},
                 Extensions=EmptyStrings,
@@ -797,7 +745,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша Cursor (Cache, CachedData, Code Cache, GPUCache). Расширения, настройки, авторизация и проекты не затрагиваются.",
                 BlockingProcesses=new[]{"Cursor"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Cursor\Cache"),
@@ -815,7 +762,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляются только временные файлы кэша Windsurf (Cache, CachedData, Code Cache, GPUCache). Расширения, настройки, авторизация и проекты не затрагиваются.",
                 BlockingProcesses=new[]{"Windsurf"},
                 Targets=new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Windsurf\Cache"),
@@ -833,7 +779,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только локальный кэш линтера Ruff (%LocalAppData%\\ruff\\cache). Проекты и конфигурации не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"ruff\cache")},
                 Extensions=EmptyStrings,
@@ -846,7 +791,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только локальный кэш пакетов Poetry (%LocalAppData%\\pypoetry\\Cache). Проекты и виртуальные окружения не затрагиваются.",
                 BlockingProcesses=EmptyStrings,
                 Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"pypoetry\Cache")},
                 Extensions=EmptyStrings,
@@ -859,7 +803,6 @@ namespace CleanupStudio {
                 Group=CleanupGroups.Development,
                 Profile=CleanupProfile.Developer,
                 DefaultChecked=false,
-                Note="Удаляется только кэш MEF-компонентов Visual Studio (VisualStudio\\*\\ComponentModelCache). Настройки IDE, расширения и проекты не затрагиваются.",
                 BlockingProcesses=new[]{"devenv"},
                 Targets=new[]{CleanupTargetSpec.ChildSubdirs(CleanupRootBase.LocalAppData,@"Microsoft\VisualStudio","ComponentModelCache")},
                 Extensions=EmptyStrings,
@@ -868,14 +811,13 @@ namespace CleanupStudio {
             }
         };
 
-        static CleanupCategoryRule BrowserRule(string id,string name,string process,CleanupTargetSpec target,string note) {
+        static CleanupCategoryRule BrowserRule(string id,string name,string process,CleanupTargetSpec target) {
             return new CleanupCategoryRule {
                 Id=id,
                 Name=name,
                 Group=CleanupGroups.Browsers,
                 Profile=CleanupProfile.Basic,
                 DefaultChecked=false,
-                Note=note,
                 BlockingProcesses=new[]{process},
                 Targets=new[]{target},
                 Extensions=EmptyStrings,
@@ -893,30 +835,7 @@ namespace CleanupStudio {
                 return ruleProfile==CleanupProfile.Basic || ruleProfile==CleanupProfile.Developer;
             return false;
         }
-
-        internal static bool TryParseCliProfile(string value,out CleanupProfile profile) {
-            profile=CleanupProfile.Basic;
-            if(String.IsNullOrEmpty(value))return false;
-            if(String.Equals(value,"basic",StringComparison.OrdinalIgnoreCase)) {profile=CleanupProfile.Basic;return true;}
-            if(String.Equals(value,"gamer",StringComparison.OrdinalIgnoreCase)) {profile=CleanupProfile.GamerMedia;return true;}
-            if(String.Equals(value,"dev",StringComparison.OrdinalIgnoreCase)) {profile=CleanupProfile.Developer;return true;}
-            if(String.Equals(value,"all",StringComparison.OrdinalIgnoreCase)) {profile=CleanupProfile.All;return true;}
-            return false;
-        }
-
-        internal static string ProfileKey(CleanupProfile profile) {
-            if(profile==CleanupProfile.GamerMedia)return "gamer";
-            if(profile==CleanupProfile.Developer)return "dev";
-            if(profile==CleanupProfile.All)return "all";
-            return "basic";
-        }
-
-        internal static string ProfileTitle(CleanupProfile profile) {
-            if(profile==CleanupProfile.GamerMedia)return "Геймер и медиа";
-            if(profile==CleanupProfile.Developer)return "Разработчик";
-            if(profile==CleanupProfile.All)return "Все безопасные";
-            return "Базовая";
-        }
+
 
         internal static bool MatchesWildcard(string name,string pattern) {
             if(String.IsNullOrEmpty(name) || String.IsNullOrEmpty(pattern))return false;

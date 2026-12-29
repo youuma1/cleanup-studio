@@ -101,17 +101,38 @@ internal sealed class DevSpace {
                 catch(Exception ex) when(Access(ex)){Stats.Errors++;continue;}
                 item.Whole=Is(d.Name,"node_modules","target","bin","obj",".venv",".zig-cache","zig-cache")&&m.kind!="JVM"&&!Is(Path.GetExtension(m.file.Name),".fsproj");
                 long before=Stats.Errors+Stats.Skipped;
-                foreach(var f in FastScanner.Walk(d.Path,Stats,token,false,false,DateTime.MaxValue,true)) {
-                    if(Is(f.Name,".git",".hg",".svn")||!f.HasIdentity||rules.Matches(f.Path))item.Partial=true;
-                    if(f.Directory){item.Dirs.Add(f);continue;}
-                    item.Bytes+=f.Length;
-                    if(!f.HasIdentity||(!item.Whole&&(f.Length<=0||!Generated(f.Name,m.kind)))||rules.Matches(f.Path)||
-                        f.Path.Split('\\').Any(n=>Is(n,".git",".svn",".hg")))continue;
-                    try {
-                        using var read=FileGuard.OpenVerifiedRead(f,true);
-                        if(f.Links==1&&f.Streams==StreamState.DefaultOnly)item.Files.Add(f);else item.Partial=true;
-                    } catch(Exception ex) when(Access(ex)){item.Partial=true;}
+                static bool HasVcsSegment(ReadOnlySpan<char> path) {
+                    foreach(var range in path.Split('\\')) {
+                        var seg=path[range];
+                        if(seg.Equals(".git",StringComparison.OrdinalIgnoreCase)||
+                           seg.Equals(".svn",StringComparison.OrdinalIgnoreCase)||
+                           seg.Equals(".hg",StringComparison.OrdinalIgnoreCase))return true;
+                    }
+                    return false;
                 }
+                FileGuard.DirectoryLease cachedParent=null;
+                try {
+                    foreach(var f in FastScanner.Walk(d.Path,Stats,token,false,false,DateTime.MaxValue,true)) {
+                        if(Is(f.Name,".git",".hg",".svn")||!f.HasIdentity||rules.Matches(f.Path))item.Partial=true;
+                        if(f.Directory){item.Dirs.Add(f);continue;}
+                        item.Bytes+=f.Length;
+                        if(!f.HasIdentity||(!item.Whole&&(f.Length<=0||!Generated(f.Name,m.kind)))||rules.Matches(f.Path)||
+                            HasVcsSegment(f.Path))continue;
+                        try {
+                            string parent=Path.GetDirectoryName(f.Path);
+                            if(cachedParent==null||!string.Equals(cachedParent.PinnedPath,parent,StringComparison.Ordinal)) {
+                                cachedParent?.Dispose();
+                                cachedParent=FileGuard.HoldDirectory(parent);
+                            }
+                            using var read=FileGuard.OpenVerifiedRead(f,true,pinnedParent:cachedParent);
+                            if(f.Links==1&&f.Streams==StreamState.DefaultOnly)item.Files.Add(f);else item.Partial=true;
+                        } catch(Exception ex) when(Access(ex)){
+                            cachedParent?.Dispose();
+                            cachedParent=null;
+                            item.Partial=true;
+                        }
+                    }
+                } finally { cachedParent?.Dispose(); }
                 item.Partial|=before!=Stats.Errors+Stats.Skipped;
                 // The execute path refuses incomplete artifacts for every project type.
                 // Keep inventory totals, but do not offer a plan for these files.

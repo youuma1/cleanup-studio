@@ -69,7 +69,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#PayloadDir}\Cleanup Studio.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoRoot}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoRoot}\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#RepoRoot}\packaging\licenses\*.txt"; DestDir: "{app}\packaging\licenses"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#RepoRoot}\packaging\licenses\*.txt"; DestDir: "{app}\packaging\licenses"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Cleanup Studio"; Filename: "{app}\Cleanup Studio.exe"
@@ -114,7 +114,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Answer: Integer;
 begin
-  if CurUninstallStep = usUninstall then
+  if CurUninstallStep = usPostUninstall then
   begin
     if UninstallSilent then
       Answer := IDNO

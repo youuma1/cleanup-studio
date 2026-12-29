@@ -22,7 +22,6 @@ namespace CleanupStudio {
         internal string Name {get;set;}
         internal string ApprovedValueName {get;set;}
         internal StartupSource Source {get;set;}
-        internal string SourceLabel {get;set;}
         internal string Location {get;set;}
         internal string Command {get;set;}
         internal string ExecutablePath {get;set;}
@@ -33,13 +32,6 @@ namespace CleanupStudio {
         internal bool RequiresAdmin {get;set;}
         internal bool IsCritical {get;set;}
         internal string CriticalReason {get;set;}
-
-        internal string StatusLabel {
-            get {
-                if(!FileExists)return "Нет файла";
-                return Enabled?"Включено":"Отключено";
-            }
-        }
     }
 
     internal sealed class StartupSourceConfig {
@@ -144,17 +136,6 @@ namespace CleanupStudio {
                 });
             }
             return list.ToArray();
-        }
-
-        internal static string FormatSourceLabel(StartupSource source) {
-            switch(source) {
-                case StartupSource.HkcuRun: return "HKCU Run";
-                case StartupSource.HklmRun: return "HKLM Run";
-                case StartupSource.HklmRun32: return "HKLM Run (32-bit)";
-                case StartupSource.UserStartupFolder: return "Папка";
-                case StartupSource.CommonStartupFolder: return "Папка (общая)";
-                default: return "Автозагрузка";
-            }
         }
 
         // Windows StartupApproved binary value: missing or even first byte (e.g. 0x02, 0x06) => enabled;
@@ -525,7 +506,6 @@ namespace CleanupStudio {
                             Name=valueName,
                             ApprovedValueName=valueName,
                             Source=cfg.Source,
-                            SourceLabel=FormatSourceLabel(cfg.Source),
                             Location=location,
                             Command=command,
                             ExecutablePath=exePath,
@@ -574,7 +554,6 @@ namespace CleanupStudio {
                         Name=displayName,
                         ApprovedValueName=fileName,
                         Source=cfg.Source,
-                        SourceLabel=FormatSourceLabel(cfg.Source),
                         Location=cfg.FolderPath,
                         Command=fullPath,
                         ExecutablePath=exePath,

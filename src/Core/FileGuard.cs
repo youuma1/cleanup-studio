@@ -588,7 +588,7 @@ namespace CleanupStudio {
             readonly DirectoryLease parents;
             internal readonly FileStream Stream;
             internal VerifiedRead(FileStream stream,DirectoryLease lease) {Stream=stream;parents=lease;}
-            public void Dispose() {try {Stream.Dispose();}finally{parents.Dispose();}}
+            public void Dispose() {try {Stream.Dispose();}finally{parents?.Dispose();}}
         }
         internal static VerifiedRead OpenRegularRead(string path,bool allowReplace=false,bool allowHardLinks=false,bool sequentialScan=false) {
             if(!IsAbsoluteDrivePath(path))throw new IOException("Ожидался обычный путь к файлу.");
@@ -626,6 +626,25 @@ namespace CleanupStudio {
                     catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){return false;}
                 }
                 return TryGetFileIdentity(path,out key,out links,out length,directory);
+            }
+            internal bool TryReadLinkCount(string path,out uint links){
+                links=0;
+                if(string.IsNullOrWhiteSpace(path))return false;
+                string parent=Path.GetDirectoryName(path);
+                if(string.IsNullOrEmpty(parent))return false;
+                if(directory==null || !String.Equals(directory.PinnedPath,parent,StringComparison.Ordinal)){
+                    Dispose();
+                    try {directory=HoldDirectory(parent);}
+                    catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){return false;}
+                }
+                try {
+                    if(directory.Last.IsClosed)return false;
+                    using var handle=CreateFile(NativePath(path),0x80u,7u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero);
+                    if(handle.IsInvalid||!GetFileInformationByHandle(handle,out var data))return false;
+                    if((data.Attributes&0x441410u)!=0)return false;
+                    links=data.Links;
+                    return true;
+                } catch { return false; }
             }
             public void Dispose(){directory?.Dispose();directory=null;}
         }
@@ -668,10 +687,12 @@ namespace CleanupStudio {
                 Written=SafeFileTime(data.Written),Created=SafeFileTime(data.Created)};
         }
 
-        internal static VerifiedRead OpenVerifiedRead(ScanEntry entry,bool captureIdentity,bool sequentialScan=false) {
-            var parents=HoldDirectory(Path.GetDirectoryName(entry.Path));
+        internal static VerifiedRead OpenVerifiedRead(ScanEntry entry,bool captureIdentity,bool sequentialScan=false,DirectoryLease pinnedParent=null) {
+            var ownedParents=pinnedParent==null?HoldDirectory(Path.GetDirectoryName(entry.Path)):null;
             SafeFileHandle handle=null;
             try {
+                if(pinnedParent!=null&&(pinnedParent.Last.IsClosed||!String.Equals(Path.GetDirectoryName(entry.Path),pinnedParent.PinnedPath,StringComparison.Ordinal)))
+                    throw new IOException("Invalid pinned parent");
                 uint flags=OpenReparsePoint|(sequentialScan?0x08000000u:0u);
                 handle=CreateFile(NativePath(entry.Path),0x80000080u,1,IntPtr.Zero,3,flags,IntPtr.Zero);
                 if(handle.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error(),"Не открыт файл: "+entry.Path);
@@ -686,8 +707,8 @@ namespace CleanupStudio {
                     entry.Links=data.Links;entry.HasIdentity=true;
                     entry.Streams=NamedStreams.Inspect(handle);
                 }
-                return new VerifiedRead(new FileStream(handle,FileAccess.Read,65536),parents);
-            } catch {if(handle!=null)handle.Dispose();parents.Dispose();throw;}
+                return new VerifiedRead(new FileStream(handle,FileAccess.Read,65536),ownedParents);
+            } catch {if(handle!=null)handle.Dispose();ownedParents?.Dispose();throw;}
         }
         static bool MatchesIdentity(ScanEntry entry,SafeFileHandle handle,FileInfo data) {
             return entry.HasIdentity && entry.Id==Identity(handle,data,out _);

@@ -285,7 +285,7 @@ internal static class DeveloperStorageInspector {
                     continue;
                 }
                 if(IsVhdxPath(entry.Path)){hasProtected=true;continue;}
-                if(!hasProtected&&(!identityReader.TryRead(entry.Path,out _,out var links)||links!=1))
+                if(!hasProtected&&(!identityReader.TryReadLinkCount(entry.Path,out var links)||links!=1))
                     hasProtected=true;
                 files++;
                 bytes+=entry.Length;

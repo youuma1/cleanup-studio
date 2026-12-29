@@ -61,13 +61,6 @@ namespace CleanupStudio {
         public ScanTotals Totals;
         public List<FolderSize> Folders;
     }
-    public sealed class ScanCursor : IDisposable {
-        readonly IEnumerator<ScanEntry> cursor;
-        internal ScanCursor(IEnumerable<ScanEntry> items) {cursor=items.GetEnumerator();}
-        public ScanEntry Current {get{return cursor.Current;}}
-        public bool MoveNext() {return cursor.MoveNext();}
-        public void Dispose() {cursor.Dispose();}
-    }
     internal ref struct ScanFileView {
         internal ReadOnlySpan<char> Name;
         internal string DirPrefix;
@@ -104,9 +97,6 @@ namespace CleanupStudio {
         public static IEnumerable<ScanEntry> Walk(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff,bool includeDirectories=false,bool includeCloud=false) {
             cancel.ThrowIfCancellationRequested();
             return WalkCore(Path.GetFullPath(root),stats,cancel,flat,oldFolders,cutoff,includeDirectories,includeCloud);
-        }
-        public static ScanCursor Open(string root,ScanTotals stats,CancellationToken cancel,bool flat,bool oldFolders,DateTime cutoff) {
-            return new ScanCursor(Walk(root,stats,cancel,flat,oldFolders,cutoff));
         }
         sealed class WalkDirItem {
             internal string Path;
