@@ -259,6 +259,9 @@ internal static class UpdateSources {
                 (Combine(env.Programs,"Microsoft VS Code"),"standard"),
                 ..scoopRoots.Select(s=>(Path.Combine(s,@"apps\vscode\current"),"scoop"))
             ]);
+        ProbeEditor("VS Code Insiders","Code - Insiders.exe",
+            (Combine(env.Local,@"Programs\Microsoft VS Code Insiders"),"standard"),
+            (Combine(env.Programs,"Microsoft VS Code Insiders"),"standard"));
         ProbeEditor("Cursor","Cursor.exe",
             [
                 (Combine(env.Local,@"Programs\cursor"),"standard"),
@@ -414,7 +417,7 @@ internal static class UpdateSources {
             "npm" or "pnpm" or "Bun"=>@"\A(?:@[a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
             "Composer"=>@"\A[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
             "GitHub CLI"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*/gh-[a-zA-Z0-9._-]+\z",
-            "VS Code" or "Cursor" or "VSCodium"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z0-9._-]+\z",
+            "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z0-9._-]+\z",
             _=>@"\A[a-zA-Z0-9][a-zA-Z0-9._-]*\z"});
     static bool VersionToken(string v)=>v!=null&&Regex.IsMatch(v,@"\A[0-9a-zA-Z][0-9a-zA-Z.+_-]{0,95}\z");
     internal static string[] Arguments(string name,Package row=null,bool onDemand=false){
@@ -433,7 +436,7 @@ internal static class UpdateSources {
             "Skills"=>scan?["check","-g","--json"]:["update",id,"-g","-y","--json"],
             ".NET"=>scan?["tool","list","--global"]:["tool","update","--global",id],
             "GitHub CLI"=>scan?["extension","list"]:["extension","upgrade",id],
-            "VS Code" or "Cursor" or "VSCodium"=>scan?["--list-extensions","--show-versions"]:["--install-extension",id],
+            "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium"=>scan?["--list-extensions","--show-versions"]:["--install-extension",id],
             "Scoop"=>scan?["status"]:["update",id],
             "Cargo"=>scan?(onDemand?["install","--list"]:["install-update","--list"]):(string.IsNullOrEmpty(version)?["install",id]:["install-update",id]),
             "PowerShell"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\WindowsPowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
@@ -452,7 +455,7 @@ internal static class UpdateSources {
         var rows=new Dictionary<string,Package>(StringComparer.OrdinalIgnoreCase);
         var conflicts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool incomplete=false;
-        bool onDemand=name is "VS Code" or "Cursor" or "VSCodium" or ".NET" or "GitHub CLI" or "PowerShell" or "PowerShell 7" or "pipx" or "Bun"||(name=="Cargo"&&cargoOnDemand);
+        bool onDemand=name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or ".NET" or "GitHub CLI" or "PowerShell" or "PowerShell 7" or "pipx" or "Bun"||(name=="Cargo"&&cargoOnDemand);
         void Add(string id,string current,string target="",bool pinned=false){
             if(!Valid(name,id)||!VersionToken(current)||!(onDemand&&target=="")&&!VersionToken(target)){incomplete=true;return;}
             if(conflicts.Contains(id))return;
@@ -543,7 +546,7 @@ internal static class UpdateSources {
             if(name is ".NET" or "Scoop"&&(line.StartsWith("--",StringComparison.Ordinal)||line.StartsWith("Name ",StringComparison.Ordinal)))continue;
             var match=Regex.Match(line,name switch{
                 "uv"=>@"^(\S+) v(\S+) \[latest: ([^\]]+)\]$",
-                "VS Code" or "Cursor" or "VSCodium"=>@"^([^@]+)@(\S+)$",
+                "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium"=>@"^([^@]+)@(\S+)$",
                 "GitHub CLI"=>@"^gh\s+\S+\s+(\S+/gh-\S+)\s+(\S+)",
                 "Scoop"=>@"^(\S+)\s+(v?\d\S*)\s+(v?\d\S*)(.*)$",
                 _=>@"^(\S+)\s+([0-9]\S+)\s+.+$"});
@@ -600,7 +603,7 @@ internal static class UpdateSources {
         info.Environment["PYTHONUTF8"]="1";
         info.Environment.Remove("NODE_OPTIONS");
         info.Environment.Remove("NODE_PATH");
-        if(tool.Name is "VS Code" or "Cursor" or "VSCodium")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
+        if(tool.Name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
         return WinGet.Capture(info,TimeSpan.FromSeconds(row==null?45:900),token,row!=null);
     }
     internal static Task Scan(Action<Report> publish,CancellationToken token,ProbeResult[] probes=null){
@@ -658,6 +661,7 @@ internal static class UpdateSources {
             "Skills"=>"skills add "+QuoteArg(id)+" -g",
             ".NET"=>"dotnet tool install --global "+QuoteArg(id),
             "GitHub CLI"=>"gh extension install "+QuoteArg(id),
+            "VS Code Insiders"=>"code-insiders --install-extension "+QuoteArg(id),
             "VS Code"=>"code --install-extension "+QuoteArg(id),
             "Cursor"=>"cursor --install-extension "+QuoteArg(id),
             "VSCodium"=>"codium --install-extension "+QuoteArg(id),
@@ -671,7 +675,7 @@ internal static class UpdateSources {
 
     internal static bool IsKnownSource(string name)=>name is
         "WinGet" or "npm" or "Skills" or "uv" or "pip" or "Chocolatey" or ".NET" or
-        "GitHub CLI" or "Scoop" or "PowerShell" or "PowerShell 7" or "VS Code" or "Cursor" or "VSCodium" or
+        "GitHub CLI" or "Scoop" or "PowerShell" or "PowerShell 7" or "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or
         "Cargo" or "pnpm" or "pipx" or "Bun" or "Composer";
 
     static string QuoteArg(string arg)=>arg.Any(c=>char.IsWhiteSpace(c)||c=='"')?"\""+arg.Replace("\"","\\\"")+"\"":arg;
@@ -698,6 +702,7 @@ internal static class UpdateSources {
             "Skills"=>"skills",
             ".NET"=>"dotnet",
             "GitHub CLI"=>"gh",
+            "VS Code Insiders"=>"code-insiders",
             "VS Code"=>"code",
             "Cursor"=>"cursor",
             "VSCodium"=>"codium",

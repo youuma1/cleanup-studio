@@ -134,6 +134,7 @@ const extraPackages=[
  ['Skills','ui-review','a146ffe','cf90a14'],['Cargo','ripgrep','14.0.0','14.1.0'],['VS Code','example.theme','3.1.0',''],['.NET','dotnet-format','5.1.0',''],['pipx','black','24.10.0','']
 ].map(([manager,name,installed,available])=>({id:manager+'|'+name,key:manager+'|'+name,manager,name,installed,available,source:manager,idText:name,pinned:false}))
 const demoMissingSources=[
+ {manager:'VS Code Insiders',reason:'NotInstalled'},
  {manager:'Chocolatey',reason:'NotInstalled'},
  {manager:'GitHub CLI',reason:'NoExtensions'},
  {manager:'Scoop',reason:'NotInstalled'},
@@ -245,6 +246,7 @@ async function dispatch(method:string,p:Params){
      '- PowerShell: not_found [NoUserModules]',
      '- PowerShell 7: not_found [NotInstalled]',
      '- VS Code: found (standard)',
+     '- VS Code Insiders: not_found [NotInstalled]',
      '- Cursor: not_found [NotInstalled]',
      '- VSCodium: not_found [NotInstalled]',
      '- Cargo: found (cargo-home)',

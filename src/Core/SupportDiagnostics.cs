@@ -21,7 +21,7 @@ internal static class SupportDiagnostics {
         SourceEntry[] Sources);
 
     static readonly HashSet<string> AllowedSources=new(StringComparer.Ordinal){
-        "WinGet","npm","Skills","uv","pip","Chocolatey",".NET","GitHub CLI","Scoop","PowerShell","PowerShell 7","VS Code","Cursor","VSCodium","Cargo","pnpm","pipx","Bun","Composer"
+        "WinGet","npm","Skills","uv","pip","Chocolatey",".NET","GitHub CLI","Scoop","PowerShell","PowerShell 7","VS Code","VS Code Insiders","Cursor","VSCodium","Cargo","pnpm","pipx","Bun","Composer"
     };
     static readonly HashSet<string> AllowedReasons=new(StringComparer.Ordinal){
         "NotInstalled","MissingNpmCli","MissingSkills","NoGlobalTools","NoGlobalPackages","NoExtensions","NoUserModules",
@@ -33,7 +33,7 @@ internal static class SupportDiagnostics {
     static readonly HashSet<string> ReservedWords=new(StringComparer.OrdinalIgnoreCase){
         "Cleanup","Studio","Windows","OS","Lite","Standalone","Unpacked","Portable","Standard","Sources",
         "found","not_found","partial","error","x64","arm64","x86","WinGet","npm","Skills","uv","pip",
-        "Chocolatey","Scoop","PowerShell","Code","Cursor","VSCodium","Cargo","pnpm","pipx","Bun","Composer","ok","no","id",
+        "Chocolatey","Scoop","PowerShell","Code","Insiders","Cursor","VSCodium","Cargo","pnpm","pipx","Bun","Composer","ok","no","id",
         "schemaVersion","mode","version","distribution","storageMode","arch","osArch","name","status","reason","location","support","diagnostics"
     };
 
@@ -51,7 +51,7 @@ internal static class SupportDiagnostics {
         bool? winGetAvailable=null){
         env??=UpdateSources.ProbeEnv.Current();
         bool hasWinGet=winGetAvailable??(WinGet.PathToExe!=null);
-        var entries=new List<SourceEntry>(12);
+        var entries=new List<SourceEntry>(AllowedSources.Count);
 
         SourceEntry Build(string name,bool found,string probeReason,string location){
             if(!AllowedSources.Contains(name))throw new InvalidOperationException("Unexpected source");

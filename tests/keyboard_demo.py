@@ -1208,7 +1208,7 @@ with sync_playwright() as pw:
         diag = page.locator('[data-support-diagnostics]')
         diag.get_by_role('button', name=loc['Preview'], exact=True).click()
         expect(diag.locator('pre')).to_contain_text('WinGet:')
-        assert diag.locator('pre').inner_text().count('\n- ') == 19
+        assert diag.locator('pre').inner_text().count('\n- ') == 20
         layout(page, path.stem+' trust diagnostics 910x512')
         diag.get_by_role('button', name=loc['Close'], exact=True).click()
         expect(diag.locator('pre')).to_have_count(0)

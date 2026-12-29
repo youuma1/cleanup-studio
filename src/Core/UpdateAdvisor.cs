@@ -192,7 +192,7 @@ internal static class UpdateAdvisor {
         var hits=new List<string>();
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(var pkg in packages){
-            if(pkg==null||pkg.Manager is "VS Code" or "Cursor" or "VSCodium" or "PowerShell" or "PowerShell 7" or "Skills" or "GitHub CLI")continue;
+            if(pkg==null||pkg.Manager is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or "PowerShell" or "PowerShell 7" or "Skills" or "GitHub CLI")continue;
             string token=CanonicalToken(pkg);
             string nameToken=CleanToken(pkg.Name);
             bool match=(token!=null&&token.Length>=4&&procSet.Contains(token))||
