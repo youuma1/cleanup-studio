@@ -936,6 +936,7 @@
   "WSL is not installed. Install it from Windows Features or Microsoft Store.": "WSL ist nicht installiert. Installieren Sie es über Windows-Features oder den Microsoft Store.",
   "Updates arrive with Windows Update or the app installer.": "Updates kommen über Windows Update oder den App-Installer.",
   "wuDisabled": "Der Windows Update-Dienst ist deaktiviert oder nicht verfügbar",
+  "Cached Windows Update results": "Windows Update ist offline. Gespeicherte Ergebnisse werden angezeigt.",
   "wuUnavailable": "Windows Update hat kein Ergebnis geliefert",
   "Enable the Windows Update service or check Windows Update settings.": "Aktivieren Sie den Windows Update-Dienst oder prüfen Sie die Windows Update-Einstellungen.",
   "Check Windows Update settings or retry later.": "Prüfen Sie die Windows Update-Einstellungen oder versuchen Sie es später erneut.",

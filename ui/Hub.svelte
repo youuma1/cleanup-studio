@@ -22,7 +22,7 @@
  let checkedAt=$state<number|null>(null)
  let bundlePreview=$state.raw<BundleRow[]>([])
  const sourceBatch=$derived(source?batches.find(b=>b.manager===source):undefined)
- const selectedReason=$derived(sourceBatch?.reason??'')
+ const selectedReason=$derived(sourceBatch?.reason??(!source&&batches.some(b=>b.reason==='Cached Windows Update results')?'Cached Windows Update results':''))
  const failedSources=$derived(batches.filter(b=>b.state==='Failed'||b.state==='TimedOut').map(b=>b.manager))
  let pendingSources=$state.raw<string[]>([])
  let now=$state(Date.now())
@@ -294,7 +294,7 @@
  const confirmAdminCount=$derived(confirmRows.filter(x=>!!x.mayNeedAdmin).length)
  const confirmRunning=$derived(confirmRows.filter(x=>!!x.running))
  function known(value?:string){
-  return !!value?.trim()&&!['unknown','неизвестно','-','—','?'].includes(value.trim().toLowerCase())
+  return !!value?.trim()&&!value.trim().startsWith('<')&&!['unknown','неизвестно','-','—','?'].includes(value.trim().toLowerCase())
  }
  function hexCode(code?:number){
   return code===undefined||code===null?'':'0x'+(code>>>0).toString(16)
@@ -485,7 +485,7 @@
   {/if}
  </div>
  {#if manual}<p class="wg-warn">{t('No version comparison. The manager checks when you update.')}</p>{/if}
- {#if selectedReason}<p class="wg-warn">{t(selectedReason)}</p>{/if}
+ {#if selectedReason}<p class="wg-warn" role="status">{reasonLabel(selectedReason)}</p>{/if}
  {#if data?.rebootRequired&&!manual}<p class="wg-warn" role="status">{t('Windows restart is pending. Save your work before installing more updates.')}</p>{/if}
  {#if !loading&&missing.length}
   <details class="source-diag" data-source-diag>

@@ -483,7 +483,8 @@ async function dispatch(method:string,p:Params){
      const rows=failed?[]:(systemSources.includes(name)
       ?systemBase.filter(x=>x.manager===name&&!systemUpdated.has(x.id))
       :(name==='WinGet'?wingetBase.map(x=>({...x,manager:name})):extraPackages.filter(x=>x.manager===name)).filter(x=>!wingetUpdated.has(x.id)).map(decorateDemoRow))
-     const batch=failed?{manager:name,state:'TimedOut',rows:[]}:{manager:name,rows}
+     const batch=failed?{manager:name,state:'TimedOut',rows:[]}:
+       hook.cached&&['Windows Update','Drivers'].includes(name)?{manager:name,state:'Partial',reason:'Cached Windows Update results',rows}:{manager:name,rows}
      emit('source.ready',batch)
      batches.push(batch)
     }

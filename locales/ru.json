@@ -936,6 +936,7 @@
   "WSL is not installed. Install it from Windows Features or Microsoft Store.": "WSL не установлен. Установите его через компоненты Windows или Microsoft Store.",
   "Updates arrive with Windows Update or the app installer.": "Обновления приходят через Windows Update или установщик приложения.",
   "wuDisabled": "Служба Windows Update отключена или недоступна",
+  "Cached Windows Update results": "Нет связи с Центром обновления Windows. Показаны сохранённые результаты.",
   "wuUnavailable": "Windows Update не вернул результат",
   "Enable the Windows Update service or check Windows Update settings.": "Включите службу Windows Update или проверьте параметры обновления Windows.",
   "Check Windows Update settings or retry later.": "Проверьте параметры Windows Update или повторите позже.",

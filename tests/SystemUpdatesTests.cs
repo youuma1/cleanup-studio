@@ -122,6 +122,26 @@ internal static class SystemUpdatesTests {
               !defenderOnly.Rows.ContainsKey(SystemUpdates.SourceWindows),
             "Targeted SystemUpdates.ScanAsync runs only requested source probes");
 
+        foreach(var (reason,code) in new[]{("timedOut",1460),("network",1231),("wuDisabled",1058),("wuUnavailable",1062)})
+            check(SystemUpdates.ActionExitCode(new(){Reason=reason})==code,"System action preserves "+reason);
+        check(SystemUpdates.ActionExitCode(new(){Cancelled=true})==1223&&
+              SystemUpdates.ActionExitCode(new(){Success=true,RebootRequired=true})==3010&&
+              SystemUpdates.ActionExitCode(new(){Success=true,RebootRequired=true,Code=1641})==1641,"System action cancellation and reboot exit codes");
+        foreach(Exception fault in new Exception[]{new TimeoutException(),new COMException("offline",unchecked((int)0x80072EE7))}) {
+            var attempts=new List<bool>();
+            var cached=SystemUpdates.ScanWithCache(true,default,remote=>{
+                attempts.Add(remote);
+                if(remote)throw fault;
+                return new SystemProbeResult { RebootRequired=true };
+            });
+            check(attempts.SequenceEqual([true,false])&&cached.State=="Partial"&&cached.RebootRequired,"Label cached WUA fallback on "+fault.GetType().Name);
+        }
+        using(var cancel=new CancellationTokenSource()){
+            int calls=0;
+            try { SystemUpdates.ScanWithCache(true,cancel.Token,_=>{calls++;cancel.Cancel();throw new TimeoutException();}); }
+            catch(OperationCanceledException) { check(calls==1,"WUA cancellation never starts another search"); }
+        }
+
         // Live Windows WUA COM collection indexing (0-based GetProperty Item)
         var strCollType = Type.GetTypeFromProgID("Microsoft.Update.StringColl", false);
         if(strCollType != null) {

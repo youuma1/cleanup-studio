@@ -92,7 +92,7 @@ internal static class SystemUpdates {
         var com = error as COMException ?? error.InnerException as COMException;
         int hr = com?.HResult ?? error.HResult;
         return unchecked((uint)hr) switch {
-            0x80070422 or 0x80070424 => "wuDisabled",
+            0x80070422 => "wuDisabled",
             0x80070005 => "adminRequired",
             0x8024402C or 0x8024401C or 0x8024402F or 0x80240438 or 0x80072EE2 or 0x80072EFD or 0x80072AF9 or 0x80072EE7 => "network",
             _ => "wuUnavailable"
@@ -142,7 +142,11 @@ internal static class SystemUpdates {
         if(kind == "windows" || kind == "driver")id = Guid.ParseExact(id, "N").ToString("N", CultureInfo.InvariantCulture);
         var row = new SystemUpdate { Kind = kind, Id = id, UpdateId = kind is "windows" or "driver" ? id : "", Name = kind, RequiresAdmin = false };
         var result = new NativeSystemProbe().Apply(row, CancellationToken.None, directOnly: true);
-        if(result.Success)return result.RebootRequired ? 3010 : 0;
+        return ActionExitCode(result);
+    }
+
+    internal static int ActionExitCode(SystemApplyResult result) {
+        if(result.Success)return result.Code==1641 ? 1641 : result.RebootRequired ? 3010 : 0;
         if(result.Cancelled)return 1223;
         return result.Reason switch {
             "adminRequired" => 5,
@@ -155,6 +159,34 @@ internal static class SystemUpdates {
     }
 
     internal static IEnumerable<object> ReadComCollection(object collection) => NativeSystemProbe.Items(collection);
+
+    // A synchronous WUA search may outlive WaitAsync. Bound outstanding COM calls to one per mode.
+    static readonly SemaphoreSlim onlineSlot=new(1,1), cacheSlot=new(1,1);
+    internal static SystemProbeResult ScanWithCache(bool online,CancellationToken token,Func<bool,SystemProbeResult> search) {
+        for(int attempt=0;;attempt++) {
+            token.ThrowIfCancellationRequested();
+            bool remote=online&&attempt==0;
+            var slot=remote?onlineSlot:cacheSlot;
+            SystemProbeResult result;
+            try {
+                if(!slot.Wait(0))throw new TimeoutException();
+                var task=Task.Run(()=>{
+                    try { token.ThrowIfCancellationRequested(); return search(remote); }
+                    catch(Exception error) when(error is COMException or TargetInvocationException or NotSupportedException or InvalidOperationException or UnauthorizedAccessException or Win32Exception or IOException or TimeoutException or MissingMethodException) {
+                        string reason=ClassifyWuError(error);
+                        return new SystemProbeResult { State=reason=="timedOut"?"TimedOut":"Failed",Reason=reason };
+                    } finally { slot.Release(); }
+                });
+                result=task.WaitAsync(TimeSpan.FromSeconds(remote?60:15),token).GetAwaiter().GetResult();
+            } catch(TimeoutException) {
+                result=new SystemProbeResult { State="TimedOut",Reason="timedOut" };
+            }
+            token.ThrowIfCancellationRequested();
+            if(remote&&result.Reason is "network" or "timedOut")continue;
+            if(attempt>0&&result.State==null){result.State="Partial";result.Reason="Cached Windows Update results";}
+            return result;
+        }
+    }
 
     sealed class NativeSystemProbe : ISystemProbe {
         const string WuaSessionId = "Microsoft.Update.Session";
@@ -251,8 +283,7 @@ internal static class SystemUpdates {
             try { Set(session, "ClientApplicationID", "Cleanup Studio"); }
             catch(Exception error) when(error is COMException or TargetInvocationException or MissingMethodException or InvalidOperationException or ArgumentException) { Debug.WriteLine("WUA ClientApplicationID: " + error.GetType().Name); }
             object searcher = Call(session, "CreateUpdateSearcher");
-            try { Set(searcher, "Online", online); }
-            catch(Exception error) when(error is COMException or TargetInvocationException or MissingMethodException or InvalidOperationException) { Debug.WriteLine("WUA Online: " + error.GetType().Name); }
+            Set(searcher, "Online", online);
             string criteria = "IsInstalled=0 and IsHidden=0 and Type='" + type + "'";
             object search = Call(searcher, "Search", criteria);
             object updates = Get(search, "Updates");
@@ -302,33 +333,14 @@ internal static class SystemUpdates {
             }
         }
 
-        public SystemProbeResult ScanWindows(CancellationToken token) {
-            for(int attempt = 0; attempt < 2; attempt++) {
-                bool useOnline = online && attempt == 0;
-                try {
-                    var task = Task.Run(() => {
-                        var reboot = QueryRebootRequired();
-                        var software = SearchWua("Software", useOnline);
-                        var drivers = SearchWua("Driver", useOnline);
-                        return (software, drivers, reboot);
-                    }, CancellationToken.None);
-                    var (software, drivers, reboot) = task.WaitAsync(TimeSpan.FromSeconds(75), token).GetAwaiter().GetResult();
-                    var result = new SystemProbeResult { RebootRequired = reboot };
-                    result.Rows.AddRange(software);
-                    result.Drivers.AddRange(drivers);
-                    return result;
-                } catch(OperationCanceledException) when(token.IsCancellationRequested) {
-                    throw;
-                } catch(TimeoutException) {
-                    return new SystemProbeResult { State = "TimedOut", Reason = "timedOut" };
-                } catch(Exception error) when(error is COMException or TargetInvocationException or NotSupportedException or InvalidOperationException or UnauthorizedAccessException or Win32Exception or IOException) {
-                    string reason = ClassifyWuError(error);
-                    if(useOnline && reason == "network")continue;
-                    return new SystemProbeResult { State = "Failed", Reason = reason };
-                }
-            }
-            return new SystemProbeResult { State = "Failed", Reason = "network" };
-        }
+        public SystemProbeResult ScanWindows(CancellationToken token) =>
+            ScanWithCache(online,token,useOnline=>{
+                var result=new SystemProbeResult { RebootRequired=QueryRebootRequired() };
+                result.Rows.AddRange(SearchWua("Software",useOnline));
+                token.ThrowIfCancellationRequested();
+                result.Drivers.AddRange(SearchWua("Driver",useOnline));
+                return result;
+            });
 
         static string ReadString(RegistryHive hive, RegistryView view, string path, string value) {
             try {
@@ -521,11 +533,14 @@ internal static class SystemUpdates {
         static SystemApplyResult WuaInstall(SystemUpdate row, CancellationToken token) {
             if(!Guid.TryParseExact(row.Id, "N", out _))return Failure("failed", "Invalid update id");
             try {
+                using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+                deadline.CancelAfter(TimeSpan.FromMinutes(20));
+                var beforeInstall=deadline.Token;
                 var task = Task.Run(() => {
                     object session = CreateCom(WuaSessionId);
                     object searcher = Call(session, "CreateUpdateSearcher");
-                    try { Set(searcher, "Online", false); }
-                    catch(Exception error) when(error is COMException or TargetInvocationException or MissingMethodException or InvalidOperationException) { Debug.WriteLine("WUA Online: " + error.GetType().Name); }
+                    Set(session,"ClientApplicationID","Cleanup Studio");
+                    Set(searcher, "Online", false);
                     string criteria = "IsInstalled=0 and IsHidden=0 and Type='" + (row.Kind == "driver" ? "Driver" : "Software") + "'";
                     object search = Call(searcher, "Search", criteria);
                     object updates = Get(search, "Updates");
@@ -537,23 +552,27 @@ internal static class SystemUpdates {
                     var pending = WuaCollection(chosen);
                     object downloader = Call(session, "CreateUpdateDownloader");
                     Set(downloader, "Updates", pending);
+                    beforeInstall.ThrowIfCancellationRequested();
                     object downloaded = Call(downloader, "Download");
                     int downloadResult = Int(downloaded, "ResultCode");
-                    if(downloadResult is not (2 or 3))return Failure("failed", "Download failed", downloadResult, retryable: true);
+                    if(downloadResult==3)downloadResult=Int(Call(downloaded,"GetUpdateResult",0),"ResultCode");
+                    if(downloadResult != 2)return Failure("failed", "Download failed", downloadResult, retryable: true);
                     object installer = Call(session, "CreateUpdateInstaller");
                     Set(installer, "Updates", pending);
+                    beforeInstall.ThrowIfCancellationRequested();
                     object installed = Call(installer, "Install");
                     int installResult = Int(installed, "ResultCode");
                     bool reboot = Bool(installed, "RebootRequired");
-                    if(installResult is 2 or 3)return Success(reboot, row.Kind, installResult);
+                    if(installResult==3)installResult=Int(Call(installed,"GetUpdateResult",0),"ResultCode");
+                    if(installResult == 2)return Success(reboot, row.Kind, installResult);
                     int hr = Int(installed, "HResult");
                     if(hr == unchecked((int)0x80070005))return Failure("adminRequired", "", hr, retryable: false);
                     return Failure("failed", "Install did not complete", installResult != 0 ? installResult : hr, retryable: true);
                 }, CancellationToken.None);
-                return task.WaitAsync(TimeSpan.FromMinutes(20), token).GetAwaiter().GetResult();
+                return task.WaitAsync(beforeInstall).GetAwaiter().GetResult();
             } catch(OperationCanceledException) when(token.IsCancellationRequested) {
                 return Failure("cancelled", "", cancelled: true, retryable: true);
-            } catch(TimeoutException) {
+            } catch(OperationCanceledException) {
                 return Failure("timedOut", "Timed out waiting for Windows Update");
             } catch(Exception error) when(error is COMException or TargetInvocationException or NotSupportedException or InvalidOperationException or UnauthorizedAccessException or Win32Exception or IOException) {
                 string reason = ClassifyWuError(error);

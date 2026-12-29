@@ -936,6 +936,7 @@
   "WSL is not installed. Install it from Windows Features or Microsoft Store.": "WSL はインストールされていません。Windows の機能または Microsoft Store からインストールしてください。",
   "Updates arrive with Windows Update or the app installer.": "更新は Windows Update またはアプリのインストーラーで提供されます。",
   "wuDisabled": "Windows Update サービスが無効または利用できません",
+  "Cached Windows Update results": "Windows Update に接続できません。保存済みの結果を表示しています。",
   "wuUnavailable": "Windows Update から結果が返されませんでした",
   "Enable the Windows Update service or check Windows Update settings.": "Windows Update サービスを有効にするか、Windows Update の設定を確認してください。",
   "Check Windows Update settings or retry later.": "Windows Update の設定を確認するか、後で再試行してください。",

@@ -936,6 +936,7 @@
   "WSL is not installed. Install it from Windows Features or Microsoft Store.": "WSL 未安装。请从 Windows 功能或 Microsoft Store 安装。",
   "Updates arrive with Windows Update or the app installer.": "更新通过 Windows 更新或应用安装程序提供。",
   "wuDisabled": "Windows 更新服务已禁用或不可用",
+  "Cached Windows Update results": "无法连接 Windows 更新。正在显示缓存结果。",
   "wuUnavailable": "Windows 更新未返回结果",
   "Enable the Windows Update service or check Windows Update settings.": "请启用 Windows 更新服务或检查 Windows 更新设置。",
   "Check Windows Update settings or retry later.": "请检查 Windows 更新设置或稍后重试。",
