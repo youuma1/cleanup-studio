@@ -58,7 +58,12 @@ try {
         $info.UseShellExecute=$false
         $info.WorkingDirectory=$root
         $info.CreateNoWindow=$true
-        foreach($argument in $arguments){$info.ArgumentList.Add($argument)}
+        # Windows PowerShell 5.1 (used by CI) has no ProcessStartInfo.ArgumentList.
+        function Quote-IsccArgument([string]$value){
+            if($value -notmatch '[\s"]'){return $value}
+            return '"' + (($value -replace '(\\*)"','$1$1\"') -replace '(\\+)$','$1$1') + '"'
+        }
+        $info.Arguments=($arguments | ForEach-Object { Quote-IsccArgument $_ }) -join ' '
         $process=[Diagnostics.Process]::Start($info)
         try {
             if(!$process.WaitForExit(300000)){
