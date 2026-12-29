@@ -29,7 +29,7 @@ internal sealed partial class Shell {
             HubAction.Copy=>rows.Length==1&&rows[0] is Package pkg&&(pkg.Manager=="WinGet"||!pkg.Pinned),
             HubAction.Export=>rows.Length==1&&rows[0] is "export" or "bundle",
             HubAction.Import=>rows.Length==1&&rows[0] is "bundle",
-            HubAction.Update=>rows.All(r=>r is Package) &&
+            HubAction.Update=>rows.All(r=>r is Package or SystemUpdate) &&
                 (rows.Length==1||rows.All(r=>r is Package {PinsUnknown:false} pkg && (pkg.Manager=="WinGet"||!string.IsNullOrEmpty(pkg.Available)))),
             HubAction.Uninstall=>rows.Length==1&&rows[0] is InstalledAppEntry,
             HubAction.Move=>rows.All(r=>r is ScanEntry),
@@ -43,6 +43,7 @@ internal sealed partial class Shell {
     }
 
     Dictionary<Guid,object> hubItems=new();
+    UpdateQueueGate activeGate;
     readonly Dictionary<string,string> lastSourceErrors=new(StringComparer.OrdinalIgnoreCase);
     readonly TweakHistoryStore tweaks=new(Workflow.Local);
     readonly UpdateIgnoreStore updateIgnores=new(Workflow.Local);
@@ -86,9 +87,11 @@ internal sealed partial class Shell {
             "pins"=>await ListPins(items,token),
             "history"=>WinGet.ReadHistory().OrderByDescending(x=>x.Utc).Select(x=>{
                 var reverse=UpdateSources.Reverse(x);
+                string info=(x.Manager??"")=="System"
+                    ?x.Source+(string.IsNullOrEmpty(x.ToVersion)?"":" · "+x.FromVersion+" → "+x.ToVersion)
+                    :x.Source+" · "+x.Id+" · "+x.FromVersion+(string.IsNullOrEmpty(x.ToVersion)?"":" → "+x.ToVersion);
                 return new {id=AddRow(items,(object)reverse??x),name=x.Name,
-                    info=x.Source+" · "+x.Id+" · "+x.FromVersion+(string.IsNullOrEmpty(x.ToVersion)?"":" → "+x.ToVersion),
-                    date=x.Utc,on=x.Success,key=(x.Manager??"WinGet")+"|"+x.Source+"|"+x.Id,
+                    info,date=x.Utc,on=x.Success,key=(x.Manager??"WinGet")+"|"+x.Source+"|"+x.Id,
                     reversible=reverse!=null,source=x.Source,installed=x.ToVersion,available=x.FromVersion};
             }).ToArray(),
             "winget"=>await ListWinGet(items,showUnknown,token),
@@ -137,6 +140,16 @@ internal sealed partial class Shell {
             on=pinned
         };
     }
+    static object SystemRow(SystemUpdate x,Guid id,bool privacy)=>new {
+        id,name=x.Name,key=x.Key,
+        idText=x.Kb.Length>0?x.Kb:x.Kind is "windows" or "driver"?"":x.Id,
+        info=privacy?"":x.Description,installed=x.Installed,available=x.Available,
+        source=x.Source,manager=x.Manager,change=x.Change,
+        pinned=false,pinsUnknown=false,system=true,kind=x.Kind,severity=x.Severity,
+        kb=x.Kb,sizeBytes=x.SizeBytes,requiresAdmin=x.RequiresAdmin,rebootRequired=x.RebootRequired,
+        canInstall=x.CanInstall,readOnly=x.ReadOnly,detailCode=x.DetailCode,
+        mayNeedAdmin=x.RequiresAdmin,duplicateOf=(string)null,running=false,on=false
+    };
     static async Task<PackageScan> ScanWindows(bool unknown,CancellationToken token){
         var scan=await WinGet.Check(token,unknown);
         if(scan.Packages.Count==0)return scan;
@@ -169,19 +182,25 @@ internal sealed partial class Shell {
     internal sealed record SourceBatch(string manager,string state,string reason,object[] rows);
     async Task<object> Center(int requestId,bool unknown,CancellationToken token,HashSet<string> onlySources=null){
         var items=onlySources!=null
-            ?hubItems.Where(kv=>kv.Value is not string && (kv.Value is not Package pkg||!onlySources.Contains(pkg.Manager)))
-                .ToDictionary(kv=>kv.Key,kv=>kv.Value)
+            ?hubItems.Where(kv=>kv.Value is not string && kv.Value switch {
+                Package pkg=>!onlySources.Contains(pkg.Manager),
+                SystemUpdate sys=>!onlySources.Contains(sys.Source),
+                _=>true
+            }).ToDictionary(kv=>kv.Key,kv=>kv.Value)
             :new Dictionary<Guid,object>();
         var rawBatches=new List<(string Name,string Error,string Reason,(Guid Id,Package Pkg)[] Entries)>();
+        var systemBatches=new List<SourceBatch>();
         var probes=UpdateSources.Probe();
         var missing=new List<object>();
         if(WinGet.PathToExe==null)missing.Add(new {manager="WinGet",reason="NotInstalled"});
         foreach(var probe in probes)
             if(probe.Tool==null)missing.Add(new {manager=probe.Name,reason=probe.Reason??"NotInstalled"});
         var selectedProbes=onlySources==null?probes:probes.Where(p=>onlySources.Contains(p.Name)).ToArray();
+        var systemSources=onlySources==null?SystemUpdates.Sources:SystemUpdates.Sources.Where(onlySources.Contains).ToArray();
         var activeNames=new List<string>();
         if(WinGet.PathToExe!=null&&(onlySources==null||onlySources.Contains("WinGet")))activeNames.Add("WinGet");
         foreach(var p in selectedProbes)if(p.Tool!=null)activeNames.Add(p.Name);
+        activeNames.AddRange(systemSources);
         if(operations.Active(requestId))Notify("source.plan",new {sources=activeNames.ToArray(),total=activeNames.Count},requestId);
         var ignores=updateIgnores.Load().ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
         IProgress<object> progress=new Progress<object>(batch=>{
@@ -198,6 +217,16 @@ internal sealed partial class Shell {
                 progress.Report(batch);
             }
         }
+        void PublishSystem(string source,List<SystemUpdate> rows,string state,string reason){
+            token.ThrowIfCancellationRequested();
+            lock(items){
+                var entries=rows.Select(x=>(AddRow(items,x),x)).ToArray();
+                var batch=new SourceBatch(source,state,reason,entries.Select(e=>SystemRow(e.x,e.Item1,prefs.Privacy)).ToArray());
+                systemBatches.Add(batch);
+                progress.Report(batch);
+            }
+        }
+        bool systemReboot=false;
         async Task Windows(){
             if(onlySources!=null&&!onlySources.Contains("WinGet"))return;
             if(WinGet.PathToExe==null)return;
@@ -208,16 +237,33 @@ internal sealed partial class Shell {
                 Publish(new("WinGet",[],"Failed"));
             }
         }
-        await Task.WhenAll(Task.Run(Windows,token),Task.Run(()=>UpdateSources.Scan(Publish,token,selectedProbes),token));
+        async Task SystemScan(){
+            if(systemSources.Length==0)return;
+            SystemScanResult scan;
+            try{scan=await SystemUpdates.ScanAsync(token);}
+            catch(OperationCanceledException){throw;}
+            catch(Exception e) when(e is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException){
+                scan=new SystemScanResult();
+                foreach(var source in systemSources)scan.States[source]=new SystemProbeResult{State="Failed",Reason="failed"};
+            }
+            systemReboot=scan.RebootRequired;
+            foreach(var source in systemSources){
+                var rows=scan.Rows.TryGetValue(source,out var list)?list:new List<SystemUpdate>();
+                scan.States.TryGetValue(source,out var state);
+                PublishSystem(source,rows,state?.State,state?.Reason);
+            }
+        }
+        await Task.WhenAll(Task.Run(Windows,token),Task.Run(()=>UpdateSources.Scan(Publish,token,selectedProbes),token),Task.Run(SystemScan,token));
         token.ThrowIfCancellationRequested();
         var allPackages=items.Values.OfType<Package>().ToArray();
         var duplicates=UpdateAdvisor.AnnotateDuplicates(allPackages);
         var running=UpdateAdvisor.FindRunningApps(allPackages).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var worker=AddRow(items,"bundle");
-        var batches=rawBatches.Select(b=>new SourceBatch(b.Name,b.Error,b.Reason,
+        var packageBatches=rawBatches.Select(b=>new SourceBatch(b.Name,b.Error,b.Reason,
             b.Entries.Select(e=>PackageRow(e.Pkg,e.Id,ignores,duplicates,running)).ToArray())).ToArray();
+        var batches=systemBatches.Concat(packageBatches).ToArray();
         hubItems=items;
-        return new {worker,checkedAt=DateTime.UtcNow,duplicates,running=running.ToArray(),batches,missing};
+        return new {worker,checkedAt=DateTime.UtcNow,duplicates,running=running.ToArray(),batches,missing,rebootRequired=systemReboot};
     }
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
@@ -305,19 +351,50 @@ internal sealed partial class Shell {
         }
         if(action==HubAction.Update){
             if(!p.TryGetProperty("confirmed",out var ok)||!ok.GetBoolean())throw new OperationCanceledException();
-            var packages=rows.Cast<Package>().ToArray();
+            if(rows[0] is SystemUpdate system){
+                token.ThrowIfCancellationRequested();
+                hubItems=new();
+                post=false;
+                activity?.Report("0/1");
+                if(operations.Active(req.Id))Notify("package",new{step=1,total=1,key=system.Key,name=prefs.Privacy?"????":system.Name},req.Id);
+                var applied=await Task.Run(()=>SystemUpdates.Apply(system,token),token);
+                try{auditLog.Append("system-update",1,0,applied.Success?"ok":"failed",false,system.Kind);}
+                catch(Exception error) when(error is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
+                bool systemHistorySaved=true;
+                try{
+                    await Task.Run(()=>WinGet.AppendHistory([new WinGetHistoryEntry{
+                        Utc=DateTime.UtcNow.ToString("O"),SessionId=Guid.NewGuid().ToString(),
+                        Id=system.Id,Name=system.Name,FromVersion=system.Installed,ToVersion=system.Available,
+                        Manager="System",Source=system.Source,Success=applied.Success,Message=applied.Reason
+                    }]),CancellationToken.None);
+                }catch(Exception error) when(error is IOException or UnauthorizedAccessException or InvalidOperationException){
+                    systemHistorySaved=false;
+                    System.Diagnostics.Debug.WriteLine(error.GetType().Name);
+                }
+                return new {historySaved=systemHistorySaved,done=applied.Success?1:0,results=new[]{
+                    new {id=system.Id,key=system.Key,name=prefs.Privacy?"????":system.Name,state=applied.State,
+                        code=applied.Code,reason=applied.Reason,retryable=applied.Retryable,
+                        detail=prefs.Privacy?null:applied.Detail,success=applied.Success}
+                }};
+            }
+            var packages=rows.Cast<Package>().OrderBy(UpdateAdvisor.QueueRank).ToArray();
             token.ThrowIfCancellationRequested();
             hubItems=new();
             post=false;
             // Capture the UI synchronization context before starting the WinGet worker.
             var bar=activity;
-            var updates=await WinGet.Update(packages,token,new Progress<(int step,int total,string name)>(p=>{
+            using var gate=new UpdateQueueGate();
+            activeGate=gate;
+            List<PackageUpdate> updates;
+            try{
+                updates=await WinGet.Update(packages,token,new Progress<(int step,int total,string name)>(p=>{
                 if(!operations.Active(req.Id))return;
                 try {
                     bar?.Report($"{p.step-1}/{p.total}");
                     Notify("package",new{p.step,p.total,key=packages[p.step-1].Key,name=prefs.Privacy?"••••":p.name},req.Id);
                 } catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
-            }),includeUnknown:includeUnknown);
+                }),includeUnknown:includeUnknown,wait:gate.Wait);
+            }finally{activeGate=null;}
             var session=Guid.NewGuid().ToString();
             var entries=updates.Select(u=>new WinGetHistoryEntry{Utc=DateTime.UtcNow.ToString("O"),SessionId=session,
                 Id=u.Package.Id,Name=u.Package.Name,FromVersion=u.Package.Installed,ToVersion=u.Package.Available,
@@ -330,7 +407,7 @@ internal sealed partial class Shell {
                 historySaved=false;
                 System.Diagnostics.Debug.WriteLine(error.GetType().Name);
             }
-            return new {historySaved,done=entries.Count(x=>x.Success),results=rows.Cast<Package>().Select((pkg,i)=>{
+            return new {historySaved,done=entries.Count(x=>x.Success),results=packages.Select((pkg,i)=>{
                 var u=updates.ElementAtOrDefault(i);
                 return new {
                     id=pkg.Id,key=pkg.Key,name=prefs.Privacy?"••••":pkg.Name,

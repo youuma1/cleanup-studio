@@ -129,7 +129,7 @@ namespace CleanupStudio {
             });
         }
         internal static void WalkDirect(string root,ScanTotals stats,CancellationToken cancel,bool includeCloud,
-            Action<string> onEnterDirectory,ScanFileVisitor onEntry) {
+            Action<string> onEnterDirectory,Action<string,string> onDirectory,ScanFileVisitor onEntry) {
             cancel.ThrowIfCancellationRequested();
             string fullRoot=Path.GetFullPath(root);
             var pending=new Stack<(WalkDirItem entry,int depth)>();
@@ -171,12 +171,13 @@ namespace CleanupStudio {
                             Interlocked.Increment(ref stats.Directories);
                             string dirName=view.Name.ToString();
                             string dirPath=string.Concat(view.DirPrefix,dirName);
+                            onDirectory(dirName,dirPath);
                             pending.Push((new WalkDirItem{Path=dirPath,Id=view.Id,HasIdentity=view.Id.Valid},depth+1));
                         } else {
                             Interlocked.Increment(ref stats.Files);
                             Interlocked.Add(ref stats.Bytes,view.LocalBytes);
+                            onEntry(ref view);
                         }
-                        onEntry(ref view);
                     });
                 }
             } finally {

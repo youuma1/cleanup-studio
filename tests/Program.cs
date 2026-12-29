@@ -237,6 +237,22 @@ OperationIdentityTests.Run(sandbox);
 RpcConcurrencyTests.Run();
 AiDependencyTests.Run(sandbox,Check);
 ForecastTests.Run(sandbox);
+{
+    string tree=Path.Combine(sandbox,"category-storage");
+    string mixed=Path.Combine(tree,"mixed"),single=Path.Combine(tree,"single");
+    foreach(var folder in new[]{mixed,single}){
+        FileGuard.CreateSettingsDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder,"a.txt"),new byte[3]);
+        File.WriteAllBytes(Path.Combine(folder,"b.txt"),new byte[5]);
+    }
+    File.WriteAllBytes(Path.Combine(mixed,"photo.jpg"),new byte[7]);
+    var scan=DiskAnalyzer.Analyze(tree,default,null,null,null,0,20,20,2);
+    Check(scan.CategoryBreakdown.Count(x=>x.FileCount>0)==2,"mixed categories retained");
+    Check(scan.RemoveFileFromTree(Path.Combine(single,"a.txt"),3)&&scan.RemoveDirectoryFromTree(single)
+        &&scan.CategoryBreakdown.Sum(x=>x.TotalBytes)==15,"single category subtree after individual removal");
+    Check(scan.RemoveDirectoryFromTree(mixed)&&scan.CategoryBreakdown.All(x=>x.TotalBytes==0&&x.FileCount==0),
+        "mixed category subtree removes pre-promotion counts");
+}
 PrivacyTests.Run(sandbox);
 if(args is ["--sprint1"])return;
 var local=Path.Combine(sandbox,"Local");
@@ -787,6 +803,8 @@ UpdaterTests.Run(sandbox,Check,Reject);
     RegressionTests.Run(sandbox,Check,Reject);
     EdgeCaseFuzzTests.Run(sandbox,Check,Reject);
     UpdateAdvisorTests.Run(sandbox,Check,Reject);
+    SystemUpdatesTests.Run(Check);
+    SelfUpdateTests.Run(sandbox,Check,Reject);
 if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");Check(true,"Renderer crash recovery and HWND shutdown");}
 Console.WriteLine($"{passed} passed");
 

@@ -1,10 +1,12 @@
 using System.Threading;
+using System.Net.Http;
 
 namespace CleanupStudio;
 
 internal sealed partial class Shell {
     object updateInfo;
     UpdatePackage package;
+    InstallContext installContext;
     int checkGeneration;
 
     internal static bool Due(AppSettings.SettingsData settings,DateTime now)=>
@@ -23,17 +25,20 @@ internal sealed partial class Shell {
 
     async Task<object> CheckRelease(CancellationToken token){
         int generation=++checkGeneration;
-        package=null;updateInfo=null;lastReleaseUrl=null;
+        package=null;installContext=null;updateInfo=null;lastReleaseUrl=null;
         var result=await ReleaseChecker.CheckLatestAsync(token);
-        string target=Environment.ProcessPath,command=UpdatePackage.Manager(target);
+        string target=Environment.ProcessPath??"";
+        var context=await Task.Run(()=>InstallMode.Detect(target),token);
+        string command=context.Command;
         UpdatePackage selected=null;
-        if(result.UpdateAvailable&&!result.VersionOnly&&command==""){
-            try{
-                selected=await Task.Run(()=>{
-                    using var file=FileGuard.OpenRegularRead(target,true);
-                    return UpdatePackage.Select(result,UpdatePackage.Variant(file.Stream));
-                },token);
-            }catch(Exception) when(!token.IsCancellationRequested){ /* Release page only. */ }
+        string unavailable=null;
+        if(result.UpdateAvailable&&!result.VersionOnly&&!context.IsManaged){
+            if(context.PortablePathTooLong)unavailable="pathTooLong";
+            else try{
+                selected=await Task.Run(()=>UpdatePackage.SelectFor(result,context),token);
+            }catch(Exception error) when(error is InvalidDataException or InvalidOperationException or FormatException or ArgumentException){
+                unavailable=error is InvalidOperationException?"missingAsset":"releaseUnavailable";
+            }
         }
         token.ThrowIfCancellationRequested();
         if(generation!=checkGeneration||closing)throw new OperationCanceledException();
@@ -48,52 +53,65 @@ internal sealed partial class Shell {
             }
         }
         lastReleaseUrl=result.ReleaseUrl;
+        bool writable=target.Length>0&&UpdateSwap.Writable(target);
+        bool install=selected!=null&&(context.IsInstaller
+            ?context.Scope=="machine"||writable
+            :context.IsPortable&&writable);
+        bool needsAdmin=context.IsInstaller&&(InstallMode.NeedsRunAs(context)||context.Scope=="machine"||!writable);
+        if(selected!=null&&context.IsInstaller&&context.Scope=="user"&&!writable){
+            selected=null;
+            unavailable="readOnly";
+        }
+        if(selected!=null&&context.IsPortable&&!writable){
+            selected=null;
+            unavailable="readOnly";
+        }
         package=selected;
+        installContext=context;
         auditLog.Append("update-check",1,0,"ok",false,$"v{result.LatestVersion}");
         return updateInfo=new {
             currentVersion=result.CurrentVersion,latestVersion=result.LatestVersion,
             updateAvailable=result.UpdateAvailable,changelog=result.Changelog,
             checkedAt=DateTime.UtcNow,versionOnly=result.VersionOnly,
             releaseUrl=result.ReleaseUrl,publishedAt=result.PublishedAt,
-            command,bytes=selected?.Zip.Size??0,install=selected!=null&&UpdateSwap.Writable(target)
+            command,bytes=selected?.Zip.Size??0,
+            install=install&&selected!=null,
+            mode=context.Kind.ToString().ToLowerInvariant(),scope=context.Scope,
+            arch=context.Arch,flavor=context.Flavor,file=selected?.Zip.Name??"",
+            needsAdmin,hash="",unavailable=unavailable??(result.UpdateAvailable&&!result.VersionOnly&&!context.IsManaged&&selected==null?"releaseUnavailable":"")
         };
     }
 
     async Task InstallUpdate(int operation,CancellationToken cancel){
-        var plan=package??throw new InvalidOperationException();
-        string target=Environment.ProcessPath;
-        if(!UpdateSwap.Writable(target))throw new IOException();
+        var plan=package??throw new UpdateException("releaseUnavailable");
+        var context=installContext??throw new UpdateException("releaseUnavailable");
+        string target=Environment.ProcessPath??"";
+        var live=await Task.Run(()=>InstallMode.Detect(target),cancel);
+        if(live.Kind!=context.Kind||live.Scope!=context.Scope||live.Arch!=context.Arch||live.Flavor!=context.Flavor||
+            !string.Equals(live.AppDir,context.AppDir,StringComparison.OrdinalIgnoreCase))
+            throw new UpdateException("changed");
+        if(!context.IsInstaller&&!context.IsPortable)throw new UpdateException("managed");
         using var limit=CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        limit.CancelAfter(TimeSpan.FromMinutes(10));
+        limit.CancelAfter(TimeSpan.FromMinutes(20));
         var token=limit.Token;
         IProgress<long> progress=new Progress<long>(n=>Notify("updates.progress",n,operation));
-        await Task.Run(async ()=>{
-            var id=Guid.NewGuid();
-            string dir=UpdateSwap.Stage(target,id),next=Path.Combine(dir,UpdatePackage.Executable);
-            using var parent=FileGuard.HoldDirectory(Path.GetDirectoryName(target));
-            FileGuard.CreateSettingsDirectory(dir);
-            FileGuard.ValidateSettingsDirectory(dir);
-            try{
-                string hash;
-                using(var lease=FileGuard.HoldDirectory(dir))
-                using(var handle=FileGuard.CreateExclusiveNewFile(Path.Combine(dir,"archive.zip")))
-                using(var zip=new FileStream(handle,FileAccess.ReadWrite)){
-                    FileGuard.DeleteOpenHandle(handle);
-                    await plan.Download(zip,progress.Report,token);
-                    using var output=new FileStream(FileGuard.CreateExclusiveNewFile(next),FileAccess.ReadWrite);
-                    await UpdatePackage.Extract(zip,output,token);
-                    output.Flush(true);
-                    if(UpdatePackage.Variant(output)!=plan.Zip.Name)throw new InvalidDataException();
-                    hash=UpdateSwap.Digest(output);
-                }
-                token.ThrowIfCancellationRequested();
-                UpdateSwap.HandOff(id,hash,token);
-            }catch{
-                UpdateSwap.Clean(dir,UpdatePackage.Executable);
-                throw;
-            }
-        },token);
+        void Stage(string name,string hash){
+            if(operations.Active(operation))Notify("updates.stage",new {stage=name,hash},operation);
+        }
+        try{
+            await Task.Run(async ()=>{
+                if(context.IsInstaller)await SelfUpdate.ApplyInstaller(plan,context,progress.Report,Stage,token);
+                else await SelfUpdate.ApplyPortable(plan,context,progress.Report,Stage,token);
+            },token);
+        }catch(Exception error){
+            if(error is OperationCanceledException)throw;
+            if(error is UpdateException)throw;
+            if(error is HttpRequestException||error is InvalidDataException||error is IOException||error is UnauthorizedAccessException||error is System.ComponentModel.Win32Exception||error is InvalidOperationException)
+                throw new UpdateException(error is InvalidDataException?"checksum":error is HttpRequestException?"network":"installFailed",error);
+            throw;
+        }
         package=null;
+        installContext=null;
         closing=true;
     }
 }

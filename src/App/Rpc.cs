@@ -110,7 +110,7 @@ internal static class Rpc {
                 p.GetProperty("unknown").GetBoolean();
                 if(count==3){
                     Require(hubTab=="center"&&p.TryGetProperty("sources",out var srcs)&&srcs.ValueKind==JsonValueKind.Array&&
-                        srcs.GetArrayLength() is >0 and <=24&&srcs.EnumerateArray().All(s=>UpdateSources.IsKnownSource(s.GetString())));
+                        srcs.GetArrayLength() is >0 and <=32&&srcs.EnumerateArray().All(s=>UpdateSources.IsKnownSource(s.GetString())||SystemUpdates.IsKnownSource(s.GetString())));
                 }else Require(count==2);
                 break;
             }

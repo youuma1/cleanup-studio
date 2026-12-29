@@ -14,15 +14,15 @@
  $effect(()=>{if(focusNonce){group='';filter=''}})
  const labels=$derived(labelsFor(t))
  const groups=['Explorer','Taskbar','Input','Start & privacy','Windows AI diagnostics']
- const filters=['Zero UAC','With history','Drift','After Windows update','Unavailable']
+ const filters=['Zero UAC','With history','Drift','After Windows update','Unavailable','Selected','Caution']
  const presets=['Clean & Safe','Windows 11 Classic','Performance & Visuals','Fewer recommendations','Developer','Gaming & Speed','Undo my changes']
  const sets:string[][]=[
   ['extensions','explorer.launchToPc','explorer.noSyncAds','privacy.noTips','privacy.noLockTips','privacy.noFinishSetupNag'],
   ['explorer.classicMenu','explorer.compactMode','explorer.noClipchampMenu','taskbar.alignLeft','taskbar.hideWidgets','taskbar.hideTaskView','taskbar.hideSearch','taskbar.hideCopilotButton'],
-  ['ux.snappyMenus','ux.disableTransparency','ux.bestPerformanceVisuals','ux.fastShutdown','explorer.separateProcess','gaming.disableGameDvr'],
+  ['ux.snappyMenus','ux.disableTransparency','ux.bestPerformanceVisuals','explorer.separateProcess','gaming.disableGameDvr'],
   ['explorer.searchHistory','start.section','start.sites','spotlight.thirdParty','privacy.tailored','privacy.advertisingId','privacy.noTips','privacy.noLockTips','privacy.noConsumerFeatures','privacy.noFeedbackPrompts','privacy.noFinishSetupNag','privacy.noSearchHighlights'],
   ['extensions','hidden','explorer.fullPath','explorer.classicMenu','explorer.statusBar','explorer.noSharingWizard','explorer.separateProcess','taskbar.endTask','taskbar.lastActiveClick','taskbar.clockSeconds'],
-  ['input.noMouseAccel','input.noStickyKeysPrompt','input.noFilterKeysPrompt','input.noToggleKeysPrompt','gaming.disableGameDvr','gaming.disableFsoGlobal','gaming.hideGameBarTips','ux.snappyMenus','ux.fastShutdown']
+  ['input.noMouseAccel','input.noStickyKeysPrompt','input.noFilterKeysPrompt','input.noToggleKeysPrompt','gaming.disableGameDvr','gaming.hideGameBarTips','ux.snappyMenus']
  ]
  let rows=$state<Row[]>([]),picked=$state<string[]>([]),undo=$state(false),group=$state(''),filter=$state('')
  let notice=$state(''),profile=$state(''),feedback=$state(''),refresh=$state(false)
@@ -34,6 +34,9 @@
  const available=(x:Row)=>!x.blocked&&!x.on
  const statusKey=(x:Row)=>x.conflict?'Conflict':x.reason?'Unavailable':x.on?'Applied':x.drift?'Drift':'Default'
  const effectMap:Record<string,string>={
+  'input.focusScroll':'input.focusScroll.effect',
+  'explorer.showAllFolders':'explorer.showAllFolders.effect',
+  'explorer.ntfsColor':'explorer.ntfsColor.effect',
   'extensions':'Check the real file suffix',
   'hidden':'Includes AppData',
   'explorer.launchToPc':'Open drives with Win+E',
@@ -90,15 +93,22 @@
  const saved=$derived(rows.filter(x=>x.saved))
  const desired=$derived(saved.filter(x=>x.stage))
  const matches=$derived(searchMatcher(query))
+ const caution=(x:Row)=>['ux.fastShutdown','gaming.disableFsoGlobal','taskbar.endTask','explorer.noSharingWizard','gaming.disableGameDvr'].includes(x.id)
+ const pickedIds=$derived(new Set(picked))
  const visible=$derived(rows.filter(x=>{
   if(group&&group!==category(x))return false
-  if(filter&&![!ai(x),x.saved,x.drift,x.buildChanged,!!x.reason&&!ai(x)][filters.indexOf(filter)])return false
+  if(filter&&![!ai(x),x.saved,x.drift,x.buildChanged,!!x.reason&&!ai(x),pickedIds.has(x.id),caution(x)][filters.indexOf(filter)])return false
   return matches([x.id,labels[x.id],description(x),privacy?'':x.diff?.map(d=>d.path.split('\\').pop()).join(' ')].join(' '))
  }))
- const hidden=$derived(picked.filter(id=>!visible.some(x=>x.id===id)).length)
+ const hidden=$derived(picked.length-visible.filter(x=>pickedIds.has(x.id)).length)
+ let filterSelect:HTMLSelectElement
+ function revealPicked(){
+  query='';group='';filter='Selected'
+  filterSelect.focus()
+ }
  const repair=$derived(rows.filter(x=>x.drift&&available(x)&&picked.includes(x.id)).map(x=>x.id))
  const value=(s:string)=>!s||s==='invalid'||s==='unavailable'?t('Unavailable'):s==='denied'?t('Access denied'):s.startsWith('missing')||s==='Unavailable'?t(s):s
- function clear(){picked=[];undo=false;feedback=''}
+ function clear(){if(filter==='Selected')filter='';picked=[];undo=false;feedback=''}
  function select(ids:string[]){
   clear()
   picked=rows.filter(x=>ids.includes(x.id)&&available(x)).map(x=>x.id)
@@ -117,7 +127,7 @@
  async function load(method='list'){
   rows=await call<Row[]>('tweaks.'+method)
   picked=picked.filter(id=>rows.some(x=>x.id===id&&(undo?x.saved:available(x))))
-  if(!picked.length)undo=false
+  if(!picked.length){undo=false;if(filter==='Selected')filter=''}
  }
  onMount(()=>{void tick().then(()=>run(()=>load()))})
  async function transfer(output:boolean){
@@ -129,7 +139,7 @@
    feedback=t('Invalid profile')
    if(!output&&profile.length<=32768)try{
     const ids=JSON.parse(profile)?.ids
-    if(Array.isArray(ids)&&ids.some(id=>!tweakIds.slice(0,50).includes(id)))feedback=t('Unknown ID')
+    if(Array.isArray(ids)&&ids.some(id=>!tweakIds.includes(id)||id.startsWith('ai.')))feedback=t('Unknown ID')
    }catch{}
   }
  }
@@ -176,26 +186,22 @@
 
 <article class="overview">
  <div class="line overview-head">
-  <strong>{t('Profile')}</strong>
+  {#if desired.length}
   <span class="positive">{t('Matching')} · {desired.filter(x=>x.on&&!review(x)).length}</span>
   <span>{t('Drift')} · {desired.filter(x=>x.drift).length}</span>
   <span>{t('Needs review')} · {desired.filter(review).length}</span>
   {#if desired.some(x=>x.buildChanged)}<b>{t('After Windows update')} · {desired.filter(x=>x.buildChanged).length}</b>{/if}
+  {/if}
   <div class="overview-tools">
    {#if repair.length}<button class="active" disabled={undo} onclick={()=>prepare(repair)}>{t('Restore selected')} · {repair.length}</button>{/if}
    <button onclick={()=>run(()=>load('recheck'))}>{t('Recheck')}</button>
    {#if demo}<button onclick={()=>run(()=>load('simulate'))}>{t('Simulate Windows update')}</button>{/if}
   </div>
  </div>
- <div class="preset-chips" role="group" aria-label={t('Profile')}>
-  {#each presets.slice(0,6) as p,idx}
-   <button type="button" class="chip" onclick={()=>preset(idx)}>{t(p)}</button>
-  {/each}
- </div>
  <div class="line filter-bar">
   <input class="field search-field" data-search aria-label={t('Search')} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query}/>
   <select aria-label={t('Category')} bind:value={group}><option value="">{t('All')}</option>{#each groups as g}<option value={g}>{t(g)}</option>{/each}</select>
-  <select aria-label={t('Filter')} bind:value={filter}><option value="">{t('Filter')}</option>{#each filters as f}<option value={f}>{t(f)}</option>{/each}</select>
+  <select bind:this={filterSelect} aria-label={t('Filter')} bind:value={filter}><option value="">{t('Filter')}</option>{#each filters as f}<option value={f} disabled={f==='Selected'&&!picked.length}>{t(f)}{f==='Selected'?' · '+picked.length:''}</option>{/each}</select>
   <select aria-label={t('Profile')} onchange={e=>{preset(e.currentTarget.selectedIndex-1);e.currentTarget.selectedIndex=0}}>
    <option disabled selected>{t('Profile')}</option>{#each presets as p}<option>{t(p)}</option>{/each}
   </select>
@@ -208,6 +214,7 @@
    <button disabled={!picked.length||undo} onclick={()=>run(()=>transfer(true))}>{t('Export preset')}</button>
   </div>
  </details>
+ <p class="safety-note">{t('53 reversible tweaks and 3 read-only diagnostics. Every change can be undone here.')}</p>
  {#if feedback}<p role="status">{feedback}</p>{/if}
 </article>
 {#each groups as g}
@@ -228,13 +235,13 @@
      <div class="line">
       <div class="tweak-info">
        <label for={'tw-'+x.id}>{labels[x.id]}</label>
-       <p class="effect">{tweakEffect(x)}</p>
+       <p class="effect">{#if caution(x)}<b class="warning">{t('Caution')} · </b>{/if}{tweakEffect(x)}</p>
        <TweakPreview id={x.id}/>
       </div>
       <div class="tweak-ctrl">
        <span class={['status-pill', { positive: x.on, warning: x.conflict||x.drift }]}>{t(statusKey(x))}</span>
        {#if x.saved}<button onclick={()=>prepare([x.id],true)}>{t('Undo')}</button>{/if}
-       <input id={'tw-'+x.id} class="switch" type="checkbox" role="switch" aria-checked={picked.includes(x.id)} disabled={undo?!x.saved:!available(x)} value={x.id} checked={picked.includes(x.id)} onchange={e=>{picked=e.currentTarget.checked?[...picked,x.id]:picked.filter(id=>id!==x.id);if(!picked.length)undo=false}}/>
+       <input id={'tw-'+x.id} class="switch" type="checkbox" role="switch" aria-checked={picked.includes(x.id)} disabled={undo?!x.saved:!available(x)} value={x.id} checked={picked.includes(x.id)} onchange={e=>{picked=e.currentTarget.checked?[...picked,x.id]:picked.filter(id=>id!==x.id);if(!picked.length)clear()}}/>
       </div>
      </div>
      {#if x.reason}{t(x.reason)}{/if}
@@ -259,7 +266,7 @@
  <div class="dock-start">
   {#if notice}<span role="status">{notice}</span>{/if}
   {#if refresh}<button onclick={()=>run(async()=>{if(!await call('tweaks.refresh'))throw Error();refresh=false})}>{t('ExplorerRefresh')}</button>{/if}
-  {#if hidden}<b>{t('Hidden by filter')} · {hidden}</b>{/if}
+  {#if hidden}<button onclick={revealPicked}>{t('Hidden by filter')} · {hidden}</button>{/if}
   {#if picked.length}<button onclick={clear}>{t('Clear')}</button>{/if}
  </div>
  {#if picked.length}<div class="dock-center">
@@ -274,6 +281,7 @@
    {const x=$derived(rows.find(x=>x.id===row.id)!)}
    <section class="entry">
     <strong>{labels[row.id]}</strong>
+    {#if !reversing&&caution(x)}<p class="warning">{t('Caution')} · {tweakEffect(x)}</p>{/if}
     {#if row.conflict}<b>{t('Conflict')} · {t('Skipped')}</b>
      {#each row.diff??[] as d}<code>{@render registryPath(d.path)} · {d.kind} · {value(d.now)}</code>{/each}
     {:else}{@render diff(row,reversing)}{/if}
@@ -289,7 +297,10 @@
  .overview{display:block;padding:14px 18px}
  .overview-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
  .overview-tools button{padding:6px 11px;font-size:12.5px}
- .filter-bar{margin-top:10px}
+ .overview .filter-bar{margin-top:8px;display:grid;grid-template-columns:1.55fr repeat(3,minmax(0,1fr))}
+ .safety-note{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+ .filter-bar select{min-width:0;width:100%}
+ @media(max-width:800px){.overview .filter-bar{grid-template-columns:repeat(2,minmax(0,1fr))}}
  .search-field{flex:2 1 180px;width:auto}
  .line{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
  select{margin:0;flex:1 1 125px;max-width:100%}
@@ -313,9 +324,6 @@
  .warning{font-weight:bold;color:var(--ink)}
  details{padding:7px 0 0}
  code{display:block;color:var(--muted);margin:8px 0;white-space:normal}
- .preset-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
- .chip{padding:5px 12px;border-radius:999px;font-size:12.5px;font-weight:580;background:var(--surface-recessed);border:1px solid var(--hairline);color:var(--ink)}
- .chip:hover:not(:disabled){background:var(--tint);color:var(--mint);border-color:color-mix(in srgb,var(--mint) 40%,var(--hairline))}
  .bar{max-height:40vh;overflow:auto}
  .bar .active{color:var(--bg);background:var(--mint)}
  dialog .entry{display:block;min-height:0}

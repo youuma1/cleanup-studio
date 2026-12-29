@@ -7,14 +7,15 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean}
- type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
- type UpdateResult={id?:string,key?:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
+ type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string}
+ type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
+ type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
  import {t} from './locale.svelte'
  type Batch={manager:string,state?:string,reason?:string,rows:Row[]}
  type MissingSource={manager:string,reason:string}
  let extended=$state(false),source=$state(''),manual=$state(false)
+ try{extended=localStorage.getItem('cleanup-studio-all-sources')==='1'}catch{}
  let batches=$state.raw<Batch[]>([])
  let missing=$state.raw<MissingSource[]>([])
  let planned=$state.raw<string[]>([])
@@ -31,7 +32,7 @@
   const timer=setInterval(()=>now=Date.now(),60000)
   return ()=>clearInterval(timer)
  })
- const isManual=(r:Row)=>!!r.manager&&r.manager!=='WinGet'&&!r.available
+ const isManual=(r:Row)=>!r.system&&!!r.manager&&r.manager!=='WinGet'&&!r.available
  function classifyChange(r:Row){
   if(r.change)return r.change
   if(isManual(r))return 'manual'
@@ -46,7 +47,18 @@
   return 'patch'
  }
  function changeLabel(kind:string){
-  return kind==='major'?t('Major'):kind==='minor'?t('Minor'):kind==='patch'?t('Patch'):''
+  return kind==='major'?t('Major'):kind==='minor'?t('Minor'):kind==='patch'?t('Patch'):kind==='system'?t('System'):kind==='component'?t('Component'):''
+ }
+ function systemKindLabel(kind:string){
+  return kind==='driver'?t('Drivers'):kind==='windows'?t('Windows Update'):kind==='defender'?t('Defender'):kind==='wsl'?'WSL':kind==='runtime'?t('Runtimes'):t('System')
+ }
+ function systemDetail(x:Row){
+  if(x.detailCode==='defenderReady')return t('Updates Microsoft Defender antivirus definitions.')
+  if(x.detailCode==='defenderDisabled')return t('Microsoft Defender is disabled or managed by another security product.')
+  if(x.detailCode==='wslReady')return t('Updates WSL 2 using the official wsl --update command.')
+  if(x.detailCode==='wslMissing')return t('WSL is not installed. Install it from Windows Features or Microsoft Store.')
+  if(x.detailCode==='runtimeManaged')return t('Updates arrive with Windows Update or the app installer.')
+  return x.info??''
  }
  function ageLabel(ts:number|null){
   if(!ts)return ''
@@ -59,9 +71,18 @@
  }
  function center(){
   extended=!extended
+  try{localStorage.setItem('cleanup-studio-all-sources',extended?'1':'0')}catch{}
   return open('winget')
  }
  let current=$state<{step:number,total:number,name:string,key?:string}>()
+ let paused=$state(false)
+ async function togglePause(){
+  if(!current||busy!=='hub')return
+  try{
+   await call(paused?'queue.resume':'queue.pause')
+   paused=!paused
+  }catch{note=t('Operation unavailable or failed')}
+ }
  $effect(()=>{
   const update=(e:Event)=>current=(e as CustomEvent).detail
   events.addEventListener('package',update)
@@ -89,25 +110,37 @@
  const wing=$derived(['winget','pins','history'].includes(tab))
  let showSystem=$state(false)
  const matched=$derived.by(()=>{
+  if(!query.trim())return rows
   const matches=searchMatcher(query)
-  return rows.filter(x=>matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??'')+' '+classifyChange(x)+' '+(x.duplicateOf??'')))
+  return rows.filter(x=>matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??'')+' '+(tab==='winget'?classifyChange(x):'')+' '+(x.duplicateOf??'')))
  })
  const protectedCount=$derived(matched.filter(x=>x.risk==='protected').length)
- const hasMajor=$derived(actionable.some(x=>classifyChange(x)==='major'))
- const hasDuplicates=$derived(actionable.some(x=>!!x.duplicateOf))
- const startupMatch=(x:Row,k:string)=>k==='all'||(k==='broken'?x.broken:k==='on'?x.on:!x.on)
+ // Remember exact repeated offers only for the lifetime of this view.
+ let repeated=$state.raw(new Set<string>())
+ const offer=(x:Row)=>JSON.stringify([x.key,x.installed,x.available])
+ const repeats=(x:Row)=>!!repeated.size&&repeated.has(offer(x))
+ function bulkCandidate(x:Row){
+  if(x.system||x.pinned||x.pinsUnknown||x.duplicateOf||x.running||repeats(x)||!known(x.installed)||!known(x.available))return false
+  // Exclude numeric downgrades and equivalent versions. Opaque hashes still need manual review in the plan.
+  return classifyChange(x)!=='unknown'||![x.installed,x.available].every(v=>/^[vV=]?[0-9]+(?:[.][0-9]+){1,3}$/.test(v!.trim()))
+ }
+ const startupMatch=(x:Row,k:string)=>k==='all'||(k==='critical'?x.critical:k==='broken'?x.broken:k==='on'?x.on:!x.on)
  const visible=$derived.by(()=>{
   const list=matched.filter(x=>{
    if(tab==='winget'){
     if(extended&&(isManual(x)!==manual||(source&&source!==x.manager)))return false
     if(wingetFilter==='pinned')return !!x.pinned
     if(wingetFilter==='unpinned')return !x.pinned
-    if(wingetFilter==='safe')return !x.pinned&&!x.duplicateOf&&!x.pinsUnknown&&['patch','minor'].includes(classifyChange(x))
+    if(wingetFilter==='safe')return bulkCandidate(x)&&['patch','minor'].includes(classifyChange(x))
+    if(wingetFilter==='system')return !!x.system
+    if(wingetFilter==='driver')return x.kind==='driver'
+    if(wingetFilter==='review')return repeats(x)||classifyChange(x)==='unknown'
     if(wingetFilter==='major')return classifyChange(x)==='major'
+    if(wingetFilter==='running')return !!x.running
     if(wingetFilter==='dup')return !!x.duplicateOf
     return true
    }
-   if(tab==='appx')return showSystem||x.risk!=='protected'
+   if(tab==='appx')return filter==='all'?(showSystem||x.risk!=='protected'):x.risk===filter
    return tab!=='startup'||startupMatch(x,filter)
   })
   if(tab==='appx')list.sort((a,b)=>Number(a.risk==='protected')-Number(b.risk==='protected'))
@@ -118,7 +151,7 @@
   if(busy)return
   busy='hub';note=details='';refreshError=false
   try{await fn()}catch(e){note=e===-32800?t('Cancelled'):copy?t('Copy failed'):t('Operation unavailable or failed')}
-  finally{current=undefined;busy='';loading=false}
+  finally{current=undefined;busy='';loading=false;paused=false}
  }
  function reset(key:string){
   tab=key;query='';filter='all';wingetFilter='all';picked=[];rows=[];data=undefined;bundlePreview=[]
@@ -206,15 +239,19 @@
   events.addEventListener('source.plan',onPlan)
   events.addEventListener('source.ready',onBatch)
   try{
-   const response=await call<{worker:string,checkedAt?:string,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[]}>('hub.list',{tab:'center',unknown,sources:targets})
+   const response=await call<{worker:string,checkedAt?:string,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[],rebootRequired?:boolean}>('hub.list',{tab:'center',unknown,sources:targets})
    const next=response.batches
    batches=targets?[...batches.filter(b=>!targets.includes(b.manager)),...next]:next
-   if(source&&!batches.some(b=>b.manager===source)){source='';manual=false}
+   if(source){
+    const active=batches.find(b=>b.manager===source)
+    if(!active)source=''
+    manual=!!active?.rows.some(isManual)
+   }else if(!batches.some(b=>b.rows.some(isManual)))manual=false
    missing=response.missing??[]
    rows=batches.flatMap(b=>b.rows)
    applyCenterMeta(response.duplicates,response.running)
    if(!targets)checkedAt=response.checkedAt?Date.parse(response.checkedAt):Date.now()
-   data={worker:response.worker,rows:[],state:actionable.length?'updates':'current'}
+   data={worker:response.worker,rows:[],state:actionable.length?'updates':'current',rebootRequired:response.rebootRequired}
   }catch(e){
    if(!targets){rows=[];batches=[];missing=[]}
    throw e
@@ -252,15 +289,44 @@
   if(ids.length)return act('update',ids)
   return open('winget')
  }
- const unpinnedVisible=$derived(visible.filter(x=>!x.pinsUnknown&&!x.pinned&&!x.duplicateOf&&known(x.installed)&&known(x.available)))
- const safeVisible=$derived(unpinnedVisible.filter(x=>['patch','minor'].includes(classifyChange(x))))
+ const unpinnedVisible=$derived(visible.filter(bulkCandidate))
  const confirmMajorCount=$derived(confirmRows.filter(x=>classifyChange(x)==='major').length)
  const confirmAdminCount=$derived(confirmRows.filter(x=>!!x.mayNeedAdmin).length)
  const confirmRunning=$derived(confirmRows.filter(x=>!!x.running))
  function known(value?:string){
-  return !!value?.trim()&&!['unknown','неизвестно','—','-','?'].includes(value.trim().toLowerCase())
+  return !!value?.trim()&&!['unknown','неизвестно','-','—','?'].includes(value.trim().toLowerCase())
  }
- function eligible(x:Row){return tab==='left'||tab==='winget'&&!x.pinsUnknown&&!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')||tab==='appx'&&x.risk==='safe'}
+ function hexCode(code?:number){
+  return code===undefined||code===null?'':'0x'+(code>>>0).toString(16)
+ }
+ function reasonLabel(reason?:string,state?:string){
+  const labels:Record<string,string>={
+   failed:"Update failed without a clear reason",
+   cancelled:"Update cancelled before completion",
+   timedOut:"Update timed out before finishing",
+   rebootRequired:"Restart Windows to finish the update"
+  }
+  if(reason&&labels[reason])return t(labels[reason])
+  if(reason&&!['ok','alreadyCurrent'].includes(reason))return t(reason)
+  return t(state??'Failed')
+ }
+ function reasonHint(reason?:string){
+  const hints:Record<string,string>={
+   adminRequired:"Close Cleanup Studio and run it as administrator, or update from the app's own updater.",
+   appRunning:"Close the listed app completely, including tray icons, then retry.",
+   hashMismatch:"Clear the package manager cache or download the installer again from the publisher.",
+   network:"Check your internet connection, proxy or DNS settings, then retry.",
+   dependencyConflict:"Resolve the dependency conflict with the manager's own tools, then retry.",
+   versionUnchanged:"Restart the app or clear the manager cache, then check for updates again.",
+   failed:"Open Details for the manager output, or copy diagnostics when reporting the issue.",
+   timedOut:"Retry when the system is less busy, or update from the app itself.",
+   cancelled:"Check the installed version before retrying.",
+   wuDisabled:"Enable the Windows Update service or check Windows Update settings.",
+   wuUnavailable:"Check Windows Update settings or retry later."
+  }
+  return reason&&hints[reason]?t(hints[reason]):''
+ }
+ function eligible(x:Row){return tab==='left'||tab==='winget'&&!x.system&&!x.pinsUnknown&&!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')||tab==='appx'&&x.risk==='safe'}
  const selection=$derived.by(()=>{
   const ids=new Set(picked)
   return ids.size?visible.filter(x=>eligible(x)&&ids.has(x.id)):[]
@@ -276,7 +342,7 @@
   if(action==='update'){
    const wanted=new Set(ids)
    confirmRows=rows.filter(x=>wanted.has(x.id))
-   if(extended||!single||confirmRows.length!==1||confirmRows[0].pinsUnknown||confirmRows[0].pinned||confirmRows[0].running||!['minor','patch'].includes(classifyChange(confirmRows[0]))||!known(confirmRows[0].installed)||!known(confirmRows[0].available)){
+   if(extended||!single||confirmRows.length!==1||confirmRows[0].system||confirmRows[0].pinsUnknown||confirmRows[0].pinned||confirmRows[0].running||!['minor','patch'].includes(classifyChange(confirmRows[0]))||!known(confirmRows[0].installed)||!known(confirmRows[0].available)){
     confirmation.returnValue=''
    const accepted=await new Promise<boolean>(resolve=>{
     confirmation.onclose=()=>{
@@ -305,12 +371,32 @@
     if(result.scanFailed)refreshError=true
     return
    }
-   note=(result?.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result?.done==null?'':' · '+result.done+' / '+ids.length)
+   if(action==='update'){
+    const done=result?.done??0
+    note=result?.historySaved===false?t('History')+' · '+t('Failed')
+     :done===ids.length?'':done===0?t('Update failed')+' · '+done+' / '+ids.length:t('Completed')+' · '+done+' / '+ids.length
+   }else note=(result?.historySaved===false?t('History')+' · '+t('Failed'):t('Completed'))+(result?.done==null?'':' · '+result.done+' / '+ids.length)
    if(action==='export')return
    picked=[];confirmRows=[]
    if(action==='update'){
     if(tab==='winget'){
-     try{await load('winget')}catch{refreshError=true}
+     // Reuse the normal refresh. A repeated offer is evidence for review,
+     // not proof of failure (some installers need a reboot).
+     const before=new Map(rows.filter(r=>r.key&&known(r.installed)&&known(r.available)).map(r=>[r.key,r]))
+     try{
+      await load('winget')
+      const after=new Map(rows.map(r=>[r.key,r]))
+      results=results.map(result=>{
+       const prev=before.get(result.key),next=after.get(result.key)
+       return result.success&&result.state==='Updated'&&prev&&next&&prev.installed===next.installed&&prev.available===next.available
+        ?{...result,stillOffered:true}:result
+      })
+      const unchanged=results.filter(r=>r.stillOffered)
+      if(unchanged.length){
+       repeated=new Set([...repeated,...unchanged.map(r=>offer(after.get(r.key)!))])
+       if(result.historySaved!==false)note=t('Review')
+      }
+     }catch{refreshError=true}
      return
     }
     rows=[];data=undefined
@@ -346,7 +432,7 @@
  {/if}
  {#if tab==='winget'}
     <div class="wg-summary-actions">
-     <button class="scope" disabled={!!busy} aria-pressed={extended} onclick={center}>{extended?'WinGet':t('Scan all sources')}</button>
+     <button class="scope" disabled={!!busy} aria-pressed={extended} onclick={center}>{extended?t('WinGet only'):t('Scan all sources')}</button>
      <details {@attach attachMenu} class="more">
       <summary aria-label={t('Settings')}>•••</summary>
       <div class="menu">
@@ -357,14 +443,11 @@
        <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void copyDiagnostics()}}><FileOutput/>{t('Copy diagnostics')}</button>
       </div>
      </details>
-     {#if !manual&&hasMajor&&safeVisible.length&&safeVisible.length<unpinnedVisible.length}
-      <button type="button" class="safe-btn" data-safe-updates disabled={!!busy} onclick={()=>act('update',safeVisible.map(x=>x.id))}>{t('Patch + minor')} · {safeVisible.length}</button>
-     {/if}
-     {#if !manual}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{t('Update all')} · {unpinnedVisible.length}</button>{/if}
+     {#if !manual&&!selection.length}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{source||query.trim()||wingetFilter!=='all'?t('Update'):t('Update all')} · {unpinnedVisible.length}</button>{/if}
      <button type="button" class="wg-check" aria-label={t('Check again')} title={t('Check again')} disabled={!!busy} onclick={()=>open('winget')}><RefreshCw/></button>
     </div>
  {:else if tab!=='tweaks'}<button disabled={!!busy} title={t('Refresh')} aria-label={t('Refresh')} onclick={()=>open(tab)}><RefreshCw/></button>{/if}</div>
- {#if busy&&!current&&!(extended&&loading&&tab==='winget')}<article class="meter" aria-live="polite">{loading?(labels[tab]??t('Apps'))+' · '+t('Scanning…'):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{#if loading}<div class="skeleton"></div>{/if}{/if}
+ {#if busy&&!current&&!(extended&&loading&&tab==='winget')}<article class="meter" aria-live="polite">{loading?(labels[tab]??t('Apps'))+' · '+t('Scanning…'):t('Working…')}<button onclick={()=>call('cancel')}>{t('Cancel')}</button><progress aria-label={t('Progress')}></progress></article>{#if loading}<div class="skeleton-list" aria-hidden="true">{#each [0,1,2] as _}<div class="skeleton skeleton-row"></div>{/each}</div>{/if}{/if}
 <dialog {@attach confirmationKeys} bind:this={confirmation} aria-label={t('Update')}>
  <form method="dialog">
   <strong>{tab==='history'?t('Undo'):t('Update')} ({confirmRows.length})?</strong>
@@ -378,6 +461,8 @@
   {#if confirmRunning.length}
    <p class="wg-warn" role="alert">{t('Close running apps before updating')} {confirmRunning.map(x=>mask(x.name)).join(', ')}</p>
   {/if}
+  {#if confirmRows.some(x=>x.kind==='driver')}<p class="wg-warn" role="alert">{t('Driver updates can affect system stability. Install only when you know this device needs it.')}</p>{/if}
+  {#if confirmRows.some(x=>x.system&&x.requiresAdmin)}<p class="wg-warn">{t('Windows will ask for administrator approval. One UAC prompt will appear.')}</p>{/if}
   {#each confirmRows as x}
    {const ch=$derived(classifyChange(x))}
    <p>{mask(x.name)} · {x.source} · {x.installed}{x.available?' → '+x.available:''}
@@ -391,14 +476,6 @@
 </dialog>
 {#if tab==='winget'&&extended}
  <div class="sources" aria-live="polite">
-  <button disabled={!!busy&&!loading} aria-pressed={!source&&!manual} onclick={()=>{source='';manual=false;picked=[];wingetFilter='all'}}>{t('All')} · {actionable.length}</button>
-  {#each batches as b (b.manager)}
-   <button class={{issue:!!b.state}} aria-pressed={source===b.manager} disabled={!!busy&&!loading}
-    onclick={()=>{source=source===b.manager?'':b.manager;manual=!!source&&b.rows.some(isManual);picked=[];wingetFilter='all'}}>
-    {b.manager} <b>{b.rows.length}</b>{#if b.state} · {t(b.state)}{/if}
-   </button>
-  {/each}
-  {#if tools.length}<button disabled={!!busy&&!loading} aria-pressed={manual&&!source} onclick={()=>{manual=true;source='';picked=[];wingetFilter='all'}}>{t('On demand')} · {tools.length}</button>{/if}
   {#if !loading&&source}<button type="button" data-refresh-source disabled={!!busy} onclick={()=>refreshSources([source])}><RefreshCw/>{t('Refresh source')}</button>{/if}
   {#if !loading&&failedSources.length}<button class="issue" data-retry-sources disabled={!!busy} onclick={retryFailedSources}><RefreshCw/>{t('Retry failed sources')} · {failedSources.length}</button>{/if}
   {#if loading}
@@ -409,6 +486,7 @@
  </div>
  {#if manual}<p class="wg-warn">{t('No version comparison. The manager checks when you update.')}</p>{/if}
  {#if selectedReason}<p class="wg-warn">{t(selectedReason)}</p>{/if}
+ {#if data?.rebootRequired&&!manual}<p class="wg-warn" role="status">{t('Windows restart is pending. Save your work before installing more updates.')}</p>{/if}
  {#if !loading&&missing.length}
   <details class="source-diag" data-source-diag>
    <summary>{t('Unavailable sources')} · {missing.length}</summary>
@@ -423,12 +501,15 @@
 <fieldset disabled={!!busy&&!current}>
  {#if results.length&&(tab==='history'||tab==='winget')}
   <article class="wg-results" data-update-results aria-live="polite">
-   <strong>{failedResults.length?t('Update failed')+' · '+failedResults.length+' / '+results.length:t('Completed')+' · '+results.length+' / '+results.length}</strong>
+   <strong>{failedResults.length?t('Update failed')+' · '+failedResults.length+' / '+results.length:results.some(r=>r.stillOffered)?t('Review')+' · '+results.filter(r=>r.stillOffered).length:t('Completed')+' · '+results.length+' / '+results.length}</strong>
    {#each results as result}
-    <div class="wg-res-row">
-     <p>{mask(result.name)} · {t(result.state)}{result.reason&&!['ok','failed','alreadyCurrent'].includes(result.reason)?' · '+t(result.reason):''} {result.code?'0x'+(result.code>>>0).toString(16):''}</p>
-     {#if !privacy&&result.detail}
-      <details class="res-detail"><summary>{t('Details')}</summary><pre>{result.detail}</pre></details>
+    <div class={['wg-res-row',{'wg-warn':result.stillOffered}]}>
+     <p>{mask(result.name)} · {result.stillOffered?t('Still offered after refresh'):reasonLabel(result.reason,result.state)}</p>
+     {#if reasonHint(result.reason)}<small class="res-hint">{reasonHint(result.reason)}</small>{/if}
+     {#if !privacy&&(result.detail||result.code)}
+      <details class="res-detail"><summary>{t('Details')}{result.code?' · '+hexCode(result.code):''}</summary>
+       {#if result.detail}<pre>{result.detail}</pre>{/if}
+      </details>
      {/if}
     </div>
    {/each}
@@ -461,16 +542,29 @@
    <h2 class="wg-count">{t('Available updates: {0}', actionable.length.toLocaleString(document.documentElement.lang))}</h2>
    {#if data?.state!=='missing'&&data?.state!=='error'}
     <div class="wg-controls" inert={!!busy}>
-     {#if !manual&&visible.length&&!selection.length}<button disabled={wingetFilter!=='pinned'&&!unpinnedVisible.length} onclick={()=>picked=(wingetFilter==='pinned'?visible.filter(eligible):unpinnedVisible).map(x=>x.id)}>{t('Select all')}</button>{/if}
+     {#if !manual&&!selection.length}<button disabled={!visible.length||wingetFilter!=='pinned'&&!unpinnedVisible.length} onclick={()=>picked=(wingetFilter==='pinned'?visible.filter(eligible):unpinnedVisible).map(x=>x.id)}>{t('Select all')}</button>{/if}
      <input class="field" data-search aria-label={t('Search')} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>
-     {#if !manual}<div class="segmented" role="group" aria-label={t('Source')}>
-      <button type="button" class={{ active: wingetFilter==='all' }} aria-pressed={wingetFilter==='all'} onclick={()=>wingetFilter='all'}>{t('All')}</button>
-      {#if hasMajor}<button type="button" class={{ active: wingetFilter==='safe' }} aria-pressed={wingetFilter==='safe'} onclick={()=>wingetFilter='safe'}>{t('Patch + minor')}</button>{/if}
-      {#if hasMajor}<button type="button" class={{ active: wingetFilter==='major' }} aria-pressed={wingetFilter==='major'} onclick={()=>wingetFilter='major'}>{t('Major')}</button>{/if}
-      <button type="button" class={{ active: wingetFilter==='pinned' }} aria-pressed={wingetFilter==='pinned'} onclick={()=>wingetFilter='pinned'}>{t('Pinned')}</button>
-      <button type="button" class={{ active: wingetFilter==='unpinned' }} aria-pressed={wingetFilter==='unpinned'} onclick={()=>wingetFilter='unpinned'}>{t('Not pinned')}</button>
-      {#if hasDuplicates}<button type="button" class={{ active: wingetFilter==='dup' }} aria-pressed={wingetFilter==='dup'} onclick={()=>wingetFilter='dup'}>{t('Duplicates')}</button>{/if}
-     </div>{/if}
+     {#if extended}
+      <select class="manager-filter" aria-label={t('Source')} value={source||(manual?'manual':'')} onchange={e=>{
+       const key=e.currentTarget.value
+       source=key==='manual'?'':key
+       manual=key==='manual'||!!batches.find(b=>b.manager===key)?.rows.some(isManual)
+       picked=[];wingetFilter='all'
+      }}>
+       <option value="">{t('Source')} · {t('All')}</option>
+       {#if tools.length}<option value="manual">{t('On demand')} · {tools.length}</option>{/if}
+       {#each batches as b (b.manager)}
+        <option value={b.manager}>{b.manager} · {b.rows.length}{b.state?' · '+t(b.state):''}</option>
+       {/each}
+      </select>
+     {/if}
+     {#if !manual}
+      <select class="update-filter" aria-label={t('Filter')} bind:value={wingetFilter} onchange={()=>picked=[]}>
+       {#each [['all','All'],['safe','Patch + minor'],['major','Major'],['system','System'],['driver','Drivers'],['review','Needs review'],['pinned','Pinned'],['unpinned','Not pinned'],['running','Running now'],['dup','Duplicates']] as [value,label]}
+        <option {value}>{value==='all'?t('Filter')+' · ':''}{t(label)}</option>
+       {/each}
+      </select>
+     {/if}
      {#if checkedAt&&!loading}<small class="checked-age">{ageLabel(checkedAt)}</small>{/if}
     </div>
     {#if data?.partial}<p class="wg-warn" role="status">{t('Partial list: some rows could not be read.')}</p>{/if}
@@ -503,16 +597,22 @@
   <div class="bar searchbar">
    <input class="field" data-search aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
    {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
+    {:else if tab==='appx'}
+     <select aria-label={t('Filter')} bind:value={filter} onchange={()=>picked=[]}>
+      {#each ['all','safe','caution'] as risk}
+       <option value={risk}>{labels[risk]} · {matched.filter(x=>risk==='all'?(showSystem||x.risk!=='protected'):x.risk===risk).length}</option>
+      {/each}
+     </select>
     {:else if tab==='startup'}
-    <div class="segmented" data-startup-filters>
-     {#each ['all','on','off','broken'] as k}
-      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
+    <div class="segmented" data-startup-filters role="group" aria-label={t('Filter')}>
+     {#each ['all','on','off','broken','critical'] as k}
+      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{k==='critical'?t('Critical'):labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
      {/each}
     </div>
    {/if}
   </div>
   {#if tab==='appx'}
-   <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem}/>{t('Show Windows system packages')} ({protectedCount})</label>
+   <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem} onchange={()=>{filter='all';picked=[]}}/>{t('Show Windows system packages')} ({protectedCount})</label>
    <p>{t('Only safe packages can be removed. Reinstall via Store or WinGet.')}</p>{/if}
  {/if}
  {#if tab==='startup'}<p>{t('CompanyName comes from file metadata. The signature is unchecked.')}</p>{/if}
@@ -540,24 +640,40 @@
     {#each visible as x,i (x.id)}
      {const ch=$derived(classifyChange(x))}
      <div class={{'wg-card':true,pinned:!!x.pinned,dup:!!x.duplicateOf}}>
-      {#if !manual}<input type="checkbox" disabled={!!busy||!eligible(x)} aria-label={t('Select')} value={x.id} bind:group={picked}/>{/if}
-      <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
+      {#if !manual&&!x.system}<input type="checkbox" disabled={!!busy||!eligible(x)} aria-label={t('Select')} value={x.id} bind:group={picked}/>{/if}
+      <span class="app-avatar" style:--tone={x.kind==='driver'?'var(--c-amber)':x.kind==='windows'?'var(--c-sky)':x.kind==='defender'?'var(--c-emerald)':x.kind==='wsl'?'var(--c-cyan)':'var(--c-violet)'} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
       <div class="wg-main">
        <div class="wg-title">
         <b>{mask(x.name)}</b>
-        {#if ch==='major'}<span class="pill-badge warn">{t('Major')}</span>{:else if ch==='minor'||ch==='patch'}<span class="pill-badge">{changeLabel(ch)}</span>{/if}
+        {#if x.system}<span class="pill-badge" style:--tone={x.kind==='driver'?'var(--c-amber)':x.kind==='windows'?'var(--c-sky)':'var(--c-violet)'}>{systemKindLabel(x.kind??'')}</span>{:else if ch==='major'}<span class="pill-badge warn">{t('Major')}</span>{:else if ch==='minor'||ch==='patch'}<span class="pill-badge">{changeLabel(ch)}</span>{/if}
+        {#if x.system&&x.severity}<span class="pill-badge warn">{x.severity}</span>{/if}
+        {#if x.rebootRequired}<span class="pill-badge warn">{t('May restart')}</span>{/if}
         {#if x.duplicateOf}<span class="pill-badge">{t('Duplicate of {0}',x.duplicateOf)}</span>{/if}
+        {#if repeats(x)}<span class="pill-badge warn">{t('Still offered after refresh')}</span>{/if}
         {#if x.running}<span class="pill-badge warn">{t('Running now')}</span>{/if}
         {#if x.mayNeedAdmin}<span class="pill-badge">UAC</span>{/if}
+        {#if x.readOnly}<span class="pill-badge">{t('Read only')}</span>{/if}
         {#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.ignoredVersion}<span class="pill-badge">{t('Skipped {0}',x.ignoredVersion)}</span>{:else if x.pinned}<span class="pill-badge">{t('Pinned')}</span>{/if}
        </div>
-       <p class="wg-meta">{mask([x.idText===x.name?undefined:x.idText??x.key,x.source].filter(known).join(' · '))}</p>
+       {#if x.system}
+        <p class="wg-meta">{mask([x.kb||x.idText,x.source].filter(known).join(' · '))}</p>
+        {#if systemDetail(x)}<p class="wg-meta sys-detail" title={privacy?undefined:systemDetail(x)}>{mask(systemDetail(x))}</p>{/if}
+       {:else}
+        <p class="wg-meta">{mask([x.idText===x.name?undefined:x.idText??x.key,x.source].filter(known).join(' · '))}</p>
+       {/if}
       </div>
-      <p class="wg-version">{#if manual}{x.installed}{:else if known(x.installed)&&known(x.available)}<span class="old">{x.installed}</span><span aria-hidden="true">→</span><span class="new">{x.available}</span>{:else}{known(x.installed)?x.installed:t('Unknown')} · {known(x.available)?x.available:t('Unknown')}{/if}</p>
+      <p class="wg-version">{#if x.system}{#if known(x.installed)}<span class="old">{x.installed}</span>{:else if x.canInstall}<span class="new">{t('Available')}</span>{/if}{#if x.sizeBytes&&x.sizeBytes>0}<small>{size(x.sizeBytes)}</small>{/if}{:else if manual}{x.installed}{:else if known(x.installed)&&known(x.available)}<span class="old">{x.installed}</span><span aria-hidden="true">→</span><span class="new">{x.available}</span>{:else}{known(x.installed)?x.installed:t('Unknown')} · {known(x.available)?x.available:t('Unknown')}{/if}</p>
       <div class="wg-actions">
        {#if current&&(current.key?current.key===x.key:current.name===x.name)}
-        <div class="inline-progress" role="status">{current.step} / {current.total}<progress aria-label={t('Progress')}></progress></div>
+        <div class="inline-progress" role="status">{#if paused}<small>{t('Paused')}</small>{/if}{current.step} / {current.total}<progress aria-label={t('Progress')}></progress></div>
+        {#if current.total>1&&busy==='hub'}<button type="button" onclick={togglePause}>{paused?t('Resume'):t('Pause')}</button>{/if}
         <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
+       {:else if x.system}
+        {#if x.canInstall}
+         <button type="button" disabled={!!busy} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{x.kind==='windows'||x.kind==='driver'?t('Install'):t('Update')}</button>
+        {:else}
+         <span class="wg-readonly">{t('Read only')}</span>
+        {/if}
        {:else}
         <details {@attach attachMenu} class="more">
          <summary aria-label={t('Details')+' · '+mask(x.name)}>•••</summary>
@@ -610,7 +726,12 @@
     <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
    {/if}
     <div class="text"><b>{tab==='storage'?x.name:mask(tab==='startup'&&x.name.includes('\\')?(x.publisher?.trim()||t('Startup')):x.name)}</b>
-     {#if x.info}<p class={{'startup-detail':tab==='startup'}} title={mask(x.info)}>{mask(tab==='startup'&&x.name.includes('\\')?x.name+' · '+x.info:x.info)}</p>{/if}
+     {#if tab==='startup'&&x.info&&!privacy}
+      <details class="startup-detail">
+       <summary>{x.publisher||x.info.split(' · ')[0]} · {t('Details')}</summary>
+       <p>{x.name.includes('\\')?x.name+' · ':''}{x.info}</p>
+      </details>
+     {:else if x.info}<p title={mask(x.info)}>{mask(x.info)}</p>{/if}
     {#if x.reason}<p>{t(x.reason)}</p>{:else if x.refresh}<p>{t(x.refresh)}</p>{/if}
     {#if x.date}<p>{x.date}</p>{/if}
     {#if x.files!=null}<p>{t('Items')} · {x.files} {x.days!=null?' · '+x.days+t(' days'):''}</p>{/if}
@@ -641,7 +762,7 @@
  </article>{:else if !busy&&!note&&tab!=='storage'}
  <article class="empty-card">
   <Illustration kind="search"/>
-  {#if tab==='appx'&&!showSystem&&protectedCount}
+  {#if tab==='appx'&&filter==='all'&&!showSystem&&protectedCount}
    <p role="status">{t('Protected by Windows')} · {protectedCount}</p>
    <button onclick={()=>showSystem=true}>{t('Show Windows system packages')}</button>
   {:else if rows.length>0&&(query.trim()||filter!=='all')}
@@ -680,9 +801,10 @@
 </fieldset>
 <style>
  .sources{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 12px}
- .sources button,.scope,.safe-btn{min-height:34px;background:var(--panel);border:1px solid var(--hairline);font-size:13px;border-radius:12px}
- .sources b{color:var(--muted);font-variant-numeric:tabular-nums}
- .sources button[aria-pressed=true]{color:var(--mint);background:var(--tint);border-color:currentColor}
+ .sources button,.scope{min-height:34px;background:var(--panel);border:1px solid var(--hairline);font-size:13px;border-radius:12px}
+ .sources:not(:has(button)){display:none}
+ .wg-controls select{max-width:190px;min-width:0;flex:0 1 155px}
+ @media(max-width:980px){.wg-controls select{flex-basis:135px}}
  .sources .issue{border-style:dashed}
  .source-diag{margin:0 0 12px;padding:8px 12px;background:var(--panel);border:1px solid var(--hairline);border-radius:12px;font-size:12.5px}
  .source-diag summary{cursor:pointer;color:var(--muted);font-weight:600}
@@ -700,6 +822,8 @@
  .row-btn{padding:6px 11px;font-size:12.5px;border-radius:10px;background:var(--surface-recessed);color:var(--ink)}
  .row-btn:hover:not(:disabled){background:var(--hover)}
  .row-btn.danger-subtle:hover:not(:disabled){background:color-mix(in srgb,#e58268 18%,var(--panel));color:#e58268}
+ .skeleton-list{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+ .skeleton-row{min-height:58px;border-radius:14px}
  .empty-card{padding:32px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
  .empty-card p{margin:0;font-size:14px}
  .app-avatar{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--tone,var(--mint)) 16%,var(--surface-recessed));color:var(--tone,var(--mint));border:1px solid color-mix(in srgb,var(--tone,var(--mint)) 28%,transparent)}
@@ -740,7 +864,7 @@
  .wg-check{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface-recessed);color:var(--ink);font-weight:600;font-size:13px}
  .wg-check:hover:not(:disabled){background:var(--hover)}
  .wg-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
- .wg-controls .field{flex:1 1 220px;min-width:0;width:auto}
+ .wg-controls .field{flex:1 1 115px;min-width:0;width:auto}
  .wg-warn{margin:0;padding:8px 12px;border-radius:10px;background:var(--tint);color:var(--ink);font-size:12.5px}
  .wg-list{display:flex;flex-direction:column;gap:0;margin:12px 0;border-radius:16px;background:var(--panel)}
  .wg-card{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border:0;border-radius:0;background:none}
@@ -751,6 +875,7 @@
  .plan-badges{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
  .checked-age{font-size:12px;color:var(--muted);white-space:nowrap}
  .wg-res-row{display:flex;flex-direction:column;gap:2px}
+ .res-hint{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
  .res-detail summary{cursor:pointer;font-size:12px;color:var(--muted)}
  .res-detail pre{margin:4px 0;padding:8px;border-radius:8px;background:var(--surface-recessed);font-size:11.5px;max-height:110px;overflow:auto}
  .bundle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--hairline);flex-wrap:wrap}
@@ -759,6 +884,8 @@
  .wg-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
  .wg-title b{font-size:14.5px;overflow-wrap:anywhere}
  .wg-meta{margin:0;font-size:12.5px;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+ .sys-detail{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+ .wg-readonly{font-size:12.5px;color:var(--muted);white-space:nowrap}
  .wg-version{flex:0 1 190px;margin:2px 0 0;display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;font-size:13.5px;color:var(--muted);flex-wrap:wrap}
  .wg-version .old{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 55%,transparent)}
  .wg-version .new{color:var(--mint);font-weight:700;font-size:14.5px}
@@ -777,7 +904,9 @@
  .menu button,.menu label{width:100%;padding:9px;font-size:13px;overflow-wrap:anywhere}
  .inline-progress{display:grid;gap:4px;min-width:100px}
  .inline-progress progress{width:110px}
- .startup-detail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ [data-startup-filters]{flex-wrap:wrap}
+ .startup-detail summary{cursor:pointer;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+ .startup-detail p{white-space:normal;overflow-wrap:anywhere;user-select:text}
  @media(max-width:1040px){
   .wg-card{gap:8px;padding:10px}
   .wg-actions{min-width:174px}

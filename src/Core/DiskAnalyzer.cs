@@ -44,6 +44,23 @@ namespace CleanupStudio {
         public readonly List<DiskNode> Children=new List<DiskNode>();
         public long? DeltaBytes;
         public bool IsNew;
+        // For single-category directories the existing totals are sufficient.
+        internal int SingleCategory;
+        internal void AddFile(int category,long bytes) {
+            if(SelfFiles==0)SingleCategory=category;
+            if(SelfCategoryBytes==null && category!=SingleCategory) {
+                SelfCategoryBytes=new long[DiskAnalyzer.CategoryCount];
+                SelfCategoryFiles=new long[DiskAnalyzer.CategoryCount];
+                SelfCategoryBytes[SingleCategory]=SelfBytes;
+                SelfCategoryFiles[SingleCategory]=SelfFiles;
+            }
+            if(SelfCategoryBytes!=null) {
+                SelfCategoryBytes[category]+=bytes;
+                SelfCategoryFiles[category]++;
+            }
+            SelfBytes+=bytes;
+            SelfFiles++;
+        }
         internal long[] SelfCategoryBytes;
         internal long[] SelfCategoryFiles;
 
@@ -207,7 +224,10 @@ namespace CleanupStudio {
             while(stack.Count>0) {
                 var n=stack.Pop();
                 if(NodesByPath!=null)NodesByPath.Remove((n.Parent,n.Name));
-                if(n.SelfCategoryBytes!=null) {
+                if(n.SelfCategoryBytes==null) {
+                    removedCatBytes[n.SingleCategory]+=n.SelfBytes;
+                    removedCatFiles[n.SingleCategory]+=n.SelfFiles;
+                } else {
                     for(int c=0;c<removedCatBytes.Length && c<n.SelfCategoryBytes.Length;c++)
                         removedCatBytes[c]+=n.SelfCategoryBytes[c];
                 }
@@ -523,60 +543,52 @@ namespace CleanupStudio {
 
             DiskNode currentNode=rootNode;
             string currentDir=rootKey;
-            FastScanner.WalkDirect(rootKey,stats,token,includeCloud:true,dirPath=>{
-                currentDir=dirPath;
-                if(!nodes.TryGetValue(dirPath,out currentNode))
-                    currentNode=EnsureNode(dirPath,rootKey,rootNode,nodes);
-            },(ref ScanFileView view)=>{
+            void ReportProgress() {
                 if((progress!=null||meter!=null) && reportClock.ElapsedMilliseconds>=150) {
                     ReportMeter(currentDir);
                     progress?.Report(L.T("Files")+": "+stats.Files.ToString("N0",System.Globalization.CultureInfo.CurrentCulture)+" · "+Engine.Size(stats.Bytes));
                     reported=true;
                     reportClock.Restart();
                 }
-                if(view.Directory) {
-                    string dirName=view.Name.ToString();
-                    string dirKey=string.Concat(view.DirPrefix,dirName);
-                    if(!nodes.ContainsKey(dirKey)) {
-                        var child=new DiskNode {Name=dirName,Parent=currentNode};
-                        nodes[dirKey]=child;
-                        currentNode.Children.Add(child);
-                    }
-                } else {
-                    // Cloud placeholders contribute their logical length without opening the content.
-                    if(view.CloudOnly)stats.Bytes+=view.LogicalBytes-view.LocalBytes;
-                    currentNode.SelfBytes+=view.LogicalBytes;
-                    currentNode.SelfFiles++;
-                    int catIdx=ClassifyCategoryIndex(view.Name);
-                    if(currentNode.SelfCategoryBytes==null) {
-                        currentNode.SelfCategoryBytes=new long[CategoryCount];
-                        currentNode.SelfCategoryFiles=new long[CategoryCount];
-                    }
-                    currentNode.SelfCategoryBytes[catIdx]+=view.LogicalBytes;
-                    currentNode.SelfCategoryFiles[catIdx]++;
-                    catBytes[catIdx]+=view.LogicalBytes;
-                    catFiles[catIdx]++;
-                    ScanEntry materialized=null;
-                    if(view.CloudOnly){
-                        if(cloudFiles.Count<100)cloudFiles.Add(view.Materialize(ref materialized));
-                        return;
-                    }
-                    if(catHeaps[catIdx].WouldAccept(view.LocalBytes))
-                        catHeaps[catIdx].Offer(view.Materialize(ref materialized));
+            }
+            FastScanner.WalkDirect(rootKey,stats,token,includeCloud:true,dirPath=>{
+                currentDir=dirPath;
+                if(!nodes.TryGetValue(dirPath,out currentNode))
+                    currentNode=EnsureNode(dirPath,rootKey,rootNode,nodes);
+            },(dirName,dirKey)=>{
+                ReportProgress();
+                if(nodes.ContainsKey(dirKey))return;
+                var child=new DiskNode {Name=dirName,Parent=currentNode};
+                nodes.Add(dirKey,child);
+                currentNode.Children.Add(child);
+            },(ref ScanFileView view)=>{
+                ReportProgress();
+                // Cloud placeholders contribute their logical length without opening the content.
+                if(view.CloudOnly)stats.Bytes+=view.LogicalBytes-view.LocalBytes;
+                int catIdx=ClassifyCategoryIndex(view.Name);
+                currentNode.AddFile(catIdx,view.LogicalBytes);
+                catBytes[catIdx]+=view.LogicalBytes;
+                catFiles[catIdx]++;
+                ScanEntry materialized=null;
+                if(view.CloudOnly){
+                    if(cloudFiles.Count<100)cloudFiles.Add(view.Materialize(ref materialized));
+                    return;
+                }
+                if(catHeaps[catIdx].WouldAccept(view.LocalBytes))
+                    catHeaps[catIdx].Offer(view.Materialize(ref materialized));
 
-                    // Walk supplies UTC file times. Windows overlap, each heap is independently bounded.
-                    if(view.Written>=cutoffs[2] && view.Written<=nowUtc) {
-                        for(int i=2;i>=0 && view.Written>=cutoffs[i];i--)
-                            if(recent[i].WouldAccept(view.LocalBytes))
-                                recent[i].Offer(view.Materialize(ref materialized));
-                    }
-                    if(topHeap.WouldAccept(view.LocalBytes)) {
-                        topHeap.Offer(view.Materialize(ref materialized));
-                    }
-                    if(staleHeap.WouldAccept(view.LocalBytes) && view.LocalBytes>=staleMinBytes &&
-                        view.Written!=DateTime.MinValue && view.Written.Year<9999 && view.Written<=staleCutoffUtc) {
-                        staleHeap.Offer(view.Materialize(ref materialized));
-                    }
+                // Walk supplies UTC file times. Windows overlap, each heap is independently bounded.
+                if(view.Written>=cutoffs[2] && view.Written<=nowUtc) {
+                    for(int i=2;i>=0 && view.Written>=cutoffs[i];i--)
+                        if(recent[i].WouldAccept(view.LocalBytes))
+                            recent[i].Offer(view.Materialize(ref materialized));
+                }
+                if(topHeap.WouldAccept(view.LocalBytes)) {
+                    topHeap.Offer(view.Materialize(ref materialized));
+                }
+                if(staleHeap.WouldAccept(view.LocalBytes) && view.LocalBytes>=staleMinBytes &&
+                    view.Written!=DateTime.MinValue && view.Written.Year<9999 && view.Written<=staleCutoffUtc) {
+                    staleHeap.Offer(view.Materialize(ref materialized));
                 }
             });
             token.ThrowIfCancellationRequested();

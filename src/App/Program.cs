@@ -25,6 +25,8 @@ internal static class Program {
     internal static int? Preflight(string[] args,Func<bool> isElevated) {
         // Only exact, side-effect-free requests may bypass the UI guard.
         if(args is ["--version"] or ["--help"])return Cli.Run(args);
+        if(args.Length==3&&args[0]=="--system-action"&&SystemUpdates.IsValidAction(args[1],args[2]))
+            return SystemUpdates.RunAction(args,isElevated);
         Init=Age; Timing=args is ["--timing"] or ["--visible-timing"];
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         if(args.FirstOrDefault()=="--startup-approved")return StartupApproval.Run(args);

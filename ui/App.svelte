@@ -1,6 +1,6 @@
 <script lang="ts">
  import {formatSize} from './format'
- import {searchCommands} from './command-search'
+ import {searchCommands,searchMatcher} from './command-search'
  import {diskProgress,quantity} from './progress'
  import {renderCard} from './card'
  import {onMount,tick,untrack} from 'svelte'
@@ -28,8 +28,8 @@
  let inspectedRow=$state<Row>()
  function safetyBadge(r:Row){
   if(r.id==='bin'||r.id==='app-crash-dumps')return {label:t('Review'),tone:'var(--c-amber)'}
-  if(direct)return {label:t('Caution'),tone:'var(--c-coral)'}
-  return {label:t('Safe'),tone:'var(--c-emerald)'}
+  if(direct||r.status==='partial'||r.status==='busy')return {label:t('Caution'),tone:'var(--c-coral)'}
+  return {label:t('Quarantine'),tone:'var(--c-emerald)'}
  }
  let viewport=$state(window.innerWidth),manual=$state<boolean>(),settingsTab=$state<'general'|'trust'>('general')
  let compact=$derived(manual??viewport<970)
@@ -52,9 +52,9 @@
  }
  function summary(r:Result){return (r.quarantined?t('Quarantined · space not freed '):t('Deleted '))+size(r.bytes)+t(' in ')+r.seconds.toFixed(1)+t(' s')}
  function share(r:Result){call('share',{text:summary(r)+' · '+r.outcome+' · '+t('Errors')+' '+r.failed}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))}
- const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,sidebar:PanelLeft,cleanup:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
+ const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,winget:PanelsTopLeft,sidebar:PanelLeft,cleanup:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
  const commands=$derived.by(()=>{
-  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
+  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),winget:t('Updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
   names['language/auto']=t('Language')+' · '+t('Same as Windows')
   for(const [code,name] of Object.entries(prefs?.languages??{}))names['language/'+code]=t('Language')+' · '+name
   for(const key of themes)names['theme/'+key]=t('Theme')+' · '+key
@@ -79,6 +79,7 @@
   if(key==='sidebar'){manual=!compact;return}
   if(key==='trust'||key==='updates'){settingsTab='trust';space='settings';await tick();settings?.openTrust();return}
   if(key==='settings'){settingsTab='general';space='settings';return}
+  if(key==='winget'){space='apps';await tick();hub?.jump('tab','winget');return}
   if(key==='home'||key==='cleanup'){space='';home=key==='home';return}
   if(key==='item'||key==='tab'){
     space=key==='item'||value==='appx'?'tweaks':'apps'
@@ -177,7 +178,10 @@
  async function startDisk(system:boolean,dropId?:string){
   startingDisk=true;space='disk';await tick();explorer?.scan(system,dropId);startingDisk=false
  }
- let rows=$derived(plan?.rows.filter(r=>(r.bytes>0||r.count>0||r.status==='partial'||r.status==='busy')&&(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group))??[])
+ let cleanupQuery=$state(''),reviewOnly=$state(false)
+ const cleanupMatches=$derived(searchMatcher(cleanupQuery))
+ let rows=$derived(plan?.rows.filter(r=>(r.bytes>0||r.count>0||r.status==='partial'||r.status==='busy')&&(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group||(group===5&&r.group<0))
+   &&(!reviewOnly||r.selected)&&cleanupMatches(label(r.id)+' '+safetyBadge(r).label))??[])
  const detectedTotal=$derived(rows.reduce((n,r)=>n+r.bytes,0))
  let selected=$derived(rows.filter(r=>r.selected&&r.enabled&&(direct?r.direct:r.id!=='bin')))
  let sum=$derived(selected.reduce((n,r)=>n+r.bytes,0))
@@ -290,6 +294,7 @@
        if(!r.declined){result=r;plan=undefined;home=false}
      }else{
        plan=undefined
+       cleanupQuery='';reviewOnly=false;inspectedRow=undefined
        direct=false;plan=await call<Plan>('cleanup.scan',{profile})
        home=false
      }
@@ -472,6 +477,7 @@
   <Illustration kind="welcome"/>
   <div class="welcome-body">
    <strong>{t('Welcome to Cleanup Studio')}</strong>
+   <p class="welcome-lead">{t('Scan first, review every item, and confirm before anything moves or changes.')}</p>
    <div class="welcome-pills">
     <span class="pill-badge" style:--tone="var(--c-emerald)">{t('No admin required')}</span>
     <span class="pill-badge" style:--tone="var(--c-sky)">{t('Offline & zero telemetry')}</span>
@@ -507,7 +513,7 @@
  <div class="shortcuts">
   <button disabled={!!busy||prefs.probe} onclick={()=>space='ai'}><span class="sc-icon"><BrainCircuit/></span><span class="sc-text"><strong>{t('AI Radar')}</strong><small>{t('Local LLM weights and caches')}</small></span></button>
   <button disabled={!!busy||prefs.probe} onclick={()=>plan?home=false:run()}><span class="sc-icon"><Brush/></span><span class="sc-text"><strong>{plan?t('Review'):t('Smart Scan')}</strong><small>{t('Caches, temp files and Recycle Bin')}</small></span></button>
-  <button disabled={!!busy||prefs.probe} onclick={()=>{space='apps';void tick().then(()=>hub?.jump('tab','winget'))}}><span class="sc-icon"><PanelsTopLeft/></span><span class="sc-text"><strong>{t('Updates')}</strong><small>{'WinGet'}</small></span></button>
+  <button disabled={!!busy||prefs.probe} onclick={()=>{space='apps';void tick().then(()=>hub?.jump('tab','winget'))}}><span class="sc-icon"><PanelsTopLeft/></span><span class="sc-text"><strong>{t('Updates')}</strong><small>{t('20 package sources + system updates')}</small></span></button>
   <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><span class="sc-icon"><Copy/></span><span class="sc-text"><strong>{t('Duplicates')}</strong><small>{t('Exact SHA-256 copy finder')}</small></span></button>
  </div>
  <details class="diagnostics"><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
@@ -537,8 +543,8 @@
   {:else}
    {#if plan}<button aria-label={t('Rescan')} onclick={()=>run()}><RefreshCw/></button>{/if}
    {#if plan&&!home&&!plan.preview}
-    <span title={rows.reduce((n,r)=>n+r.bytes,0).toLocaleString(prefs.lang)+' '+t('B')}>{t('Detected')} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</span>
-    <label><input type="checkbox" class="switch" role="switch" aria-checked={direct} bind:checked={direct} onchange={()=>plan?.rows.forEach(r=>r.selected=false)}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
+    <span title={detectedTotal.toLocaleString(prefs.lang)+' '+t('B')}>{t('Detected')} · {size(detectedTotal)}</span>
+    <label><input type="checkbox" class="switch" role="switch" aria-checked={direct} bind:checked={direct} onchange={()=>{reviewOnly=false;plan?.rows.forEach(r=>r.selected=false)}}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
    {/if}
    {#if !plan?.preview || home}<button class="primary hero" disabled={!!plan&&!home&&(!selected.length||prefs.probe)} onclick={()=>plan&&home?home=false:run(!!plan)}>
    {plan?home?t('Review'):direct?t('Delete'):t('Move to Quarantine'):t('Start scan')}<ArrowRight/></button>{/if}
@@ -547,14 +553,21 @@
  {/if}
  {#if !home}
  <div class="filters">
-  <div class="segmented" role="group" aria-label={t('Profile')}>
-   {#each [t('Basic'),t('Gaming and media'),t('Developer'),t('All safe')] as p,i}
-    <button type="button" class={{ active: profile===i }} aria-pressed={profile===i} disabled={!!busy} onclick={()=>{if(plan&&plan.profile!==undefined&&plan.profile!==i&&plan.profile!==3)plan=undefined;save({profile:i})}}>{p}</button>
-   {/each}
-  </div>
+  <select value={profile} aria-label={t('Profile')} disabled={!!busy} onchange={e=>{
+   const i=Number(e.currentTarget.value)
+   if(plan&&plan.profile!==undefined&&plan.profile!==i&&plan.profile!==3)plan=undefined
+   reviewOnly=false
+   save({profile:i})
+  }}>
+   {#each [t('Basic'),t('Gaming and media'),t('Developer'),t('All safe')] as p,i}<option value={i}>{p}</option>{/each}
+  </select>
+  {#if plan}
+   <input class="cleanup-search" type={prefs.privacy?'password':'search'} data-search placeholder={t('Search')} aria-label={t('Search')} bind:value={cleanupQuery}/>
+  {/if}
   <select bind:value={group} aria-label={t('Group')}>
   {#each [t('All groups'),t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development'),t('Recycle Bin')] as g,i}<option value={i-1}>{g}</option>{/each}</select>
   {#if plan&&!plan.preview}
+   <button aria-pressed={reviewOnly} class={{active:reviewOnly}} disabled={!!busy||(!reviewOnly&&!selected.length)} onclick={()=>reviewOnly=!reviewOnly}>{t('Selected')} · {selected.length}</button>
    {const eligible=$derived(rows.filter(r=>r.enabled&&(direct?r.direct:r.id!=='bin')))}
    <button disabled={!!busy||!eligible.length} onclick={()=>{const on=selected.length<eligible.length;for(const r of eligible)r.selected=on}}>{selected.length&&selected.length>=eligible.length?t('Clear selection'):t('Select all')}</button>
   {/if}
@@ -566,7 +579,7 @@
   <div class={['cleanup-split', { single: !inspectedRow||!rows.some(r=>r.id===inspectedRow?.id) }]}>
    <article class="list">
     {#each [t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development'),t('Recycle Bin')] as caption,index}
-     {const entries=$derived(rows.filter(r=>r.group===index||(index===5&&r.group<0)))}
+     {const entries=$derived(rows.filter(r=>r.group===index||(index===5&&r.group<0)).sort((a,b)=>b.bytes-a.bytes))}
      {#if entries.length}<h3 class="category">{caption}<span>{size(entries.reduce((n,r)=>n+r.bytes,0))}</span></h3>{/if}
     {#each entries as row}
      {const badgeInfo=$derived(safetyBadge(row))}
@@ -579,16 +592,16 @@
        <b title={row.bytes.toLocaleString(prefs.lang)+" "+t("B")}>{size(row.bytes)}</b>
       </label>
       {#if row.files.length&&!prefs.privacy}
-       <button type="button" class={{ active: inspectedRow?.id===row.id }} onclick={()=>inspectedRow=inspectedRow?.id===row.id?undefined:row}>{t('Details')}</button>
+       <button type="button" aria-expanded={inspectedRow?.id===row.id} class={{ active: inspectedRow?.id===row.id }} onclick={()=>inspectedRow=inspectedRow?.id===row.id?undefined:row}>{t('Details')}</button>
       {/if}
      </div>
     {/each}
     {/each}
     {#if !rows.length}
-     {#if group>=0}
+     {#if group>=0||cleanupQuery||reviewOnly}
       <p role="status">{t('No matches')}</p>
-      <button onclick={()=>group=-1}>{t('Reset')}</button>
-     {:else}<p role="status">{t("No results")}</p>{/if}
+      <button onclick={()=>{group=-1;cleanupQuery='';reviewOnly=false}}>{t('Reset')}</button>
+     {:else}<div class="cleanup-empty"><Illustration kind="search"/><p role="status">{t('Nothing to clean in this profile. Try another profile or scan again.')}</p></div>{/if}
     {/if}
    </article>
    {#if inspectedRow&&rows.some(r=>r.id===inspectedRow?.id)}

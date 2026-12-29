@@ -346,8 +346,8 @@ internal static class HardeningTests {
                 Path.Combine(r,"sys32"),k=>vars.TryGetValue(k,out var v)?v:null);
         }
         var emptyProbes=UpdateSources.Probe(MakeEnv("empty",new(){["NVM_SYMLINK"]="relative\\dir",["CARGO_HOME"]=""}));
-        check(emptyProbes.Length==18&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
-            "empty discovery reports NotInstalled across all 18 external probes and ignores non-rooted env vars");
+        check(emptyProbes.Length==19&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
+            "empty discovery reports NotInstalled across all 19 external probes and ignores non-rooted env vars");
 
         var nvmVars=new Dictionary<string,string>();
         var nvmEnv=MakeEnv("nvm",nvmVars);
@@ -438,12 +438,12 @@ internal static class HardeningTests {
         var diagReport=SupportDiagnostics.Collect("2.1.0","Lite",true,diagErrors,diagEnv,winGetAvailable:true);
         string diagText=SupportDiagnostics.FormatText(diagReport,diagEnv,secretUser,secretHost);
         string diagJson=SupportDiagnostics.FormatJson(diagReport,diagEnv,secretUser,secretHost);
-        check(diagReport.Sources.Length==19&&
+        check(diagReport.Sources.Length==20&&
               diagReport.Sources.Single(s=>s.Name=="WinGet") is {Status:"error",Reason:"TimedOut"}&&
               diagReport.Sources.Single(s=>s.Name=="npm") is {Status:"partial",Reason:"Partial",Location:"nvm"}&&
               diagReport.Sources.Single(s=>s.Name=="Skills") is {Status:"not_found",Reason:"MissingSkills",Location:null}&&
               diagReport.Sources.Single(s=>s.Name=="Cargo") is {Status:"found",Reason:"CargoOnDemand",Location:"cargo-home"},
-            "support diagnostics captures version, mode, all 19 sources and canonical statuses/reasons");
+            "support diagnostics captures version, mode, all 20 sources and canonical statuses/reasons");
         foreach(string secret in new[]{secretUser,secretHost,secretHome,secretNvm,secretCargo,"secret-leak","http://","127.0.0.1"})
             check(!diagText.Contains(secret,StringComparison.OrdinalIgnoreCase)&&!diagJson.Contains(secret,StringComparison.OrdinalIgnoreCase),
                 "support diagnostics excludes private token "+secret);
@@ -466,7 +466,7 @@ internal static class HardeningTests {
               !File.ReadAllText(cliTxt).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
             "CLI --support-diagnostics writes anonymized text report");
         check(Cli.Run(["--support-diagnostics","--json","--output",cliJson,"--silent"],inputs:cliInputs)==0&&
-              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==19&&
+              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==20&&
               !File.ReadAllText(cliJson).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
             "CLI --support-diagnostics --json writes anonymized 19-source JSON report");
         string other=Path.Combine(diagRoot,"other.txt");
@@ -667,7 +667,21 @@ internal static class HardeningTests {
         newSrcVars["PHP_HOME"]=phpHome;
         newSrcVars["COMPOSER_HOME"]=compHome;
         newSrcVars["UV_INSTALL_DIR"]=uvDir;
+        var insiders=Path.Combine(newRoot,@"local\Programs\Microsoft VS Code Insiders");
+        Touch(Path.Combine(insiders,"Code - Insiders.exe"));
+        check(UpdateSources.Probe(newSrcEnv).Single(p=>p.Name=="VS Code Insiders").Tool==null,
+            "Insiders requires a matching CLI beside the editor");
+        Touch(Path.Combine(insiders,@"abcdef0123\resources\app\out\cli.js"));
+        var ext=Inventory("VS Code Insiders","ms-python.python@2026.1.0\n").Rows.Single();
+        check(UpdateSources.CommandPreview(ext)=="code-insiders --install-extension ms-python.python"&&
+            UpdateSources.InstallPreview(ext.Manager,ext.Id)==UpdateSources.CommandPreview(ext)&&
+            UpdateSources.Arguments(ext.Manager,ext).SequenceEqual(new[]{"--install-extension","ms-python.python"}),
+            "Insiders inventory uses a separate editor and exact arguments");
+        check(Inventory("VS Code Insiders","--bad.option@1.2.3\n") is {Rows.Length:0,Error:"Partial"},
+            "Insiders rejects option-like extension names");
         var newProbes1=UpdateSources.Probe(newSrcEnv).ToDictionary(p=>p.Name);
+        check(newProbes1["VS Code Insiders"].Tool?.Prefix.Single()==Path.Combine(insiders,@"abcdef0123\resources\app\out\cli.js"),
+            "Insiders discovers versioned CLI independently of stable");
         check(newProbes1["Bun"] is {Tool:null,Reason:"NoGlobalPackages",Location:"bun-install"}&&
               newProbes1["Composer"] is {Tool:null,Reason:"NoGlobalPackages",Location:"composer-home"}&&
               newProbes1["uv"] is {Tool.Exe:var uve,Location:"uv-env"}&&uve.EndsWith("uv.exe",StringComparison.OrdinalIgnoreCase)&&

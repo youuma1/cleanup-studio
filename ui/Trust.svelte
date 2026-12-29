@@ -10,7 +10,7 @@
    repoSlug:string,
    audit:AuditRow[]
  }
- type UpdateInfo={checkedAt:string,versionOnly:boolean,bytes:number,install:boolean,command:string,currentVersion:string,latestVersion:string,updateAvailable:boolean,changelog:string,releaseUrl:string,publishedAt:string}
+ type UpdateInfo={checkedAt:string,versionOnly:boolean,bytes:number,install:boolean,command:string,currentVersion:string,latestVersion:string,updateAvailable:boolean,changelog:string,releaseUrl:string,publishedAt:string,mode?:string,scope?:string,arch?:string,flavor?:string,file?:string,needsAdmin?:boolean,hash?:string,unavailable?:string}
 
  let {privacy,size,busy=$bindable()}:{privacy:boolean,size:(n:number)=>string,busy:string}=$props()
  import {t} from './locale.svelte'
@@ -45,9 +45,35 @@
    catch{updateError=t('Copy failed')}
  }
 
- let received=$state(0)
+ let received=$state(0),stage=$state(''),verified=$state('')
  let installing=$state(false)
  let auto=$derived(status?.auto??false)
+ function updateErrorText(code:number){
+  return code===-32010?t('Network error while downloading the update.')
+   :code===-32011?t('rateLimited')
+   :code===-32012?t('This release does not include a package for this build.')
+   :code===-32013?t('The downloaded update did not match SHA256SUMS.txt.')
+   :code===-32014?t('Not enough free space to download the update.')
+   :code===-32015?t('Close running app instances and try again.')
+   :code===-32016?t('Administrator approval was cancelled.')
+   :code===-32017?t('Update failed to start and was rolled back to the previous version.')
+   :code===-32018?t('Rollback failed. Reinstall from the release page.')
+   :code===-32019?t('This copy is managed by Scoop or WinGet. Use the command above.')
+   :code===-32024?t('Installation changed since the update check. Check again.')
+   :code===-32025?t('adminRequired')
+   :code===-32026?t('The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.')
+   :code===-32022||code===-32023||code===-32012?t('Use the release page for manual installation.')
+   :t('Update failed. Open the release page.')
+ }
+ function modeLabel(mode?:string){
+  return mode==='installer'?t('Installed'):mode==='managed'?t('Managed'):t('Portable')
+ }
+ function unavailableText(info:UpdateInfo){
+  if(info.unavailable==='pathTooLong')return t('The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.')
+  if(info.unavailable==='missingAsset')return t('This release does not include a package for this build.')
+  if(info.unavailable==='readOnly')return t('Updates cannot be installed in this folder. Use the release page.')
+  return t('Use the release page for manual installation.')
+ }
  async function toggle(){
    if(!status||busy)return
    busy='updates'
@@ -57,12 +83,25 @@
  }
  async function install(){
    if(busy||!update?.install)return
-   busy='updates';installing=true;received=0;updateError=''
+   busy='updates';installing=true;received=0;stage='download';verified='';updateError=''
    const progress=(e:Event)=>received=(e as CustomEvent<number>).detail
+   const stageEvent=(e:Event)=>{
+     const detail=(e as CustomEvent<{stage?:string,hash?:string}>).detail
+     if(detail?.stage)stage=detail.stage
+     if(detail?.hash)verified=detail.hash
+   }
    events.addEventListener('updates.progress',progress)
+   events.addEventListener('updates.stage',stageEvent)
    try{await call('updates.install')}
-   catch(code){if(code!==-32800)updateError=t('Update failed. Open the release page.')}
-   finally{events.removeEventListener('updates.progress',progress);installing=false;busy=''}
+   catch(code){
+     const err=typeof code==='number'?code:-32000
+     if(err!==-32800){
+       updateError=updateErrorText(err)
+       if([-32012,-32016,-32022,-32024,-32026].includes(err))await load().catch(()=>{})
+     }
+     stage=''
+   }
+   finally{events.removeEventListener('updates.progress',progress);events.removeEventListener('updates.stage',stageEvent);installing=false;busy=''}
  }
  $effect(()=>{
    const result=(e:Event)=>{update=(e as CustomEvent<UpdateInfo>).detail;updateError=''}
@@ -179,20 +218,34 @@
       :t("You are up to date (v{0})",update.currentVersion)}</b>
     {#if update.versionOnly}<p>{t('Version checked via the public release page. Automatic installation is unavailable.')}</p>{/if}
     {#if update.updateAvailable}
+     {#if update.mode||update.file||update.needsAdmin}
+      <div class="update-meta">
+       {#if update.mode}<span class="pill-badge">{modeLabel(update.mode)}</span>{/if}
+       {#if update.file}<small>{update.file}</small>{/if}
+       {#if update.needsAdmin}<span class="pill-badge warn">{t('May request UAC')}</span>{/if}
+      </div>
+     {/if}
      {#if update.bytes}<p>{size(update.bytes)}</p>{/if}
      {#if update.command}
       <code>{update.command}</code>
       <button disabled={!!busy} onclick={copyCommand}>{copied?t('Copied'):t('Copy command')}</button>
      {:else if installing}
-      <div class="bar">
-       <progress aria-label={t('Install and restart')} max={update.bytes} value={received<0?undefined:received}></progress>
-       <span role="status">{received<0?t('Verifying SHA-256…'):size(received)+' / '+size(update.bytes)+(update.bytes>0?' · '+Math.floor(received*100/update.bytes)+'%':'')}</span>
-       <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
+      <div class="bar update-progress">
+       <progress aria-label={t('Install and restart')} max={update.bytes>0?update.bytes:undefined} value={stage==='download'&&update.bytes>0?Math.max(0,received):undefined}></progress>
+       <span role="status">
+        {#if stage==='verify'}{t('Verifying SHA-256…')}
+        {:else if stage==='prepare'}{t('Preparing update…')}
+        {:else if stage==='restart'}{t('Restarting to install…')}
+        {:else}{t('Downloading update…')}{/if}
+        {#if stage==='download'&&update.bytes>0&&received>0} · {size(received)} / {size(update.bytes)}{/if}
+       </span>
+       {#if stage==='download'||stage==='verify'||stage==='prepare'}<button onclick={()=>call('cancel')}>{t('Cancel')}</button>{/if}
+       {#if verified}<small class="update-hash">{t('SHA-256 verified')} · {verified}</small>{/if}
       </div>
      {:else if update.install}
       <button class="primary" disabled={!!busy} onclick={install}>{t('Install and restart')}</button>
      {:else}
-      <p>{t('Use the release page for manual installation.')}</p>
+      <p>{update.unavailable?unavailableText(update):t('Use the release page for manual installation.')}</p>
      {/if}
     {/if}
     {#if update.changelog}<details><summary>{t('Release notes')}</summary><pre>{update.changelog}</pre></details>{/if}
@@ -251,6 +304,11 @@
  ul{margin:10px 0 0;padding-left:20px;color:var(--muted);line-height:1.6}
  .release-box{margin-top:12px;padding:14px;border:1px solid var(--hairline);border-radius:14px;background:var(--surface-recessed)}
  .release-box small{display:block;margin:0 0 6px}
+ .update-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+ .update-meta small{margin:0;font-size:12px;overflow-wrap:anywhere}
+ .pill-badge.warn{color:var(--c-amber);border-color:color-mix(in srgb,var(--c-amber) 45%,transparent);background:color-mix(in srgb,var(--c-amber) 14%,transparent)}
+ .update-progress{flex-wrap:wrap;gap:6px 10px}
+ .update-hash{flex:1 0 100%;margin:0;font-family:Consolas,'Cascadia Mono',monospace;font-size:11px;overflow-wrap:anywhere}
  .release-box summary{cursor:pointer;color:var(--mint);margin-top:10px}
  .release-box pre,[data-support-diagnostics] pre{user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;color:var(--muted);font-size:13px;margin:8px 0 0}
  .audit-list{max-height:260px;overflow:auto;margin-top:10px}
