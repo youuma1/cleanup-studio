@@ -933,5 +933,6 @@
   "Update cancelled before completion": "Update cancelled before completion",
   "Update timed out before finishing": "Update timed out before finishing",
   "Restart Windows to finish the update": "Restart Windows to finish the update",
-  "Nothing to clean in this profile. Try another profile or scan again.": "Nothing to clean in this profile. Try another profile or scan again."
+  "Nothing to clean in this profile. Try another profile or scan again.": "Nothing to clean in this profile. Try another profile or scan again.",
+  "53 reversible tweaks and 3 read-only diagnostics. Every change can be undone here.": "53 reversible tweaks and 3 read-only diagnostics. Every change can be undone here."
 }

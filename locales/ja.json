@@ -933,5 +933,6 @@
   "Update cancelled before completion": "更新は完了前にキャンセルされました",
   "Update timed out before finishing": "更新が時間内に完了しませんでした",
   "Restart Windows to finish the update": "更新を完了するには Windows を再起動してください",
-  "Nothing to clean in this profile. Try another profile or scan again.": "このプロファイルにクリーンアップする項目はありません。別のプロファイルを選ぶか再スキャンしてください。"
+  "Nothing to clean in this profile. Try another profile or scan again.": "このプロファイルにクリーンアップする項目はありません。別のプロファイルを選ぶか再スキャンしてください。",
+  "53 reversible tweaks and 3 read-only diagnostics. Every change can be undone here.": "元に戻せる 53 項目の調整と読み取り専用の診断 3 項目。変更はすべてここで元に戻せます。"
 }

@@ -933,5 +933,6 @@
   "Update cancelled before completion": "Actualización cancelada antes de finalizar",
   "Update timed out before finishing": "La actualización agotó el tiempo de espera",
   "Restart Windows to finish the update": "Reinicia Windows para completar la actualización",
-  "Nothing to clean in this profile. Try another profile or scan again.": "No hay nada que limpiar en este perfil. Prueba otro perfil o vuelve a analizar."
+  "Nothing to clean in this profile. Try another profile or scan again.": "No hay nada que limpiar en este perfil. Prueba otro perfil o vuelve a analizar.",
+  "53 reversible tweaks and 3 read-only diagnostics. Every change can be undone here.": "53 ajustes reversibles y 3 diagnósticos de solo lectura. Cualquier cambio se puede deshacer aquí."
 }

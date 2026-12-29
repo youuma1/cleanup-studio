@@ -214,6 +214,7 @@
    <button disabled={!picked.length||undo} onclick={()=>run(()=>transfer(true))}>{t('Export preset')}</button>
   </div>
  </details>
+ <p class="safety-note">{t('53 reversible tweaks and 3 read-only diagnostics. Every change can be undone here.')}</p>
  {#if feedback}<p role="status">{feedback}</p>{/if}
 </article>
 {#each groups as g}
@@ -297,6 +298,7 @@
  .overview-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
  .overview-tools button{padding:6px 11px;font-size:12.5px}
  .overview .filter-bar{margin-top:8px;display:grid;grid-template-columns:1.55fr repeat(3,minmax(0,1fr))}
+ .safety-note{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
  .filter-bar select{min-width:0;width:100%}
  @media(max-width:800px){.overview .filter-bar{grid-template-columns:repeat(2,minmax(0,1fr))}}
  .search-field{flex:2 1 180px;width:auto}

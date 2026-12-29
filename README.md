@@ -89,7 +89,7 @@ These improvements live in `local/next-gen` on top of v2.1.0. The browser demo i
 
 - **Update Center — 20 sources + self-update:** WinGet plus 19 CLI managers (npm, pnpm, Bun, pip, pipx, uv, Cargo, Composer, Chocolatey, Scoop, .NET tools, PowerShell modules, PowerShell 7 modules, GitHub CLI extensions, Skills, VS Code, **VS Code Insiders**, Cursor, VSCodium). Up to six managers are polled concurrently and the “Scan all sources” choice is remembered.
 - **Safer update decisions:** deduplication requires matching installed versions and unambiguous identities; repeated identical offers are flagged and kept out of repeat bulk actions; running apps, pins and unknown versions are protected; **Patch + minor** and **Needs review** filters; per-source retry without losing healthy results.
-- **Human failure guidance:** every error reason has a localized title and a concrete next step (admin rights, running app, checksum, network/DNS, rate limit, dependency conflict, restart, timeout, unchanged version) with the raw exit code tucked into Details. All **935** locale keys are synced across 9 languages.
+- **Human failure guidance:** every error reason has a localized title and a concrete next step (admin rights, running app, checksum, network/DNS, rate limit, dependency conflict, restart, timeout, unchanged version) with the raw exit code tucked into Details. All **936** locale keys are synced across 9 languages.
 - **53 reversible Windows tweaks + 3 read-only AI diagnostics:** new Explorer and input options (NTFS colors, all folders in the navigation pane, scroll only the active window), caution badges, a **Caution** filter, review-before-apply with exact registry snapshots, drift detection, and profiles that avoid aggressive shutdown tweaks.
 - **Cleaner daily UX:** compact 910×512 layouts for Updates, Cleanup and Disk X-Ray; profile/search/selection controls on one row; cleanup search, selected-only view, category sorting and clearer Quarantine wording; Disk X-Ray extension filter with sorted extension sizes; AI Radar bulk selection and duplicate-safe “Keep one” helpers.
 - **AI Radar and other views:** shared-layer graph renders only on demand, largest layers first, 20 rows per page (about 89% fewer DOM nodes on a 2,000-layer graph); Startup critical filter and expandable launch commands; Store risk filter; localized accessible controls and reduced-motion support.
@@ -177,7 +177,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-
 | [src/App](src/App/) | Windows shell, CLI entry points, updater and WebView2 bridge |
 | [src/Core](src/Core/) | Zero-dependency disk analysis, update sources, AI Radar, FileGuard and cleanup safeguards |
 | [ui](ui/) | Svelte 5 interface and synthetic browser demo |
-| [locales](locales/) | 9 translation dictionaries (935 synced keys) |
+| [locales](locales/) | 9 translation dictionaries (936 synced keys) |
 | [tests](tests/) | .NET regression suite (1,397 console checks, 1,400 native checks), layout & browser demo checks |
 | [packaging](packaging/) | WinGet and Scoop manifests, third-party licenses |
 | [docs](docs/) | Website, offline demo, architecture and CLI guides |
