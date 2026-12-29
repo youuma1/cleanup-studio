@@ -94,7 +94,7 @@ These improvements live in `local/next-gen` on top of v2.1.0. The browser demo i
 - **53 reversible Windows tweaks + 3 read-only AI diagnostics:** new Explorer and input options (NTFS colors, all folders in the navigation pane, scroll only the active window), caution badges, a **Caution** filter, review-before-apply with exact registry snapshots, drift detection, and profiles that avoid aggressive shutdown tweaks.
 - **Cleaner daily UX:** compact 910×512 layouts for Updates, Cleanup and Disk X-Ray; profile/search/selection controls on one row; cleanup search, selected-only view, category sorting and clearer Quarantine wording; Disk X-Ray extension filter with sorted extension sizes; AI Radar bulk selection and duplicate-safe “Keep one” helpers.
 - **AI Radar and other views:** shared-layer graph renders only on demand, largest layers first, 20 rows per page (about 89% fewer DOM nodes on a 2,000-layer graph); Startup critical filter and expandable launch commands; Store risk filter; localized accessible controls and reduced-motion support.
-- **Verified on this branch:** Release build with 0 warnings, Svelte/TypeScript/Vite checks, 1,410 C# console checks, 1,400 native WebView2 `-Live` checks, JavaScript tests, Playwright at 910×512 and 1280×800 across all 9 languages.
+- **Verified on this branch:** Release build with 0 warnings, Svelte/TypeScript/Vite checks, 1,410 C# console checks, 1,413 native WebView2 `-Live` checks, JavaScript tests, Playwright at 910×512 and 1280×800 across all 9 languages.
 
 ## New in 2.1.0 (published)
 
@@ -179,6 +179,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-
 | [src/Core](src/Core/) | Zero-dependency disk analysis, update sources, AI Radar, FileGuard and cleanup safeguards |
 | [ui](ui/) | Svelte 5 interface and synthetic browser demo |
 | [locales](locales/) | 9 translation dictionaries (960 synced keys) |
-| [tests](tests/) | .NET regression suite (1,410 console checks, 1,400 native checks), layout & browser demo checks |
+| [tests](tests/) | .NET regression suite (1,410 console checks, 1,413 native checks), layout & browser demo checks |
 | [packaging](packaging/) | WinGet and Scoop manifests, third-party licenses |
 | [docs](docs/) | Website, offline demo, architecture and CLI guides |
