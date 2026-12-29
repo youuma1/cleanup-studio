@@ -1,6 +1,6 @@
 <script lang="ts">
  import {formatSize} from './format'
- import {searchCommands} from './command-search'
+ import {searchCommands,searchMatcher} from './command-search'
  import {diskProgress,quantity} from './progress'
  import {renderCard} from './card'
  import {onMount,tick,untrack} from 'svelte'
@@ -28,8 +28,8 @@
  let inspectedRow=$state<Row>()
  function safetyBadge(r:Row){
   if(r.id==='bin'||r.id==='app-crash-dumps')return {label:t('Review'),tone:'var(--c-amber)'}
-  if(direct)return {label:t('Caution'),tone:'var(--c-coral)'}
-  return {label:t('Safe'),tone:'var(--c-emerald)'}
+  if(direct||r.status==='partial'||r.status==='busy')return {label:t('Caution'),tone:'var(--c-coral)'}
+  return {label:t('Quarantine'),tone:'var(--c-emerald)'}
  }
  let viewport=$state(window.innerWidth),manual=$state<boolean>(),settingsTab=$state<'general'|'trust'>('general')
  let compact=$derived(manual??viewport<970)
@@ -177,7 +177,10 @@
  async function startDisk(system:boolean,dropId?:string){
   startingDisk=true;space='disk';await tick();explorer?.scan(system,dropId);startingDisk=false
  }
- let rows=$derived(plan?.rows.filter(r=>(r.bytes>0||r.count>0||r.status==='partial'||r.status==='busy')&&(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group))??[])
+ let cleanupQuery=$state(''),reviewOnly=$state(false)
+ const cleanupMatches=$derived(searchMatcher(cleanupQuery))
+ let rows=$derived(plan?.rows.filter(r=>(r.bytes>0||r.count>0||r.status==='partial'||r.status==='busy')&&(profile===3||r.profile===0||profile===r.profile)&&(group<0||r.group===group||(group===5&&r.group<0))
+   &&(!reviewOnly||r.selected)&&cleanupMatches(label(r.id)+' '+safetyBadge(r).label))??[])
  const detectedTotal=$derived(rows.reduce((n,r)=>n+r.bytes,0))
  let selected=$derived(rows.filter(r=>r.selected&&r.enabled&&(direct?r.direct:r.id!=='bin')))
  let sum=$derived(selected.reduce((n,r)=>n+r.bytes,0))
@@ -290,6 +293,7 @@
        if(!r.declined){result=r;plan=undefined;home=false}
      }else{
        plan=undefined
+       cleanupQuery='';reviewOnly=false;inspectedRow=undefined
        direct=false;plan=await call<Plan>('cleanup.scan',{profile})
        home=false
      }
@@ -538,7 +542,7 @@
    {#if plan}<button aria-label={t('Rescan')} onclick={()=>run()}><RefreshCw/></button>{/if}
    {#if plan&&!home&&!plan.preview}
     <span title={rows.reduce((n,r)=>n+r.bytes,0).toLocaleString(prefs.lang)+' '+t('B')}>{t('Detected')} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</span>
-    <label><input type="checkbox" class="switch" role="switch" aria-checked={direct} bind:checked={direct} onchange={()=>plan?.rows.forEach(r=>r.selected=false)}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
+    <label><input type="checkbox" class="switch" role="switch" aria-checked={direct} bind:checked={direct} onchange={()=>{reviewOnly=false;plan?.rows.forEach(r=>r.selected=false)}}/>{t('Permanent deletion · safe caches and Recycle Bin only')}</label>
    {/if}
    {#if !plan?.preview || home}<button class="primary hero" disabled={!!plan&&!home&&(!selected.length||prefs.probe)} onclick={()=>plan&&home?home=false:run(!!plan)}>
    {plan?home?t('Review'):direct?t('Delete'):t('Move to Quarantine'):t('Start scan')}<ArrowRight/></button>{/if}
@@ -552,9 +556,13 @@
     <button type="button" class={{ active: profile===i }} aria-pressed={profile===i} disabled={!!busy} onclick={()=>{if(plan&&plan.profile!==undefined&&plan.profile!==i&&plan.profile!==3)plan=undefined;save({profile:i})}}>{p}</button>
    {/each}
   </div>
+  {#if plan}
+   <input class="cleanup-search" type={prefs.privacy?'password':'search'} data-search placeholder={t('Search')} aria-label={t('Search')} bind:value={cleanupQuery}/>
+  {/if}
   <select bind:value={group} aria-label={t('Group')}>
   {#each [t('All groups'),t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development'),t('Recycle Bin')] as g,i}<option value={i-1}>{g}</option>{/each}</select>
   {#if plan&&!plan.preview}
+   <button aria-pressed={reviewOnly} class={{active:reviewOnly}} disabled={!!busy||(!reviewOnly&&!selected.length)} onclick={()=>reviewOnly=!reviewOnly}>{t('Selected')} · {selected.length}</button>
    {const eligible=$derived(rows.filter(r=>r.enabled&&(direct?r.direct:r.id!=='bin')))}
    <button disabled={!!busy||!eligible.length} onclick={()=>{const on=selected.length<eligible.length;for(const r of eligible)r.selected=on}}>{selected.length&&selected.length>=eligible.length?t('Clear selection'):t('Select all')}</button>
   {/if}
@@ -566,7 +574,7 @@
   <div class={['cleanup-split', { single: !inspectedRow||!rows.some(r=>r.id===inspectedRow?.id) }]}>
    <article class="list">
     {#each [t('System'),t('Browsers'),t('Games and graphics'),t('Media and chats'),t('Development'),t('Recycle Bin')] as caption,index}
-     {const entries=$derived(rows.filter(r=>r.group===index||(index===5&&r.group<0)))}
+     {const entries=$derived(rows.filter(r=>r.group===index||(index===5&&r.group<0)).sort((a,b)=>b.bytes-a.bytes))}
      {#if entries.length}<h3 class="category">{caption}<span>{size(entries.reduce((n,r)=>n+r.bytes,0))}</span></h3>{/if}
     {#each entries as row}
      {const badgeInfo=$derived(safetyBadge(row))}
@@ -579,15 +587,15 @@
        <b title={row.bytes.toLocaleString(prefs.lang)+" "+t("B")}>{size(row.bytes)}</b>
       </label>
       {#if row.files.length&&!prefs.privacy}
-       <button type="button" class={{ active: inspectedRow?.id===row.id }} onclick={()=>inspectedRow=inspectedRow?.id===row.id?undefined:row}>{t('Details')}</button>
+       <button type="button" aria-expanded={inspectedRow?.id===row.id} class={{ active: inspectedRow?.id===row.id }} onclick={()=>inspectedRow=inspectedRow?.id===row.id?undefined:row}>{t('Details')}</button>
       {/if}
      </div>
     {/each}
     {/each}
     {#if !rows.length}
-     {#if group>=0}
+     {#if group>=0||cleanupQuery||reviewOnly}
       <p role="status">{t('No matches')}</p>
-      <button onclick={()=>group=-1}>{t('Reset')}</button>
+      <button onclick={()=>{group=-1;cleanupQuery='';reviewOnly=false}}>{t('Reset')}</button>
      {:else}<p role="status">{t("No results")}</p>{/if}
     {/if}
    </article>
