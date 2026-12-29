@@ -554,7 +554,7 @@ async function dispatch(method:string,p:Params){
    return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(roots),
     skipped:0,errors:0,rows:[...virtual,...caches]}
  }
- case 'duplicates.pick':case 'downloads':case 'documents':case 'pictures':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
+ case 'duplicates.pick':case 'duplicates.fromDisk':case 'downloads':case 'documents':case 'pictures':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
  case 'unlock.pick':case 'unlock.refresh':return {id:'sample',name:'Replay.mp4',rows:[]}
  case 'updates.copy':{
    const cmd=lastUpdate?.command??''

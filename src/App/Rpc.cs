@@ -182,7 +182,7 @@ internal static class Rpc {
                 Require(ids.GetArrayLength() is >0 and <=128 && ids.EnumerateArray().All(i=>i.GetString() is {Length:>0 and <=64}));
                 break;
             case "readiness.open":Require(count==1&&Readiness.Uri(p.GetProperty("key").GetString())!=null);break;
-            case "duplicates.preview":case "games.move":case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
+            case "duplicates.preview":case "duplicates.fromDisk":case "games.move":case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "games.remove":Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
             case "unlock.pick":case "dev.scan":
                 Require(count==0||(count==1&&p.GetProperty("folder").GetString() is "downloads" or "documents" or "pictures"));break;

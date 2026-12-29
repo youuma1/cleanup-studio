@@ -986,5 +986,11 @@
   "Package managers re-download cached packages on next build or install.": "Los gestores de paquetes volverán a descargar los paquetes en la próxima compilación o instalación.",
   "Safe temporary and diagnostic files. Apps recreate them automatically if needed.": "Archivos temporales y de diagnóstico seguros. Las apps los recrean automáticamente si los necesitan.",
   "Apps recreate cached previews and media thumbnails automatically.": "Las aplicaciones recrean automáticamente las vistas previas y miniaturas en caché.",
-  "Permanently empties items currently inside the Windows Recycle Bin.": "Vacía permanentemente los elementos actuales de la Papelera de reciclaje de Windows."
+  "Permanently empties items currently inside the Windows Recycle Bin.": "Vacía permanentemente los elementos actuales de la Papelera de reciclaje de Windows.",
+  "All ages": "Cualquier edad",
+  "> 90 days": "> 90 días",
+  "> 180 days": "> 180 días",
+  "> 1 year": "> 1 año",
+  "Find duplicates here": "Buscar duplicados aquí",
+  "Drop folder to analyze or find duplicates": "Suelta una carpeta para analizar o buscar duplicados"
 }

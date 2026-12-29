@@ -272,7 +272,11 @@ internal sealed partial class Shell {
             }).ToArray()};
         }
         if(method!="tools.execute"){
-            var path=method switch {"downloads" or "documents" or "pictures"=>KnownFolder(method),"duplicates.drop"=>Dropped(),_=>PickRoot()};
+            string DiskFolder(Guid id){
+                var loc=space.Location(id);
+                return loc.directory?loc.path:throw new IOException();
+            }
+            var path=method switch {"downloads" or "documents" or "pictures"=>KnownFolder(method),"duplicates.drop"=>Dropped(),"duplicates.fromDisk"=>DiskFolder(p.GetProperty("id").GetGuid()),_=>PickRoot()};
             matches.Clear();
             if(string.IsNullOrEmpty(path))throw new OperationCanceledException();
             if(!FileGuard.SafeDirectory(path)||DevSpace.Protected(path))throw new IOException();

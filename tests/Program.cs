@@ -204,6 +204,8 @@ Reject(()=>Rpc.Parse(Rpc.Page+"index.html",request),"only root document");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("{}","{\"a\":[[[[1]]]]}")),"depth");
 Reject(()=>new Workflow().Execute(Guid.NewGuid(),(_,_)=>throw new Exception("confirm"),_=>{}).GetAwaiter().GetResult(),"forged plan");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("cleanup.scan","cleanup.prepare").Replace("{}", """{"scanId":"00000000-0000-0000-0000-000000000000","ids":["user-temp-files"]}""")),"preview cannot execute");
+Check(Rpc.Parse(Rpc.Page,request.Replace("cleanup.scan","duplicates.fromDisk").Replace("{}", """{"id":"12345678-1234-1234-1234-123456789012"}""")).Method=="duplicates.fromDisk","duplicates.fromDisk accepts opaque node GUID");
+Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("cleanup.scan","duplicates.fromDisk").Replace("{}", """{"id":"00000000-0000-0000-0000-000000000000"}""")),"duplicates.fromDisk rejects empty GUID");
 Check(new Exclusions(dir,dir).State==ExclusionStorageState.Ready,"protected settings directory");
 var catalog=CleanupCatalog.Rules;
 Check(catalog.Length==72 && catalog.Select(r=>r.Id).Distinct().Count()==72,"72 unique categories");

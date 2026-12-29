@@ -165,6 +165,13 @@
  type Preview={id:string,name:string,alias:string,kind:string,bytes:number,modified:string,linked:boolean}
  let tools=$state<ReturnType<typeof Tools>>(), previews=$state<Preview[]>([])
  let dropped:File[]=[]
+ let dragDepth=$state(0)
+ async function findDuplicatesFromDisk(nodeId:string){
+   if(busy||prefs?.probe)return
+   space='dup'
+   await tick()
+   tools?.pick('duplicates.fromDisk',undefined,undefined,nodeId)
+ }
  let home=$state(true),saving=$state(false),busy=$state(''),stage=$state(''),error=$state('')
  let history=$state<number[][]>([[],[]])
  let disk=$derived(metrics?.disks.find(d=>d.system))
@@ -320,6 +327,7 @@
  }
  async function drop(e:DragEvent){
    e.preventDefault()
+   dragDepth=0
    if(space==='settings'){settings?.drop(Array.from(e.dataTransfer?.files??[]));return}
    if(space==='dup'||space==='unlock')return
    if(busy)return
@@ -341,7 +349,12 @@
  }
 </script>
 
-<svelte:window bind:innerWidth={viewport} onkeydown={hotkey} ondragover={e=>e.preventDefault()} ondrop={drop}/>
+<svelte:window bind:innerWidth={viewport} onkeydown={hotkey} ondragenter={e=>{if(e.dataTransfer?.types?.includes('Files'))dragDepth++}} ondragleave={()=>{dragDepth=Math.max(0,dragDepth-1)}} ondragover={e=>e.preventDefault()} ondrop={drop}/>
+{#if prefs&&dragDepth>0}
+ <div class="drop-veil" aria-hidden="true">
+  <div class="drop-card"><HardDrive/><strong>{t('Drop folder to analyze or find duplicates')}</strong></div>
+ </div>
+{/if}
 {#if prefs}
 <header class={{ compact }}>
  <strong><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M2 9 15 2 28 9 15 16Z M2 16 15 23 28 16 M2 23 15 30 28 23"/></svg><span>{prefs.brand}</span><button class="collapse" aria-expanded={!compact} title={t('Sidebar')} aria-label={t('Sidebar')} onclick={()=>manual=!compact}><PanelLeft/></button></strong>
@@ -461,7 +474,7 @@
  {:else if ['vault','dup','unlock'].includes(space)}
   {#key space}<Tools bind:this={tools} mode={space} lang={prefs.lang} privacy={prefs.privacy} {size} bind:busy bind:count {badge} onNavigate={next=>{space=next;home=false}}/>{/key}
  {:else if space}
-  {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions}/>{/key}
+  {#key space}<Space {startingDisk} bind:this={explorer} {badge} dev={space==='dev'} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe} {focus} onSafeActions={safeActions} onFindDuplicates={findDuplicatesFromDisk}/>{/key}
  {:else}
  <div class="heading"><h1>{home?t('Dashboard'):t('Cleanup')}</h1>
  {#if !home}

@@ -986,5 +986,11 @@
   "Package managers re-download cached packages on next build or install.": "次回のビルドまたはインストール時に、パッケージマネージャーが自動で再ダウンロードします。",
   "Safe temporary and diagnostic files. Apps recreate them automatically if needed.": "安全な一時ファイルと診断ファイルです。必要に応じてアプリが自動再生成します。",
   "Apps recreate cached previews and media thumbnails automatically.": "キャッシュされたプレビューやサムネイルはアプリが自動で再生成します。",
-  "Permanently empties items currently inside the Windows Recycle Bin.": "現在 Windows のごみ箱にある項目を完全に削除します。"
+  "Permanently empties items currently inside the Windows Recycle Bin.": "現在 Windows のごみ箱にある項目を完全に削除します。",
+  "All ages": "すべての期間",
+  "> 90 days": "90日以上前",
+  "> 180 days": "180日以上前",
+  "> 1 year": "1年以上前",
+  "Find duplicates here": "ここで重複を検索",
+  "Drop folder to analyze or find duplicates": "フォルダをドロップして分析または重複検索"
 }

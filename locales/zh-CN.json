@@ -986,5 +986,11 @@
   "Package managers re-download cached packages on next build or install.": "下次构建或安装时，包管理器会自动重新下载所需依赖包。",
   "Safe temporary and diagnostic files. Apps recreate them automatically if needed.": "安全的临时与诊断文件；应用需要时会自动重新生成。",
   "Apps recreate cached previews and media thumbnails automatically.": "应用会在需要时自动重建缓存的预览图与媒体缩略图。",
-  "Permanently empties items currently inside the Windows Recycle Bin.": "永久清空当前位于 Windows 回收站中的项目。"
+  "Permanently empties items currently inside the Windows Recycle Bin.": "永久清空当前位于 Windows 回收站中的项目。",
+  "All ages": "全部时间",
+  "> 90 days": "> 90 天",
+  "> 180 days": "> 180 天",
+  "> 1 year": "> 1 年",
+  "Find duplicates here": "在此查找重复项",
+  "Drop folder to analyze or find duplicates": "拖放文件夹以分析空间或查找重复文件"
 }

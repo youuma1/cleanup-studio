@@ -986,5 +986,11 @@
   "Package managers re-download cached packages on next build or install.": "Package managers re-download cached packages on next build or install.",
   "Safe temporary and diagnostic files. Apps recreate them automatically if needed.": "Safe temporary and diagnostic files. Apps recreate them automatically if needed.",
   "Apps recreate cached previews and media thumbnails automatically.": "Apps recreate cached previews and media thumbnails automatically.",
-  "Permanently empties items currently inside the Windows Recycle Bin.": "Permanently empties items currently inside the Windows Recycle Bin."
+  "Permanently empties items currently inside the Windows Recycle Bin.": "Permanently empties items currently inside the Windows Recycle Bin.",
+  "All ages": "All ages",
+  "> 90 days": "> 90 days",
+  "> 180 days": "> 180 days",
+  "> 1 year": "> 1 year",
+  "Find duplicates here": "Find duplicates here",
+  "Drop folder to analyze or find duplicates": "Drop folder to analyze or find duplicates"
 }

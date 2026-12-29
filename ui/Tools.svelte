@@ -170,9 +170,9 @@
   finally{busy=''}
  }
  onMount(()=>{if(mode==='vault')void run(refresh)})
- export function pick(method:string,files?:File[],folder?:string){void run(async()=>{
+ export function pick(method:string,files?:File[],folder?:string,nodeId?:string){void run(async()=>{
   ids=[]
-  if(dup){photo=undefined;groups=undefined;groups=await call<Group[]>(method,{},files)}
+  if(dup){photo=undefined;groups=undefined;groups=await call<Group[]>(method,nodeId?{id:nodeId}:{},files)}
   else{file=undefined;file=await call<Target>(method,folder?{folder}:{},files)}
  })}
  function drop(e:DragEvent){
