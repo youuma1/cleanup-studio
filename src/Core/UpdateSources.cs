@@ -824,7 +824,23 @@ internal static class UpdateSources {
         return new(name,rows.Values.Where(x=>!StringComparer.OrdinalIgnoreCase.Equals(x.Installed,x.Available)).ToArray(),incomplete?"Partial":null);
     }
 
-    static WinGetOutput Invoke(Tool tool,CancellationToken token,Package row=null,string[] query=null,Action<string> onLine=null){
+    internal static TimeSpan PipScanTimeout(string[] sites,CancellationToken token){
+        int packages=0;
+        foreach(string site in sites){
+            try{
+                var options=new EnumerationOptions{AttributesToSkip=FileAttributes.ReparsePoint,IgnoreInaccessible=true};
+                foreach(string _ in Directory.EnumerateDirectories(site,"*.dist-info",options)){
+                    token.ThrowIfCancellationRequested();
+                    if(++packages>=340)return TimeSpan.FromMinutes(4);
+                }
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException){ /* use the known count */ }
+        }
+        return TimeSpan.FromSeconds(Math.Max(120,70+packages/2));
+    }
+
+    static WinGetOutput Invoke(Tool tool,CancellationToken token,Package row=null,string[] query=null,Action<string> onLine=null,
+                               Func<ProcessStartInfo,TimeSpan,CancellationToken,WinGetOutput> scanRunner=null){
+        TimeSpan scanTimeout=TimeSpan.FromSeconds(45);
         var info=new ProcessStartInfo(tool.Exe){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
         foreach(var arg in tool.Prefix.Concat(query??Arguments(tool.Name,row,cargoOnDemand)))info.ArgumentList.Add(arg);
@@ -838,6 +854,7 @@ internal static class UpdateSources {
                 info.ArgumentList.Add("--user");
             if(row==null&&query?[0]!="check"){
                 var paths=GetPythonSitePackagePaths(pyEnv?.Exe??tool.Exe,pyEnv?.Variant??tool.Variant);
+                if(query==null)scanTimeout=PipScanTimeout(paths,token);
                 foreach(string sp in paths){info.ArgumentList.Add("--path");info.ArgumentList.Add(sp);}
             }
         }
@@ -858,7 +875,7 @@ internal static class UpdateSources {
         info.Environment.Remove("NODE_OPTIONS");
         info.Environment.Remove("NODE_PATH");
         if(tool.Name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or "Windsurf")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
-        TimeSpan scanTimeout=tool.Name=="pip"?TimeSpan.FromSeconds(120):TimeSpan.FromSeconds(45);
+        if(scanRunner!=null&&row==null)return scanRunner(info,scanTimeout,token);
         return WinGet.Capture(info,row==null?scanTimeout:TimeSpan.FromMinutes(15),token,row!=null,onLine:onLine);
     }
 
@@ -896,7 +913,8 @@ internal static class UpdateSources {
         return DistinctPaths(paths.ToArray());
     }
 
-    static Report ScanPipAllEnvs(Tool tool,CancellationToken token){
+    internal static Report ScanPipAllEnvs(Tool tool,CancellationToken token,
+        Func<ProcessStartInfo,TimeSpan,CancellationToken,WinGetOutput> runner=null){
         var sw=Stopwatch.StartNew();
         var envs=tool.PythonEnvs is {Length:>0}?tool.PythonEnvs:[new PythonEnv(tool.Exe,PythonLabelFor(tool.Exe,"standard",tool.Variant),"standard",tool.Variant,false)];
         var allRows=new List<Package>();
@@ -915,7 +933,13 @@ internal static class UpdateSources {
                 uvPsi.ArgumentList.Add("pip");uvPsi.ArgumentList.Add("list");uvPsi.ArgumentList.Add("--outdated");
                 uvPsi.ArgumentList.Add("--format=json");uvPsi.ArgumentList.Add("--python");uvPsi.ArgumentList.Add(py.Exe);
                 uvPsi.Environment["NO_COLOR"]="1";uvPsi.Environment["DO_NOT_TRACK"]="1";
-                var uvRes=WinGet.Capture(uvPsi,TimeSpan.FromSeconds(45),token);
+                WinGetOutput uvRes;
+                try{
+                    var timeout=TimeSpan.FromSeconds(45);
+                    uvRes=runner!=null?runner(uvPsi,timeout,token):WinGet.Capture(uvPsi,timeout,token);
+                }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
+                    uvRes=new WinGetOutput{ExitCode=-1};
+                }
                 if(!uvRes.TimedOut&&!uvRes.Truncated&&uvRes.ExitCode==0&&!string.IsNullOrWhiteSpace(uvRes.Output))
                     try{
                         using var data=JsonDocument.Parse(StripJsonNoise(uvRes.Output,true),InventoryJson);
@@ -924,7 +948,10 @@ internal static class UpdateSources {
             }
             if(raw==null){
                 var envTool=tool with {Exe=py.Exe,Variant=py.Variant,PythonEnvs=[py]};
-                raw=Invoke(envTool,token);
+                try{raw=Invoke(envTool,token,scanRunner:runner);}
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
+                    anyFailed=true;lastExit=-1;lastErr=e.GetType().Name;continue;
+                }
             }
             lastExit=raw.ExitCode;
             if(raw.TimedOut)anyTimedOut=true;

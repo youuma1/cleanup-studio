@@ -431,8 +431,14 @@ namespace CleanupStudio {
                     ?["upgrade","--source",source,"--include-unknown","--accept-source-agreements","--disable-interactivity"]
                     :["upgrade","--source",source,"--accept-source-agreements","--disable-interactivity"];
                 // Query winget and msstore independently so an msstore failure/timeout never hides winget packages.
-                var tWinget=Task.Run(()=>run(MakeArgs("winget"),token),token);
-                var tStore=Task.Run(()=>run(MakeArgs("msstore"),token),token);
+                WinGetOutput Query(string source){
+                    try{return run(MakeArgs(source),token);}
+                    catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception){
+                        return new WinGetOutput{Output="",Error=e.GetType().Name,ExitCode=-1};
+                    }
+                }
+                var tWinget=Task.Run(()=>Query("winget"),token);
+                var tStore=Task.Run(()=>Query("msstore"),token);
                 Task.WaitAll([tWinget,tStore],token);
                 var wgOut=tWinget.Result;
                 var msOut=tStore.Result;

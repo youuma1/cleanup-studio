@@ -109,6 +109,28 @@ internal static class UpdateCenterProTests {
         check(parsedLauncher.Length==2&&parsedLauncher.Contains(py312)&&parsedLauncher.Contains(py311),
             "ParsePyLauncherOutput extracts real interpreters and drops WindowsApps stub");
 
+        string fakeUv=Path.Combine(pyRoot,"uv.exe");
+        Touch(fakeUv);
+        string site=Path.Combine(Path.GetDirectoryName(py312)!,"Lib","site-packages");
+        for(int i=0;i<110;i++)Directory.CreateDirectory(Path.Combine(site,$"unit{i}.dist-info"));
+        var envTool=sampleTool with {UvExe=fakeUv,PythonEnvs=[
+            new(py311,"A","fixture","venv",false),new(py312,"B","fixture","venv",false),new(pyConda,"C","fixture","conda",false)]};
+        int uvCalls=0,pipCalls=0;
+        var envReport=UpdateSources.ScanPipAllEnvs(envTool,default,(psi,timeout,ct)=>{
+            if(psi.FileName==fakeUv){
+                uvCalls++;
+                return new WinGetOutput{Output=psi.ArgumentList.Last()==py311?noisyPipJson:"bad JSON",ExitCode=0};
+            }
+            pipCalls++;
+            if(psi.FileName==pyConda)throw new IOException();
+            check(psi.FileName==py312&&timeout.TotalSeconds==125&&psi.ArgumentList.Contains(site),
+                "pip fallback targets the correct interpreter and scales its timeout with metadata count");
+            return new WinGetOutput{Output=noisyPipJson,Error="warning",ExitCode=0};
+        });
+        check(uvCalls==3&&pipCalls==2&&envReport.Error=="Partial"&&envReport.Rows.Length==174&&
+              envReport.Rows.Count(x=>x.Environment=="A")==87&&envReport.Rows.Count(x=>x.Environment=="B")==87,
+              "uv fast path, malformed response fallback and isolated Python launch failure preserve both inventories");
+
         // 3. WinGet split winget/msstore + 4-column table + Russian 1-space header + clipped ID recovery + --include-unknown
         const string winget4ColBase=
             "Name        Id                        Version  Available\r\n"+
@@ -117,6 +139,10 @@ internal static class UpdateCenterProTests {
             "Z Code      ZhipuAI.ZCode             0.5.3    0.5.4\r\n";
         const string winget4ColWithUnknown=winget4ColBase+
             "OpaqueTool  Vendor.OpaqueTool         Unknown  2.1.0\r\n";
+        var brokenStore=WinGet.CheckWithRunner(default,false,(args,_)=>args.Contains("msstore")
+            ?throw new IOException():new WinGetOutput{Output=winget4ColBase,ExitCode=0}).GetAwaiter().GetResult();
+        check(!brokenStore.Failed&&brokenStore.Partial&&brokenStore.Packages.Count==2,
+            "msstore launch failure cannot discard the winget table");
         var splitScan=WinGet.CheckWithRunner(default,includeUnknown:false,(args,_) => {
             if(args.Contains("msstore"))return new WinGetOutput{Output="",Error="msstore timeout",ExitCode=-1,TimedOut=true};
             return new WinGetOutput{Output=args.Contains("--include-unknown")?winget4ColWithUnknown:winget4ColBase,ExitCode=0};
