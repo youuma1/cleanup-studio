@@ -1065,5 +1065,7 @@
   "Scheduled tasks": "Naplánované úlohy",
   "Browser extensions": "Rozšíření prohlížeče",
   "Disable user scheduled task (XML backup saved)?": "Zakázat uživatelskou naplánovanou úlohu (záloha XML uložena)?",
-  "Enable user scheduled task?": "Povolit uživatelskou naplánovanou úlohu?"
+  "Enable user scheduled task?": "Povolit uživatelskou naplánovanou úlohu?",
+  "Package caches": "Mezipaměti balíčků",
+  "Engines": "Enginy"
 }

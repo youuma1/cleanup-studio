@@ -21,6 +21,10 @@ internal sealed class DeveloperStorageOptions {
     internal string CargoHomeEnv {get;set;}
     internal string NuGetPackagesEnv {get;set;}
     internal string GradleUserHomeEnv {get;set;}
+    internal string PnpmStoreDirEnv {get;set;}
+    internal string NpmCacheEnv {get;set;}
+    internal string UvCacheDirEnv {get;set;}
+    internal string PipCacheDirEnv {get;set;}
     internal string PlaywrightBrowsersEnv {get;set;}
     internal string VcpkgBinaryCacheEnv {get;set;}
     internal string DenoDirEnv {get;set;}
@@ -51,9 +55,12 @@ internal sealed class DeveloperStorageItem {
     internal string DisplayLabel(bool privacy)=>privacy&&string.Equals(Category,"vhdx",StringComparison.OrdinalIgnoreCase)?"••••":Name;
 }
 
+internal sealed record DockerDfRow(string Type,string Total,string Active,string Size,string Reclaimable,long ReclaimableBytes);
+
 internal sealed class DeveloperStorageResult {
     internal List<DeveloperStorageItem> Items {get;}=[];
     internal string DockerSummary {get;set;}
+    internal DockerDfRow[] DockerRows {get;set;}=[];
     internal long TotalVhdxBytes {get;set;}
     internal long TotalCacheBytes {get;set;}
     internal long Skipped {get;set;}
@@ -116,12 +123,17 @@ internal static class DeveloperStorageInspector {
             CargoHomeEnv=Environment.GetEnvironmentVariable("CARGO_HOME"),
             NuGetPackagesEnv=Environment.GetEnvironmentVariable("NUGET_PACKAGES"),
             GradleUserHomeEnv=Environment.GetEnvironmentVariable("GRADLE_USER_HOME"),
+            PnpmStoreDirEnv=Environment.GetEnvironmentVariable("PNPM_STORE_DIR"),
+            NpmCacheEnv=Environment.GetEnvironmentVariable("NPM_CONFIG_CACHE"),
+            UvCacheDirEnv=Environment.GetEnvironmentVariable("UV_CACHE_DIR"),
+            PipCacheDirEnv=Environment.GetEnvironmentVariable("PIP_CACHE_DIR"),
             PlaywrightBrowsersEnv=Environment.GetEnvironmentVariable("PLAYWRIGHT_BROWSERS_PATH"),
             VcpkgBinaryCacheEnv=Environment.GetEnvironmentVariable("VCPKG_DEFAULT_BINARY_CACHE"),
             DenoDirEnv=Environment.GetEnvironmentVariable("DENO_DIR"),
             ZigCacheEnv=Environment.GetEnvironmentVariable("ZIG_GLOBAL_CACHE_DIR"),
             PubCacheEnv=Environment.GetEnvironmentVariable("PUB_CACHE"),
-            SccacheDirEnv=Environment.GetEnvironmentVariable("SCCACHE_DIR")
+            SccacheDirEnv=Environment.GetEnvironmentVariable("SCCACHE_DIR"),
+            RunDockerDf=true
         };
         return Inspect(options,token);
     }
@@ -181,8 +193,8 @@ internal static class DeveloperStorageInspector {
                             isDocker?"Docker Desktop":"WSL2",
                             $"{distroName} · ext4.vhdx",
                             isDocker
-                                ?["docker system df","wsl --shutdown"]
-                                :["wsl --shutdown","wsl --list --verbose"]
+                                ?["docker system df","docker builder prune","wsl --shutdown"]
+                                :["wsl --shutdown","wsl --list --verbose","diskpart (manual: select vdisk -> compact vdisk)"]
                         );
                     }
                 }
@@ -316,14 +328,27 @@ internal static class DeveloperStorageInspector {
             return (item,totals.Skipped,totals.Errors,target.ExcludeFromTotal);
         }
 
-        if(!string.IsNullOrWhiteSpace(options.CargoHomeEnv))
+        if(!string.IsNullOrWhiteSpace(options.CargoHomeEnv)){
             ScanCache(Path.Combine(options.CargoHomeEnv,"registry","cache"),"developer","Cargo","Cargo Registry Cache","build-cache");
+            ScanCache(Path.Combine(options.CargoHomeEnv,"registry","src"),"developer","Cargo","Cargo Registry Sources","build-cache");
+        }
         if(!string.IsNullOrWhiteSpace(options.NuGetPackagesEnv))
             ScanCache(options.NuGetPackagesEnv,"developer","NuGet","NuGet Packages","build-cache",forceReadOnly:true);
         if(!string.IsNullOrWhiteSpace(options.GradleUserHomeEnv))
             ScanCache(Path.Combine(options.GradleUserHomeEnv,"caches"),"developer","Gradle","Gradle Caches","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.PnpmStoreDirEnv))
+            ScanCache(options.PnpmStoreDirEnv,"developer","pnpm","pnpm Store","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.NpmCacheEnv))
+            ScanCache(options.NpmCacheEnv,"developer","npm","npm Cache","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.UvCacheDirEnv))
+            ScanCache(options.UvCacheDirEnv,"developer","uv","uv Cache","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.PipCacheDirEnv))
+            ScanCache(options.PipCacheDirEnv,"developer","pip","pip Cache","build-cache");
+        if(!string.IsNullOrWhiteSpace(options.AppData))
+            ScanCache(Path.Combine(options.AppData,"npm-cache"),"developer","npm","npm Roaming Cache","build-cache");
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
             ScanCache(Path.Combine(options.UserProfile,".cargo","registry","cache"),"developer","Cargo","Cargo Registry Cache","build-cache");
+            ScanCache(Path.Combine(options.UserProfile,".cargo","registry","src"),"developer","Cargo","Cargo Registry Sources","build-cache");
             ScanCache(Path.Combine(options.UserProfile,".nuget","packages"),"developer","NuGet","NuGet Packages","build-cache");
             ScanCache(Path.Combine(options.UserProfile,".gradle","caches"),"developer","Gradle","Gradle Caches","build-cache");
             ScanCache(Path.Combine(options.UserProfile,".android","cache"),"developer","Android SDK","Android SDK Cache","build-cache");
@@ -451,6 +476,7 @@ internal static class DeveloperStorageInspector {
 
         if(dockerTask!=null){
             result.DockerSummary=await dockerTask;
+            result.DockerRows=ParseDockerDf(result.DockerSummary);
         }
 
         result.Items.Sort((a,b)=>{
@@ -460,6 +486,38 @@ internal static class DeveloperStorageInspector {
         return result;
     }
 
+    internal static long ParseDockerSizeBytes(string token){
+        if(string.IsNullOrWhiteSpace(token))return 0;
+        var m=System.Text.RegularExpressions.Regex.Match(token.Trim(),@"^(?<num>\d+(?:\.\d+)?)\s*(?<unit>TiB|GiB|MiB|KiB|TB|GB|MB|kB|KB|B)\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if(!m.Success||!double.TryParse(m.Groups["num"].Value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out double val)||val<0)return 0;
+        double mult=m.Groups["unit"].Value.ToLowerInvariant() switch{
+            "b"=>1d,
+            "kb"=>1e3,"kib"=>1024d,
+            "mb"=>1e6,"mib"=>1024d*1024d,
+            "gb"=>1e9,"gib"=>1024d*1024d*1024d,
+            "tb"=>1e12,"tib"=>1024d*1024d*1024d*1024d,
+            _=>1d
+        };
+        double scaled=val*mult;
+        return double.IsFinite(scaled)&&scaled<=long.MaxValue?(long)Math.Round(scaled):0;
+    }
+
+    internal static DockerDfRow[] ParseDockerDf(string raw){
+        if(string.IsNullOrWhiteSpace(raw)||string.Equals(raw,"unavailable",StringComparison.OrdinalIgnoreCase))return [];
+        var rows=new List<DockerDfRow>(4);
+        foreach(var line in raw.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries)){
+            string trimmed=line.Trim();
+            if(trimmed.StartsWith("TYPE",StringComparison.OrdinalIgnoreCase))continue;
+            var cols=System.Text.RegularExpressions.Regex.Split(trimmed,@"\s{2,}");
+            if(cols.Length<5)continue;
+            string type=cols[0].Trim();
+            if(type is not ("Images" or "Containers" or "Local Volumes" or "Build Cache"))continue;
+            string reclaim=cols[4].Trim();
+            rows.Add(new DockerDfRow(type,cols[1].Trim(),cols[2].Trim(),cols[3].Trim(),reclaim,ParseDockerSizeBytes(reclaim)));
+        }
+        return rows.ToArray();
+    }
+
     static async Task<string> QueryDockerDf(string programFiles,CancellationToken token){
         if(string.IsNullOrWhiteSpace(programFiles))return null;
         string exe=Path.Combine(programFiles,@"Docker\Docker\resources\bin\docker.exe");
@@ -467,11 +525,16 @@ internal static class DeveloperStorageInspector {
             File.GetAttributes(exe).HasFlag(FileAttributes.ReparsePoint))return null;
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(6000);
-        using var p=new Process{StartInfo=new(exe,@"--host npipe:////./pipe/docker_engine system df"){
+        var psi=new ProcessStartInfo(exe){
             WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false,CreateNoWindow=true,
-            RedirectStandardOutput=true,RedirectStandardError=true}};
-        p.StartInfo.Environment.Clear();
-        p.StartInfo.Environment["SystemRoot"]=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            RedirectStandardOutput=true,RedirectStandardError=true};
+        psi.ArgumentList.Add("--host");
+        psi.ArgumentList.Add("npipe:////./pipe/docker_engine");
+        psi.ArgumentList.Add("system");
+        psi.ArgumentList.Add("df");
+        psi.Environment.Clear();
+        psi.Environment["SystemRoot"]=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        using var p=new Process{StartInfo=psi};
         try{
             p.Start();
             var stdout=p.StandardOutput.ReadToEndAsync(timeout.Token);

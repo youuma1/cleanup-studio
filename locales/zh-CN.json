@@ -1065,5 +1065,7 @@
   "Scheduled tasks": "计划任务",
   "Browser extensions": "浏览器扩展",
   "Disable user scheduled task (XML backup saved)?": "禁用用户计划任务（已保存 XML 备份）？",
-  "Enable user scheduled task?": "启用用户计划任务？"
+  "Enable user scheduled task?": "启用用户计划任务？",
+  "Package caches": "包缓存",
+  "Engines": "引擎"
 }

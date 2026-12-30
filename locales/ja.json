@@ -1065,5 +1065,7 @@
   "Scheduled tasks": "タスク スケジューラ",
   "Browser extensions": "ブラウザ拡張機能",
   "Disable user scheduled task (XML backup saved)?": "ユーザーのスケジュールタスクを無効にしますか（XML バックアップを保存）？",
-  "Enable user scheduled task?": "ユーザーのスケジュールタスクを有効にしますか？"
+  "Enable user scheduled task?": "ユーザーのスケジュールタスクを有効にしますか？",
+  "Package caches": "パッケージキャッシュ",
+  "Engines": "エンジン"
 }

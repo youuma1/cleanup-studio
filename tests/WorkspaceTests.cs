@@ -56,6 +56,35 @@ internal static class WorkspaceTests {
         check(!ProjectGit.BuildScript(project),"Package without a build command stays protected");
         File.WriteAllText(manifest,"""{"scripts":{"build":"vite build"}}""");
         check(ProjectGit.BuildScript(project),"Project build command found without executing it");
+        // Dev Cockpit 2.0: Docker system df structured parser & env-aware package caches (pnpm/npm/uv/pip/cargo/nuget/gradle)
+        var dockerSample="""
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          12        3         8.42GB    6.15GB (73%)
+Containers      4         1         210MB     180MB (85%)
+Local Volumes   5         2         1.5GB     512MB (34%)
+Build Cache     48        0         4.25GiB   4.25GiB
+""";
+        var dfRows=DeveloperStorageInspector.ParseDockerDf(dockerSample);
+        check(dfRows.Length==4&&dfRows[0].Type=="Images"&&dfRows[3].Type=="Build Cache"&&
+            dfRows[3].ReclaimableBytes>4_500_000_000L&&dfRows[0].ReclaimableBytes==6_150_000_000L,
+            "Docker system df parser extracts Images, Containers, Volumes and Build Cache reclaimable bytes");
+        var devRoot=Directory.CreateDirectory(Path.Combine(root,"dev-caches-fixture")).FullName;
+        var pnpmDir=Directory.CreateDirectory(Path.Combine(devRoot,"pnpm-store")).FullName;
+        var uvDir=Directory.CreateDirectory(Path.Combine(devRoot,"uv-cache")).FullName;
+        var pipDir=Directory.CreateDirectory(Path.Combine(devRoot,"pip-cache")).FullName;
+        var npmDir=Directory.CreateDirectory(Path.Combine(devRoot,"npm-cache")).FullName;
+        File.WriteAllBytes(Path.Combine(pnpmDir,"pkg.tgz"),new byte[512]);
+        File.WriteAllBytes(Path.Combine(uvDir,"wheel.whl"),new byte[1024]);
+        File.WriteAllBytes(Path.Combine(pipDir,"cache.bin"),new byte[256]);
+        File.WriteAllBytes(Path.Combine(npmDir,"index.json"),new byte[128]);
+        var devRes=DeveloperStorageInspector.Inspect(new DeveloperStorageOptions{
+            IncludeRegistryWsl=false,RunDockerDf=false,
+            PnpmStoreDirEnv=pnpmDir,UvCacheDirEnv=uvDir,PipCacheDirEnv=pipDir,NpmCacheEnv=npmDir
+        },default).GetAwaiter().GetResult();
+        check(devRes.Items.Any(x=>x.Platform=="pnpm")&&devRes.Items.Any(x=>x.Platform=="uv")&&
+            devRes.Items.Any(x=>x.Platform=="pip")&&devRes.Items.Any(x=>x.Platform=="npm")&&
+            devRes.TotalCacheBytes==512+1024+256+128,
+            "Dev Cockpit inspects env-configured pnpm, npm, uv and pip caches accurately");
         var app=new InstalledAppEntry{DisplayName="ExampleTool",Publisher="ExampleVendor",Scope="HKCU",InstallLocation=@"C:\Demo\ExampleTool"};
         var remnant=Shell.Candidate(app);
         bool removed=false;

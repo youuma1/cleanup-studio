@@ -1065,5 +1065,7 @@
   "Scheduled tasks": "Geplante Aufgaben",
   "Browser extensions": "Browsererweiterungen",
   "Disable user scheduled task (XML backup saved)?": "Geplante Benutzeraufgabe deaktivieren (XML-Backup gespeichert)?",
-  "Enable user scheduled task?": "Geplante Benutzeraufgabe aktivieren?"
+  "Enable user scheduled task?": "Geplante Benutzeraufgabe aktivieren?",
+  "Package caches": "Paket-Caches",
+  "Engines": "Engines"
 }

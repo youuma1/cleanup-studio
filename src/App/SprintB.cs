@@ -511,6 +511,9 @@ internal sealed partial class Shell {
                 return new {
                     scanId=devInspectScanId,
                     dockerSummary=prefs.Privacy?null:scan.DockerSummary,
+                    dockerRows=prefs.Privacy?Array.Empty<object>():scan.DockerRows.Select(d=>new {
+                        type=d.Type,total=d.Total,active=d.Active,size=d.Size,reclaimable=d.Reclaimable,reclaimableBytes=d.ReclaimableBytes
+                    }).ToArray(),
                     totalVhdxBytes=scan.TotalVhdxBytes,
                     totalCacheBytes=scan.TotalCacheBytes,
                     skipped=scan.Skipped,

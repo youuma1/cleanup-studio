@@ -1065,5 +1065,7 @@
   "Scheduled tasks": "Tarefas agendadas",
   "Browser extensions": "Extensões do navegador",
   "Disable user scheduled task (XML backup saved)?": "Desativar tarefa agendada do usuário (backup XML salvo)?",
-  "Enable user scheduled task?": "Ativar tarefa agendada do usuário?"
+  "Enable user scheduled task?": "Ativar tarefa agendada do usuário?",
+  "Package caches": "Caches de pacotes",
+  "Engines": "Motores"
 }
