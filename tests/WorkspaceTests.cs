@@ -8,6 +8,10 @@ internal static class WorkspaceTests {
             Shell.BootDiff([boot],[boot with {Key="2"}]).Length==2,"Startup snapshot addition, removal and command change");
         check(ProjectGit.Describe(new(){Output=" M file"},new(){Output=""})=="dirty-local"&&
             ProjectGit.Describe(new(){TimedOut=true},new())=="unknown","Git warnings never report timeout as clean");
+        check(ProjectGit.PassiveConfig(new(){Output="core.bare\0remote.origin.url\0"})&&
+            !ProjectGit.PassiveConfig(new(){Output="filter.lfs.process\0"})&&
+            !ProjectGit.PassiveConfig(new(){Output="includeIf.onbranch:main.path\0"})&&
+            !ProjectGit.PassiveConfig(new(){Output="",Truncated=true}),"Git status refuses external filters and indirect config");
         var app=new InstalledAppEntry{DisplayName="ExampleTool",Publisher="ExampleVendor",Scope="HKCU",InstallLocation=@"C:\Demo\ExampleTool"};
         var remnant=Shell.Candidate(app);
         bool removed=false;

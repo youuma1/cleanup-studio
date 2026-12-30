@@ -7,6 +7,14 @@ internal static class ProjectGit {
         if(status.ExitCode!=0||remote.ExitCode!=0||status.TimedOut||remote.TimedOut||status.Truncated||remote.Truncated)return "unknown";
         return (string.IsNullOrWhiteSpace(status.Output)?"clean":"dirty")+(string.IsNullOrWhiteSpace(remote.Output)?"-local":"");
     }
+    internal static bool PassiveConfig(WinGetOutput result){
+        if(result.ExitCode!=0||result.TimedOut||result.Truncated||!string.IsNullOrWhiteSpace(result.Error)||result.Output==null)return false;
+        foreach(var key in result.Output.Split('\0',StringSplitOptions.RemoveEmptyEntries)){
+            if(key.Split('.')[0].ToLowerInvariant() is "filter" or "include" or "includeif" or "extensions"||
+                key.Equals("core.worktree",StringComparison.OrdinalIgnoreCase))return false;
+        }
+        return true;
+    }
     internal static string Inspect(string folder,CancellationToken token){
         var git=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),@"Git\cmd\git.exe");
         if(!File.Exists(git))return "unknown";
@@ -28,6 +36,13 @@ internal static class ProjectGit {
             info.Environment["GIT_NO_LAZY_FETCH"]="1";
             return WinGet.Capture(info,TimeSpan.FromSeconds(8),token);
         }
+        // A clean filter can execute arbitrary programs during a status read.
+        // Hold the checked config against writes and reject alternate config roots.
+        var metadata=Path.Combine(root.FullName,".git");
+        if(FileGuard.PathExists(Path.Combine(metadata,"commondir")))return "unknown";
+        var config=Path.Combine(metadata,"config");
+        using var held=FileGuard.OpenRegularRead(config);
+        if(!PassiveConfig(Run("config","--file",config,"--no-includes","--null","--name-only","--list")))return "unknown";
         return Describe(Run("status","--porcelain=v1","--ignore-submodules=all","--untracked-files=normal"),Run("remote"));
     }
 }
