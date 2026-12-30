@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Raised the CI `Lite-x64.zip` size budget to `1,400,000 B` (`tests/Lite.ps1`) to accommodate expanded AI Radar, Leftovers, Migration, Startup, Dev Cockpit, and cross-cutting UX modules without trimming features.
 - Custom rules now support a depth of 0–8 and four filename templates. Preview up to 500 matches across 20,000 entries, then confirm a move to app quarantine. Incomplete over-limit plans cannot run.
 - Compare twelve startup snapshots, pin a clean baseline and track Explorer commands registered for the current user.
 - Dev Space shows the latest commit. Node dist and build require a build script, a clean Git check, ignored output, no tracked files and manual selection.

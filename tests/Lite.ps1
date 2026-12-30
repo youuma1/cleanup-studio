@@ -3,8 +3,8 @@ param(
     [string]$Executable='release/Lite-x64/Cleanup Studio.exe'
 )
 $ErrorActionPreference='Stop'
-# 1.25 MB budget for v2.4.0: 72 cleanup categories, 1,023 locale keys, 7-layer brand icon and expanded modules.
-$limit=1250000
+# 1.40 MB budget for v2.5.0 work: expanded AI Radar, Leftovers, Migration queue, Startup, Dev Cockpit and UX modules.
+$limit=1400000
 $size=(Get-Item -LiteralPath $Archive).Length
 if($size -le 0){throw "Empty archive: $Archive"}
 if($size -gt $limit){throw "Lite-x64.zip exceeds budget: $size bytes > $limit bytes (+$($size-$limit))"}
