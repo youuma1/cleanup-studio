@@ -276,10 +276,12 @@ internal sealed partial class Shell {
                     result=new {games=Array.Empty<object>(),gpu=0,skipped=0,folders=Array.Empty<string>(),
                         findings=new[]{new Finding("Steam","Unmatched folders",new string('a',180),123,false)}};
                     break;
+                case "hub.cache" or "hub.github.list" when !probe:
+                    result=await Hub(req,default);break;
                 case "hub.list" when probe&&p.GetProperty("tab").GetString()=="storage":
                     result=(await Task.Run(()=>ListHub("storage",false,default))).Payload;break;
                 case "tweaks.refresh" or "tweaks.list" or "tweaks.recheck" or "tweaks.prepare" or "tweaks.execute" or "tweaks.import" or "tweaks.export" when !probe:
-                case "hub.list" or "hub.prepare" or "hub.execute" or "hub.cache" or "hub.refreshIndexes" or "hub.github.list" or "hub.github.add" or "hub.github.remove" or "vault" or "vault.page" or "vault.count" or "vault.inspect" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "duplicates.fromDisk" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
+                case "hub.list" or "hub.prepare" or "hub.execute" or "hub.refreshIndexes" or "hub.github.add" or "hub.github.remove" or "vault" or "vault.page" or "vault.count" or "vault.inspect" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "duplicates.fromDisk" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=req.Method.StartsWith("tweaks.",StringComparison.Ordinal)?await TweakRpc(req,cancel.Token):req.Method.StartsWith("hub.",StringComparison.Ordinal)?await Hub(req,cancel.Token):await Tools(req,e,cancel.Token);}

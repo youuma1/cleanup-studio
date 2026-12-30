@@ -25,7 +25,8 @@ internal sealed partial class Shell {
                 default:action=default;return false;
             }
         }
-        internal static bool ValidRows(HubAction action,object[] rows)=>rows.Length>0 && action switch {
+        internal static bool ValidRows(HubAction action,object[] rows)=>rows.Length>0 &&
+            !rows.Any(r=>r is Package {Manager:"GitHub Releases" or "Go" or "Poetry" or "vcpkg"}) && action switch {
             HubAction.Rollback=>rows.Length==1&&rows[0] is UndoRow {Kind:not "history"},
             HubAction.Show=>rows.Length==1&&rows[0] is Package {Manager:"WinGet"},
             HubAction.Copy=>rows.Length==1&&rows[0] is Package pkg&&(pkg.Manager=="WinGet"||!pkg.Pinned),
@@ -211,6 +212,7 @@ internal sealed partial class Shell {
     internal sealed record SourceBatch(string manager,string state,string reason,object[] rows,
         long elapsedMs=0,int exitCode=0,bool timedOut=false,bool truncated=false,string safeError=null,
         string[] environments=null,string maskedPath=null,string tier=null);
+    UpdateSources.ProbeResult[] sessionProbes;
     async Task<object> Center(int requestId,bool unknown,CancellationToken token,HashSet<string> onlySources=null){
         var items=onlySources!=null
             ?hubItems.Where(kv=>kv.Value is not string && kv.Value switch {
@@ -221,7 +223,9 @@ internal sealed partial class Shell {
             :new Dictionary<Guid,object>();
         var rawBatches=new List<(UpdateSources.Report Report,(Guid Id,Package Pkg)[] Entries,string MaskedPath)>();
         var systemBatches=new List<SourceBatch>();
-        var probes=UpdateSources.Probe();
+        var probes=onlySources==null
+            ?sessionProbes??=await Task.Run(()=>UpdateSources.Probe(),token)
+            :await Task.Run(()=>UpdateSources.Probe(),token);
         var probePaths=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         if(WinGet.PathToExe!=null)probePaths["WinGet"]=SupportDiagnostics.MaskPaths(WinGet.PathToExe);
         var missing=new List<object>();
@@ -336,17 +340,17 @@ internal sealed partial class Shell {
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
         var plan=hubPlan;
-        hubPlan=null;
+        if(req.Method is not ("hub.cache" or "hub.github.list"))hubPlan=null;
         if(req.Method=="hub.cache"){
             var snap=await Task.Run(()=>UpdateProviderCatalog.LoadCenterCache(Workflow.Local),token);
-            if(snap==null)return new {cached=false};
+            if(snap==null||prefs.Privacy)return new {cached=false};
             return new {
                 cached=true,
                 savedUtc=snap.SavedUtc.ToString("O"),
                 batches=snap.Sources.Select(s=>new SourceBatch(s.Name,s.State,s.Reason,
                     s.Rows.Select(r=>new {
-                        id="cached:"+r.Manager+"|"+r.Id,name=prefs.Privacy?"••••":r.Name,
-                        key=r.Manager+"|"+r.Source+"|"+r.Id+(string.IsNullOrEmpty(r.Environment)?"":"|"+r.Environment),
+                        id="cached:"+r.Manager+"|"+r.Source+"|"+r.Id+"|"+r.Environment,name=prefs.Privacy?"••••":r.Name,
+                        key=r.Manager+"|"+r.Source+"|"+(string.IsNullOrEmpty(r.Environment)?"":r.Environment+"|")+r.Id,
                         idText=r.Id,info=r.Installed+" → "+r.Available,installed=r.Installed,available=r.Available,
                         source=r.Source,manager=r.Manager,scope=r.Scope,env=r.Environment,riskTag=r.RiskTag,
                         tier=UpdateProviderCatalog.TierFor(r.Manager),
@@ -358,6 +362,7 @@ internal sealed partial class Shell {
             };
         }
         if(req.Method=="hub.refreshIndexes"){
+            sessionProbes=null;
             UpdateProviderCatalog.ClearNegativeCache();
             var res=await WinGet.RefreshIndexesAsync(token,Workflow.Local);
             return new {ok=res.Ok,elapsedMs=res.ElapsedMs,detail=prefs.Privacy?null:res.Detail};
@@ -555,8 +560,10 @@ internal sealed partial class Shell {
                     var probes=UpdateSources.Probe();
                     pipTool=probes.FirstOrDefault(x=>x.Name=="pip")?.Tool;
                     var npmTool=probes.FirstOrDefault(x=>x.Name=="npm")?.Tool;
-                    if(managers.Contains("pip")&&pipTool!=null&&await Task.Run(()=>UpdateSources.SavePreUpdateSnapshot("pip",pipTool,Workflow.Local,token),token)!=null)
-                        snapshotSaved=true;
+                    if(pipTool!=null)
+                        foreach(var py in packages.Where(x=>x.Manager=="pip").DistinctBy(x=>x.Environment))
+                            if(await Task.Run(()=>UpdateSources.SavePreUpdateSnapshot("pip",UpdateSources.ForEnvironment(pipTool,py),Workflow.Local,token),token)!=null)
+                                snapshotSaved=true;
                     if(managers.Contains("npm")&&npmTool!=null&&await Task.Run(()=>UpdateSources.SavePreUpdateSnapshot("npm",npmTool,Workflow.Local,token),token)!=null)
                         snapshotSaved=true;
                 }
@@ -634,7 +641,12 @@ internal sealed partial class Shell {
             }
             string pipCheckWarning=null;
             if(pipTool!=null&&entries.Any(e=>e.Manager=="pip"&&e.Success)&&!token.IsCancellationRequested){
-                try{pipCheckWarning=await Task.Run(()=>UpdateSources.RunPipCheck(pipTool,null,CancellationToken.None),CancellationToken.None);}
+                try{
+                    foreach(var py in packages.Where(x=>x.Manager=="pip").DistinctBy(x=>x.Environment)){
+                        var warning=await Task.Run(()=>UpdateSources.RunPipCheck(pipTool,py,token),token);
+                        if(warning!=null)pipCheckWarning=warning;
+                    }
+                }
                 catch(Exception ex){System.Diagnostics.Debug.WriteLine("RunPipCheck: "+ex.GetType().Name);}
             }
             return new {historySaved,snapshotSaved,pipCheckWarning=prefs.Privacy?null:pipCheckWarning,done=entries.Count(x=>x.Success),results=packages.Select((pkg,i)=>{

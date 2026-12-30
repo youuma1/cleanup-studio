@@ -15,6 +15,16 @@ internal static class UpdateCenterProTests {
         File.WriteAllBytes(path,new byte[size]);
     }
 
+    sealed class FakeNpm:IUpdateProvider {
+        public string Name=>"npm";
+        public string Reason=>null;
+        public UpdateSources.Tool Tool {get;}=new("npm","fixture",[]);
+        public WinGetOutput Query(CancellationToken token){
+            Thread.Sleep(45);
+            token.ThrowIfCancellationRequested();
+            return new(){Output="{}"};
+        }
+    }
     internal static void Run(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         string root=Directory.CreateDirectory(Path.Combine(sandbox,"update-center-pro")).FullName;
 
@@ -90,6 +100,10 @@ internal static class UpdateCenterProTests {
               !discovered.Any(p=>string.Equals(p.Exe,pyStub,StringComparison.OrdinalIgnoreCase))&&
               UpdateSources.IsWindowsAppsPythonStub(pyStub),
             "DiscoverPythons finds multi-Python + conda and excludes WindowsApps stub");
+        var sampleTool=new UpdateSources.Tool("pip",discovered[0].Exe,[],PythonEnvs:discovered);
+        check(UpdateSources.ForEnvironment(sampleTool,new Package{Environment=discovered[1].Label}).Exe==discovered[1].Exe,
+            "pip preflight, freeze and verification use the selected environment");
+        reject(()=>UpdateSources.ForEnvironment(sampleTool,new Package{Environment="removed"}),"Missing Python never falls back to another environment");
         string py0pOut=" -V:3.12 *        "+py312+"\r\n -3.11-64         "+py311+"\r\n -V:3.11          "+pyStub+"\r\n";
         var parsedLauncher=UpdateSources.ParsePyLauncherOutput(py0pOut);
         check(parsedLauncher.Length==2&&parsedLauncher.Contains(py312)&&parsedLauncher.Contains(py311),
@@ -237,21 +251,21 @@ internal static class UpdateCenterProTests {
             "CLI rejects conflicting --updates-json and --diagnose-sources flags with exit code 2");
 
         // 7. Parallel vs sequential synthetic benchmark + cancellation check
+        IUpdateProvider[] providers=Enumerable.Range(0,8).Select(_=>(IUpdateProvider)new FakeNpm()).ToArray();
         var swSeq=Stopwatch.StartNew();
-        for(int i=0;i<8;i++)Thread.Sleep(25);
+        foreach(var provider in providers)UpdateSources.Scan(_=>{},default,[provider]).GetAwaiter().GetResult();
         swSeq.Stop();
+        int received=0;
         var swPar=Stopwatch.StartNew();
-        var parTasks=Enumerable.Range(0,8).Select(_=>Task.Delay(25)).ToArray();
-        Task.WhenAll(parTasks).GetAwaiter().GetResult();
+        UpdateSources.Scan(r=>{if(r.Error==null)Interlocked.Increment(ref received);},default,providers).GetAwaiter().GetResult();
         swPar.Stop();
-        check(swPar.ElapsedMilliseconds<swSeq.ElapsedMilliseconds,
-            $"Parallel source polling ({swPar.ElapsedMilliseconds}ms) outperforms sequential ({swSeq.ElapsedMilliseconds}ms)");
+        check(received==8,$"Parallel source polling ({swPar.ElapsedMilliseconds}ms), sequential ({swSeq.ElapsedMilliseconds}ms), eight streamed batches");
         using var cts=new CancellationTokenSource();
         cts.Cancel();
         bool cancelled=false;
         try{UpdateSources.Scan(_=>{},cts.Token,[]).GetAwaiter().GetResult();}
         catch(OperationCanceledException){cancelled=true;}
-        check(cancelled||cts.IsCancellationRequested,"UpdateSources.Scan respects pre-cancelled CancellationToken");
+        check(cancelled,"UpdateSources.Scan respects pre-cancelled CancellationToken");
 
         // 8. Deterministic seeded fuzzing (seed 20261231) across all new Sprint 6 parsers
         var rng=new Random(20261231);

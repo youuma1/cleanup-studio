@@ -14,7 +14,9 @@ namespace CleanupStudio;
 internal static class UpdateSources {
     internal sealed record PythonEnv(string Exe,string Label,string Location,string Variant,bool UseUserFlag);
     internal sealed record Tool(string Name,string Exe,string[] Prefix,string Variant=null,string ExtraPath=null,PythonEnv[] PythonEnvs=null,string UvExe=null);
-    internal sealed record ProbeResult(string Name,Tool Tool,string Reason=null,string Location=null);
+    internal sealed record ProbeResult(string Name,Tool Tool,string Reason=null,string Location=null):IUpdateProvider {
+        public WinGetOutput Query(CancellationToken token)=>Invoke(Tool,token);
+    }
     internal sealed record Report(string Name,Package[] Rows,string Error=null,string Reason=null,long ElapsedMs=0,int ExitCode=0,bool TimedOut=false,bool Truncated=false,string SafeError=null,string[] Environments=null);
     internal sealed record ProbeEnv(
         string Home,string Local,string Roaming,string Programs,string ProgramData,string Documents,string SystemDir,
@@ -171,7 +173,12 @@ internal static class UpdateSources {
             try{full=Path.GetFullPath(exe);}catch(Exception){return;}
             if(!seen.Add(full))return;
             bool useUser=variant!="venv"&&IsUnderProgramFiles(full);
-            result.Add(new PythonEnv(full,PythonLabelFor(full,loc,variant),loc,variant,useUser));
+            var label=PythonLabelFor(full,loc,variant);
+            if(!Regex.IsMatch(label,@"^Python \d\.\d{1,2}$"))label=variant switch{
+                "conda"=>"Conda","venv"=>"venv","uv"=>"uv tool","pipx"=>"pipx",_=>"Python"};
+            // Keep the identity stable across discovery order changes without exposing a path.
+            var tag=System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(full.ToUpperInvariant()));
+            result.Add(new PythonEnv(full,label+" · "+Convert.ToHexString(tag,0,6),loc,variant,useUser));
         }
 
         // 1. Standard user & system Python39..316 installs
@@ -206,6 +213,10 @@ internal static class UpdateSources {
             foreach(string subEnv in ChildDirs(Path.Combine(condaRoot,"envs"),12))
                 AddPy(Path.Combine(subEnv,"python.exe"),"conda","conda");
         }
+        foreach(var root in DistinctPaths(env.Var("UV_TOOL_DIR"),Combine(env.Roaming,@"uv\tools"),Combine(env.Home,@".local\share\uv\tools")))
+            foreach(var dir in ChildDirs(root,32))AddPy(Path.Combine(dir,@"Scripts\python.exe"),"uv","uv");
+        foreach(var root in DistinctPaths(env.Var("PIPX_HOME"),Combine(env.Home,"pipx"),Combine(env.Home,@".local\share\pipx")))
+            foreach(var dir in ChildDirs(Path.Combine(root,"venvs"),32))AddPy(Path.Combine(dir,@"Scripts\python.exe"),"pipx","pipx");
         // 6. Virtual environments
         AddPy(Combine(env.Var("VIRTUAL_ENV"),@"Scripts\python.exe"),"venv","venv");
         AddPy(Combine(env.Home,@".venv\Scripts\python.exe"),"venv","venv");
@@ -634,6 +645,34 @@ internal static class UpdateSources {
     }
 
     static readonly JsonDocumentOptions InventoryJson=new(){AllowDuplicateProperties=false};
+    static string StripJsonNoise(string raw,bool expectArray){
+        if(string.IsNullOrWhiteSpace(raw))return raw;
+        string t=WinGet.Escape.Replace(raw,"").TrimStart('\uFEFF').Trim();
+        char open=expectArray?'[':'{',close=expectArray?']':'}';
+        int start=-1;
+        for(int i=0;i<t.Length;i++){
+            if(t[i]!=open)continue;
+            if(expectArray){
+                int j=i+1;
+                while(j<t.Length&&char.IsWhiteSpace(t[j]))j++;
+                // Real JSON array of objects or empty array: "[{...}]" or "[]", never "[notice] ...".
+                if(j<t.Length&&t[j] is '{' or ']') {start=i;break;}
+            }else{
+                start=i;break;
+            }
+        }
+        int end=t.LastIndexOf(close);
+        if(start==0&&end==t.Length-1)return t;
+        if(start>=0&&end>start){
+            string prefix=t[..start].Trim();
+            if(prefix.Length==0||prefix.Contains("warning",StringComparison.OrdinalIgnoreCase)||
+               prefix.Contains("notice",StringComparison.OrdinalIgnoreCase)||
+               prefix.Contains("warn",StringComparison.OrdinalIgnoreCase)||
+               prefix.Contains("deprecat",StringComparison.OrdinalIgnoreCase))
+                return t[start..(end+1)];
+        }
+        return t;
+    }
     internal static Report Parse(string name,WinGetOutput result,bool cargoOnDemand=false){
         if(result.TimedOut)return new(name,[],"TimedOut");
         if(result.Truncated||result.ExitCode!=0&&!(result.ExitCode==1&&name is "npm" or "pnpm" or "Skills")&&!(result.ExitCode==2&&name=="Chocolatey"))
@@ -657,34 +696,6 @@ internal static class UpdateSources {
         }
         var output=WinGet.Escape.Replace(result.Output??"","").TrimStart('\uFEFF');
         if(output.Contains('\uFFFD'))incomplete=true;
-        static string StripJsonNoise(string raw,bool expectArray){
-            if(string.IsNullOrWhiteSpace(raw))return raw;
-            string t=raw.Trim();
-            char open=expectArray?'[':'{',close=expectArray?']':'}';
-            int start=-1;
-            for(int i=0;i<t.Length;i++){
-                if(t[i]!=open)continue;
-                if(expectArray){
-                    int j=i+1;
-                    while(j<t.Length&&char.IsWhiteSpace(t[j]))j++;
-                    // Real JSON array of objects or empty array: "[{...}]" or "[]", never "[notice] ...".
-                    if(j<t.Length&&t[j] is '{' or ']') {start=i;break;}
-                }else{
-                    start=i;break;
-                }
-            }
-            int end=t.LastIndexOf(close);
-            if(start==0&&end==t.Length-1)return t;
-            if(start>=0&&end>start){
-                string prefix=t[..start].Trim();
-                if(prefix.Length==0||prefix.Contains("warning",StringComparison.OrdinalIgnoreCase)||
-                   prefix.Contains("notice",StringComparison.OrdinalIgnoreCase)||
-                   prefix.Contains("warn",StringComparison.OrdinalIgnoreCase)||
-                   prefix.Contains("deprecat",StringComparison.OrdinalIgnoreCase))
-                    return t[start..(end+1)];
-            }
-            return t;
-        }
         static string Read(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object&&e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
         if(name=="Cargo"&&cargoOnDemand){
             foreach(string rawLine in output.Split('\n')){
@@ -825,7 +836,7 @@ internal static class UpdateSources {
                 info.FileName=pyEnv.Exe;
             if(row!=null&&pyEnv is {UseUserFlag:true})
                 info.ArgumentList.Add("--user");
-            if(row==null){
+            if(row==null&&query?[0]!="check"){
                 var paths=GetPythonSitePackagePaths(pyEnv?.Exe??tool.Exe,pyEnv?.Variant??tool.Variant);
                 foreach(string sp in paths){info.ArgumentList.Add("--path");info.ArgumentList.Add(sp);}
             }
@@ -851,12 +862,21 @@ internal static class UpdateSources {
         return WinGet.Capture(info,row==null?scanTimeout:TimeSpan.FromMinutes(15),token,row!=null,onLine:onLine);
     }
 
+    internal static Tool ForEnvironment(Tool tool,Package row){
+        if(tool.Name!="pip")return tool;
+        var target=ResolvePythonForRow(tool,row);
+        return target==null?tool:tool with {Exe=target.Exe,Variant=target.Variant,PythonEnvs=[target]};
+    }
     static PythonEnv ResolvePythonForRow(Tool tool,Package row){
-        if(tool.PythonEnvs is not {Length:>0})return null;
+        if(tool.PythonEnvs is not {Length:>0}){
+            if(!string.IsNullOrEmpty(row?.Environment))throw new InvalidOperationException("staleItem");
+            return null;
+        }
         if(!string.IsNullOrEmpty(row?.Environment)){
             var hit=tool.PythonEnvs.FirstOrDefault(e=>string.Equals(e.Label,row.Environment,StringComparison.OrdinalIgnoreCase));
-            if(hit!=null)return hit;
+            return hit??throw new InvalidOperationException("staleItem");
         }
+        if(row!=null&&tool.PythonEnvs.Length>1)throw new InvalidOperationException("staleItem");
         return tool.PythonEnvs[0];
     }
 
@@ -868,7 +888,7 @@ internal static class UpdateSources {
             ?Path.GetDirectoryName(pyDir):pyDir;
         string libSite=Combine(rootDir,@"Lib\site-packages");
         if(HasDir(libSite))paths.Add(libSite);
-        if(variant!="venv"){
+        if(variant is not ("venv" or "uv" or "pipx" or "conda")){
             string verDir=Path.GetFileName(rootDir);
             string userSite=Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Python",verDir,"site-packages");
             if(HasDir(userSite))paths.Add(userSite);
@@ -889,15 +909,18 @@ internal static class UpdateSources {
         foreach(var py in envs){
             token.ThrowIfCancellationRequested();
             WinGetOutput raw=null;
-            // Fast path: uv pip list --outdated --format=json --python <exe> (~2s vs ~30s for pip on 85+ packages)
-            if(!string.IsNullOrEmpty(tool.UvExe)&&HasFile(tool.UvExe)){
+            // uv may omit the separate user site. Ask pip for both locations in that case.
+            if(!string.IsNullOrEmpty(tool.UvExe)&&HasFile(tool.UvExe)&&GetPythonSitePackagePaths(py.Exe,py.Variant).Length<2){
                 var uvPsi=new ProcessStartInfo(tool.UvExe){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
                 uvPsi.ArgumentList.Add("pip");uvPsi.ArgumentList.Add("list");uvPsi.ArgumentList.Add("--outdated");
                 uvPsi.ArgumentList.Add("--format=json");uvPsi.ArgumentList.Add("--python");uvPsi.ArgumentList.Add(py.Exe);
                 uvPsi.Environment["NO_COLOR"]="1";uvPsi.Environment["DO_NOT_TRACK"]="1";
                 var uvRes=WinGet.Capture(uvPsi,TimeSpan.FromSeconds(45),token);
                 if(!uvRes.TimedOut&&!uvRes.Truncated&&uvRes.ExitCode==0&&!string.IsNullOrWhiteSpace(uvRes.Output))
-                    raw=uvRes;
+                    try{
+                        using var data=JsonDocument.Parse(StripJsonNoise(uvRes.Output,true),InventoryJson);
+                        if(data.RootElement.ValueKind==JsonValueKind.Array)raw=uvRes;
+                    }catch(JsonException){ /* fall back to the interpreter */ }
             }
             if(raw==null){
                 var envTool=tool with {Exe=py.Exe,Variant=py.Variant,PythonEnvs=[py]};
@@ -929,19 +952,31 @@ internal static class UpdateSources {
         try{
             string dir=Path.Combine(AppSettings.AppDataDirectory(localAppData),"snapshots");
             Directory.CreateDirectory(dir);
-            string stamp=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture);
+            string stamp=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)+"-"+Guid.NewGuid().ToString("N");
             if(manager=="pip"&&tool!=null){
                 var res=Invoke(tool,token,query:["freeze"]);
                 if(res.ExitCode==0&&!res.TimedOut&&!string.IsNullOrWhiteSpace(res.Output)){
                     string file=Path.Combine(dir,$"pip-freeze-{stamp}.txt");
-                    FileGuard.WriteNewText(file,".txt",res.Output);
+                    if(res.Truncated)return null;
+                    var versions=res.Output.Split('\n').Select(x=>x.Trim()).Where(x=>
+                        Regex.IsMatch(x,@"\A[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9][A-Za-z0-9.!+_-]*\z")).ToArray();
+                    if(versions.Length==0)return null;
+                    FileGuard.WriteNewText(file,".txt",string.Join("\r\n",versions));
                     return file;
                 }
             }else if(manager=="npm"&&tool!=null){
                 var res=Invoke(tool,token,query:["list","--global","--depth=0","--json"]);
                 if(res.ExitCode==0&&!res.TimedOut&&!string.IsNullOrWhiteSpace(res.Output)){
                     string file=Path.Combine(dir,$"npm-global-{stamp}.json");
-                    FileGuard.WriteNewText(file,".json",res.Output);
+                    if(res.Truncated)return null;
+                    using var doc=JsonDocument.Parse(StripJsonNoise(res.Output,false),InventoryJson);
+                    var versions=new Dictionary<string,string>();
+                    foreach(var dep in doc.RootElement.GetProperty("dependencies").EnumerateObject()){
+                        if(Valid("npm",dep.Name)&&dep.Value.TryGetProperty("version",out var version)&&VersionToken(version.GetString()))
+                            versions[dep.Name]=version.GetString();
+                    }
+                    if(versions.Count==0)return null;
+                    FileGuard.WriteNewText(file,".json",JsonSerializer.Serialize(versions));
                     return file;
                 }
             }
@@ -952,7 +987,7 @@ internal static class UpdateSources {
     internal static string RunPipCheck(Tool tool,Package row,CancellationToken token){
         if(tool?.Name!="pip")return null;
         try{
-            var res=Invoke(tool,token,row:null,query:["check"]);
+            var res=Invoke(ForEnvironment(tool,row),token,query:["check"]);
             if(res.TimedOut||res.ExitCode==0)return null;
             string clean=SupportDiagnostics.MaskPaths(WinGet.Escape.Replace((res.Output+"\n"+res.Error).Trim(),""));
             return clean.Length>260?clean[..260]+"…":clean;
@@ -977,11 +1012,12 @@ internal static class UpdateSources {
     // Separate concurrency budgets: local fast probes (6) vs network-bound probes (4), with 1 transient-network retry.
     internal const int MaxParallelScans=6;
     internal const int MaxNetworkParallelScans=4;
-    internal static async Task Scan(Action<Report> publish,CancellationToken token,ProbeResult[] probes=null){
+    internal static async Task Scan(Action<Report> publish,CancellationToken token,IUpdateProvider[] probes=null){
+        token.ThrowIfCancellationRequested();
         var active=(probes??Probe()).Where(x=>x.Tool!=null).ToArray();
-        var local=active.Where(p=>!UpdateProviderCatalog.IsNetworkBound(p.Name)).ToArray();
-        var network=active.Where(p=>UpdateProviderCatalog.IsNetworkBound(p.Name)).ToArray();
-        async Task RunOne(ProbeResult probe,CancellationToken ct){
+        var local=active.Where(p=>!p.IsNetworkBound).ToArray();
+        var network=active.Where(p=>p.IsNetworkBound).ToArray();
+        async Task RunOne(IUpdateProvider probe,CancellationToken ct){
             var tool=probe.Tool;
             bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
             Report report;
@@ -992,11 +1028,11 @@ internal static class UpdateSources {
                 }else if(tool.Name=="Go"){
                     report=ScanGoTools(tool) with {Reason=probe.Reason};
                 }else{
-                    var raw=Invoke(tool,ct);
+                    var raw=probe.Query(ct);
                     if(UpdateProviderCatalog.IsNetworkBound(tool.Name)&&raw.ExitCode!=0&&
                        UpdateProviderCatalog.IsTransientNetworkError(raw.Error,raw.TimedOut)&&!ct.IsCancellationRequested){
                         await Task.Delay(600,ct).ConfigureAwait(false);
-                        raw=Invoke(tool,ct);
+                        raw=probe.Query(ct);
                     }
                     sw.Stop();
                     string safeErr=string.IsNullOrWhiteSpace(raw.Error)?null:SupportDiagnostics.MaskPaths(WinGet.Escape.Replace(raw.Error.Trim(),""));
@@ -1033,7 +1069,7 @@ internal static class UpdateSources {
         var result=Invoke(tool,token,query:tool.Name=="npm"?["list","--global","--depth=0","--json"]:["list","--format=json"]);
         if(result.ExitCode!=0||result.TimedOut||result.Truncated)return false;
         try{
-            using var doc=JsonDocument.Parse(result.Output,InventoryJson);
+            using var doc=JsonDocument.Parse(StripJsonNoise(result.Output,tool.Name=="pip"),InventoryJson);
             var root=doc.RootElement;
             if(tool.Name=="npm")return root.TryGetProperty("dependencies",out var deps)&&deps.TryGetProperty(row.Id,out var dep)
                 &&!dep.TryGetProperty("link",out _)&&dep.GetProperty("version").GetString()==version;
@@ -1133,7 +1169,8 @@ internal static class UpdateSources {
     }
 
     internal static WinGetOutput Apply(Package row,CancellationToken token,Action<string> onLine=null){
-        var tool=Detect().First(t=>t.Name==row.Manager);
+        if(row.Manager is "Go" or "Poetry" or "vcpkg" or "GitHub Releases")throw new InvalidOperationException();
+        var tool=ForEnvironment(Detect().First(t=>t.Name==row.Manager),row);
         if(row.Pinned)throw new InvalidOperationException();
         bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
         if(row.Manager is not ("npm" or "pip")){

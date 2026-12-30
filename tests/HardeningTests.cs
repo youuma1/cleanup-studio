@@ -295,6 +295,11 @@ internal static class HardeningTests {
         check(Inventory("pip","""[{"name":"foo","version":"1","latest_version":"2"},{"name":"FOO","version":"1","latest_version":"3"}]""").Rows.Length==0,"exclude conflicting pip targets");
         check(Inventory("uv","ruff v1 [latest: 2]\n- ruff\nruff v1 [latest: 2]").Rows.Length==1,"uv deduplicates and skips commands");
         check(WinGet.ParsePinList("unexpected format",0).Incomplete&&!WinGet.ParsePinList("Закрепления не настроены.",0).Incomplete,"distinguish unknown pins from empty pins");
+        check(new[]{"Go","Poetry","vcpkg"}.All(m=>!Shell.HubPlan.ValidRows(Shell.HubAction.Update,[new Package{Manager=m}])),
+            "inventory-only providers cannot apply broad or unrelated upgrades");
+        var trackedRelease=new Package{Manager="GitHub Releases",Id="owner/repo",Available="v2"};
+        check(!Shell.HubPlan.ValidRows(Shell.HubAction.Update,[trackedRelease])&&
+              !Shell.HubPlan.ValidRows(Shell.HubAction.Copy,[trackedRelease]),"tracked releases cannot enter executable plans");
         check(!Shell.HubPlan.ValidRows(Shell.HubAction.Update,[new Package{PinsUnknown=true},new Package()]),"reject batch with unknown pins");
         var held=Inventory("Chocolatey","test|1|2|true",2).Rows.Single();
         check(held.Pinned&&Inventory("Scoop","Name Installed Latest\nfoo 1 2 Held").Rows.Single().Pinned,"preserve holds");

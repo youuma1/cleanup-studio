@@ -16,10 +16,11 @@ namespace CleanupStudio;
 
 internal interface IUpdateProvider {
     string Name {get;}
-    string Tier {get;} // "app" | "cli" | "ecosystem" | "system"
-    bool IsNetworkBound {get;}
-    UpdateSources.ProbeResult Probe(UpdateSources.ProbeEnv env,string[] scoopRoots);
-    UpdateSources.Report Scan(UpdateSources.Tool tool,CancellationToken token);
+    UpdateSources.Tool Tool {get;}
+    string Reason {get;}
+    bool IsNetworkBound=>UpdateProviderCatalog.IsNetworkBound(Name);
+    WinGetOutput Query(CancellationToken token);
+
 }
 
 internal static class UpdateProviderCatalog {
