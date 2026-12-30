@@ -38,6 +38,7 @@ if(args is ["--update-packages"] or ["--update-packages",_]){
 }
 if(args is ["--benchmark-workshop"]){StorageBench.Workshop();return;}
 if(args is ["--benchmark-changes"]){StorageBench.CompareChanges();return;}
+if(args is ["--benchmark-disk-100k"]){StorageBench.DiskEndurance();return;}
 if(args is ["--benchmark-storage"]){StorageBench.Run();return;}
 if(args is ["--benchmark-vault"]){
     SprintFiveTests.BenchmarkVault();

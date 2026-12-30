@@ -8,6 +8,17 @@ using System.Text.Json;
 internal static class StorageBench {
     const int Count=20_000;
 
+    internal static void DiskEndurance(){
+        var root=Directory.CreateTempSubdirectory("CleanupDisk-");
+        try{
+            for(int d=0;d<100;d++){
+                string dir=root.CreateSubdirectory(d.ToString()).FullName;
+                for(int i=0;i<1000;i++)File.Create(Path.Combine(dir,i+".log")).Dispose();
+            }
+            Measure("Disk100k",()=>DiskAnalyzer.Analyze(root.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files,100_000);
+        }finally{root.Delete(true);}
+    }
+
     internal static void Run(){
         string root=Directory.CreateTempSubdirectory("CleanupBench-").FullName;
         try{
