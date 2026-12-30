@@ -76,7 +76,18 @@ internal sealed partial class Shell {
     async Task<string> Toggle(StartupItem item,DateTime? undo,CancellationToken token=default){
         var manager=new StartupManager();
         return await ToggleCore(item,undo,manager.LoadAll,async current=>{
-            if(current.RequiresAdmin)await StartupApproval.Start(current,Ru,prefs.Privacy,token);
+            if(current.Source==StartupSource.ScheduledTask){
+                if(!current.IsUserTask||current.IsCritical)throw new InvalidOperationException();
+                string prompt=current.Enabled?L.T("Disable user scheduled task (XML backup saved)?"):L.T("Enable user scheduled task?");
+                if(!Ask($"{prompt}\n{current.Location}\n{current.Command}"))throw new OperationCanceledException();
+                await Task.Run(()=>{
+                    StartupManager.ToggleUserTaskCore(current,!current.Enabled,
+                        AppSettings.AppDataDirectory(Workflow.Local),
+                        StartupManager.ExportTaskXml,
+                        StartupManager.ChangeTaskState,
+                        null);
+                },token);
+            }else if(current.RequiresAdmin)await StartupApproval.Start(current,Ru,prefs.Privacy,token);
             else manager.SetEnabled(current,!current.Enabled);
         },startupLog);
     }

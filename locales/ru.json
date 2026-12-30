@@ -1061,5 +1061,9 @@
   "Startup Run": "Автозапуск Run",
   "Install selected packages": "Установить выбранные пакеты",
   "Check online": "Проверить онлайн",
-  "Migration report": "Отчёт переноса"
+  "Migration report": "Отчёт переноса",
+  "Scheduled tasks": "Задачи планировщика",
+  "Browser extensions": "Расширения браузеров",
+  "Disable user scheduled task (XML backup saved)?": "Отключить пользовательскую задачу планировщика (XML-копия сохранена)?",
+  "Enable user scheduled task?": "Включить пользовательскую задачу планировщика?"
 }

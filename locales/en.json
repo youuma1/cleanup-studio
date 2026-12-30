@@ -1061,5 +1061,9 @@
   "Startup Run": "Startup Run",
   "Install selected packages": "Install selected packages",
   "Check online": "Check online",
-  "Migration report": "Migration report"
+  "Migration report": "Migration report",
+  "Scheduled tasks": "Scheduled tasks",
+  "Browser extensions": "Browser extensions",
+  "Disable user scheduled task (XML backup saved)?": "Disable user scheduled task (XML backup saved)?",
+  "Enable user scheduled task?": "Enable user scheduled task?"
 }

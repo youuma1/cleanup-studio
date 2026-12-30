@@ -19,7 +19,8 @@ namespace CleanupStudio {
         CommonStartupFolder,
         HkcuRunOnce,
         HklmRunOnce,
-        ScheduledTask
+        ScheduledTask,
+        BrowserExtension
     }
 
     internal sealed class StartupItem {
@@ -36,9 +37,12 @@ namespace CleanupStudio {
         internal bool FileExists {get;set;}
         internal bool RequiresAdmin {get;set;}
         internal bool IsCritical {get;set;}
+        internal bool IsUserTask {get;set;}
+        internal string TaskXmlPath {get;set;}
         internal string CriticalReason {get;set;}
         internal bool CanToggle=>Source is StartupSource.HkcuRun or StartupSource.HklmRun or StartupSource.HklmRun32
-            or StartupSource.UserStartupFolder or StartupSource.CommonStartupFolder;
+            or StartupSource.UserStartupFolder or StartupSource.CommonStartupFolder ||
+            (Source==StartupSource.ScheduledTask && IsUserTask && !IsCritical);
         internal bool IsMicrosoft=>
             (string.Equals(SignatureStatus,"signed",StringComparison.Ordinal) &&
              !string.IsNullOrEmpty(Publisher) &&
@@ -56,6 +60,8 @@ namespace CleanupStudio {
         internal RegistryView ApprovedView;
         internal string FolderPath;
         internal string TasksRootPath;
+        internal string BrowserKind;
+        internal string BrowserRootPath;
         internal StartupSource Source;
         internal bool RequiresAdmin;
     }
@@ -171,6 +177,30 @@ namespace CleanupStudio {
                     TasksRootPath=tasksRoot,
                     Source=StartupSource.ScheduledTask,
                     RequiresAdmin=true
+                });
+            }
+            string localAppData=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string appData=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            if(!String.IsNullOrEmpty(localAppData)) {
+                list.Add(new StartupSourceConfig {
+                    BrowserKind="Chrome",
+                    BrowserRootPath=Path.Combine(localAppData,"Google","Chrome","User Data"),
+                    Source=StartupSource.BrowserExtension,
+                    RequiresAdmin=false
+                });
+                list.Add(new StartupSourceConfig {
+                    BrowserKind="Edge",
+                    BrowserRootPath=Path.Combine(localAppData,"Microsoft","Edge","User Data"),
+                    Source=StartupSource.BrowserExtension,
+                    RequiresAdmin=false
+                });
+            }
+            if(!String.IsNullOrEmpty(appData)) {
+                list.Add(new StartupSourceConfig {
+                    BrowserKind="Firefox",
+                    BrowserRootPath=Path.Combine(appData,"Mozilla","Firefox","Profiles"),
+                    Source=StartupSource.BrowserExtension,
+                    RequiresAdmin=false
                 });
             }
             return list.ToArray();
@@ -421,6 +451,8 @@ namespace CleanupStudio {
                     LoadFolderSource(cfg,items);
                 } else if(!String.IsNullOrEmpty(cfg.TasksRootPath)) {
                     LoadScheduledTasksSource(cfg,items);
+                } else if(!String.IsNullOrEmpty(cfg.BrowserRootPath)) {
+                    LoadBrowserExtensionsSource(cfg,items);
                 }
             }
 
@@ -510,7 +542,7 @@ namespace CleanupStudio {
             return "unchecked";
         }
 
-        internal static bool TryParseScheduledTaskXml(string xmlPath,string taskName,out StartupItem item) {
+        internal static bool TryParseScheduledTaskXml(string xmlPath,string taskName,out StartupItem item,string currentUserSidOverride=null,string currentUserNameOverride=null) {
             item=null;
             try {
                 using var opened=FileGuard.OpenRegularRead(xmlPath,allowHardLinks:true);
@@ -524,8 +556,8 @@ namespace CleanupStudio {
                 };
                 bool hasBootOrLogon=false;
                 bool enabled=true;
-                string execCommand="",execArgs="",author="";
-                bool inTriggers=false,inExec=false,inSettings=false,inRegInfo=false;
+                string execCommand="",execArgs="",author="",userId="",runLevel="";
+                bool inTriggers=false,inExec=false,inSettings=false,inRegInfo=false,inPrincipals=false;
 
                 using var reader=XmlReader.Create(opened.Stream,settings);
                 while(reader.Read()) {
@@ -535,6 +567,7 @@ namespace CleanupStudio {
                         else if(local=="Exec")inExec=true;
                         else if(local=="Settings")inSettings=true;
                         else if(local=="RegistrationInfo")inRegInfo=true;
+                        else if(local=="Principals")inPrincipals=true;
                         else if(inTriggers && (local=="LogonTrigger" || local=="BootTrigger")) {
                             hasBootOrLogon=true;
                         } else if(inExec && local=="Command" && string.IsNullOrEmpty(execCommand)) {
@@ -546,6 +579,10 @@ namespace CleanupStudio {
                             if(val.Equals("false",StringComparison.OrdinalIgnoreCase))enabled=false;
                         } else if(inRegInfo && local=="Author" && string.IsNullOrEmpty(author)) {
                             author=reader.ReadElementContentAsString().Trim();
+                        } else if(inPrincipals && local=="UserId" && string.IsNullOrEmpty(userId)) {
+                            userId=reader.ReadElementContentAsString().Trim();
+                        } else if(inPrincipals && local=="RunLevel" && string.IsNullOrEmpty(runLevel)) {
+                            runLevel=reader.ReadElementContentAsString().Trim();
                         }
                     } else if(reader.NodeType==XmlNodeType.EndElement) {
                         string local=reader.LocalName;
@@ -553,6 +590,7 @@ namespace CleanupStudio {
                         else if(local=="Exec")inExec=false;
                         else if(local=="Settings")inSettings=false;
                         else if(local=="RegistrationInfo")inRegInfo=false;
+                        else if(local=="Principals")inPrincipals=false;
                     }
                 }
                 if(!hasBootOrLogon || string.IsNullOrWhiteSpace(execCommand))return false;
@@ -563,9 +601,22 @@ namespace CleanupStudio {
                     taskName.StartsWith(@"\Microsoft\Windows\",StringComparison.OrdinalIgnoreCase);
                 string shortName=taskName.Contains('\\')?taskName[(taskName.LastIndexOf('\\')+1)..]:taskName;
                 string cleanAuthor=author.StartsWith("$(@",StringComparison.Ordinal)?"":author;
+                string mySid=currentUserSidOverride??FileGuard.CurrentUser().Value;
+                string myName=currentUserNameOverride??Environment.UserName;
+                bool isSystemPrincipal=userId is "S-1-5-18" or "S-1-5-19" or "S-1-5-20" ||
+                    userId.Equals("SYSTEM",StringComparison.OrdinalIgnoreCase) ||
+                    userId.Equals(@"NT AUTHORITY\SYSTEM",StringComparison.OrdinalIgnoreCase);
+                bool matchesCurrentUser=!string.IsNullOrEmpty(userId) && !isSystemPrincipal &&
+                    (string.Equals(userId,mySid,StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(userId,myName,StringComparison.OrdinalIgnoreCase) ||
+                     userId.EndsWith("\\"+myName,StringComparison.OrdinalIgnoreCase));
+                bool highestLevel=runLevel.Equals("HighestAvailable",StringComparison.OrdinalIgnoreCase);
+                bool userTask=!critical && !highestLevel && matchesCurrentUser &&
+                    !taskName.StartsWith(@"\Microsoft\",StringComparison.OrdinalIgnoreCase) &&
+                    !taskName.Contains("CleanupStudio",StringComparison.OrdinalIgnoreCase);
                 item=new StartupItem {
                     Name=shortName,
-                    ApprovedValueName="",
+                    ApprovedValueName=taskName,
                     Source=StartupSource.ScheduledTask,
                     Location=taskName,
                     Command=fullCmd,
@@ -574,8 +625,10 @@ namespace CleanupStudio {
                     Publisher=cleanAuthor,
                     Enabled=enabled,
                     FileExists=exists,
-                    RequiresAdmin=true,
+                    RequiresAdmin=!userTask,
                     IsCritical=critical,
+                    IsUserTask=userTask,
+                    TaskXmlPath=xmlPath,
                     CriticalReason=critReason
                 };
                 return true;
@@ -790,6 +843,222 @@ namespace CleanupStudio {
                 key.SetValue(item.ApprovedValueName,payload,RegistryValueKind.Binary);
             }
             item.Enabled=enabled;
+        }
+
+        // Read-only inspection of Chrome, Edge and Firefox extension metadata (never reads cookies, passwords or tokens).
+        static void LoadBrowserExtensionsSource(StartupSourceConfig cfg,List<StartupItem> target) {
+            if(String.IsNullOrEmpty(cfg.BrowserRootPath) || !Directory.Exists(cfg.BrowserRootPath))return;
+            if(String.Equals(cfg.BrowserKind,"Firefox",StringComparison.OrdinalIgnoreCase)) {
+                ScanFirefoxExtensions(cfg.BrowserRootPath,target);
+            } else {
+                ScanChromiumExtensions(cfg.BrowserKind??"Browser",cfg.BrowserRootPath,target);
+            }
+        }
+
+        internal static StartupItem[] ScanBrowserExtensions(string chromeUserData,string edgeUserData,string firefoxProfiles) {
+            var list=new List<StartupItem>();
+            if(!String.IsNullOrEmpty(chromeUserData))ScanChromiumExtensions("Chrome",chromeUserData,list);
+            if(!String.IsNullOrEmpty(edgeUserData))ScanChromiumExtensions("Edge",edgeUserData,list);
+            if(!String.IsNullOrEmpty(firefoxProfiles))ScanFirefoxExtensions(firefoxProfiles,list);
+            return list.OrderBy(x=>x.Publisher,StringComparer.OrdinalIgnoreCase).ThenBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        static void ScanChromiumExtensions(string browser,string userDataDir,List<StartupItem> target) {
+            if(!Directory.Exists(userDataDir) || !FileGuard.SafeDirectory(userDataDir))return;
+            const int MaxPerBrowser=120;
+            int found=0;
+            try {
+                foreach(string profileDir in Directory.EnumerateDirectories(userDataDir)) {
+                    string profileName=Path.GetFileName(profileDir);
+                    if(!profileName.Equals("Default",StringComparison.OrdinalIgnoreCase) &&
+                       !profileName.StartsWith("Profile ",StringComparison.OrdinalIgnoreCase))continue;
+                    string extRoot=Path.Combine(profileDir,"Extensions");
+                    if(!Directory.Exists(extRoot) || !FileGuard.SafeDirectory(extRoot))continue;
+                    foreach(string extDir in Directory.EnumerateDirectories(extRoot)) {
+                        if(found>=MaxPerBrowser)return;
+                        string extId=Path.GetFileName(extDir);
+                        if(String.IsNullOrEmpty(extId) || !FileGuard.SafeDirectory(extDir))continue;
+                        string latestVerDir=null;
+                        try {
+                            latestVerDir=Directory.EnumerateDirectories(extDir).OrderByDescending(Path.GetFileName,StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+                        } catch {continue;}
+                        if(String.IsNullOrEmpty(latestVerDir))continue;
+                        string manifestPath=Path.Combine(latestVerDir,"manifest.json");
+                        if(!File.Exists(manifestPath))continue;
+                        try {
+                            using var opened=FileGuard.OpenRegularRead(manifestPath,allowHardLinks:true);
+                            if(opened.Stream.Length is <=0 or >262144)continue;
+                            using var doc=System.Text.Json.JsonDocument.Parse(opened.Stream,new System.Text.Json.JsonDocumentOptions{MaxDepth=8});
+                            var root=doc.RootElement;
+                            if(root.ValueKind!=System.Text.Json.JsonValueKind.Object)continue;
+                            string name=root.TryGetProperty("name",out var n) && n.ValueKind==System.Text.Json.JsonValueKind.String ? n.GetString()?.Trim() : "";
+                            string version=root.TryGetProperty("version",out var v) && v.ValueKind==System.Text.Json.JsonValueKind.String ? v.GetString()?.Trim() : "";
+                            if(!String.IsNullOrEmpty(name) && name.StartsWith("__MSG_",StringComparison.Ordinal) && name.EndsWith("__",StringComparison.Ordinal)) {
+                                string resolved=ResolveChromiumMsg(latestVerDir,name[6..^2]);
+                                if(!String.IsNullOrEmpty(resolved))name=resolved;
+                            }
+                            if(String.IsNullOrEmpty(name))name=extId;
+                            target.Add(new StartupItem {
+                                Name=name,
+                                ApprovedValueName=extId,
+                                Source=StartupSource.BrowserExtension,
+                                Location=$"{browser} · {profileName}",
+                                Command=$"{extId}{(String.IsNullOrEmpty(version)?"":" · v"+version)}",
+                                ExecutablePath="",
+                                ResolvedPath="",
+                                Publisher=browser,
+                                SignatureStatus="unchecked",
+                                Enabled=true,
+                                FileExists=true,
+                                RequiresAdmin=false,
+                                IsCritical=false
+                            });
+                            found++;
+                        } catch { /* skip unreadable manifest */ }
+                    }
+                }
+            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or SecurityException) {
+                Debug.WriteLine(ex.GetType().Name);
+            }
+        }
+
+        static string ResolveChromiumMsg(string versionDir,string key) {
+            foreach(string loc in new[]{"en","en_US","en-US"}) {
+                string msgPath=Path.Combine(versionDir,"_locales",loc,"messages.json");
+                if(!File.Exists(msgPath))continue;
+                try {
+                    using var opened=FileGuard.OpenRegularRead(msgPath,allowHardLinks:true);
+                    if(opened.Stream.Length is <=0 or >262144)continue;
+                    using var doc=System.Text.Json.JsonDocument.Parse(opened.Stream,new System.Text.Json.JsonDocumentOptions{MaxDepth=6});
+                    foreach(var prop in doc.RootElement.EnumerateObject()) {
+                        if(prop.Name.Equals(key,StringComparison.OrdinalIgnoreCase) &&
+                           prop.Value.ValueKind==System.Text.Json.JsonValueKind.Object &&
+                           prop.Value.TryGetProperty("message",out var msg) &&
+                           msg.ValueKind==System.Text.Json.JsonValueKind.String) {
+                            return msg.GetString()?.Trim();
+                        }
+                    }
+                } catch {continue;}
+            }
+            return null;
+        }
+
+        static void ScanFirefoxExtensions(string profilesDir,List<StartupItem> target) {
+            if(!Directory.Exists(profilesDir) || !FileGuard.SafeDirectory(profilesDir))return;
+            const int MaxPerBrowser=120;
+            int found=0;
+            try {
+                foreach(string profileDir in Directory.EnumerateDirectories(profilesDir)) {
+                    if(found>=MaxPerBrowser)return;
+                    if(!FileGuard.SafeDirectory(profileDir))continue;
+                    string extFile=Path.Combine(profileDir,"extensions.json");
+                    if(!File.Exists(extFile))continue;
+                    try {
+                        using var opened=FileGuard.OpenRegularRead(extFile,allowHardLinks:true);
+                        if(opened.Stream.Length is <=0 or >4194304)continue;
+                        using var doc=System.Text.Json.JsonDocument.Parse(opened.Stream,new System.Text.Json.JsonDocumentOptions{MaxDepth=12});
+                        if(!doc.RootElement.TryGetProperty("addons",out var addons) || addons.ValueKind!=System.Text.Json.JsonValueKind.Array)continue;
+                        foreach(var addon in addons.EnumerateArray()) {
+                            if(found>=MaxPerBrowser)return;
+                            if(addon.ValueKind!=System.Text.Json.JsonValueKind.Object)continue;
+                            if(!addon.TryGetProperty("type",out var tp) || tp.GetString()!="extension")continue;
+                            string loc=addon.TryGetProperty("location",out var l) && l.ValueKind==System.Text.Json.JsonValueKind.String ? l.GetString() : "";
+                            if(loc is "app-builtin" or "app-system-defaults")continue;
+                            string id=addon.TryGetProperty("id",out var idProp) && idProp.ValueKind==System.Text.Json.JsonValueKind.String ? idProp.GetString() : "";
+                            string ver=addon.TryGetProperty("version",out var vProp) && vProp.ValueKind==System.Text.Json.JsonValueKind.String ? vProp.GetString() : "";
+                            bool active=!addon.TryGetProperty("active",out var aProp) || aProp.ValueKind!=System.Text.Json.JsonValueKind.False;
+                            string name=id;
+                            if(addon.TryGetProperty("defaultLocale",out var dl) && dl.ValueKind==System.Text.Json.JsonValueKind.Object &&
+                               dl.TryGetProperty("name",out var nm) && nm.ValueKind==System.Text.Json.JsonValueKind.String && !String.IsNullOrWhiteSpace(nm.GetString())) {
+                                name=nm.GetString().Trim();
+                            }
+                            if(String.IsNullOrWhiteSpace(name))continue;
+                            target.Add(new StartupItem {
+                                Name=name,
+                                ApprovedValueName=id,
+                                Source=StartupSource.BrowserExtension,
+                                Location="Firefox · "+Path.GetFileName(profileDir),
+                                Command=$"{id}{(String.IsNullOrEmpty(ver)?"":" · v"+ver)}",
+                                ExecutablePath="",
+                                ResolvedPath="",
+                                Publisher="Firefox",
+                                SignatureStatus="unchecked",
+                                Enabled=active,
+                                FileExists=true,
+                                RequiresAdmin=false,
+                                IsCritical=false
+                            });
+                            found++;
+                        }
+                    } catch { /* skip unreadable profile */ }
+                }
+            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or SecurityException) {
+                Debug.WriteLine(ex.GetType().Name);
+            }
+        }
+
+        internal static bool IsSafeUserTaskName(string taskName) {
+            if(String.IsNullOrWhiteSpace(taskName) || !taskName.StartsWith('\\') || taskName.Length>200)return false;
+            if(taskName.StartsWith(@"\Microsoft\",StringComparison.OrdinalIgnoreCase))return false;
+            if(taskName.Contains("..",StringComparison.Ordinal) || taskName.Any(c=>char.IsControl(c) || c is '"' or '&' or '|' or ';' or '<' or '>'))return false;
+            return true;
+        }
+
+        internal static (string BackupFile,string Sha256) ToggleUserTaskCore(
+            StartupItem item,bool targetEnabled,string backupDir,
+            Func<string,string> exportXml,Action<string,bool> applyChange,Func<string,bool> verifyState) {
+            if(item is not {Source:StartupSource.ScheduledTask,IsUserTask:true,IsCritical:false} || !IsSafeUserTaskName(item.Location))
+                throw new InvalidOperationException("taskNotEligible");
+            string xml=exportXml(item.Location);
+            if(String.IsNullOrWhiteSpace(xml) || xml.Length>256*1024)throw new InvalidDataException("taskXmlEmpty");
+            // Validate well-formed XML with DTD prohibited before saving backup.
+            using(var sr=new StringReader(xml))
+            using(var xr=XmlReader.Create(sr,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=256*1024})) {
+                bool sawTask=false;
+                while(xr.Read()) {
+                    if(xr.NodeType==XmlNodeType.Element && xr.LocalName=="Task")sawTask=true;
+                }
+                if(!sawTask)throw new InvalidDataException("taskXmlInvalid");
+            }
+            Directory.CreateDirectory(backupDir);
+            string id=Guid.NewGuid().ToString("N");
+            string backupPath=Path.Combine(backupDir,"task-backup-"+id+".xml");
+            FileGuard.WriteNewText(backupPath,".xml",xml);
+            byte[] saved=File.ReadAllBytes(backupPath);
+            string sha=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(saved));
+            if(saved.Length==0)throw new IOException("taskBackupFailed");
+            applyChange(item.Location,targetEnabled);
+            if(verifyState!=null && verifyState(item.Location)!=targetEnabled)throw new IOException("taskVerifyFailed");
+            item.Enabled=targetEnabled;
+            return (backupPath,sha);
+        }
+
+        internal static string ExportTaskXml(string taskName) {
+            if(!IsSafeUserTaskName(taskName))throw new InvalidOperationException("taskInvalidName");
+            string schtasks=Path.Combine(Environment.SystemDirectory,"schtasks.exe");
+            var psi=new ProcessStartInfo(schtasks){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.Unicode};
+            psi.ArgumentList.Add("/Query");
+            psi.ArgumentList.Add("/TN");
+            psi.ArgumentList.Add(taskName);
+            psi.ArgumentList.Add("/XML");
+            using var p=Process.Start(psi)??throw new IOException("schtasksUnavailable");
+            string stdout=p.StandardOutput.ReadToEnd();
+            if(!p.WaitForExit(10000)){try{p.Kill();}catch{}throw new TimeoutException();}
+            if(p.ExitCode!=0)throw new IOException("schtasksQueryFailed");
+            return stdout;
+        }
+
+        internal static void ChangeTaskState(string taskName,bool enable) {
+            if(!IsSafeUserTaskName(taskName))throw new InvalidOperationException("taskInvalidName");
+            string schtasks=Path.Combine(Environment.SystemDirectory,"schtasks.exe");
+            var psi=new ProcessStartInfo(schtasks){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+            psi.ArgumentList.Add("/Change");
+            psi.ArgumentList.Add("/TN");
+            psi.ArgumentList.Add(taskName);
+            psi.ArgumentList.Add(enable?"/ENABLE":"/DISABLE");
+            using var p=Process.Start(psi)??throw new IOException("schtasksUnavailable");
+            if(!p.WaitForExit(10000)){try{p.Kill();}catch{}throw new TimeoutException();}
+            if(p.ExitCode!=0)throw new IOException("schtasksChangeFailed");
         }
     }
 }

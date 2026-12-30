@@ -1061,5 +1061,9 @@
   "Startup Run": "Spuštění Run",
   "Install selected packages": "Nainstalovat vybrané balíčky",
   "Check online": "Ověřit online",
-  "Migration report": "Zpráva o migraci"
+  "Migration report": "Zpráva o migraci",
+  "Scheduled tasks": "Naplánované úlohy",
+  "Browser extensions": "Rozšíření prohlížeče",
+  "Disable user scheduled task (XML backup saved)?": "Zakázat uživatelskou naplánovanou úlohu (záloha XML uložena)?",
+  "Enable user scheduled task?": "Povolit uživatelskou naplánovanou úlohu?"
 }

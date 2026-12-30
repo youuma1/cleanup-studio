@@ -1061,5 +1061,9 @@
   "Startup Run": "启动项 Run",
   "Install selected packages": "安装所选软件包",
   "Check online": "在线检查",
-  "Migration report": "迁移报告"
+  "Migration report": "迁移报告",
+  "Scheduled tasks": "计划任务",
+  "Browser extensions": "浏览器扩展",
+  "Disable user scheduled task (XML backup saved)?": "禁用用户计划任务（已保存 XML 备份）？",
+  "Enable user scheduled task?": "启用用户计划任务？"
 }

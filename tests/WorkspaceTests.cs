@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using CleanupStudio;
 internal static class WorkspaceTests {
     internal static void Run(string root,Action<bool,string> check,Action<Action,string> reject){
@@ -16,6 +17,37 @@ internal static class WorkspaceTests {
         for(int i=0;i<15;i++)timeline.Add(i.ToString("D2"),[boot]);
         Shell.Rotate(timeline,"00");
         check(timeline.Count==12&&timeline.ContainsKey("!00")&&!timeline.ContainsKey("01"),"Pinned startup baseline survives rotation");
+        // Startup 2.0: read-only Chrome/Edge/Firefox browser extensions & reversible user scheduled task XML backup
+        var chromeExt=Directory.CreateDirectory(Path.Combine(root,"chrome-ud","Default","Extensions","abcdef123456","1.2.0")).FullName;
+        Directory.CreateDirectory(Path.Combine(chromeExt,"_locales","en"));
+        File.WriteAllText(Path.Combine(chromeExt,"_locales","en","messages.json"),"""{"extName":{"message":"Safe Reader"}}""");
+        File.WriteAllText(Path.Combine(chromeExt,"manifest.json"),"""{"name":"__MSG_extName__","version":"1.2.0"}""");
+        var edgeExt=Directory.CreateDirectory(Path.Combine(root,"edge-ud","Profile 1","Extensions","edgeext999","2.0")).FullName;
+        File.WriteAllText(Path.Combine(edgeExt,"manifest.json"),"""{"name":"Edge Helper","version":"2.0"}""");
+        var ffProf=Directory.CreateDirectory(Path.Combine(root,"ff-profiles","default-release")).FullName;
+        File.WriteAllText(Path.Combine(ffProf,"extensions.json"),"""{"addons":[{"id":"uBlock@raymondhill.net","type":"extension","active":true,"version":"1.60","location":"app-profile","defaultLocale":{"name":"uBlock Origin"}},{"id":"builtin@mozilla.org","type":"extension","active":true,"version":"1.0","location":"app-builtin","defaultLocale":{"name":"BuiltIn"}}]}""");
+        var browserExts=StartupManager.ScanBrowserExtensions(Path.Combine(root,"chrome-ud"),Path.Combine(root,"edge-ud"),Path.Combine(root,"ff-profiles"));
+        check(browserExts.Length==3&&browserExts.All(x=>x.Source==StartupSource.BrowserExtension&&!x.CanToggle)&&
+            browserExts.Any(x=>x.Name=="Safe Reader"&&x.Publisher=="Chrome")&&
+            browserExts.Any(x=>x.Name=="Edge Helper"&&x.Publisher=="Edge")&&
+            browserExts.Any(x=>x.Name=="uBlock Origin"&&x.Publisher=="Firefox"),
+            "Read-only browser extension scanner resolves Chrome/Edge/Firefox metadata and skips built-ins");
+        var userTaskXml=Path.Combine(root,"user-task.xml");
+        File.WriteAllText(userTaskXml,"""<?xml version="1.0" encoding="UTF-8"?><Task version="1.2"><RegistrationInfo><Author>Demo</Author></RegistrationInfo><Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers><Principals><Principal><UserId>S-1-5-21-1000</UserId><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Settings><Enabled>true</Enabled></Settings><Actions><Exec><Command>C:\Demo\helper.exe</Command></Exec></Actions></Task>""");
+        check(StartupManager.TryParseScheduledTaskXml(userTaskXml,@"\DemoUserTask",out var parsedUserTask,"S-1-5-21-1000","demo")&&
+            parsedUserTask.IsUserTask&&parsedUserTask.CanToggle&&!parsedUserTask.RequiresAdmin,
+            "User-owned LeastPrivilege scheduled task is safely toggleable");
+        var sysTaskXml=Path.Combine(root,"sys-task.xml");
+        File.WriteAllText(sysTaskXml,"""<?xml version="1.0" encoding="UTF-8"?><Task version="1.2"><Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers><Principals><Principal><UserId>S-1-5-18</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals><Settings><Enabled>true</Enabled></Settings><Actions><Exec><Command>C:\Demo\svc.exe</Command></Exec></Actions></Task>""");
+        check(StartupManager.TryParseScheduledTaskXml(sysTaskXml,@"\SystemBootTask",out var parsedSysTask,"S-1-5-21-1000","demo")&&
+            !parsedSysTask.IsUserTask&&!parsedSysTask.CanToggle,
+            "SYSTEM/HighestAvailable scheduled task remains strictly read-only");
+        bool taskState=true;
+        var taskBackupDir=Path.Combine(root,"task-backups");
+        var (bakFile,bakSha)=StartupManager.ToggleUserTaskCore(parsedUserTask,false,taskBackupDir,_=>File.ReadAllText(userTaskXml),(_,en)=>taskState=en,_=>taskState);
+        check(!taskState&&!parsedUserTask.Enabled&&File.Exists(bakFile)&&bakSha.Length==64,
+            "User scheduled task toggle saves verified SHA-256 XML backup before changing state");
+        reject(()=>StartupManager.ToggleUserTaskCore(parsedSysTask,false,taskBackupDir,_=>"<Task/>",(_,_)=>{},null),"System task toggle rejected");
         check(ProjectGit.IgnoredOutput(new(){Output=""},new())&&!ProjectGit.IgnoredOutput(new(){Output="dist/main.js"},new())&&
             !ProjectGit.IgnoredOutput(new(){Output=""},new(){ExitCode=1}),"Outputs require both ignored and untracked evidence");
         var project=Directory.CreateDirectory(Path.Combine(root,"git-fixture")).FullName;

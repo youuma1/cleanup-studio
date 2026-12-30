@@ -1061,5 +1061,9 @@
   "Startup Run": "Inicialização Run",
   "Install selected packages": "Instalar pacotes selecionados",
   "Check online": "Verificar online",
-  "Migration report": "Relatório de migração"
+  "Migration report": "Relatório de migração",
+  "Scheduled tasks": "Tarefas agendadas",
+  "Browser extensions": "Extensões do navegador",
+  "Disable user scheduled task (XML backup saved)?": "Desativar tarefa agendada do usuário (backup XML salvo)?",
+  "Enable user scheduled task?": "Ativar tarefa agendada do usuário?"
 }

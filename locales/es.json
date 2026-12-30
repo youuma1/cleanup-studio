@@ -1061,5 +1061,9 @@
   "Startup Run": "Inicio Run",
   "Install selected packages": "Instalar paquetes seleccionados",
   "Check online": "Comprobar en línea",
-  "Migration report": "Informe de migración"
+  "Migration report": "Informe de migración",
+  "Scheduled tasks": "Tareas programadas",
+  "Browser extensions": "Extensiones del navegador",
+  "Disable user scheduled task (XML backup saved)?": "¿Desactivar la tarea programada del usuario (copia XML guardada)?",
+  "Enable user scheduled task?": "¿Activar la tarea programada del usuario?"
 }

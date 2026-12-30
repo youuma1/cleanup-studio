@@ -142,7 +142,7 @@
   // Exclude numeric downgrades and equivalent versions. Opaque hashes still need manual review in the plan.
   return classifyChange(x)!=='unknown'||![x.installed,x.available].every(v=>/^[vV=]?[0-9]+(?:[.][0-9]+){1,3}$/.test(v!.trim()))
  }
- const startupMatch=(x:Row,k:string)=>(!hideMicrosoft||!x.isMicrosoft)&&(k==='all'||(k==='critical'?x.critical:k==='broken'?x.broken:k==='unsigned'?x.sig==='unsigned'||x.sig==='invalid':k==='on'?x.on:!x.on))
+ const startupMatch=(x:Row,k:string)=>(!hideMicrosoft||!x.isMicrosoft)&&(k==='all'||(k==='tasks'?x.source==='ScheduledTask':k==='ext'?x.source==='BrowserExtension':k==='critical'?x.critical:k==='broken'?x.broken:k==='unsigned'?x.sig==='unsigned'||x.sig==='invalid':k==='on'?x.on:!x.on))
  const visible=$derived.by(()=>{
   const list=matched.filter(x=>{
    if(tab==='winget'){
@@ -664,8 +664,8 @@
      </select>
     {:else if tab==='startup'}
     <div class="segmented" data-startup-filters role="group" aria-label={t('Filter')}>
-     {#each ['all','on','off','unsigned','broken','critical'] as k}
-      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{k==='critical'?t('Critical'):k==='unsigned'?t('Unsigned'):labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
+     {#each ['all','on','off','tasks','ext','unsigned','broken','critical'] as k}
+      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{k==='critical'?t('Critical'):k==='unsigned'?t('Unsigned'):k==='tasks'?t('Scheduled tasks'):k==='ext'?t('Browser extensions'):labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
      {/each}
     </div>
     <label class="hide-ms"><input class="switch" type="checkbox" role="switch" aria-checked={hideMicrosoft} bind:checked={hideMicrosoft}/>{t('Hide Microsoft')}</label>
