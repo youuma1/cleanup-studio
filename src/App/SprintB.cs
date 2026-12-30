@@ -559,6 +559,7 @@ internal sealed partial class Shell {
             status=f.Status,
             drive=f.Drive,
             sampleCount=f.SampleCount,
+            history=f.History.Select(s=>new {day=s.Date.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),free=s.Free}),
             spanDays=f.SpanDays,
             currentFreeBytes=f.CurrentFreeBytes,
             totalBytes=f.TotalBytes,

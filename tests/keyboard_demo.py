@@ -81,6 +81,16 @@ with sync_playwright() as pw:
         for key in ['Dashboard','Cleanup','Disk Space','AI Radar','Duplicates','Dev Space','Unlocker']:
             visit(key)
             if key == 'Dashboard':
+                page.locator('.timeline summary').click()
+                expect(page.locator('.timeline circle')).to_have_count(14)
+                interval = page.locator('.interval select')
+                before_delta = page.locator('.interval strong').inner_text()
+                interval.first.select_option('3')
+                interval.last.select_option('8')
+                assert page.locator('.interval strong').inner_text() != before_delta
+                expect(interval.last.locator('option[value="3"]')).to_be_disabled()
+                layout(page,path.stem+' timeline')
+                page.locator('.timeline summary').click()
                 expect(page.get_by_role('heading', name=t['Only in the earlier snapshot'])).to_be_visible()
                 expect(page.get_by_text(t['Snapshots retain a limited set of folders. A missing entry cannot confirm deletion or free space.'])).to_be_visible()
             if key == 'Dev Space':

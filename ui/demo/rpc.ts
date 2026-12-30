@@ -249,8 +249,9 @@ async function dispatch(method:string,p:Params){
  case 'disk.forecast':{
    const volume=drives.find(d=>d.Letter===root.name[0])!
    const disk={name:root.name,total:volume.Total,free:volume.Free}
-   return {status:'declining',confidence:'high',drive:disk.name,sampleCount:14,spanDays:28,
-   currentFreeBytes:disk.free,totalBytes:disk.total,bytesPerWeek:24*GB,daysUntilFull:Math.floor(disk.free*7/(24*GB)),driverName:folders[0].name}}
+   return {status:'declining',confidence:'high',drive:disk.name,sampleCount:14,spanDays:26,
+   history:Array.from({length:14},(_,i)=>({day:new Date(Date.now()-(13-i)*2*86400000).toISOString().slice(0,10),free:disk.free+Math.round((13-i)*48*GB/7)})),
+   currentFreeBytes:disk.free,totalBytes:disk.total,bytesPerWeek:-24*GB,daysUntilFull:Math.floor(disk.free*7/(24*GB)),driverName:folders[0].name}}
  case 'report':
  case 'preset.export':
  case 'trust.export':simulated(prefs.dict['Demo only. No file was saved.']);return false
