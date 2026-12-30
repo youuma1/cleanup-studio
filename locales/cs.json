@@ -1163,5 +1163,6 @@
   "CLI tools": "CLI nástroje",
   "Libraries & extensions": "Knihovny a rozšíření",
   "WinGet hint": "Nápověda WinGet",
-  "Excluded by rule": "Vyloučeno pravidlem"
+  "Excluded by rule": "Vyloučeno pravidlem",
+  "Forward": "Vpřed"
 }

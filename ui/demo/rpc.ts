@@ -162,6 +162,12 @@ const wingetBase=[
  {id:'w1',name:'Vector Tools',key:'Atelier.VectorTools',idText:'Atelier.VectorTools',info:'1.9.4 → 2.0.1',installed:'1.9.4',available:'2.0.1',source:'winget',scope:'user',mayNeedAdmin:false,running:false,pinned:false,on:false},
  {id:'w2',name:'Orbit Launcher',key:'Orbit.Launcher',idText:'Orbit.Launcher',info:'2.8.0 → 2.9.0',installed:'2.8.0',available:'2.9.0',source:'msstore',scope:'user',mayNeedAdmin:false,running:false,pinned:true,on:true}
 ]
+if(location.hash==='#stress-updates'){
+ for(let i=0;i<600;i++){
+  const id='Fixture.'+String(i).padStart(3,'0')
+  wingetBase.push({...wingetBase[0],id,key:id,idText:id,name:id,mayNeedAdmin:false})
+ }
+}
 const systemSources=['Windows Update','Drivers','Defender','WSL','Runtimes']
 const systemBase=[
  {id:'sys-wu-1',key:'sys|windows|demo-cumulative',name:'Cumulative Update for Windows 11 (KB5039999)',idText:'KB5039999',kb:'KB5039999',info:'Security and quality rollup for Windows 11. Requires a restart.',source:'Windows Update',manager:'Windows Update',installed:'',available:'',change:'system',system:true,kind:'windows',severity:'Important',sizeBytes:420*MB,requiresAdmin:true,rebootRequired:true,canInstall:true,readOnly:false,pinned:false},
@@ -220,6 +226,7 @@ const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:f
 let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
 const boots=[new Date(Date.now()-86400000).toISOString(),new Date().toISOString()]
+let previewCount=0
 let filters:{depth:number,id:string,name:string,mask:string,path:string,days:number,enabled:boolean}[]=[]
 const tracked=new Map<string,{repo:string,installedTag?:string}>()
 type Params={repo?:string,installedTag?:string,store?:string,date?:string,depth?:number,profiles?:string[],mask?:string,days?:number,enabled?:boolean,slot?:number,selection?:string[],offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
@@ -270,7 +277,7 @@ async function dispatch(method:string,p:Params){
   if(idx>=0)demoBookmarks.splice(idx,1)
   return prefs.privacy?[]:[...demoBookmarks]
  }
- case 'filters.move':return {moved:1}
+ case 'filters.move':return {moved:previewCount}
  case 'filters.preview':{
   const mask=filters.find(f=>f.id===p.id)?.mask??''
   function matches(name:string,glob:string){
@@ -289,6 +296,7 @@ async function dispatch(method:string,p:Params){
   const candidates=['sample.tmp','keep.tmp','sample.log','keep.log'].filter(n=>matches(n,include))
   const excludedExamples=candidates.filter(n=>exclude.some(x=>matches(n,x.slice(1))))
   const examples=candidates.filter(n=>!excludedExamples.includes(n))
+  previewCount=examples.length
   return {plan:'demo',limited:false,count:examples.length,bytes:4096*examples.length,skipped:0,examples,excludedExamples,excludedCount:excludedExamples.length}
  }
  case 'filters.list':return filters

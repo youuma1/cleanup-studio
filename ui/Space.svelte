@@ -175,9 +175,15 @@
    if(!path.length)return
    const snapshot=await call<Disk>('disk.current')
    const branch=await call<Branch>('disk.getNode',{offset:0,id:path[path.length-1].id})
-   tab=offset=0;selected='';category=undefined;disk=snapshot;trail=branch.trail??path;page=branch.page;map=branch.map;refreshKey++
+   tab=offset=0;selected='';category=undefined;disk=snapshot;past=[];future=[];trail=branch.trail??path;page=branch.page;map=branch.map;refreshKey++
  })}
- export function back(){if(trail.length>1)show(0,0,trail.slice(0,-1))}
+ let past=$state<Row[][]>([]),future=$state<Row[][]>([])
+ export function back(){
+   if(tab!==0||dev)return
+   if(past.length)show(0,0,past.at(-1)!,undefined,-1)
+   else if(trail.length>1)show(0,0,trail.slice(0,-1),undefined,-1)
+ }
+ export function forward(){if(tab===0&&!dev&&future.length)show(0,0,future.at(-1)!,undefined,1)}
  export function scan(system=false,dropId?:string,drive?:string,folder?:string,bookmarkId?:string){run(async()=>{
    if(dev){
      projects=undefined;ids=[];result=undefined
@@ -185,15 +191,19 @@
    }else{
      disk=await call<Disk>('disk.analyze',bookmarkId?{bookmarkId}:dropId?{dropId}:drive?{drive}:{system})
      shots=[];shotsLoaded=false;a=b=label='';diff=undefined
-     trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
+     past=[];future=[];trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
      refreshKey++
    }
    offset=0
  })}
- function show(index:number,start=0,path=trail,cat?:Row){run(async()=>{
+ function show(index:number,start=0,path=trail,cat?:Row,direction=0){run(async()=>{
    if(!disk||!path.length)return
    if(index===0){
      const branch=await call<Branch>('disk.getNode',{offset:start,id:path[path.length-1].id})
+     if(trail.length&&trail.at(-1)?.id!==branch.node.id){
+       if(direction<0){past=past.slice(0,-1);future=[...future.slice(-49),trail]}
+       else{past=[...past.slice(-49),trail];future=direction>0?future.slice(0,-1):[]}
+     }
      map=branch.map;page=branch.page;trail=branch.trail??path;treeQuery=''
    }else if(index===2&&disk?.largest)page={rows:disk.largest,total:disk.largest.length}
    else if(index===5)page=disk.recent[windowIndex]
@@ -336,7 +346,8 @@
  <article>
  {#if tab===0}
   <div class="bar breadcrumbs">
-   <button disabled={trail.length<2} title={t('Back')+' (Backspace)'} onclick={()=>show(0,0,trail.slice(0,-1))}><ChevronLeft/>{t('Back')}</button>
+   <button disabled={!past.length&&trail.length<2} title={t('Back')+' (Alt+←)'} onclick={back}><ChevronLeft/>{t('Back')}</button>
+   <button disabled={!future.length} title={t('Forward')+' (Alt+→)'} aria-label={t('Forward')} onclick={forward}><ChevronRight/></button>
    {#each trail as n,i}<button class={{ crumb: true, current: i===trail.length-1 }} onclick={()=>show(0,0,trail.slice(0,i+1))}>/ {title(n)}</button>{/each}
    <b>{size(current.bytes)}</b>
   </div>

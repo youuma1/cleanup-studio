@@ -1163,5 +1163,6 @@
   "CLI tools": "Herramientas CLI",
   "Libraries & extensions": "Bibliotecas y extensiones",
   "WinGet hint": "Sugerencia WinGet",
-  "Excluded by rule": "Excluidos por la regla"
+  "Excluded by rule": "Excluidos por la regla",
+  "Forward": "Adelante"
 }

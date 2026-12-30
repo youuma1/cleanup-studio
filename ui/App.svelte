@@ -161,7 +161,8 @@
   }else if(action==='refresh'){
    e.preventDefault()
    if(!busy&&!prefs?.probe){if(explorer)explorer.scan();else if(space)revision++;else void run()}
-  }else if(action==='back'){e.preventDefault();if(!busy)explorer?.back()}
+  }else if(action==='back'&&explorer){e.preventDefault();if(!busy)explorer.back()}
+  else if(action==='forward'&&explorer){e.preventDefault();if(!busy)explorer.forward()}
  }
  import Tools from './Tools.svelte'
  let count=$state<number|null>(null),profile=$state(0),group=$state(-1)

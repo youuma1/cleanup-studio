@@ -1163,5 +1163,6 @@
   "CLI tools": "CLI 工具",
   "Libraries & extensions": "库与扩展",
   "WinGet hint": "WinGet 匹配提示",
-  "Excluded by rule": "按规则排除"
+  "Excluded by rule": "按规则排除",
+  "Forward": "前进"
 }
