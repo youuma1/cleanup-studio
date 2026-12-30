@@ -256,7 +256,57 @@ ForecastTests.Run(sandbox);
         "mixed category subtree removes pre-promotion counts");
 }
 PrivacyTests.Run(sandbox);
+void CheckPreferences(){
+    var prefsRoot=Directory.CreateDirectory(Path.Combine(sandbox,"preferences")).FullName;
+    var preferences=new AppSettings.SettingsData{Language="ru"};
+    void PatchPreferences(object patch){
+        var request=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="preferences",@params=patch}));
+        preferences=Rpc.Merge(preferences,request.Data);
+        AppSettings.Save(prefsRoot,preferences);
+        preferences=AppSettings.Load(prefsRoot);
+    }
+    PatchPreferences(new{lang="en"});
+    PatchPreferences(new{theme="Dark"});
+    Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark","EN survives Dark");
+    PatchPreferences(new{slot=0,selection=new[]{"user-temp-files"}});
+    Reject(()=>PatchPreferences(new{slot=0,selection=new[]{"bin"}}),"Reject Recycle Bin in saved selection");
+    Reject(()=>PatchPreferences(new{slot=1,selection=new[]{@"C:\Private"}}),"Reject paths in saved selection");
+    Reject(()=>PatchPreferences(new{slot=4,selection=Array.Empty<string>()}),"Reject unknown selection slot");
+    Reject(()=>PatchPreferences(new{slot=0,selection=new[]{"user-temp-files","user-temp-files"}}),"Reject repeated category");
+    PatchPreferences(new{profile=2});
+    Check(preferences.Selections[0].SequenceEqual(new[]{"user-temp-files"})&&preferences.Selections[2].Length==0,"Selections stay scoped across preference writes");
+    PatchPreferences(new{slot=0,selection=Array.Empty<string>()});
+    Check(preferences.Selections[0].Length==0,"Forget a saved cleanup selection");
+    PatchPreferences(new{privacy=true});
+    Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark"&&preferences.Privacy&&preferences.CleanupProfile=="Developer","Independent preferences");
+}
+void CheckRenderer(){
+    if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")!="True")return;
+    Live.Run(sandbox);
+    Check(true,"Live HWND theme matrix and COM");
+    Check(true,"Renderer crash recovery and HWND shutdown");
+}
 if(args is ["--sprint1"])return;
+// Explicit allowlist. The standard integration suite also touches HKCU,
+// system inventory, the Windows Recycle Bin and (with -Live) the clipboard.
+if(args is ["--fixtures-only"]){
+    Console.WriteLine("Fixtures only: skipping host integrations and clipboard");
+    CheckPreferences();
+    LocalizationTests.Run();
+    VersionTests.Run(Check);
+    ReportSchemaTests.Run();
+    LargeDiskTests.Run(sandbox);
+    XRayTests.Run(sandbox,Check);
+    SnapshotCliTests.Run(sandbox,Check);
+    AutomationTests.Run(sandbox,Check,Reject);
+    UpdaterTests.Run(sandbox,Check,Reject);
+    UpdateAdvisorTests.Run(sandbox,Check,Reject);
+    SystemUpdatesTests.Run(Check,includeCom:false);
+    SelfUpdateTests.Run(sandbox,Check,Reject);
+    CheckRenderer();
+    Console.WriteLine($"{passed} passed (fixtures only)");
+    return;
+}
 var local=Path.Combine(sandbox,"Local");
 var temp=Directory.CreateDirectory(Path.Combine(local,"Temp")).FullName;
 FileGuard.CreateSettingsDirectory(Path.Combine(local,"CleanupStudio"));
@@ -558,28 +608,7 @@ foreach(var (name,age) in new[]{(oldName,120),("RecentThirteen",13),("RecentTwen
 }
 var candidates=LeftoverScanner.ScanWithTotals(_=>false,default,[safetyRoot]).Candidates;
 Check(candidates.Single().Name==oldName,"Only fully inactive non-vendor directories qualify");
-var prefsRoot=Directory.CreateDirectory(Path.Combine(sandbox,"preferences")).FullName;
-var preferences=new AppSettings.SettingsData{Language="ru"};
-void PatchPreferences(object patch){
-    var request=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="preferences",@params=patch}));
-    preferences=Rpc.Merge(preferences,request.Data);
-    AppSettings.Save(prefsRoot,preferences);
-    preferences=AppSettings.Load(prefsRoot);
-}
-PatchPreferences(new{lang="en"});
-PatchPreferences(new{theme="Dark"});
-Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark","EN survives Dark");
-PatchPreferences(new{slot=0,selection=new[]{"user-temp-files"}});
-Reject(()=>PatchPreferences(new{slot=0,selection=new[]{"bin"}}),"Reject Recycle Bin in saved selection");
-Reject(()=>PatchPreferences(new{slot=1,selection=new[]{@"C:\Private"}}),"Reject paths in saved selection");
-Reject(()=>PatchPreferences(new{slot=4,selection=Array.Empty<string>()}),"Reject unknown selection slot");
-Reject(()=>PatchPreferences(new{slot=0,selection=new[]{"user-temp-files","user-temp-files"}}),"Reject repeated category");
-PatchPreferences(new{profile=2});
-Check(preferences.Selections[0].SequenceEqual(new[]{"user-temp-files"})&&preferences.Selections[2].Length==0,"Selections stay scoped across preference writes");
-PatchPreferences(new{slot=0,selection=Array.Empty<string>()});
-Check(preferences.Selections[0].Length==0,"Forget a saved cleanup selection");
-PatchPreferences(new{privacy=true});
-Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark"&&preferences.Privacy&&preferences.CleanupProfile=="Developer","Independent preferences");
+CheckPreferences();
 Check(GameLibrary.Utility("Example","228980")&&GameLibrary.Utility("Example","431960")&&GameLibrary.Utility("Proton Experimental","")&&!GameLibrary.Utility("Example","42"),"game utility filter");
 var leftoverRoot=Directory.CreateDirectory(Path.Combine(sandbox,"folders")).FullName;
 File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(leftoverRoot,"ExampleTool")).FullName,"sample"),[1,2,3]);
@@ -815,7 +844,7 @@ UpdaterTests.Run(sandbox,Check,Reject);
     UpdateAdvisorTests.Run(sandbox,Check,Reject);
     SystemUpdatesTests.Run(Check);
     SelfUpdateTests.Run(sandbox,Check,Reject);
-if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");Check(true,"Renderer crash recovery and HWND shutdown");}
+CheckRenderer();
 Console.WriteLine($"{passed} passed");
 
 }catch{

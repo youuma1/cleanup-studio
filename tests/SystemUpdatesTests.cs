@@ -40,7 +40,7 @@ internal static class SystemUpdatesTests {
         }
     }
 
-    internal static void Run(Action<bool, string> check) {
+    internal static void Run(Action<bool, string> check,bool includeCom=true) {
         check(SystemUpdates.ParseWslVersion("W\0S\0L\0 \0v\0e\0r\0s\0i\0o\0n\0:\0 \02\0.\07\0.\01\01\0.\00\0") == "2.7.11.0",
             "WSL version parser handles UTF-16 style NUL output");
         check(SystemUpdates.ParseWslVersion("Версия WSL: 2.7.11.0\nВерсия ядра: 6.18.33.2") == "2.7.11.0" &&
@@ -143,7 +143,7 @@ internal static class SystemUpdatesTests {
         }
 
         // Live Windows WUA COM collection indexing (0-based GetProperty Item)
-        var strCollType = Type.GetTypeFromProgID("Microsoft.Update.StringColl", false);
+        var strCollType = includeCom ? Type.GetTypeFromProgID("Microsoft.Update.StringColl", false) : null;
         if(strCollType != null) {
             object coll = Activator.CreateInstance(strCollType);
             strCollType.InvokeMember("Add", System.Reflection.BindingFlags.InvokeMethod, null, coll, new object[] { "KB5000001" });
