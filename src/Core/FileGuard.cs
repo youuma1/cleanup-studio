@@ -107,6 +107,100 @@ namespace CleanupStudio {
         static extern bool QueryStorageDevice(SafeFileHandle device,uint code,ref StoragePropertyQuery input,uint inputSize,
             [Out] byte[] output,uint outputSize,out uint returned,IntPtr overlapped);
 
+        [DllImport("kernel32.dll", EntryPoint="DeviceIoControl", ExactSpelling=true, SetLastError=true)]
+        static extern bool DeviceIoControlBytes(SafeFileHandle device,uint code,byte[] input,uint inputSize,
+            [Out] byte[] output,uint outputSize,out uint returned,IntPtr overlapped);
+
+        const uint IoReparseTagMountPoint=0xA0000003u;
+        const uint FsctlSetReparsePoint=0x000900A4u;
+        const uint FsctlGetReparsePoint=0x000900A8u;
+        const uint FsctlDeleteReparsePoint=0x000900ACu;
+
+        internal static bool SupportsJunction(string path) {
+            if(String.IsNullOrWhiteSpace(path))return false;
+            try {
+                string clean=StripExtendedPrefix(Path.GetFullPath(path));
+                if(clean.Length<2||clean[1]!=':'||!char.IsAsciiLetter(clean[0]))return false;
+                var drive=new DriveInfo(clean[..3]);
+                return drive.DriveType is DriveType.Fixed or DriveType.Removable &&
+                    (string.Equals(drive.DriveFormat,"NTFS",StringComparison.OrdinalIgnoreCase)||
+                     string.Equals(drive.DriveFormat,"ReFS",StringComparison.OrdinalIgnoreCase));
+            } catch {return false;}
+        }
+
+        internal static void CreateJunction(string junctionPath,string targetPath) {
+            junctionPath=NormalizePath(junctionPath);
+            targetPath=NormalizePath(targetPath);
+            if(!SupportsJunction(junctionPath))throw new IOException("junctionUnsupportedFilesystem");
+            if(!SafeDirectory(targetPath))throw new IOException("junctionInvalidTarget");
+            string cleanTarget=StripExtendedPrefix(targetPath).TrimEnd('\\');
+            if(cleanTarget.Length==2&&cleanTarget[1]==':')cleanTarget+="\\";
+            string sub=@"\??\"+cleanTarget;
+            byte[] subBytes=Encoding.Unicode.GetBytes(sub);
+            byte[] printBytes=Encoding.Unicode.GetBytes(cleanTarget);
+            int dataLen=8+subBytes.Length+2+printBytes.Length+2;
+            if(dataLen>16000)throw new IOException("junctionPathTooLong");
+            byte[] buf=new byte[8+dataLen];
+            BitConverter.TryWriteBytes(buf.AsSpan(0,4),IoReparseTagMountPoint);
+            BitConverter.TryWriteBytes(buf.AsSpan(4,2),(ushort)dataLen);
+            BitConverter.TryWriteBytes(buf.AsSpan(8,2),(ushort)0);
+            BitConverter.TryWriteBytes(buf.AsSpan(10,2),(ushort)subBytes.Length);
+            BitConverter.TryWriteBytes(buf.AsSpan(12,2),(ushort)(subBytes.Length+2));
+            BitConverter.TryWriteBytes(buf.AsSpan(14,2),(ushort)printBytes.Length);
+            Buffer.BlockCopy(subBytes,0,buf,16,subBytes.Length);
+            Buffer.BlockCopy(printBytes,0,buf,16+subBytes.Length+2,printBytes.Length);
+
+            string nativeJunction=NativePath(junctionPath);
+            if(!CreateDirectory(nativeJunction,IntPtr.Zero))throw new Win32Exception(Marshal.GetLastWin32Error());
+            try {
+                using var handle=NativeCreateFile(nativeJunction,0x40000000u,0,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero);
+                if(handle.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error());
+                if(!DeviceIoControlBytes(handle,FsctlSetReparsePoint,buf,(uint)buf.Length,null,0,out _,IntPtr.Zero))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+            } catch {
+                try{Directory.Delete(nativeJunction,false);}catch{}
+                throw;
+            }
+        }
+
+        internal static bool TryReadJunctionTarget(string junctionPath,out string targetPath) {
+            targetPath=null;
+            if(String.IsNullOrWhiteSpace(junctionPath))return false;
+            try {
+                string native=NativePath(NormalizePath(junctionPath));
+                uint attrs=GetFileAttributes(native);
+                if(attrs==uint.MaxValue||(attrs&0x410u)!=0x410u)return false;
+                using var handle=NativeCreateFile(native,0x80u,7u,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero);
+                if(handle.IsInvalid)return false;
+                byte[] buf=new byte[16384];
+                if(!DeviceIoControlBytes(handle,FsctlGetReparsePoint,null,0,buf,(uint)buf.Length,out uint returned,IntPtr.Zero)||returned<16)
+                    return false;
+                if(BitConverter.ToUInt32(buf,0)!=IoReparseTagMountPoint)return false;
+                ushort subOff=BitConverter.ToUInt16(buf,8);
+                ushort subLen=BitConverter.ToUInt16(buf,10);
+                if(16+subOff+subLen>returned||subLen==0)return false;
+                string raw=Encoding.Unicode.GetString(buf,16+subOff,subLen);
+                if(raw.StartsWith(@"\??\",StringComparison.Ordinal))raw=raw.Substring(4);
+                targetPath=NormalizePath(raw);
+                return true;
+            } catch {return false;}
+        }
+
+        internal static void DeleteJunction(string junctionPath) {
+            junctionPath=NormalizePath(junctionPath);
+            if(!TryReadJunctionTarget(junctionPath,out _))throw new IOException("notAJunction");
+            string native=NativePath(junctionPath);
+            using var handle=NativeCreateFile(native,0x40010000u,0,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero);
+            if(handle.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error());
+            byte[] header=new byte[8];
+            BitConverter.TryWriteBytes(header.AsSpan(0,4),IoReparseTagMountPoint);
+            if(!DeviceIoControlBytes(handle,FsctlDeleteReparsePoint,header,8,null,0,out _,IntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            int disposition=1;
+            if(!SetFileInformationByHandle(handle,4,ref disposition,4))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+
         internal static bool ParallelStorage(string format,ReadOnlySpan<byte> descriptor) {
             // Fixed header of STORAGE_DEVICE_DESCRIPTOR (ntddstor.h). Only use known
             // direct buses. USB bridges may expose fixed media with no seek penalty.

@@ -1047,5 +1047,13 @@
   "Last commit": "Poslední commit",
   "Copy only. All source files stay in place.": "Pouze kopie. Všechny původní soubory zůstanou na místě.",
   "Registry backups": "Zálohy registru",
-  "Compact lists": "Kompaktní seznamy"
+  "Compact lists": "Kompaktní seznamy",
+  "Relocate with junction": "Přesunout pomocí junction",
+  "Creates a verified NTFS/ReFS directory junction with a rollback journal. Original is removed only after SHA-256 verification.": "Vytvoří ověřenou adresářovou junction na NTFS/ReFS s deníkem vrácení. Originál se odstraní až po ověření SHA-256.",
+  "Rollback relocation": "Vrátit přesun",
+  "Restores verified files and removes the directory junction.": "Obnoví ověřené soubory a odstraní adresářovou junction.",
+  "Not enough free space for rollback.": "Nedostatek volného místa pro vrácení.",
+  "Saved by shared layers": "Ušetřeno sdílenými vrstvami",
+  "Select group": "Vybrat skupinu",
+  "Relocated models": "Přesunuté modely"
 }

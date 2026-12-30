@@ -62,6 +62,38 @@ internal static class WorkspaceTests {
         File.WriteAllBytes(shard,[1,2,3]);
         reject(()=>Shell.VerifiedSet([FileGuard.Capture(shard),fileInfo],dest,500000,default,[],null),"Shard collision aborts group");
         check(Directory.GetFiles(dest).Length==1&&File.Exists(shard),"Already published shard rolled back on collision");
+        // AI directory junction relocation + durable rollback journal + Ollama blob graph summary
+        var hfModel=Directory.CreateDirectory(Path.Combine(root,"models--demo--tiny")).FullName;
+        Directory.CreateDirectory(Path.Combine(hfModel,"snapshots","rev1"));
+        File.WriteAllBytes(Path.Combine(hfModel,"snapshots","rev1","model.safetensors"),[9,8,7,6,5,4,3,2]);
+        File.WriteAllText(Path.Combine(hfModel,"snapshots","rev1","config.json"),"""{"arch":"llama"}""");
+        var relocTargetParent=Directory.CreateDirectory(Path.Combine(root,"reloc-drive")).FullName;
+        var relocJournal=new HistoryFile<Shell.RelocationEntry>(Path.Combine(root,"reloc-journal"),"ai-relocations.json");
+        var hfItem=new AiRadarItem{Platform="HuggingFace",Path=hfModel,Kind="model",Name="demo/tiny",IsDirectory=true,SizeBytes=24};
+        check(Shell.Relocatable(hfItem),"HF directory model eligible for NTFS junction relocation");
+        var (relocId,relocEntry)=Shell.RelocateDirectory(hfModel,relocTargetParent,"HuggingFace","demo/tiny",1_000_000,true,relocJournal,default,[]);
+        check(FileGuard.TryReadJunctionTarget(hfModel,out var jTarget)&&
+            string.Equals(jTarget.TrimEnd('\\'),relocEntry.TargetPath.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)&&
+            File.ReadAllBytes(Path.Combine(hfModel,"snapshots","rev1","model.safetensors")).Length==8&&
+            relocJournal.Load().ContainsKey(relocId),"Verified directory relocation creates NTFS junction and journal entry");
+        check(Shell.VerifyDirectoryManifest(relocEntry.TargetPath,relocEntry.ManifestSha256,2,default),"Relocated manifest SHA-256 passes");
+        File.WriteAllText(Path.Combine(relocEntry.TargetPath,"snapshots","rev1","config.json"),"""{"arch":"tampered"}""");
+        check(Shell.RollbackRelocation(relocId,relocJournal,default,[])=="conflict","Tampered target aborts rollback safely");
+        File.WriteAllText(Path.Combine(relocEntry.TargetPath,"snapshots","rev1","config.json"),"""{"arch":"llama"}""");
+        check(Shell.RollbackRelocation(relocId,relocJournal,default,[])=="ok"&&
+            !FileGuard.TryReadJunctionTarget(hfModel,out _)&&
+            File.Exists(Path.Combine(hfModel,"snapshots","rev1","model.safetensors"))&&
+            !relocJournal.Load().ContainsKey(relocId),"Emergency rollback restores real directory and clears journal");
+        var ollamaA=new AiRadarItem{Platform="Ollama",Kind="model",Name="m1",Path="m1",SizeBytes=1000,LogicalBytesOverride=1000};
+        var ollamaB=new AiRadarItem{Platform="Ollama",Kind="model",Name="m2",Path="m2",SizeBytes=1000,LogicalBytesOverride=1000};
+        var phys=new System.Collections.Generic.Dictionary<string,PhysicalBlobEntry>{
+            ["shared-1"]=new(){Bytes=800,Links=1,FirstRef=ollamaA.Id},
+            ["uniq-a"]=new(){Bytes=200,Links=1,FirstRef=ollamaA.Id},
+            ["uniq-b"]=new(){Bytes=200,Links=1,FirstRef=ollamaB.Id}
+        };
+        phys["shared-1"].AddRef(ollamaB.Id);
+        var blobSummary=AiBlobGraph.Build([ollamaA,ollamaB],phys).Summarize();
+        check(blobSummary.TotalBlobs==3&&blobSummary.SharedBlobs==1&&blobSummary.DedupSavedBytes==800,"Ollama blob graph summarizes shared deduplication savings");
         var inventory=Shell.CheckEnvironment(new(2,["Vendor.Tool"],[],[],[new("*.tmp",31,true)],[[],[],[],[]],["dev"]));
         reject(()=>Shell.CheckEnvironment(inventory with {Packages=[@"C:\User\private"]}),"Environment rejects paths");
         reject(()=>Shell.CheckEnvironment(inventory with {Rules=[new("*.*",1,true)]}),"Environment rejects unsafe broad masks");

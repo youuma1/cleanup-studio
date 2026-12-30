@@ -25,6 +25,8 @@ internal sealed partial class Shell {
             case "env.script":return SaveMigrationScript(req);
             case "env.export" or "env.preview":return await EnvironmentProfile(req,token);
             case "ai.transfer":return await Transfer(req,token);
+            case "ai.relocate":return await Relocate(req,token);
+            case "ai.rollback":return await RollbackReloc(req,token);
             case "boot.pin" or "boot.list" or "boot.save" or "boot.compare":return await Boot(req,token);
             case "filters.move" or "filters.list" or "filters.save" or "filters.remove" or "filters.preview":return await Workspace(req,token);
             case "preset.export":

@@ -5,11 +5,11 @@
  import {searchMatcher} from './command-search'
  import Illustration from './Illustration.svelte'
  let {privacy,badge,busy=$bindable(),onNavigate}:{privacy:boolean,badge:()=>Promise<void>,busy:string,onNavigate?:(next:string)=>void}=$props()
- type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak'|'reg'|'history',enabled?:boolean,conflict?:boolean}
+ type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak'|'reg'|'reloc'|'history',enabled?:boolean,conflict?:boolean}
  let loaded=$state(false)
  let rows=$state.raw<Entry[]>([]),filter=$state(''),query=$state(''),status=$state(''),refreshError=$state(false)
  import {t} from './locale.svelte'
- const labels=$derived({reg:t('Registry backups'),history:t('History'),startup:t('Startup'),vault:t('Quarantine'),tweak:t('Registry')})
+ const labels=$derived({reg:t('Registry backups'),reloc:t('Relocated models'),history:t('History'),startup:t('Startup'),vault:t('Quarantine'),tweak:t('Registry')})
  $effect(()=>{if(privacy)query=''})
  let visible=$derived.by(()=>{
   const term=privacy?'':query

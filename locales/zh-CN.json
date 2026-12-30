@@ -1047,5 +1047,13 @@
   "Last commit": "最近提交",
   "Copy only. All source files stay in place.": "仅复制，保留所有源文件。",
   "Registry backups": "注册表备份",
-  "Compact lists": "紧凑列表"
+  "Compact lists": "紧凑列表",
+  "Relocate with junction": "通过目录联接迁移",
+  "Creates a verified NTFS/ReFS directory junction with a rollback journal. Original is removed only after SHA-256 verification.": "创建经校验的 NTFS/ReFS 目录联接并记录回滚日志。仅在 SHA-256 校验通过后才移除原目录。",
+  "Rollback relocation": "回滚迁移",
+  "Restores verified files and removes the directory junction.": "还原经校验的文件并移除目录联接。",
+  "Not enough free space for rollback.": "可用空间不足，无法回滚。",
+  "Saved by shared layers": "共享层节省空间",
+  "Select group": "选择整组",
+  "Relocated models": "已迁移模型"
 }

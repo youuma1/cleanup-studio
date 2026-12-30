@@ -1047,5 +1047,13 @@
   "Last commit": "Dernier commit",
   "Copy only. All source files stay in place.": "Copie seule. Tous les originaux sont conservés.",
   "Registry backups": "Sauvegardes du registre",
-  "Compact lists": "Listes compactes"
+  "Compact lists": "Listes compactes",
+  "Relocate with junction": "Déplacer avec jonction",
+  "Creates a verified NTFS/ReFS directory junction with a rollback journal. Original is removed only after SHA-256 verification.": "Crée une jonction NTFS/ReFS vérifiée avec journal de restauration. L’original n’est supprimé qu’après vérification SHA-256.",
+  "Rollback relocation": "Annuler le déplacement",
+  "Restores verified files and removes the directory junction.": "Restaure les fichiers vérifiés et supprime la jonction de répertoire.",
+  "Not enough free space for rollback.": "Espace libre insuffisant pour la restauration.",
+  "Saved by shared layers": "Économisé par couches partagées",
+  "Select group": "Sélectionner le groupe",
+  "Relocated models": "Modèles déplacés"
 }

@@ -6,14 +6,16 @@
  import {confirmationKeys} from './confirmation'
  import {searchMatcher} from './command-search'
 
- type BlobNode={k:string,b:number,ext:number,m:string[]}
+ type BlobNode={k:string,b:number,saved?:number,kind?:string,ext:number,m:string[]}
+ type BlobSummary={totalBlobs:number,sharedBlobs:number,uniqueBlobs:number,sharedPhysicalBytes:number,logicalSharedBytes:number,dedupSavedBytes:number}
+ type Relocation={id:string,name:string,platform:string,sourcePath:string,targetPath:string,files:number,bytes:number,stage:string,utc:string,intact:boolean}
  type GgufMeta={arch:string,quant:string,paramsLabel:string,ctx:number,layers:number,kvPer1k:number}
  type Hardware={ramBytes:number,vramBytes:number,gpuCount:number,gpuName:string}
  type StreamRow={id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label:string,bytes:number,logicalBytes?:number,cloudOnly?:boolean}
- type Row={transferable?:boolean,inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
+ type Row={transferable?:boolean,relocatable?:boolean,inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
- type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,hardware?:Hardware|null,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
+ type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,hardware?:Hardware|null,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[],blobSummary?:BlobSummary|null,relocations?:Relocation[]}
  type Outcome={declined?:boolean,direct?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number,errorCode?:string,errorPath?:string|null}
 
  let {deferScan=false,privacy,size,badge,busy=$bindable(),disabled}:{deferScan?:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
@@ -287,6 +289,36 @@
   }catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable or failed')}finally{busy=''}
  }
 
+ async function relocate(r:Row,junction:boolean){
+  if(!scan||busy||privacy)return
+  copy=undefined;busy='transfer';message=t('Verifying SHA-256…')
+  try{
+   const res=await call<{junction:boolean,files:number}>('ai.relocate',{scanId:scan.scanId,id:r.id,junction})
+   if(res.junction){scan=undefined;selected=[];await badge();void run('ai.scan')}
+   message=res.junction?t('Relocate with junction')+' · '+res.files:t('Verified copy')+' · '+res.files
+  }catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable or failed')}finally{busy=''}
+ }
+
+ async function rollbackRelocation(id:string){
+  if(busy||privacy)return
+  copy=undefined;busy='transfer';message=t('Verifying SHA-256…')
+  try{
+   const res=await call<{status:string}>('ai.rollback',{id})
+   if(res.status==='ok'){await badge();void run('ai.scan');message=t('Rollback completed.')}
+   else if(res.status==='conflict')message=t('Value or target was modified externally — rollback skipped to protect your changes.')
+   else if(res.status==='space')message=t('Not enough free space for rollback.')
+   else message=t('Entry was already removed or restored externally. List refreshed.')
+  }catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable or failed')}finally{busy=''}
+ }
+
+ function selectSharedGroup(ids:string[]){
+  if(!scan)return
+  const eligible=ids.filter(id=>{const row=modelIndex.get(id);return row&&canDeleteRow(row)})
+  if(!eligible.length)return
+  revealCopies()
+  selected=[...new Set([...selected,...eligible])]
+ }
+
  function retryLast(){
    const attempt=lastAttempt
    if(!attempt||busy||disabled)return
@@ -469,11 +501,13 @@
   </details>
  {/if}
  {#if hasShared}
-  <details class="blob-card" bind:open={graphOpen}><summary>{t('Shared layer graph')} · {size(scan.sharedBytes)}</summary>
+  <details class="blob-card" bind:open={graphOpen}><summary>{t('Shared layer graph')} · {size(scan.sharedBytes)}{#if (scan.blobSummary?.dedupSavedBytes??0)>0} · {t('Saved by shared layers')}: {size(scan.blobSummary!.dedupSavedBytes)}{/if}</summary>
    {#if graphOpen}
    <div class="blob-head">
-
     <small>{t('Removing one alias frees 0 B; removing the whole group frees the shared layer.')}</small>
+    {#if scan.blobSummary}
+     <small>{t('Shared layers')}: {scan.blobSummary.sharedBlobs} / {scan.blobSummary.totalBlobs}</small>
+    {/if}
    </div>
    <div class="blob-list">
     {#if sharedNodes.length>graphPage}
@@ -492,11 +526,31 @@
        {/each}
       </div>
       <span class="blob-link" aria-hidden="true">━━</span>
-      <span class="pill-badge" style:--tone="var(--c-violet)">{t('Shared or linked data')} · {size(node.b)}</span>
+      <span class="pill-badge" style:--tone="var(--c-violet)">{t('Shared or linked data')} · {size(node.b)}{#if (node.saved??0)>0} · −{size(node.saved!)}{/if}</span>
+      {#if node.ext===0}<button type="button" class="keep-btn" disabled={!!busy} onclick={()=>selectSharedGroup(node.m)}>{t('Select group')}</button>{/if}
      </div>
     {/each}
    </div>
    {/if}
+  </details>
+ {/if}
+ {#if !privacy&&(scan.relocations?.length??0)>0}
+  <details class="blob-card">
+   <summary>{t('Relocated models')} · {scan.relocations!.length}</summary>
+   <div class="blob-list">
+    {#each scan.relocations! as rel (rel.id)}
+     <div class="blob-row">
+      <div class="meta">
+       <strong>{rel.name}</strong>
+       <span class="pill-badge" style:--tone={platformTone(rel.platform)}>{rel.platform}</span>
+       <span class="tag muted">{rel.files} · {size(rel.bytes)}</span>
+       {#if !rel.intact}<span class="tag warn-tag">{t('Modified externally')}</span>{/if}
+       <small>{rel.sourcePath} → {rel.targetPath}</small>
+      </div>
+      <button type="button" class="keep-btn" disabled={!!busy||disabled||!rel.intact} onclick={()=>rollbackRelocation(rel.id)}>{t('Rollback relocation')}</button>
+     </div>
+    {/each}
+   </div>
   </details>
  {/if}
 
@@ -592,7 +646,7 @@
      {#if r.duplicateGroup}
       <button type="button" class="keep-btn" disabled={!!busy||!canDeleteRow(r)} onclick={e=>{e.preventDefault();keepCopy(r)}}>{keepers[r.duplicateGroup]===r.id?'✓ '+t('Keep original'):t('Keep this copy')}</button>
      {/if}
-     {#if !privacy&&!r.cloudOnly}<details class="model-more"><summary aria-label={t('Details')}>•••</summary><div><small>{r.path}</small>{#if r.transferable}<button disabled={!!busy||disabled} onclick={()=>transfer(r)}>{t('Copy')}</button>{/if}<QuickActions id={r.id}/></div></details>{/if}
+     {#if !privacy&&!r.cloudOnly}<details class="model-more"><summary aria-label={t('Details')}>•••</summary><div><small>{r.path}</small>{#if r.transferable}<button disabled={!!busy||disabled} onclick={()=>transfer(r)}>{t('Copy')}</button>{/if}{#if r.relocatable}<button disabled={!!busy||disabled} onclick={()=>relocate(r,true)}>{t('Relocate with junction')}</button><button disabled={!!busy||disabled} onclick={()=>relocate(r,false)}>{t('Copy')}</button>{/if}<QuickActions id={r.id}/></div></details>{/if}
      <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
      <div class="row-actions">
       <button type="button" class="row-act" disabled={!!busy||disabled||!canQuarantineRow(r)} title={!canQuarantineRow(r)?blockLabel(r):undefined} onclick={()=>execute(false,[r])}><ShieldCheck/>{t('Quarantine')}</button>

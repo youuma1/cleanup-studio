@@ -1047,5 +1047,13 @@
   "Last commit": "Last commit",
   "Copy only. All source files stay in place.": "Copy only. All source files stay in place.",
   "Registry backups": "Registry backups",
-  "Compact lists": "Compact lists"
+  "Compact lists": "Compact lists",
+  "Relocate with junction": "Relocate with junction",
+  "Creates a verified NTFS/ReFS directory junction with a rollback journal. Original is removed only after SHA-256 verification.": "Creates a verified NTFS/ReFS directory junction with a rollback journal. Original is removed only after SHA-256 verification.",
+  "Rollback relocation": "Rollback relocation",
+  "Restores verified files and removes the directory junction.": "Restores verified files and removes the directory junction.",
+  "Not enough free space for rollback.": "Not enough free space for rollback.",
+  "Saved by shared layers": "Saved by shared layers",
+  "Select group": "Select group",
+  "Relocated models": "Relocated models"
 }

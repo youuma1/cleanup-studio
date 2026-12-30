@@ -1047,5 +1047,13 @@
   "Last commit": "Последний коммит",
   "Copy only. All source files stay in place.": "Только копирование. Все исходные файлы останутся на месте.",
   "Registry backups": "Резервные копии реестра",
-  "Compact lists": "Компактные списки"
+  "Compact lists": "Компактные списки",
+  "Relocate with junction": "Перенести с junction-ссылкой",
+  "Creates a verified NTFS/ReFS directory junction with a rollback journal. Original is removed only after SHA-256 verification.": "Создаёт проверенную NTFS/ReFS junction-ссылку и журнал отката. Оригинал удаляется только после проверки SHA-256.",
+  "Rollback relocation": "Откатить перенос",
+  "Restores verified files and removes the directory junction.": "Восстанавливает проверенные файлы и удаляет junction-ссылку.",
+  "Not enough free space for rollback.": "Недостаточно свободного места для отката.",
+  "Saved by shared layers": "Экономия за счёт общих слоёв",
+  "Select group": "Выбрать группу",
+  "Relocated models": "Перенесённые модели"
 }

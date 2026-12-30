@@ -45,6 +45,11 @@ internal sealed partial class Shell {
                     rows.Add(new("reg",pair.Key,Path.GetFileName(r.Key),pair.Value.Utc));
                 }catch(Exception e) when(e is IOException or FormatException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){continue;}
             }
+            foreach(var pair in aiRelocationLog.Load()){
+                bool intact=FileGuard.TryReadJunctionTarget(pair.Value.SourcePath,out var resolved)&&
+                    string.Equals(resolved.TrimEnd('\\'),pair.Value.TargetPath.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase);
+                rows.Add(new("reloc",pair.Key,$"{pair.Value.Platform} · {pair.Value.Name}",pair.Value.Utc,Conflict:!intact));
+            }
         }
         foreach(var entry in auditLog.Load(true)){
             if(DateTime.TryParse(entry.Utc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc))
@@ -114,6 +119,12 @@ internal sealed partial class Shell {
     }
     async Task<object> Rollback(UndoRow row,CancellationToken token){
         if(row.Kind=="reg")return new {status=RestoreReg(row,token)};
+        if(row.Kind=="reloc"){
+            string statusReloc=await Task.Run(()=>RollbackRelocation(row.Key,aiRelocationLog,token),token);
+            if(statusReloc=="ok")ClearAiScan();
+            auditLog.Append("undo",1,0,statusReloc,statusReloc=="ok","reloc");
+            return new {status=statusReloc};
+        }
         if(row.Kind=="startup"){
             string s=await Toggle(row.Startup,row.Utc,token);
             auditLog.Append("undo",1,0,s,true,"startup");

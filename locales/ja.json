@@ -1047,5 +1047,13 @@
   "Last commit": "最終コミット",
   "Copy only. All source files stay in place.": "コピーのみ。元のファイルは保持されます。",
   "Registry backups": "レジストリのバックアップ",
-  "Compact lists": "コンパクトな一覧"
+  "Compact lists": "コンパクトな一覧",
+  "Relocate with junction": "ジャンクションで移動",
+  "Creates a verified NTFS/ReFS directory junction with a rollback journal. Original is removed only after SHA-256 verification.": "検証済みの NTFS/ReFS ジャンクションとロールバック履歴を作成します。元のフォルダは SHA-256 検証後のみ削除されます。",
+  "Rollback relocation": "移動をロールバック",
+  "Restores verified files and removes the directory junction.": "検証済みファイルを復元し、ディレクトリジャンクションを削除します。",
+  "Not enough free space for rollback.": "ロールバックに必要な空き容量が不足しています。",
+  "Saved by shared layers": "共有レイヤーによる節約",
+  "Select group": "グループを選択",
+  "Relocated models": "移動済みモデル"
 }

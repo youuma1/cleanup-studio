@@ -74,7 +74,9 @@ internal sealed partial class Shell {
                 kind=x.Kind,
                 format=x.Format,
                 label=prefs.Privacy?(x.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(index):x.DisplayLabel(false),
-                transferable=!prefs.Privacy&&Transferable(x),inventoryOnly=x.InventoryOnly,
+                transferable=!prefs.Privacy&&Transferable(x),
+                relocatable=!prefs.Privacy&&Relocatable(x),
+                inventoryOnly=x.InventoryOnly,
                 directOnly=x.DirectOnly,
                 canQuarantine=x.Reviewable&&!excludedQuarantine.Contains(x.DuplicateGroup),
                 canDelete=x.CanDirectDelete&&!excludedDelete.Contains(x.DuplicateGroup),
@@ -106,9 +108,32 @@ internal sealed partial class Shell {
                     kvPer1k=x.Gguf.KvBytesPer1kFp16
                 }
             }).ToArray(),
+            blobSummary=aiBlobGraph.Summarize() is var bs?new {
+                totalBlobs=bs.TotalBlobs,
+                sharedBlobs=bs.SharedBlobs,
+                uniqueBlobs=bs.UniqueBlobs,
+                sharedPhysicalBytes=bs.SharedPhysicalBytes,
+                logicalSharedBytes=bs.LogicalSharedBytes,
+                dedupSavedBytes=bs.DedupSavedBytes
+            }:null,
+            relocations=prefs.Privacy?Array.Empty<object>():aiRelocationLog.Load().Select(kv=>new {
+                id=kv.Key,
+                name=kv.Value.Name,
+                platform=kv.Value.Platform,
+                sourcePath=kv.Value.SourcePath,
+                targetPath=kv.Value.TargetPath,
+                files=kv.Value.FileCount,
+                bytes=kv.Value.TotalBytes,
+                stage=kv.Value.Stage,
+                utc=kv.Value.Utc,
+                intact=FileGuard.TryReadJunctionTarget(kv.Value.SourcePath,out var resolved)&&
+                    string.Equals(resolved.TrimEnd('\\'),kv.Value.TargetPath.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)
+            }).OrderByDescending(r=>r.utc).ToArray(),
             blobGraph=aiBlobGraph.SharedOrLinkedNodes().Select((b,idx)=>new {
                 k="b"+idx,
                 b=b.Bytes,
+                saved=b.ModelIds.Length>1?b.Bytes*(b.ModelIds.Length-1):0,
+                kind=b.RelationKind,
                 ext=b.ExternalLinkCount,
                 m=b.ModelIds
             }).ToArray()
