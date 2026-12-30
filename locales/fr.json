@@ -1043,5 +1043,6 @@
   "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "Paquets WinGet, épingles, versions ignorées et motifs simples (*.ext). Aperçu sans vérification de disponibilité.",
   "Subfolder depth": "Profondeur des dossiers",
   "Save install script (.ps1)": "Enregistrer le script (.ps1)",
-  "Clean start": "Démarrage propre"
+  "Clean start": "Démarrage propre",
+  "Last commit": "Dernier commit"
 }

@@ -16,6 +16,14 @@ internal static class WorkspaceTests {
         for(int i=0;i<15;i++)timeline.Add(i.ToString("D2"),[boot]);
         Shell.Rotate(timeline,"00");
         check(timeline.Count==12&&timeline.ContainsKey("!00")&&!timeline.ContainsKey("01"),"Pinned startup baseline survives rotation");
+        check(ProjectGit.IgnoredOutput(new(){Output=""},new())&&!ProjectGit.IgnoredOutput(new(){Output="dist/main.js"},new())&&
+            !ProjectGit.IgnoredOutput(new(){Output=""},new(){ExitCode=1}),"Outputs require both ignored and untracked evidence");
+        var project=Directory.CreateDirectory(Path.Combine(root,"git-fixture")).FullName;
+        var manifest=Path.Combine(project,"package.json");
+        File.WriteAllText(manifest,"{}");
+        check(!ProjectGit.BuildScript(project),"Package without a build command stays protected");
+        File.WriteAllText(manifest,"""{"scripts":{"build":"vite build"}}""");
+        check(ProjectGit.BuildScript(project),"Project build command found without executing it");
         var app=new InstalledAppEntry{DisplayName="ExampleTool",Publisher="ExampleVendor",Scope="HKCU",InstallLocation=@"C:\Demo\ExampleTool"};
         var remnant=Shell.Candidate(app);
         bool removed=false;

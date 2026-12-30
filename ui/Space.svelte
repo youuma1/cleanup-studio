@@ -12,7 +12,7 @@
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
  type ExtStat={ext:string,bytes:number,files:number}
  type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,files?:number,directories?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,extensions?:ExtStat[]|null,ru?:string}
- type Artifact=Row & {modified?:string,git?:string,kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
+ type Artifact=Row & {modified?:string,git?:string,needsGit?:boolean,safe?:boolean,commit?:string,kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
  type Page<T>={total:number,rows:T[]}
  let map=$state<Row[]>([])
  type Branch={trail?:Row[],map:Row[],node:Row,page:Page<Row>}
@@ -520,21 +520,23 @@
  </div>
 {:else if projects}
  <article>
-  <div class="bar"><b>{t('Recoverable on this page')} · {size(visible.reduce((s,a)=>s+a.eligible,0))}</b>
+  <div class="bar"><b>{t('Recoverable on this page')} · {size(visible.reduce((s,a)=>s+(a.needsGit&&!a.safe?0:a.eligible),0))}</b>
    {#each [0,30,90] as d}<button disabled={!!busy} class={{ active: days===d }} onclick={()=>{days=d;ids=[];result=undefined}}>{d?'> '+d+t(' days'):t('All')}</button>{/each}
-   <button onclick={()=>ids=ids.length?[]:visible.filter(a=>a.eligible&&!a.partial&&!a.kind.includes('venv')).map(a=>a.id)}>{ids.length?t('Clear'):t('Select page')}</button>
+   <button onclick={()=>ids=ids.length?[]:visible.filter(a=>!a.needsGit&&a.eligible&&!a.partial&&!a.kind.includes('venv')).map(a=>a.id)}>{ids.length?t('Clear'):t('Select page')}</button>
   </div>
   <p>{t('Eligible artifact folders include all contents. Sizes show recoverable / total.')}</p>
   {#each kinds as kind}
-   <h3>{kind} · {size(visible.filter(a=>a.kind===kind).reduce((s,a)=>s+a.eligible,0))}</h3>
+   <h3>{kind} · {size(visible.filter(a=>a.kind===kind).reduce((s,a)=>s+(a.needsGit&&!a.safe?0:a.eligible),0))}</h3>
    {#if kind.includes('venv')}<p>{t('Recreating an environment requires reinstalling dependencies.')}</p>{/if}
    {#each visible.filter(a=>a.kind===kind) as a}
-    <label><input type="checkbox" disabled={!!busy||!a.eligible||a.partial} bind:group={ids} value={a.id}/>
+    <label><input type="checkbox" disabled={!!busy||!a.eligible||a.partial||(a.needsGit&&!a.safe)} bind:group={ids} value={a.id}/>
      <span>{privacy?'••••':a.path}<br/><code>{a.restore}</code> · {a.days} {t('days inactive')} {a.modified?' · '+t('Date')+' '+new Date(a.modified).toLocaleDateString(document.documentElement.lang):''} {a.partial?t('· incomplete'):''}</span>
      <b>{size(a.eligible)} / {size(a.bytes)}</b>
     </label>
     {#if !privacy}<div class="bar">
-     <button disabled={!!busy} onclick={()=>run(async()=>{a.git=await call<string>('dev.git',{scanId:projects!.scanId,id:a.id})})}>{t('Git status')}</button>
+     <button disabled={!!busy} onclick={()=>run(async()=>{a.safe=false;ids=ids.filter(id=>id!==a.id);const r=await call<{status:string,commit?:string,safe:boolean}>('dev.git',{scanId:projects!.scanId,id:a.id});a.git=r.status;a.safe=r.safe;a.commit=r.commit})}>{t('Git status')}</button>
+     {#if a.needsGit&&!a.safe}<small>{t('Read only')}</small>{/if}
+     {#if a.commit}<small>{t('Last commit')} · {new Date(a.commit).toLocaleDateString(document.documentElement.lang)}</small>{/if}
      {#if a.git}<span>{a.git==='unknown'?t('Unknown'):a.git.startsWith('dirty')?t('Uncommitted changes'):'✓'} {a.git.endsWith('-local')?t('No remote'):''}</span>{/if}
     </div>{/if}
    {/each}

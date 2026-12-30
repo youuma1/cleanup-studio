@@ -14,7 +14,8 @@ internal sealed class DevSpace {
         internal long Bytes;
         internal DateTime Activity,Modified;
         internal List<ScanEntry> Files=new();
-        internal bool Partial,Whole;
+        internal bool Partial,Whole,GitApproved;
+        internal bool NeedsGit=>Kind=="Node.js"&&Is(System.IO.Path.GetFileName(Path),"dist","build");
         internal ScanEntry Root;
         internal List<ScanEntry> Dirs=new();
         internal long Recoverable=>Files.Sum(f=>f.Length);
@@ -39,7 +40,7 @@ internal sealed class DevSpace {
         ("JVM","gradle build"),("CMake","cmake --build build"),("Zig","zig build")
     ];
     static bool Folder(string name,string kind)=>kind switch {
-        "Node.js"=>Is(name,"node_modules","dist",".next",".nuxt",".svelte-kit",".astro",".turbo",".vite",".parcel-cache"),
+        "Node.js"=>Is(name,"node_modules","dist","build",".next",".nuxt",".svelte-kit",".astro",".turbo",".vite",".parcel-cache"),
         "Rust"=>Is(name,"target"),
         ".NET"=>Is(name,"bin","obj"),
         "Python"=>Is(name,"__pycache__",".pytest_cache",".mypy_cache",".ruff_cache",".tox",".nox"),
@@ -104,7 +105,7 @@ internal sealed class DevSpace {
                 try {item.Root=FileGuard.Capture(d.Path,true);}
                 catch(Exception ex) when(Access(ex)){Stats.Errors++;continue;}
                 item.Modified=item.Root.Written;
-                item.Whole=Is(d.Name,"node_modules","target","bin","obj",".venv",".zig-cache","zig-cache")&&m.kind!="JVM"&&!Is(Path.GetExtension(m.file.Name),".fsproj");
+                item.Whole=item.NeedsGit||Is(d.Name,"node_modules","target","bin","obj",".venv",".zig-cache","zig-cache")&&m.kind!="JVM"&&!Is(Path.GetExtension(m.file.Name),".fsproj");
                 long before=Stats.Errors+Stats.Skipped;
                 static bool HasVcsSegment(ReadOnlySpan<char> path) {
                     foreach(var range in path.Split('\\')) {
@@ -142,7 +143,7 @@ internal sealed class DevSpace {
                 item.Partial|=before!=Stats.Errors+Stats.Skipped;
                 // The execute path refuses incomplete artifacts for every project type.
                 // Keep inventory totals, but do not offer a plan for these files.
-                if(Is(d.Name,"dist")||item.Partial||rules.State!=ExclusionStorageState.Ready)item.Files.Clear();
+                if(item.Partial||rules.State!=ExclusionStorageState.Ready)item.Files.Clear();
                 Items.Add(item);
                 owner.Add(item);
             }
@@ -159,6 +160,7 @@ internal sealed class DevSpace {
         using var batch=!dry&&!direct?store.BeginBatch():null;
         foreach(var a in items) {
             var parent=Path.GetDirectoryName(a.Path);
+            if(a.NeedsGit&&(direct||!a.GitApproved||!ProjectGit.Inspect(parent,token,a.Path).safe))throw new IOException();
             if(!Manifest(a.Manifest.Name,a.Kind)||!Is(parent,Path.GetDirectoryName(a.Manifest.Path))||
                 !Folder(Path.GetFileName(a.Path),a.Kind)||Protected(a.Path)||!FileGuard.SafeDirectory(a.Path)||
                 (a.Kind=="CMake"&&(a.Proof==null||!Is(a.Proof.Path,Path.Combine(a.Path,"CMakeCache.txt")))))throw new IOException();

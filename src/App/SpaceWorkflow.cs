@@ -75,7 +75,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         physical=f.PhysicalBytes>=0&&f.PhysicalBytes<f.SizeBytes?(long?)f.PhysicalBytes:null,date=f.LastWriteUtc};
     object Branch(DiskNode n,int offset)=>new {node=Node(n),trail=Trail(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
-        modified=a.Modified,path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
+        needsGit=a.NeedsGit,modified=a.Modified,path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
         days=Math.Max(0,(int)(DateTime.UtcNow-a.Activity).TotalDays)});
     internal (string path,bool directory) Location(Guid id)=>objects[id] switch {
         DiskNode node=>(node.FullPath,true), DiskFileItem file=>(file.FullPath,false),_=>throw new IOException()
@@ -206,8 +206,11 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     if(privacy||scan==Guid.Empty||scan!=Id("scanId")||clock()>=expiry)throw new InvalidOperationException();
                     var item=dev.Items.Single(x=>x.Id==Id("id"));
                     var folder=Path.GetDirectoryName(item.Path);
-                    if(devConfirm?.Invoke(L.T("Run Git status only for trusted projects.")+"\\n"+folder)!=true)throw new OperationCanceledException();
-                    return await Task.Run(()=>ProjectGit.Inspect(folder,token),token);
+                    if(devConfirm?.Invoke(L.T("Run Git status only for trusted projects.")+"\n"+folder)!=true)throw new OperationCanceledException();
+                    item.GitApproved=false;
+                    var git=await Task.Run(()=>ProjectGit.Inspect(folder,token,item.NeedsGit?item.Path:null),token);
+                    item.GitApproved=git.safe;
+                    return git;
                 }
                 case "dev.page":
                     if(scan!=Id("scanId"))throw new InvalidOperationException();
@@ -216,7 +219,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     plan=Guid.Empty;
                     if(scan!=Id("scanId")||clock()>=expiry)throw new InvalidOperationException();
                     var wanted=p.GetProperty("ids").EnumerateArray().Select(e=>e.GetGuid()).ToHashSet();
-                    selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&!a.Partial&&a.Files.Count>0).ToArray();
+                    selected=dev.Items.Where(a=>wanted.Contains(a.Id)&&(!a.NeedsGit||a.GitApproved)&&!a.Partial&&a.Files.Count>0).ToArray();
                     if(selected.Length!=wanted.Count||wanted.Count!=p.GetProperty("ids").GetArrayLength())throw new InvalidOperationException();
                     direct=p.TryGetProperty("direct",out var mode)&&mode.GetBoolean();if(direct)throw new FormatException();dry=p.GetProperty("dryRun").GetBoolean();
                     planExpiry=Math.Min(expiry,clock()+60000);
