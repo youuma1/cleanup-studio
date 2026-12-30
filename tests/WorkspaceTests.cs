@@ -280,5 +280,51 @@ Build Cache     48        0         4.25GiB   4.25GiB
             File.ReadAllText(cliRulesOut).Contains("\"mode\":\"rules\"")&&File.ReadAllText(cliRulesOut).Contains("\"dryRun\":true"),
             "CLI --rules-json outputs read-only custom rules dry-run JSON");
         check(Cli.Run(["--dry-run","--profile","Basic","--json","--silent"],inputs:cliInputs)==0,"CLI --dry-run --json exits cleanly");
+        // Phase 0 hardening tests: BMP int.MinValue, JPEG SOS/RST, .lnk env/removable/non-ASCII ANSI, long Cyrillic junction + crash recovery, Docker tab/0B, nested Cyrillic task name
+        byte[] bmpMinInt=new byte[26];
+        bmpMinInt[0]=(byte)'B';bmpMinInt[1]=(byte)'M';
+        BitConverter.TryWriteBytes(bmpMinInt.AsSpan(18,4),100);
+        BitConverter.TryWriteBytes(bmpMinInt.AsSpan(22,4),int.MinValue);
+        check(PhotoPreview.TryParseDimensions(bmpMinInt,".bmp")==null,"BMP int.MinValue height fails safely without OverflowException");
+        byte[] jpgSos=[0xFF,0xD8,0xFF,0xD0,0xFF,0xDA,0x00,0x0C,0,0,0,0];
+        check(PhotoPreview.TryParseDimensions(jpgSos,".jpg")==null,"JPEG RST/SOS markers stop cleanly");
+        check(LeftoverScanner.TryResolveLocalShortcutTarget([],out _)==false&&
+            LeftoverScanner.TryResolveLocalShortcutTarget(new byte[76],out _)==false,"Empty/corrupt .lnk rejected cleanly");
+        // .lnk with EnvironmentVariableDataBlock (0xA0000001)
+        var envLnk=new byte[76+788+4];
+        BitConverter.TryWriteBytes(envLnk.AsSpan(0,4),0x4Cu);
+        Array.Copy(new byte[]{0x01,0x14,0x02,0x00,0x00,0x00,0x00,0x00,0xC0,0x00,0x00,0x00,0x00,0x00,0x00,0x46},0,envLnk,4,16);
+        BitConverter.TryWriteBytes(envLnk.AsSpan(20,4),0x0200u); // HasExpString only, no LinkInfo
+        BitConverter.TryWriteBytes(envLnk.AsSpan(76,4),788);
+        BitConverter.TryWriteBytes(envLnk.AsSpan(80,4),0xA0000001u);
+        var expBytes=System.Text.Encoding.Unicode.GetBytes(@"%LOCALAPPDATA%\GhostVendor\tool.exe"+"\0");
+        Array.Copy(expBytes,0,envLnk,76+268,expBytes.Length);
+        check(LeftoverScanner.TryResolveLocalShortcutTarget(envLnk,out var envResolved)&&
+            envResolved.EndsWith(@"\GhostVendor\tool.exe",StringComparison.OrdinalIgnoreCase),
+            "MS-SHLLINK expands EnvironmentVariableDataBlock safely");
+        // Long (>260 char) Cyrillic + space path junction relocation & interrupted-crash rollback
+        var deepParent=Path.Combine(root,"длинная папка 0123456789abcdef","уровень 2 0123456789abcdef","уровень 3 0123456789abcdef","уровень 4 0123456789abcdef","уровень 5 0123456789abcdef");
+        var deepModel=Path.Combine(deepParent,"модель пробел");
+        Directory.CreateDirectory(FileGuard.NativePath(deepModel));
+        File.WriteAllBytes(FileGuard.NativePath(Path.Combine(deepModel,"weights.gguf")),[1,2,3,4,5]);
+        var deepDest=Path.Combine(root,"reloc target");
+        Directory.CreateDirectory(deepDest);
+        var crashJournal=new HistoryFile<Shell.RelocationEntry>(Path.Combine(root,"crash-journal"),"ai-relocations.json");
+        var (deepId,deepEntry)=Shell.RelocateDirectory(deepModel,deepDest,"LM Studio","модель пробел",1_000_000,true,crashJournal,default,[],keepBackup:true);
+        check(deepModel.Length>200&&FileGuard.TryReadJunctionTarget(deepModel,out var deepTarget)&&
+            string.Equals(FileGuard.StripExtendedPrefix(deepTarget).TrimEnd('\\'),deepEntry.TargetPath.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase),
+            "Long Cyrillic + spaces directory junction works without UAC");
+        // Simulate crash where junction was removed but untouched backup still exists
+        FileGuard.DeleteJunction(deepModel);
+        check(Shell.RollbackRelocation(deepId,crashJournal,default,[])=="ok"&&
+            Directory.Exists(FileGuard.NativePath(deepModel))&&
+            File.ReadAllBytes(FileGuard.NativePath(Path.Combine(deepModel,"weights.gguf"))).Length==5,
+            "Interrupted relocation recovers cleanly from untouched backup in journal");
+        reject(()=>FileGuard.CreateJunction(Path.Combine(root,"bad-j"),@"\\server\share"),"Junction rejects UNC target");
+        var tabDf=DeveloperStorageInspector.ParseDockerDf("Images\t2\t1\t1.2GB\t0B (0%)\nBuild Cache\t3\t0\t512kB\t512kB");
+        check(tabDf.Length==2&&tabDf[0].ReclaimableBytes==0&&tabDf[1].ReclaimableBytes==512_000,"Docker df parses tab-separated and 0B rows");
+        check(StartupManager.IsSafeUserTaskName(@"\МоиЗадачи\Синхронизация 1")&&
+            !StartupManager.IsSafeUserTaskName(@"\Folder\\Bad")&&!StartupManager.IsSafeUserTaskName(@"\-flag"),
+            "User scheduled task name validation handles nested Cyrillic and blocks malformed paths");
     }
 }

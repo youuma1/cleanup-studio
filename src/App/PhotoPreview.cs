@@ -61,8 +61,8 @@ internal static class PhotoPreview {
             return Format(BinaryPrimitives.ReadUInt16LittleEndian(b[6..]),BinaryPrimitives.ReadUInt16LittleEndian(b[8..]));
         if(ext==".bmp"&&b.Length>=26&&b[0]=='B'&&b[1]=='M'){
             int w=BinaryPrimitives.ReadInt32LittleEndian(b[18..]);
-            int h=Math.Abs(BinaryPrimitives.ReadInt32LittleEndian(b[22..]));
-            return w>0&&h>0?Format((uint)w,(uint)h):null;
+            long h=Math.Abs((long)BinaryPrimitives.ReadInt32LittleEndian(b[22..]));
+            return w>0&&h>0&&h<=65535?Format((uint)w,(uint)h):null;
         }
         if(ext==".webp"&&b.Length>=30&&b[..4].SequenceEqual("RIFF"u8)&&b[8..12].SequenceEqual("WEBP"u8)){
             if(b[12..16].SequenceEqual("VP8X"u8)&&b.Length>=30){
@@ -82,12 +82,18 @@ internal static class PhotoPreview {
         }
         if(ext is ".jpg" or ".jpeg"&&b.Length>=12&&b[0]==0xFF&&b[1]==0xD8){
             int i=2;
-            while(i+2<b.Length&&b[i++]==0xFF){
+            while(i+1<b.Length&&b[i++]==0xFF){
                 while(i<b.Length&&b[i]==0xFF)i++;
                 if(i>=b.Length)return null;
                 byte marker=b[i++];
-                if(marker is 0xC0 or 0xC1 or 0xC2&&i+7<=b.Length)
+                if(marker is 0x00 or 0xD9 or 0xDA)return null;
+                if(marker is 0x01 or (>=0xD0 and <=0xD7))continue;
+                if(marker is 0xC0 or 0xC1 or 0xC2){
+                    if(i+7>b.Length)return null;
+                    int segLen=BinaryPrimitives.ReadUInt16BigEndian(b[i..]);
+                    if(segLen<8)return null;
                     return Format(BinaryPrimitives.ReadUInt16BigEndian(b[(i+5)..]),BinaryPrimitives.ReadUInt16BigEndian(b[(i+3)..]));
+                }
                 if(i+2>b.Length)return null;
                 int n=BinaryPrimitives.ReadUInt16BigEndian(b[i..]);
                 if(n<2||i+n>b.Length)return null;

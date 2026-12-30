@@ -131,6 +131,8 @@ namespace CleanupStudio {
         internal static void CreateJunction(string junctionPath,string targetPath) {
             junctionPath=NormalizePath(junctionPath);
             targetPath=NormalizePath(targetPath);
+            if(!IsAbsoluteDrivePath(StripExtendedPrefix(junctionPath))||!IsAbsoluteDrivePath(StripExtendedPrefix(targetPath)))
+                throw new IOException("junctionRequiresLocalDrive");
             if(!SupportsJunction(junctionPath))throw new IOException("junctionUnsupportedFilesystem");
             if(!SafeDirectory(targetPath))throw new IOException("junctionInvalidTarget");
             string cleanTarget=StripExtendedPrefix(targetPath).TrimEnd('\\');
@@ -158,7 +160,7 @@ namespace CleanupStudio {
                 if(!DeviceIoControlBytes(handle,FsctlSetReparsePoint,buf,(uint)buf.Length,null,0,out _,IntPtr.Zero))
                     throw new Win32Exception(Marshal.GetLastWin32Error());
             } catch {
-                try{Directory.Delete(nativeJunction,false);}catch{}
+                try{Directory.Delete(nativeJunction,false);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
                 throw;
             }
         }
@@ -178,9 +180,11 @@ namespace CleanupStudio {
                 if(BitConverter.ToUInt32(buf,0)!=IoReparseTagMountPoint)return false;
                 ushort subOff=BitConverter.ToUInt16(buf,8);
                 ushort subLen=BitConverter.ToUInt16(buf,10);
-                if(16+subOff+subLen>returned||subLen==0)return false;
+                if((subOff&1)!=0||(subLen&1)!=0||subLen==0||16+subOff+subLen>returned)return false;
                 string raw=Encoding.Unicode.GetString(buf,16+subOff,subLen);
                 if(raw.StartsWith(@"\??\",StringComparison.Ordinal))raw=raw.Substring(4);
+                // Reject volume GUID mount points (\??\Volume{...}\) and non-drive targets.
+                if(!IsAbsoluteDrivePath(raw))return false;
                 targetPath=NormalizePath(raw);
                 return true;
             } catch {return false;}

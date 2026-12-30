@@ -998,9 +998,12 @@ namespace CleanupStudio {
         }
 
         internal static bool IsSafeUserTaskName(string taskName) {
-            if(String.IsNullOrWhiteSpace(taskName) || !taskName.StartsWith('\\') || taskName.Length>200)return false;
-            if(taskName.StartsWith(@"\Microsoft\",StringComparison.OrdinalIgnoreCase))return false;
+            if(String.IsNullOrWhiteSpace(taskName) || !taskName.StartsWith('\\') || taskName.EndsWith('\\') || taskName.Length>200)return false;
+            if(taskName.Contains(@"\\",StringComparison.Ordinal) || taskName.StartsWith(@"\Microsoft\",StringComparison.OrdinalIgnoreCase))return false;
             if(taskName.Contains("..",StringComparison.Ordinal) || taskName.Any(c=>char.IsControl(c) || c is '"' or '&' or '|' or ';' or '<' or '>'))return false;
+            foreach(var seg in taskName.Split('\\',StringSplitOptions.RemoveEmptyEntries)) {
+                if(seg.Trim()!=seg || seg.StartsWith('-') || seg.StartsWith('/'))return false;
+            }
             return true;
         }
 

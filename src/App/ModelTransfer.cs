@@ -35,25 +35,27 @@ internal sealed partial class Shell {
         const int MaxDepth=16;
         var list=new List<(string Relative,ScanEntry Entry)>();
         var stack=new Stack<(string Dir,int Depth)>();
-        stack.Push((rootDir,0));
+        string cleanRoot=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(rootDir));
+        stack.Push((cleanRoot,0));
         while(stack.Count>0){
             token.ThrowIfCancellationRequested();
             var (dir,depth)=stack.Pop();
             if(depth>MaxDepth)throw new IOException("relocationDepthExceeded");
             if(!FileGuard.SafeDirectory(dir))throw new IOException("relocationUnsafeDirectory");
-            foreach(var sub in Directory.EnumerateDirectories(dir)){
+            string nativeDir=FileGuard.NativePath(dir);
+            foreach(var sub in Directory.EnumerateDirectories(nativeDir)){
                 token.ThrowIfCancellationRequested();
                 var attr=File.GetAttributes(sub);
                 if((attr&FileAttributes.ReparsePoint)!=0)throw new IOException("relocationNestedReparse");
-                stack.Push((sub,depth+1));
+                stack.Push((FileGuard.StripExtendedPrefix(sub),depth+1));
             }
-            foreach(var file in Directory.EnumerateFiles(dir)){
+            foreach(var file in Directory.EnumerateFiles(nativeDir)){
                 token.ThrowIfCancellationRequested();
                 if(list.Count>=MaxFiles)throw new IOException("relocationFileLimit");
-                var entry=FileGuard.Capture(file,false,true);
+                var entry=FileGuard.Capture(FileGuard.StripExtendedPrefix(file),false,true);
                 if(!entry.HasIdentity||entry.CloudOnly)
                     throw new IOException("relocationUnsafeFile");
-                string rel=Path.GetRelativePath(rootDir,entry.Path);
+                string rel=Path.GetRelativePath(cleanRoot,FileGuard.StripExtendedPrefix(entry.Path));
                 list.Add((rel,entry));
             }
         }
@@ -91,7 +93,7 @@ internal sealed partial class Shell {
 
     static string CopyDirectoryVerified(string sourceDir,string stagingDir,List<(string Relative,ScanEntry Entry)> files,
         long totalBytes,CancellationToken token,IProgress<object> progress){
-        Directory.CreateDirectory(stagingDir);
+        Directory.CreateDirectory(FileGuard.NativePath(stagingDir));
         var manifest=new List<(string Relative,long Length,string Sha256)>(files.Count);
         byte[] buffer=new byte[131072];
         long done=0,start=Environment.TickCount64,last=start;
@@ -99,9 +101,10 @@ internal sealed partial class Shell {
             token.ThrowIfCancellationRequested();
             string dstPath=Path.Combine(stagingDir,rel);
             string dstParent=Path.GetDirectoryName(dstPath);
-            if(!string.IsNullOrEmpty(dstParent))Directory.CreateDirectory(dstParent);
+            if(!string.IsNullOrEmpty(dstParent))Directory.CreateDirectory(FileGuard.NativePath(dstParent));
             using var source=FileGuard.OpenVerifiedRead(entry,true,true);
             if(entry.Links!=1||entry.Streams!=StreamState.DefaultOnly)throw new IOException("relocationUnsafeFile");
+            bool hasMeta=FileGuard.TryGetBasicInfo(source.Stream.SafeFileHandle,out var srcMeta);
             using var handle=FileGuard.CreateExclusiveNewFile(dstPath);
             using var output=new FileStream(handle,FileAccess.ReadWrite,1);
             using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -125,6 +128,7 @@ internal sealed partial class Shell {
             output.Flush(true);
             output.Position=0;
             if(output.Length!=entry.Length||Read(output,null)!=digest)throw new IOException("relocationVerifyMismatch");
+            if(hasMeta)FileGuard.TryApplyBasicInfo(output.SafeFileHandle,srcMeta,includeReadOnly:false);
             manifest.Add((rel,entry.Length,digest));
         }
         return ComputeManifestHash(manifest);
@@ -133,8 +137,8 @@ internal sealed partial class Shell {
     internal static (string Id,RelocationEntry Entry) RelocateDirectory(string sourceDir,string destinationParent,string platform,string name,
         long freeBytes,bool createJunction,HistoryFile<RelocationEntry> journal,CancellationToken token,
         string[] protectedRoots=null,IProgress<object> progress=null,bool keepBackup=false){
-        sourceDir=FileGuard.NormalizePath(sourceDir);
-        destinationParent=FileGuard.NormalizePath(destinationParent);
+        sourceDir=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(sourceDir)).TrimEnd('\\');
+        destinationParent=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(destinationParent)).TrimEnd('\\');
         ValidateFolder(sourceDir,protectedRoots);
         ValidateFolder(destinationParent,protectedRoots);
         if(IsSubPath(destinationParent,sourceDir)||IsSubPath(sourceDir,destinationParent))throw new IOException("relocationOverlap");
@@ -144,7 +148,7 @@ internal sealed partial class Shell {
         long totalBytes=files.Sum(f=>f.Entry.Length);
         if(files.Count==0||totalBytes<=0||totalBytes>freeBytes)throw new IOException("relocationSpaceOrEmpty");
 
-        string folderName=Path.GetFileName(sourceDir.TrimEnd('\\'));
+        string folderName=Path.GetFileName(sourceDir);
         if(string.IsNullOrWhiteSpace(folderName))throw new IOException("relocationInvalidName");
         string targetDir=Path.Combine(destinationParent,folderName);
         if(FileGuard.PathExists(targetDir))throw new IOException("relocationTargetExists");
@@ -152,29 +156,33 @@ internal sealed partial class Shell {
         string id=Guid.NewGuid().ToString("N");
         string stagingDir=targetDir+"."+id+".staging";
         string backupDir=sourceDir+"."+id+".orig";
+        string nativeSource=FileGuard.NativePath(sourceDir);
+        string nativeTarget=FileGuard.NativePath(targetDir);
+        string nativeStaging=FileGuard.NativePath(stagingDir);
+        string nativeBackup=FileGuard.NativePath(backupDir);
         bool movedToTarget=false,renamedSource=false,junctionCreated=false;
         try{
             string manifest=CopyDirectoryVerified(sourceDir,stagingDir,files,totalBytes,token,progress);
             token.ThrowIfCancellationRequested();
             if(!VerifyDirectoryManifest(stagingDir,manifest,files.Count,token))throw new IOException("relocationManifestFailed");
 
-            var entry=new RelocationEntry(sourceDir,targetDir,null,platform,name,files.Count,totalBytes,manifest,"verified",DateTime.UtcNow);
+            var entry=new RelocationEntry(sourceDir,targetDir,backupDir,platform,name,files.Count,totalBytes,manifest,"verified",DateTime.UtcNow);
             if(createJunction){
                 var log=journal.Load();
                 log[id]=entry;
                 journal.Save(log);
             }
 
-            Directory.Move(stagingDir,targetDir);
+            Directory.Move(nativeStaging,nativeTarget);
             movedToTarget=true;
 
             if(createJunction){
-                Directory.Move(sourceDir,backupDir);
+                Directory.Move(nativeSource,nativeBackup);
                 renamedSource=true;
                 FileGuard.CreateJunction(sourceDir,targetDir);
                 junctionCreated=true;
                 if(!FileGuard.TryReadJunctionTarget(sourceDir,out var resolved)||
-                   !string.Equals(resolved.TrimEnd('\\'),targetDir.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))
+                   !string.Equals(FileGuard.StripExtendedPrefix(resolved).TrimEnd('\\'),targetDir,StringComparison.OrdinalIgnoreCase))
                     throw new IOException("junctionVerifyFailed");
                 entry=entry with {BackupPath=backupDir,Stage="linked"};
                 var log=journal.Load();
@@ -183,7 +191,7 @@ internal sealed partial class Shell {
 
                 if(!keepBackup){
                     if(!VerifyDirectoryManifest(targetDir,manifest,files.Count,token))throw new IOException("relocationTargetVerifyFailed");
-                    Directory.Delete(backupDir,true);
+                    Directory.Delete(nativeBackup,true);
                     entry=entry with {BackupPath=null,Stage="committed"};
                     log=journal.Load();
                     log[id]=entry;
@@ -192,14 +200,14 @@ internal sealed partial class Shell {
             }
             return (id,entry);
         }catch{
-            if(junctionCreated){try{FileGuard.DeleteJunction(sourceDir);}catch{}}
-            if(renamedSource&&Directory.Exists(backupDir)&&!FileGuard.PathExists(sourceDir)){
-                try{Directory.Move(backupDir,sourceDir);}catch{}
+            if(junctionCreated){try{FileGuard.DeleteJunction(sourceDir);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}}
+            if(renamedSource&&Directory.Exists(nativeBackup)&&!FileGuard.PathExists(sourceDir)){
+                try{Directory.Move(nativeBackup,nativeSource);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
             }
-            if(movedToTarget&&Directory.Exists(targetDir)){try{Directory.Delete(targetDir,true);}catch{}}
-            if(Directory.Exists(stagingDir)){try{Directory.Delete(stagingDir,true);}catch{}}
+            if(movedToTarget&&Directory.Exists(nativeTarget)){try{Directory.Delete(nativeTarget,true);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}}
+            if(Directory.Exists(nativeStaging)){try{Directory.Delete(nativeStaging,true);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}}
             if(createJunction){
-                try{var log=journal.Load();if(log.Remove(id))journal.Save(log);}catch{}
+                try{var log=journal.Load();if(log.Remove(id))journal.Save(log);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
             }
             throw;
         }
@@ -209,48 +217,56 @@ internal sealed partial class Shell {
         string[] protectedRoots=null,IProgress<object> progress=null){
         var log=journal.Load();
         if(!log.TryGetValue(id,out var entry))return "missing";
-        if(!FileGuard.TryReadJunctionTarget(entry.SourcePath,out var resolved)||
-           !string.Equals(resolved.TrimEnd('\\'),entry.TargetPath.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))
-            return "conflict";
+        string cleanSource=FileGuard.StripExtendedPrefix(entry.SourcePath).TrimEnd('\\');
+        string cleanTarget=FileGuard.StripExtendedPrefix(entry.TargetPath).TrimEnd('\\');
+        string nativeSource=FileGuard.NativePath(cleanSource);
+        string nativeTarget=FileGuard.NativePath(cleanTarget);
+        bool junctionMatches=FileGuard.TryReadJunctionTarget(cleanSource,out var resolved)&&
+           string.Equals(FileGuard.StripExtendedPrefix(resolved).TrimEnd('\\'),cleanTarget,StringComparison.OrdinalIgnoreCase);
 
-        // Fast path: untouched backup still present on source volume.
-        if(!string.IsNullOrEmpty(entry.BackupPath)&&Directory.Exists(entry.BackupPath)&&
-           VerifyDirectoryManifest(entry.BackupPath,entry.ManifestSha256,entry.FileCount,token)){
-            FileGuard.DeleteJunction(entry.SourcePath);
-            Directory.Move(entry.BackupPath,entry.SourcePath);
-            try{if(Directory.Exists(entry.TargetPath))Directory.Delete(entry.TargetPath,true);}catch{}
-            log.Remove(id);
-            journal.Save(log);
-            return "ok";
+        // Crash-recovery / fast path: untouched backup still exists on source volume.
+        if(!string.IsNullOrEmpty(entry.BackupPath)){
+            string nativeBackup=FileGuard.NativePath(entry.BackupPath);
+            if(Directory.Exists(nativeBackup)&&VerifyDirectoryManifest(entry.BackupPath,entry.ManifestSha256,entry.FileCount,token)){
+                if(junctionMatches)FileGuard.DeleteJunction(cleanSource);
+                else if(FileGuard.PathExists(cleanSource))return "conflict";
+                Directory.Move(nativeBackup,nativeSource);
+                try{if(Directory.Exists(nativeTarget))Directory.Delete(nativeTarget,true);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
+                log.Remove(id);
+                journal.Save(log);
+                return "ok";
+            }
         }
+        if(!junctionMatches)return "conflict";
 
         // Committed path: verify target manifest, stream-copy back, re-verify, then swap junction.
-        if(!VerifyDirectoryManifest(entry.TargetPath,entry.ManifestSha256,entry.FileCount,token))return "conflict";
-        string sourceParent=Path.GetDirectoryName(entry.SourcePath);
+        if(!VerifyDirectoryManifest(cleanTarget,entry.ManifestSha256,entry.FileCount,token))return "conflict";
+        string sourceParent=Path.GetDirectoryName(cleanSource);
         ValidateFolder(sourceParent,protectedRoots);
         long free=new DriveInfo(Path.GetPathRoot(sourceParent)).AvailableFreeSpace;
         if(free<entry.TotalBytes)return "space";
-        var files=EnumerateRelocationFiles(entry.TargetPath,token);
-        string restoreDir=entry.SourcePath+"."+id+".restore";
+        var files=EnumerateRelocationFiles(cleanTarget,token);
+        string restoreDir=cleanSource+"."+id+".restore";
+        string nativeRestore=FileGuard.NativePath(restoreDir);
         try{
-            string manifest=CopyDirectoryVerified(entry.TargetPath,restoreDir,files,entry.TotalBytes,token,progress);
+            string manifest=CopyDirectoryVerified(cleanTarget,restoreDir,files,entry.TotalBytes,token,progress);
             if(!string.Equals(manifest,entry.ManifestSha256,StringComparison.OrdinalIgnoreCase)||
                !VerifyDirectoryManifest(restoreDir,entry.ManifestSha256,entry.FileCount,token))
                 return "conflict";
-            FileGuard.DeleteJunction(entry.SourcePath);
+            FileGuard.DeleteJunction(cleanSource);
             try{
-                Directory.Move(restoreDir,entry.SourcePath);
+                Directory.Move(nativeRestore,nativeSource);
             }catch{
                 // Restore junction immediately if move failed so user never loses access.
-                try{FileGuard.CreateJunction(entry.SourcePath,entry.TargetPath);}catch{}
+                try{FileGuard.CreateJunction(cleanSource,cleanTarget);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
                 throw;
             }
-            try{if(Directory.Exists(entry.TargetPath))Directory.Delete(entry.TargetPath,true);}catch{}
+            try{if(Directory.Exists(nativeTarget))Directory.Delete(nativeTarget,true);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
             log.Remove(id);
             journal.Save(log);
             return "ok";
         }catch{
-            if(Directory.Exists(restoreDir)){try{Directory.Delete(restoreDir,true);}catch{}}
+            if(Directory.Exists(nativeRestore)){try{Directory.Delete(nativeRestore,true);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}}
             throw;
         }
     }

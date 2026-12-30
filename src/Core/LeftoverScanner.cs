@@ -453,51 +453,151 @@ namespace CleanupStudio {
 
         static readonly byte[] ShellLinkClsid=[0x01,0x14,0x02,0x00,0x00,0x00,0x00,0x00,0xC0,0x00,0x00,0x00,0x00,0x00,0x00,0x46];
 
+        static string ExpandSafeShortcutEnv(string raw) {
+            if(string.IsNullOrWhiteSpace(raw)||!raw.Contains('%'))return raw;
+            var map=new (string Token,string Value)[]{
+                ("%ProgramFiles%",Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)),
+                ("%ProgramFiles(x86)%",Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)),
+                ("%LOCALAPPDATA%",Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)),
+                ("%APPDATA%",Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)),
+                ("%SystemRoot%",Environment.GetFolderPath(Environment.SpecialFolder.Windows)),
+                ("%WINDIR%",Environment.GetFolderPath(Environment.SpecialFolder.Windows)),
+                ("%USERPROFILE%",Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
+            };
+            string s=raw;
+            foreach(var (tok,val) in map) {
+                if(!string.IsNullOrEmpty(val))s=s.Replace(tok,val,StringComparison.OrdinalIgnoreCase);
+            }
+            // Fail closed if unexpanded environment variables remain.
+            return s.Contains('%')?null:s;
+        }
+
+        static string ReadNullTerminatedUnicode(ReadOnlySpan<byte> slice) {
+            int end=0;
+            while(end+1<slice.Length&&(slice[end]!=0||slice[end+1]!=0))end+=2;
+            return end>0?System.Text.Encoding.Unicode.GetString(slice[..end]):null;
+        }
+
+        static string ReadNullTerminatedAsciiOnly(ReadOnlySpan<byte> slice) {
+            int end=0;
+            while(end<slice.Length&&slice[end]!=0) {
+                // Fail closed on non-ASCII ANSI bytes when no Unicode path is present (avoid codepage false positives).
+                if(slice[end]>=0x80)return null;
+                end++;
+            }
+            return end>0?System.Text.Encoding.ASCII.GetString(slice[..end]):null;
+        }
+
         internal static bool TryResolveLocalShortcutTarget(ReadOnlySpan<byte> data,out string targetPath) {
             targetPath=null;
             if(data.Length<76)return false;
             if(BitConverter.ToUInt32(data[..4])!=0x4Cu)return false;
             if(!data.Slice(4,16).SequenceEqual(ShellLinkClsid))return false;
             uint flags=BitConverter.ToUInt32(data.Slice(20,4));
-            // Skip MSI advertised shortcuts (HasDarwinID) and shortcuts without LinkInfo.
-            if((flags&0x1000u)!=0||(flags&0x02u)==0)return false;
+            // Skip MSI advertised shortcuts (HasDarwinID).
+            if((flags&0x1000u)!=0)return false;
+            bool isUnicode=(flags&0x80u)!=0;
             int pos=76;
             if((flags&0x01u)!=0) { // HasLinkTargetIDList
                 if(pos+2>data.Length)return false;
                 ushort idListSize=BitConverter.ToUInt16(data.Slice(pos,2));
+                if(pos+2+idListSize>data.Length)return false;
                 pos+=2+idListSize;
             }
-            if(pos+28>data.Length)return false;
-            int infoStart=pos;
-            int infoSize=BitConverter.ToInt32(data.Slice(infoStart,4));
-            int headerSize=BitConverter.ToInt32(data.Slice(infoStart+4,4));
-            if(infoSize<28||headerSize<28||infoStart+infoSize>data.Length)return false;
-            uint infoFlags=BitConverter.ToUInt32(data.Slice(infoStart+8,4));
-            // Only local volume paths; skip network/UNC targets.
-            if((infoFlags&0x01u)==0||(infoFlags&0x02u)!=0)return false;
 
-            string raw=null;
-            if(headerSize>=36) {
-                int uniOff=BitConverter.ToInt32(data.Slice(infoStart+28,4));
-                if(uniOff>=headerSize&&uniOff<infoSize) {
-                    int start=infoStart+uniOff;
-                    int end=start;
-                    while(end+1<infoStart+infoSize&&(data[end]!=0||data[end+1]!=0))end+=2;
-                    if(end>start)raw=System.Text.Encoding.Unicode.GetString(data.Slice(start,end-start));
+            string linkInfoPath=null;
+            if((flags&0x02u)!=0) { // HasLinkInfo
+                if(pos+28>data.Length)return false;
+                int infoStart=pos;
+                int infoSize=BitConverter.ToInt32(data.Slice(infoStart,4));
+                int headerSize=BitConverter.ToInt32(data.Slice(infoStart+4,4));
+                if(infoSize<28||headerSize<28||infoStart+infoSize>data.Length)return false;
+                uint infoFlags=BitConverter.ToUInt32(data.Slice(infoStart+8,4));
+                // Reject network/UNC shortcuts immediately.
+                if((infoFlags&0x02u)!=0)return false;
+                if((infoFlags&0x01u)!=0) {
+                    // Check VolumeID.DriveType when present: require DRIVE_FIXED (3) so USB/CD-ROM never false-positive.
+                    int volOff=BitConverter.ToInt32(data.Slice(infoStart+12,4));
+                    if(volOff>=headerSize&&volOff+8<=infoSize) {
+                        uint driveType=BitConverter.ToUInt32(data.Slice(infoStart+volOff+4,4));
+                        if(driveType!=0&&driveType!=3)return false;
+                    }
+                    string basePath=null,suffix=null;
+                    if(headerSize>=36&&infoSize>=36) {
+                        int uniOff=BitConverter.ToInt32(data.Slice(infoStart+28,4));
+                        if(uniOff>=headerSize&&uniOff<infoSize)basePath=ReadNullTerminatedUnicode(data.Slice(infoStart+uniOff,infoSize-uniOff));
+                        int sufUniOff=BitConverter.ToInt32(data.Slice(infoStart+32,4));
+                        if(sufUniOff>=headerSize&&sufUniOff<infoSize)suffix=ReadNullTerminatedUnicode(data.Slice(infoStart+sufUniOff,infoSize-sufUniOff));
+                    }
+                    if(string.IsNullOrEmpty(basePath)) {
+                        int ansiOff=BitConverter.ToInt32(data.Slice(infoStart+16,4));
+                        if(ansiOff>=headerSize&&ansiOff<infoSize)basePath=ReadNullTerminatedAsciiOnly(data.Slice(infoStart+ansiOff,infoSize-ansiOff));
+                        int sufOff=BitConverter.ToInt32(data.Slice(infoStart+24,4));
+                        if(sufOff>=headerSize&&sufOff<infoSize)suffix=ReadNullTerminatedAsciiOnly(data.Slice(infoStart+sufOff,infoSize-sufOff));
+                    }
+                    if(!string.IsNullOrWhiteSpace(basePath)) {
+                        linkInfoPath=string.IsNullOrWhiteSpace(suffix)?basePath:Path.Combine(basePath,suffix.TrimStart('\\'));
+                    }
+                }
+                pos=infoStart+infoSize;
+            }
+
+            // Walk StringData (NameString, RelativePath, WorkingDir, CommandLineArguments, IconLocation).
+            static bool ReadStringData(ReadOnlySpan<byte> buf,ref int offset,uint linkFlags,uint bit,bool unicode,out string val) {
+                val=null;
+                if((linkFlags&bit)==0)return true;
+                if(offset+2>buf.Length)return false;
+                ushort chars=BitConverter.ToUInt16(buf.Slice(offset,2));
+                offset+=2;
+                int byteLen=unicode?chars*2:chars;
+                if(offset+byteLen>buf.Length)return false;
+                if(byteLen>0) {
+                    val=unicode?System.Text.Encoding.Unicode.GetString(buf.Slice(offset,byteLen))
+                        :ReadNullTerminatedAsciiOnly(buf.Slice(offset,byteLen));
+                }
+                offset+=byteLen;
+                return true;
+            }
+            string relPath=null,workDir=null;
+            bool stringDataOk=
+                ReadStringData(data,ref pos,flags,0x04u,isUnicode,out _) &&
+                ReadStringData(data,ref pos,flags,0x08u,isUnicode,out relPath) &&
+                ReadStringData(data,ref pos,flags,0x10u,isUnicode,out workDir) &&
+                ReadStringData(data,ref pos,flags,0x20u,isUnicode,out _) &&
+                ReadStringData(data,ref pos,flags,0x40u,isUnicode,out _);
+
+            // Walk ExtraData blocks to detect DarwinDataBlock (skip) or EnvironmentVariableDataBlock (0xA0000001).
+            string envTarget=null;
+            if(stringDataOk) {
+                int blocks=0;
+                while(pos+4<=data.Length&&blocks++<32) {
+                    int blockSize=BitConverter.ToInt32(data.Slice(pos,4));
+                    if(blockSize<4)break; // Terminal block
+                    if(blockSize<8||pos+blockSize>data.Length)break;
+                    uint sig=BitConverter.ToUInt32(data.Slice(pos+4,4));
+                    if(sig==0xA0000006u)return false; // DarwinDataBlock (MSI advertised)
+                    if(sig==0xA0000001u&&blockSize>=788) { // EnvironmentVariableDataBlock
+                        string uni=ReadNullTerminatedUnicode(data.Slice(pos+268,520));
+                        string ascii=string.IsNullOrEmpty(uni)?ReadNullTerminatedAsciiOnly(data.Slice(pos+8,260)):null;
+                        envTarget=ExpandSafeShortcutEnv(uni??ascii);
+                    }
+                    pos+=blockSize;
                 }
             }
-            if(string.IsNullOrEmpty(raw)) {
-                int ansiOff=BitConverter.ToInt32(data.Slice(infoStart+16,4));
-                if(ansiOff>=headerSize&&ansiOff<infoSize) {
-                    int start=infoStart+ansiOff;
-                    int end=start;
-                    while(end<infoStart+infoSize&&data[end]!=0)end++;
-                    if(end>start)raw=System.Text.Encoding.UTF8.GetString(data.Slice(start,end-start));
+
+            string candidate=envTarget??linkInfoPath;
+            if(string.IsNullOrWhiteSpace(candidate)&&!string.IsNullOrWhiteSpace(workDir)&&!string.IsNullOrWhiteSpace(relPath)) {
+                string expandedWork=ExpandSafeShortcutEnv(workDir);
+                if(!string.IsNullOrWhiteSpace(expandedWork)&&FileGuard.IsAbsoluteDrivePath(expandedWork)&&
+                   !relPath.StartsWith("\\\\",StringComparison.Ordinal)) {
+                    try{candidate=Path.GetFullPath(Path.Combine(expandedWork,relPath));}catch{candidate=null;}
                 }
             }
-            if(string.IsNullOrWhiteSpace(raw)||!FileGuard.IsAbsoluteDrivePath(raw))return false;
-            if(raw.Any(char.IsControl))return false;
-            targetPath=raw.Trim();
+            if(string.IsNullOrWhiteSpace(candidate))return false;
+            candidate=ExpandSafeShortcutEnv(candidate.Trim());
+            if(string.IsNullOrWhiteSpace(candidate)||!FileGuard.IsAbsoluteDrivePath(candidate))return false;
+            if(candidate.Any(char.IsControl))return false;
+            targetPath=candidate;
             return true;
         }
 

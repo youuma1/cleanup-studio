@@ -156,9 +156,7 @@ internal sealed partial class Shell {
         const string value="\"InstallLocation\"=\"";
         if(!valLine.StartsWith(value,StringComparison.Ordinal)||!valLine.EndsWith('"')||valLine.Length<=value.Length)throw new FormatException();
         var parts=key.Split('\\');
-        var escaped=valLine[value.Length..^1];
-        var location=escaped.Replace("\\\\","\\",StringComparison.Ordinal);
-        if(parts.Length!=3||parts[0]!="Software"||location.Replace("\\","\\\\",StringComparison.Ordinal)!=escaped||
+        if(parts.Length!=3||parts[0]!="Software"||!TryUnescapeReg(valLine[value.Length..^1],out var location)||location.Length>2048||
             Candidate(new(){Scope="HKCU",Publisher=parts[1],DisplayName=parts[2],InstallLocation=location})!=new Remnant(key,location,"InstallLocation","install"))
             throw new FormatException();
         return new(key,location,"InstallLocation","install");

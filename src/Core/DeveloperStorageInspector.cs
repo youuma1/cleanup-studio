@@ -508,7 +508,9 @@ internal static class DeveloperStorageInspector {
         foreach(var line in raw.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries)){
             string trimmed=line.Trim();
             if(trimmed.StartsWith("TYPE",StringComparison.OrdinalIgnoreCase))continue;
-            var cols=System.Text.RegularExpressions.Regex.Split(trimmed,@"\s{2,}");
+            var cols=trimmed.Contains('\t')
+                ?trimmed.Split('\t')
+                :System.Text.RegularExpressions.Regex.Split(trimmed,@"\s{2,}");
             if(cols.Length<5)continue;
             string type=cols[0].Trim();
             if(type is not ("Images" or "Containers" or "Local Volumes" or "Build Cache"))continue;
