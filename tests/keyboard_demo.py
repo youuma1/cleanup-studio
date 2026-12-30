@@ -497,7 +497,7 @@ with sync_playwright() as pw:
     page.add_init_script("""
       const filter = Array.prototype.filter
       Array.prototype.filter = function(callback, context) {
-        if(window.__failUndo && this.length===3 && this[0]?.id==='u-vault'){
+        if(window.__failUndo && this.some(item=>item?.id==='u-vault') && this.some(item=>item?.id==='u-tweak')){
           window.__failUndo = false
           Array.prototype.filter = filter
           throw -32000
