@@ -124,7 +124,7 @@ internal static class Cli {
                         else Console.WriteLine($"OK · schema v{data.SchemaVersion} · {data.Packages.Length} packages · {data.Rules.Length} rules");
                     }
                     return 0;
-                }catch(Exception ex) when(ex is FormatException or JsonException or InvalidDataException or IOException or UnauthorizedAccessException){
+                }catch(Exception ex) when(ex is FormatException or JsonException or InvalidDataException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
                     if(!silent){
                         if(asJson)Console.WriteLine(JsonSerializer.Serialize(new{valid=false,error=ex.GetType().Name}));
                         else Console.WriteLine("INVALID · "+ex.GetType().Name);

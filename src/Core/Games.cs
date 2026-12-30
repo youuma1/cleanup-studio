@@ -275,7 +275,7 @@ internal sealed class GameLibrary(CancellationToken token=default){
         }catch(Exception e) when(e is not OperationCanceledException){}
         return result;
     }
-    static void ParseSteamLocalConfigLastPlayed(string text,long nowUnix,Dictionary<string,long> dest){
+    internal static void ParseSteamLocalConfigLastPlayed(string text,long nowUnix,Dictionary<string,long> dest){
         int i=0;
         var path=new List<string>(12);
         void Skip(){
