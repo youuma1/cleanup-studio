@@ -11,6 +11,18 @@ internal static class XRayTests {
         public void Report(object value)=>report(value);
     }
     static void CheckGrowth(Action<bool,string> check){
+        byte[] descriptor=new byte[36];
+        descriptor[4]=36;
+        descriptor[28]=17;
+        check(FileGuard.ParallelStorage("NTFS",descriptor)&&!FileGuard.ParallelStorage("ReFS",descriptor)&&
+            !FileGuard.ParallelStorage("NTFS",descriptor.AsSpan(0,30)),"NVMe requires NTFS and complete storage descriptor");
+        descriptor[10]=1;
+        check(!FileGuard.ParallelStorage("NTFS",descriptor),"Removable NVMe stays sequential");
+        descriptor[10]=0;
+        foreach(byte bus in new byte[]{0,7,9,14,16,255}){
+            descriptor[28]=bus;
+            check(!FileGuard.ParallelStorage("NTFS",descriptor),"Unknown, remote, USB and virtual media stay sequential "+bus);
+        }
         var root=new DiskNode{FullPath=@"C:\data",DeltaBytes=long.MaxValue};
         var result=new DiskScanResult{Root=root,NodesByPath=new()};
         var scanned=new Dictionary<string,DiskNode>(StringComparer.OrdinalIgnoreCase){[root.FullPath]=root};

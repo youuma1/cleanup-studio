@@ -103,11 +103,24 @@ namespace CleanupStudio {
         static extern bool DeviceIoControl(SafeFileHandle device,uint code,ref StoragePropertyQuery input,uint inputSize,
             out DeviceSeekPenaltyDescriptor output,uint outputSize,out uint returned,IntPtr overlapped);
 
+        [DllImport("kernel32.dll", EntryPoint="DeviceIoControl", ExactSpelling=true, SetLastError=true)]
+        static extern bool QueryStorageDevice(SafeFileHandle device,uint code,ref StoragePropertyQuery input,uint inputSize,
+            [Out] byte[] output,uint outputSize,out uint returned,IntPtr overlapped);
+
+        internal static bool ParallelStorage(string format,ReadOnlySpan<byte> descriptor) {
+            // Fixed header of STORAGE_DEVICE_DESCRIPTOR (ntddstor.h). Only use known
+            // direct buses. USB bridges may expose fixed media with no seek penalty.
+            if(format!="NTFS"||descriptor.Length<36||BitConverter.ToUInt32(descriptor[4..])<36||descriptor[10]!=0)return false;
+            return BitConverter.ToUInt32(descriptor[28..]) is 3 or 10 or 11 or 17; // ATA, SAS, SATA, NVMe
+        }
+
         internal static bool? QueryVolumeSeekPenalty(string path) {
             if(String.IsNullOrWhiteSpace(path))return null;
             try {
                 string clean=StripExtendedPrefix(Path.GetFullPath(path));
                 if(clean.Length<2 || clean[1]!=':' || !char.IsAsciiLetter(clean[0]))return null;
+                var drive=new DriveInfo(clean[..3]);
+                if(drive.DriveType!=DriveType.Fixed||drive.DriveFormat!="NTFS")return null;
                 string volume=@"\\.\"+char.ToUpperInvariant(clean[0])+":";
                 using var handle=NativeCreateFile(volume,0u,7u,IntPtr.Zero,3u,0u,IntPtr.Zero);
                 if(handle.IsInvalid)return null;
@@ -115,7 +128,13 @@ namespace CleanupStudio {
                 if(!DeviceIoControl(handle,0x002D1400u,ref query,(uint)Marshal.SizeOf<StoragePropertyQuery>(),
                     out var desc,(uint)Marshal.SizeOf<DeviceSeekPenaltyDescriptor>(),out uint returned,IntPtr.Zero))
                     return null;
-                return returned>=12 && desc.Size>=12 ? desc.IncursSeekPenalty : null;
+                if(returned<12||desc.Size<12)return null;
+                if(desc.IncursSeekPenalty)return true;
+                query.PropertyId=0; // StorageDeviceProperty
+                var buffer=new byte[1024];
+                if(!QueryStorageDevice(handle,0x002D1400u,ref query,(uint)Marshal.SizeOf<StoragePropertyQuery>(),
+                    buffer,(uint)buffer.Length,out returned,IntPtr.Zero)||returned>buffer.Length)return null;
+                return ParallelStorage(drive.DriveFormat,buffer.AsSpan(0,(int)returned))?false:null;
             } catch {return null;}
         }
         [DllImport("kernel32.dll", SetLastError=true)]
