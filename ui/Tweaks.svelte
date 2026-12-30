@@ -233,15 +233,17 @@
   {/each}
  </div>
  {/if}
- <details>
-  <summary>{t('Profile')} · JSON</summary>
-  <textarea aria-label="JSON" rows="3" maxlength="32769" bind:value={profile}></textarea>
-  <div class="line">
-   <button onclick={()=>run(()=>transfer(false))}>{t('Import preset')}</button>
-   <button disabled={!picked.length||undo} onclick={()=>run(()=>transfer(true))}>{t('Export preset')}</button>
-  </div>
- </details>
- <p class="safety-note">{t('53 reversible tweaks and 3 read-only diagnostics. Every change can be undone here.')}</p>
+ <div class="overview-meta">
+  <details class="json-panel">
+   <summary>{t('Profile')} · JSON</summary>
+   <textarea aria-label="JSON" rows="3" maxlength="32769" bind:value={profile}></textarea>
+   <div class="line">
+    <button onclick={()=>run(()=>transfer(false))}>{t('Import preset')}</button>
+    <button disabled={!picked.length||undo} onclick={()=>run(()=>transfer(true))}>{t('Export preset')}</button>
+   </div>
+  </details>
+  <p class="safety-note">{t('53 reversible tweaks and 3 read-only diagnostics. Every change can be undone here.')}</p>
+ </div>
  {#if feedback}<p role="status">{feedback}</p>{/if}
 </article>
 {#each groups as g}
@@ -321,16 +323,20 @@
 </dialog>
 
 <style>
- .overview{display:block;padding:14px 18px}
+ .overview{display:block;padding:10px 14px;margin-bottom:8px}
  .overview-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-left:auto}
- .overview-tools button{padding:6px 11px;font-size:12.5px}
- .overview .filter-bar{margin-top:8px;display:grid;grid-template-columns:1.55fr repeat(3,minmax(0,1fr))}
- .profile-strip{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
- .profile-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;border:1px solid var(--hairline);background:var(--surface-recessed);color:var(--ink);font-size:12.5px}
+ .overview-tools button{padding:5px 10px;font-size:12.5px}
+ .overview .filter-bar{margin-top:6px;display:grid;grid-template-columns:1.55fr repeat(3,minmax(0,1fr));gap:6px}
+ .profile-strip{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+ .profile-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;min-height:0;border-radius:999px;border:1px solid var(--hairline);background:var(--surface-recessed);color:var(--ink);font-size:12px}
  .profile-chip:hover:not(:disabled){background:var(--tint);border-color:color-mix(in srgb,var(--mint) 40%,var(--hairline));color:var(--mint)}
- .profile-chip b{font-weight:600;font-size:12.5px}
- .profile-chip small{font-size:11.5px;color:var(--muted)}
- .safety-note{margin:8px 0 0;font-size:12.5px;color:var(--muted)}
+ .profile-chip b{font-weight:600;font-size:12px}
+ .profile-chip small{font-size:11px;color:var(--muted)}
+ .overview-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin-top:6px;padding-top:6px;border-top:1px solid var(--hairline)}
+ .json-panel{padding:0;flex:0 1 auto}
+ .json-panel[open]{flex:1 0 100%}
+ .json-panel summary{padding:2px 0;font-size:12px}
+ .safety-note{margin:0;font-size:12px;color:var(--muted)}
  .filter-bar select{min-width:0;width:100%}
  @media(max-width:800px){.overview .filter-bar{grid-template-columns:repeat(2,minmax(0,1fr))}}
  .search-field{flex:2 1 180px;width:auto}

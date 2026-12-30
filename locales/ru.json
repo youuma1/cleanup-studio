@@ -1019,5 +1019,7 @@
   "Current folder": "Текущая папка",
   "Largest files found so far": "Самые крупные найденные файлы",
   "Top extensions in Other": "Крупнейшие расширения в «Прочее»",
-  "No extension": "Без расширения"
+  "No extension": "Без расширения",
+  "Close app to clean": "Закройте приложение для очистки",
+  "Permanent deletion only": "Только безвозвратное удаление"
 }

@@ -1019,5 +1019,7 @@
   "Current folder": "Aktuální složka",
   "Largest files found so far": "Největší dosud nalezené soubory",
   "Top extensions in Other": "Největší přípony v kategorii Ostatní",
-  "No extension": "Bez přípony"
+  "No extension": "Bez přípony",
+  "Close app to clean": "Pro vyčištění zavřete aplikaci",
+  "Permanent deletion only": "Pouze trvalé smazání"
 }

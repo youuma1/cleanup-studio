@@ -1019,5 +1019,7 @@
   "Current folder": "Current folder",
   "Largest files found so far": "Largest files found so far",
   "Top extensions in Other": "Top extensions in Other",
-  "No extension": "No extension"
+  "No extension": "No extension",
+  "Close app to clean": "Close app to clean",
+  "Permanent deletion only": "Permanent deletion only"
 }

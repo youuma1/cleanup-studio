@@ -1019,5 +1019,7 @@
   "Current folder": "当前文件夹",
   "Largest files found so far": "目前已发现的最大文件",
   "Top extensions in Other": "“其他”中占比最高的扩展名",
-  "No extension": "无扩展名"
+  "No extension": "无扩展名",
+  "Close app to clean": "请关闭应用后再清理",
+  "Permanent deletion only": "仅支持永久删除"
 }

@@ -208,7 +208,7 @@ internal sealed partial class Shell {
             IProgress<string> progress=new Progress<string>(v=>{if(!operations.Active(req.Id))return;bar?.Report(v);Notify("stage",v.All(c=>char.IsAsciiLetterOrDigit(c)||c is '/' or '-' or '_')?v:"scan",req.Id);});
             long files=0,bytes=0,last=0;
             IProgress<object> meter=new Progress<object>(v=>Notify("meter",v,req.Id));
-            FastScanner.Meter.Value=req.Method=="disk.analyze"?null:n=>{
+            FastScanner.Meter.Value=req.Method is "disk.analyze" or "cleanup.scan"?null:n=>{
                 var f=System.Threading.Interlocked.Increment(ref files);
                 var b=System.Threading.Interlocked.Add(ref bytes,n);
                 long now=Environment.TickCount64;
@@ -318,7 +318,7 @@ internal sealed partial class Shell {
                     if(closing)return;
                     if(!operations.Active(req.Id))throw new OperationCanceledException();
                     if(space.Busy)throw new InvalidOperationException();
-                    result=await workflow.Dispatch(req,(n,b)=>!workflow.Direct||Confirm(n,b),progress.Report);break;
+                    result=await workflow.Dispatch(req,(n,b)=>!workflow.Direct||Confirm(n,b),progress.Report,meter);break;
                 default:Send(new {jsonrpc="2.0",id=req.Id,error=new {code=-32601,message="Method not found"}});return;
             }
             Send(new {jsonrpc="2.0",id=req.Id,result});

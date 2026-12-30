@@ -823,6 +823,50 @@ internal static class SprintThreeTests {
             pLib.skipped==0,
             "Parallel GameLibrary Steam batch measures sizes & workshop accurately");
 
+        // 2b. Steam localconfig.vdf LastPlayed fallback (when appmanifest lacks or zeroes LastPlayed)
+        var lcSteam=Directory.CreateDirectory(Path.Combine(sandbox,"steam-localconfig")).FullName;
+        var lcApps=Directory.CreateDirectory(Path.Combine(lcSteam,"steamapps")).FullName;
+        var lcGameA=Directory.CreateDirectory(Path.Combine(lcApps,"common","FallbackGame")).FullName;
+        var lcGameB=Directory.CreateDirectory(Path.Combine(lcApps,"common","AcfNewerGame")).FullName;
+        File.WriteAllBytes(Path.Combine(lcGameA,"a.bin"),new byte[512]);
+        File.WriteAllBytes(Path.Combine(lcGameB,"b.bin"),new byte[512]);
+        File.WriteAllText(Path.Combine(lcApps,"appmanifest_570.acf"),
+            "\"AppState\"\n{\n\"appid\" \"570\"\n\"name\" \"FallbackGame\"\n\"installdir\" \"FallbackGame\"\n\"LastPlayed\" \"0\"\n}\n");
+        File.WriteAllText(Path.Combine(lcApps,"appmanifest_730.acf"),
+            "\"AppState\"\n{\n\"appid\" \"730\"\n\"name\" \"AcfNewerGame\"\n\"installdir\" \"AcfNewerGame\"\n\"LastPlayed\" \"1710000000\"\n}\n");
+        var u1Cfg=Directory.CreateDirectory(Path.Combine(lcSteam,"userdata","11111","config")).FullName;
+        var u2Cfg=Directory.CreateDirectory(Path.Combine(lcSteam,"userdata","22222","config")).FullName;
+        File.WriteAllText(Path.Combine(u1Cfg,"localconfig.vdf"),
+            "\"UserLocalConfigStore\"\n{\n\"Software\"\n{\n\"Valve\"\n{\n\"Steam\"\n{\n\"apps\"\n{\n\"570\"\n{\n\"LastPlayed\" \"1700000100\"\n}\n\"730\"\n{\n\"LastPlayed\" \"1705000000\"\n}\n}\n}\n}\n}\n}\n");
+        File.WriteAllText(Path.Combine(u2Cfg,"localconfig.vdf"),
+            "\"UserLocalConfigStore\"\n{\n\"Software\"\n{\n\"Valve\"\n{\n\"Steam\"\n{\n\"apps\"\n{\n\"570\"\n{\n\"LastPlayed\" \"1708000200\"\n}\n}\n}\n}\n}\n}\n");
+        var lcLib=new GameLibrary();
+        lcLib.Steam(lcSteam);
+        var fbGame=lcLib.Games.Single(g=>g.name=="FallbackGame");
+        var acfGame=lcLib.Games.Single(g=>g.name=="AcfNewerGame");
+        check(fbGame.played==DateTimeOffset.FromUnixTimeSeconds(1708000200)&&
+            acfGame.played==DateTimeOffset.FromUnixTimeSeconds(1710000000),
+            "Steam localconfig.vdf recovers missing/zero LastPlayed using max timestamp across accounts");
+
+        // 2c. CleanupCore.Scan determinate onStep progress callback
+        var stepRoot=Directory.CreateDirectory(Path.Combine(sandbox,"cleanup-step-progress")).FullName;
+        var stepLocal=Directory.CreateDirectory(Path.Combine(stepRoot,"local")).FullName;
+        var stepRoaming=Directory.CreateDirectory(Path.Combine(stepRoot,"roaming")).FullName;
+        var stepTemp=Directory.CreateDirectory(Path.Combine(stepLocal,"Temp")).FullName;
+        var stepTempFile=Path.Combine(stepTemp,"a.tmp");
+        File.WriteAllBytes(stepTempFile,new byte[2048]);
+        var oldUtc=DateTime.UtcNow.AddDays(-30);
+        File.SetCreationTimeUtc(stepTempFile,oldUtc);
+        File.SetLastWriteTimeUtc(stepTempFile,oldUtc);
+        var steps=new System.Collections.Generic.List<(int Done,int Total,long Bytes,string Id)>();
+        var stepEngine=new CleanupCore(stepLocal,stepRoaming,userProfile:stepRoot);
+        var stepPlans=stepEngine.Scan(_=>false,System.Threading.CancellationToken.None,ignoreProcesses:true,
+            onStep:(d,tot,b,id)=>steps.Add((d,tot,b,id)));
+        check(stepPlans.Length>0&&steps.Count==stepPlans.Length+1&&
+            steps[0].Done==0&&steps[0].Total==stepPlans.Length&&
+            steps[^1].Done==stepPlans.Length&&steps[^1].Bytes>=2048,
+            "CleanupCore.Scan reports determinate 0..total step counts and cumulative bytes");
+
         string offlineMod=Path.Combine(pApps,"workshop","content","1001","mod.bin");
         File.SetAttributes(offlineMod,FileAttributes.Offline);
         try{

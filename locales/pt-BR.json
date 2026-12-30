@@ -1019,5 +1019,7 @@
   "Current folder": "Pasta atual",
   "Largest files found so far": "Maiores arquivos encontrados até agora",
   "Top extensions in Other": "Principais extensões em Outros",
-  "No extension": "Sem extensão"
+  "No extension": "Sem extensão",
+  "Close app to clean": "Feche o aplicativo para limpar",
+  "Permanent deletion only": "Somente exclusão permanente"
 }

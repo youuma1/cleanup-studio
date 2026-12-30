@@ -1019,5 +1019,7 @@
   "Current folder": "現在のフォルダー",
   "Largest files found so far": "これまでに見つかった最大のファイル",
   "Top extensions in Other": "「その他」の上位拡張子",
-  "No extension": "拡張子なし"
+  "No extension": "拡張子なし",
+  "Close app to clean": "アプリを閉じてからクリーンアップ",
+  "Permanent deletion only": "完全削除のみ"
 }
