@@ -562,8 +562,10 @@ internal sealed partial class Shell {
                         foreach(var py in packages.Where(x=>x.Manager=="pip").DistinctBy(x=>x.Environment))
                             if(await Task.Run(()=>UpdateSources.SavePreUpdateSnapshot("pip",UpdateSources.ForEnvironment(pipTool,py),Workflow.Local,token),token)!=null)
                                 snapshotSaved=true;
-                    if(managers.Contains("npm")&&npmTool!=null&&await Task.Run(()=>UpdateSources.SavePreUpdateSnapshot("npm",npmTool,Workflow.Local,token),token)!=null)
-                        snapshotSaved=true;
+                    if(npmTool!=null)
+                        foreach(var npm in packages.Where(x=>x.Manager=="npm").DistinctBy(x=>x.Environment))
+                            if(await Task.Run(()=>UpdateSources.SavePreUpdateSnapshot("npm",UpdateSources.ForEnvironment(npmTool,npm,token),Workflow.Local,token),token)!=null)
+                                snapshotSaved=true;
                 }
                 if(managers.Contains("WinGet")&&WinGet.PathToExe!=null){
                     string snapDir=Path.Combine(AppSettings.AppDataDirectory(Workflow.Local),"snapshots");

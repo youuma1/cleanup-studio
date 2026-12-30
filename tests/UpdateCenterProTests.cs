@@ -190,6 +190,22 @@ internal static class UpdateCenterProTests {
               npmRep.Rows.Any(r=>r.Id=="agent-detector"&&r.Available=="0.9.0")&&
               npmRep.Rows.Any(r=>r.Id=="@opencode/cli"&&r.Available=="0.5.0"),
             "npm -g parses agent-desktop, agent-detector and scoped packages after stripping warnings");
+        string Root(string n)=>Directory.CreateDirectory(Path.Combine(sandbox,"node "+n,"node_modules")).FullName;
+        var roots=new[]{Root("one"),Root("two")};
+        var nodes=new[]{"nvm","fnm","volta","scoop"}.Select(n=>new UpdateSources.NodeEnv(n,"npm-cli.js",n)).ToArray();
+        int outdated=0;
+        var nodeReport=UpdateSources.ScanNodes(new("npm","fixture",[],Nodes:nodes),default,(psi,timeout,ct)=>{
+            if(psi.ArgumentList.Contains("root")){
+                if(psi.FileName=="scoop")throw new IOException();
+                return new WinGetOutput{Output=roots[psi.FileName=="volta"?1:0],ExitCode=0};
+            }
+            check(!psi.UseShellExecute&&psi.ArgumentList.Contains("--prefix")&&psi.ArgumentList.Contains(Path.GetDirectoryName(roots[outdated++])),
+                "npm binds the scan to an explicit global prefix");
+            return new WinGetOutput{Output=npmOut,ExitCode=1};
+        });
+        check(outdated==2&&nodeReport.Rows.Length==6&&nodeReport.Rows.Select(p=>p.Key).Distinct().Count()==6&&
+            nodeReport.Error=="Partial"&&nodeReport.Environments.All(x=>!x.Contains(sandbox)),
+            "npm deduplicates shared prefixes, isolates failures and preserves distinct environments");
         var npmEacces=UpdateSources.Parse("npm",new WinGetOutput{Output="""{"error":{"code":"EACCES","summary":"permission denied"}}""",ExitCode=1});
         check(npmEacces.Error=="Failed"&&npmEacces.Rows.Length==0,
             "npm EACCES error fails cleanly without crashing");

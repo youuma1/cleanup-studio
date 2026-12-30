@@ -152,7 +152,7 @@ internal static class Cli {
                         environments=Array.Empty<string>()}
                 };
                 foreach(var pr in probes){
-                    string[] envs=pr.Tool?.PythonEnvs?.Select(e=>e.Label).ToArray()??Array.Empty<string>();
+                    string[] envs=pr.Tool?.PythonEnvs?.Select(e=>e.Label).ToArray()??pr.Tool?.Nodes?.Select(n=>"Node · "+n.Manager).Distinct().ToArray()??[];
                     rows.Add(new {
                         name=pr.Name,tier=UpdateProviderCatalog.TierFor(pr.Name),found=pr.Tool!=null,
                         reason=pr.Tool!=null?pr.Reason:(pr.Reason??"NotInstalled"),

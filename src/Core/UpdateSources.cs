@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 namespace CleanupStudio;
 
 // Only the host chooses executables and argument templates. Never execute a renderer-supplied command.
-internal static class UpdateSources {
+internal static partial class UpdateSources {
     internal sealed record PythonEnv(string Exe,string Label,string Location,string Variant,bool UseUserFlag);
-    internal sealed record Tool(string Name,string Exe,string[] Prefix,string Variant=null,string ExtraPath=null,PythonEnv[] PythonEnvs=null,string UvExe=null);
+    internal sealed record Tool(string Name,string Exe,string[] Prefix,string Variant=null,string ExtraPath=null,PythonEnv[] PythonEnvs=null,string UvExe=null,NodeEnv[] Nodes=null);
     internal sealed record ProbeResult(string Name,Tool Tool,string Reason=null,string Location=null):IUpdateProvider {
         public WinGetOutput Query(CancellationToken token)=>Invoke(Tool,token);
     }
@@ -71,39 +71,6 @@ internal static class UpdateSources {
     static string[] ScoopRoots(ProbeEnv env)=>DistinctPaths(env.Var("SCOOP"),Combine(env.Home,"scoop"));
     static string[] CargoBins(ProbeEnv env)=>DistinctPaths(
         [Combine(env.Var("CARGO_HOME"),"bin"),Combine(env.Home,@".cargo\bin"),..ScoopRoots(env).Select(r=>Path.Combine(r,"shims"))]);
-
-    static (string Exe,string Dir,string Location) FindNode(ProbeEnv env,string[] scoopRoots,string voltaHome){
-        var candidates=new List<(string Dir,string Location)>();
-        void AddDir(string dir,string loc){if(IsRooted(dir))candidates.Add((dir,loc));}
-        AddDir(Combine(env.Programs,"nodejs"),"standard");
-        AddDir(env.Var("NVM_SYMLINK"),"nvm");
-        AddDir(env.Var("FNM_MULTISHELL_PATH"),"fnm");
-        foreach(string fnmRoot in DistinctPaths(env.Var("FNM_DIR"),Combine(env.Roaming,"fnm"),Combine(env.Local,"fnm"))){
-            AddDir(Path.Combine(fnmRoot,@"aliases\default\installation"),"fnm");
-            foreach(string ver in ChildDirs(Path.Combine(fnmRoot,"node-versions"),16,versionSort:true))
-                AddDir(Path.Combine(ver,"installation"),"fnm");
-        }
-        foreach(string nvmRoot in DistinctPaths(env.Var("NVM_HOME"),Combine(env.Roaming,"nvm"),Combine(env.Local,"nvm")))
-            foreach(string ver in ChildDirs(nvmRoot,16,versionSort:true))
-                if(ParseDirVersion(ver)!=null)AddDir(ver,"nvm");
-        if(IsRooted(voltaHome)){
-            foreach(string ver in ChildDirs(Path.Combine(voltaHome,@"tools\image\node"),16,versionSort:true))
-                AddDir(ver,"volta");
-            AddDir(Path.Combine(voltaHome,"bin"),"volta");
-        }
-        foreach(string scoop in scoopRoots){
-            AddDir(Path.Combine(scoop,@"apps\nodejs\current"),"scoop");
-            AddDir(Path.Combine(scoop,@"apps\nodejs-lts\current"),"scoop");
-            AddDir(Path.Combine(scoop,"shims"),"scoop");
-        }
-        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach(var (dir,loc) in candidates){
-            if(!seen.Add(dir))continue;
-            string exe=Path.Combine(dir,"node.exe");
-            if(HasFile(exe))return (exe,dir,loc);
-        }
-        return (null,null,null);
-    }
 
     internal static bool IsWindowsAppsPythonStub(string path){
         if(string.IsNullOrWhiteSpace(path))return true;
@@ -231,27 +198,12 @@ internal static class UpdateSources {
         var list=new List<ProbeResult>(11);
         string[] scoopRoots=ScoopRoots(env);
         string voltaHome=env.Var("VOLTA_HOME")??Combine(env.Local,"Volta");
-        var (nodeExe,nodeDir,nodeLoc)=FindNode(env,scoopRoots,voltaHome);
-
-        // npm
-        if(nodeExe==null)list.Add(new("npm",null,"NotInstalled"));
-        else{
-            var npmCandidates=new List<string>{
-                Path.Combine(nodeDir,@"node_modules\npm\bin\npm-cli.js"),
-                Combine(env.Roaming,@"npm\node_modules\npm\bin\npm-cli.js")
-            };
-            if(nodeLoc=="volta"&&IsRooted(voltaHome))
-                foreach(string ver in ChildDirs(Path.Combine(voltaHome,@"tools\image\npm"),8,versionSort:true))
-                    npmCandidates.Add(Path.Combine(ver,@"bin\npm-cli.js"));
-            foreach(string scoop in scoopRoots){
-                npmCandidates.Add(Path.Combine(scoop,@"apps\nodejs\current\node_modules\npm\bin\npm-cli.js"));
-                npmCandidates.Add(Path.Combine(scoop,@"apps\nodejs-lts\current\node_modules\npm\bin\npm-cli.js"));
-            }
-            string npmCli=npmCandidates.FirstOrDefault(HasFile);
-            list.Add(npmCli!=null
-                ?new("npm",new("npm",nodeExe,[npmCli]),null,nodeLoc)
-                :new("npm",null,"MissingNpmCli",nodeLoc));
-        }
+        var nodes=FindNodes(env,scoopRoots,voltaHome).ToArray();
+        var (nodeExe,nodeDir,nodeLoc)=nodes.FirstOrDefault();
+        var npm=NodeCandidates(env,nodes,voltaHome);
+        list.Add(npm.Length>0
+            ?new("npm",new("npm",npm[0].Exe,[npm[0].Cli],Nodes:npm),null,npm[0].Manager)
+            :new("npm",null,nodeExe==null?"NotInstalled":"MissingNpmCli",nodeLoc));
 
         // Skills
         if(nodeExe==null)list.Add(new("Skills",null,"NotInstalled"));
@@ -840,7 +792,7 @@ internal static class UpdateSources {
 
     static WinGetOutput Invoke(Tool tool,CancellationToken token,Package row=null,string[] query=null,Action<string> onLine=null,
                                Func<ProcessStartInfo,TimeSpan,CancellationToken,WinGetOutput> scanRunner=null){
-        TimeSpan scanTimeout=TimeSpan.FromSeconds(45);
+        TimeSpan scanTimeout=TimeSpan.FromSeconds(tool.Name=="npm"&&query is ["root","--global"]?5:45);
         var info=new ProcessStartInfo(tool.Exe){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
         foreach(var arg in tool.Prefix.Concat(query??Arguments(tool.Name,row,cargoOnDemand)))info.ArgumentList.Add(arg);
@@ -879,7 +831,9 @@ internal static class UpdateSources {
         return WinGet.Capture(info,row==null?scanTimeout:TimeSpan.FromMinutes(15),token,row!=null,onLine:onLine);
     }
 
-    internal static Tool ForEnvironment(Tool tool,Package row){
+    internal static Tool ForEnvironment(Tool tool,Package row,CancellationToken token=default){
+        if(tool.Name=="npm"&&tool.Nodes!=null)
+            return ResolveNodes(tool,token,null).FirstOrDefault(n=>n.Label==row.Environment).Bound??throw new InvalidOperationException("staleItem");
         if(tool.Name!="pip")return tool;
         var target=ResolvePythonForRow(tool,row);
         return target==null?tool:tool with {Exe=target.Exe,Variant=target.Variant,PythonEnvs=[target]};
@@ -1052,6 +1006,8 @@ internal static class UpdateSources {
             try{
                 if(tool.Name=="pip"){
                     report=ScanPipAllEnvs(tool,ct) with {Reason=probe.Reason};
+                }else if(tool.Name=="npm"&&tool.Nodes!=null){
+                    report=ScanNodes(tool,ct);
                 }else if(tool.Name=="Go"){
                     report=ScanGoTools(tool) with {Reason=probe.Reason};
                 }else{
@@ -1197,7 +1153,7 @@ internal static class UpdateSources {
 
     internal static WinGetOutput Apply(Package row,CancellationToken token,Action<string> onLine=null){
         if(row.Manager is "Go" or "Poetry" or "vcpkg" or "GitHub Releases")throw new InvalidOperationException();
-        var tool=ForEnvironment(Detect().First(t=>t.Name==row.Manager),row);
+        var tool=ForEnvironment(Detect().First(t=>t.Name==row.Manager),row,token);
         if(row.Pinned)throw new InvalidOperationException();
         bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
         if(row.Manager is not ("npm" or "pip")){
