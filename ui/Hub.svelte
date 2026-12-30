@@ -1,6 +1,7 @@
 <script lang="ts">
  import BootHistory from './BootHistory.svelte'
  import Environment from './Environment.svelte'
+ import VirtualList from './VirtualList.svelte'
  import {confirmationKeys} from './confirmation'
  import {searchMatcher} from './command-search'
  import Illustration from './Illustration.svelte'
@@ -9,12 +10,13 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean}}
- type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,systemFreeBytes?:number,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
+ type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean}}
+ type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,systemFreeBytes?:number,indexStale?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,manager?:string,fromVersion?:string,toVersion?:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
+ type TrackedRepo={repo:string,installedTag?:string,latestTag?:string,checkedUtc?:string|null}
  import {t} from './locale.svelte'
- type Batch={manager:string,state?:string,reason?:string,rows:Row[]}
+ type Batch={manager:string,state?:string,reason?:string,rows:Row[],elapsedMs?:number,exitCode?:number,timedOut?:boolean,truncated?:boolean,safeError?:string|null,environments?:string[]|null,maskedPath?:string|null,tier?:string|null}
  type MissingSource={manager:string,reason:string}
  let extended=$state(false),source=$state(''),manual=$state(false)
  try{extended=localStorage.getItem('cleanup-studio-all-sources')==='1'}catch{}
@@ -22,6 +24,12 @@
  let missing=$state.raw<MissingSource[]>([])
  let planned=$state.raw<string[]>([])
  let checkedAt=$state<number|null>(null)
+ let showingCached=$state(false)
+ let excludeMlSdk=$state(false)
+ let snapshotSaved=$state(false)
+ let pipCheckWarning=$state('')
+ let trackedRepos=$state.raw<TrackedRepo[]>([])
+ let ghRepoInput=$state(''),ghTagInput=$state('')
  let bundlePreview=$state.raw<BundleRow[]>([])
  const sourceBatch=$derived(source?batches.find(b=>b.manager===source):undefined)
  const selectedReason=$derived(sourceBatch?.reason??(!source&&batches.some(b=>b.reason==='Cached Windows Update results')?'Cached Windows Update results':''))
@@ -49,7 +57,14 @@
   return 'patch'
  }
  function changeLabel(kind:string){
-  return kind==='major'?t('Major'):kind==='minor'?t('Minor'):kind==='patch'?t('Patch'):kind==='system'?t('System'):kind==='component'?t('Component'):''
+  return kind==='major'?t('Major'):kind==='minor'?t('Minor'):kind==='patch'?t('Patch'):kind==='calver'?t('CalVer'):kind==='post'?t('Post-release'):kind==='system'?t('System'):kind==='component'?t('Component'):''
+ }
+ function tierRank(r:Row){
+  const tier=r.tier??(r.system?'system':r.manager==='WinGet'||r.manager==='Scoop'||r.manager==='Chocolatey'?'app':r.manager==='uv'||r.manager==='pipx'||r.manager==='.NET'||r.manager==='Cargo'||r.manager==='rustup'||r.manager==='GitHub CLI'||r.manager==='Bun'||r.manager==='Deno'||r.manager==='Go'||r.manager==='vcpkg'||r.manager==='Poetry'?'cli':'ecosystem')
+  return tier==='app'?0:tier==='system'?1:tier==='cli'?2:3
+ }
+ function tierLabel(tier?:string|null){
+  return tier==='app'||tier==='system'?t('Apps & system'):tier==='cli'?t('CLI tools'):t('Libraries & extensions')
  }
  function systemKindLabel(kind:string){
   return kind==='driver'?t('Drivers'):kind==='windows'?t('Windows Update'):kind==='defender'?t('Defender'):kind==='wsl'?'WSL':kind==='runtime'?t('Runtimes'):t('System')
@@ -162,6 +177,7 @@
   const list=matched.filter(x=>{
    if(tab==='winget'){
     if(extended&&(isManual(x)!==manual||(source&&source!==x.manager)))return false
+    if(excludeMlSdk&&x.riskTag==='ml-sdk')return false
     if(wingetFilter==='pinned')return !!x.pinned
     if(wingetFilter==='unpinned')return !x.pinned
     if(wingetFilter==='safe')return bulkCandidate(x)&&['patch','minor'].includes(classifyChange(x))
@@ -169,6 +185,8 @@
     if(wingetFilter==='driver')return x.kind==='driver'
     if(wingetFilter==='review')return repeats(x)||classifyChange(x)==='unknown'
     if(wingetFilter==='major')return classifyChange(x)==='major'
+    if(wingetFilter==='calver')return classifyChange(x)==='calver'
+    if(wingetFilter==='post')return classifyChange(x)==='post'
     if(wingetFilter==='running')return !!x.running
     if(wingetFilter==='dup')return !!x.duplicateOf
     return true
@@ -183,6 +201,7 @@
    if(tab==='appx')return filter==='all'?(showSystem||x.risk!=='protected'):x.risk===filter
    return tab!=='startup'||startupMatch(x,filter)
   })
+  if(tab==='winget'&&extended)list.sort((a,b)=>tierRank(a)-tierRank(b))
   if(tab==='appx')list.sort((a,b)=>Number(a.risk==='protected')-Number(b.risk==='protected'))
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
   if(tab==='startup')list.sort((a,b)=>startupGroupKey(a).localeCompare(startupGroupKey(b))||a.name.localeCompare(b.name))
@@ -193,6 +212,26 @@
  const collapseReadOnly=$derived(tab==='winget'&&extended&&wingetFilter==='all'&&!source&&!query.trim()&&!manual)
  const primaryVisible=$derived(collapseReadOnly?visible.filter(x=>!isReadOnlySystem(x)):visible)
  const readOnlySystemRows=$derived(collapseReadOnly?visible.filter(isReadOnlySystem):[])
+ const groupedEcosystems=$derived.by(()=>{
+  if(tab!=='winget'||!extended||source||manual)return {top:primaryVisible,groups:[] as {manager:string,rows:Row[],hasMlSdk:boolean}[]}
+  const ecoMap=new Map<string,Row[]>()
+  for(const r of primaryVisible){
+   if(tierRank(r)===3&&r.manager){
+    const arr=ecoMap.get(r.manager)??[]
+    arr.push(r)
+    ecoMap.set(r.manager,arr)
+   }
+  }
+  const bigManagers=new Set([...ecoMap.entries()].filter(([,arr])=>arr.length>=4).map(([k])=>k))
+  if(!bigManagers.size)return {top:primaryVisible,groups:[] as {manager:string,rows:Row[],hasMlSdk:boolean}[]}
+  const top=primaryVisible.filter(r=>!r.manager||!bigManagers.has(r.manager))
+  const groups=[...bigManagers].map(manager=>{
+   const list=ecoMap.get(manager)!
+   return {manager,rows:list,hasMlSdk:list.some(r=>r.riskTag==='ml-sdk')}
+  })
+  return {top,groups}
+ })
+ const hasAnyMlSdk=$derived(rows.some(r=>r.riskTag==='ml-sdk'))
  const hubPageSize=80
  let hubOffset=$state(0)
  $effect(()=>{void visible;hubOffset=0})
@@ -276,20 +315,32 @@
   },true)
  }
  async function scanCenter(targets?:string[]){
-  loading=true
+  loading=true;showingCached=false
   planned=pendingSources=targets??[]
+  if(!targets){
+   void call<{cached?:boolean,savedUtc?:string,batches?:Batch[]}>('hub.cache').then(snap=>{
+    if(loading&&snap?.cached&&snap.batches?.length&&!batches.length){
+     batches=snap.batches
+     rows=batches.flatMap(b=>b.rows)
+     checkedAt=snap.savedUtc?Date.parse(snap.savedUtc):null
+     showingCached=true
+    }
+   }).catch(()=>{})
+   void call<TrackedRepo[]>('hub.github.list').then(list=>{if(Array.isArray(list))trackedRepos=list}).catch(()=>{})
+  }
   const onPlan=(e:Event)=>{planned=pendingSources=(e as CustomEvent<{sources:string[]}>).detail.sources}
   const onBatch=(e:Event)=>{
    const batch=(e as CustomEvent<Batch>).detail
    pendingSources=pendingSources.filter(name=>name!==batch.manager)
-   // During a retry the bridge keeps the previous IDs until the request commits.
-   if(!targets)receive(batch)
+   if(!targets){showingCached=false;receive(batch)}
   }
   events.addEventListener('source.plan',onPlan)
+  events.addEventListener('updates.batch',onBatch)
   events.addEventListener('source.ready',onBatch)
   try{
-   const response=await call<{worker:string,checkedAt?:string,systemFreeBytes?:number,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[],rebootRequired?:boolean}>('hub.list',{tab:'center',unknown,sources:targets})
+   const response=await call<{worker:string,checkedAt?:string,indexStale?:boolean,systemFreeBytes?:number,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[],rebootRequired?:boolean}>('hub.list',{tab:'center',unknown,sources:targets})
    const next=response.batches
+   showingCached=false
    batches=targets?[...batches.filter(b=>!targets.includes(b.manager)),...next]:next
    if(source){
     const active=batches.find(b=>b.manager===source)
@@ -300,15 +351,38 @@
    rows=batches.flatMap(b=>b.rows)
    applyCenterMeta(response.duplicates,response.running)
    if(!targets)checkedAt=response.checkedAt?Date.parse(response.checkedAt):Date.now()
-   data={worker:response.worker,rows:[],state:actionable.length?'updates':'current',rebootRequired:response.rebootRequired,systemFreeBytes:response.systemFreeBytes}
+   data={worker:response.worker,rows:[],state:actionable.length?'updates':'current',rebootRequired:response.rebootRequired,systemFreeBytes:response.systemFreeBytes,indexStale:response.indexStale}
   }catch(e){
-   if(!targets){rows=[];batches=[];missing=[]}
+   if(!targets&&!showingCached){rows=[];batches=[];missing=[]}
    throw e
   }finally{
    events.removeEventListener('source.plan',onPlan)
+   events.removeEventListener('updates.batch',onBatch)
    events.removeEventListener('source.ready',onBatch)
    planned=pendingSources=[];loading=false
   }
+ }
+ function refreshIndexes(){
+  return run(async()=>{
+   const res=await call<{ok:boolean,elapsedMs?:number}>('hub.refreshIndexes')
+   note=res?.ok?t('Index refreshed'):t('Operation unavailable or failed')
+   if(res?.ok&&data)data={...data,indexStale:false}
+  })
+ }
+ function addTrackedRepo(){
+  const repo=ghRepoInput.trim()
+  if(!repo)return
+  return run(async()=>{
+   const list=await call<TrackedRepo[]>('hub.github.add',ghTagInput.trim()?{repo,installedTag:ghTagInput.trim()}:{repo})
+   if(Array.isArray(list))trackedRepos=list
+   ghRepoInput='';ghTagInput=''
+  })
+ }
+ function removeTrackedRepo(repo:string){
+  return run(async()=>{
+   const list=await call<TrackedRepo[]>('hub.github.remove',{repo})
+   if(Array.isArray(list))trackedRepos=list
+  })
  }
  function refreshSources(targets:string[]){
   if(targets.length)return run(()=>scanCenter(targets))
@@ -434,7 +508,7 @@
   return run(async()=>{
    const plan=await call<{planId:string}>('hub.prepare',{action,ids})
    const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:{})})
-   if(action==='update'){current=undefined;results=result.results??[]}
+   if(action==='update'){current=undefined;results=result.results??[];snapshotSaved=!!result.snapshotSaved;pipCheckWarning=result.pipCheckWarning??''}
    if(action==='show'){details=mask(result.details);return}
    if(action==='preview'){leftoverPreview=result;return}
    if(action==='footprint'){
@@ -562,6 +636,7 @@
   {:else if data?.systemFreeBytes!=null&&data.systemFreeBytes>0}
    <p><small>{t('Free space')}: {size(data.systemFreeBytes)}</small></p>
   {/if}
+  {#if confirmRows.some(x=>x.riskTag==='ml-sdk')}<p class="wg-warn" role="alert">{t('Heavy ML/SDK packages selected. A pre-update snapshot will be saved automatically.')}</p>{/if}
   {#if confirmRows.some(x=>x.kind==='driver')}<p class="wg-warn" role="alert">{t('Driver updates can affect system stability. Install only when you know this device needs it.')}</p>{/if}
   {#if confirmRows.some(x=>x.system&&x.requiresAdmin)}<p class="wg-warn">{t('Windows will ask for administrator approval. One UAC prompt will appear.')}</p>{/if}
   {#each confirmRows as x}
@@ -589,6 +664,55 @@
  {#if manual}<p class="wg-warn">{t('No version comparison. The manager checks when you update.')}</p>{/if}
  {#if selectedReason}<p class="wg-warn" role="status">{reasonLabel(selectedReason)}</p>{/if}
  {#if data?.rebootRequired&&!manual}<p class="wg-warn" role="status">{t('Windows restart is pending. Save your work before installing more updates.')}</p>{/if}
+ {#if !loading&&batches.length}
+  <details class="source-diag" data-active-source-diag>
+   <summary>{t('Source diagnostics')} · {batches.length}{#if data?.indexStale} · {t('Refresh indexes')}{/if}</summary>
+   <div class="source-diag-bar">
+    <button type="button" class="row-btn" data-refresh-indexes disabled={!!busy} onclick={refreshIndexes}><RefreshCw/>{t('Refresh indexes')}</button>
+    <button type="button" class="row-btn" disabled={!!busy} onclick={copyDiagnostics}><FileOutput/>{t('Copy diagnostics')}</button>
+   </div>
+   <div class="source-diag-list active-diag-list">
+    {#each batches as b (b.manager)}
+     <div class="source-diag-card">
+      <div class="source-diag-head">
+       <b>{b.manager}</b>
+       <span class="pill-badge">{tierLabel(b.tier)}</span>
+       <span>{b.rows.length}{#if b.elapsedMs!=null&&b.elapsedMs>0}{' · '+b.elapsedMs+' ms'}{/if}</span>
+       {#if b.exitCode&&b.exitCode!==0}<span class="pill-badge warn">{t('Exit code')} {b.exitCode}</span>{/if}
+       {#if b.timedOut}<span class="pill-badge warn">{t('TimedOut')}</span>{/if}
+       {#if b.truncated}<span class="pill-badge warn">{t('Truncated')}</span>{/if}
+       <button type="button" class="row-btn" disabled={!!busy} onclick={()=>refreshSources([b.manager])}>{t('Check')}</button>
+      </div>
+      {#if b.environments?.length}<small class="diag-meta">{t('Environment')}: {b.environments.join(', ')}</small>{/if}
+      {#if !privacy&&b.maskedPath}<small class="diag-meta">{b.maskedPath}</small>{/if}
+      {#if !privacy&&b.safeError}<small class="diag-meta diag-err">{b.safeError}</small>{/if}
+     </div>
+    {/each}
+   </div>
+   {#if !privacy}
+    <div class="gh-tracker" data-github-tracker>
+     <strong>{t('GitHub Releases')}</strong>
+     <div class="gh-form">
+      <input class="field" aria-label={t('owner/repo')} placeholder={t('owner/repo')} bind:value={ghRepoInput}/>
+      <input class="field" aria-label={t('Optional tag (e.g. v1.0.0)')} placeholder={t('Optional tag (e.g. v1.0.0)')} bind:value={ghTagInput}/>
+      <button type="button" class="row-btn" disabled={!!busy||!ghRepoInput.trim()} onclick={addTrackedRepo}>{t('Track')}</button>
+     </div>
+     {#if trackedRepos.length}
+      <div class="gh-list">
+       {#each trackedRepos as tr (tr.repo)}
+        <div class="gh-row">
+         <span><b>{tr.repo}</b>{#if tr.installedTag} · {tr.installedTag}{/if}{#if tr.latestTag} → {tr.latestTag}{/if}</span>
+         <button type="button" class="row-btn" disabled={!!busy} onclick={()=>removeTrackedRepo(tr.repo)}>{t('Remove')}</button>
+        </div>
+       {/each}
+      </div>
+     {:else}
+      <small class="diag-meta">{t('No tracked repositories. Add owner/repo to check releases opt-in.')}</small>
+     {/if}
+    </div>
+   {/if}
+  </details>
+ {/if}
  {#if !loading&&missing.length}
   <details class="source-diag" data-source-diag>
    <summary>{t('Unavailable sources')} · {missing.length}</summary>
@@ -603,7 +727,8 @@
 <fieldset disabled={!!busy&&!current}>
  {#if results.length&&(tab==='history'||tab==='winget')}
   <article class="wg-results" data-update-results aria-live="polite">
-   <strong>{failedResults.length?t('Update failed')+' · '+failedResults.length+' / '+results.length:results.some(r=>r.stillOffered)?t('Review')+' · '+results.filter(r=>r.stillOffered).length:t('Completed')+' · '+results.length+' / '+results.length}</strong>
+   <strong>{failedResults.length?t('Update failed')+' · '+failedResults.length+' / '+results.length:results.some(r=>r.stillOffered)?t('Review')+' · '+results.filter(r=>r.stillOffered).length:t('Completed')+' · '+results.length+' / '+results.length}{#if snapshotSaved} · {t('Pre-update snapshot saved')}{/if}</strong>
+   {#if pipCheckWarning}<p class="wg-warn" role="status">{t('Dependency check warning')}: {pipCheckWarning}</p>{/if}
    {#each results as result}
     <div class={['wg-res-row',{'wg-warn':result.stillOffered}]}>
      <p>{mask(result.name)}{known(result.fromVersion)&&known(result.toVersion)?' · '+result.fromVersion+' → '+result.toVersion:''} · {result.stillOffered?t('Still offered after refresh'):reasonLabel(result.reason,result.state)}</p>
@@ -666,12 +791,15 @@
      {/if}
      {#if !manual}
       <select class="update-filter" aria-label={t('Filter')} bind:value={wingetFilter} onchange={()=>picked=[]}>
-       {#each [['all','All'],['safe','Patch + minor'],['major','Major'],['system','System'],['driver','Drivers'],['review','Needs review'],['pinned','Pinned'],['unpinned','Not pinned'],['running','Running now'],['dup','Duplicates']] as [value,label]}
+       {#each [['all','All'],['safe','Patch + minor'],['major','Major'],['calver','CalVer'],['post','Post-release'],['system','System'],['driver','Drivers'],['review','Needs review'],['pinned','Pinned'],['unpinned','Not pinned'],['running','Running now'],['dup','Duplicates']] as [value,label]}
         <option {value}>{value==='all'?t('Filter')+' · ':''}{t(label)}</option>
        {/each}
       </select>
      {/if}
-     {#if checkedAt&&!loading}<small class="checked-age">{ageLabel(checkedAt)}</small>{/if}
+     {#if !manual&&hasAnyMlSdk}
+      <button type="button" class={{active:excludeMlSdk}} aria-pressed={excludeMlSdk} onclick={()=>{excludeMlSdk=!excludeMlSdk;picked=[]}}>{t('Exclude ML/SDK')}</button>
+     {/if}
+     {#if checkedAt&&(showingCached||!loading)}<small class="checked-age">{#if showingCached}{t('Cached')} · {/if}{ageLabel(checkedAt)}</small>{/if}
     </div>
     {#if data?.partial}<p class="wg-warn" role="status">{t('Partial list: some rows could not be read.')}</p>{/if}
    {/if}
@@ -773,73 +901,113 @@
     <button type="button" class="primary active" onclick={()=>open('winget')}><RefreshCw/>{t('Retry')}</button>
    </article>
   {:else if visible.length}
-   <div class="wg-list">
-    {#each primaryVisible as x,i (x.id)}
-     {const ch=$derived(classifyChange(x))}
-     <div class={{'wg-card':true,pinned:!!x.pinned,dup:!!x.duplicateOf}}>
-      {#if !manual&&!x.system}<input type="checkbox" disabled={!!busy||!eligible(x)} aria-label={t('Select')} value={x.id} bind:group={picked}/>{/if}
-      <span class="app-avatar" style:--tone={x.kind==='driver'?'var(--c-amber)':x.kind==='windows'?'var(--c-sky)':x.kind==='defender'?'var(--c-emerald)':x.kind==='wsl'?'var(--c-cyan)':'var(--c-violet)'} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
-      <div class="wg-main">
-       <div class="wg-title">
-        <b>{mask(x.name)}</b>
-        {#if x.system}<span class="pill-badge" style:--tone={x.kind==='driver'?'var(--c-amber)':x.kind==='windows'?'var(--c-sky)':'var(--c-violet)'}>{systemKindLabel(x.kind??'')}</span>{:else if ch==='major'}<span class="pill-badge warn">{t('Major')}</span>{:else if ch==='minor'||ch==='patch'}<span class="pill-badge">{changeLabel(ch)}</span>{/if}
-        {#if x.system&&x.severity}<span class="pill-badge warn">{t(x.severity)}</span>{/if}
-        {#if x.rebootRequired}<span class="pill-badge warn">{t('May restart')}</span>{/if}
-        {#if x.duplicateOf}<span class="pill-badge">{t('Duplicate of {0}',x.duplicateOf)}</span>{/if}
-        {#if repeats(x)}<span class="pill-badge warn">{t('Still offered after refresh')}</span>{/if}
-        {#if x.running}<span class="pill-badge warn">{t('Running now')}</span>{/if}
-        {#if x.mayNeedAdmin}<span class="pill-badge">UAC</span>{/if}
-        {#if x.readOnly}<span class="pill-badge">{t('Read only')}</span>{/if}
-        {#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.ignoredVersion}<span class="pill-badge">{t('Skipped {0}',x.ignoredVersion)}</span>{:else if x.pinned}<span class="pill-badge">{t('Pinned')}</span>{/if}
-       </div>
-       {#if x.system}
-        <p class="wg-meta">{mask([x.kb||x.idText,x.source].filter(known).join(' · '))}</p>
-        {#if systemDetail(x)}<p class="wg-meta sys-detail" title={privacy?undefined:systemDetail(x)}>{mask(systemDetail(x))}</p>{/if}
-       {:else}
-        <p class="wg-meta">{mask([x.idText===x.name?undefined:x.idText??x.key,x.source].filter(known).join(' · '))}</p>
-       {/if}
+   {#snippet packageCard(x:Row)}
+    {const ch=$derived(classifyChange(x))}
+    <div class={{'wg-card':true,pinned:!!x.pinned,dup:!!x.duplicateOf}}>
+     {#if !manual&&!x.system}<input type="checkbox" disabled={!!busy||!eligible(x)||!!x.cached} aria-label={t('Select')} value={x.id} bind:group={picked}/>{/if}
+     <span class="app-avatar" style:--tone={x.kind==='driver'?'var(--c-amber)':x.kind==='windows'?'var(--c-sky)':x.kind==='defender'?'var(--c-emerald)':x.kind==='wsl'?'var(--c-cyan)':'var(--c-violet)'} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
+     <div class="wg-main">
+      <div class="wg-title">
+       <b>{mask(x.name)}</b>
+       {#if x.system}<span class="pill-badge" style:--tone={x.kind==='driver'?'var(--c-amber)':x.kind==='windows'?'var(--c-sky)':'var(--c-violet)'}>{systemKindLabel(x.kind??'')}</span>{:else if ch==='major'}<span class="pill-badge warn">{t('Major')}</span>{:else if ch==='minor'||ch==='patch'||ch==='calver'||ch==='post'}<span class="pill-badge">{changeLabel(ch)}</span>{/if}
+       {#if x.env}<span class="pill-badge">{x.env}</span>{/if}
+       {#if x.riskTag==='ml-sdk'}<span class="pill-badge warn" title={t('Heavy ML/SDK packages selected. A pre-update snapshot will be saved automatically.')}>{t('ML/SDK')}</span>{/if}
+       {#if x.system&&x.severity}<span class="pill-badge warn">{t(x.severity)}</span>{/if}
+       {#if x.rebootRequired}<span class="pill-badge warn">{t('May restart')}</span>{/if}
+       {#if x.duplicateOf}<span class="pill-badge">{t('Duplicate of {0}',x.duplicateOf)}</span>{/if}
+       {#if repeats(x)}<span class="pill-badge warn">{t('Still offered after refresh')}</span>{/if}
+       {#if x.running}<span class="pill-badge warn">{t('Running now')}</span>{/if}
+       {#if x.mayNeedAdmin}<span class="pill-badge">UAC</span>{/if}
+       {#if x.readOnly}<span class="pill-badge">{t('Read only')}</span>{/if}
+       {#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.ignoredVersion}<span class="pill-badge">{t('Skipped {0}',x.ignoredVersion)}</span>{:else if x.pinned}<span class="pill-badge">{t('Pinned')}</span>{/if}
       </div>
-      <p class="wg-version">{#if x.system}{#if known(x.installed)}<span class="old">{x.installed}</span>{:else if x.canInstall}<span class="new">{t('Available')}</span>{/if}{#if x.sizeBytes&&x.sizeBytes>0}<small>{size(x.sizeBytes)}</small>{/if}{:else if manual}{x.installed}{:else if known(x.installed)&&known(x.available)}<span class="old">{x.installed}</span><span aria-hidden="true">→</span><span class="new">{x.available}</span>{:else}{known(x.installed)?x.installed:t('Unknown')} · {known(x.available)?x.available:t('Unknown')}{/if}</p>
-      <div class="wg-actions">
-       {#if current&&(current.key?current.key===x.key:current.name===x.name)}
-        <div class="inline-progress" role="status">
-         <span class="prog-line">{#if paused}<small>{t('Paused')}</small>{:else}<b>{updateStageLabel(current.stage)}</b>{/if}{' · '}{current.step}/{current.total}{#if current.percent!=null}{' · '+current.percent+'%'}{/if}{#if queueElapsed>0}{' · '+fmtElapsed(queueElapsed)}{/if}</span>
-         {#if current.percent!=null}<progress aria-label={t('Progress')} max="100" value={current.percent}></progress>{:else}<progress aria-label={t('Progress')}></progress>{/if}
-         {#if queueElapsed>=45&&!paused}<small class="prog-hint">{t('Waiting for installer or UAC prompt…')}</small>{/if}
-         {#if !privacy&&current.detail}<details class="prog-log"><summary>{t('Live output')}</summary><code>{current.detail}</code></details>{/if}
-        </div>
-        {#if current.total>1&&busy==='hub'}<button type="button" onclick={togglePause}>{paused?t('Resume'):t('Pause')}</button>{/if}
-        <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
-       {:else if x.system}
-        {#if x.canInstall}
-         <button type="button" disabled={!!busy} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{x.kind==='windows'||x.kind==='driver'?t('Install'):t('Update')}</button>
-        {:else}
-         <span class="wg-readonly">{t('Read only')}</span>
-        {/if}
-       {:else}
-        <details {@attach attachMenu} class="more">
-         <summary aria-label={t('Details')+' · '+mask(x.name)}>•••</summary>
-         <div class="menu">
-          {#if !x.manager||x.manager==='WinGet'}
-           <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('show',[x.id])}}><Info/>{t('Details')}</button>
-          {/if}
-          {#if x.localPin}
-           <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('unpin',[x.id])}}><PinOff/>{t('Unpin')}</button>
-          {:else}
-           <button disabled={!!busy||!!x.pinned} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('pin',[x.id])}}>{x.pinned?t('Pinned'):t('Pin')}</button>
-           {#if !manual&&known(x.available)}
-            <button disabled={!!busy||!!x.pinned} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('skip',[x.id])}}>{t('Skip version')}</button>
-           {/if}
-          {/if}
-          <button disabled={!!busy||!!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('copy',[x.id])}}><FileOutput/>{t('Copy command')}</button>
-         </div>
-        </details>
-        <button type="button" disabled={!!busy||!!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{t('Update')}</button>
-       {/if}
-      </div>
+      {#if x.system}
+       <p class="wg-meta">{mask([x.kb||x.idText,x.source].filter(known).join(' · '))}</p>
+       {#if systemDetail(x)}<p class="wg-meta sys-detail" title={privacy?undefined:systemDetail(x)}>{mask(systemDetail(x))}</p>{/if}
+      {:else}
+       <p class="wg-meta">{mask([x.idText===x.name?undefined:x.idText??x.key,x.source].filter(known).join(' · '))}</p>
+      {/if}
      </div>
-    {/each}
-   </div>
+     <p class="wg-version">{#if x.system}{#if known(x.installed)}<span class="old">{x.installed}</span>{:else if x.canInstall}<span class="new">{t('Available')}</span>{/if}{#if x.sizeBytes&&x.sizeBytes>0}<small>{size(x.sizeBytes)}</small>{/if}{:else if manual}{x.installed}{:else if known(x.installed)&&known(x.available)}<span class="old">{x.installed}</span><span aria-hidden="true">→</span><span class="new">{x.available}</span>{:else}{known(x.installed)?x.installed:t('Unknown')} · {known(x.available)?x.available:t('Unknown')}{/if}</p>
+     <div class="wg-actions">
+      {#if current&&(current.key?current.key===x.key:current.name===x.name)}
+       <div class="inline-progress" role="status">
+        <span class="prog-line">{#if paused}<small>{t('Paused')}</small>{:else}<b>{updateStageLabel(current.stage)}</b>{/if}{' · '}{current.step}/{current.total}{#if current.percent!=null}{' · '+current.percent+'%'}{/if}{#if queueElapsed>0}{' · '+fmtElapsed(queueElapsed)}{/if}</span>
+        {#if current.percent!=null}<progress aria-label={t('Progress')} max="100" value={current.percent}></progress>{:else}<progress aria-label={t('Progress')}></progress>{/if}
+        {#if queueElapsed>=45&&!paused}<small class="prog-hint">{t('Waiting for installer or UAC prompt…')}</small>{/if}
+        {#if !privacy&&current.detail}<details class="prog-log"><summary>{t('Live output')}</summary><code>{current.detail}</code></details>{/if}
+       </div>
+       {#if current.total>1&&busy==='hub'}<button type="button" onclick={togglePause}>{paused?t('Resume'):t('Pause')}</button>{/if}
+       <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
+      {:else if x.system}
+       {#if x.canInstall}
+        <button type="button" disabled={!!busy} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{x.kind==='windows'||x.kind==='driver'?t('Install'):t('Update')}</button>
+       {:else}
+        <span class="wg-readonly">{t('Read only')}</span>
+       {/if}
+      {:else}
+       <details {@attach attachMenu} class="more">
+        <summary aria-label={t('Details')+' · '+mask(x.name)}>•••</summary>
+        <div class="menu">
+         {#if !x.manager||x.manager==='WinGet'}
+          <button disabled={!!busy||!!x.cached} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('show',[x.id])}}><Info/>{t('Details')}</button>
+         {/if}
+         {#if x.localPin}
+          <button disabled={!!busy||!!x.cached} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('unpin',[x.id])}}><PinOff/>{t('Unpin')}</button>
+         {:else}
+          <button disabled={!!busy||!!x.pinned||!!x.cached} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('pin',[x.id])}}>{x.pinned?t('Pinned'):t('Pin')}</button>
+          {#if !manual&&known(x.available)}
+           <button disabled={!!busy||!!x.pinned||!!x.cached} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('skip',[x.id])}}>{t('Skip version')}</button>
+          {/if}
+         {/if}
+         <button disabled={!!busy||!!x.cached||!!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('copy',[x.id])}}><FileOutput/>{t('Copy command')}</button>
+        </div>
+       </details>
+       <button type="button" disabled={!!busy||!!x.cached||!!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{t('Update')}</button>
+      {/if}
+     </div>
+    </div>
+   {/snippet}
+   {#if groupedEcosystems.top.length}
+    <div class="wg-list">
+     {#if groupedEcosystems.top.length>120}
+      <VirtualList items={groupedEcosystems.top} itemHeight={76} height={540}>
+       {#snippet row(item)}{@render packageCard(item)}{/snippet}
+      </VirtualList>
+     {:else}
+      {#each groupedEcosystems.top as x (x.id)}
+       {@render packageCard(x)}
+      {/each}
+     {/if}
+    </div>
+   {/if}
+   {#each groupedEcosystems.groups as grp (grp.manager)}
+    {const grpBulk=$derived(grp.rows.filter(bulkCandidate))}
+    <details class="eco-group" data-eco-group={grp.manager} open>
+     <summary>
+      <span><b>{grp.manager}</b> · {grp.rows.length}</span>
+      <span class="eco-actions">
+       {#if grp.hasMlSdk}
+        <button type="button" class="row-btn" onclick={e=>{e.preventDefault();excludeMlSdk=!excludeMlSdk;picked=[]}}>{t('Exclude ML/SDK')}</button>
+       {/if}
+       {#if grpBulk.length}
+        <button type="button" class="row-btn" disabled={!!busy} onclick={e=>{e.preventDefault();void act('update',grpBulk.map(r=>r.id))}}><Download/>{t('Update group')} · {grpBulk.length}</button>
+       {/if}
+      </span>
+     </summary>
+     <div class="wg-list">
+      {#if grp.rows.length>120}
+       <VirtualList items={grp.rows} itemHeight={76} height={540}>
+        {#snippet row(item)}{@render packageCard(item)}{/snippet}
+       </VirtualList>
+      {:else}
+       {#each grp.rows as x (x.id)}
+        {@render packageCard(x)}
+       {/each}
+      {/if}
+     </div>
+    </details>
+   {/each}
    {#if readOnlySystemRows.length}
     <details class="sys-readonly-group">
      <summary>{t('System components (read only)')} · {readOnlySystemRows.length}</summary>
@@ -898,6 +1066,7 @@
     <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
    {/if}
     <div class="text"><b>{tab==='storage'?x.name:mask(tab==='startup'&&x.name.includes('\\')?(x.publisher?.trim()||t('Startup')):x.name)}</b>
+     {#if tab==='apps'&&x.wingetHint&&!privacy}<span class="pill-badge" title={t('WinGet hint')}>{'WinGet: '+x.wingetHint.id}</span>{/if}
      {#if tab==='startup'&&(x.impact||(x.permTags?.length??0)>0)}
       <div class="startup-meta-pills">
        {#if x.impact}<span class="pill-badge" style:--tone={x.impact==='high'?'var(--c-coral)':x.impact==='medium'?'var(--c-amber)':'var(--c-emerald)'} title={t('Estimated startup impact (heuristic based on type and binary size).')}>{impactLabel(x.impact)}</span>{/if}
@@ -1004,6 +1173,22 @@
  .source-diag-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;overflow-wrap:anywhere}
  .source-diag-row b{font-size:12.5px;white-space:nowrap}
  .source-diag-row span{color:var(--muted);font-size:12px;text-align:right;overflow-wrap:anywhere}
+ .source-diag-bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+ .active-diag-list{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+ .source-diag-card{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:10px;background:var(--surface-recessed);border:1px solid var(--hairline)}
+ .source-diag-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+ .source-diag-head button{margin-left:auto;padding:4px 9px;font-size:11.5px}
+ .diag-meta{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+ .diag-err{color:var(--c-amber)}
+ .gh-tracker{margin-top:10px;padding-top:10px;border-top:1px solid var(--hairline);display:flex;flex-direction:column;gap:6px}
+ .gh-form{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+ .gh-form .field{flex:1 1 150px;min-width:110px;padding:7px 10px;font-size:12.5px}
+ .gh-list{display:flex;flex-direction:column;gap:4px}
+ .gh-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px}
+ .eco-group{margin:10px 0;padding:8px 12px;border-radius:14px;border:1px solid var(--hairline);background:var(--panel)}
+ .eco-group summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;padding:4px 2px;list-style:none}
+ .eco-actions{display:flex;flex-wrap:wrap;gap:6px}
+ .eco-group .wg-list{margin:8px 0 0;background:transparent}
  .wg-version{overflow-wrap:anywhere}
  dialog form{max-height:70vh;overflow:auto}
  dialog .confirm-actions{position:sticky;bottom:0;background:var(--panel)}

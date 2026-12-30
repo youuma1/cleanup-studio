@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Security.Principal;
 using System.Xml.Linq;
@@ -39,11 +41,13 @@ internal static class Cli {
     }
     internal sealed record Inputs(string Home,string Local,string Roaming,Func<object> Diagnostics,Func<bool,bool,string> Report,
         UpdateSources.ProbeEnv ProbeEnv=null,bool? WinGetAvailable=null,string Distribution=null,
-        Func<InstalledAppEntry[]> AppsProvider=null,Func<StartupItem[]> StartupProvider=null);
+        Func<InstalledAppEntry[]> AppsProvider=null,Func<StartupItem[]> StartupProvider=null,
+        Func<bool,(Package[] Packages,UpdateSources.Report[] Sources)> UpdatesProvider=null,
+        Func<string> WslListProvider=null);
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --updates-json [--include-unknown] [--privacy] [--output <file.json>] [--silent] | --diagnose-sources [--json] [--output <file>] [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
@@ -51,6 +55,7 @@ internal static class Cli {
         bool supportDiag=args.Contains("--support-diagnostics"),appsJson=args.Contains("--apps-json"),startupJson=args.Contains("--startup-json");
         bool devJson=args.Contains("--dev-json"),rulesJson=args.Contains("--rules-json");
         bool appsExport=args.Contains("--apps-export"),validateProfile=args.Contains("--validate-profile");
+        bool updatesJson=args.Contains("--updates-json"),diagnoseSources=args.Contains("--diagnose-sources");
         string profile="Basic";
         string format=null,outputPath=null;
         bool forcePrivacy=false;
@@ -80,8 +85,106 @@ internal static class Cli {
                 WriteOutput(json,outFile,".json",silent);
             }
             if(args is ["--diagnostics-json"]){Print(inputs==null?new Telemetry().Sample():inputs.Diagnostics(),redact:privacy);return 0;}
-            int modes=(scanJson?1:0)+(appsJson?1:0)+(appsExport?1:0)+(validateProfile?1:0)+(startupJson?1:0)+(devJson?1:0)+(rulesJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
+            int modes=(scanJson?1:0)+(appsJson?1:0)+(appsExport?1:0)+(updatesJson?1:0)+(diagnoseSources?1:0)+(validateProfile?1:0)+(startupJson?1:0)+(devJson?1:0)+(rulesJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
             if(modes>1)return 2;
+            if(updatesJson){
+                bool includeUnk=false;
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--updates-json" or "--silent")continue;
+                    if(args[i]=="--privacy"){forcePrivacy=true;continue;}
+                    if(args[i]=="--include-unknown"){includeUnk=true;continue;}
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
+                    return 2;
+                }
+                privacy|=forcePrivacy;
+                Package[] pkgs;
+                UpdateSources.Report[] reps;
+                if(inputs?.UpdatesProvider!=null){
+                    (pkgs,reps)=inputs.UpdatesProvider(includeUnk);
+                }else{
+                    var list=new List<UpdateSources.Report>();
+                    var wgTask=WinGet.PathToExe!=null?WinGet.Check(default,includeUnk):Task.FromResult(new PackageScan());
+                    var srcTask=UpdateSources.Scan(r=>{lock(list)list.Add(r);},default);
+                    Task.WhenAll(wgTask,srcTask).GetAwaiter().GetResult();
+                    var wg=wgTask.Result;
+                    if(WinGet.PathToExe!=null)
+                        list.Insert(0,new UpdateSources.Report("WinGet",wg.Packages.ToArray(),wg.Failed?"Failed":wg.Partial?"Partial":null,null,wg.ElapsedMs,wg.ExitCode,wg.TimedOut,false,wg.SafeError));
+                    reps=list.ToArray();
+                    pkgs=reps.SelectMany(r=>r.Rows).ToArray();
+                }
+                Print(new {
+                    schemaVersion=1,
+                    mode="updates",
+                    readOnly=true,
+                    privacy,
+                    includeUnknown=includeUnk,
+                    count=pkgs.Length,
+                    sources=reps.Select(r=>new {
+                        name=r.Name,tier=UpdateProviderCatalog.TierFor(r.Name),
+                        state=r.Error??"ok",count=r.Rows.Length,elapsedMs=r.ElapsedMs,exitCode=r.ExitCode,
+                        timedOut=r.TimedOut,truncated=r.Truncated,environments=r.Environments??Array.Empty<string>(),
+                        error=privacy?null:r.SafeError
+                    }).ToArray(),
+                    packages=pkgs.Select((x,i)=>new {
+                        manager=x.Manager,source=x.Source,tier=UpdateProviderCatalog.TierFor(x.Manager),
+                        id=privacy?$"pkg-{i+1}":x.Id,name=privacy?$"Package #{i+1}":x.Name,
+                        installed=x.Installed,available=x.Available,env=x.Environment,riskTag=x.RiskTag,
+                        change=UpdateAdvisor.ClassifyVersion(x.Installed,x.Available,x.Manager)
+                    }).ToArray()
+                },outputPath,redact:privacy);
+                return 0;
+            }
+            if(diagnoseSources){
+                bool asJson=false;
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--diagnose-sources" or "--silent")continue;
+                    if(args[i]=="--json"){asJson=true;continue;}
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
+                    return 2;
+                }
+                var env=inputs?.ProbeEnv??UpdateSources.ProbeEnv.Current();
+                bool hasWinGet=inputs?.WinGetAvailable??(WinGet.PathToExe!=null);
+                var probes=UpdateSources.Probe(env);
+                var wslDistros=inputs?.WslListProvider!=null?UpdateProviderCatalog.ParseWslListVerbose(inputs.WslListProvider()):Array.Empty<UpdateProviderCatalog.WslDistroInfo>();
+                var rows=new List<object>{
+                    new {name="WinGet",tier="app",found=hasWinGet,reason=hasWinGet?(string)null:"NotInstalled",
+                        maskedPath=hasWinGet&&WinGet.PathToExe!=null?SupportDiagnostics.MaskPaths(WinGet.PathToExe,env):null,
+                        environments=Array.Empty<string>()}
+                };
+                foreach(var pr in probes){
+                    string[] envs=pr.Tool?.PythonEnvs?.Select(e=>e.Label).ToArray()??Array.Empty<string>();
+                    rows.Add(new {
+                        name=pr.Name,tier=UpdateProviderCatalog.TierFor(pr.Name),found=pr.Tool!=null,
+                        reason=pr.Tool!=null?pr.Reason:(pr.Reason??"NotInstalled"),
+                        location=pr.Location,
+                        maskedPath=pr.Tool!=null?SupportDiagnostics.MaskPaths(pr.Tool.Exe,env):null,
+                        environments=envs
+                    });
+                }
+                if(asJson){
+                    Print(new {
+                        schemaVersion=1,
+                        mode="diagnose-sources",
+                        readOnly=true,
+                        foundCount=1*(hasWinGet?1:0)+probes.Count(p=>p.Tool!=null),
+                        totalSources=1+probes.Length,
+                        indexStale=WinGet.IsIndexStale(local),
+                        wslDistros=wslDistros.Select(w=>new{name=w.Name,state=w.State,version=w.Version,isDefault=w.IsDefault}).ToArray(),
+                        sources=rows.ToArray()
+                    },outputPath,redact:false);
+                }else{
+                    var sb=new System.Text.StringBuilder(1024);
+                    sb.AppendLine(CultureInfo.InvariantCulture,$"Sources ({(hasWinGet?1:0)+probes.Count(p=>p.Tool!=null)}/{1+probes.Length} found):");
+                    sb.AppendLine(CultureInfo.InvariantCulture,$"- WinGet [app]: {(hasWinGet?"found":"not_found")}");
+                    foreach(var pr in probes){
+                        string loc=pr.Tool!=null?SupportDiagnostics.MaskPaths(pr.Tool.Exe,env):"";
+                        string envs=pr.Tool?.PythonEnvs is {Length:>0}?" envs="+string.Join(", ",pr.Tool.PythonEnvs.Select(e=>e.Label)):"";
+                        sb.AppendLine(CultureInfo.InvariantCulture,$"- {pr.Name} [{UpdateProviderCatalog.TierFor(pr.Name)}]: {(pr.Tool!=null?"found":"not_found ["+(pr.Reason??"NotInstalled")+"]")}{(loc.Length>0?" ("+loc+")":"")}{envs}");
+                    }
+                    WriteOutput(SupportDiagnostics.MaskPaths(sb.ToString().TrimEnd(),env,maskTokens:false),outputPath,".txt",silent);
+                }
+                return 0;
+            }
             if(appsExport){
                 for(int i=0;i<args.Length;i++){
                     if(args[i] is "--apps-export" or "--silent")continue;

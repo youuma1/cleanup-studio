@@ -96,9 +96,11 @@ internal sealed partial class Shell {
             "undo"=>Timeline(items),
             "apps"=>InstalledAppsManager.LoadAll(token).Select(x=>{
                 bool canLaunch=InstalledAppsManager.CanLaunchUninstall(x,out var blockReason);
+                var hint=UpdateProviderCatalog.MatchLocalAppToWinGet(x);
                 return new {id=AddRow(items,x),name=x.DisplayName,scope=x.Scope,
                     info=x.Publisher+" · "+x.DisplayVersion+" · "+x.Scope,date=x.InstallDateFormatted,sort=x.InstallDate,
                     bytes=x.EstimatedSizeBytes,blocked=!canLaunch,
+                    wingetHint=hint!=null?new {id=hint.WinGetId,confidence=hint.Confidence}:null,
                     reason=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
             }).ToArray(),
             "left"=>Leftovers(items,token),
@@ -156,6 +158,7 @@ internal sealed partial class Shell {
             id,name=x.Name,key=x.Key,idText=x.Id,
             info=x.Installed+" → "+x.Available,installed=x.Installed,available=x.Available,
             source=x.Source,manager=x.Manager,scope=x.Scope,
+            env=x.Environment,riskTag=x.RiskTag,tier=UpdateProviderCatalog.TierFor(x.Manager),
             change=UpdateAdvisor.ClassifyVersion(x.Installed,x.Available,x.Manager),
             pinsUnknown=x.PinsUnknown,pinned,localPin,
             ignoredVersion=localPin&&!string.IsNullOrEmpty(rule.Version)?rule.Version:null,
@@ -205,7 +208,9 @@ internal sealed partial class Shell {
             rows=scan.Packages.Select(x=>PackageRow(x,AddRow(items,x),ignores,null,running)).ToArray()};
     }
     // Keep source identifiers and fixed status codes separate from private package names and error text.
-    internal sealed record SourceBatch(string manager,string state,string reason,object[] rows);
+    internal sealed record SourceBatch(string manager,string state,string reason,object[] rows,
+        long elapsedMs=0,int exitCode=0,bool timedOut=false,bool truncated=false,string safeError=null,
+        string[] environments=null,string maskedPath=null,string tier=null);
     async Task<object> Center(int requestId,bool unknown,CancellationToken token,HashSet<string> onlySources=null){
         var items=onlySources!=null
             ?hubItems.Where(kv=>kv.Value is not string && kv.Value switch {
@@ -214,40 +219,55 @@ internal sealed partial class Shell {
                 _=>true
             }).ToDictionary(kv=>kv.Key,kv=>kv.Value)
             :new Dictionary<Guid,object>();
-        var rawBatches=new List<(string Name,string Error,string Reason,(Guid Id,Package Pkg)[] Entries)>();
+        var rawBatches=new List<(UpdateSources.Report Report,(Guid Id,Package Pkg)[] Entries,string MaskedPath)>();
         var systemBatches=new List<SourceBatch>();
         var probes=UpdateSources.Probe();
+        var probePaths=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        if(WinGet.PathToExe!=null)probePaths["WinGet"]=SupportDiagnostics.MaskPaths(WinGet.PathToExe);
         var missing=new List<object>();
         if(WinGet.PathToExe==null)missing.Add(new {manager="WinGet",reason="NotInstalled"});
-        foreach(var probe in probes)
-            if(probe.Tool==null)missing.Add(new {manager=probe.Name,reason=probe.Reason??"NotInstalled"});
+        foreach(var probe in probes){
+            if(probe.Tool==null){
+                UpdateProviderCatalog.RecordNegative(probe.Name,probe.Reason??"NotInstalled");
+                missing.Add(new {manager=probe.Name,reason=probe.Reason??"NotInstalled"});
+            }else{
+                probePaths[probe.Name]=SupportDiagnostics.MaskPaths(probe.Tool.Exe);
+            }
+        }
         var selectedProbes=onlySources==null?probes:probes.Where(p=>onlySources.Contains(p.Name)).ToArray();
         var systemSources=onlySources==null?SystemUpdates.Sources:SystemUpdates.Sources.Where(onlySources.Contains).ToArray();
+        bool runGitHub=(onlySources==null||onlySources.Contains("GitHub Releases"))&&UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local).Length>0;
         var activeNames=new List<string>();
         if(WinGet.PathToExe!=null&&(onlySources==null||onlySources.Contains("WinGet")))activeNames.Add("WinGet");
         foreach(var p in selectedProbes)if(p.Tool!=null)activeNames.Add(p.Name);
+        if(runGitHub)activeNames.Add("GitHub Releases");
         activeNames.AddRange(systemSources);
         if(operations.Active(requestId))Notify("source.plan",new {sources=activeNames.ToArray(),total=activeNames.Count},requestId);
         var ignores=updateIgnores.Load().ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
         IProgress<object> progress=new Progress<object>(batch=>{
-            if(operations.Active(requestId))Notify("source.ready",batch,requestId);
+            if(operations.Active(requestId))Notify("updates.batch",batch,requestId);
         });
         void Publish(UpdateSources.Report report){
             token.ThrowIfCancellationRequested();
             lock(lastSourceErrors)lastSourceErrors[report.Name]=report.Error??"";
+            string maskedPath=!prefs.Privacy&&probePaths.TryGetValue(report.Name,out var mp)?mp:null;
             lock(items){
                 var entries=report.Rows.Select(x=>(AddRow(items,x),x)).ToArray();
-                rawBatches.Add((report.Name,report.Error,report.Reason,entries));
+                rawBatches.Add((report,entries,maskedPath));
                 var batch=new SourceBatch(report.Name,report.Error,report.Reason,
-                    entries.Select(e=>PackageRow(e.Item2,e.Item1,ignores)).ToArray());
+                    entries.Select(e=>PackageRow(e.Item2,e.Item1,ignores)).ToArray(),
+                    report.ElapsedMs,report.ExitCode,report.TimedOut,report.Truncated,
+                    prefs.Privacy?null:report.SafeError,report.Environments,maskedPath,
+                    UpdateProviderCatalog.TierFor(report.Name));
                 progress.Report(batch);
             }
         }
-        void PublishSystem(string source,List<SystemUpdate> rows,string state,string reason){
+        void PublishSystem(string source,List<SystemUpdate> rows,string state,string reason,long elapsedMs=0){
             token.ThrowIfCancellationRequested();
             lock(items){
                 var entries=rows.Select(x=>(AddRow(items,x),x)).ToArray();
-                var batch=new SourceBatch(source,state,reason,entries.Select(e=>SystemRow(e.x,e.Item1,prefs.Privacy)).ToArray());
+                var batch=new SourceBatch(source,state,reason,entries.Select(e=>SystemRow(e.x,e.Item1,prefs.Privacy)).ToArray(),
+                    elapsedMs,0,false,false,null,null,null,"system");
                 systemBatches.Add(batch);
                 progress.Report(batch);
             }
@@ -258,13 +278,20 @@ internal sealed partial class Shell {
             if(WinGet.PathToExe==null)return;
             try{
                 var scan=await ScanWindows(unknown,token);
-                Publish(new("WinGet",scan.Packages.ToArray(),scan.Failed?"Failed":scan.Partial?"Partial":null));
+                Publish(new("WinGet",scan.Packages.ToArray(),scan.Failed?"Failed":scan.Partial?"Partial":null,null,
+                    scan.ElapsedMs,scan.ExitCode,scan.TimedOut,false,scan.SafeError));
             }catch(Exception e) when(e is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
-                Publish(new("WinGet",[],"Failed"));
+                Publish(new("WinGet",[],"Failed",null,0,-1,false,false,e.GetType().Name));
             }
+        }
+        async Task GitHubTask(){
+            if(!runGitHub)return;
+            var rep=await UpdateProviderCatalog.CheckGitHubTrackedAsync(Workflow.Local,token);
+            Publish(rep);
         }
         async Task SystemScan(){
             if(systemSources.Length==0)return;
+            var sw=System.Diagnostics.Stopwatch.StartNew();
             var requested=new HashSet<string>(systemSources,StringComparer.OrdinalIgnoreCase);
             SystemScanResult scan;
             try{scan=await SystemUpdates.ScanAsync(token,sources:requested);}
@@ -273,30 +300,94 @@ internal sealed partial class Shell {
                 scan=new SystemScanResult();
                 foreach(var source in systemSources)scan.States[source]=new SystemProbeResult{State="Failed",Reason="failed"};
             }
+            sw.Stop();
             systemReboot=scan.RebootRequired;
             foreach(var source in systemSources){
                 var rows=scan.Rows.TryGetValue(source,out var list)?list:new List<SystemUpdate>();
                 scan.States.TryGetValue(source,out var state);
-                PublishSystem(source,rows,state?.State,state?.Reason);
+                PublishSystem(source,rows,state?.State,state?.Reason,sw.ElapsedMilliseconds);
             }
         }
-        await Task.WhenAll(Task.Run(Windows,token),Task.Run(()=>UpdateSources.Scan(Publish,token,selectedProbes),token),Task.Run(SystemScan,token));
+        await Task.WhenAll(Task.Run(Windows,token),Task.Run(()=>UpdateSources.Scan(Publish,token,selectedProbes),token),Task.Run(GitHubTask,token),Task.Run(SystemScan,token));
         token.ThrowIfCancellationRequested();
         var allPackages=items.Values.OfType<Package>().ToArray();
         var duplicates=UpdateAdvisor.AnnotateDuplicates(allPackages);
         var running=UpdateAdvisor.FindRunningApps(allPackages).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var worker=AddRow(items,"bundle");
-        var packageBatches=rawBatches.Select(b=>new SourceBatch(b.Name,b.Error,b.Reason,
-            b.Entries.Select(e=>PackageRow(e.Pkg,e.Id,ignores,duplicates,running)).ToArray())).ToArray();
+        var packageBatches=rawBatches.Select(b=>new SourceBatch(b.Report.Name,b.Report.Error,b.Report.Reason,
+            b.Entries.Select(e=>PackageRow(e.Pkg,e.Id,ignores,duplicates,running)).ToArray(),
+            b.Report.ElapsedMs,b.Report.ExitCode,b.Report.TimedOut,b.Report.Truncated,
+            prefs.Privacy?null:b.Report.SafeError,b.Report.Environments,b.MaskedPath,
+            UpdateProviderCatalog.TierFor(b.Report.Name))).ToArray();
+        if(onlySources==null){
+            var cacheEntries=rawBatches.Select(b=>new UpdateProviderCatalog.CachedSourceEntry(
+                b.Report.Name,b.Report.Error,b.Report.Reason,b.Report.ElapsedMs,b.Report.ExitCode,
+                b.Report.TimedOut,b.Report.Truncated,b.Report.SafeError,b.Report.Environments,
+                b.Entries.Select(e=>new UpdateProviderCatalog.CachedPackageRow(
+                    e.Pkg.Manager,e.Pkg.Source,e.Pkg.Id,e.Pkg.Name,e.Pkg.Installed,e.Pkg.Available,
+                    e.Pkg.Scope,e.Pkg.Environment,e.Pkg.RiskTag)).ToArray())).ToArray();
+            UpdateProviderCatalog.SaveCenterCache(Workflow.Local,cacheEntries);
+        }
         var batches=packageBatches.Concat(systemBatches).ToArray();
         hubItems=items;
         long freeBytes=CleanupCore.TryReadSystemFreeSpace(out var sysFree)?sysFree:-1L;
-        return new {worker,checkedAt=DateTime.UtcNow,systemFreeBytes=freeBytes,duplicates,running=running.ToArray(),batches,missing,rebootRequired=systemReboot};
+        return new {worker,checkedAt=DateTime.UtcNow,indexStale=WinGet.IsIndexStale(Workflow.Local),systemFreeBytes=freeBytes,duplicates,running=running.ToArray(),batches,missing,rebootRequired=systemReboot};
     }
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
         var plan=hubPlan;
         hubPlan=null;
+        if(req.Method=="hub.cache"){
+            var snap=await Task.Run(()=>UpdateProviderCatalog.LoadCenterCache(Workflow.Local),token);
+            if(snap==null)return new {cached=false};
+            return new {
+                cached=true,
+                savedUtc=snap.SavedUtc.ToString("O"),
+                batches=snap.Sources.Select(s=>new SourceBatch(s.Name,s.State,s.Reason,
+                    s.Rows.Select(r=>new {
+                        id="cached:"+r.Manager+"|"+r.Id,name=prefs.Privacy?"••••":r.Name,
+                        key=r.Manager+"|"+r.Source+"|"+r.Id+(string.IsNullOrEmpty(r.Environment)?"":"|"+r.Environment),
+                        idText=r.Id,info=r.Installed+" → "+r.Available,installed=r.Installed,available=r.Available,
+                        source=r.Source,manager=r.Manager,scope=r.Scope,env=r.Environment,riskTag=r.RiskTag,
+                        tier=UpdateProviderCatalog.TierFor(r.Manager),
+                        change=UpdateAdvisor.ClassifyVersion(r.Installed,r.Available,r.Manager),
+                        pinned=false,pinsUnknown=false,cached=true
+                    }).ToArray(),
+                    s.ElapsedMs,s.ExitCode,s.TimedOut,s.Truncated,prefs.Privacy?null:s.SafeError,s.Environments,null,
+                    UpdateProviderCatalog.TierFor(s.Name))).ToArray()
+            };
+        }
+        if(req.Method=="hub.refreshIndexes"){
+            UpdateProviderCatalog.ClearNegativeCache();
+            var res=await WinGet.RefreshIndexesAsync(token,Workflow.Local);
+            return new {ok=res.Ok,elapsedMs=res.ElapsedMs,detail=prefs.Privacy?null:res.Detail};
+        }
+        if(req.Method=="hub.github.list"){
+            var repos=await Task.Run(()=>UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local),token);
+            return repos.Select(r=>new {repo=prefs.Privacy?"••••":r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+        }
+        if(req.Method=="hub.github.add"){
+            if(prefs.Privacy)throw new InvalidOperationException();
+            string repo=p.GetProperty("repo").GetString().Trim();
+            string tag=p.TryGetProperty("installedTag",out var it)?it.GetString()?.Trim()??"":"";
+            var updated=await Task.Run(()=>{
+                var list=UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local).ToList();
+                list.RemoveAll(r=>string.Equals(r.Repo,repo,StringComparison.OrdinalIgnoreCase));
+                list.Add(new UpdateProviderCatalog.TrackedGitHubRepo(repo,tag,"",null,null));
+                UpdateProviderCatalog.SaveTrackedRepos(Workflow.Local,list);
+                return UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local);
+            },token);
+            return updated.Select(r=>new {repo=r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+        }
+        if(req.Method=="hub.github.remove"){
+            string repo=p.GetProperty("repo").GetString().Trim();
+            var updated=await Task.Run(()=>{
+                var list=UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local).Where(r=>!string.Equals(r.Repo,repo,StringComparison.OrdinalIgnoreCase)).ToArray();
+                UpdateProviderCatalog.SaveTrackedRepos(Workflow.Local,list);
+                return list;
+            },token);
+            return updated.Select(r=>new {repo=prefs.Privacy?"••••":r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+        }
         if(req.Method=="hub.list"){
             bool showUnknown=p.GetProperty("unknown").GetBoolean();
             includeUnknown=showUnknown;
@@ -455,6 +546,27 @@ internal sealed partial class Shell {
             token.ThrowIfCancellationRequested();
             hubItems=new();
             post=false;
+            // Capture automatic read-only pre-update rollback snapshots (pip freeze / npm ls / winget export).
+            bool snapshotSaved=false;
+            UpdateSources.Tool pipTool=null;
+            try{
+                var managers=packages.Select(x=>x.Manager).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if(managers.Contains("pip")||managers.Contains("npm")){
+                    var probes=UpdateSources.Probe();
+                    pipTool=probes.FirstOrDefault(x=>x.Name=="pip")?.Tool;
+                    var npmTool=probes.FirstOrDefault(x=>x.Name=="npm")?.Tool;
+                    if(managers.Contains("pip")&&pipTool!=null&&await Task.Run(()=>UpdateSources.SavePreUpdateSnapshot("pip",pipTool,Workflow.Local,token),token)!=null)
+                        snapshotSaved=true;
+                    if(managers.Contains("npm")&&npmTool!=null&&await Task.Run(()=>UpdateSources.SavePreUpdateSnapshot("npm",npmTool,Workflow.Local,token),token)!=null)
+                        snapshotSaved=true;
+                }
+                if(managers.Contains("WinGet")&&WinGet.PathToExe!=null){
+                    string snapDir=Path.Combine(AppSettings.AppDataDirectory(Workflow.Local),"snapshots");
+                    Directory.CreateDirectory(snapDir);
+                    string snapFile=Path.Combine(snapDir,$"winget-pre-{DateTime.UtcNow:yyyyMMdd-HHmmss}.json");
+                    if(await WinGet.ExportPackagesAsync(snapFile,token)==null)snapshotSaved=true;
+                }
+            }catch(Exception ex) when(ex is not OperationCanceledException){System.Diagnostics.Debug.WriteLine("PreUpdateSnapshot: "+ex.GetType().Name);}
             // Capture the UI synchronization context before starting the WinGet worker.
             var bar=activity;
             using var gate=new UpdateQueueGate();
@@ -520,7 +632,12 @@ internal sealed partial class Shell {
                 historySaved=false;
                 System.Diagnostics.Debug.WriteLine(error.GetType().Name);
             }
-            return new {historySaved,done=entries.Count(x=>x.Success),results=packages.Select((pkg,i)=>{
+            string pipCheckWarning=null;
+            if(pipTool!=null&&entries.Any(e=>e.Manager=="pip"&&e.Success)&&!token.IsCancellationRequested){
+                try{pipCheckWarning=await Task.Run(()=>UpdateSources.RunPipCheck(pipTool,null,CancellationToken.None),CancellationToken.None);}
+                catch(Exception ex){System.Diagnostics.Debug.WriteLine("RunPipCheck: "+ex.GetType().Name);}
+            }
+            return new {historySaved,snapshotSaved,pipCheckWarning=prefs.Privacy?null:pipCheckWarning,done=entries.Count(x=>x.Success),results=packages.Select((pkg,i)=>{
                 var u=updates.ElementAtOrDefault(i);
                 return new {
                     id=pkg.Id,key=pkg.Key,name=prefs.Privacy?"••••":pkg.Name,manager=pkg.Manager,

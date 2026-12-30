@@ -120,10 +120,16 @@ internal static class Rpc {
                 p.GetProperty("unknown").GetBoolean();
                 if(count==3){
                     Require(hubTab=="center"&&p.TryGetProperty("sources",out var srcs)&&srcs.ValueKind==JsonValueKind.Array&&
-                        srcs.GetArrayLength() is >0 and <=32&&srcs.EnumerateArray().All(s=>UpdateSources.IsKnownSource(s.GetString())||SystemUpdates.IsKnownSource(s.GetString())));
+                        srcs.GetArrayLength() is >0 and <=40&&srcs.EnumerateArray().All(s=>UpdateSources.IsKnownSource(s.GetString())||SystemUpdates.IsKnownSource(s.GetString())));
                 }else Require(count==2);
                 break;
             }
+            case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":Require(count==0);break;
+            case "hub.github.add":
+                Require((count==1||(count==2&&p.TryGetProperty("installedTag",out var it)&&it.GetString()?.Length is <=64))&&
+                    UpdateProviderCatalog.IsValidGitHubRepo(p.GetProperty("repo").GetString()));break;
+            case "hub.github.remove":
+                Require(count==1&&UpdateProviderCatalog.IsValidGitHubRepo(p.GetProperty("repo").GetString()));break;
             case "hub.prepare":
                 Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "preview" or "footprint" or "pin" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
                 var items=p.GetProperty("ids");
