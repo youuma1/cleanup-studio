@@ -442,7 +442,7 @@
      <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={Math.max(0,Math.min(100,100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk?.branch.node.bytes)||1)))+'%'}/></svg>
     {/if}
     {#if r.date}<time>{new Date(r.date).toLocaleDateString(document.documentElement.lang)}</time>{/if}
-    {#if r.fresh}<span class="delta-pill fresh">{t('New')}</span>{:else if r.delta}<span class={['delta-pill', { up: r.delta>0, down: r.delta<0 }]}>{signed(r.delta)}</span>{/if}
+    {#if r.fresh}<em class="delta-pill fresh">{t('New')}</em>{:else if r.delta}<em class={['delta-pill', { up: r.delta>0, down: r.delta<0 }]}>{signed(r.delta)}</em>{/if}
     <b>{size(r.bytes)}{#if r.physical!=null&&r.physical<r.bytes} ({t('On disk')} {size(r.physical)}){/if}</b>
    </button>
    {#if !compact&&selected===r.id&&tab>=2&&tab!==4&&!privacy&&!r.locked}
@@ -661,7 +661,7 @@
  .file-actions{order:1;display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;padding:0 10px 10px}
  .entry{flex-wrap:wrap;border-bottom:1px solid var(--hairline)}
  .entry.compact{height:44px;flex-wrap:nowrap;overflow:hidden}
- .delta-pill{flex:none;font-size:11px;font-weight:620;padding:2px 7px;border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums}
+ .delta-pill{flex:none;font-style:normal;font-size:11px;font-weight:620;padding:2px 7px;border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums}
  .delta-pill.fresh{background:color-mix(in srgb,var(--c-sky) 18%,transparent);color:var(--c-sky)}
  .delta-pill.up{background:color-mix(in srgb,var(--c-coral,#d9534f) 18%,transparent);color:var(--c-coral,#d9534f)}
  .delta-pill.down{background:color-mix(in srgb,var(--c-emerald) 18%,transparent);color:var(--c-emerald)}

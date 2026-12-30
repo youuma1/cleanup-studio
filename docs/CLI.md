@@ -79,14 +79,22 @@ This local report describes the app build, OS, architecture and discovery status
 & ".\Cleanup Studio.exe" --diagnostics-json
 ```
 
-### Installed Apps & Startup Inventory (`--apps-json`, `--startup-json`)
-Read-only JSON exports of installed applications (for clean-Windows backup/migration) and startup entries (Run, Startup folders, RunOnce, Logon/Boot Scheduled Tasks with offline Authenticode signature status, and read-only Chrome/Edge/Firefox extensions).
+### Installed Apps & Startup Inventory (`--apps-json`, `--apps-export`, `--startup-json`)
+Read-only exports of installed applications (JSON, sanitized CSV with formula-injection neutralization, or print-ready CSP-hardened HTML without private install paths) and startup entries (Run, Startup folders, RunOnce, Logon/Boot Scheduled Tasks with offline Authenticode signature status, read-only Explorer Shell Extensions, and read-only Chrome/Edge/Firefox extensions).
 
 ```powershell
 & ".\Cleanup Studio.exe" --apps-json --output C:\Reports\apps.json
-& ".\Cleanup Studio.exe" --apps-json --privacy --silent --output C:\Reports\apps-redacted.json
+& ".\Cleanup Studio.exe" --apps-export --format csv --output C:\Reports\apps.csv
+& ".\Cleanup Studio.exe" --apps-export --format html --privacy --silent --output C:\Reports\apps-redacted.html
 & ".\Cleanup Studio.exe" --startup-json --output C:\Reports\startup.json
 & ".\Cleanup Studio.exe" --startup-json --privacy --silent --output C:\Reports\startup-redacted.json
+```
+
+### Offline Environment Profile Validation (`--validate-profile`)
+Validates an exported Cleanup Studio Environment Migration JSON profile (schema v1 or v2) completely offline without modifying any packages, pins, or settings. Returns exit code `0` for a valid profile, `3` for an invalid/unreadable profile, or `2` for invalid CLI flags.
+
+```powershell
+& ".\Cleanup Studio.exe" --validate-profile C:\Profiles\workstation.json --json
 ```
 
 ### Developer Storage & Custom Rules Dry-Run (`--dev-json`, `--rules-json`)

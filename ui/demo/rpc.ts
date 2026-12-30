@@ -72,11 +72,12 @@ function radar(){
  const sharedIds=orbitIds.filter(id=>!removed.has(id))
  const rows=active.map(r=>{
    const duplicateGroup=pairs.find(pair=>pair.includes(r.id))?.[0]??null
-   return {...r,transferable:r.platform==='LM Studio'&&!r.cloudOnly,relocatable:r.platform==='Hugging Face'&&!r.cloudOnly,duplicateGroup,crossEcosystem:!!duplicateGroup}
+   return {...r,hasMmproj:r.id==='model0',transferable:r.platform==='LM Studio'&&!r.cloudOnly,relocatable:r.platform==='Hugging Face'&&!r.cloudOnly,duplicateGroup,crossEcosystem:!!duplicateGroup}
  })
  const blobGraph=sharedIds.length?[{k:'b0',b:20*GB,saved:sharedIds.length>1?20*GB*(sharedIds.length-1):0,kind:'shared-blob',ext:0,m:sharedIds}]:[]
  const duplicateBytes=rows.reduce((total,row)=>total+(row.duplicateGroup===row.id?row.bytes:0),0)
  return {rows,blobGraph,blobSummary:{totalBlobs:rows.length+1,sharedBlobs:sharedIds.length>1?1:0,uniqueBlobs:rows.length,sharedPhysicalBytes:sharedIds.length>1?20*GB:0,logicalSharedBytes:sharedIds.length>1?20*GB*sharedIds.length:0,dedupSavedBytes:sharedIds.length>1?20*GB*(sharedIds.length-1):0},
+   ollamaAudit:{rootPath:prefs.privacy?'••••':'C:\\Models\\Ollama',validManifests:2,corruptManifests:0,corruptNames:[],missingBlobRefs:0,referencedBlobs:4,orphanBlobs:1,orphanBytes:420*MB,partialBlobs:0,partialBytes:0,totalStoreBytes:28*GB},
    relocations:prefs.privacy?[]:demoRelocations.filter(available),scanId:'ai',activeProcesses:[],totalModels:rows.length,logicalBytes:sum(rows),
    totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0)+(sharedIds.length?20*GB:0),
    sharedBytes:sharedIds.length>1?20*GB:0,duplicateBytes,
@@ -202,13 +203,13 @@ const leftoverEntries=[
  {id:'l4',name:'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\OldToolSync',kind:'run',confidence:'high',info:'→ C:\\Apps\\OldTool\\sync.exe --tray',bytes:0,files:1,days:0}
 ]
 const startupEntries=[
- {id:'s0',name:'SecurityHealth',publisher:'Microsoft Corporation',info:'HKLM Run · Microsoft Corporation · C:\\Windows\\System32\\SecurityHealthSystray.exe',source:'HklmRun',sig:'signed',canToggle:true,isMicrosoft:true,readOnly:false,on:true,admin:true,critical:true},
- {id:'s1',name:'Orbit Launcher',publisher:'Orbit Interactive',info:'HKCU Run · Orbit Interactive · C:\\Apps\\Orbit\\launcher.exe --tray',source:'HkcuRun',sig:'signed',canToggle:true,isMicrosoft:false,readOnly:false,on:true,admin:false,critical:false},
- {id:'s2',name:'Cloud Notes Sync',publisher:'Atelier Software',info:'HKCU Run · Atelier Software · C:\\Apps\\CloudNotes\\sync.exe',source:'HkcuRun',sig:'unsigned',canToggle:true,isMicrosoft:false,readOnly:false,on:false,admin:false,critical:false},
- {id:'s3',name:'DailyWorkspaceBackup',publisher:'Local User',info:'ScheduledTask · \\DailyWorkspaceBackup · C:\\Tools\\backup.exe --logon',source:'ScheduledTask',sig:'unsigned',canToggle:true,isMicrosoft:false,readOnly:false,on:true,admin:false,critical:false},
- {id:'s4',name:'LegacyUpdater',publisher:'',info:'ScheduledTask · \\LegacyUpdater · C:\\Tools\\updater.exe --logon',source:'ScheduledTask',sig:'unsigned',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:true,critical:false},
- {id:'s5',name:'uBlock Origin',publisher:'Firefox',info:'BrowserExtension · Firefox · uBlock@raymondhill.net · v1.60',source:'BrowserExtension',sig:'unchecked',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:false,critical:false},
- {id:'s6',name:'JSON Formatter',publisher:'Edge',info:'BrowserExtension · Edge · bcjindcccaagfpapjjmafapmmgkkhgoa · v0.7.1',source:'BrowserExtension',sig:'unchecked',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:false,critical:false}
+ {id:'s0',name:'SecurityHealth',publisher:'Microsoft Corporation',info:'HKLM Run · Microsoft Corporation · C:\\Windows\\System32\\SecurityHealthSystray.exe',source:'HklmRun',sig:'signed',impact:'low',canToggle:true,isMicrosoft:true,readOnly:false,on:true,admin:true,critical:true},
+ {id:'s1',name:'Orbit Launcher',publisher:'Orbit Interactive',info:'HKCU Run · Orbit Interactive · C:\\Apps\\Orbit\\launcher.exe --tray',source:'HkcuRun',sig:'signed',impact:'high',canToggle:true,isMicrosoft:false,readOnly:false,on:true,admin:false,critical:false},
+ {id:'s2',name:'Cloud Notes Sync',publisher:'Atelier Software',info:'HKCU Run · Atelier Software · C:\\Apps\\CloudNotes\\sync.exe',source:'HkcuRun',sig:'unsigned',impact:'',canToggle:true,isMicrosoft:false,readOnly:false,on:false,admin:false,critical:false},
+ {id:'s3',name:'DailyWorkspaceBackup',publisher:'Local User',info:'ScheduledTask · \\DailyWorkspaceBackup · C:\\Tools\\backup.exe --logon',source:'ScheduledTask',sig:'unsigned',impact:'medium',canToggle:true,isMicrosoft:false,readOnly:false,on:true,admin:false,critical:false},
+ {id:'s4',name:'LegacyUpdater',publisher:'',info:'ScheduledTask · \\LegacyUpdater · C:\\Tools\\updater.exe --logon',source:'ScheduledTask',sig:'unsigned',impact:'medium',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:true,critical:false},
+ {id:'s5',name:'uBlock Origin',publisher:'Firefox',info:'BrowserExtension · Firefox · uBlock@raymondhill.net · v1.60',source:'BrowserExtension',sig:'unchecked',permTags:['all-sites'],permRisk:'high',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:false,critical:false},
+ {id:'s6',name:'JSON Formatter',publisher:'Edge',info:'BrowserExtension · Edge · bcjindcccaagfpapjjmafapmmgkkhgoa · v0.7.1',source:'BrowserExtension',sig:'unchecked',permTags:['low'],permRisk:'low',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:false,critical:false}
 ]
 const demoBookmarks=[
  {id:'bm0',name:'Downloads',path:'C:\\Downloads'},
@@ -220,7 +221,7 @@ let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
 const boots=[new Date(Date.now()-86400000).toISOString(),new Date().toISOString()]
 let filters:{depth:number,id:string,name:string,mask:string,path:string,days:number,enabled:boolean}[]=[]
-type Params={date?:string,depth?:number,profiles?:string[],mask?:string,days?:number,enabled?:boolean,slot?:number,selection?:string[],offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={store?:string,date?:string,depth?:number,profiles?:string[],mask?:string,days?:number,enabled?:boolean,slot?:number,selection?:string[],offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -356,6 +357,17 @@ async function dispatch(method:string,p:Params){
  case 'share.png':simulated();return false
  case 'share.preview':return p
  case 'ai.transfer':simulated(prefs.dict['Demo only. No file was saved.']);throw -32800
+ case 'ai.planStore':{
+  const isOllama=p.store!=='hf'
+  return {
+   platform:isOllama?'Ollama':'HuggingFace',
+   sourceRoot:isOllama?'C:\\Models\\Ollama':'C:\\Models\\Hugging Face',
+   targetPath:isOllama?'D:\\AI-Store\\ollama-models':'D:\\AI-Store\\huggingface-cache',
+   envVar:isOllama?'OLLAMA_MODELS':'HF_HOME',
+   envCommand:isOllama?'setx OLLAMA_MODELS "D:\\AI-Store\\ollama-models"':'setx HF_HOME "D:\\AI-Store\\huggingface-cache"',
+   files:isOllama?24:48,totalBytes:isOllama?28*GB:16*GB,freeBytes:420*GB,enoughSpace:true,junctionSupported:true,busy:false
+  }
+ }
  case 'ai.relocate':simulated(prefs.dict['Demo only. No file was saved.']);return {id:'reloc-demo',junction:true,files:4,bytes:7*GB}
  case 'ai.rollback':{
   if(p.id)removed.add(p.id)
@@ -434,6 +446,7 @@ async function dispatch(method:string,p:Params){
    }
    if(action==='uninstall')return {rows:leftoverEntries.filter(available),scanFailed:false}
    if(action==='preview')return {appName:'Studio Editor',count:1,totalBytes:420*MB,entries:[{path:'AppData\\Local\\StudioEditor',bytes:420*MB,files:84}]}
+   if(action==='footprint')return {bytes:2420*MB,installBytes:2*GB,appDataBytes:420*MB,files:1842,truncated:false}
    if(action==='copy'){
      const row=[...wingetBase.map(x=>({...x,manager:'WinGet'})),...extraPackages].find(x=>x.id===ids[0])
      if(!row)throw new Error()

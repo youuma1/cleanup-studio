@@ -81,11 +81,15 @@ Prefer to explore first? **[Open the offline interactive browser demo](https://y
 
 ### In the local preview
 
-[Dev Space](docs/screenshots/dev-git.png) can check trusted Git projects. Select ignored Node.js output manually after a clean check. Environment profiles can produce a PowerShell script that prompts before each installation. Check the source of every package before running it.
+[Maintenance workflows](docs/screenshots/dashboard.png) run read-only previews across cleanup caches, custom rules, developer stores, AI Radar, Startup, and Updates before asking for step-by-step confirmation.
 
-[Preview folder rules](docs/screenshots/cleanup-rules.png) by filename pattern and age. Choose depth 0–8 and review matches before moving files into app quarantine. A capped scan cannot run. [Undo Center](docs/screenshots/recovery.png) separates history from available restores. [Compare startup snapshots](docs/screenshots/startup-diff.png) or [review a portable environment profile](docs/screenshots/environment-preview.png) without applying changes.
+Disk X-Ray adds a virtualized scroll viewport for 100k+ item lists, compound smart filters (`*.vhdx >10gb >90d`), tree snapshot delta badges, folder bookmarks, and a persistent reusable SHA-256 cache for faster repeat duplicate scans.
 
-AI Radar can copy a standalone GGUF to another drive. Keep the original until the target is verified and tested in your model runner. If you chose quarantine, restore the original in Undo Center. Shared layers and linked files are excluded.
+AI Radar adds `Multimodal (mmproj)` bundle detection, a read-only Ollama store audit (valid/corrupt manifests, missing refs, fail-closed orphans), `OLLAMA_MODELS` / `HF_HOME` relocation planning, verified NTFS/ReFS directory junction moves with emergency rollback, and `4K`/`8K`/`32K`/`128K` VRAM context presets.
+
+Startup adds localized `__MSG__` browser extension names with human-readable permission risk badges, read-only Explorer Shell Extension (`ContextMenuHandlers`) auditing with offline Authenticode checks, publisher grouping, and heuristic startup-impact badges. Installed Apps & Updates add on-demand disk footprint measurement, update policies, preflight free-space checks, MSI/WinGet error diagnostics, and JSON/CSV/HTML inventory export. Standalone print-A4 HTML reports include inline SVG charts with strict offline CSP.
+
+[Dev Space](docs/screenshots/dev-git.png) can check trusted Git projects, inspect Docker `system df`, WSL2 `.vhdx` disks and developer package caches. [Preview folder rules](docs/screenshots/cleanup-rules.png) by filename pattern and age (depth 0–8), [review Undo Center](docs/screenshots/recovery.png), [compare startup snapshots](docs/screenshots/startup-diff.png), or [review a portable environment profile](docs/screenshots/environment-preview.png) without applying changes.
 
 After a scan, [save the checked categories](docs/screenshots/cleanup-selection.png) for each of the four cleanup profiles. Restore them on a later scan to review the available items and their current size. Permanent deletion and the Windows Recycle Bin are excluded.
 
