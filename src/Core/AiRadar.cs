@@ -11,6 +11,8 @@ using System.Threading;
 
 namespace CleanupStudio;
 
+internal sealed record AiScanProgress(string Phase,string Item,long Files,long Bytes,long TotalBytes=0,int Done=0,int Total=0);
+
 internal sealed class AiRadarOptions {
     internal string UserProfile {get;set;}
     internal string LocalAppData {get;set;}
@@ -32,6 +34,8 @@ internal sealed class AiRadarOptions {
     internal int PartialDownloadMinAgeMinutes {get;set;}=AiRadar.DefaultPartialDownloadMinAgeMinutes;
     internal Func<string[]> ActiveProcessProvider {get;set;}
     internal Func<HardwareSnapshot> HardwareProvider {get;set;}
+    internal Action<AiScanProgress> OnProgress {get;set;}
+    internal Action<AiRadarItem> OnItemFound {get;set;}
 }
 
 internal sealed class AiRadarItem {
@@ -63,6 +67,7 @@ internal sealed class AiRadarItem {
     internal bool Linked,Unverified,InventoryOnly,DirectOnly,ExternalLink,Protected;
     internal string Fingerprint,DirectoryDigest;
     internal string PhysicalKey;
+    internal List<(string Path,string Key,long Length)> CachedFileEntries;
     internal bool Reviewable=>!InventoryOnly&&!Busy&&!Partial&&!Unverified&&!Protected&&
         !ProtectedPaths.IsVirtualDiskPath(Path)&&!AiRadar.IsProtectedComfyOutput(Path,ProtectedComfyOutputs);
     internal bool CanDirectDelete=>Reviewable||(DirectOnly&&!Busy&&!Partial&&!Unverified&&!Protected&&
@@ -184,7 +189,10 @@ internal static partial class AiRadar {
         };
     }
 
-    internal static AiRadarResult ScanDefault(string[] customFolders,CancellationToken token){
+    internal static AiRadarResult ScanDefault(string[] customFolders,CancellationToken token)=>
+        ScanDefault(customFolders,token,null,null);
+
+    internal static AiRadarResult ScanDefault(string[] customFolders,CancellationToken token,Action<AiScanProgress> onProgress,Action<AiRadarItem> onItemFound){
         var options=new AiRadarOptions{
             UserProfile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             LocalAppData=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -200,7 +208,9 @@ internal static partial class AiRadar {
             LemonadeCacheEnv=Environment.GetEnvironmentVariable("LEMONADE_CACHE_DIR"),
             LocalAiModelsEnv=Environment.GetEnvironmentVariable("LOCALAI_MODELS_PATH"),
             VllmCacheRootEnv=Environment.GetEnvironmentVariable("VLLM_CACHE_ROOT"),
-            CustomFolders=customFolders??[]
+            CustomFolders=customFolders??[],
+            OnProgress=onProgress,
+            OnItemFound=onItemFound
         };
         return Scan(options,token);
     }
@@ -287,6 +297,14 @@ internal static partial class AiRadar {
         var result=new AiRadarResult();
         result.ActiveProcesses=(options.ActiveProcessProvider??DetectActiveProcesses)();
         var seenPaths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int emittedCount=0;
+        void NotifyFound(){
+            var cb=options.OnItemFound;
+            if(cb==null){emittedCount=result.Items.Count;return;}
+            while(emittedCount<result.Items.Count)cb(result.Items[emittedCount++]);
+        }
+        void ReportStage(string phase,string label,long files=0,long bytes=0,long totalBytes=0,int done=0,int total=0)=>
+            options.OnProgress?.Invoke(new(phase,label??"",files,bytes,totalBytes,done,total));
 
         var ollamaRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var dockerRoots=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -363,18 +381,18 @@ internal static partial class AiRadar {
         // 1. Ollama
         if(!string.IsNullOrWhiteSpace(options.OllamaModelsEnv))TryAddRoot(ollamaRoots,options.OllamaModelsEnv,"Environment",coverage:RootCoverage.Ollama);
         if(!string.IsNullOrWhiteSpace(options.UserProfile))TryAddRoot(ollamaRoots,Path.Combine(options.UserProfile,".ollama","models"),coverage:RootCoverage.Ollama);
-        foreach(var root in ollamaRoots)ScanOllama(root,options.MinModelBytes,result,seenPaths,token);
+        foreach(var root in ollamaRoots){ReportStage("scan","Ollama");ScanOllama(root,options.MinModelBytes,result,seenPaths,token);NotifyFound();}
 
         // 1b. Docker Model Runner (OCI blobs/manifests, read-only inventory to keep Docker Desktop store intact)
         if(!string.IsNullOrWhiteSpace(options.UserProfile))
             TryAddRoot(dockerRoots,Path.Combine(options.UserProfile,".docker","models"),coverage:RootCoverage.DockerModels);
-        foreach(var root in dockerRoots)ScanDockerModelRunner(root,result,seenPaths,token);
+        foreach(var root in dockerRoots){ReportStage("scan","Docker Model Runner");ScanDockerModelRunner(root,result,seenPaths,token);NotifyFound();}
 
         // 2. HuggingFace Hub & ModelScope (models--* and .incomplete only for HF; never datasets--* or configs)
         if(!string.IsNullOrWhiteSpace(options.HfHubCacheEnv))TryAddRoot(hfRoots,options.HfHubCacheEnv,"Environment",coverage:RootCoverage.HuggingFaceHub);
         if(!string.IsNullOrWhiteSpace(options.HfHomeEnv))TryAddRoot(hfRoots,Path.Combine(options.HfHomeEnv,"hub"),"Environment",coverage:RootCoverage.HuggingFaceHub);
         if(!string.IsNullOrWhiteSpace(options.UserProfile))TryAddRoot(hfRoots,Path.Combine(options.UserProfile,".cache","huggingface","hub"),coverage:RootCoverage.HuggingFaceHub);
-        foreach(var root in hfRoots)ScanHuggingFace(root,result,seenPaths,token);
+        foreach(var root in hfRoots){ReportStage("scan","HuggingFace");ScanHuggingFace(root,result,seenPaths,token);NotifyFound();}
 
         if(!string.IsNullOrWhiteSpace(options.ModelScopeCacheEnv)){
             string msHub=Path.Combine(options.ModelScopeCacheEnv,"hub");
@@ -403,7 +421,7 @@ internal static partial class AiRadar {
                 TryAddRoot(lmRoots,configured,"Config");
         }
         if(!string.IsNullOrWhiteSpace(options.LocalAppData))TryAddRoot(lmRoots,Path.Combine(options.LocalAppData,"LM-Studio","models"));
-        foreach(var root in lmRoots)ScanWeightDirectory(root,"LM Studio",LmStudioExtensions,options.MinModelBytes,result,seenPaths,token);
+        foreach(var root in lmRoots){ReportStage("scan","LM Studio");ScanWeightDirectory(root,"LM Studio",LmStudioExtensions,options.MinModelBytes,result,seenPaths,token);NotifyFound();}
 
         // 3b. Modern 2026 Windows LLM / Edge / ONNX runtimes
         if(!string.IsNullOrWhiteSpace(options.LlamaCacheEnv))
@@ -488,8 +506,10 @@ internal static partial class AiRadar {
         // Discover only dedicated model directories, never entire projects or the agent's data.
         void Inventory(string path,string platform){
             if(!TryAddRoot(null,path,cache:platform))return;
+            ReportStage("scan",platform);
             ScanWeightDirectory(path,platform,ModelExtensions,options.MinModelBytes,result,seenPaths,token,
                 skipComfyOutput:true);
+            NotifyFound();
         }
         if(!string.IsNullOrEmpty(options.PortableComfyModels))Inventory(options.PortableComfyModels,"ComfyUI");
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
@@ -519,7 +539,7 @@ internal static partial class AiRadar {
         }
         if(!string.IsNullOrWhiteSpace(options.AppData))TryAddRoot(janRoots,Path.Combine(options.AppData,"Jan","data","models"));
         if(!string.IsNullOrWhiteSpace(options.LocalAppData))TryAddRoot(janRoots,Path.Combine(options.LocalAppData,"Jan","data","models"));
-        foreach(var root in janRoots)ScanWeightDirectory(root,"Jan",LmStudioExtensions,options.MinModelBytes,result,seenPaths,token);
+        foreach(var root in janRoots){ReportStage("scan","Jan");ScanWeightDirectory(root,"Jan",LmStudioExtensions,options.MinModelBytes,result,seenPaths,token);NotifyFound();}
 
         // 6. KoboldCpp & Stable Diffusion / generic GGUF + user custom folders
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
@@ -530,16 +550,19 @@ internal static partial class AiRadar {
         foreach(var (folder,index) in (options.CustomFolders??[]).Select((path,index)=>(path,index)).OrderBy(x=>x.path?.Length)){
             if(!string.IsNullOrWhiteSpace(folder)&&FileGuard.SafeDirectory(folder)&&
                 Directory.Exists(Path.Combine(folder,"manifests"))&&Directory.Exists(Path.Combine(folder,"blobs","sha256"))){
-                if(TryAddRoot(dockerRoots,folder,"Custom",index,coverage:RootCoverage.DockerModels))
-                    ScanDockerModelRunner(folder,result,seenPaths,token);
+                if(TryAddRoot(dockerRoots,folder,"Custom",index,coverage:RootCoverage.DockerModels)){
+                    ReportStage("scan","Docker Model Runner");ScanDockerModelRunner(folder,result,seenPaths,token);NotifyFound();
+                }
             }else if(!string.IsNullOrWhiteSpace(folder)&&FileGuard.SafeDirectory(folder)&&
                 Directory.Exists(Path.Combine(folder,"manifests"))&&Directory.Exists(Path.Combine(folder,"blobs"))){
-                if(TryAddRoot(ollamaRoots,folder,"Custom",index,coverage:RootCoverage.Ollama))
-                    ScanOllama(folder,options.MinModelBytes,result,seenPaths,token);
+                if(TryAddRoot(ollamaRoots,folder,"Custom",index,coverage:RootCoverage.Ollama)){
+                    ReportStage("scan","Ollama");ScanOllama(folder,options.MinModelBytes,result,seenPaths,token);NotifyFound();
+                }
             }else if(!string.IsNullOrWhiteSpace(folder)&&FileGuard.SafeDirectory(folder)&&
                 Directory.EnumerateDirectories(folder,"models--*").Any()){
-                if(TryAddRoot(hfRoots,folder,"Custom",index,coverage:RootCoverage.HuggingFaceHub))
-                    ScanHuggingFace(folder,result,seenPaths,token);
+                if(TryAddRoot(hfRoots,folder,"Custom",index,coverage:RootCoverage.HuggingFaceHub)){
+                    ReportStage("scan","HuggingFace");ScanHuggingFace(folder,result,seenPaths,token);NotifyFound();
+                }
             }else if(!string.IsNullOrWhiteSpace(folder)&&IsComfyRoot(folder)){
                 TryAddRoot(comfyRoots,folder,"Custom",index,coverage:RootCoverage.ComfyRoot);
             }else if(!string.IsNullOrWhiteSpace(folder)&&folder.Contains("kobold",StringComparison.OrdinalIgnoreCase)){
@@ -553,38 +576,54 @@ internal static partial class AiRadar {
             .Select(root=>Path.Combine(root,"output"))
             .Select(path=>{try{return Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)));}catch{return null;}})
             .Where(path=>!string.IsNullOrEmpty(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        foreach(var (path,platform,extensions) in namedWeightRoots)
+        foreach(var (path,platform,extensions) in namedWeightRoots){
+            ReportStage("scan",platform);
             ScanWeightDirectory(path,platform,extensions,options.MinModelBytes,result,seenPaths,token,skipComfyOutput:true,protectedComfyOutputs:protectedComfyOutputs);
+            NotifyFound();
+        }
         foreach(var comfyRoot in comfyRoots){
+            ReportStage("scan","ComfyUI");
             string modelsDir=Path.Combine(comfyRoot,"models");
             if(Directory.Exists(modelsDir)&&FileGuard.SafeDirectory(modelsDir))
                 ScanWeightDirectory(modelsDir,"ComfyUI",ModelExtensions,options.MinModelBytes,result,seenPaths,token,skipComfyOutput:true,protectedComfyOutputs:protectedComfyOutputs);
             else
                 ScanWeightDirectory(comfyRoot,"ComfyUI",ModelExtensions,options.MinModelBytes,result,seenPaths,token,skipComfyOutput:true,protectedComfyOutputs:protectedComfyOutputs);
+            NotifyFound();
 
             // Parse extra_model_paths.yaml as plain text only (never execute as code)
             foreach(var extraDir in ParseComfyExtraModelPaths(Path.Combine(comfyRoot,"extra_model_paths.yaml"),protectedComfyOutputs)){
-                if(TryAddRoot(comfyModelRoots,extraDir,"Config"))
+                if(TryAddRoot(comfyModelRoots,extraDir,"Config")){
                     ScanWeightDirectory(extraDir,"ComfyUI",ModelExtensions,options.MinModelBytes,result,seenPaths,token,skipComfyOutput:true,protectedComfyOutputs:protectedComfyOutputs);
+                    NotifyFound();
+                }
             }
 
             // Show ComfyUI/temp separately as a rebuildable cache; ComfyUI/output is NEVER scanned for cleanup.
             string tempDir=Path.Combine(comfyRoot,"temp");
-            if(Directory.Exists(tempDir)&&FileGuard.SafeDirectory(tempDir))
+            if(Directory.Exists(tempDir)&&FileGuard.SafeDirectory(tempDir)){
                 ScanCacheDir(tempDir,"ComfyUI","ComfyUI · temp",result,seenPaths,token,formatOverride:"comfy-temp",protectedComfyOutputs:protectedComfyOutputs);
+                NotifyFound();
+            }
         }
-        foreach(var root in koboldRoots)ScanWeightDirectory(root,"KoboldCpp",ModelExtensions,options.MinModelBytes,result,seenPaths,token,protectedComfyOutputs:protectedComfyOutputs);
-        foreach(var root in modelRoots)ScanWeightDirectory(root,"GGUF / Models",ModelExtensions,options.MinModelBytes,result,seenPaths,token,skipComfyOutput:true,protectedComfyOutputs:protectedComfyOutputs);
+        foreach(var root in koboldRoots){ReportStage("scan","KoboldCpp");ScanWeightDirectory(root,"KoboldCpp",ModelExtensions,options.MinModelBytes,result,seenPaths,token,protectedComfyOutputs:protectedComfyOutputs);NotifyFound();}
+        foreach(var root in modelRoots){ReportStage("scan","GGUF / Models");ScanWeightDirectory(root,"GGUF / Models",ModelExtensions,options.MinModelBytes,result,seenPaths,token,skipComfyOutput:true,protectedComfyOutputs:protectedComfyOutputs);NotifyFound();}
 
         void Cache(string path,string platform,string label,AiRadarResult output,HashSet<string> seen,CancellationToken ct){
-            if(TryAddRoot(null,path,cache:platform))ScanCacheDir(path,platform,label,output,seen,ct,protectedComfyOutputs:protectedComfyOutputs);
+            if(TryAddRoot(null,path,cache:platform)){
+                ReportStage("scan",label);
+                ScanCacheDir(path,platform,label,output,seen,ct,protectedComfyOutputs:protectedComfyOutputs);
+                NotifyFound();
+            }
         }
         // 7. ML & vLLM Caches (HuggingFace Xet, PyTorch, Triton, vLLM, NVIDIA/CUDA ComputeCache, AI IDE caches)
         if(!string.IsNullOrWhiteSpace(options.HfHomeEnv))
             Cache(Path.Combine(options.HfHomeEnv,"xet"),"HuggingFace","HuggingFace Xet Cache",result,seenPaths,token);
         if(!string.IsNullOrWhiteSpace(options.VllmCacheRootEnv))
-            if(TryAddRoot(null,options.VllmCacheRootEnv,"Environment",cache:"vLLM"))
+            if(TryAddRoot(null,options.VllmCacheRootEnv,"Environment",cache:"vLLM")){
+                ReportStage("scan","vLLM Cache");
                 ScanCacheDir(options.VllmCacheRootEnv,"vLLM","vLLM Cache",result,seenPaths,token,protectedComfyOutputs:protectedComfyOutputs);
+                NotifyFound();
+            }
         if(options.IncludeDefaultCaches){
             if(!string.IsNullOrWhiteSpace(options.UserProfile)){
                 Cache(Path.Combine(options.UserProfile,".cache","huggingface","xet"),"HuggingFace","HuggingFace Xet Cache",result,seenPaths,token);
@@ -629,11 +668,11 @@ internal static partial class AiRadar {
 
         result.TotalModels=result.Items.Count(x=>x.Kind=="model");
         result.LogicalBytes=result.Items.Sum(x=>x.LogicalBytes);
-        result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token,out result.SharedBytes,out var physicalEntries);
+        result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token,out result.SharedBytes,out var physicalEntries,options.OnProgress);
         // Preserve directory locality for reads opened with pinned ancestry.
-        ReadGgufMetadata(result.Items,token);
+        ReadGgufMetadata(result.Items,token,options.OnProgress);
         result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
-        DetectDuplicates(result,token);
+        DetectDuplicates(result,physicalEntries,token,options.OnProgress);
         result.BlobGraph=AiBlobGraph.Build(result.Items,physicalEntries);
         foreach(var item in result.Items){
             var summary=result.BlobGraph.ForModel(item.Id);
@@ -649,15 +688,31 @@ internal static partial class AiRadar {
         return result;
     }
 
-    static void ReadGgufMetadata(IEnumerable<AiRadarItem> items,CancellationToken token){
+    static void ReadGgufMetadata(List<AiRadarItem> items,CancellationToken token,Action<AiScanProgress> onProgress=null){
         FileGuard.DirectoryLease parent=null;
         string directory=null;
+        int total=0;
+        foreach(var item in items){
+            string path=item.PrimaryWeightPath;
+            if(item.Kind=="model"&&!item.CloudOnly&&!string.IsNullOrEmpty(path)&&
+               (item.Format is "gguf" or "ollama"||path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase)))total++;
+        }
+        int done=0;
+        long lastTick=0;
         try {
             foreach(var item in items){
                 token.ThrowIfCancellationRequested();
                 string path=item.PrimaryWeightPath;
                 if(item.Kind!="model"||item.CloudOnly||string.IsNullOrEmpty(path)||
                    (item.Format is not ("gguf" or "ollama")&&!path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase)))continue;
+                done++;
+                if(onProgress!=null){
+                    long now=Environment.TickCount64;
+                    if(done==1||done==total||now-lastTick>=100){
+                        lastTick=now;
+                        onProgress(new("metadata",item.Name??"",done,0,0,done,total));
+                    }
+                }
                 string next=Path.GetDirectoryName(path);
                 if(!string.Equals(next,directory,StringComparison.Ordinal)){
                     parent?.Dispose();

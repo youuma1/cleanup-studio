@@ -725,6 +725,151 @@ internal static class AiDependencyTests {
             check(!partialOrphScan.Items.Any(x=>x.Format=="ollama-orphan"),
                 "Ollama orphan detection fails closed if any manifest failed to parse");
         }
+
+        // 16. Regression tests for AI Radar hang prevention: sparse multi-GB model, junction loop,
+        // corrupt GGUF/safetensors, Ollama shared-blob aliases, streaming progress, and instant mid-hash cancel.
+        TestAiRadarHangAndStreaming(sandbox,check);
+    }
+
+    static void TestAiRadarHangAndStreaming(string sandbox,Action<bool,string> check){
+        // 16a. Large sparse GGUF (2 GiB logical) + corrupt GGUF + corrupt safetensors: bounded read, fast scan, no hang
+        string sparseDir=Directory.CreateDirectory(Path.Combine(sandbox,"ai-sparse-corrupt")).FullName;
+        string sparsePath=Path.Combine(sparseDir,"sparse-2gb.gguf");
+        bool sparseCreated=SparseTestHelper.TryCreateSparseGguf(sparsePath,2L*1024*1024*1024);
+        string corruptGguf=Path.Combine(sparseDir,"corrupt-truncated.gguf");
+        File.WriteAllBytes(corruptGguf,"GGUF\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff\xff\xff\xff\xff"u8.ToArray().Concat(new byte[2000]).ToArray());
+        string corruptSafe=Path.Combine(sparseDir,"corrupt-header.safetensors");
+        File.WriteAllBytes(corruptSafe,new byte[]{0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff}.Concat(new byte[2000]).ToArray());
+
+        // Junction loop inside the same scanned tree (if NTFS allows creating a directory junction)
+        string loopParent=Directory.CreateDirectory(Path.Combine(sparseDir,"nested")).FullName;
+        string loopLink=Path.Combine(loopParent,"loop-back");
+        bool junctionCreated=false;
+        try{
+            var psi=new System.Diagnostics.ProcessStartInfo("cmd.exe"){UseShellExecute=false,CreateNoWindow=true};
+            psi.ArgumentList.Add("/c");psi.ArgumentList.Add("mklink");psi.ArgumentList.Add("/J");
+            psi.ArgumentList.Add(loopLink);psi.ArgumentList.Add(sparseDir);
+            using var p=System.Diagnostics.Process.Start(psi);
+            p?.WaitForExit(5000);
+            junctionCreated=Directory.Exists(loopLink);
+        }catch{}
+
+        var streamed=new System.Collections.Generic.List<AiRadarItem>();
+        var phases=new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+        var sw=System.Diagnostics.Stopwatch.StartNew();
+        var res=AiRadar.Scan(new AiRadarOptions{
+            CustomFolders=[sparseDir],
+            IncludeDefaultCaches=false,
+            ActiveProcessProvider=()=>[],
+            MinModelBytes=1000,
+            OnItemFound=item=>streamed.Add(item),
+            OnProgress=p=>phases.Add(p.Phase)
+        },CancellationToken.None);
+        sw.Stop();
+        check(sw.ElapsedMilliseconds<5000,"AI Radar scans sparse 2 GiB + corrupt files + junction loop without hanging ("+sw.ElapsedMilliseconds+" ms)");
+        check(streamed.Count==res.Items.Count&&streamed.Count>=(sparseCreated?3:2),"AI Radar streams discovered items via OnItemFound");
+        check(phases.Contains("scan")&&phases.Contains("inspect")&&phases.Contains("metadata"),"AI Radar emits scan/inspect/metadata phases");
+        check(res.Items.Any(i=>i.Path.Equals(corruptGguf,StringComparison.OrdinalIgnoreCase)&&i.Gguf==null),
+            "Corrupt/truncated GGUF header fails safely without crashing or hanging");
+        check(res.Items.Any(i=>i.Path.Equals(corruptSafe,StringComparison.OrdinalIgnoreCase)),
+            "Corrupt safetensors header does not block or crash scan");
+        if(sparseCreated){
+            var sp=res.Items.SingleOrDefault(i=>i.Path.Equals(sparsePath,StringComparison.OrdinalIgnoreCase));
+            check(sp!=null&&sp.SizeBytes==2L*1024*1024*1024&&sp.Gguf==null,"Sparse 2 GiB GGUF scanned cleanly with bounded header read");
+        }
+        if(junctionCreated){
+            check(res.Skipped>=1,"Directory junction loop skipped safely without infinite recursion");
+            try{Directory.Delete(loopLink);}catch{}
+        }
+
+        // 16b. Two Ollama tags pointing at the exact same physical blob are shared-blob aliases, NOT independent duplicates
+        string olProf=Directory.CreateDirectory(Path.Combine(sandbox,"ai-ollama-aliases")).FullName;
+        string olBlobs=Directory.CreateDirectory(Path.Combine(olProf,".ollama","models","blobs")).FullName;
+        string olMan=Directory.CreateDirectory(Path.Combine(olProf,".ollama","models","manifests","registry.ollama.ai","library","qwen")).FullName;
+        byte[] sharedPayload=new byte[512*1024];
+        new Random(42).NextBytes(sharedPayload);
+        string blobHex=Convert.ToHexStringLower(SHA256.HashData(sharedPayload));
+        File.WriteAllBytes(Path.Combine(olBlobs,"sha256-"+blobHex),sharedPayload);
+        string manifestJson=JsonSerializer.Serialize(new{layers=new[]{new{digest="sha256:"+blobHex}}});
+        File.WriteAllText(Path.Combine(olMan,"latest"),manifestJson);
+        File.WriteAllText(Path.Combine(olMan,"32b"),manifestJson);
+        var aliasPhases=new System.Collections.Generic.List<AiScanProgress>();
+        var aliasScan=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=olProf,LocalAppData=Path.Combine(olProf,"local"),
+            IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],MinModelBytes=1000,
+            OnProgress=p=>aliasPhases.Add(p)
+        },CancellationToken.None);
+        check(aliasScan.Items.Count==2&&aliasScan.DuplicateGroupCount==0&&aliasScan.DuplicateBytes==0&&
+              !aliasPhases.Any(p=>p.Phase=="hash"),
+            "Ollama tags sharing the same physical blob skip SHA-256 hashing and report 0 duplicate bytes");
+
+        // 16c. Genuine independent duplicate copies emit live hash progress and cancel cleanly mid-hash, then re-scan cleanly
+        string dupHashDir=Directory.CreateDirectory(Path.Combine(sandbox,"ai-hash-cancel")).FullName;
+        byte[] dupBuf=new byte[4*1024*1024];
+        for(int i=0;i<dupBuf.Length;i++)dupBuf[i]=(byte)((i*31)&0xFF);
+        File.WriteAllBytes(Path.Combine(dupHashDir,"copy-a.gguf"),dupBuf);
+        File.WriteAllBytes(Path.Combine(dupHashDir,"copy-b.gguf"),dupBuf);
+        using var cancelCts=new CancellationTokenSource();
+        bool sawHashPhase=false,cancelledMidHash=false;
+        try{
+            AiRadar.Scan(new AiRadarOptions{
+                CustomFolders=[dupHashDir],IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],MinModelBytes=1000,
+                OnProgress=p=>{
+                    if(p.Phase=="hash"&&p.TotalBytes==dupBuf.Length*2L){
+                        sawHashPhase=true;
+                        cancelCts.Cancel();
+                    }
+                }
+            },cancelCts.Token);
+        }catch(OperationCanceledException){cancelledMidHash=true;}
+        check(sawHashPhase&&cancelledMidHash,"AI Radar emits determinate hash progress and cancels cleanly mid-hash");
+
+        // Immediate re-scan after cancel succeeds cleanly and detects the duplicate pair
+        var rescan=AiRadar.Scan(new AiRadarOptions{
+            CustomFolders=[dupHashDir],IncludeDefaultCaches=false,ActiveProcessProvider=()=>[],MinModelBytes=1000
+        },CancellationToken.None);
+        check(rescan.DuplicateGroupCount==1&&rescan.DuplicateBytes==dupBuf.Length,
+            "AI Radar quick re-scan after cancellation completes cleanly and finds duplicate pair");
+
+        // 16d. Single-pass cache scan verifies identically under VerifyPlan (fail-closed if modified)
+        string cacheProf=Directory.CreateDirectory(Path.Combine(sandbox,"ai-cache-singlepass")).FullName;
+        string torchDir=Directory.CreateDirectory(Path.Combine(cacheProf,".cache","torch","hub")).FullName;
+        string cacheFile=Path.Combine(torchDir,"weights.pt");
+        File.WriteAllBytes(cacheFile,new byte[4096]);
+        var cacheScan=AiRadar.Scan(new AiRadarOptions{
+            UserProfile=cacheProf,LocalAppData=Path.Combine(cacheProf,"local"),AppData=Path.Combine(cacheProf,"roaming"),
+            IncludeDefaultCaches=true,ActiveProcessProvider=()=>[],MinModelBytes=1000
+        },CancellationToken.None);
+        var torchItem=cacheScan.Items.SingleOrDefault(i=>i.Platform=="PyTorch"&&i.Kind=="cache");
+        check(torchItem!=null&&torchItem.DirectoryDigest!=null&&torchItem.Fingerprint!=null&&torchItem.CachedFileEntries==null,
+            "Cache directory scanned in single pass with digest/fingerprint ready and temp entries released");
+        AiRadar.VerifyPlan([torchItem],cacheScan.Items,CancellationToken.None,direct:true);
+        File.WriteAllBytes(cacheFile,new byte[4097]);
+        bool cacheChangedRejected=false;
+        try{AiRadar.VerifyPlan([torchItem],cacheScan.Items,CancellationToken.None,direct:true);}
+        catch(InvalidOperationException){cacheChangedRejected=true;}
+        check(cacheChangedRejected,"Modified cache directory still rejected fail-closed by VerifyPlan");
+    }
+}
+
+internal static class SparseTestHelper {
+    const uint FsctlSetSparse=0x000900C4;
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError=true)]
+    static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle hDevice,uint dwIoControlCode,
+        IntPtr lpInBuffer,int nInBufferSize,IntPtr lpOutBuffer,int nOutBufferSize,out int lpBytesReturned,IntPtr lpOverlapped);
+    internal static bool TryCreateSparseGguf(string path,long logicalLength){
+        try{
+            using var fs=new FileStream(path,FileMode.Create,FileAccess.ReadWrite,FileShare.None);
+            if(!DeviceIoControl(fs.SafeFileHandle,FsctlSetSparse,IntPtr.Zero,0,IntPtr.Zero,0,out _,IntPtr.Zero))return false;
+            fs.SetLength(logicalLength);
+            fs.Position=0;
+            fs.Write("GGUF\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"u8);
+            fs.Flush();
+            return true;
+        }catch{
+            try{if(File.Exists(path))File.Delete(path);}catch{}
+            return false;
+        }
     }
 }
 

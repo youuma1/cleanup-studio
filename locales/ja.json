@@ -1002,5 +1002,10 @@
   "No leftovers found for this app.": "このアプリの残留フォルダは見つかりませんでした。",
   "Minimalism": "ミニマル",
   "Laptop & Battery": "ノート PC と省電力",
-  "Quick profiles": "クイックプロファイル"
+  "Quick profiles": "クイックプロファイル",
+  "Checking duplicate models (SHA-256)": "重複モデルを検証中 (SHA-256)",
+  "Reading model metadata": "モデルのメタデータを読み取り中",
+  "Scanning AI folders": "AI フォルダをスキャン中",
+  "Discovered so far": "これまでの検出量",
+  "Scanning models and caches across local AI runtimes…": "ローカル AI ランタイムのモデルとキャッシュを検索中…"
 }

@@ -1,6 +1,8 @@
 using System;
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -41,16 +43,20 @@ internal static partial class AiRadar {
         }finally{ArrayPool<byte>.Shared.Return(buffer,clearArray:true);}
     }
 
-    static string ComputeFileSha256(string path,CancellationToken token){
-        const int BufferSize=262144;
+    static string ComputeFileSha256(string path,CancellationToken token,Action<long> onBytes=null){
+        const int BufferSize=1024*1024;
         using var verified=FileGuard.OpenRegularRead(path,false,true,sequentialScan:true);
         using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer=ArrayPool<byte>.Shared.Rent(BufferSize);
         try{
             int read;
-            while((read=verified.Stream.Read(buffer,0,BufferSize))>0){
+            while(true){
+                token.ThrowIfCancellationRequested();
+                read=verified.Stream.Read(buffer,0,BufferSize);
+                if(read<=0)break;
                 token.ThrowIfCancellationRequested();
                 hash.AppendData(buffer,0,read);
+                onBytes?.Invoke(read);
             }
             return Convert.ToHexStringLower(hash.GetHashAndReset());
         }finally{ArrayPool<byte>.Shared.Return(buffer,clearArray:true);}
@@ -90,6 +96,23 @@ internal static partial class AiRadar {
 
     sealed record DirectoryPlan(List<ScanEntry> Files,List<ScanEntry> Directories,List<ScanEntry> Links);
 
+    static string ComputeDirectoryDigest(IEnumerable<ScanEntry> files,IEnumerable<ScanEntry> directories,IEnumerable<ScanEntry> links,CancellationToken token){
+        // A content fingerprint alone cannot detect renames, empty directories or new links.
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        void Append(IEnumerable<ScanEntry> entries,char kind){
+            foreach(var entry in entries.OrderBy(e=>e.Path,StringComparer.Ordinal)){
+                token.ThrowIfCancellationRequested();
+                if(!entry.HasIdentity)throw new IOException("missingFileIdentity");
+                string record=FormattableString.Invariant($"{kind}{entry.Path.Length}:{entry.Path}:{entry.Id.Key}:{entry.Length}:{entry.Created.Ticks}:{entry.Written.Ticks}\n");
+                hash.AppendData(System.Text.Encoding.UTF8.GetBytes(record));
+            }
+        }
+        Append(files,'F');
+        Append(directories,'D');
+        Append(links,'L');
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
     static DirectoryPlan InspectDirectory(AiRadarItem item,CancellationToken token){
         var root=FileGuard.Capture(item.Path,true);
         if(item.Expected is not {HasIdentity:true}||item.Expected.Id!=root.Id)
@@ -115,20 +138,7 @@ internal static partial class AiRadar {
                 throw new IOException("incompleteScan");
         }
         if(plan.Files.Sum(f=>f.Length)!=item.SizeBytes)throw new IOException("changedSinceScan");
-        // A content fingerprint alone cannot detect renames, empty directories or new links.
-        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        void Append(IEnumerable<ScanEntry> entries,char kind){
-            foreach(var entry in entries.OrderBy(e=>e.Path,StringComparer.Ordinal)){
-                token.ThrowIfCancellationRequested();
-                if(!entry.HasIdentity)throw new IOException("missingFileIdentity");
-                string record=FormattableString.Invariant($"{kind}{entry.Path.Length}:{entry.Path}:{entry.Id.Key}:{entry.Length}:{entry.Created.Ticks}:{entry.Written.Ticks}\n");
-                hash.AppendData(System.Text.Encoding.UTF8.GetBytes(record));
-            }
-        }
-        Append(plan.Files,'F');
-        Append(plan.Directories,'D');
-        Append(plan.Links,'L');
-        string digest=Convert.ToHexString(hash.GetHashAndReset());
+        string digest=ComputeDirectoryDigest(plan.Files,plan.Directories,plan.Links,token);
         item.DirectoryDigest??=digest;
         if(item.DirectoryDigest!=digest)throw new IOException("changedSinceScan");
         return plan;
@@ -178,8 +188,7 @@ internal static partial class AiRadar {
             string singleHash;
             try{singleHash=sample?ComputeSampleSha256(item.Path,token):ComputeFileSha256(item.Path,token);}
             catch(OperationCanceledException){throw;}
-            catch(IOException){return null;}
-            catch(UnauthorizedAccessException){return null;}
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception){return null;}
             return new ModelIdentity{
                 ContentHash=HashText("\n"+item.SizeBytes+"\n"+singleHash),
                 PhysicalSignature=HashText(item.PhysicalKey),
@@ -196,8 +205,7 @@ internal static partial class AiRadar {
             string hash;
             try {hash=sample?ComputeSampleSha256(file.Path,token):ComputeFileSha256(file.Path,token);}
             catch(OperationCanceledException){throw;}
-            catch(IOException){return null;}
-            catch(UnauthorizedAccessException){return null;}
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception){return null;}
             bytes+=file.Length;
             string relative=item.IsDirectory?file.Relative.Replace('/','\\').ToLowerInvariant():"";
             content.Add(relative+"\n"+file.Length+"\n"+hash);
@@ -216,12 +224,23 @@ internal static partial class AiRadar {
         List<AiRadarItem> items,
         CancellationToken token,
         out long sharedBytes,
-        out Dictionary<string,PhysicalBlobEntry> physicalEntries){
+        out Dictionary<string,PhysicalBlobEntry> physicalEntries,
+        Action<AiScanProgress> onProgress=null,
+        bool reverify=false){
         var physical=new Dictionary<string,long>(items.Count,StringComparer.Ordinal);
         var entries=new Dictionary<string,PhysicalBlobEntry>(items.Count,StringComparer.Ordinal);
         physicalEntries=entries;
         var shared=new HashSet<string>(StringComparer.Ordinal);
         using var identities=new FileGuard.IdentityReader();
+        long lastProgressTick=0;
+        void ReportInspect(int idx,string name){
+            if(onProgress==null)return;
+            long now=Environment.TickCount64;
+            if(idx==0||idx==items.Count-1||now-lastProgressTick>=120){
+                lastProgressTick=now;
+                onProgress(new("inspect",name??"",idx+1,0,0,idx+1,items.Count));
+            }
+        }
         string RecordPhysical(AiRadarItem item,string path,long length,string key,uint links){
             if(links>1){item.Linked=true;shared.Add(key);}
             if(!physical.TryAdd(key,length))shared.Add(key);
@@ -244,6 +263,40 @@ internal static partial class AiRadar {
             entry.Paths?.Add(path);
             if(ProtectedPaths.IsVirtualDiskPath(path))item.Unverified=true;
             return key;
+        }
+        void ProcessDirectoryOrBundle(AiRadarItem item){
+            if(!reverify&&item.Kind=="cache"&&item.IsDirectory){
+                var cached=item.CachedFileEntries;
+                item.CachedFileEntries=null;
+                if(cached!=null&&cached.Count>0){
+                    var cachedKeys=new List<string>(cached.Count);
+                    foreach(var (cPath,cKey,cLen) in cached){
+                        token.ThrowIfCancellationRequested();
+                        RecordPhysical(item,cPath,cLen,cKey,1);
+                        cachedKeys.Add(cKey+":"+cLen);
+                    }
+                    if(cachedKeys.Count>1)cachedKeys.Sort(StringComparer.Ordinal);
+                    item.Fingerprint=HashText(cachedKeys.Count==1?cachedKeys[0]:string.Join("\n",cachedKeys));
+                    return;
+                }
+                if(item.Unverified)return;
+            }
+            item.CachedFileEntries=null;
+            var files=ModelFiles(item,token);
+            if(files==null){item.Unverified=true;return;}
+            var keys=new List<string>(files.Count);
+            foreach(var file in files){
+                token.ThrowIfCancellationRequested();
+                if(!identities.TryRead(file.Path,out var id,out var links)){
+                    item.Unverified=true;
+                    continue;
+                }
+                string k=id.Key;
+                RecordPhysical(item,file.Path,file.Length,k,links);
+                keys.Add(k+":"+file.Length);
+            }
+            if(keys.Count>1)keys.Sort(StringComparer.Ordinal);
+            item.Fingerprint=HashText(keys.Count==1?keys[0]:string.Join("\n",keys));
         }
         List<int> singleIndices=null;
         for(int idx=0;idx<items.Count;idx++){
@@ -276,6 +329,7 @@ internal static partial class AiRadar {
             for(int idx=0;idx<items.Count;idx++){
                 token.ThrowIfCancellationRequested();
                 var item=items[idx];
+                ReportInspect(idx,item.Name);
                 if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
                 if(!item.IsDirectory&&(item.Blocks==null||item.Blocks.Length==0)){
                     var res=probed[pIdx++];
@@ -286,24 +340,13 @@ internal static partial class AiRadar {
                     item.Fingerprint=HashKeyAndLength(key,res.Length);
                     continue;
                 }
-                var files=ModelFiles(item,token);
-                if(files==null){item.Unverified=true;continue;}
-                var keys=new List<string>(files.Count);
-                foreach(var file in files){
-                    if(!identities.TryRead(file.Path,out var id,out var links)){
-                        item.Unverified=true;
-                        continue;
-                    }
-                    string k=id.Key;
-                    RecordPhysical(item,file.Path,file.Length,k,links);
-                    keys.Add(k+":"+file.Length);
-                }
-                if(keys.Count>1)keys.Sort(StringComparer.Ordinal);
-                item.Fingerprint=HashText(keys.Count==1?keys[0]:string.Join("\n",keys));
+                ProcessDirectoryOrBundle(item);
             }
         }else{
-            foreach(var item in items){
+            for(int idx=0;idx<items.Count;idx++){
                 token.ThrowIfCancellationRequested();
+                var item=items[idx];
+                ReportInspect(idx,item.Name);
                 if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
                 if(!item.IsDirectory&&(item.Blocks==null||item.Blocks.Length==0)){
                     if(!identities.TryRead(item.Path,out var singleId,out var singleLinks,out long singleLength)){
@@ -316,20 +359,7 @@ internal static partial class AiRadar {
                     item.Fingerprint=HashKeyAndLength(key,singleLength);
                     continue;
                 }
-                var files=ModelFiles(item,token);
-                if(files==null){item.Unverified=true;continue;}
-                var keys=new List<string>(files.Count);
-                foreach(var file in files){
-                    if(!identities.TryRead(file.Path,out var id,out var links)){
-                        item.Unverified=true;
-                        continue;
-                    }
-                    string k=id.Key;
-                    RecordPhysical(item,file.Path,file.Length,k,links);
-                    keys.Add(k+":"+file.Length);
-                }
-                if(keys.Count>1)keys.Sort(StringComparer.Ordinal);
-                item.Fingerprint=HashText(keys.Count==1?keys[0]:string.Join("\n",keys));
+                ProcessDirectoryOrBundle(item);
             }
         }
         sharedBytes=shared.Sum(key=>physical[key]);
@@ -345,7 +375,7 @@ internal static partial class AiRadar {
             var before=item.Fingerprint;
             bool eligible=direct?item.CanDirectDelete:item.Reviewable;
             if(!eligible||before==null)throw new InvalidOperationException();
-            ComputeUniqueTotalBytes([item],token,out _,out _);
+            ComputeUniqueTotalBytes([item],token,out _,out _,reverify:true);
             eligible=direct?item.CanDirectDelete:item.Reviewable;
             if(!eligible||item.Fingerprint!=before){
                 item.Unverified=true;
@@ -356,62 +386,201 @@ internal static partial class AiRadar {
         }
     }
 
-    static void DetectDuplicates(AiRadarResult result,CancellationToken token){
+    sealed class DupCandidate {
+        internal AiRadarItem Item;
+        internal List<ModelFile> Files;
+        internal List<string> FilePhysicalKeys;
+        internal string WeightPhysicalSig;
+        internal string FullPhysicalSig;
+        internal long TotalBytes;
+    }
+
+    static DupCandidate PrepareCandidate(AiRadarItem item,CancellationToken token){
+        if(item.CloudOnly)return null;
+        List<ModelFile> files;
+        List<string> physKeys;
+        if(!item.IsDirectory&&(item.Blocks==null||item.Blocks.Length==0)&&
+           item.Expected!=null&&!string.IsNullOrEmpty(item.PhysicalKey)&&!string.IsNullOrEmpty(item.Path)){
+            files=[new ModelFile{Path=item.Path,Length=item.SizeBytes}];
+            physKeys=[item.PhysicalKey];
+        }else{
+            files=ModelFiles(item,token);
+            if(files==null||files.Count==0)return null;
+            physKeys=new List<string>(files.Count);
+            foreach(var f in files)physKeys.Add(PhysicalFileKey(f.Path));
+        }
+        // For Ollama models, blocks hold the actual weight blobs while files[0] is the tiny manifest.
+        // Two Ollama tags pointing at the exact same physical blobs are shared-blob aliases, not independent copies.
+        var weightKeys=item.Platform=="Ollama"&&!item.IsDirectory&&files.Count>1
+            ?physKeys.Skip(1).OrderBy(k=>k,StringComparer.Ordinal)
+            :physKeys.OrderBy(k=>k,StringComparer.Ordinal);
+        var fullKeys=physKeys.OrderBy(k=>k,StringComparer.Ordinal);
+        long bytes=0;
+        for(int i=0;i<files.Count;i++)bytes+=files[i].Length;
+        return new DupCandidate{
+            Item=item,
+            Files=files,
+            FilePhysicalKeys=physKeys,
+            WeightPhysicalSig=HashText(string.Join("\n",weightKeys)),
+            FullPhysicalSig=HashText(string.Join("\n",fullKeys)),
+            TotalBytes=bytes
+        };
+    }
+
+    static string BuildContentHash(DupCandidate candidate,ConcurrentDictionary<string,string> hashCache){
+        if(!candidate.Item.IsDirectory&&candidate.Files.Count==1){
+            if(!hashCache.TryGetValue(candidate.FilePhysicalKeys[0],out string h)||h==null)return null;
+            return HashText("\n"+candidate.Files[0].Length+"\n"+h);
+        }
+        var content=new List<string>(candidate.Files.Count);
+        for(int i=0;i<candidate.Files.Count;i++){
+            if(!hashCache.TryGetValue(candidate.FilePhysicalKeys[i],out string h)||h==null)return null;
+            string relative=candidate.Item.IsDirectory?candidate.Files[i].Relative.Replace('/','\\').ToLowerInvariant():"";
+            content.Add(relative+"\n"+candidate.Files[i].Length+"\n"+h);
+        }
+        content.Sort(StringComparer.Ordinal);
+        return HashText(string.Join("\n--\n",content));
+    }
+
+    static void DetectDuplicates(AiRadarResult result,Dictionary<string,PhysicalBlobEntry> physicalEntries,CancellationToken token,Action<AiScanProgress> onProgress=null){
         long duplicateReclaimable=0;
         int duplicateGroups=0;
         int crossEcoGroups=0;
+
+        var sampleGroups=new List<List<DupCandidate>>();
+        var sampleCache=new ConcurrentDictionary<string,string>(StringComparer.Ordinal);
         foreach(var sizeGroup in result.Items.Where(i=>i.Kind=="model"&&!i.Linked&&!i.Unverified&&i.SizeBytes>0).GroupBy(i=>i.SizeBytes).Where(g=>g.Count()>=2)){
-            var groupList=sizeGroup.ToList();
-            int parallelism=DuplicateFinder.HashParallelism(groupList[0].Path);
-            // Sampling only rejects mismatches. Groups and reclaim plans require full SHA-256.
-            List<AiRadarItem> candidates=groupList;
+            token.ThrowIfCancellationRequested();
+            var prepared=new List<DupCandidate>();
+            foreach(var item in sizeGroup){
+                token.ThrowIfCancellationRequested();
+                var cand=PrepareCandidate(item,token);
+                if(cand!=null)prepared.Add(cand);
+            }
+            if(prepared.Count<2)continue;
+            // Skip groups whose models all point to the exact same physical weight files (e.g. Ollama aliases).
+            if(prepared.Select(c=>c.WeightPhysicalSig).Distinct(StringComparer.Ordinal).Count()<2)continue;
+
             if(sizeGroup.Key>3*SampleWindow){
-                var sampled=new List<(AiRadarItem item,string hash)>(groupList.Count);
-                if(parallelism>1&&groupList.Count>=2){
-                    System.Threading.Tasks.Parallel.ForEach(groupList,new System.Threading.Tasks.ParallelOptions{
-                        CancellationToken=token,MaxDegreeOfParallelism=parallelism
-                    },item=>{
-                        string h=ModelSignature(item,token,sample:true,useCachedSingleFile:true)?.ContentHash;
-                        if(h!=null)lock(sampled)sampled.Add((item,h));
-                    });
-                }else{
-                    foreach(var item in groupList){
-                        token.ThrowIfCancellationRequested();
-                        string h=ModelSignature(item,token,sample:true,useCachedSingleFile:true)?.ContentHash;
-                        if(h!=null)sampled.Add((item,h));
+                var uniqueSampleFiles=new Dictionary<string,string>(StringComparer.Ordinal);
+                foreach(var cand in prepared){
+                    for(int i=0;i<cand.Files.Count;i++){
+                        string pk=cand.FilePhysicalKeys[i];
+                        if(!sampleCache.ContainsKey(pk))uniqueSampleFiles.TryAdd(pk,cand.Files[i].Path);
                     }
                 }
-                candidates=sampled.GroupBy(x=>x.hash,StringComparer.Ordinal).Where(g=>g.Count()>1).SelectMany(g=>g.Select(x=>x.item)).ToList();
-            }
-            if(candidates.Count<2)continue;
-            var entries=new List<(AiRadarItem item,ModelIdentity identity)>(candidates.Count);
-            if(parallelism>1&&candidates.Count>=2){
-                System.Threading.Tasks.Parallel.ForEach(candidates,new System.Threading.Tasks.ParallelOptions{
-                    CancellationToken=token,MaxDegreeOfParallelism=parallelism
-                },item=>{
-                    var identity=ModelSignature(item,token,sample:false,useCachedSingleFile:true);
-                    if(identity!=null)lock(entries)entries.Add((item,identity));
-                });
+                int parallelism=DuplicateFinder.HashParallelism(prepared[0].Item.Path);
+                if(parallelism>1&&uniqueSampleFiles.Count>=2){
+                    System.Threading.Tasks.Parallel.ForEach(uniqueSampleFiles,new System.Threading.Tasks.ParallelOptions{
+                        CancellationToken=token,MaxDegreeOfParallelism=parallelism
+                    },kv=>{
+                        try{sampleCache[kv.Key]=ComputeSampleSha256(kv.Value,token);}
+                        catch(OperationCanceledException){throw;}
+                        catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception){sampleCache[kv.Key]=null;}
+                    });
+                }else{
+                    foreach(var kv in uniqueSampleFiles){
+                        token.ThrowIfCancellationRequested();
+                        try{sampleCache[kv.Key]=ComputeSampleSha256(kv.Value,token);}
+                        catch(OperationCanceledException){throw;}
+                        catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception){sampleCache[kv.Key]=null;}
+                    }
+                }
+                foreach(var sampleCluster in prepared
+                    .Select(c=>(Candidate:c,Hash:BuildContentHash(c,sampleCache)))
+                    .Where(x=>x.Hash!=null)
+                    .GroupBy(x=>x.Hash,StringComparer.Ordinal)
+                    .Where(g=>g.Count()>=2)){
+                    var list=sampleCluster.Select(x=>x.Candidate).ToList();
+                    if(list.Select(c=>c.WeightPhysicalSig).Distinct(StringComparer.Ordinal).Count()>=2)
+                        sampleGroups.Add(list);
+                }
             }else{
-                foreach(var item in candidates){
-                    token.ThrowIfCancellationRequested();
-                    var identity=ModelSignature(item,token,sample:false,useCachedSingleFile:true);
-                    if(identity!=null)entries.Add((item,identity));
+                sampleGroups.Add(prepared);
+            }
+        }
+
+        if(sampleGroups.Count==0){
+            result.DuplicateBytes=0;
+            result.DuplicateGroupCount=0;
+            result.CrossEcosystemDuplicateGroups=0;
+            return;
+        }
+
+        // Deduplicate full-file SHA-256 work by physical file key across all surviving candidate groups
+        // and stream live byte progress so large models never appear frozen.
+        var fullHashFiles=new List<(string Key,string Path,long Length,string Label)>();
+        var scheduledKeys=new HashSet<string>(StringComparer.Ordinal);
+        long totalHashBytes=0;
+        foreach(var grp in sampleGroups){
+            foreach(var cand in grp){
+                for(int i=0;i<cand.Files.Count;i++){
+                    string pk=cand.FilePhysicalKeys[i];
+                    if(scheduledKeys.Add(pk)){
+                        fullHashFiles.Add((pk,cand.Files[i].Path,cand.Files[i].Length,cand.Item.Name??""));
+                        totalHashBytes+=cand.Files[i].Length;
+                    }
                 }
             }
-            foreach(var contentGroup in entries.GroupBy(e=>e.identity.ContentHash,StringComparer.Ordinal).Where(g=>g.Count()>=2)){
-                var uniquePhysical=contentGroup.Select(e=>e.identity.PhysicalSignature).Distinct(StringComparer.Ordinal).Count();
+        }
+
+        var fullCache=new ConcurrentDictionary<string,string>(StringComparer.Ordinal);
+        long hashedBytes=0;
+        int hashedFiles=0;
+        long lastTick=0;
+        object progressGate=new();
+        void ReportHash(string label,long delta,bool force=false){
+            long current=delta!=0?Interlocked.Add(ref hashedBytes,delta):Volatile.Read(ref hashedBytes);
+            if(onProgress==null)return;
+            long now=Environment.TickCount64;
+            if(!force&&now-Volatile.Read(ref lastTick)<100)return;
+            lock(progressGate){
+                if(!force&&now-lastTick<100)return;
+                lastTick=now;
+                onProgress(new("hash",label??"",Volatile.Read(ref hashedFiles),current,totalHashBytes,Volatile.Read(ref hashedFiles),fullHashFiles.Count));
+            }
+        }
+        if(fullHashFiles.Count>0)ReportHash(fullHashFiles[0].Label,0,force:true);
+
+        int fullParallelism=fullHashFiles.Count>=2?DuplicateFinder.HashParallelism(fullHashFiles[0].Path):1;
+        void HashOne((string Key,string Path,long Length,string Label) entry){
+            token.ThrowIfCancellationRequested();
+            try{
+                fullCache[entry.Key]=ComputeFileSha256(entry.Path,token,delta=>ReportHash(entry.Label,delta));
+            }catch(OperationCanceledException){throw;}
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception){
+                fullCache[entry.Key]=null;
+            }
+            Interlocked.Increment(ref hashedFiles);
+            ReportHash(entry.Label,0,force:true);
+        }
+        if(fullParallelism>1&&fullHashFiles.Count>=2){
+            System.Threading.Tasks.Parallel.ForEach(fullHashFiles,new System.Threading.Tasks.ParallelOptions{
+                CancellationToken=token,MaxDegreeOfParallelism=fullParallelism
+            },HashOne);
+        }else{
+            foreach(var entry in fullHashFiles)HashOne(entry);
+        }
+
+        foreach(var grp in sampleGroups){
+            var entries=new List<(DupCandidate Candidate,string ContentHash)>(grp.Count);
+            foreach(var cand in grp){
+                string contentHash=BuildContentHash(cand,fullCache);
+                if(contentHash!=null)entries.Add((cand,contentHash));
+            }
+            foreach(var contentGroup in entries.GroupBy(e=>e.ContentHash,StringComparer.Ordinal).Where(g=>g.Count()>=2)){
+                int uniquePhysical=contentGroup.Select(e=>e.Candidate.WeightPhysicalSig).Distinct(StringComparer.Ordinal).Count();
                 if(uniquePhysical<2)continue;
                 var matches=contentGroup.ToArray();
                 string groupId=contentGroup.Key;
-                bool crossEco=matches.Select(m=>m.item.Platform).Distinct(StringComparer.OrdinalIgnoreCase).Count()>=2;
+                bool crossEco=matches.Select(m=>m.Candidate.Item.Platform).Distinct(StringComparer.OrdinalIgnoreCase).Count()>=2;
                 foreach(var m in matches){
-                    m.item.DuplicateGroup=groupId;
-                    m.item.CrossEcosystemDuplicate=crossEco;
+                    m.Candidate.Item.DuplicateGroup=groupId;
+                    m.Candidate.Item.CrossEcosystemDuplicate=crossEco;
                 }
                 duplicateGroups++;
                 if(crossEco)crossEcoGroups++;
-                duplicateReclaimable+=(long)(uniquePhysical-1)*matches[0].identity.Bytes;
+                duplicateReclaimable+=(long)(uniquePhysical-1)*matches[0].Candidate.TotalBytes;
             }
         }
         result.DuplicateBytes=duplicateReclaimable;

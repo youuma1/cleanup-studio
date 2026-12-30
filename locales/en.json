@@ -1002,5 +1002,10 @@
   "No leftovers found for this app.": "No leftovers found for this app.",
   "Minimalism": "Minimalism",
   "Laptop & Battery": "Laptop & Battery",
-  "Quick profiles": "Quick profiles"
+  "Quick profiles": "Quick profiles",
+  "Checking duplicate models (SHA-256)": "Checking duplicate models (SHA-256)",
+  "Reading model metadata": "Reading model metadata",
+  "Scanning AI folders": "Scanning AI folders",
+  "Discovered so far": "Discovered so far",
+  "Scanning models and caches across local AI runtimes…": "Scanning models and caches across local AI runtimes…"
 }

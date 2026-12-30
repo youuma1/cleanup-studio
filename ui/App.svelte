@@ -417,15 +417,25 @@
     {:else}
      {t('Moving to quarantine…')}
     {/if}
+   {:else if meter.phase==='hash'}
+    {t('Checking duplicate models (SHA-256)')}{meter.totalBytes&&meter.totalBytes>0?' · '+size(meter.bytes)+' / '+size(meter.totalBytes):''}{meter.item&&!prefs.privacy?' · '+meter.item:''}
+   {:else if meter.phase==='metadata'}
+    {t('Reading model metadata')}{meter.totalFiles?' · '+meter.files.toLocaleString(prefs.lang)+'/'+meter.totalFiles.toLocaleString(prefs.lang):''}{meter.item&&!prefs.privacy?' · '+meter.item:''}
+   {:else if meter.phase==='inspect'}
+    {t('Checking…')}{meter.totalFiles?' · '+meter.files.toLocaleString(prefs.lang)+'/'+meter.totalFiles.toLocaleString(prefs.lang):''}{meter.item&&!prefs.privacy?' · '+meter.item:''}
    {:else if meter.directories||meter.files>0||meter.bytes>0}
     {meter.phase==='map'?t('Building disk map'):meter.phase==='snapshot'?t('Comparing snapshots'):meter.phase==='verify'?t('Checking…'):busy==='sweeper'?t('Scanned'):t('Scanning')} · {t('Files')} {meter.files.toLocaleString(prefs.lang)}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories.toLocaleString(prefs.lang):''} · {size(meter.bytes)}{meter.item&&!prefs.privacy?' · '+meter.item:''}
+   {:else if meter.item&&!prefs.privacy}
+    {t('Scanning')} · {meter.item}
    {:else}
     {t('Preparing…')}
    {/if}
   </strong>
   <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
-  {#if meter.action==='transfer'&&meter.totalBytes&&meter.totalBytes>0&&meter.bytes>0}
+  {#if meter.totalBytes&&meter.totalBytes>0&&meter.bytes>0}
    <progress aria-label={t('Progress')} max={meter.totalBytes} value={Math.min(meter.bytes,meter.totalBytes)}></progress>
+  {:else if meter.totalFiles&&meter.totalFiles>0&&meter.files>0&&(meter.phase==='metadata'||meter.phase==='inspect')}
+   <progress aria-label={t('Progress')} max={meter.totalFiles} value={Math.min(meter.files,meter.totalFiles)}></progress>
   {:else}
    <progress aria-label={t('Progress')}></progress>
   {/if}

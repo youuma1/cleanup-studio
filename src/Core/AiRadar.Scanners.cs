@@ -295,18 +295,23 @@ internal static partial class AiRadar {
             if(!Directory.Exists(FileGuard.NativePath(blobsDir))||!FileGuard.SafeDirectory(blobsDir))return false;
             string blobsPrefix=blobsDir+"\\";
             string snapshotsPrefix=snapshotsDir+"\\";
-            var stack=new Stack<string>();
-            stack.Push(normModel);
+            var stack=new Stack<(string Dir,int Depth)>();
+            var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase){normModel};
+            int seen=0;
+            stack.Push((normModel,0));
             while(stack.Count>0){
                 token.ThrowIfCancellationRequested();
-                string cur=stack.Pop();
+                var (cur,depth)=stack.Pop();
+                if(depth>64)return false;
                 foreach(string entry in Directory.EnumerateFileSystemEntries(FileGuard.NativePath(cur))){
                     token.ThrowIfCancellationRequested();
+                    if(++seen>200_000)return false;
                     string cleanEntry=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(entry));
                     var attr=File.GetAttributes(entry);
                     if((attr&FileAttributes.Directory)!=0){
                         if((attr&FileAttributes.ReparsePoint)!=0)return false;
-                        stack.Push(cleanEntry);
+                        if(!visited.Add(cleanEntry))return false;
+                        stack.Push((cleanEntry,depth+1));
                         continue;
                     }
                     if((attr&FileAttributes.ReparsePoint)!=0){
@@ -336,19 +341,24 @@ internal static partial class AiRadar {
         if(!HasOnlyInternalHfSymlinks(modelDir,token,out symlinks,out hasIncomplete))return null;
         try{
             string normModel=Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(modelDir)));
-            var stack=new Stack<string>();
-            stack.Push(normModel);
+            var stack=new Stack<(string Dir,int Depth)>();
+            var visited=new HashSet<string>(StringComparer.OrdinalIgnoreCase){normModel};
+            int seen=0;
+            stack.Push((normModel,0));
             while(stack.Count>0){
                 token.ThrowIfCancellationRequested();
-                string cur=stack.Pop();
+                var (cur,depth)=stack.Pop();
+                if(depth>64)return null;
                 foreach(string entry in Directory.EnumerateFileSystemEntries(FileGuard.NativePath(cur))){
                     token.ThrowIfCancellationRequested();
+                    if(++seen>200_000)return null;
                     string cleanEntry=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(entry));
                     var attr=File.GetAttributes(entry);
                     if((attr&FileAttributes.Directory)!=0){
                         if((attr&FileAttributes.ReparsePoint)!=0)return null;
+                        if(!visited.Add(cleanEntry))return null;
                         dirs.Add(cleanEntry);
-                        stack.Push(cleanEntry);
+                        stack.Push((cleanEntry,depth+1));
                         continue;
                     }
                     if((attr&FileAttributes.ReparsePoint)!=0)continue;
@@ -827,16 +837,30 @@ internal static partial class AiRadar {
         if(!seenPaths.Add(normalized))return;
         var totals=new ScanTotals();
         long totalBytes=0;
-        int files=0;
+        var fileEntries=new List<ScanEntry>();
+        var dirEntries=new List<ScanEntry>();
+        bool allHaveIds=true;
         DateTime latest=DateTime.MinValue;
-        foreach(var item in FastScanner.Walk(normalized,totals,token,false,false,DateTime.MinValue,false)){
-            if(item.Directory)continue;
-            files++;
+        foreach(var item in FastScanner.Walk(normalized,totals,token,false,false,DateTime.MinValue,true)){
+            if(!item.HasIdentity)allHaveIds=false;
+            if(item.Directory){
+                dirEntries.Add(item);
+                continue;
+            }
+            fileEntries.Add(item);
             totalBytes+=item.Length;
             if(item.Written>latest)latest=item.Written;
         }
         RecordTotals(result,platform,totals);
-        if(files==0||totalBytes<=0)return;
+        if(fileEntries.Count==0||totalBytes<=0)return;
+        bool clean=allHaveIds&&totals.FirstError==null&&!totals.RootUnavailable&&totals.Errors==0&&totals.Skipped==0&&totals.CloudOnly==0;
+        string digest=null;
+        List<(string Path,string Key,long Length)> cached=null;
+        if(clean){
+            digest=ComputeDirectoryDigest(fileEntries,dirEntries,Array.Empty<ScanEntry>(),token);
+            cached=new List<(string,string,long)>(fileEntries.Count);
+            foreach(var f in fileEntries)cached.Add((f.Path,f.Id.Key,f.Length));
+        }
         result.Items.Add(new AiRadarItem{
             Platform=platform,
             Kind="cache",
@@ -846,7 +870,10 @@ internal static partial class AiRadar {
             SizeBytes=totalBytes,
             UniqueBytes=totalBytes,
             LastUsedUtc=latest==DateTime.MinValue?DateTime.UtcNow:latest,
-            IsDirectory=true
+            IsDirectory=true,
+            DirectoryDigest=digest,
+            CachedFileEntries=cached,
+            Unverified=!clean
         });
     }
 }
