@@ -676,6 +676,31 @@ internal sealed partial class Shell {
                 await Task.Run(()=>FileGuard.WriteNewText(destination,".txt",text),token);
                 return true;
             }
+            case "trust.bundle":{
+                if(p.TryGetProperty("preview",out _))
+                    return new {files=SupportBundle.EntryNames};
+                if(!p.GetProperty("save").GetBoolean())throw new FormatException();
+                using var dialog=new SaveFileDialog{
+                    FileName=$"CleanupStudio-SupportBundle-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
+                    Filter="ZIP|*.zip",
+                    DefaultExt="zip",
+                    DereferenceLinks=false
+                };
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
+                string destination=dialog.FileName;
+                await Task.Run(()=>{
+                    Dictionary<string,string> errors;
+                    lock(lastSourceErrors)errors=new Dictionary<string,string>(lastSourceErrors,StringComparer.OrdinalIgnoreCase);
+                    var diag=SupportDiagnostics.Collect(Program.BuildVersion,Cli.DetectDistribution(),AppSettings.IsPortable,errors);
+                    var health=SystemHealth.Inspect(token,includeDiskMeasure:false);
+                    var audit=auditLog.Load(privacy:false);
+                    int rulesCount=filters.Load().Count;
+                    var bundleInput=new SupportBundle.Inputs(Program.BuildVersion,Cli.DetectDistribution(),AppSettings.IsPortable,
+                        prefs,diag,health,audit,rulesCount,0);
+                    SupportBundle.WriteZip(destination,bundleInput);
+                },token);
+                return true;
+            }
             case "updates.check":return await CheckRelease(token);
             case "updates.auto":{
                 var next=AppSettings.Normalize(prefs);

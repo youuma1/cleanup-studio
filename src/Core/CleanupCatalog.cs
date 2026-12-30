@@ -99,7 +99,7 @@ namespace CleanupStudio {
 
     internal static class CleanupCatalog {
         internal static readonly string[] EmptyStrings=[];
-        internal static readonly string[] ChromiumCacheSubdirs=new[]{"Cache","Code Cache","GPUCache"};
+        internal static readonly string[] ChromiumCacheSubdirs=BrowserProfileInspector.ChromiumCacheDirs;
         internal static readonly string[] FirefoxCacheSubdirs=new[]{"cache2"};
         static readonly Regex ChromiumProfileName=new Regex(@"^Profile [0-9]+$",RegexOptions.Compiled);
 

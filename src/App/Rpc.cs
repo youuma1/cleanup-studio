@@ -244,7 +244,7 @@ internal static class Rpc {
                 Require(count==0||(count==1&&p.GetProperty("token").GetString() is {Length:>0 and <=128}));break;
             case "report":case "trust.export":
                 Require(count==2);p.GetProperty("privacy").GetBoolean();p.GetProperty("json").GetBoolean();break;
-            case "trust.diagnostics":
+            case "trust.diagnostics":case "trust.bundle":
                 Require(count==1);
                 if(p.TryGetProperty("preview",out var preview))Require(preview.GetBoolean());
                 else p.GetProperty("save").GetBoolean();

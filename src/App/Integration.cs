@@ -47,12 +47,12 @@ internal static class Cli {
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --updates-json [--include-unknown] [--privacy] [--output <file.json>] [--silent] | --diagnose-sources [--json] [--output <file>] [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --updates-json [--include-unknown] [--privacy] [--output <file.json>] [--silent] | --diagnose-sources [--json] [--output <file>] [--silent] | --support-bundle <file.zip> [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
         bool scanJson=args.Contains("--scan-json"),reportMode=args.Contains("--report"),vaultCheck=args.Contains("--quarantine-check");
-        bool supportDiag=args.Contains("--support-diagnostics"),appsJson=args.Contains("--apps-json"),startupJson=args.Contains("--startup-json");
+        bool supportDiag=args.Contains("--support-diagnostics"),supportBundle=args.Contains("--support-bundle"),appsJson=args.Contains("--apps-json"),startupJson=args.Contains("--startup-json");
         bool devJson=args.Contains("--dev-json"),rulesJson=args.Contains("--rules-json");
         bool appsExport=args.Contains("--apps-export"),validateProfile=args.Contains("--validate-profile");
         bool updatesJson=args.Contains("--updates-json"),diagnoseSources=args.Contains("--diagnose-sources");
@@ -85,8 +85,28 @@ internal static class Cli {
                 WriteOutput(json,outFile,".json",silent);
             }
             if(args is ["--diagnostics-json"]){Print(inputs==null?new Telemetry().Sample():inputs.Diagnostics(),redact:privacy);return 0;}
-            int modes=(scanJson?1:0)+(appsJson?1:0)+(appsExport?1:0)+(updatesJson?1:0)+(diagnoseSources?1:0)+(validateProfile?1:0)+(startupJson?1:0)+(devJson?1:0)+(rulesJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
+            int modes=(scanJson?1:0)+(appsJson?1:0)+(appsExport?1:0)+(updatesJson?1:0)+(diagnoseSources?1:0)+(supportBundle?1:0)+(validateProfile?1:0)+(startupJson?1:0)+(devJson?1:0)+(rulesJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
             if(modes>1)return 2;
+            if(supportBundle){
+                string bundlePath=null;
+                for(int i=0;i<args.Length;i++){
+                    if(args[i]=="--silent")continue;
+                    if(args[i]=="--support-bundle"){if(!ReadOutput(args,ref i,ref bundlePath))return 2;continue;}
+                    return 2;
+                }
+                if(string.IsNullOrWhiteSpace(bundlePath))return 2;
+                var diag=SupportDiagnostics.Collect(
+                    Program.BuildVersion,inputs?.Distribution??DetectDistribution(),AppSettings.IsPortable,
+                    env:inputs?.ProbeEnv,winGetAvailable:inputs?.WinGetAvailable);
+                var health=SystemHealth.Inspect(default,includeDiskMeasure:false);
+                var recentAudit=new AuditLogStore(local).Load(privacy:false);
+                int rulesCount=new HistoryFile<Shell.Filter>(AppSettings.AppDataDirectory(local),"cleanup-filters.json").Load().Count;
+                SupportBundle.WriteZip(Path.GetFullPath(bundlePath),new SupportBundle.Inputs(
+                    Program.BuildVersion,inputs?.Distribution??DetectDistribution(),AppSettings.IsPortable,
+                    settings,diag,health,recentAudit,rulesCount,0,inputs?.ProbeEnv));
+                if(!silent)Console.WriteLine(JsonSerializer.Serialize(new{created=true,entries=SupportBundle.EntryNames}));
+                return 0;
+            }
             if(updatesJson){
                 bool includeUnk=false;
                 for(int i=0;i<args.Length;i++){

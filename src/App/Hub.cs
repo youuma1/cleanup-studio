@@ -111,7 +111,21 @@ internal sealed partial class Shell {
                 canToggle=x.CanToggle,isMicrosoft=x.IsMicrosoft,readOnly=!x.CanToggle,
                 on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray(),
             "appx"=>(await StoreApp.Query(token)).Select(x=>new {id=AddRow(items,x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray(),
-            "storage"=>new {rows=Array.Empty<object>(),storage=SystemStorageAnalyzer.Explain(token),readiness=Readiness.Check()},
+            "storage"=>new {
+                rows=Array.Empty<object>(),
+                storage=SystemStorageAnalyzer.Explain(token),
+                readiness=Readiness.Check(),
+                health=SystemHealth.Inspect(token),
+                browsers=BrowserProfileInspector.InspectDefault(token).Select((b,i)=>new{
+                    browser=b.Browser,
+                    profile=prefs.Privacy?$"Profile #{i+1}":b.ProfileName,
+                    running=b.Running,
+                    bytes=b.CleanableCacheBytes,
+                    files=b.CacheFiles,
+                    caches=b.CacheFoldersFound,
+                    protectedData=b.ProtectedDataPresent
+                }).ToArray()
+            },
             "pins"=>await ListPins(items,token),
             "history"=>WinGet.ReadHistory().OrderByDescending(x=>x.Utc).Select(x=>{
                 var reverse=UpdateSources.Reverse(x);
