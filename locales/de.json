@@ -1085,5 +1085,6 @@
   "Junction supported": "Junction unterstützt",
   "Environment variable recommended": "Umgebungsvariable empfohlen",
   "Environment variable": "Umgebungsvariable",
-  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Grobe Schätzung (~10 % VRAM und ~20 % RAM für System und Anzeige reserviert)."
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Grobe Schätzung (~10 % VRAM und ~20 % RAM für System und Anzeige reserviert).",
+  "Smart filter": "Smart-Filter"
 }

@@ -1085,5 +1085,6 @@
   "Junction supported": "Compatible con junction",
   "Environment variable recommended": "Variable de entorno recomendada",
   "Environment variable": "Variable de entorno",
-  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Estimación aproximada (~10 % de VRAM y ~20 % de RAM reservados para el sistema y la pantalla)."
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Estimación aproximada (~10 % de VRAM y ~20 % de RAM reservados para el sistema y la pantalla).",
+  "Smart filter": "Filtro inteligente"
 }

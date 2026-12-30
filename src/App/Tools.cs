@@ -287,7 +287,7 @@ internal sealed partial class Shell {
             if(string.IsNullOrEmpty(path))throw new OperationCanceledException();
             if(!FileGuard.SafeDirectory(path)||DevSpace.Protected(path))throw new IOException();
             IProgress<(long Files,long Bytes)> hashMeter=new Progress<(long Files,long Bytes)>(m=>Notify("meter",new {files=m.Files,bytes=m.Bytes},request.Id));
-            var scan=await Task.Run(()=>DuplicateFinder.Find(path,token,null,(f,b)=>hashMeter.Report((f,b))),token);
+            var scan=await Task.Run(()=>DuplicateFinder.Find(path,token,null,(f,b)=>hashMeter.Report((f,b)),DuplicateHashCache.Default(Workflow.Local)),token);
             return FormatDuplicateGroups(scan.Groups,matches);
         }
         if(plan==null||plan.Id==Guid.Empty||plan.Id!=p.GetProperty("planId").GetGuid()||plan.IsExpired(Environment.TickCount64))throw new IOException();

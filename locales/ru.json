@@ -1085,5 +1085,6 @@
   "Junction supported": "Поддерживается junction",
   "Environment variable recommended": "Рекомендуется переменная среды",
   "Environment variable": "Переменная среды",
-  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Примерная оценка (~10% VRAM и ~20% RAM зарезервировано под ОС и экран)."
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Примерная оценка (~10% VRAM и ~20% RAM зарезервировано под ОС и экран).",
+  "Smart filter": "Умный фильтр"
 }

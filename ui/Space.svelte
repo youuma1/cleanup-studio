@@ -7,8 +7,9 @@
  import ForecastCard from './ForecastCard.svelte'
  import StorageChangesCard from './StorageChangesCard.svelte'
  import DeveloperStorage from './DeveloperStorage.svelte'
+ import VirtualList from './VirtualList.svelte'
  import {call,perform} from './rpc'
- import {searchMatcher} from './command-search'
+ import {buildFilterMatcher,parseFilterQuery} from './filter-query'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
  type ExtStat={ext:string,bytes:number,files:number}
  type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,files?:number,directories?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,extensions?:ExtStat[]|null,ru?:string}
@@ -42,8 +43,7 @@
  type Shot={id:string,name:string,date:string,path:string,bytes:number}
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
  let drives=$state<Drive[]>([]),bookmarks=$state<Bookmark[]>([]),shots=$state<Shot[]>([]),shotsLoaded=$state(false),diff=$state<Diff>()
- let listOffset=$state(0)
- const listPageSize=80
+ let vlist=$state<{scrollToIndex:(i:number)=>void}>()
  let drivesFailed=$state(false),driveRetry=$state(0)
  let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state(''),treeQuery=$state(''),minSize=$state(0),minAgeDays=$state(0),viewMode=$state<'treemap'|'sunburst'|'list'>('treemap')
  let sortBy=$state<'size'|'name'|'kind'|'date'>('size'),sortDir=$state<'asc'|'desc'>('desc')
@@ -60,11 +60,11 @@
  })
  let rows=$derived.by(()=>{
    if(tab===0&&treeQuery.trim()){
-     const matches=searchMatcher(treeQuery)
-     return page.rows.filter(r=>matches(title(r)))
+     const matches=buildFilterMatcher(treeQuery)
+     return page.rows.filter(r=>matches(r,title(r)))
    }
    if(tab!==2)return page.rows
-   const matches=searchMatcher(query)
+   const matches=buildFilterMatcher(query)
    const ageCutoff=minAgeDays>0?Date.now()-minAgeDays*86400000:0
    const filtered=page.rows.filter(r=>{
      if(!(privacy||!extension||suffix(r)===extension))return false
@@ -74,7 +74,7 @@
        const ts=r.date?Date.parse(r.date):NaN
        if(!Number.isFinite(ts)||ts>ageCutoff)return false
      }
-     return matches(title(r))
+     return matches(r,title(r))
    })
    const dir=sortDir==='asc'?1:-1
    return filtered.sort((x,y)=>{
@@ -90,6 +90,18 @@
      return (tx-ty)*dir
    })
  })
+ const filteredExtSummary=$derived.by(()=>{
+   if(tab!==2||privacy||!rows.length)return []
+   const totals=new Map<string,{bytes:number,count:number}>()
+   for(const r of rows){
+     const ext=suffix(r)||'—'
+     const cur=totals.get(ext)??{bytes:0,count:0}
+     cur.bytes+=r.bytes;cur.count++
+     totals.set(ext,cur)
+   }
+   return [...totals].sort((a,b)=>b[1].bytes-a[1].bytes).slice(0,6)
+ })
+ const queryHasStructured=$derived(parseFilterQuery(tab===0?treeQuery:query).hasStructured)
  const signed=(n:number)=>(n>0?'+':n<0?'−':'')+size(Math.abs(n))
  $effect(()=>{
    void privacy;void refreshKey
@@ -111,7 +123,13 @@
    }
    return ()=>{active=false}
  })
- $effect(()=>{void rows;listOffset=0})
+ function focusRow(id:string){
+   selected=id
+   const idx=rows.findIndex(r=>r.id===id)
+   if(idx>=0&&vlist){vlist.scrollToIndex(idx);return}
+   const row=document.getElementById(id)?.parentElement,list=row?.parentElement
+   if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top
+ }
  function addBookmark(currentFolder=false){run(async()=>{
    bookmarks=await call<Bookmark[]>('disk.bookmarks.add',currentFolder?{current:true}:{})
  })}
@@ -324,7 +342,8 @@
   </div>
   <div class="bar tree-meta">
    <p>{t('Direct files')} · {size(current.self??0)}</p>
-   {#if page.rows.length>3}<input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={treeQuery}/>{/if}
+   {#if page.rows.length>3}<input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')+' (*.vhdx >1gb >90d)'} bind:value={treeQuery}/>{/if}
+   {#if treeQuery.trim()}<b role="status">{rows.length} / {page.rows.length} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</b>{/if}
    {#if onFindDuplicates&&!disabled&&!privacy&&trail.length>1}<button type="button" disabled={!!busy} onclick={()=>onFindDuplicates?.(current.id)}>{t('Find duplicates here')}</button>{/if}
   </div>
  {:else if category}
@@ -348,7 +367,7 @@
   </div>
  {:else if tab===2&&disk.largest}
   <div class="bar file-filters">
-   <input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
+   <input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')+' (*.vhdx >10gb >90d)'} bind:value={query}/>
    <select class="file-kind" aria-label={t('Type')} bind:value={kind}>
     <option value="">{t('All types')}</option>
     {#each Object.entries(fileKinds) as [key,text]}<option value={key}>{text}</option>{/each}
@@ -378,8 +397,18 @@
    </select>
    <button onclick={()=>sortDir=sortDir==='desc'?'asc':'desc'} title={t('Sort')} aria-label={t('Sort')}>{sortDir==='desc'?'↓':'↑'}</button>
    <b role="status">{rows.length} / {page.total} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</b>
+   {#if queryHasStructured}<span class="pill-badge" style:--tone="var(--c-cyan)">{t('Smart filter')}</span>{/if}
    {#if query||kind||extension||minSize||minAgeDays}<button onclick={()=>{query='';kind=extension='';minSize=minAgeDays=0}}>{t('Clear')}</button>{/if}
   </div>
+  {#if filteredExtSummary.length>1&&(query.trim()||kind||minSize||minAgeDays)}
+   <div class="ext-chips filter-summary">
+    {#each filteredExtSummary as [ext,stat]}
+     <button type="button" class="ext-chip" onclick={()=>{if(ext!=='—')extension=extension===ext?'':ext}}>
+      <code>{ext}</code><b>{size(stat.bytes)}</b><small>×{stat.count}</small>
+     </button>
+    {/each}
+   </div>
+  {/if}
  {:else if tab===5}
  <div class="bar"><div class="segmented">{#each [t('24 hours'),t('7 days'),t('30 days')] as label,i}
    <button aria-pressed={windowIndex===i} class={{ active: windowIndex===i }} onclick={()=>{windowIndex=i;show(5)}}>{label}</button>
@@ -394,37 +423,29 @@
    {#key viewMode+':'+tab+':'+tiles[0]?.id}
    {#if viewMode==='sunburst'}
     <Sunburst items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
-      choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}}
+      choose={focusRow}
       canOpen={id=>{const row=tiles.find(r=>r.id===id);return !!(row&&(row.category||row.folder))}}
       open={id=>open(tiles.find(r=>r.id===id)!)}/>
    {:else}
     <Treemap items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
-      choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(tiles.find(r=>r.id===id)!)}/>
+      choose={focusRow} open={id=>open(tiles.find(r=>r.id===id)!)}/>
    {/if}
    {/key}
   {/if}
  <h3>{title(current)}</h3>
  <div class={['xray-grid', { split: !!choice }]}>
- <div class="list">
- {#if rows.length>listPageSize}
-  <div class="bar">
-   <button type="button" disabled={!listOffset} onclick={()=>listOffset=Math.max(0,listOffset-listPageSize)}><ChevronLeft/>{t('Previous page')}</button>
-   <span role="status">{listOffset+1}–{Math.min(listOffset+listPageSize,rows.length)} / {rows.length}</span>
-   <button type="button" disabled={listOffset+listPageSize>=rows.length} onclick={()=>listOffset+=listPageSize}>{t('Next page')}<ChevronRight/></button>
-  </div>
- {/if}
- {#each rows.slice(listOffset,listOffset+listPageSize) as r}
-  <div class={['entry', { chosen: selected===r.id }]}>
+ {#snippet rowEntry(r:Row,compact:boolean)}
+  <div class={['entry', { chosen: selected===r.id, compact }]}>
    <button class="item" aria-pressed={selected===r.id} title={title(r)} id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
     {#if r.category||tab===4}
-     <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={Math.max(0,Math.min(100,100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk.branch.node.bytes)||1)))+'%'}/></svg>
+     <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={Math.max(0,Math.min(100,100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk?.branch.node.bytes)||1)))+'%'}/></svg>
     {/if}
     {#if r.date}<time>{new Date(r.date).toLocaleDateString(document.documentElement.lang)}</time>{/if}
-    {#if r.fresh}<em>{t('New')}</em>{:else if r.delta}<em>{signed(r.delta)}</em>{/if}
+    {#if r.fresh}<span class="delta-pill fresh">{t('New')}</span>{:else if r.delta}<span class={['delta-pill', { up: r.delta>0, down: r.delta<0 }]}>{signed(r.delta)}</span>{/if}
     <b>{size(r.bytes)}{#if r.physical!=null&&r.physical<r.bytes} ({t('On disk')} {size(r.physical)}){/if}</b>
    </button>
-   {#if selected===r.id&&tab>=2&&tab!==4&&!privacy&&!r.locked}
+   {#if !compact&&selected===r.id&&tab>=2&&tab!==4&&!privacy&&!r.locked}
     <div class="file-actions">
      <button onclick={()=>action('shell.openApprovedLocation')}>{t('Explorer')}</button>
      <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
@@ -434,14 +455,26 @@
    {/if}
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>
+ {/snippet}
+ {#if rows.length>80}
+  <VirtualList bind:this={vlist} items={rows} itemHeight={44} height={360}>
+   {#snippet row(r)}
+    {@render rowEntry(r,true)}
+   {/snippet}
+  </VirtualList>
  {:else}
-  {#if tab===2&&(query.trim()||kind||extension||minSize||minAgeDays)}
-   <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{query='';kind=extension='';minSize=minAgeDays=0}}>{t('Reset')}</button></div>
-  {:else if tab===0&&treeQuery.trim()}
-   <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>treeQuery=''}>{t('Reset')}</button></div>
-  {:else}<p>{t('No entries')}</p>{/if}
- {/each}
- </div>
+  <div class="list">
+  {#each rows as r (r.id)}
+   {@render rowEntry(r,false)}
+  {:else}
+   {#if tab===2&&(query.trim()||kind||extension||minSize||minAgeDays)}
+    <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{query='';kind=extension='';minSize=minAgeDays=0}}>{t('Reset')}</button></div>
+   {:else if tab===0&&treeQuery.trim()}
+    <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>treeQuery=''}>{t('Reset')}</button></div>
+   {:else}<p>{t('No entries')}</p>{/if}
+  {/each}
+  </div>
+ {/if}
  {#if choice}
   <aside class="xray-inspector" aria-label={t('Inspector')}>
    <div class="row" style="justify-content:space-between">
@@ -475,10 +508,11 @@
    <div class="xi-actions">
     {#if choice.category||choice.folder}<button class="primary" onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
     {#if choice.folder&&onFindDuplicates&&!disabled&&!privacy}<button disabled={!!busy} onclick={()=>choice&&onFindDuplicates?.(choice.id)}>{t('Find duplicates here')}</button>{/if}
-    {#if !privacy&&!choice.category&&!choice.locked&&tab<2}
+    {#if !privacy&&!choice.category&&!choice.locked}
      <button onclick={()=>action('shell.openApprovedLocation')}>{t('Show in Explorer')}</button>
      <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
      <button onclick={()=>action('disk.exclude')}>{t('Exclude')}</button>
+     {#if tab>=2&&tab!==4}<button onclick={()=>run(async()=>{await perform('disk',[choice.id]);disk=undefined;message=t('Quarantined · space not freed');await badge().catch(()=>{})})}>{t('Move to Quarantine')}</button>{/if}
     {/if}
    </div>
   </aside>
@@ -616,7 +650,7 @@
  .intro strong{padding:7px 13px;background:var(--surface-recessed);border:0;border-radius:999px;font-size:13px;color:var(--muted)}
  p,time,pre{color:var(--muted);font-size:14px}
  pre{overflow:auto}
- em,code,h3,.summary b{color:var(--mint);font-style:normal}
+ code,h3,.summary b{color:var(--mint);font-style:normal}
  .summary b{font-size:25px}
  .list{max-height:335px;overflow:auto;margin-top:16px}
  .drive-meter{display:flex;color:var(--mint);align-items:center}
@@ -626,6 +660,12 @@
  .file-search{flex:1 1 150px;min-width:125px}
  .file-actions{order:1;display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;padding:0 10px 10px}
  .entry{flex-wrap:wrap;border-bottom:1px solid var(--hairline)}
+ .entry.compact{height:44px;flex-wrap:nowrap;overflow:hidden}
+ .delta-pill{flex:none;font-size:11px;font-weight:620;padding:2px 7px;border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums}
+ .delta-pill.fresh{background:color-mix(in srgb,var(--c-sky) 18%,transparent);color:var(--c-sky)}
+ .delta-pill.up{background:color-mix(in srgb,var(--c-coral,#d9534f) 18%,transparent);color:var(--c-coral,#d9534f)}
+ .delta-pill.down{background:color-mix(in srgb,var(--c-emerald) 18%,transparent);color:var(--c-emerald)}
+ .filter-summary{margin:4px 0 8px}
  .chosen{background:var(--tint)}
  .item{flex:1;min-width:0;color:var(--ink);background:transparent}
  span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
@@ -633,7 +673,7 @@
  label span{white-space:normal;overflow-wrap:anywhere}
  label b{width:auto}
  .item b{min-width:90px;text-align:right}
- .item time,.item em{white-space:nowrap}
+ .item time{white-space:nowrap}
  .item[aria-pressed=true] span{white-space:normal;overflow-wrap:anywhere}
  @media(max-width:1150px){.item{flex-wrap:wrap}.item span{flex-basis:40%}}
  svg{color:var(--blue)}

@@ -1085,5 +1085,6 @@
   "Junction supported": "ジャンクション対応",
   "Environment variable recommended": "環境変数の使用を推奨",
   "Environment variable": "環境変数",
-  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "概算値（OS と表示用に VRAM 約 10%、RAM 約 20% を予約）。"
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "概算値（OS と表示用に VRAM 約 10%、RAM 約 20% を予約）。",
+  "Smart filter": "スマートフィルター"
 }

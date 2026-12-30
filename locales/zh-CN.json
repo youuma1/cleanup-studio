@@ -1085,5 +1085,6 @@
   "Junction supported": "支持目录联接 (Junction)",
   "Environment variable recommended": "建议使用环境变量",
   "Environment variable": "环境变量",
-  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "近似估算（为系统和显示预留约 10% 显存与 20% 内存）。"
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "近似估算（为系统和显示预留约 10% 显存与 20% 内存）。",
+  "Smart filter": "智能筛选"
 }

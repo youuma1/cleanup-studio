@@ -1085,5 +1085,6 @@
   "Junction supported": "Podpora junction",
   "Environment variable recommended": "Doporučena proměnná prostředí",
   "Environment variable": "Proměnná prostředí",
-  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Přibližný odhad (~10 % VRAM a ~20 % RAM vyhrazeno pro systém a obraz)."
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Přibližný odhad (~10 % VRAM a ~20 % RAM vyhrazeno pro systém a obraz).",
+  "Smart filter": "Chytrý filtr"
 }

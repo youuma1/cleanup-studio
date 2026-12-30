@@ -364,5 +364,30 @@ Build Cache     48        0         4.25GiB   4.25GiB
         var plan=Shell.PlanStorageRelocation("Ollama",ollamaRoot,planTarget,10_000_000,false,default,[]);
         check(plan.EnvVarName=="OLLAMA_MODELS"&&plan.EnoughSpace&&plan.Files==4&&plan.EnvCommand.Contains("OLLAMA_MODELS"),
             "Store relocation planner computes space, env command and junction feasibility");
+        // Phase 1.2: Reusable SHA-256 duplicate cache hit & invalidation on mtime/size change
+        var dupDir=Directory.CreateDirectory(Path.Combine(root,"dup-cache-dir")).FullName;
+        var payload=new byte[1_200_000];
+        new Random(42).NextBytes(payload);
+        var f1=Path.Combine(dupDir,"alpha.bin");
+        var f2=Path.Combine(dupDir,"beta.bin");
+        File.WriteAllBytes(f1,payload);
+        File.WriteAllBytes(f2,payload);
+        var cachePath=Path.Combine(root,"dup-hash-cache.json");
+        var cache1=new DuplicateHashCache(cachePath);
+        var coldScan=DuplicateFinder.Find(dupDir,default,null,null,cache1);
+        check(coldScan.Groups.Count==1&&coldScan.CacheHits==0&&coldScan.HashedBytes>=payload.Length*2&&File.Exists(cachePath),
+            "Cold duplicate scan hashes full payload and persists SHA-256 cache");
+        var cache2=new DuplicateHashCache(cachePath);
+        var warmScan=DuplicateFinder.Find(dupDir,default,null,null,cache2);
+        check(warmScan.Groups.Count==1&&warmScan.CacheHits==2&&warmScan.HashedBytes<payload.Length,
+            "Warm duplicate scan reuses persistent SHA-256 cache without re-reading full payload");
+        // Mutate one byte + mtime: cache must invalidate immediately
+        payload[500_000]^=0xFF;
+        File.WriteAllBytes(f2,payload);
+        File.SetLastWriteTimeUtc(f2,DateTime.UtcNow.AddMinutes(5));
+        var cache3=new DuplicateHashCache(cachePath);
+        var afterEdit=DuplicateFinder.Find(dupDir,default,null,null,cache3);
+        check(afterEdit.Groups.Count==0,
+            "Modified file invalidates SHA-256 duplicate cache cleanly");
     }
 }
