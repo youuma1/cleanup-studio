@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -10,6 +12,9 @@ using System.Threading.Tasks;
 using CleanupStudio;
 
 internal static class UpdateCenterProTests {
+    sealed class ReleaseStub(Func<HttpRequestMessage,HttpResponseMessage> respond):HttpMessageHandler {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage req,CancellationToken ct)=>Task.FromResult(respond(req));
+    }
     static void Touch(string path,int size=4){
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path,new byte[size]);
@@ -247,6 +252,26 @@ internal static class UpdateCenterProTests {
         check(UpdateProviderCatalog.LoadTrackedRepos(cacheLocal).Single().Repo=="cli/cli",
             "Tracked GitHub repositories persist safely in local app data");
 
+        int requests=0;
+        using(var http=UpdateProviderCatalog.CreateGhHttp(new ReleaseStub(req=>{
+            requests++;
+            if(requests==1){
+                var reply=new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("""{"tag_name":"v3","body":"Fix\u202e\nbug"}""")};
+                reply.Headers.ETag=new("\"e2\"",true);
+                return reply;
+            }
+            if(requests==2){
+                check(req.Headers.IfNoneMatch.Single().ToString()=="W/\"e2\"","weak GitHub ETag preserved");
+                return new HttpResponseMessage(HttpStatusCode.NotModified);
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(new string('x',524289))};
+        }))){
+            UpdateSources.Report Poll()=>UpdateProviderCatalog.CheckGitHubTrackedAsync(cacheLocal,default,http).GetAwaiter().GetResult();
+            check(Poll().Rows.Single().Available=="v3"&&Poll().Rows.Single().Available=="v3"&&
+                UpdateProviderCatalog.LoadTrackedRepos(cacheLocal).Single().Notes=="Fix  bug","304 retains plain-text release notes without bidi controls");
+            check(Poll().Error=="Failed"&&UpdateProviderCatalog.LoadTrackedRepos(cacheLocal).Single().LatestTag=="v3",
+                "oversized release metadata preserves last known good data");
+        }
         check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":701,"method":"hub.cache","params":{}}""").Method=="hub.cache"&&
               Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":702,"method":"hub.refreshIndexes","params":{}}""").Method=="hub.refreshIndexes"&&
               Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":703,"method":"hub.github.add","params":{"repo":"cli/cli","installedTag":"v2.60.0"}}""").Method=="hub.github.add",

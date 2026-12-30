@@ -367,7 +367,7 @@ internal sealed partial class Shell {
         }
         if(req.Method=="hub.github.list"){
             var repos=await Task.Run(()=>UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local),token);
-            return repos.Select(r=>new {repo=prefs.Privacy?"••••":r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+            return repos.Select(r=>new {repo=prefs.Privacy?"••••":r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,notes=prefs.Privacy?null:r.Notes,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
         }
         if(req.Method=="hub.github.add"){
             if(prefs.Privacy)throw new InvalidOperationException();

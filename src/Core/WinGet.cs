@@ -809,7 +809,7 @@ namespace CleanupStudio {
         }
 
         static string SanitizeDetail(string raw) {
-            string clean=Escape.Replace(raw??"","").Trim();
+            string clean=SupportDiagnostics.DisplayLine(raw).Trim();
             clean=Regex.Replace(clean,@"[A-Za-z]:\\[^\r\n\s""]+","[path]");
             return clean.Length>200?clean[..200]+"…":clean;
         }

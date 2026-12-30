@@ -421,6 +421,12 @@ Build Cache     48        0         4.25GiB   4.25GiB
         var fp=InstalledAppsManager.EstimateFootprint(fpEntry,_=>false,default,[fpData]);
         check(fp.InstallBytes==4096&&fp.AppDataBytes==2048&&fp.TotalBytes==6144&&fp.Files==2&&!fp.Truncated,
             "On-demand app footprint sums InstallLocation and AppData read-only");
+        foreach(string prefix in new[]{"\u202e=","\u200b+","  -","\t@","\r=","\u001b[31m="}){
+            var spoof=new InstalledAppEntry{DisplayName=prefix+"SUM(1)"};
+            var safe=InstalledAppsManager.FormatInventory([spoof],"csv");
+            check(safe.Split('\n')[1].StartsWith("'")&&!safe.Contains('\u202e')&&!safe.Contains('\u200b')&&!safe.Contains('\u001b'),
+                "CSV blocks hidden formula prefixes");
+        }
         var csvInv=InstalledAppsManager.FormatInventory([fpEntry],"csv");
         var htmlInv=InstalledAppsManager.FormatInventory([fpEntry],"html");
         check(csvInv.Contains("'=FormulaApp")&&csvInv.Contains("\"Acme, Inc.\""),

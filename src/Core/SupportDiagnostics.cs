@@ -90,6 +90,12 @@ internal static class SupportDiagnostics {
         return Regex.Replace(text,@"(?i)(?<![\p{L}\p{N}_])"+Regex.Escape(trimmed)+@"(?![\p{L}\p{N}_])",replacement);
     }
 
+    // For single-line display only. Never change the identity used for an operation.
+    internal static string DisplayLine(string text){
+        if(string.IsNullOrEmpty(text))return "";
+        return Regex.Replace(WinGet.Escape.Replace(text,""),@"[\p{Cc}\p{Cf}]"," ");
+    }
+
     internal static string MaskPaths(string text,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null,bool maskTokens=true){
         if(string.IsNullOrEmpty(text))return "";
         env??=UpdateSources.ProbeEnv.Current();

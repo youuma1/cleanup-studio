@@ -469,8 +469,8 @@ namespace CleanupStudio {
         }
 
         static string CsvCell(string raw) {
-            string s=(raw??"").Replace("\r"," ").Replace("\n"," ");
-            if(s.Length>0 && (s[0] is '=' or '+' or '-' or '@' or '\t'))s="'"+s;
+            string s=SupportDiagnostics.DisplayLine(raw);
+            if(s.TrimStart() is ['=' or '+' or '-' or '@',..] || raw is ['\t' or '\r' or '\n',..])s="'"+s;
             return s.IndexOfAny([',','"'])>=0 ? "\""+s.Replace("\"","\"\"")+"\"" : s;
         }
 
@@ -491,7 +491,7 @@ namespace CleanupStudio {
                 return sb.ToString();
             }
             if(fmt=="html") {
-                static string H(string s)=>System.Net.WebUtility.HtmlEncode(s??"");
+                static string H(string s)=>System.Net.WebUtility.HtmlEncode(SupportDiagnostics.DisplayLine(s));
                 var sb=new System.Text.StringBuilder();
                 sb.Append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">");
                 sb.Append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">");

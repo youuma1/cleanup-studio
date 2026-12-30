@@ -14,7 +14,7 @@
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,systemFreeBytes?:number,indexStale?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,manager?:string,fromVersion?:string,toVersion?:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
- type TrackedRepo={repo:string,installedTag?:string,latestTag?:string,checkedUtc?:string|null}
+ type TrackedRepo={repo:string,notes?:string,installedTag?:string,latestTag?:string,checkedUtc?:string|null}
  import {t} from './locale.svelte'
  type Batch={manager:string,state?:string,reason?:string,rows:Row[],elapsedMs?:number,exitCode?:number,timedOut?:boolean,truncated?:boolean,safeError?:string|null,environments?:string[]|null,maskedPath?:string|null,tier?:string|null}
  type MissingSource={manager:string,reason:string}
@@ -122,7 +122,7 @@
   events.addEventListener('package',update)
   return ()=>events.removeEventListener('package',update)
  })
- const mask=(s:string)=>privacy?'••••••':s
+ const mask=(s:string)=>privacy?'••••••':s?.replace(/[\p{Cc}\p{Cf}]/gu,' ')
  const avatarTones=['var(--c-emerald)','var(--c-sky)','var(--c-violet)','var(--c-cyan)','var(--c-indigo)','var(--c-amber)']
  function avatarTone(name:string){
   let h=0;for(let i=0;i<name.length;i++)h=(h*31+name.charCodeAt(i))>>>0
@@ -327,7 +327,6 @@
      showingCached=true
     }
    }).catch(()=>{})
-   void call<TrackedRepo[]>('hub.github.list').then(list=>{if(Array.isArray(list))trackedRepos=list}).catch(()=>{})
   }
   const onPlan=(e:Event)=>{planned=pendingSources=(e as CustomEvent<{sources:string[]}>).detail.sources}
   const onBatch=(e:Event)=>{
@@ -341,6 +340,7 @@
   try{
    const response=await call<{worker:string,checkedAt?:string,indexStale?:boolean,systemFreeBytes?:number,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[],rebootRequired?:boolean}>('hub.list',{tab:'center',unknown,sources:targets})
    const next=response.batches
+   void call<TrackedRepo[]>('hub.github.list').then(list=>{if(Array.isArray(list))trackedRepos=list}).catch(()=>{})
    showingCached=false
    batches=targets?[...batches.filter(b=>!targets.includes(b.manager)),...next]:next
    if(source){
@@ -702,7 +702,7 @@
       <div class="gh-list">
        {#each trackedRepos as tr (tr.repo)}
         <div class="gh-row">
-         <span><b>{tr.repo}</b>{#if tr.installedTag} · {tr.installedTag}{/if}{#if tr.latestTag} → {tr.latestTag}{/if}</span>
+         <span><b>{tr.repo}</b>{#if tr.installedTag} · {tr.installedTag}{/if}{#if tr.latestTag} → {tr.latestTag}{/if}{#if tr.notes}<small class="diag-meta">{tr.notes}</small>{/if}</span>
          <button type="button" class="row-btn" disabled={!!busy} onclick={()=>removeTrackedRepo(tr.repo)}>{t('Remove')}</button>
         </div>
        {/each}

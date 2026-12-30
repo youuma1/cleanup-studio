@@ -128,7 +128,7 @@ internal static class UpdateProviderCatalog {
     }
 
     // Opt-in GitHub Releases tracker with ETag conditional requests (strictly 0 network calls unless user adds repos).
-    internal sealed record TrackedGitHubRepo(string Repo,string InstalledTag,string LatestTag,string ETag,DateTime? CheckedUtc);
+    internal sealed record TrackedGitHubRepo(string Repo,string InstalledTag,string LatestTag,string ETag,DateTime? CheckedUtc,string Notes=null);
     static readonly Regex RepoRegex=new(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z",RegexOptions.CultureInvariant);
 
     internal static bool IsValidGitHubRepo(string repo)=>!string.IsNullOrWhiteSpace(repo)&&RepoRegex.IsMatch(repo.Trim())&&!repo.Contains("..",StringComparison.Ordinal);
@@ -147,33 +147,43 @@ internal static class UpdateProviderCatalog {
     internal static void SaveTrackedRepos(string localAppData,IEnumerable<TrackedGitHubRepo> repos){
         var valid=(repos??[]).Where(r=>r!=null&&IsValidGitHubRepo(r.Repo))
             .DistinctBy(r=>r.Repo,StringComparer.OrdinalIgnoreCase).Take(50).ToArray();
-        string dir=AppSettings.AppDataDirectory(localAppData);
-        Directory.CreateDirectory(dir);
-        string file=Path.Combine(dir,"github-tracked.json");
-        string tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
-        File.WriteAllText(tmp,JsonSerializer.Serialize(valid,CacheJson));
-        File.Move(tmp,file,overwrite:true);
+        WriteCache(localAppData,"github-tracked.json",JsonSerializer.SerializeToUtf8Bytes(valid,CacheJson),262144);
+    }
+
+    static void WriteCache(string local,string name,byte[] data,int limit){
+        if(data.Length>limit)throw new IOException("Cache size limit");
+        string dir=AppSettings.AppDataDirectory(local);
+        FileGuard.CreateSettingsDirectory(dir);
+        using var lease=FileGuard.HoldDirectory(dir);
+        string file=Path.Combine(dir,name),tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+        using(var stream=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+            stream.Write(data);
+        }
+        try{File.Move(tmp,file,overwrite:true);}
+        finally{File.Delete(tmp);}
     }
 
     internal static (string Tag,string ETag) ParseGitHubReleaseJson(string json,string responseEtag){
-        using var doc=JsonDocument.Parse(json);
+        using var doc=JsonDocument.Parse(json,new JsonDocumentOptions{MaxDepth=20});
         var root=doc.RootElement;
         if(root.ValueKind!=JsonValueKind.Object)return (null,responseEtag);
         if(root.TryGetProperty("draft",out var d)&&d.ValueKind==JsonValueKind.True)return (null,responseEtag);
         if(root.TryGetProperty("prerelease",out var pr)&&pr.ValueKind==JsonValueKind.True)return (null,responseEtag);
         string tag=root.TryGetProperty("tag_name",out var t)&&t.ValueKind==JsonValueKind.String?t.GetString()?.Trim():null;
+        if(tag is not {Length:>0 and <=128}||SupportDiagnostics.DisplayLine(tag)!=tag)return (null,null);
         return (tag,responseEtag);
     }
 
-    static readonly HttpClient GhHttp=CreateGhHttp();
-    static HttpClient CreateGhHttp(){
-        var client=new HttpClient{Timeout=TimeSpan.FromSeconds(10)};
+    static readonly Lazy<HttpClient> GhHttp=new(()=>CreateGhHttp());
+    internal static HttpClient CreateGhHttp(HttpMessageHandler handler=null){
+        var client=new HttpClient(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
+            Timeout=TimeSpan.FromSeconds(10),MaxResponseContentBufferSize=512*1024};
         client.DefaultRequestHeaders.UserAgent.ParseAdd("CleanupStudio/2.4.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }
 
-    internal static async Task<UpdateSources.Report> CheckGitHubTrackedAsync(string localAppData,CancellationToken token){
+    internal static async Task<UpdateSources.Report> CheckGitHubTrackedAsync(string localAppData,CancellationToken token,HttpClient client=null){
         var tracked=LoadTrackedRepos(localAppData);
         if(tracked.Length==0)return new("GitHub Releases",[]);
         var sw=Stopwatch.StartNew();
@@ -184,25 +194,28 @@ internal static class UpdateProviderCatalog {
             token.ThrowIfCancellationRequested();
             try{
                 using var req=new HttpRequestMessage(HttpMethod.Get,$"https://api.github.com/repos/{item.Repo}/releases/latest");
-                if(!string.IsNullOrWhiteSpace(item.ETag))req.Headers.TryAddWithoutValidation("If-None-Match",item.ETag);
-                using var resp=await GhHttp.SendAsync(req,token).ConfigureAwait(false);
-                if(resp.StatusCode==HttpStatusCode.NotModified){
-                    var kept=item with {CheckedUtc=DateTime.UtcNow};
-                    updatedList.Add(kept);
-                    if(!string.IsNullOrEmpty(kept.LatestTag)&&!string.Equals(kept.InstalledTag,kept.LatestTag,StringComparison.OrdinalIgnoreCase))
-                        rows.Add(new Package{Manager="GitHub Releases",Source="GitHub Releases",Id=kept.Repo,Name=kept.Repo,Installed=string.IsNullOrEmpty(kept.InstalledTag)?"Tracked":kept.InstalledTag,Available=kept.LatestTag});
-                }else if(resp.IsSuccessStatusCode){
+                if(item.CheckedUtc is DateTime last&&last<=DateTime.UtcNow&&last>DateTime.UtcNow.AddDays(-7)&&
+                   !string.IsNullOrEmpty(item.LatestTag)&&item.ETag is {Length:<=256}&&
+                   System.Net.Http.Headers.EntityTagHeaderValue.TryParse(item.ETag,out var validator)&&validator.Tag!="*")
+                    req.Headers.IfNoneMatch.Add(validator);
+                using var resp=await (client??GhHttp.Value).SendAsync(req,token).ConfigureAwait(false);
+                var next=item with {CheckedUtc=DateTime.UtcNow};
+                if(resp.StatusCode==HttpStatusCode.OK){
                     string body=await resp.Content.ReadAsStringAsync(token).ConfigureAwait(false);
-                    string etag=resp.Headers.ETag?.Tag;
-                    var (tag,nextEtag)=ParseGitHubReleaseJson(body,etag);
-                    var next=item with {LatestTag=tag??item.LatestTag,ETag=nextEtag??item.ETag,CheckedUtc=DateTime.UtcNow};
-                    updatedList.Add(next);
-                    if(!string.IsNullOrEmpty(next.LatestTag)&&!string.Equals(next.InstalledTag,next.LatestTag,StringComparison.OrdinalIgnoreCase))
-                        rows.Add(new Package{Manager="GitHub Releases",Source="GitHub Releases",Id=next.Repo,Name=next.Repo,Installed=string.IsNullOrEmpty(next.InstalledTag)?"Tracked":next.InstalledTag,Available=next.LatestTag});
-                }else{
-                    anyErr=true;
-                    updatedList.Add(item);
+                    var (tag,etag)=ParseGitHubReleaseJson(body,resp.Headers.ETag?.ToString());
+                    if(tag==null)throw new JsonException();
+                    using var doc=JsonDocument.Parse(body);
+                    string notes=doc.RootElement.TryGetProperty("body",out var b)&&b.ValueKind==JsonValueKind.String
+                        ?SupportDiagnostics.DisplayLine(b.GetString()).Trim():"";
+                    if(notes.Length>320)notes=notes[..(char.IsHighSurrogate(notes[319])?319:320)]+"…";
+                    next=next with {LatestTag=tag,ETag=etag is {Length:<=256}?etag:null,Notes=notes};
+                }else if(resp.StatusCode!=HttpStatusCode.NotModified||req.Headers.IfNoneMatch.Count==0){
+                    anyErr=true;updatedList.Add(item);continue;
                 }
+                updatedList.Add(next);
+                if(!string.Equals(next.InstalledTag,next.LatestTag,StringComparison.OrdinalIgnoreCase))
+                    rows.Add(new Package{Manager="GitHub Releases",Source="GitHub Releases",Id=next.Repo,Name=next.Repo,
+                        Installed=string.IsNullOrEmpty(next.InstalledTag)?"Tracked":next.InstalledTag,Available=next.LatestTag});
             }catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or JsonException){
                 if(token.IsCancellationRequested)throw;
                 anyErr=true;
@@ -232,15 +245,8 @@ internal static class UpdateProviderCatalog {
 
     internal static void SaveCenterCache(string localAppData,IEnumerable<CachedSourceEntry> sources){
         try{
-            string dir=AppSettings.AppDataDirectory(localAppData);
-            Directory.CreateDirectory(dir);
-            string file=Path.Combine(dir,"update-center-cache.json");
             var snap=new UpdateCacheSnapshot(1,DateTime.UtcNow,(sources??[]).ToArray());
-            string json=JsonSerializer.Serialize(snap,CacheJson);
-            if(json.Length>2*1024*1024)return;
-            string tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
-            File.WriteAllText(tmp,json);
-            File.Move(tmp,file,overwrite:true);
+            WriteCache(localAppData,"update-center-cache.json",JsonSerializer.SerializeToUtf8Bytes(snap,CacheJson),2*1024*1024);
         }catch(Exception ex){Debug.WriteLine("SaveCenterCache: "+ex.GetType().Name);}
     }
 }
