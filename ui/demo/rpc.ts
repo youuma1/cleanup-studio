@@ -552,6 +552,7 @@ async function dispatch(method:string,p:Params){
    recordAudit('sweeper',r.quarantined,r.bytes,true,'Downloads')
    return r
  }
+ case 'dev.git':return 'dirty-local'
  case 'dev.scan':return {errors:0,skipped:0,page:page(projects.filter(available)),scanId:'dev',containers:{disks:[]}}
  case 'dev.execute':{
    if(devDryRun){

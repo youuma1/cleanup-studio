@@ -6,6 +6,8 @@ internal static class WorkspaceTests {
         var boot=new Shell.BootEntry("1","Demo","HkcuRun","ABC",true);
         check(Shell.BootDiff([boot],[boot]).Length==0&&Shell.BootDiff([boot],[boot with {Digest="D"}]).Length==1&&
             Shell.BootDiff([boot],[boot with {Key="2"}]).Length==2,"Startup snapshot addition, removal and command change");
+        check(ProjectGit.Describe(new(){Output=" M file"},new(){Output=""})=="dirty-local"&&
+            ProjectGit.Describe(new(){TimedOut=true},new())=="unknown","Git warnings never report timeout as clean");
         var dir=Directory.CreateDirectory(Path.Combine(root,"rules-demo")).FullName;
         var f=new Shell.Filter("demo",dir,"*.tmp",30,true);
         var now=DateTime.UtcNow;

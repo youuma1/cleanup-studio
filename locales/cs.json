@@ -1031,5 +1031,8 @@
   "Older than (days)": "Starší než (dny)",
   "Startup snapshots": "Snímky spouštění",
   "Changed": "Změněno",
-  "Removed": "Odebráno"
+  "Removed": "Odebráno",
+  "Uncommitted changes": "Nepotvrzené změny",
+  "No remote": "Bez vzdáleného repozitáře",
+  "Run Git status only for trusted projects.": "Git spouštějte pouze u důvěryhodných projektů."
 }

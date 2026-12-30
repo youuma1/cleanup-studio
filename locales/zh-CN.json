@@ -1031,5 +1031,8 @@
   "Older than (days)": "早于（天）",
   "Startup snapshots": "启动项快照",
   "Changed": "已更改",
-  "Removed": "已移除"
+  "Removed": "已移除",
+  "Uncommitted changes": "有未提交的更改",
+  "No remote": "无远程仓库",
+  "Run Git status only for trusted projects.": "仅在可信项目中运行 Git。"
 }

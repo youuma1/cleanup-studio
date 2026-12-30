@@ -305,7 +305,7 @@ internal sealed partial class Shell {
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     result=ActOnLocation(req);break;
                 case "disk.snapshots" or "disk.saveSnapshot" or "disk.diff" or "disk.current" or "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
-                     "disk.getStale" or "disk.getGrowth" or "disk.changes" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
+                     "disk.getStale" or "disk.getGrowth" or "disk.changes" or "dev.git" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
                     await Task.Yield();
                     if(closing)return;
                     if(NeedsOperationSlot(req.Method)&&!operations.Active(req.Id))throw new OperationCanceledException();

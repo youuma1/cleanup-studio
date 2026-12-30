@@ -1031,5 +1031,8 @@
   "Older than (days)": "経過日数",
   "Startup snapshots": "スタートアップの記録",
   "Changed": "変更",
-  "Removed": "削除"
+  "Removed": "削除",
+  "Uncommitted changes": "未コミットの変更",
+  "No remote": "リモートなし",
+  "Run Git status only for trusted projects.": "信頼できるプロジェクトでのみ Git を実行してください。"
 }

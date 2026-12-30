@@ -75,7 +75,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         physical=f.PhysicalBytes>=0&&f.PhysicalBytes<f.SizeBytes?(long?)f.PhysicalBytes:null,date=f.LastWriteUtc};
     object Branch(DiskNode n,int offset)=>new {node=Node(n),trail=Trail(n),map=n.Treemap(48).Select(x=>x.Node!=null?(object)Node(x.Node):new {id=x.kind,bytes=x.bytes,name=x.kind}).ToArray(),page=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new {id=a.Id,name=Path.GetFileName(Path.GetDirectoryName(a.Path)),
-        path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
+        modified=a.Modified,path=a.Path,kind=a.Kind,restore=a.Restore,bytes=a.Bytes,eligible=a.Recoverable,partial=a.Partial,
         days=Math.Max(0,(int)(DateTime.UtcNow-a.Activity).TotalDays)});
     internal (string path,bool directory) Location(Guid id)=>objects[id] switch {
         DiskNode node=>(node.FullPath,true), DiskFileItem file=>(file.FullPath,false),_=>throw new IOException()
@@ -202,6 +202,13 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     expiry=clock()+900000;
                     return new {scanId=scan,page=DevPage(0),containers,errors=dev.Stats.Errors,skipped=dev.Stats.Skipped};
                 }
+                case "dev.git":{
+                    if(privacy||scan==Guid.Empty||scan!=Id("scanId")||clock()>=expiry)throw new InvalidOperationException();
+                    var item=dev.Items.Single(x=>x.Id==Id("id"));
+                    var folder=Path.GetDirectoryName(item.Path);
+                    if(devConfirm?.Invoke(L.T("Run Git status only for trusted projects.")+"\\n"+folder)!=true)throw new OperationCanceledException();
+                    return await Task.Run(()=>ProjectGit.Inspect(folder,token),token);
+                }
                 case "dev.page":
                     if(scan!=Id("scanId"))throw new InvalidOperationException();
                     return DevPage(offset);
@@ -220,7 +227,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     if(plan!=Id("planId")||clock()>=planExpiry)throw new InvalidOperationException();
                     plan=Guid.Empty;
                     var question=(direct?(L.T("Delete permanently?")):(L.T("Quarantine?")))+"\n"+selected.Length+" • "+selected.Sum(a=>a.Recoverable)+" B\nnpm ci / cargo build / dotnet build / python -m venv .venv";
-                    if(!dry&&(direct||selected.Length>1)&&!(devConfirm?.Invoke(question)??confirm(selected.Sum(a=>a.Files.Count),selected.Sum(a=>a.Recoverable))))return new {declined=true};
+                    if(!dry&&!(devConfirm?.Invoke(question)??confirm(selected.Sum(a=>a.Files.Count),selected.Sum(a=>a.Recoverable))))return new {declined=true};
                     if(clock()>=planExpiry)throw new InvalidOperationException();
                     if(!dry)scan=Guid.Empty;
                     var watch=Stopwatch.StartNew();

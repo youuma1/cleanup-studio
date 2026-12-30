@@ -12,7 +12,7 @@ internal sealed class DevSpace {
     internal record Artifact(ScanEntry Manifest,ScanEntry Proof,string Kind,string Restore,string Path) {
         internal Guid Id=Guid.NewGuid();
         internal long Bytes;
-        internal DateTime Activity;
+        internal DateTime Activity,Modified;
         internal List<ScanEntry> Files=new();
         internal bool Partial,Whole;
         internal ScanEntry Root;
@@ -39,7 +39,7 @@ internal sealed class DevSpace {
         ("JVM","gradle build"),("CMake","cmake --build build"),("Zig","zig build")
     ];
     static bool Folder(string name,string kind)=>kind switch {
-        "Node.js"=>Is(name,"node_modules",".next",".nuxt",".svelte-kit",".astro",".turbo",".vite",".parcel-cache"),
+        "Node.js"=>Is(name,"node_modules","dist",".next",".nuxt",".svelte-kit",".astro",".turbo",".vite",".parcel-cache"),
         "Rust"=>Is(name,"target"),
         ".NET"=>Is(name,"bin","obj"),
         "Python"=>Is(name,"__pycache__",".pytest_cache",".mypy_cache",".ruff_cache",".tox",".nox"),
@@ -103,6 +103,7 @@ internal sealed class DevSpace {
                 var item=new Artifact(m.file,proof,m.kind,Is(m.file.Name,"pom.xml")?"mvn package":m.restore,d.Path);
                 try {item.Root=FileGuard.Capture(d.Path,true);}
                 catch(Exception ex) when(Access(ex)){Stats.Errors++;continue;}
+                item.Modified=item.Root.Written;
                 item.Whole=Is(d.Name,"node_modules","target","bin","obj",".venv",".zig-cache","zig-cache")&&m.kind!="JVM"&&!Is(Path.GetExtension(m.file.Name),".fsproj");
                 long before=Stats.Errors+Stats.Skipped;
                 static bool HasVcsSegment(ReadOnlySpan<char> path) {
@@ -118,6 +119,7 @@ internal sealed class DevSpace {
                 try {
                     foreach(var f in FastScanner.Walk(d.Path,Stats,token,false,false,DateTime.MaxValue,true)) {
                         if(Is(f.Name,".git",".hg",".svn")||!f.HasIdentity||rules.Matches(f.Path))item.Partial=true;
+                        if(f.Written>item.Modified)item.Modified=f.Written;
                         if(f.Directory){item.Dirs.Add(f);continue;}
                         item.Bytes+=f.Length;
                         if(!f.HasIdentity||(!item.Whole&&(f.Length<=0||!Generated(f.Name,m.kind)))||rules.Matches(f.Path)||
@@ -140,7 +142,7 @@ internal sealed class DevSpace {
                 item.Partial|=before!=Stats.Errors+Stats.Skipped;
                 // The execute path refuses incomplete artifacts for every project type.
                 // Keep inventory totals, but do not offer a plan for these files.
-                if(item.Partial||rules.State!=ExclusionStorageState.Ready)item.Files.Clear();
+                if(Is(d.Name,"dist")||item.Partial||rules.State!=ExclusionStorageState.Ready)item.Files.Clear();
                 Items.Add(item);
                 owner.Add(item);
             }

@@ -1031,5 +1031,8 @@
   "Older than (days)": "Älter als (Tage)",
   "Startup snapshots": "Autostart-Snapshots",
   "Changed": "Geändert",
-  "Removed": "Entfernt"
+  "Removed": "Entfernt",
+  "Uncommitted changes": "Nicht übernommene Änderungen",
+  "No remote": "Kein Remote",
+  "Run Git status only for trusted projects.": "Git-Status nur in vertrauenswürdigen Projekten prüfen."
 }

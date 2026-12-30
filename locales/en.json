@@ -1031,5 +1031,8 @@
   "Older than (days)": "Older than (days)",
   "Startup snapshots": "Startup snapshots",
   "Changed": "Changed",
-  "Removed": "Removed"
+  "Removed": "Removed",
+  "Uncommitted changes": "Uncommitted changes",
+  "No remote": "No remote",
+  "Run Git status only for trusted projects.": "Run Git status only for trusted projects."
 }

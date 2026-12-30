@@ -12,7 +12,7 @@
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
  type ExtStat={ext:string,bytes:number,files:number}
  type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,files?:number,directories?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,extensions?:ExtStat[]|null,ru?:string}
- type Artifact=Row & {kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
+ type Artifact=Row & {modified?:string,git?:string,kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
  type Page<T>={total:number,rows:T[]}
  let map=$state<Row[]>([])
  type Branch={trail?:Row[],map:Row[],node:Row,page:Page<Row>}
@@ -530,9 +530,13 @@
    {#if kind.includes('venv')}<p>{t('Recreating an environment requires reinstalling dependencies.')}</p>{/if}
    {#each visible.filter(a=>a.kind===kind) as a}
     <label><input type="checkbox" disabled={!!busy||!a.eligible||a.partial} bind:group={ids} value={a.id}/>
-     <span>{privacy?'••••':a.path}<br/><code>{a.restore}</code> · {a.days} {t('days inactive')} {a.partial?t('· incomplete'):''}</span>
+     <span>{privacy?'••••':a.path}<br/><code>{a.restore}</code> · {a.days} {t('days inactive')} {a.modified?' · '+t('Date')+' '+new Date(a.modified).toLocaleDateString(document.documentElement.lang):''} {a.partial?t('· incomplete'):''}</span>
      <b>{size(a.eligible)} / {size(a.bytes)}</b>
     </label>
+    {#if !privacy}<div class="bar">
+     <button disabled={!!busy} onclick={()=>run(async()=>{a.git=await call<string>('dev.git',{scanId:projects!.scanId,id:a.id})})}>{'Git status'}</button>
+     {#if a.git}<span>{a.git==='unknown'?t('Unknown'):a.git.startsWith('dirty')?t('Uncommitted changes'):'✓'} {a.git.endsWith('-local')?t('No remote'):''}</span>{/if}
+    </div>{/if}
    {/each}
   {:else}<p>{t('No matching projects on this page')}</p>{/each}
   {#if ids.length}<div class="action-dock">
