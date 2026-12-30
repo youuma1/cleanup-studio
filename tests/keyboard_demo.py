@@ -948,7 +948,7 @@ with sync_playwright() as pw:
     expect(graph.locator('.blob-row').first).to_contain_text('Orbit:latest')
     graph.locator('summary').click()
     expect(graph.locator('.blob-row')).to_have_count(0)
-    expect(page.locator('.pill-badge', has_text='Q6').first).to_be_visible()
+    expect(page.locator('.model-row .pill-badge', has_text='Q6').first).to_be_visible()
     page.locator('header').get_by_role('button',name='Cleanup',exact=True).click()
     page.locator('header nav').get_by_role('button', name='Duplicates', exact=True).click()
     page.get_by_role('button', name='Choose folder', exact=True).click()
