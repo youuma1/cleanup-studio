@@ -130,6 +130,7 @@ internal static class SelfUpdate {
             FileGuard.CreateSettingsDirectory(dir);
             FileGuard.ValidateSettingsDirectory(dir);
             long expanded = 0, backup = 0;
+            string baseRoot = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             using(var handle = FileGuard.CreateExclusiveNewFile(archive))
             using(var file = new FileStream(handle, FileAccess.ReadWrite)) {
                 FileGuard.DeleteOpenHandle(handle);
@@ -139,7 +140,10 @@ internal static class SelfUpdate {
                 stage("prepare", "");
                 await UpdatePackage.ExtractToDirectory(file, payload, token, entries => {
                     foreach(var entry in entries) {
-                        var target = new FileInfo(Path.Combine(baseDir, entry.FullName));
+                        string relative = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+                        string full = Path.GetFullPath(Path.Combine(baseDir, relative));
+                        if(!full.StartsWith(baseRoot, StringComparison.OrdinalIgnoreCase) || full == baseRoot)throw new InvalidDataException();
+                        var target = new FileInfo(full);
                         if(target.Exists)backup = checked(backup + target.Length);
                         expanded += entry.Length;
                     }
