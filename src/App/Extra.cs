@@ -25,7 +25,7 @@ internal sealed partial class Shell {
             case "env.export" or "env.preview":return await EnvironmentProfile(req,token);
             case "ai.transfer":return await Transfer(req,token);
             case "boot.list" or "boot.save" or "boot.compare":return await Boot(req,token);
-            case "filters.list" or "filters.save" or "filters.remove" or "filters.preview":return await Workspace(req,token);
+            case "filters.move" or "filters.list" or "filters.save" or "filters.remove" or "filters.preview":return await Workspace(req,token);
             case "preset.export":
                 if(editor==null||!Ask(L.T("Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.")))throw new OperationCanceledException();
                 using(var save=new SaveFileDialog{FileName="Cleanup-preset.json",Filter="JSON|*.json",CreatePrompt=false,DereferenceLinks=false}){

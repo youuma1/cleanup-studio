@@ -203,8 +203,8 @@ const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:f
 let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
 const boots=[new Date(Date.now()-86400000).toISOString(),new Date().toISOString()]
-let filters:{id:string,name:string,mask:string,path:string,days:number,enabled:boolean}[]=[]
-type Params={profiles?:string[],mask?:string,days?:number,enabled?:boolean,slot?:number,selection?:string[],offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+let filters:{depth:number,id:string,name:string,mask:string,path:string,days:number,enabled:boolean}[]=[]
+type Params={depth?:number,profiles?:string[],mask?:string,days?:number,enabled?:boolean,slot?:number,selection?:string[],offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -221,10 +221,11 @@ async function dispatch(method:string,p:Params){
  }
  case 'env.export':simulated(prefs.dict['Demo only. No file was saved.']);return {items:[{id:'Git.Git',status:'Installed'}],profiles:p.profiles,sets:1,rules:filters.map(({mask,days})=>({mask,days})),pins:[],skips:[]}
  case 'env.preview':return {items:[{id:'Git.Git',status:'Installed'},{id:'Microsoft.PowerToys',status:'Missing locally'},{id:'Example.Editor',status:'Conflict'}],profiles:['dev'],sets:1,rules:[{mask:'*.tmp',days:30}],pins:['Example.Editor 2.0'],skips:[]}
- case 'filters.preview':return {count:1,bytes:4096,skipped:0,examples:['sample.tmp']}
+ case 'filters.move':return {moved:1}
+ case 'filters.preview':return {plan:'demo',limited:false,count:1,bytes:4096,skipped:0,examples:['sample.tmp']}
  case 'filters.list':return filters
  case 'filters.remove':return filters=filters.filter(f=>f.id!==p.id)
- case 'filters.save':return filters=[...filters.filter(f=>f.id!==p.id),{id:p.id||crypto.randomUUID(),path:'C:\\Sandbox',name:p.name!,mask:p.mask!,days:p.days!,enabled:p.enabled!}]
+ case 'filters.save':return filters=[...filters.filter(f=>f.id!==p.id),{id:p.id||crypto.randomUUID(),path:'C:\\Sandbox',name:p.name!,mask:p.mask!,depth:p.depth??0,days:p.days!,enabled:p.enabled!}]
  case 'preferences':{
    if(p.selection&&p.slot!==undefined)prefs.selections[p.slot]=p.selection
    const choice=p.lang??prefs.choice

@@ -53,6 +53,24 @@ internal static class WorkspaceTests {
         }
         var preview=Shell.PreviewFilter(f,now,default,[]);
         check(preview.Count==1&&preview.Bytes==2&&Directory.GetFiles(dir).Length==3,"Dry run checks age and mask without deletion");
+        reject(()=>Shell.ValidateFilter(f with {Depth=9}),"Depth capped at eight");
+        var nested=Directory.CreateDirectory(Path.Combine(dir,"sub")).FullName;
+        var extra=Path.Combine(nested,"nested.tmp");
+        File.WriteAllText(extra,"saved");
+        File.SetLastWriteTimeUtc(extra,now.AddDays(-40));
+        var deep=Shell.PreviewFilter(f with {Depth=1},now,default,[]);
+        check(deep.Count==2&&Shell.PreviewFilter(f,now,default,[]).Count==1,"Rule recursion is opt-in");
+        var prevLocal=ProtectedPaths.LocalAppDataProvider;
+        var prevWsl=ProtectedPaths.LxssBasePathsProvider;
+        try{
+            ProtectedPaths.LocalAppDataProvider=()=>Path.Combine(root,"synthetic-appdata");
+            ProtectedPaths.LxssBasePathsProvider=()=>[];
+            var store=new QuarantineStore(Path.Combine(root,"rule-vault"));
+            File.WriteAllText(Path.Combine(dir,"old.TMP"),"changed after preview");
+            check(Shell.MoveFilter(deep,store,_=>false,default,[])==1&&!File.Exists(extra),"Rule vault excludes stale candidates");
+            store.RestoreEntry(store.ListEntries()[0].Id,default);
+            check(File.ReadAllText(extra)=="saved","Rule quarantine round trip");
+        }finally{ProtectedPaths.LocalAppDataProvider=prevLocal;ProtectedPaths.LxssBasePathsProvider=prevWsl;}
         reject(()=>Shell.ValidateFilter(f with {Mask="../*"}),"Reject traversal glob");
         reject(()=>Shell.PreviewFilter(f with {Enabled=false},now,default,[]),"Disabled filter cannot run");
         reject(()=>Shell.ValidateFolder(dir,[dir]),"Protected root rejected");

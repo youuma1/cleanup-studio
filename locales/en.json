@@ -1040,5 +1040,6 @@
   "Keep the original until the copy passes SHA-256 verification.": "Keep the original until the copy passes SHA-256 verification.",
   "Git status": "Git status",
   "Missing locally": "Missing locally",
-  "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked."
+  "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.",
+  "Subfolder depth": "Subfolder depth"
 }

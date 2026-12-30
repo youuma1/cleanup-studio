@@ -206,7 +206,8 @@ internal static class Rpc {
             case "env.export":Require(count==1&&Shell.Profiles(p.GetProperty("profiles").Deserialize<string[]>(Options)));break;
             case "env.preview":case "filters.list":Require(count==0);break;
             case "filters.remove":case "filters.preview":Require(count==1&&Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _));break;
-            case "filters.save":Require(count==5&&(p.GetProperty("id").GetString()==""||Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _)));break;
+            case "filters.move":Require(count==1&&p.GetProperty("plan").GetGuid()!=Guid.Empty);break;
+            case "filters.save":Require(count==6&&(p.GetProperty("id").GetString()==""||Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _)));break;
             case "rules.edit":
                 Require(count==3&&p.GetProperty("index").GetInt32()>=-1&&p.GetProperty("kind").GetString() is "Directory" or "File" or "Mask" or "remove"&&p.GetProperty("path").GetString()!=null);break;
             case "rules.recover":case "rules.reset":
