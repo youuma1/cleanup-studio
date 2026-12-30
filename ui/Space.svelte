@@ -534,7 +534,7 @@
      <b>{size(a.eligible)} / {size(a.bytes)}</b>
     </label>
     {#if !privacy}<div class="bar">
-     <button disabled={!!busy} onclick={()=>run(async()=>{a.git=await call<string>('dev.git',{scanId:projects!.scanId,id:a.id})})}>{'Git status'}</button>
+     <button disabled={!!busy} onclick={()=>run(async()=>{a.git=await call<string>('dev.git',{scanId:projects!.scanId,id:a.id})})}>{t('Git status')}</button>
      {#if a.git}<span>{a.git==='unknown'?t('Unknown'):a.git.startsWith('dirty')?t('Uncommitted changes'):'✓'} {a.git.endsWith('-local')?t('No remote'):''}</span>{/if}
     </div>{/if}
    {/each}

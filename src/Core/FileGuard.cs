@@ -522,6 +522,7 @@ namespace CleanupStudio {
                 DeleteOpenHandle(file);
             }
         }
+        internal static void PublishNew(SafeFileHandle source,string path)=>RenameOpenFile(source,path,null);
         static void RenameOpenFile(SafeFileHandle source,string destination,VerifiedRead existing) {
             string name=NativePath(destination);
             byte[] nameBytes=Encoding.Unicode.GetBytes(name);

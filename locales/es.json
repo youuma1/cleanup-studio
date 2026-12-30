@@ -1035,5 +1035,8 @@
   "Uncommitted changes": "Cambios sin confirmar",
   "No remote": "Sin remoto",
   "Run Git status only for trusted projects.": "Ejecuta Git solo en proyectos de confianza.",
-  "Back up and remove only this registry value?": "¿Guardar y quitar solo este valor del registro?"
+  "Back up and remove only this registry value?": "¿Guardar y quitar solo este valor del registro?",
+  "Verified copy": "Copia verificada",
+  "Keep the original until the copy passes SHA-256 verification.": "Conservar el original hasta verificar SHA-256.",
+  "Git status": "Estado de Git"
 }

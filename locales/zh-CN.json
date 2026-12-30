@@ -1035,5 +1035,8 @@
   "Uncommitted changes": "有未提交的更改",
   "No remote": "无远程仓库",
   "Run Git status only for trusted projects.": "仅在可信项目中运行 Git。",
-  "Back up and remove only this registry value?": "仅备份并移除此注册表值？"
+  "Back up and remove only this registry value?": "仅备份并移除此注册表值？",
+  "Verified copy": "已验证副本",
+  "Keep the original until the copy passes SHA-256 verification.": "通过 SHA-256 验证前保留原件。",
+  "Git status": "Git 状态"
 }

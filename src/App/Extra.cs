@@ -22,6 +22,7 @@ internal sealed partial class Shell {
         var updated=AppSettings.Normalize(prefs);
         switch(req.Method){
             case "settings":return Settings();
+            case "ai.transfer":return await Transfer(req,token);
             case "boot.list" or "boot.save" or "boot.compare":return await Boot(req,token);
             case "filters.list" or "filters.save" or "filters.remove" or "filters.preview":return await Workspace(req,token);
             case "preset.export":

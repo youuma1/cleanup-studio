@@ -18,6 +18,14 @@ internal static class WorkspaceTests {
         reject(()=>Shell.BackupValue(remnant,Path.Combine(root,"stale.reg"),()=>++reads==1,()=>throw new Exception()),"Changed registry value retained");
         app.Publisher=@"X]\bad";
         check(Shell.Candidate(app)==null,"Reject registry path injection");
+        var src=Path.Combine(root,"модель 🧪.gguf");
+        File.WriteAllBytes(src,new byte[300000]);
+        var fileInfo=FileGuard.Capture(src);
+        var dest=Directory.CreateDirectory(Path.Combine(root,"verified-copy")).FullName;
+        reject(()=>Shell.VerifiedCopy(fileInfo,dest,1,default,[]),"Insufficient space blocks model copy");
+        var hash=Shell.VerifiedCopy(fileInfo,dest,300000,default,[]);
+        check(File.Exists(src)&&Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(dest,Path.GetFileName(src)))))==hash,"Stream copy verified without removing source");
+        reject(()=>Shell.VerifiedCopy(fileInfo,dest,300000,default,[]),"Existing model never overwritten");
         var dir=Directory.CreateDirectory(Path.Combine(root,"rules-demo")).FullName;
         var f=new Shell.Filter("demo",dir,"*.tmp",30,true);
         var now=DateTime.UtcNow;

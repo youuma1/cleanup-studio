@@ -1035,5 +1035,8 @@
   "Uncommitted changes": "未コミットの変更",
   "No remote": "リモートなし",
   "Run Git status only for trusted projects.": "信頼できるプロジェクトでのみ Git を実行してください。",
-  "Back up and remove only this registry value?": "このレジストリ値のみをバックアップして削除しますか？"
+  "Back up and remove only this registry value?": "このレジストリ値のみをバックアップして削除しますか？",
+  "Verified copy": "検証済みコピー",
+  "Keep the original until the copy passes SHA-256 verification.": "SHA-256 の検証まで元ファイルを保持します。",
+  "Git status": "Git の状態"
 }

@@ -1035,5 +1035,8 @@
   "Uncommitted changes": "Nepotvrzené změny",
   "No remote": "Bez vzdáleného repozitáře",
   "Run Git status only for trusted projects.": "Git spouštějte pouze u důvěryhodných projektů.",
-  "Back up and remove only this registry value?": "Zálohovat a odebrat jen tuto hodnotu registru?"
+  "Back up and remove only this registry value?": "Zálohovat a odebrat jen tuto hodnotu registru?",
+  "Verified copy": "Ověřená kopie",
+  "Keep the original until the copy passes SHA-256 verification.": "Originál zůstane do ověření SHA-256.",
+  "Git status": "Stav Git"
 }

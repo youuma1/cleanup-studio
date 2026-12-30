@@ -12,7 +12,7 @@
    else{dates=await call('boot.'+action);a=dates.at(-2)??'';b=dates.at(-1)??''}
   }catch{error=t('Operation unavailable or failed')}finally{busy=''}
  }
- const state=(v:boolean|null)=>v===null?'—':t(v?'Enabled':'Disabled')
+ const describe=(v:boolean|null)=>v===null?'—':t(v?'Enabled':'Disabled')
 </script>
 <details ontoggle={e=>{if(e.currentTarget.open)void load('list')}}>
  <summary>{t('Startup snapshots')} · {t('Read only')}</summary>
@@ -28,7 +28,7 @@
   {/if}
  </div>
  {#if rows}<p>{t('Changed')} · {rows.length}</p>
-  {#each rows as row}<p><b>{t(row.change)}</b> · {row.source} · {row.name} {#if row.before!==row.after}{state(row.before)} → {state(row.after)}{/if}</p>{/each}
+  {#each rows as row}<p><b>{t(row.change)}</b> · {row.source} · {row.name} {#if row.before!==row.after}{describe(row.before)} → {describe(row.after)}{/if}</p>{/each}
  {/if}
  {#if error}<p role="alert">{error}</p>{/if}
 </details>

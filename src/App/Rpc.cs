@@ -160,6 +160,7 @@ internal static class Rpc {
                 var batch=p.GetProperty("ids");
                 Require(batch.GetArrayLength() is >0 and <=1000&&batch.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
                 break;
+            case "ai.transfer":Require(count==2&&p.GetProperty("scanId").GetGuid()!=Guid.Empty&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "ai.folders.remove":
                 Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
             case "sweeper.scan":

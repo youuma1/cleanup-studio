@@ -69,7 +69,7 @@ function radar(){
  const sharedIds=orbitIds.filter(id=>!removed.has(id))
  const rows=active.map(r=>{
    const duplicateGroup=pairs.find(pair=>pair.includes(r.id))?.[0]??null
-   return {...r,duplicateGroup,crossEcosystem:!!duplicateGroup}
+   return {...r,transferable:r.platform==='LM Studio'&&!r.cloudOnly,duplicateGroup,crossEcosystem:!!duplicateGroup}
  })
  const blobGraph=sharedIds.length?[{k:'b0',b:20*GB,ext:0,m:sharedIds}]:[]
  const duplicateBytes=rows.reduce((total,row)=>total+(row.duplicateGroup===row.id?row.bytes:0),0)
@@ -301,6 +301,7 @@ async function dispatch(method:string,p:Params){
  case 'share':await navigator.clipboard.writeText(p.text??'');return true
  case 'share.png':simulated();return false
  case 'share.preview':return p
+ case 'ai.transfer':simulated(prefs.dict['Demo only. No file was saved.']);throw -32800
  case 'ai.scan':case 'ai.folders.add':case 'ai.folders.remove':return radar()
  case 'ai.prepare':
    aiDirect=!!p.direct;plan=p.ids??[];return {planId:method,direct:aiDirect}

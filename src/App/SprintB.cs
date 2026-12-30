@@ -74,7 +74,7 @@ internal sealed partial class Shell {
                 kind=x.Kind,
                 format=x.Format,
                 label=prefs.Privacy?(x.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(index):x.DisplayLabel(false),
-                inventoryOnly=x.InventoryOnly,
+                transferable=!prefs.Privacy&&Transferable(x),inventoryOnly=x.InventoryOnly,
                 directOnly=x.DirectOnly,
                 canQuarantine=x.Reviewable&&!excludedQuarantine.Contains(x.DuplicateGroup),
                 canDelete=x.CanDirectDelete&&!excludedDelete.Contains(x.DuplicateGroup),

@@ -10,7 +10,7 @@
  type GgufMeta={arch:string,quant:string,paramsLabel:string,ctx:number,layers:number,kvPer1k:number}
  type Hardware={ramBytes:number,vramBytes:number,gpuCount:number,gpuName:string}
  type StreamRow={id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label:string,bytes:number,logicalBytes?:number,cloudOnly?:boolean}
- type Row={inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
+ type Row={transferable?:boolean,inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
  type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,hardware?:Hardware|null,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
@@ -274,6 +274,16 @@
      if(e===-32800)message=t('Cancelled')
      else message=t('Operation unavailable. Check access and scan again.')
    }finally{busy=''}
+ }
+
+ async function transfer(r:Row){
+  if(!scan||busy||privacy)return
+  busy='transfer';message=t('Verifying SHA-256…')
+  try{
+   const result=await call<{moved:boolean}>('ai.transfer',{scanId:scan.scanId,id:r.id})
+   if(result.moved){scan=undefined;selected=[];await badge()}
+   message=t('Verified copy')+(result.moved?' · '+t('Quarantine'):'')
+  }catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable or failed')}finally{busy=''}
  }
 
  function retryLast(){
@@ -573,7 +583,7 @@
      {#if r.duplicateGroup}
       <button type="button" class="keep-btn" disabled={!!busy||!canDeleteRow(r)} onclick={e=>{e.preventDefault();keepCopy(r)}}>{keepers[r.duplicateGroup]===r.id?'✓ '+t('Keep original'):t('Keep this copy')}</button>
      {/if}
-     {#if !privacy&&!r.cloudOnly}<details class="model-more"><summary aria-label={t('Details')}>•••</summary><div><small>{r.path}</small><QuickActions id={r.id}/></div></details>{/if}
+     {#if !privacy&&!r.cloudOnly}<details class="model-more"><summary aria-label={t('Details')}>•••</summary><div><small>{r.path}</small>{#if r.transferable}<button disabled={!!busy||disabled} onclick={()=>transfer(r)}>{t('Copy')}</button>{/if}<QuickActions id={r.id}/></div></details>{/if}
      <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
      <div class="row-actions">
       <button type="button" class="row-act" disabled={!!busy||disabled||!canQuarantineRow(r)} title={!canQuarantineRow(r)?blockLabel(r):undefined} onclick={()=>execute(false,[r])}><ShieldCheck/>{t('Quarantine')}</button>

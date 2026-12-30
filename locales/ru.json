@@ -1035,5 +1035,8 @@
   "Uncommitted changes": "Есть незакоммиченные изменения",
   "No remote": "Нет удалённого репозитория",
   "Run Git status only for trusted projects.": "Проверяйте Git только в доверенных проектах.",
-  "Back up and remove only this registry value?": "Сохранить резервную копию и удалить только это значение реестра?"
+  "Back up and remove only this registry value?": "Сохранить резервную копию и удалить только это значение реестра?",
+  "Verified copy": "Проверенная копия",
+  "Keep the original until the copy passes SHA-256 verification.": "Оригинал сохраняется до проверки копии по SHA-256.",
+  "Git status": "Статус Git"
 }
