@@ -15,6 +15,13 @@
   if(rest)large.push({id:'',code:'other',label:t('Other'),bytes:rest})
   return large
  })
+ let countsText=$derived.by(()=>{
+  const lang=document.documentElement.lang||'en'
+  const parts:string[]=[]
+  if(files!=null)parts.push(`${t('Files')} ${files.toLocaleString(lang)}`)
+  if(directories!=null)parts.push(`${t('Folders')} ${directories.toLocaleString(lang)}`)
+  return parts.join(' · ')
+ })
  let active=$state('')
 </script>
 {#if volume}
@@ -23,9 +30,7 @@
  <article class="spectrum">
   <div class="spectrum-head">
    <b>{t('Analyzed files')} · {t('Logical size')} · {size(total)}</b>
-   {#if files!=null||directories!=null}
-    <small class="spectrum-counts">{#if files!=null}{t('Files')} {files.toLocaleString(document.documentElement.lang||'en')}{/if}{#if files!=null&&directories!=null} · {/if}{#if directories!=null}{t('Folders')} {directories.toLocaleString(document.documentElement.lang||'en')}{/if}</small>
-   {/if}
+   {#if countsText}<small class="spectrum-counts">{countsText}</small>{/if}
   </div>
   {#if total}
    <div class="strip">

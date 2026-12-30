@@ -417,6 +417,7 @@
      try{
       if(extended&&updatedManagers.length){
        await scanCenter(updatedManagers)
+       wingetFilter='all';query=''
        if(source){
         const active=batches.find(b=>b.manager===source)
         if(!active||!active.rows.length){source='';manual=false}
