@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Cleanup remembers an optional category selection per profile. Restore it for review on a fresh scan. Only eligible categories can be selected, with permanent deletion and the Windows Recycle Bin excluded.
+- Dashboard compares two daily free-space measurements from the same 30-day window used for the forecast.
+- AI Radar compares likely GGUF quantization variants separately from verified duplicates. A 1K–128K context slider and FP16, Q8_0 and Q4_0 KV cache estimates show memory tradeoffs. Live batches retain at most 40 rows.
+- Disk traversal and duplicate hashing fall back to sequential I/O on unknown buses, USB and non-NTFS volumes.
+- Update progress handles localized units and fractional percentages and masks paths and URLs in the live detail.
+- Added an opt-in fixture test suite for local checks without HKCU integration, clipboard writes or Windows Update COM tests. The default CI suite is unchanged.
+
 ## [2.4.0] - 2026-12-30
 
 - **AI Radar hang fix & live streaming:** eliminated the >35s freeze during duplicate hashing on large local model collections by removing redundant directory re-walks for cache directories (`ScanCacheDir` single-pass digest while keeping `VerifyPlan` live fail-closed), skipping SHA-256 hashing of Ollama shared-blob aliases, deduplicating per-physical-file hashing, upgrading `ComputeFileSha256` to a 1 MiB streaming buffer with live byte-level `phase: "hash"` progress and instant cancellation, guarding HuggingFace symlink enumeration against loops, and streaming discovered models live (`ai.batch`) into a scanning preview panel.

@@ -79,6 +79,12 @@ Prefer to explore first? **[Open the offline interactive browser demo](https://y
 
 ---
 
+### In the local preview
+
+After a scan, [save the checked categories](docs/screenshots/cleanup-selection.png) for each of the four cleanup profiles. Restore them on a later scan to review the available items and their current size. Permanent deletion and the Windows Recycle Bin are excluded.
+
+[Compare two daily free-space readings](docs/screenshots/space-history.png) on the dashboard. In [AI Radar](docs/screenshots/ai-radar.png), adjust context and KV cache precision to compare estimated memory across possible variants of a model. Only the duplicate scan verifies copies.
+
 ## What Cleanup Studio does
 
 | Module | Highlights |

@@ -4,6 +4,8 @@ Cleanup Studio provides a non-UI, read-only and automation command-line interfac
 
 ## Read-Only Commands (Zero Mutations)
 
+The desktop app can save a category selection for each cleanup profile. These selections apply only when restored in the review screen. They never alter CLI scans, scheduled reports or deletion permissions.
+
 ### Version & Help
 ```powershell
 & ".\Cleanup Studio.exe" --version
