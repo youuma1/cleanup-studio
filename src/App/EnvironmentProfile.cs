@@ -152,7 +152,7 @@ internal sealed partial class Shell {
                     FromVersion="—",ToVersion="latest",Manager="WinGet",Source="winget",
                     Success=r.Status is "Completed" or "RebootRequired",Message=r.Reason
                 })),CancellationToken.None);
-            }catch{}
+            }catch(Exception ex){System.Diagnostics.Debug.WriteLine("AppendHistory: "+ex.GetType().Name);}
             auditLog.Append("migration",report.Installed,0,report.Failed==0&&report.Cancelled==0?"ok":"partial",false,"install");
             return new {
                 total=report.Total,installed=report.Installed,failed=report.Failed,cancelled=report.Cancelled,

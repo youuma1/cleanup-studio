@@ -9,6 +9,7 @@ internal static class Instance {
         @"Local\CleanupStudio.Next."+FileGuard.CurrentUser().Value+"."+key,out first);
 }
 internal static class Cli {
+    static readonly JsonSerializerOptions ProfileJsonOpts=new(){PropertyNameCaseInsensitive=true};
     internal static bool Profile(string s)=>s is "Basic" or "GamerMedia" or "Developer" or "All";
     internal static string DetectDistribution(){
         try{
@@ -117,7 +118,7 @@ internal static class Cli {
                 try{
                     using var file=FileGuard.OpenRegularRead(Path.GetFullPath(profilePath));
                     if(file.Stream.Length is <=0 or >2*1024*1024)throw new InvalidDataException("size");
-                    var data=Shell.ReadProfile(file.Stream,new JsonSerializerOptions{PropertyNameCaseInsensitive=true});
+                    var data=Shell.ReadProfile(file.Stream,ProfileJsonOpts);
                     if(!silent){
                         if(asJson)Console.WriteLine(JsonSerializer.Serialize(new{valid=true,schemaVersion=data.SchemaVersion,packages=data.Packages.Length,pins=data.Pins.Length,skips=data.Skips.Length,rules=data.Rules.Length}));
                         else Console.WriteLine($"OK · schema v{data.SchemaVersion} · {data.Packages.Length} packages · {data.Rules.Length} rules");
