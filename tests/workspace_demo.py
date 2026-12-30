@@ -1,0 +1,50 @@
+"""Exercise the local preview with synthetic data and no native RPC."""
+import json
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+root = Path(__file__).resolve().parents[1]
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel="msedge", headless=True)
+    for lang in ("en", "ru", "de", "es", "fr", "zh-CN", "ja", "pt-BR", "cs"):
+        t = json.loads((root / "locales" / (lang + ".json")).read_text("utf8"))
+        page = browser.new_page(viewport={"width": 910, "height": 512}, reduced_motion="reduce")
+        page.set_default_timeout(6000)
+        page.goto((root / "docs/demo/index.html").as_uri())
+        page.locator("[data-settings]").click()
+        page.locator(".lang-select").select_option(lang)
+
+        def click(key):
+            page.get_by_role("button", name=t[key], exact=True).first.click()
+
+        def panel(key):
+            summary = page.locator("summary").filter(has_text=t[key]).first
+            summary.click()
+            return summary.locator("..")
+
+        def check(section, text):
+            expect(section).to_contain_text(text)
+            for width, height in ((910, 512), (1280, 800), (1920, 1080)):
+                page.set_viewport_size({"width": width, "height": height})
+                page.emulate_media(forced_colors="active" if width == 1280 else "none")
+                assert section.evaluate("""e=>document.documentElement.scrollWidth<=innerWidth &&
+                    [e,...e.querySelectorAll('button')].every(x=>x.scrollWidth<=x.clientWidth+2)"""), (lang, width, text)
+            page.emulate_media(forced_colors="none")
+
+        env = panel("Environment")
+        env.locator("button").last.click()
+        check(env, "Microsoft.PowerToys")
+        click("Cleanup")
+        rules = panel("Custom cleanup rules")
+        rules.locator("input").first.fill("Build cache")
+        rules.locator("form button").click()
+        rules.get_by_role("button", name=t["Preview"], exact=True).click()
+        check(rules, "sample.tmp")
+        click("Apps")
+        click("Startup")
+        boot = panel("Startup snapshots")
+        boot.get_by_role("button", name=t["Compare"], exact=True).click()
+        check(boot, "Example Sync")
+        page.close()
+        print("PASS workspace", lang)
+    browser.close()
