@@ -1038,5 +1038,7 @@
   "Back up and remove only this registry value?": "Сохранить резервную копию и удалить только это значение реестра?",
   "Verified copy": "Проверенная копия",
   "Keep the original until the copy passes SHA-256 verification.": "Оригинал сохраняется до проверки копии по SHA-256.",
-  "Git status": "Статус Git"
+  "Git status": "Статус Git",
+  "Missing locally": "Не найдено локально",
+  "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "Пакеты WinGet, закрепления, пропущенные версии и простые маски (*.ext). Только просмотр. Доступность не проверяется."
 }

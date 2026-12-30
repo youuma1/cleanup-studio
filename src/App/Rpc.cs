@@ -203,7 +203,8 @@ internal static class Rpc {
                 p.GetProperty("tray").GetBoolean();p.GetProperty("accent").GetBoolean();break;
             case "boot.list":case "boot.save":Require(count==0);break;
             case "boot.compare":Require(count==2&&p.GetProperty("a").GetString()!=p.GetProperty("b").GetString());break;
-            case "filters.list":Require(count==0);break;
+            case "env.export":Require(count==1&&Shell.Profiles(p.GetProperty("profiles").Deserialize<string[]>(Options)));break;
+            case "env.preview":case "filters.list":Require(count==0);break;
             case "filters.remove":case "filters.preview":Require(count==1&&Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _));break;
             case "filters.save":Require(count==5&&(p.GetProperty("id").GetString()==""||Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _)));break;
             case "rules.edit":

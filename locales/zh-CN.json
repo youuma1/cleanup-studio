@@ -1038,5 +1038,7 @@
   "Back up and remove only this registry value?": "仅备份并移除此注册表值？",
   "Verified copy": "已验证副本",
   "Keep the original until the copy passes SHA-256 verification.": "通过 SHA-256 验证前保留原件。",
-  "Git status": "Git 状态"
+  "Git status": "Git 状态",
+  "Missing locally": "本机未找到",
+  "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "WinGet 软件包、固定项、跳过的版本和简单掩码 (*.ext)。仅预览，不检查可用性。"
 }

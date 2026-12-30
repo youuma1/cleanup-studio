@@ -223,7 +223,7 @@ internal sealed partial class Shell {
                     if(!probe)AppSettings.Save(root,updated);
                     prefs=updated;L.Use(prefs.Language);
                     if(!probe&&tray!=null)ConfigureTray();Theme();result=Preferences();break;
-                case "boot.list" or "boot.save" or "boot.compare" or "ai.transfer" or "filters.list" or "filters.save" or "filters.remove" or "filters.preview" or "watch.enable" or "watch.remove" or "preset.import" or "preset.export" or "settings" or "settings.save" or "rules.edit" or "rules.drop" or "rules.recover" or "rules.reset" or "games" or "games.add" or "games.remove" or "games.open" or "games.move" or "readiness.open" or "report" or "utility" or "share" when !probe:
+                case "boot.list" or "boot.save" or "boot.compare" or "ai.transfer" or "env.export" or "env.preview" or "filters.list" or "filters.save" or "filters.remove" or "filters.preview" or "watch.enable" or "watch.remove" or "preset.import" or "preset.export" or "settings" or "settings.save" or "rules.edit" or "rules.drop" or "rules.recover" or "rules.reset" or "games" or "games.add" or "games.remove" or "games.open" or "games.move" or "readiness.open" or "report" or "utility" or "share" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=await Extra(req,e,cancel.Token);}

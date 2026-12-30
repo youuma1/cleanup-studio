@@ -1038,5 +1038,7 @@
   "Back up and remove only this registry value?": "Zálohovat a odebrat jen tuto hodnotu registru?",
   "Verified copy": "Ověřená kopie",
   "Keep the original until the copy passes SHA-256 verification.": "Originál zůstane do ověření SHA-256.",
-  "Git status": "Stav Git"
+  "Git status": "Stav Git",
+  "Missing locally": "Lokálně nenalezeno",
+  "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "Balíčky WinGet, připnutí, vynechané verze a jednoduché masky (*.ext). Jen náhled bez kontroly dostupnosti."
 }

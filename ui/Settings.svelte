@@ -2,6 +2,7 @@
  import {FileOutput,FolderLock,Pencil,Plus,X,Trash2,ShieldCheck,Settings2} from '@lucide/svelte'
  import {onMount} from 'svelte'
  import {call} from './rpc'
+ import Environment from './Environment.svelte'
  import Trust from './Trust.svelte'
  type Settings={hidePhotos:boolean,watch:string,last:string|null,ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,recoveryToken?:string|null,rules:{path:string,kind:string}[]}
  let {prefs,t,save,apply,themes,report,size,initialTab='general',busy=$bindable()}:{prefs:{choice:string,languages:Record<string,string>,lang:string,theme:string,privacy:boolean},t:(a:string)=>string,save:(v:{lang?:string,theme?:string,privacy?:boolean})=>void,apply:(v:any)=>void,themes:string[],report:(json:boolean,privacy:boolean)=>void,size:(n:number)=>string,initialTab?:'general'|'trust',busy:string}=$props()
@@ -136,6 +137,7 @@
   </div>
  </div>
 </article>
+{#if !prefs.privacy}<article class="settings-group"><Environment bind:busy/></article>{/if}
 <article class="settings-group">
  <strong><FileOutput/>{t('Export report')}</strong>
  <label class="s-row"><span>{t('Export with Privacy Mode')}</span><input type="checkbox" role="switch" aria-checked={redact||prefs.privacy} class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy||!!busy} onchange={()=>redact=!redact}/></label>

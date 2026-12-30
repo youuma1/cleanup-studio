@@ -1038,5 +1038,7 @@
   "Back up and remove only this registry value?": "このレジストリ値のみをバックアップして削除しますか？",
   "Verified copy": "検証済みコピー",
   "Keep the original until the copy passes SHA-256 verification.": "SHA-256 の検証まで元ファイルを保持します。",
-  "Git status": "Git の状態"
+  "Git status": "Git の状態",
+  "Missing locally": "ローカルにありません",
+  "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "WinGet パッケージ、ピン、スキップしたバージョンと簡単なパターン (*.ext)。プレビューのみ。入手可否は未確認です。"
 }

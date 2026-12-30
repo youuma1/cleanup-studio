@@ -1038,5 +1038,7 @@
   "Back up and remove only this registry value?": "¿Guardar y quitar solo este valor del registro?",
   "Verified copy": "Copia verificada",
   "Keep the original until the copy passes SHA-256 verification.": "Conservar el original hasta verificar SHA-256.",
-  "Git status": "Estado de Git"
+  "Git status": "Estado de Git",
+  "Missing locally": "No encontrado localmente",
+  "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "Paquetes WinGet, anclajes, versiones omitidas y patrones simples (*.ext). Solo vista previa, sin comprobar disponibilidad."
 }
