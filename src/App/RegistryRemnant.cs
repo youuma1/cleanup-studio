@@ -29,16 +29,17 @@ internal sealed partial class Shell {
         if(prefs.Privacy||Candidate(app) is not {} r)return;
         if(await Task.Run(()=>InstalledAppsManager.LoadAll(token).Any(x=>string.Equals(x.DisplayName,app.DisplayName,StringComparison.OrdinalIgnoreCase)||
             string.Equals(x.InstallLocation,r.Location,StringComparison.OrdinalIgnoreCase)),token))return;
-        using var key=Registry.CurrentUser.OpenSubKey(r.Key,true);
-        bool Matches()=>key!=null&&key.SubKeyCount==0&&key.ValueCount==1&&
-            key.GetValue("InstallLocation",null,RegistryValueOptions.DoNotExpandEnvironmentNames) is string s&&s==r.Location&&
+        static bool Matches(RegistryKey key,string location)=>key!=null&&key.SubKeyCount==0&&key.ValueCount==1&&
+            key.GetValue("InstallLocation",null,RegistryValueOptions.DoNotExpandEnvironmentNames) is string s&&s==location&&
             key.GetValueKind("InstallLocation")==RegistryValueKind.String;
-        if(!Matches())return;
+        using(var preview=Registry.CurrentUser.OpenSubKey(r.Key,false))
+            if(!Matches(preview,r.Location))return;
         var folder=AppSettings.AppDataDirectory(Workflow.Local);
         var path=Path.Combine(folder,"restore-"+Guid.NewGuid().ToString("N")+".reg");
         if(!Ask(L.T("Back up and remove only this registry value?")+"\nHKCU\\"+r.Key+"\nInstallLocation = "+r.Location+" → ∅\n"+path))return;
         token.ThrowIfCancellationRequested();
         FileGuard.ValidateSettingsDirectory(folder);
-        BackupValue(r,path,Matches,()=>key.DeleteValue("InstallLocation",true));
+        using var key=Registry.CurrentUser.OpenSubKey(r.Key,true);
+        BackupValue(r,path,()=>Matches(key,r.Location),()=>key.DeleteValue("InstallLocation",true));
     }
 }

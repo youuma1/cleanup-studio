@@ -549,10 +549,15 @@ internal sealed partial class Shell {
                     return (new Dictionary<Guid,object>(),(object)Array.Empty<object>(),true);
                 }
             },token);
-            if(!scanFailed)await ReviewRemnant(app,token);
+            bool registryFailed=false;
+            if(!scanFailed){
+                try{await ReviewRemnant(app,token);}
+                catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.Security.SecurityException or
+                    InvalidOperationException or System.ComponentModel.Win32Exception){registryFailed=true;}
+            }
             hubItems=snapshot;
             post=!scanFailed;
-            return new {rows=leftovers,scanFailed};
+            return new {rows=leftovers,scanFailed=scanFailed||registryFailed};
         }
 
         return await Task.Run<object>(async ()=>{
