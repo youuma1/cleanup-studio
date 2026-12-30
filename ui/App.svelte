@@ -363,7 +363,7 @@
 {/if}
 {#if prefs}
 <header class={{ compact }}>
- <strong><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M2 9 15 2 28 9 15 16Z M2 16 15 23 28 16 M2 23 15 30 28 23"/></svg><span>{prefs.brand}</span><button class="collapse" aria-expanded={!compact} title={t('Sidebar')} aria-label={t('Sidebar')} onclick={()=>manual=!compact}><PanelLeft/></button></strong>
+ <strong><svg class="brand-mark" width="30" height="30" viewBox="0 0 64 64" fill="none" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="15" fill="#0d1d27" stroke="var(--mint)" stroke-opacity="0.48" stroke-width="2.6"/><path d="M15 41 L32 50 L49 41" stroke="#28849a" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 31.5 L32 40.5 L49 31.5" stroke="#31c7b2" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 13 L49 22 L32 31 L15 22 Z" fill="var(--mint)"/><circle cx="32" cy="22" r="2.6" fill="#0d1d27"/></svg><span>{prefs.brand}</span><button class="collapse" aria-expanded={!compact} title={t('Sidebar')} aria-label={t('Sidebar')} onclick={()=>manual=!compact}><PanelLeft/></button></strong>
  <button class="trigger" title={t('Commands')} aria-label={t('Commands')} disabled={!!busy} onclick={()=>palette()}><Search/><span>{t('Commands')}</span> <kbd>Ctrl K</kbd></button>
  <nav>
   <button title={t('Dashboard')} aria-label={t('Dashboard')} disabled={!!busy} class={{ active: !space&&home }} aria-current={!space&&home?'page':undefined} onclick={()=>{space='';home=true}}><LayoutDashboard/><span>{t('Dashboard')}</span></button>

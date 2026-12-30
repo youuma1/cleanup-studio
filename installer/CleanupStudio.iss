@@ -1,4 +1,4 @@
-; Cleanup Studio installer script (Inno Setup 6).
+﻿; Cleanup Studio installer script (Inno Setup 6.7.1).
 ; Default install mode is per-user without elevation; interactive users may switch
 ; to all-users, and silent self-updates reuse the existing mode and folder.
 
@@ -45,8 +45,16 @@ OutputDir={#OutputDir}
 OutputBaseFilename=CleanupStudio-{#AppVersion}-Setup-{#Arch}
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
-UninstallDisplayIcon={app}\Cleanup Studio.exe
+WizardStyle=modern dynamic
+SetupIconFile={#RepoRoot}\assets\app.ico
+WizardImageFile={#RepoRoot}\installer\wizard-light.png
+WizardImageFileDynamicDark={#RepoRoot}\installer\wizard-dark.png
+WizardSmallImageFile={#RepoRoot}\installer\wizard-small-light.png
+WizardSmallImageFileDynamicDark={#RepoRoot}\installer\wizard-small-dark.png
+WizardImageBackColor=none
+WizardSmallImageBackColor=none
+ShowLanguageDialog=auto
+UninstallDisplayIcon={app}\Cleanup Studio.exe,0
 UninstallDisplayName=Cleanup Studio
 CloseApplications=yes
 RestartApplications=no
@@ -61,6 +69,38 @@ SetupLogging=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "czech"; MessagesFile: "compiler:Languages\Czech.isl"
+#if FileExists(CompilerPath + "Languages\ChineseSimplified.isl")
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+#endif
+
+[CustomMessages]
+english.UninstallShortcut=Uninstall Cleanup Studio
+english.RemoveUserData=Remove Cleanup Studio settings, history and quarantine?%nChoose No to keep your data for a future installation.
+russian.UninstallShortcut=Удалить Cleanup Studio
+russian.RemoveUserData=Удалить настройки, историю и корзину приложения Cleanup Studio?%nВыберите «Нет», чтобы сохранить данные для будущей установки.
+german.UninstallShortcut=Cleanup Studio deinstallieren
+german.RemoveUserData=Einstellungen, Verlauf und Quarantäne von Cleanup Studio entfernen?%nWählen Sie „Nein“, um Ihre Daten für eine spätere Installation zu behalten.
+spanish.UninstallShortcut=Desinstalar Cleanup Studio
+spanish.RemoveUserData=¿Eliminar la configuración, el historial y la cuarentena de Cleanup Studio?%nElija No para conservar sus datos para una futura instalación.
+french.UninstallShortcut=Désinstaller Cleanup Studio
+french.RemoveUserData=Supprimer les paramètres, l’historique et la quarantaine de Cleanup Studio ?%nChoisissez Non pour conserver vos données pour une installation ultérieure.
+japanese.UninstallShortcut=Cleanup Studio をアンインストール
+japanese.RemoveUserData=Cleanup Studio の設定、履歴、隔離データを削除しますか？%n今後のインストールのためにデータを残す場合は「いいえ」を選択してください。
+brazilianportuguese.UninstallShortcut=Desinstalar o Cleanup Studio
+brazilianportuguese.RemoveUserData=Remover as configurações, o histórico e a quarentena do Cleanup Studio?%nEscolha Não para manter seus dados para uma instalação futura.
+czech.UninstallShortcut=Odinstalovat Cleanup Studio
+czech.RemoveUserData=Odebrat nastavení, historii a karanténu aplikace Cleanup Studio?%nZvolte Ne, pokud chcete data zachovat pro příští instalaci.
+#if FileExists(CompilerPath + "Languages\ChineseSimplified.isl")
+chinesesimplified.UninstallShortcut=卸载 Cleanup Studio
+chinesesimplified.RemoveUserData=是否删除 Cleanup Studio 的设置、历史记录和隔离区数据？%n选择“否”以保留数据供日后重新安装使用。
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -72,9 +112,9 @@ Source: "{#RepoRoot}\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignorever
 Source: "{#RepoRoot}\packaging\licenses\*.txt"; DestDir: "{app}\packaging\licenses"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Cleanup Studio"; Filename: "{app}\Cleanup Studio.exe"
-Name: "{group}\Uninstall Cleanup Studio"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Cleanup Studio"; Filename: "{app}\Cleanup Studio.exe"; Tasks: desktopicon
+Name: "{group}\Cleanup Studio"; Filename: "{app}\Cleanup Studio.exe"; IconFilename: "{app}\Cleanup Studio.exe"; AppUserModelID: "youuma1.CleanupStudio"
+Name: "{group}\{cm:UninstallShortcut}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\Cleanup Studio"; Filename: "{app}\Cleanup Studio.exe"; IconFilename: "{app}\Cleanup Studio.exe"; AppUserModelID: "youuma1.CleanupStudio"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Cleanup Studio.exe"; Description: "{cm:LaunchProgram,Cleanup Studio}"; Flags: nowait postinstall skipifsilent runasoriginaluser
@@ -119,8 +159,7 @@ begin
     if UninstallSilent then
       Answer := IDNO
     else
-      Answer := MsgBox('Remove Cleanup Studio settings, history and quarantine?' + #13#10 +
-        'Choose No to keep your data for a future installation.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
+      Answer := MsgBox(CustomMessage('RemoveUserData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2);
     if Answer = IDYES then
     begin
       DelTree(ExpandConstant('{localappdata}\CleanupStudio.Next'), True, True, True);

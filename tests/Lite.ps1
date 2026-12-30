@@ -23,7 +23,7 @@ try {
     } finally {$stream.Dispose()}
 } finally {$zip.Dispose()}
 
-# Read RT_MANIFEST #1 as data without running the application.
+# Read RT_MANIFEST #1 and RT_GROUP_ICON #32512 as data without running the application.
 if(!('LiteResources' -as [type])){
 Add-Type -TypeDefinition @"
 using System;
@@ -36,20 +36,30 @@ public static class LiteResources {
     [DllImport("kernel32")] static extern int SizeofResource(IntPtr module,IntPtr info);
     [DllImport("kernel32")] static extern bool FreeLibrary(IntPtr module);
     public static byte[] Read(string path) {
+        return ReadResource(path, 1, 24, "Missing embedded manifest");
+    }
+    public static byte[] ReadIconGroup(string path) {
+        return ReadResource(path, 32512, 14, "Missing embedded application icon group (RT_GROUP_ICON #32512)");
+    }
+    static byte[] ReadResource(string path, int id, int type, string error) {
         var module=LoadLibraryEx(path,IntPtr.Zero,2);
         if(module==IntPtr.Zero) throw new Exception("Cannot map EXE");
         try {
-            var info=FindResource(module,(IntPtr)1,(IntPtr)24);
-            if(info==IntPtr.Zero) throw new Exception("Missing embedded manifest");
+            var info=FindResource(module,(IntPtr)id,(IntPtr)type);
+            if(info==IntPtr.Zero) throw new Exception(error);
             var bytes=new byte[SizeofResource(module,info)];
             var ptr=LockResource(LoadResource(module,info));
-            if(ptr==IntPtr.Zero) throw new Exception("Cannot read manifest");
+            if(ptr==IntPtr.Zero) throw new Exception("Cannot lock resource");
             Marshal.Copy(ptr,bytes,0,bytes.Length);
             return bytes;
         } finally { FreeLibrary(module); }
     }
 }
 "@
+}
+$iconGroup=[LiteResources]::ReadIconGroup($exe)
+if($iconGroup.Length -lt 6 -or [BitConverter]::ToUInt16($iconGroup, 4) -lt 7){
+    throw "Expected at least 7 embedded icon layers in Cleanup Studio.exe, got $(if($iconGroup.Length -ge 6){[BitConverter]::ToUInt16($iconGroup, 4)}else{0})"
 }
 $xml=New-Object Xml.XmlDocument
 $xml.XmlResolver=$null
@@ -74,4 +84,4 @@ foreach($flag in '--version','--help'){
         if($process.ExitCode -ne 0 -or $output.Result -notmatch $pattern){throw "$flag failed: exit $($process.ExitCode), $($output.Result)"}
     } finally {$process.Dispose()}
 }
-Write-Output "PASS Lite-x64 $size / $limit bytes, SHA256, asInvoker, --version, --help"
+Write-Output "PASS Lite-x64 $size / $limit bytes, SHA256, icon(7+ layers), asInvoker, --version, --help"
