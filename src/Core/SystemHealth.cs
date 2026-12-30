@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
@@ -10,18 +11,35 @@ using Microsoft.Win32;
 namespace CleanupStudio;
 
 internal static class SystemHealth {
-    internal sealed record PendingRebootInfo(bool CbsPending,bool WindowsUpdatePending,int PendingFileRenames){
-        internal bool AnyPending=>CbsPending||WindowsUpdatePending||PendingFileRenames>0;
+    internal sealed record PendingRebootInfo(
+        [property: JsonPropertyName("cbsPending")] bool CbsPending,
+        [property: JsonPropertyName("windowsUpdatePending")] bool WindowsUpdatePending,
+        [property: JsonPropertyName("pendingFileRenames")] int PendingFileRenames){
+        [JsonPropertyName("anyPending")] public bool AnyPending=>CbsPending||WindowsUpdatePending||PendingFileRenames>0;
     }
-    internal sealed record DefenderHealthInfo(string Status,string SignatureVersion,int? AgeDays,bool? RealTimeEnabled);
-    internal sealed record DriveHealthInfo(string Device,string MediaType,string Status,int? WearPercent,int? TempC,string Note);
-    internal sealed record StoreInfo(string Name,string Status,long? Bytes,string Guidance);
+    internal sealed record DefenderHealthInfo(
+        [property: JsonPropertyName("status")] string Status,
+        [property: JsonPropertyName("signatureVersion")] string SignatureVersion,
+        [property: JsonPropertyName("ageDays")] int? AgeDays,
+        [property: JsonPropertyName("realTimeEnabled")] bool? RealTimeEnabled);
+    internal sealed record DriveHealthInfo(
+        [property: JsonPropertyName("device")] string Device,
+        [property: JsonPropertyName("mediaType")] string MediaType,
+        [property: JsonPropertyName("status")] string Status,
+        [property: JsonPropertyName("wearPercent")] int? WearPercent,
+        [property: JsonPropertyName("tempC")] int? TempC,
+        [property: JsonPropertyName("note")] string Note);
+    internal sealed record StoreInfo(
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("status")] string Status,
+        [property: JsonPropertyName("bytes")] long? Bytes,
+        [property: JsonPropertyName("guidance")] string Guidance);
     internal sealed record Report(
-        bool Elevated,
-        PendingRebootInfo Reboot,
-        DefenderHealthInfo Defender,
-        DriveHealthInfo[] Drives,
-        StoreInfo[] Stores);
+        [property: JsonPropertyName("elevated")] bool Elevated,
+        [property: JsonPropertyName("reboot")] PendingRebootInfo Reboot,
+        [property: JsonPropertyName("defender")] DefenderHealthInfo Defender,
+        [property: JsonPropertyName("drives")] DriveHealthInfo[] Drives,
+        [property: JsonPropertyName("stores")] StoreInfo[] Stores);
 
     internal static PendingRebootInfo ReadPendingReboot(Func<string,string,object> regReader=null){
         object ReadVal(string subKey,string name){

@@ -56,8 +56,13 @@ internal static class SprintEightTests {
               smart[1].Status=="Warning"&&smart[2].WearPercent==null&&smart[2].TempC==null,
             "SystemHealth.ParseSmartSummary parses valid metrics and ignores out-of-range values");
         var liveHealth=SystemHealth.Inspect(default,includeDiskMeasure:false);
-        check(liveHealth.Stores.Any(s=>s.Name=="WinSxS"&&s.Guidance.Contains("AnalyzeComponentStore",StringComparison.Ordinal)),
-            "SystemHealth.Inspect exposes read-only WinSxS/Restore guidance without invoking DISM/SFC");
+        string healthWire=JsonSerializer.Serialize(liveHealth);
+        check(liveHealth.Stores.Any(s=>s.Name=="WinSxS"&&s.Guidance.Contains("AnalyzeComponentStore",StringComparison.Ordinal))&&
+              healthWire.Contains("\"reboot\"",StringComparison.Ordinal)&&
+              healthWire.Contains("\"anyPending\"",StringComparison.Ordinal)&&
+              healthWire.Contains("\"defender\"",StringComparison.Ordinal)&&
+              healthWire.Contains("\"stores\"",StringComparison.Ordinal),
+            "SystemHealth.Inspect exposes read-only WinSxS/Restore guidance and camelCase JSON wire contract");
 
         // 2. Browser Profile Inspector: separates cleanable cache from protected cookies/passwords/history/bookmarks
         string brLocal=Path.Combine(root,"br-local"),brRoam=Path.Combine(root,"br-roam");
