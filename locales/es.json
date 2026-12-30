@@ -1055,5 +1055,8 @@
   "Not enough free space for rollback.": "No hay suficiente espacio libre para revertir.",
   "Saved by shared layers": "Ahorro por capas compartidas",
   "Select group": "Seleccionar grupo",
-  "Relocated models": "Modelos reubicados"
+  "Relocated models": "Modelos reubicados",
+  "Dead shortcut": "Acceso directo roto",
+  "App Paths": "App Paths",
+  "Startup Run": "Inicio Run"
 }

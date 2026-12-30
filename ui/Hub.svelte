@@ -839,7 +839,7 @@
      {:else if x.info}<p title={mask(x.info)}>{mask(x.info)}</p>{/if}
     {#if x.reason}<p>{t(x.reason)}</p>{:else if x.refresh}<p>{t(x.refresh)}</p>{/if}
     {#if x.date}<p>{x.date}</p>{/if}
-    {#if x.confidence}<small>{t('Confidence')} · {t(x.confidence)}</small>{/if}
+    {#if x.confidence}<small>{#if tab==='left'&&x.kind}<span class="pill-badge" style:--tone={x.kind==='folder'?'var(--c-sky)':'var(--c-amber)'}>{x.kind==='shortcut'?t('Dead shortcut'):x.kind==='apppath'?t('App Paths'):x.kind==='run'?t('Startup Run'):t('Folder')}</span> · {/if}{t('Confidence')} · {t(x.confidence)}</small>{/if}
     {#if x.files!=null}<p>{t('Items')} · {x.files} {x.days!=null?' · '+x.days+t(' days'):''}</p>{/if}
    </div>
    {#if x.bytes!=null}<span>{x.bytes<0||(tab==='apps'&&!x.bytes)?'—':size(x.bytes)}</span>{/if}

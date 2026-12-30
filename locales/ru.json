@@ -1055,5 +1055,8 @@
   "Not enough free space for rollback.": "Недостаточно свободного места для отката.",
   "Saved by shared layers": "Экономия за счёт общих слоёв",
   "Select group": "Выбрать группу",
-  "Relocated models": "Перенесённые модели"
+  "Relocated models": "Перенесённые модели",
+  "Dead shortcut": "Битый ярлык",
+  "App Paths": "App Paths",
+  "Startup Run": "Автозапуск Run"
 }

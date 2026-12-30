@@ -1055,5 +1055,8 @@
   "Not enough free space for rollback.": "Nedostatek volného místa pro vrácení.",
   "Saved by shared layers": "Ušetřeno sdílenými vrstvami",
   "Select group": "Vybrat skupinu",
-  "Relocated models": "Přesunuté modely"
+  "Relocated models": "Přesunuté modely",
+  "Dead shortcut": "Neplatný zástupce",
+  "App Paths": "App Paths",
+  "Startup Run": "Spuštění Run"
 }

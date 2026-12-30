@@ -42,6 +42,47 @@ internal static class WorkspaceTests {
         reject(()=>Shell.BackupValue(remnant,Path.Combine(root,"stale.reg"),()=>++reads==1,()=>throw new Exception()),"Changed registry value retained");
         app.Publisher=@"X]\bad";
         check(Shell.Candidate(app)==null,"Reject registry path injection");
+        // Leftovers 2.0: Dead shortcuts (MS-SHLLINK), App Paths, Run keys, vendor anti-false-positive & .reg round-trip
+        byte[] MakeLnk(string target,bool network=false,bool darwin=false){
+            var pathBytes=System.Text.Encoding.Unicode.GetBytes(target+"\0");
+            int headerSize=36;
+            int infoSize=headerSize+pathBytes.Length;
+            var buf=new byte[76+infoSize];
+            BitConverter.TryWriteBytes(buf.AsSpan(0,4),0x4Cu);
+            Array.Copy(new byte[]{0x01,0x14,0x02,0x00,0x00,0x00,0x00,0x00,0xC0,0x00,0x00,0x00,0x00,0x00,0x00,0x46},0,buf,4,16);
+            uint flags=0x02u|(darwin?0x1000u:0u);
+            BitConverter.TryWriteBytes(buf.AsSpan(20,4),flags);
+            BitConverter.TryWriteBytes(buf.AsSpan(76,4),infoSize);
+            BitConverter.TryWriteBytes(buf.AsSpan(80,4),headerSize);
+            BitConverter.TryWriteBytes(buf.AsSpan(84,4),network?0x02u:0x01u);
+            BitConverter.TryWriteBytes(buf.AsSpan(76+28,4),headerSize);
+            Array.Copy(pathBytes,0,buf,76+headerSize,pathBytes.Length);
+            return buf;
+        }
+        var lnkDir=Directory.CreateDirectory(Path.Combine(root,"lnk-fixture")).FullName;
+        File.WriteAllBytes(Path.Combine(lnkDir,"dead-tool.lnk"),MakeLnk(@"C:\MissingVendor\GhostTool\ghost.exe"));
+        File.WriteAllBytes(Path.Combine(lnkDir,"net-tool.lnk"),MakeLnk(@"\\server\share\tool.exe",network:true));
+        File.WriteAllBytes(Path.Combine(lnkDir,"msi-tool.lnk"),MakeLnk(@"C:\MissingVendor\MsiTool\app.exe",darwin:true));
+        File.WriteAllBytes(Path.Combine(lnkDir,"vendor-protected.lnk"),MakeLnk(@"C:\Program Files\JetBrains\Toolbox\app.exe"));
+        var deadLinks=LeftoverScanner.ScanDeadShortcuts(_=>false,default,[lnkDir],_=>false,_=>true);
+        check(deadLinks.Length==1&&deadLinks[0].TargetPath==@"C:\MissingVendor\GhostTool\ghost.exe","Dead shortcut scanner filters network, MSI and protected vendor targets");
+        check(LeftoverScanner.ScanDeadShortcuts(_=>false,default,[lnkDir],_=>false,_=>false).Length==0,"Unmounted/offline drive shortcuts never flagged as dead");
+        var appPathRem=Shell.EvaluateAppPath("GhostTool.exe",@"C:\MissingVendor\GhostTool\ghost.exe",[],_=>false,_=>true);
+        check(appPathRem is {Kind:"apppath",ValueName:""},"Dead App Paths entry detected");
+        check(Shell.EvaluateAppPath("Code.exe",@"C:\Program Files\Microsoft VS Code\Code.exe",[],_=>false,_=>true)==null,"Protected vendor App Paths blocked");
+        var runRem=Shell.EvaluateDeadRun("GhostUpdater",@"""C:\MissingVendor\GhostTool\updater.exe"" --tray",[],_=>false,_=>true);
+        check(runRem is {Kind:"run",ValueName:"GhostUpdater"},"Dead HKCU Run entry detected");
+        check(Shell.EvaluateDeadRun("CmdHelper",@"C:\Windows\System32\cmd.exe /c echo hi",[],_=>false,_=>true)==null,"Shell interpreters in Run blocked");
+        var appPathReg=Path.Combine(root,"apppath.reg");
+        bool appPathRemoved=false;
+        Shell.BackupValue(appPathRem,appPathReg,()=>true,()=>appPathRemoved=true);
+        var appPathBytes=File.ReadAllBytes(appPathReg);
+        check(appPathRemoved&&Shell.ParseBackup(appPathBytes,Shell.HashReg(appPathBytes))==appPathRem,"App Paths .reg backup round-trips with SHA-256 verification");
+        var runReg=Path.Combine(root,"run.reg");
+        bool runRemoved=false;
+        Shell.BackupValue(runRem,runReg,()=>true,()=>runRemoved=true);
+        var runBytes=File.ReadAllBytes(runReg);
+        check(runRemoved&&Shell.ParseBackup(runBytes,Shell.HashReg(runBytes))==runRem,"HKCU Run .reg backup round-trips with SHA-256 verification");
         var src=Path.Combine(root,"модель 🧪.gguf");
         File.WriteAllBytes(src,new byte[300000]);
         var fileInfo=FileGuard.Capture(src);

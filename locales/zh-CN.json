@@ -1055,5 +1055,8 @@
   "Not enough free space for rollback.": "可用空间不足，无法回滚。",
   "Saved by shared layers": "共享层节省空间",
   "Select group": "选择整组",
-  "Relocated models": "已迁移模型"
+  "Relocated models": "已迁移模型",
+  "Dead shortcut": "无效快捷方式",
+  "App Paths": "App Paths",
+  "Startup Run": "启动项 Run"
 }

@@ -1055,5 +1055,8 @@
   "Not enough free space for rollback.": "Not enough free space for rollback.",
   "Saved by shared layers": "Saved by shared layers",
   "Select group": "Select group",
-  "Relocated models": "Relocated models"
+  "Relocated models": "Relocated models",
+  "Dead shortcut": "Dead shortcut",
+  "App Paths": "App Paths",
+  "Startup Run": "Startup Run"
 }

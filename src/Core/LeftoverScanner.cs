@@ -37,6 +37,8 @@ namespace CleanupStudio {
         }
     }
 
+    internal sealed record DeadShortcutEntry(ScanEntry Shortcut,string TargetPath);
+
     internal static class LeftoverScanner {
         static readonly string[] Protected={
             "adobe","google","apple","claude","anthropic","openai","amneziavpn","amneziavpn.org",
@@ -44,6 +46,7 @@ namespace CleanupStudio {
             "oracle","autodesk","github","dropbox","spotify","yandex","opera","brave","zoom","docker",
             "microsoft","windows","nvidia","amd","ati technologies","intel","realtek","qualcomm","broadcom",
             "synaptics","dell","hp","lenovo","asus","acer","logitech","displaylink","driverstore","drivers",
+            "corsair","razer","steelseries","electronic arts","ubisoft","atlassian","vmware","cisco",
             "packages","package cache","programs","application data","apps","temp","cache","d3dscache","crashdumps",
             "cleanupstudio","connecteddevicesplatform","credentials","protect","system volume information",
             "documents","desktop","downloads","start menu","fonts","user data","virtualstore","windowsapps",
@@ -446,6 +449,120 @@ namespace CleanupStudio {
                     return;
             }
             result.Reasons.Add(path==null?reason:"«"+path+"»: "+reason+" ("+cause.Message.TrimEnd('.')+")");
+        }
+
+        static readonly byte[] ShellLinkClsid=[0x01,0x14,0x02,0x00,0x00,0x00,0x00,0x00,0xC0,0x00,0x00,0x00,0x00,0x00,0x00,0x46];
+
+        internal static bool TryResolveLocalShortcutTarget(ReadOnlySpan<byte> data,out string targetPath) {
+            targetPath=null;
+            if(data.Length<76)return false;
+            if(BitConverter.ToUInt32(data[..4])!=0x4Cu)return false;
+            if(!data.Slice(4,16).SequenceEqual(ShellLinkClsid))return false;
+            uint flags=BitConverter.ToUInt32(data.Slice(20,4));
+            // Skip MSI advertised shortcuts (HasDarwinID) and shortcuts without LinkInfo.
+            if((flags&0x1000u)!=0||(flags&0x02u)==0)return false;
+            int pos=76;
+            if((flags&0x01u)!=0) { // HasLinkTargetIDList
+                if(pos+2>data.Length)return false;
+                ushort idListSize=BitConverter.ToUInt16(data.Slice(pos,2));
+                pos+=2+idListSize;
+            }
+            if(pos+28>data.Length)return false;
+            int infoStart=pos;
+            int infoSize=BitConverter.ToInt32(data.Slice(infoStart,4));
+            int headerSize=BitConverter.ToInt32(data.Slice(infoStart+4,4));
+            if(infoSize<28||headerSize<28||infoStart+infoSize>data.Length)return false;
+            uint infoFlags=BitConverter.ToUInt32(data.Slice(infoStart+8,4));
+            // Only local volume paths; skip network/UNC targets.
+            if((infoFlags&0x01u)==0||(infoFlags&0x02u)!=0)return false;
+
+            string raw=null;
+            if(headerSize>=36) {
+                int uniOff=BitConverter.ToInt32(data.Slice(infoStart+28,4));
+                if(uniOff>=headerSize&&uniOff<infoSize) {
+                    int start=infoStart+uniOff;
+                    int end=start;
+                    while(end+1<infoStart+infoSize&&(data[end]!=0||data[end+1]!=0))end+=2;
+                    if(end>start)raw=System.Text.Encoding.Unicode.GetString(data.Slice(start,end-start));
+                }
+            }
+            if(string.IsNullOrEmpty(raw)) {
+                int ansiOff=BitConverter.ToInt32(data.Slice(infoStart+16,4));
+                if(ansiOff>=headerSize&&ansiOff<infoSize) {
+                    int start=infoStart+ansiOff;
+                    int end=start;
+                    while(end<infoStart+infoSize&&data[end]!=0)end++;
+                    if(end>start)raw=System.Text.Encoding.UTF8.GetString(data.Slice(start,end-start));
+                }
+            }
+            if(string.IsNullOrWhiteSpace(raw)||!FileGuard.IsAbsoluteDrivePath(raw))return false;
+            if(raw.Any(char.IsControl))return false;
+            targetPath=raw.Trim();
+            return true;
+        }
+
+        internal static bool IsFixedReadyDrive(string path) {
+            if(string.IsNullOrWhiteSpace(path)||path.Length<3||path[1]!=':')return false;
+            try {
+                var d=new DriveInfo(path[..3]);
+                return d.DriveType==DriveType.Fixed&&d.IsReady;
+            } catch {return false;}
+        }
+
+        static bool IsProtectedTargetPath(string targetPath) {
+            if(string.IsNullOrWhiteSpace(targetPath))return true;
+            string win=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if(!string.IsNullOrEmpty(win)&&ProtectedPaths.IsUnderRoot(targetPath,win))return true;
+            string norm=targetPath.ToLowerInvariant();
+            if(norm.Contains(@"\windowsapps\",StringComparison.Ordinal)||
+               norm.Contains(@"\common files\",StringComparison.Ordinal))return true;
+            foreach(var seg in targetPath.Split('\\',StringSplitOptions.RemoveEmptyEntries)) {
+                if(seg.Length==2&&seg[1]==':')continue;
+                if(IsProtected(seg))return true;
+            }
+            return false;
+        }
+
+        internal static DeadShortcutEntry[] ScanDeadShortcuts(Func<string,bool> excluded,CancellationToken token,
+            string[] shortcutRootsOverride=null,Func<string,bool> targetExistsOverride=null,Func<string,bool> driveReadyOverride=null) {
+            var roots=shortcutRootsOverride??new[]{
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Environment.GetFolderPath(Environment.SpecialFolder.StartMenu)
+            }.Where(x=>!string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var existsFn=targetExistsOverride??(p=>File.Exists(p)||Directory.Exists(p));
+            var driveFn=driveReadyOverride??IsFixedReadyDrive;
+            var results=new List<DeadShortcutEntry>();
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach(var root in roots) {
+                if(string.IsNullOrWhiteSpace(root)||!Directory.Exists(root)||!FileGuard.SafeDirectory(root))continue;
+                var totals=new ScanTotals();
+                foreach(var entry in FastScanner.Walk(root,totals,token,false,false,DateTime.MinValue,true)) {
+                    token.ThrowIfCancellationRequested();
+                    if(entry.Directory||!entry.HasIdentity||entry.CloudOnly)continue;
+                    if(!entry.Name.EndsWith(".lnk",StringComparison.OrdinalIgnoreCase))continue;
+                    if(entry.Length is <76 or >262144)continue;
+                    if(excluded!=null&&excluded(entry.Path))continue;
+                    if(!seen.Add(PathKey(entry.Path)))continue;
+                    try {
+                        using var opened=FileGuard.OpenRegularRead(entry.Path);
+                        if(opened.Stream.Length is <76 or >262144)continue;
+                        var bytes=new byte[opened.Stream.Length];
+                        opened.Stream.ReadExactly(bytes);
+                        if(!TryResolveLocalShortcutTarget(bytes,out var target))continue;
+                        if(!driveFn(target))continue;
+                        if(IsProtectedTargetPath(target))continue;
+                        if(existsFn(target))continue;
+                        entry.SizeBytes=entry.Length;
+                        entry.FileCount=1;
+                        entry.LastWriteUtc=entry.Written;
+                        results.Add(new DeadShortcutEntry(entry,target));
+                    } catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception) {
+                        continue;
+                    }
+                }
+            }
+            return results.OrderBy(x=>x.Shortcut.Path,StringComparer.OrdinalIgnoreCase).ToArray();
         }
     }
 }

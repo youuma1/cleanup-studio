@@ -34,7 +34,7 @@ internal sealed partial class Shell {
                 (rows.Length==1||rows.All(r=>r is Package {PinsUnknown:false} pkg && (pkg.Manager=="WinGet"||!string.IsNullOrEmpty(pkg.Available)))),
             HubAction.Uninstall=>rows.Length==1&&rows[0] is InstalledAppEntry,
             HubAction.Preview=>rows.Length==1&&rows[0] is InstalledAppEntry,
-            HubAction.Move=>rows.All(r=>r is ScanEntry),
+            HubAction.Move=>rows.All(r=>r is ScanEntry or DeadShortcutEntry or Remnant),
             HubAction.Toggle=>rows.Length==1&&rows[0] is StartupItem {CanToggle:true,IsCritical:false},
             HubAction.Pin=>rows.Length==1&&rows[0] is Package,
             HubAction.Skip=>rows.Length==1&&rows[0] is Package pkg&&!string.IsNullOrWhiteSpace(pkg.Available),
@@ -69,8 +69,23 @@ internal sealed partial class Shell {
         var rules=new Exclusions(Workflow.Local,home);
         var entries=app!=null?LeftoverScanner.ScanForRemovedApp(app,rules.Matches,token).Candidates:
             LeftoverScanner.Scan(rules.Matches,token);
-        return entries.Select(x=>new {id=AddRow(items,x),name=x.Path,confidence=Confidence(x,app),bytes=x.SizeBytes,files=x.FileCount,
-            days=Math.Max(0,(int)(DateTime.UtcNow-x.LastWriteUtc).TotalDays)}).ToArray();
+        var list=new List<object>(entries.Length);
+        foreach(var x in entries){
+            list.Add(new {id=AddRow(items,x),name=x.Path,kind="folder",info=(string)null,confidence=Confidence(x,app),bytes=x.SizeBytes,files=x.FileCount,
+                days=Math.Max(0,(int)(DateTime.UtcNow-x.LastWriteUtc).TotalDays)});
+        }
+        if(app==null){
+            foreach(var sc in LeftoverScanner.ScanDeadShortcuts(rules.Matches,token)){
+                list.Add(new {id=AddRow(items,sc),name=sc.Shortcut.Path,kind="shortcut",info="→ "+sc.TargetPath,confidence="high",
+                    bytes=sc.Shortcut.SizeBytes,files=1,days=Math.Max(0,(int)(DateTime.UtcNow-sc.Shortcut.LastWriteUtc).TotalDays)});
+            }
+            foreach(var rem in ScanHkcuRemnants(token)){
+                string title=rem.Kind=="run"?$"HKCU\\{rem.Key}\\{rem.ValueName}":$"HKCU\\{rem.Key}";
+                list.Add(new {id=AddRow(items,rem),name=title,kind=rem.Kind,info="→ "+rem.Location,confidence="high",
+                    bytes=0L,files=1,days=0});
+            }
+        }
+        return list.ToArray();
     }
     async Task<(Dictionary<Guid,object> Items,object Payload)> ListHub(string tab,bool showUnknown,CancellationToken token){
         var items=new Dictionary<Guid,object>();
@@ -518,13 +533,19 @@ internal sealed partial class Shell {
             HubAction.Remove=>L.T("Remove for this user? Reinstall via Store or WinGet."),
             _=>throw new FormatException()
         };
-        var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,
+        var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,DeadShortcutEntry sc=>sc.Shortcut.Path,Remnant rem=>rem.Key,StartupItem s=>s.Name,
             StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
         if(action==HubAction.Move){
             if(prefs.Privacy)throw new OperationCanceledException();
-            foreach(var group in rows.Cast<ScanEntry>().Chunk(8)){
-                var diff=string.Join("\n",group.Select(x=>$"{x.Path} → {L.T("Quarantine")} · {x.SizeBytes:N0} B"));
-                if(!Ask($"{L.T("Preview leftovers")} · {rows.Length} · {rows.Cast<ScanEntry>().Sum(x=>x.SizeBytes):N0} B\n{diff}\n{title}"))
+            long totalBytes=rows.Sum(x=>x switch{ScanEntry e=>e.SizeBytes,DeadShortcutEntry sc=>sc.Shortcut.SizeBytes,_=>0L});
+            foreach(var group in rows.Chunk(8)){
+                var diff=string.Join("\n",group.Select(x=>x switch{
+                    ScanEntry e=>$"{e.Path} → {L.T("Quarantine")} · {e.SizeBytes:N0} B",
+                    DeadShortcutEntry sc=>$"{sc.Shortcut.Path} → {L.T("Quarantine")} ({sc.TargetPath})",
+                    Remnant rem=>$"HKCU\\{rem.Key} [{(string.IsNullOrEmpty(rem.ValueName)?"(Default)":rem.ValueName)}] = {rem.Location} → ∅ (.reg)",
+                    _=>""
+                }));
+                if(!Ask($"{L.T("Preview leftovers")} · {rows.Length} · {totalBytes:N0} B\n{diff}\n{title}"))
                     throw new OperationCanceledException();
             }
         }
@@ -565,11 +586,38 @@ internal sealed partial class Shell {
                 case HubAction.Move:{
                     var rules=new Exclusions(Workflow.Local,home);
                     if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
-                    var batch=rows.Cast<ScanEntry>().ToArray();
-                    var res=LeftoverScanner.Quarantine(batch,rules.Matches,token,rules,allowRecent:allowRecent);
-                    var summary=SummarizeLeftoverQuarantine(batch,res);
-                    auditLog.Append("leftovers",res.Moved.Count,summary.Bytes,summary.Status,true,"leftovers");
-                    return new {done=res.Moved.Count};
+                    var folders=rows.OfType<ScanEntry>().ToArray();
+                    var shortcuts=rows.OfType<DeadShortcutEntry>().ToArray();
+                    var remnants=rows.OfType<Remnant>().ToArray();
+                    int done=0;
+                    long movedBytes=0;
+                    if(folders.Length>0){
+                        var res=LeftoverScanner.Quarantine(folders,rules.Matches,token,rules,allowRecent:allowRecent);
+                        var summary=SummarizeLeftoverQuarantine(folders,res);
+                        done+=res.Moved.Count;
+                        movedBytes+=summary.Bytes;
+                    }
+                    if(shortcuts.Length>0){
+                        var vault=QuarantineStore.Default();
+                        foreach(var sc in shortcuts){
+                            token.ThrowIfCancellationRequested();
+                            if(rules.Matches(sc.Shortcut.Path))continue;
+                            try{
+                                vault.QuarantineFile(sc.Shortcut,null,QuarantineKind.Leftover,token);
+                                done++;
+                                movedBytes+=sc.Shortcut.SizeBytes;
+                            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){}
+                        }
+                    }
+                    foreach(var rem in remnants){
+                        token.ThrowIfCancellationRequested();
+                        try{
+                            if(BackupAndRemoveHkcuRemnant(rem,token))done++;
+                        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or System.ComponentModel.Win32Exception){}
+                    }
+                    string status=done==rows.Length?"ok":done>0?"partial":"failed";
+                    auditLog.Append("leftovers",done,movedBytes,status,done>0,"leftovers");
+                    return new {done};
                 }
                 case HubAction.Remove:foreach(var app in rows.Cast<StoreApp>())await StoreApp.Query(token,app);break;
                 case HubAction.Pin:if(await WinGet.PinPackageAsync(((Package)rows.Single()).Id,token)!=null)throw new IOException();break;

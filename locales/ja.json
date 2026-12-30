@@ -1055,5 +1055,8 @@
   "Not enough free space for rollback.": "ロールバックに必要な空き容量が不足しています。",
   "Saved by shared layers": "共有レイヤーによる節約",
   "Select group": "グループを選択",
-  "Relocated models": "移動済みモデル"
+  "Relocated models": "移動済みモデル",
+  "Dead shortcut": "リンク切れショートカット",
+  "App Paths": "App Paths",
+  "Startup Run": "スタートアップ Run"
 }
