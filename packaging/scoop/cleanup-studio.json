@@ -6,11 +6,11 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/Standalone-x64.zip",
-            "hash": "45e28541e93beb187eb1df2ebd9f4a9fe6a226e558d08ee5477bc99ec46c00c3"
+            "hash": "40bafc76b8d17c2dd6119cba0e77a349c6c5fd1eb3d6ea66c4275706d904356b"
         },
         "arm64": {
             "url": "https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/Standalone-arm64.zip",
-            "hash": "c318e50df3fb6f6e5ce5882c904a437dfa07750d34e0456bea8255814aa2ace9"
+            "hash": "c635f6cbb9c4ee0105694b66c7ec6e59b897e55243ad14b470d7d1332db11c0d"
         }
     },
     "bin": [
