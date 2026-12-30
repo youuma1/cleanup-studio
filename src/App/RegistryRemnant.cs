@@ -4,12 +4,13 @@ using System.Text.RegularExpressions;
 using System.Threading;
 namespace CleanupStudio;
 internal sealed partial class Shell {
+    static readonly string[] SharedPublishers=["Microsoft","Google","Adobe","JetBrains","Valve"];
     internal record Remnant(string Key,string Location);
     internal static Remnant Candidate(InstalledAppEntry app){
         static bool Valid(string s)=>s!=null&&Regex.IsMatch(s,@"\A[\p{L}\d][\p{L}\d _.-]{3,63}\z")&&
             s.TrimEnd(' ','.')==s&&!LeftoverScanner.IsGenericOrProtectedKey(s.ToLowerInvariant(),s);
         if(app.Scope!="HKCU"||!Valid(app.Publisher)||!Valid(app.DisplayName)||
-            new[]{"Microsoft","Google","Adobe","JetBrains","Valve"}.Any(v=>app.Publisher.StartsWith(v,StringComparison.OrdinalIgnoreCase))||
+            SharedPublishers.Any(v=>app.Publisher.StartsWith(v,StringComparison.OrdinalIgnoreCase))||
             string.IsNullOrWhiteSpace(app.InstallLocation)||!FileGuard.IsAbsoluteDrivePath(app.InstallLocation)||
             app.InstallLocation.Any(c=>char.IsControl(c)||c=='"')||
             !Path.GetFileName(app.InstallLocation).Equals(app.DisplayName,StringComparison.OrdinalIgnoreCase))return null;
