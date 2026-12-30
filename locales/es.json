@@ -1067,5 +1067,7 @@
   "Disable user scheduled task (XML backup saved)?": "¿Desactivar la tarea programada del usuario (copia XML guardada)?",
   "Enable user scheduled task?": "¿Activar la tarea programada del usuario?",
   "Package caches": "Cachés de paquetes",
-  "Engines": "Motores"
+  "Engines": "Motores",
+  "Bookmarked folders": "Carpetas guardadas",
+  "Bookmark current": "Guardar actual"
 }

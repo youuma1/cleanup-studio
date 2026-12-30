@@ -559,3 +559,6 @@ dialog:not(.command-dialog) button{width:auto;min-height:36px;justify-content:ce
  .xray .bar button{flex:1 1 auto}
  .heading small{margin-left:0}
 }
+.entry,.model-row,.vault-row,.cache-row{content-visibility:auto;contain-intrinsic-size:auto 54px}
+.bm-chip{display:inline-flex;align-items:center;gap:2px;padding:2px 6px;border-radius:999px;background:var(--surface-recessed);border:1px solid var(--hairline)}
+.bm-chip button{padding:3px 6px;min-height:26px;font-size:12.5px;border:0;background:transparent}

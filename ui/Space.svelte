@@ -38,9 +38,12 @@
  let message=$state(''),disk=$state<Disk>(),trail=$state<Row[]>([]),tab=$state(0),offset=$state(0)
  let page=$state<Page<Row>>({total:0,rows:[]}),selected=$state(''),category=$state<Row>()
  type Drive={Letter:string,Name:string,Format:string,Used:number,Total:number,Free:number,Percent:number,LastSnapshotUtc?:string|null,SnapshotCount?:number}
+ type Bookmark={id:string,name:string,path:string}
  type Shot={id:string,name:string,date:string,path:string,bytes:number}
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
- let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),shotsLoaded=$state(false),diff=$state<Diff>()
+ let drives=$state<Drive[]>([]),bookmarks=$state<Bookmark[]>([]),shots=$state<Shot[]>([]),shotsLoaded=$state(false),diff=$state<Diff>()
+ let listOffset=$state(0)
+ const listPageSize=80
  let drivesFailed=$state(false),driveRetry=$state(0)
  let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state(''),treeQuery=$state(''),minSize=$state(0),minAgeDays=$state(0),viewMode=$state<'treemap'|'sunburst'|'list'>('treemap')
  let sortBy=$state<'size'|'name'|'kind'|'date'>('size'),sortDir=$state<'asc'|'desc'>('desc')
@@ -96,13 +99,25 @@
    void privacy;void refreshKey;void driveRetry
    let active=true
    drivesFailed=false
-   if(!dev&&!disabled)call<Drive[]>('disk.drives').then(result=>{
-     if(active)drives=result
-   },()=>{
-     if(active)drivesFailed=true
-   })
+   if(!dev&&!disabled){
+     call<Drive[]>('disk.drives').then(result=>{
+       if(active)drives=result
+     },()=>{
+       if(active)drivesFailed=true
+     })
+     if(!privacy){
+       call<Bookmark[]>('disk.bookmarks').then(res=>{if(active&&Array.isArray(res))bookmarks=res},()=>{})
+     }else bookmarks=[]
+   }
    return ()=>{active=false}
  })
+ $effect(()=>{void rows;listOffset=0})
+ function addBookmark(currentFolder=false){run(async()=>{
+   bookmarks=await call<Bookmark[]>('disk.bookmarks.add',currentFolder?{current:true}:{})
+ })}
+ function removeBookmark(id:string){run(async()=>{
+   bookmarks=await call<Bookmark[]>('disk.bookmarks.remove',{id})
+ })}
  function snapshots(save=false){run(async()=>{
    shots=save?await call<Shot[]>('disk.saveSnapshot',{name:label.trim()}):await call<Shot[]>('disk.snapshots')
    shotsLoaded=true
@@ -145,12 +160,12 @@
    tab=offset=0;selected='';category=undefined;disk=snapshot;trail=branch.trail??path;page=branch.page;map=branch.map;refreshKey++
  })}
  export function back(){if(trail.length>1)show(0,0,trail.slice(0,-1))}
- export function scan(system=false,dropId?:string,drive?:string,folder?:string){run(async()=>{
+ export function scan(system=false,dropId?:string,drive?:string,folder?:string,bookmarkId?:string){run(async()=>{
    if(dev){
      projects=undefined;ids=[];result=undefined
      projects=await call<Projects>('dev.scan',folder?{folder}:{})
    }else{
-     disk=await call<Disk>('disk.analyze',dropId?{dropId}:drive?{drive}:{system})
+     disk=await call<Disk>('disk.analyze',bookmarkId?{bookmarkId}:dropId?{dropId}:drive?{drive}:{system})
      shots=[];shotsLoaded=false;a=b=label='';diff=undefined
      trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
      refreshKey++
@@ -235,6 +250,18 @@
   </button>
  {/each}
  </div></details>
+{/if}
+{#if !dev&&!privacy&&!disabled}
+ <div class="bar bookmarks">
+  <small>{t('Bookmarked folders')}</small>
+  {#each bookmarks as bm (bm.id)}
+   <span class="bm-chip">
+    <button type="button" disabled={!!busy} title={bm.path} onclick={()=>scan(false,undefined,undefined,undefined,bm.id)}>{bm.name}</button>
+    <button type="button" class="dismiss" aria-label={t('Remove')+' · '+bm.name} disabled={!!busy} onclick={()=>removeBookmark(bm.id)}><X/></button>
+   </span>
+  {/each}
+  <button type="button" disabled={!!busy||bookmarks.length>=16} onclick={()=>addBookmark(!!disk)}>+ {disk?t('Bookmark current'):t('Add folder')}</button>
+ </div>
 {/if}
 {#if !dev&&!disk}{#key refreshKey}<ForecastCard {privacy} {size} {disabled}/>{/key}{/if}
 {#if !dev&&!disk&&!startingDisk&&!busy}<StorageChangesCard {privacy} {size} {disabled} {refreshKey} {onSafeActions}/>{/if}
@@ -379,7 +406,14 @@
  <h3>{title(current)}</h3>
  <div class={['xray-grid', { split: !!choice }]}>
  <div class="list">
- {#each rows as r}
+ {#if rows.length>listPageSize}
+  <div class="bar">
+   <button type="button" disabled={!listOffset} onclick={()=>listOffset=Math.max(0,listOffset-listPageSize)}><ChevronLeft/>{t('Previous page')}</button>
+   <span role="status">{listOffset+1}–{Math.min(listOffset+listPageSize,rows.length)} / {rows.length}</span>
+   <button type="button" disabled={listOffset+listPageSize>=rows.length} onclick={()=>listOffset+=listPageSize}>{t('Next page')}<ChevronRight/></button>
+  </div>
+ {/if}
+ {#each rows.slice(listOffset,listOffset+listPageSize) as r}
   <div class={['entry', { chosen: selected===r.id }]}>
    <button class="item" aria-pressed={selected===r.id} title={title(r)} id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>

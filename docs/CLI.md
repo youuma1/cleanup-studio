@@ -80,13 +80,23 @@ This local report describes the app build, OS, architecture and discovery status
 ```
 
 ### Installed Apps & Startup Inventory (`--apps-json`, `--startup-json`)
-Read-only JSON exports of installed applications (for clean-Windows backup/migration) and startup entries (Run, Startup folders, RunOnce, Logon/Boot Scheduled Tasks with offline Authenticode signature status).
+Read-only JSON exports of installed applications (for clean-Windows backup/migration) and startup entries (Run, Startup folders, RunOnce, Logon/Boot Scheduled Tasks with offline Authenticode signature status, and read-only Chrome/Edge/Firefox extensions).
 
 ```powershell
 & ".\Cleanup Studio.exe" --apps-json --output C:\Reports\apps.json
 & ".\Cleanup Studio.exe" --apps-json --privacy --silent --output C:\Reports\apps-redacted.json
 & ".\Cleanup Studio.exe" --startup-json --output C:\Reports\startup.json
 & ".\Cleanup Studio.exe" --startup-json --privacy --silent --output C:\Reports\startup-redacted.json
+```
+
+### Developer Storage & Custom Rules Dry-Run (`--dev-json`, `--rules-json`)
+Read-only JSON diagnostics for Docker (`docker system df`), WSL2 `.vhdx` virtual disks, developer package caches (`pnpm`, `npm`, `uv`, `pip`, `Cargo`, `NuGet`, `Gradle`), and dry-run previews of saved custom cleanup rules (zero deletions).
+
+```powershell
+& ".\Cleanup Studio.exe" --dev-json --output C:\Reports\dev-storage.json
+& ".\Cleanup Studio.exe" --dev-json --privacy --silent --output C:\Reports\dev-redacted.json
+& ".\Cleanup Studio.exe" --rules-json --output C:\Reports\rules-preview.json
+& ".\Cleanup Studio.exe" --dry-run --profile Developer --json
 ```
 
 Options:

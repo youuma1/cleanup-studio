@@ -42,12 +42,13 @@ internal static class Cli {
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
         bool scanJson=args.Contains("--scan-json"),reportMode=args.Contains("--report"),vaultCheck=args.Contains("--quarantine-check");
         bool supportDiag=args.Contains("--support-diagnostics"),appsJson=args.Contains("--apps-json"),startupJson=args.Contains("--startup-json");
+        bool devJson=args.Contains("--dev-json"),rulesJson=args.Contains("--rules-json");
         string profile="Basic";
         string format=null,outputPath=null;
         bool forcePrivacy=false;
@@ -77,8 +78,81 @@ internal static class Cli {
                 WriteOutput(json,outFile,".json",silent);
             }
             if(args is ["--diagnostics-json"]){Print(inputs==null?new Telemetry().Sample():inputs.Diagnostics(),redact:privacy);return 0;}
-            int modes=(scanJson?1:0)+(appsJson?1:0)+(startupJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
+            int modes=(scanJson?1:0)+(appsJson?1:0)+(startupJson?1:0)+(devJson?1:0)+(rulesJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
             if(modes>1)return 2;
+            if(devJson){
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--dev-json" or "--silent")continue;
+                    if(args[i]=="--privacy"){forcePrivacy=true;continue;}
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
+                    return 2;
+                }
+                privacy|=forcePrivacy;
+                var devRes=inputs!=null
+                    ?DeveloperStorageInspector.Inspect(new DeveloperStorageOptions{IncludeRegistryWsl=false,RunDockerDf=false,UserProfile=inputs.Home,LocalAppData=inputs.Local,AppData=inputs.Roaming},default).GetAwaiter().GetResult()
+                    :DeveloperStorageInspector.InspectDefault(default).GetAwaiter().GetResult();
+                Print(new {
+                    schemaVersion=1,
+                    mode="dev",
+                    privacy,
+                    totalVhdxBytes=devRes.TotalVhdxBytes,
+                    totalCacheBytes=devRes.TotalCacheBytes,
+                    dockerRows=privacy?Array.Empty<object>():devRes.DockerRows.Select(d=>new{type=d.Type,total=d.Total,active=d.Active,size=d.Size,reclaimable=d.Reclaimable,reclaimableBytes=d.ReclaimableBytes}).ToArray(),
+                    entries=devRes.Items.Select((x,i)=>new{
+                        category=x.Category,
+                        platform=x.Platform,
+                        name=privacy?$"Dev #{i+1}":x.Name,
+                        bytes=x.SizeBytes,
+                        allocatedBytes=x.AllocatedBytes,
+                        files=x.FileCount,
+                        readOnly=x.ReadOnly
+                    }).ToArray()
+                },outputPath,redact:privacy);
+                return 0;
+            }
+            if(rulesJson){
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--rules-json" or "--silent")continue;
+                    if(args[i]=="--privacy"){forcePrivacy=true;continue;}
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
+                    return 2;
+                }
+                privacy|=forcePrivacy;
+                var store=new HistoryFile<Shell.Filter>(AppSettings.AppDataDirectory(local),"custom-rules.json");
+                var loaded=store.Load();
+                var nowUtc=DateTime.UtcNow;
+                var previews=loaded.Select((kv,i)=>{
+                    var rule=kv.Value;
+                    int count=0;long total=0;bool limited=false;string status=rule.Enabled?"ok":"disabled";
+                    if(rule.Enabled){
+                        try{
+                            var pv=Shell.PreviewFilter(rule,nowUtc,default);
+                            count=pv.Count;total=pv.Bytes;limited=pv.Limited;
+                        }catch{status="unavailable";}
+                    }
+                    return new{
+                        name=privacy?$"Rule #{i+1}":rule.Name,
+                        mask=rule.Mask,
+                        days=rule.Days,
+                        depth=rule.Depth,
+                        enabled=rule.Enabled,
+                        status,
+                        matches=count,
+                        bytes=total,
+                        limited
+                    };
+                }).ToArray();
+                Print(new {
+                    schemaVersion=1,
+                    mode="rules",
+                    dryRun=true,
+                    privacy,
+                    count=previews.Length,
+                    totalBytes=previews.Sum(x=>x.bytes),
+                    rules=previews
+                },outputPath,redact:privacy);
+                return 0;
+            }
             if(appsJson){
                 for(int i=0;i<args.Length;i++){
                     if(args[i] is "--apps-json" or "--silent")continue;

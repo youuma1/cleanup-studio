@@ -4,6 +4,60 @@ namespace CleanupStudio;
 internal sealed partial class Shell {
     GameLibrary library;
     Exclusions editor;
+    readonly HistoryFile<string> diskBookmarks=new(AppSettings.AppDataDirectory(Workflow.Local),"disk-bookmarks.json");
+
+    internal static object FormatBookmarks(System.Collections.Generic.Dictionary<string,string> map,bool privacy){
+        if(privacy)return Array.Empty<object>();
+        return map.Select(kv=>new {
+            id=kv.Key,
+            name=Path.GetFileName(kv.Value.TrimEnd('\\')) is {Length:>0} n?n:kv.Value,
+            path=kv.Value
+        }).OrderBy(x=>x.name,StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    string ResolveBookmark(string id){
+        if(prefs.Privacy||!Guid.TryParseExact(id,"N",out _))throw new InvalidOperationException();
+        var map=diskBookmarks.Load();
+        if(!map.TryGetValue(id,out var path))throw new InvalidOperationException();
+        ValidateFolder(path);
+        return path;
+    }
+
+    object DiskBookmarks(Request req){
+        if(prefs.Privacy)return Array.Empty<object>();
+        var map=diskBookmarks.Load();
+        if(req.Method=="disk.bookmarks.add"){
+            if(map.Count>=16)throw new InvalidOperationException();
+            string chosen=null;
+            if(req.Data.TryGetProperty("current",out var cur)&&cur.GetBoolean()&&space.Disk!=null)
+                chosen=space.Disk.RootPath;
+            else chosen=PickRoot()??throw new OperationCanceledException();
+            ValidateFolder(chosen);
+            string normalized=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(chosen)).TrimEnd('\\');
+            if(!map.Values.Any(v=>string.Equals(v.TrimEnd('\\'),normalized,StringComparison.OrdinalIgnoreCase))){
+                map[Guid.NewGuid().ToString("N")]=normalized;
+                diskBookmarks.Save(map);
+            }
+        }else if(req.Method=="disk.bookmarks.remove"){
+            string id=req.Data.GetProperty("id").GetString();
+            if(map.Remove(id))diskBookmarks.Save(map);
+        }
+        return FormatBookmarks(map,prefs.Privacy);
+    }
+
+    object PaletteIndex(){
+        if(prefs.Privacy)return new {rules=Array.Empty<string>(),snapshots=Array.Empty<string>(),models=Array.Empty<string>(),backups=Array.Empty<string>()};
+        var ruleNames=filters.Load().Values.Select(f=>f.Name).Where(s=>!string.IsNullOrWhiteSpace(s)).Take(32).ToArray();
+        var snapStore=new HistoryFile<BootEntry[]>(AppSettings.AppDataDirectory(Workflow.Local),"startup-snapshots.json");
+        var snapshots=snapStore.Load().Keys.Order(StringComparer.Ordinal).TakeLast(12).ToArray();
+        var models=aiItems.Values.Where(x=>x.Kind=="model").Select(x=>x.Name)
+            .Concat(aiRelocationLog.Load().Values.Select(r=>r.Name))
+            .Where(s=>!string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).Take(40).ToArray();
+        var backups=regHistory.Load().Keys.Select(id=>"reg:"+id[..8])
+            .Concat(aiRelocationLog.Load().Values.Select(r=>r.Platform+" · "+r.Name))
+            .Take(24).ToArray();
+        return new {rules=ruleNames,snapshots,models,backups};
+    }
     static string Accent(){
         try{return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM","ColorizationColor",0xff5588) is int color?"#"+((color&0xffffff).ToString("X6",System.Globalization.CultureInfo.InvariantCulture)):"#4488ff";}
         catch{return "#4488ff";}
@@ -22,6 +76,8 @@ internal sealed partial class Shell {
         var updated=AppSettings.Normalize(prefs);
         switch(req.Method){
             case "settings":return Settings();
+            case "palette.index":return PaletteIndex();
+            case "disk.bookmarks" or "disk.bookmarks.add" or "disk.bookmarks.remove":return DiskBookmarks(req);
             case "env.script":return SaveMigrationScript(req);
             case "env.check":return await CheckMigrationAvailability(req,token);
             case "env.install":return await InstallMigrationQueue(req,token);

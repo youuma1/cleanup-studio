@@ -55,7 +55,9 @@
  }
  function summary(r:Result){return (r.quarantined?t('Quarantined · space not freed '):t('Deleted '))+size(r.bytes)+t(' in ')+r.seconds.toFixed(1)+t(' s')}
  function share(r:Result){call('share',{text:summary(r)+' · '+r.outcome+' · '+t('Errors')+' '+r.failed}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))}
- const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,winget:PanelsTopLeft,sidebar:PanelLeft,cleanup:Brush,cleanprofile:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,preset:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
+ const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,winget:PanelsTopLeft,sidebar:PanelLeft,cleanup:Brush,cleanprofile:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,preset:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft,rule:Brush,snapshot:Rocket,model:BrainCircuit,backup:History}
+ type PaletteData={rules:string[],snapshots:string[],models:string[],backups:string[]}
+ let paletteData=$state<PaletteData>({rules:[],snapshots:[],models:[],backups:[]})
  const commands=$derived.by(()=>{
   const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),winget:t('Updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',diagnostics:t('Copy diagnostics'),privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
   names['language/auto']=t('Language')+' · '+t('Same as Windows')
@@ -68,6 +70,12 @@
    names['cleanprofile/'+idx]=t('Cleanup')+' · '+t(lbl)
   for(const key of prefs?.tweaks??[])names['item/'+key]=labels.tweaks+' · '+labels[key]
   for(const key of ['appx','winget','pins','history','left'])names['tab/'+key]=(key==='appx'?'AppX':key==='left'?names.apps:'WinGet')+' · '+labels[key]
+  if(!prefs?.privacy){
+   for(const r of paletteData.rules)names['rule/'+r]=t('Custom cleanup rules')+' · '+r
+   for(const s of paletteData.snapshots)names['snapshot/'+s]=t('Startup snapshots')+' · '+s.replace('!','')
+   for(const m of paletteData.models)names['model/'+m]=t('AI Radar')+' · '+m
+   for(const b of paletteData.backups)names['backup/'+b]=t('Undo Center')+' · '+b
+  }
   return searchCommands(names,query)
  })
  async function choose(id:string){
@@ -81,6 +89,10 @@
   if(key==='diagnostics')return call('trust.diagnostics',{save:false}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))
   if(['taskmgr','msinfo32','resmon'].includes(key))return call('utility',{name:key}).catch(()=>toast(t('Unavailable')))
   if(key==='scan'){space='';home=true;return run()}
+  if(key==='rule'){space='';home=false;return}
+  if(key==='snapshot'){space='startup';return}
+  if(key==='model'){space='ai';return}
+  if(key==='backup'){space='undo';return}
   if(key==='cleanprofile'){const i=Number(value);if(Number.isFinite(i))await save({profile:i});space='';home=false;return run()}
   if(key==='xray')return startDisk(true)
   if(key==='folder')return startDisk(false)
@@ -99,6 +111,11 @@
  async function palette(find=false){
   if(!prefs||prefs.probe||busy)return
   query='';cursor=0;finding=find
+  if(!find&&!prefs.privacy){
+   call<PaletteData>('palette.index').then(res=>{if(res)paletteData=res},()=>{})
+  }else if(prefs.privacy){
+   paletteData={rules:[],snapshots:[],models:[],backups:[]}
+  }
   if(!dialog.open)dialog.showModal()
   await tick()
   dialog.querySelector('.active')?.scrollIntoView({block:'nearest'})

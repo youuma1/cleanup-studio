@@ -3,19 +3,25 @@ using System.Threading;
 using System.Diagnostics;
 namespace CleanupStudio;
 internal sealed partial class Shell {
-    internal sealed record DuplicateRowDto(Guid id,string name,long bytes,bool keep,bool blocked,string lastWriteUtc,bool hasDate);
+    internal sealed record DuplicateRowDto(Guid id,string name,long bytes,bool keep,bool blocked,string lastWriteUtc,bool hasDate,
+        int links=1,bool hardLinked=false,string ext=null,string dimensions=null);
     internal sealed record DuplicateGroupDto(string hash,DuplicateRowDto[] rows);
     internal static DuplicateGroupDto[] FormatDuplicateGroups(
         IEnumerable<DuplicateSet> groups,
         IDictionary<Guid,(DuplicateSet group,ScanEntry file)> map){
         return groups.Select(g=>{
             var keeper=DuplicateSelectionPolicy.ChooseKeeper(g,[]);
+            string dims=g.Files.Length>0?PhotoPreview.TryReadDimensions(g.Files[0]):null;
             return new DuplicateGroupDto(g.Hash,g.Files.Select(f=>{
                 var id=Guid.NewGuid();map[id]=(g,f);
                 var lastWriteUtc=DuplicateSelectionPolicy.FormatLastWriteUtc(f);
+                int links=f.Links>int.MaxValue?int.MaxValue:Math.Max(1,(int)f.Links);
+                bool hardLinked=links>1;
+                string ext=Path.GetExtension(f.Path)?.ToLowerInvariant();
                 return new DuplicateRowDto(id,f.Path,f.Length,f==keeper,
-                    DuplicateSelectionPolicy.ProtectedDuplicatePath(f.Path),
-                    lastWriteUtc,lastWriteUtc!=null);
+                    DuplicateSelectionPolicy.ProtectedDuplicatePath(f.Path)||hardLinked,
+                    lastWriteUtc,lastWriteUtc!=null,links,hardLinked,
+                    string.IsNullOrEmpty(ext)?null:ext,dims);
             }).ToArray());
         }).ToArray();
     }

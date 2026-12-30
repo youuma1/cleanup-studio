@@ -6,6 +6,10 @@ export type DuplicateRow = {
  blocked: boolean
  lastWriteUtc?: string | null
  hasDate?: boolean
+ links?: number
+ hardLinked?: boolean
+ ext?: string | null
+ dimensions?: string | null
 }
 
 export type DuplicateGroup = {

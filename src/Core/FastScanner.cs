@@ -466,7 +466,7 @@ namespace CleanupStudio {
         public ScanEntry[] Files;
     }
     internal sealed class DuplicateScan {
-        public int PartialHashes, FullHashes;
+        public int PartialHashes, FullHashes, HardLinkAliasesSkipped;
         public long HashedBytes;
         public readonly List<DuplicateSet> Groups=new List<DuplicateSet>();
         public readonly ScanTotals Totals=new ScanTotals();
@@ -509,7 +509,8 @@ namespace CleanupStudio {
             var repeatedSizes=new List<List<ScanEntry>>();
             foreach(var group in repeated.Values) {
                 token.ThrowIfCancellationRequested();
-                var distinct=DeduplicateHardlinks(group,false);
+                var distinct=DeduplicateHardlinks(group,false,out int skippedLinks);
+                scan.HardLinkAliasesSkipped+=skippedLinks;
                 if(distinct.Count>1)repeatedSizes.Add(distinct);
             }
             if(repeatedSizes.Count==0)return scan;
@@ -526,7 +527,8 @@ namespace CleanupStudio {
             if(fullCandidates.Count>=2) {
                 foreach(var full in HashGroup(fullCandidates,false,parallelism,token,scan,reporter).Values) {
                     token.ThrowIfCancellationRequested();
-                    var distinctFull=DeduplicateHardlinks(full.Select(x=>x.Item1),true);
+                    var distinctFull=DeduplicateHardlinks(full.Select(x=>x.Item1),true,out int skippedFull);
+                    scan.HardLinkAliasesSkipped+=skippedFull;
                     if(distinctFull.Count<2)continue;
                     scan.Groups.Add(new DuplicateSet {Hash=full[0].Item2,Files=distinctFull.ToArray()});
                 }
@@ -535,12 +537,13 @@ namespace CleanupStudio {
             scan.HashedBytes=reporter.Bytes;
             return scan;
         }
-        static List<ScanEntry> DeduplicateHardlinks(IEnumerable<ScanEntry> items,bool requireMultipleLinks) {
+        static List<ScanEntry> DeduplicateHardlinks(IEnumerable<ScanEntry> items,bool requireMultipleLinks,out int skipped) {
             var result=new List<ScanEntry>();
             var seen=new HashSet<FileGuard.FileKey>();
+            skipped=0;
             foreach(var item in items) {
                 if(item.HasIdentity && (!requireMultipleLinks || item.Links>1)) {
-                    if(!seen.Add(item.Id))continue;
+                    if(!seen.Add(item.Id)){skipped++;continue;}
                 }
                 result.Add(item);
             }

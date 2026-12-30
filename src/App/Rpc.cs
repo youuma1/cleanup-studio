@@ -77,7 +77,15 @@ internal static class Rpc {
                 if(count==1&&p.TryGetProperty("drive",out var drive)){
                     Require(drive.GetString() is [>= 'A' and <= 'Z']);break;
                 }
+                if(count==1&&p.TryGetProperty("bookmarkId",out var bmId)){
+                    Require(Guid.TryParseExact(bmId.GetString(),"N",out _));break;
+                }
                 Require(count==0||(count==1&&p.TryGetProperty("dropId",out var dropId)&&dropId.GetGuid()!=Guid.Empty)||(count==1&&p.GetProperty("system").ValueKind is JsonValueKind.True or JsonValueKind.False));break;
+            case "disk.bookmarks":case "palette.index":Require(count==0);break;
+            case "disk.bookmarks.add":
+                Require(count==0||(count==1&&p.TryGetProperty("current",out var cur)&&cur.ValueKind is JsonValueKind.True or JsonValueKind.False));break;
+            case "disk.bookmarks.remove":
+                Require(count==1&&Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _));break;
             case "disk.getNode":case "disk.getLargest":case "disk.getCategories":
             case "disk.getGrowth":case "disk.getStale":case "dev.page":case "vault.page":
                 Require(p.TryGetProperty("offset",out var pageOffset)&&pageOffset.GetInt32() is >=0 and <=10000000);

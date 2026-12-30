@@ -257,5 +257,28 @@ Build Cache     48        0         4.25GiB   4.25GiB
         reject(()=>Shell.ValidateFilter(f with {Mask="../*"}),"Reject traversal glob");
         reject(()=>Shell.PreviewFilter(f with {Enabled=false},now,default,[]),"Disabled filter cannot run");
         reject(()=>Shell.ValidateFolder(dir,[dir]),"Protected root rejected");
+        // Cross-cutting: image header dimension parser, duplicate hardlink separation, bookmarks & CLI --dev-json/--rules-json/--dry-run --json
+        byte[] pngHdr=[0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A,0,0,0,13,(byte)'I',(byte)'H',(byte)'D',(byte)'R',0,0,0x07,0x80,0,0,0x04,0x38];
+        check(PhotoPreview.TryParseDimensions(pngHdr,".png")=="1920×1080","Bounded PNG header reads exact dimensions");
+        byte[] gifHdr=[(byte)'G',(byte)'I',(byte)'F',(byte)'8',(byte)'9',(byte)'a',0x40,0x01,0xF0,0x00];
+        check(PhotoPreview.TryParseDimensions(gifHdr,".gif")=="320×240","Bounded GIF header reads exact dimensions");
+        var dupA=new ScanEntry{Path=Path.Combine(root,"copyA.png"),Length=100,Written=now,Links=1};
+        var dupB=new ScanEntry{Path=Path.Combine(root,"copyB.png"),Length=100,Written=now,Links=2};
+        var dupMap=new System.Collections.Generic.Dictionary<Guid,(DuplicateSet,ScanEntry)>();
+        var dupDtos=Shell.FormatDuplicateGroups([new DuplicateSet{Hash="abc",Files=[dupA,dupB]}],dupMap);
+        check(dupDtos.Length==1&&!dupDtos[0].rows[0].hardLinked&&dupDtos[0].rows[1].hardLinked&&dupDtos[0].rows[1].blocked&&dupDtos[0].rows[0].ext==".png",
+            "Duplicate DTO separates hard-linked entries and surfaces extension metadata");
+        var cliOut=Path.Combine(root,"cli-dev.json");
+        var cliRulesOut=Path.Combine(root,"cli-rules.json");
+        var cliHome=Directory.CreateDirectory(Path.Combine(root,"cli-home")).FullName;
+        var cliLocal=Directory.CreateDirectory(Path.Combine(root,"cli-local")).FullName;
+        var cliRoaming=Directory.CreateDirectory(Path.Combine(root,"cli-roaming")).FullName;
+        var cliInputs=new Cli.Inputs(cliHome,cliLocal,cliRoaming,()=>new{},(_,_)=>"{}");
+        check(Cli.Run(["--dev-json","--privacy","--silent","--output",cliOut],inputs:cliInputs)==0&&
+            File.ReadAllText(cliOut).Contains("\"mode\":\"dev\""),"CLI --dev-json outputs read-only developer storage JSON");
+        check(Cli.Run(["--rules-json","--privacy","--silent","--output",cliRulesOut],inputs:cliInputs)==0&&
+            File.ReadAllText(cliRulesOut).Contains("\"mode\":\"rules\"")&&File.ReadAllText(cliRulesOut).Contains("\"dryRun\":true"),
+            "CLI --rules-json outputs read-only custom rules dry-run JSON");
+        check(Cli.Run(["--dry-run","--profile","Basic","--json","--silent"],inputs:cliInputs)==0,"CLI --dry-run --json exits cleanly");
     }
 }

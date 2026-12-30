@@ -1067,5 +1067,7 @@
   "Disable user scheduled task (XML backup saved)?": "禁用用户计划任务（已保存 XML 备份）？",
   "Enable user scheduled task?": "启用用户计划任务？",
   "Package caches": "包缓存",
-  "Engines": "引擎"
+  "Engines": "引擎",
+  "Bookmarked folders": "收藏文件夹",
+  "Bookmark current": "收藏当前目录"
 }

@@ -177,6 +177,9 @@
  const collapseReadOnly=$derived(tab==='winget'&&extended&&wingetFilter==='all'&&!source&&!query.trim()&&!manual)
  const primaryVisible=$derived(collapseReadOnly?visible.filter(x=>!isReadOnlySystem(x)):visible)
  const readOnlySystemRows=$derived(collapseReadOnly?visible.filter(isReadOnlySystem):[])
+ const hubPageSize=80
+ let hubOffset=$state(0)
+ $effect(()=>{void visible;hubOffset=0})
  async function run(fn:()=>Promise<void>,copy=false){
   if(busy)return
   busy='hub';note=details='';refreshError=false
@@ -821,7 +824,14 @@
    </article>
   {/if}
  {:else if visible.length}<article>
- {#each visible as x,i (x.id)}
+ {#if visible.length>hubPageSize}
+  <div class="bar">
+   <button type="button" disabled={!hubOffset} onclick={()=>hubOffset=Math.max(0,hubOffset-hubPageSize)}>{t('Previous page')}</button>
+   <span role="status">{hubOffset+1}–{Math.min(hubOffset+hubPageSize,visible.length)} / {visible.length}</span>
+   <button type="button" disabled={hubOffset+hubPageSize>=visible.length} onclick={()=>hubOffset+=hubPageSize}>{t('Next page')}</button>
+  </div>
+ {/if}
+ {#each visible.slice(hubOffset,hubOffset+hubPageSize) as x,i (x.id)}
   {#if tab==='startup'&&x.info?.split(' · ')[0]!==visible[i-1]?.info?.split(' · ')[0]}
    <h3>{mask(x.info?.split(' · ')[0]??t('Startup'))}</h3>
   {/if}
