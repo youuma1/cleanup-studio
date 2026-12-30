@@ -661,14 +661,25 @@ internal static class UpdateSources {
             if(string.IsNullOrWhiteSpace(raw))return raw;
             string t=raw.Trim();
             char open=expectArray?'[':'{',close=expectArray?']':'}';
-            if(t.StartsWith(open)&&t.EndsWith(close))return t;
-            int start=t.IndexOf(open);
+            int start=-1;
+            for(int i=0;i<t.Length;i++){
+                if(t[i]!=open)continue;
+                if(expectArray){
+                    int j=i+1;
+                    while(j<t.Length&&char.IsWhiteSpace(t[j]))j++;
+                    // Real JSON array of objects or empty array: "[{...}]" or "[]", never "[notice] ...".
+                    if(j<t.Length&&t[j] is '{' or ']') {start=i;break;}
+                }else{
+                    start=i;break;
+                }
+            }
             int end=t.LastIndexOf(close);
+            if(start==0&&end==t.Length-1)return t;
             if(start>=0&&end>start){
-                // Strip leading/trailing WARNING:/[notice] lines only if everything before start looks like text lines.
                 string prefix=t[..start].Trim();
                 if(prefix.Length==0||prefix.Contains("warning",StringComparison.OrdinalIgnoreCase)||
                    prefix.Contains("notice",StringComparison.OrdinalIgnoreCase)||
+                   prefix.Contains("warn",StringComparison.OrdinalIgnoreCase)||
                    prefix.Contains("deprecat",StringComparison.OrdinalIgnoreCase))
                     return t[start..(end+1)];
             }

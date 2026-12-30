@@ -83,7 +83,7 @@ internal static class UpdateAdvisor {
     static bool IsCalVer(int[] rel)=>
         rel.Length>=2 &&
         ((rel[0] is >=2020 and <=2099 && rel[1] is >=1 and <=12) ||
-         (rel[0] is >=20 and <=99 && rel[1] is >=1 and <=12 && rel.Length==3 && rel[2] is >=1 and <=31));
+         (rel[0] is >=20 and <=99 && rel[1] is >=1 and <=12 && rel.Length>=3 && rel[2] is >=1 and <=31 && (rel.Length==3 || rel[3]==0)));
 
     static readonly string[] RiskyMlSdkPrefixes=[
         "torch","ultralytics","protobuf","grpcio","opentelemetry","cupy","cuda","nvidia",
