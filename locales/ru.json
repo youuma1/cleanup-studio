@@ -515,7 +515,6 @@
   "Recently modified files": "Недавно изменённые файлы",
   "24 hours": "24 часа",
   "Analyzed files": "Проанализированные файлы",
-  "Daily snapshots: {0}/3": "Собрано замеров для прогноза: {0} из 3",
   "X-Ray": "X-Ray",
   "Model": "Модель",
   "Archive": "Архив",
@@ -1014,5 +1013,7 @@
   "Finishing": "Завершение",
   "Waiting for installer or UAC prompt…": "Ожидание установщика или окна UAC…",
   "Live output": "Вывод",
-  "System components (read only)": "Системные компоненты (только чтение)"
+  "System components (read only)": "Системные компоненты (только чтение)",
+  "Largest decrease": "Наибольшее уменьшение",
+  "Daily snapshots: {0}/4": "Дневных снимков: {0}/4"
 }

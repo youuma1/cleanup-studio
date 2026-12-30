@@ -252,8 +252,29 @@ internal static class SprintThreeTests {
         var cutoff=StorageChanges.Compare(capped,nested,"last",["last"],0);
         check(cutoff.Grown.Single().DeltaBytes==20&&cutoff.NewFolders.Any(x=>x.Name=="A")&&cutoff.OtherDeltaBytes==-20,
             "StorageChanges preserves measured growth when its parent is missing from the baseline");
-        // Membership changes are observations, so only measured growth explains the total.
+        // Membership changes are observations, so only measured growth/shrinkage explains the total.
         check(diff.OtherDeltaBytes==300,"StorageChanges exact other/unexplained reconciliation");
+
+        // Balanced growth + shrinkage in folders present in both snapshots leaves 0 unexplained variance
+        var swapBase=new DiskAnalyzer.DiskSnapshot{
+            Version=1,RootPath=root,CapturedAtUtc=t1.ToString("o"),TotalBytes=100_000,
+            Folders=[
+                new(){Path=Path.Combine(root,"Alpha"),Bytes=20_000},
+                new(){Path=Path.Combine(root,"Beta"),Bytes=80_000}
+            ]
+        };
+        var swapNow=new DiskAnalyzer.DiskSnapshot{
+            Version=1,RootPath=root,CapturedAtUtc=tNow.ToString("o"),TotalBytes=99_000,
+            Folders=[
+                new(){Path=Path.Combine(root,"Alpha"),Bytes=90_000},
+                new(){Path=Path.Combine(root,"Beta"),Bytes=9_000}
+            ]
+        };
+        var swapDiff=StorageChanges.Compare(swapBase,swapNow,"last",["last"],0);
+        check(swapDiff.Grown.Length==1&&swapDiff.Grown[0].DeltaBytes==70_000&&
+              swapDiff.Shrunk.Length==1&&swapDiff.Shrunk[0].Name=="Beta"&&swapDiff.Shrunk[0].DeltaBytes==-71_000&&
+              swapDiff.OtherDeltaBytes==0,
+            "StorageChanges tracks shrunken folders separately so moved/balanced changes leave zero unexplained delta");
 
         // 2. Multi-window history (last, 7d, 30d) read-only LoadSaved
         var hist=new[]{

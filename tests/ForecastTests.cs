@@ -75,10 +75,23 @@ internal static class ForecastTests {
         Require(Forecast(0,0).Status=="full","zero free bytes is full even without history");
         var full=Forecast(10,0);
         Require(full.Status=="full"&&full.DaysUntilFull is null or 0,"full disk cannot have one day left");
-        foreach(int count in new[]{0,1,2}){
+        foreach(int count in new[]{0,1,2,3,4}){
             var sparse=Forecast(count,20*GiB);
-            Require(sparse.Status=="insufficient","fewer than three samples cannot claim a stable trend ("+count+")");
+            Require(sparse.Status=="insufficient","fewer than four days of declining samples cannot emit a declining warning ("+count+")");
         }
+        Require(Forecast(5,20*GiB).Status=="declining","five samples spanning four days emit a declining forecast");
+        // Single-day temporary download spike on an otherwise stable disk must not trigger a false declining alarm
+        var spikeSamples=new[]{
+            new SpaceSample{Date=today.AddDays(-5),Free=200*GiB},
+            new SpaceSample{Date=today.AddDays(-4),Free=200*GiB},
+            new SpaceSample{Date=today.AddDays(-3),Free=200*GiB},
+            new SpaceSample{Date=today.AddDays(-2),Free=200*GiB},
+            new SpaceSample{Date=today.AddDays(-1),Free=200*GiB},
+            new SpaceSample{Date=today,Free=180*GiB}
+        };
+        var spikeForecast=StorageForecast.Compute(volume,180*GiB,500*GiB,spikeSamples,todayOverride:today);
+        Require(spikeForecast.Status=="stable","Theil-Sen forecast resists a single-day temporary spike");
+
         string Confidence(int count)=>JsonSerializer.SerializeToElement(Forecast(count,20*GiB))
             .GetProperty("Confidence").GetString();
         Require(Confidence(3)=="low","three samples cannot provide high confidence");

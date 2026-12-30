@@ -515,7 +515,6 @@
   "Recently modified files": "Kürzlich geänderte Dateien",
   "24 hours": "24 Stunden",
   "Analyzed files": "Analysierte Dateien",
-  "Daily snapshots: {0}/3": "Tägliche Aufnahmen: {0}/3",
   "X-Ray": "X-Ray",
   "Model": "Modell",
   "Archive": "Archiv",
@@ -1014,5 +1013,7 @@
   "Finishing": "Abschluss",
   "Waiting for installer or UAC prompt…": "Warte auf Installer oder UAC-Abfrage…",
   "Live output": "Live-Ausgabe",
-  "System components (read only)": "Systemkomponenten (schreibgeschützt)"
+  "System components (read only)": "Systemkomponenten (schreibgeschützt)",
+  "Largest decrease": "Größter Rückgang",
+  "Daily snapshots: {0}/4": "Tägliche Snapshots: {0}/4"
 }

@@ -515,7 +515,6 @@
   "Recently modified files": "最近修改的文件",
   "24 hours": "24 小时",
   "Analyzed files": "已分析的文件",
-  "Daily snapshots: {0}/3": "每日快照：{0}/3",
   "X-Ray": "X-Ray",
   "Model": "模型",
   "Archive": "压缩包",
@@ -1014,5 +1013,7 @@
   "Finishing": "即将完成",
   "Waiting for installer or UAC prompt…": "正在等待安装程序或 UAC 确认…",
   "Live output": "实时输出",
-  "System components (read only)": "系统组件（只读）"
+  "System components (read only)": "系统组件（只读）",
+  "Largest decrease": "减少最多的文件夹",
+  "Daily snapshots: {0}/4": "每日快照：{0}/4"
 }

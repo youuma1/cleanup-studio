@@ -46,32 +46,54 @@ internal static class StorageForecast {
             return new("insufficient",drive??"C:\\",ordered.Count,spanDays,Math.Max(0,currentFreeBytes),Math.Max(0,totalBytes),0,null,null);
         }
 
-        // Ordinary Least Squares linear regression: free(t) = a + slope * t (bytes/day)
-        double n=ordered.Count;
-        double sumX=0,sumY=0,sumXX=0,sumXY=0;
-        foreach(var s in ordered){
-            double x=(s.Date.Date-origin).TotalDays;
-            double y=s.Free;
-            sumX+=x;
-            sumY+=y;
-            sumXX+=x*x;
-            sumXY+=x*y;
+        // Outlier-resistant Theil-Sen median slope: immune to single-day download/cache spikes
+        // while matching OLS exactly on linear trends.
+        int count=ordered.Count;
+        var xs=new double[count];
+        var ys=new double[count];
+        for(int i=0;i<count;i++){
+            xs[i]=(ordered[i].Date.Date-origin).TotalDays;
+            ys[i]=ordered[i].Free;
         }
-
-        double denom=n*sumXX-sumX*sumX;
-        if(denom<=0){
+        var pairwise=new List<double>(count*(count-1)/2);
+        for(int i=0;i<count;i++){
+            for(int j=i+1;j<count;j++){
+                double dx=xs[j]-xs[i];
+                if(dx>0)pairwise.Add((ys[j]-ys[i])/dx);
+            }
+        }
+        if(pairwise.Count==0){
             return new("insufficient",drive??"C:\\",ordered.Count,spanDays,Math.Max(0,currentFreeBytes),Math.Max(0,totalBytes),0,null,null);
         }
+        pairwise.Sort();
+        int mid=pairwise.Count/2;
+        double slopePerDay=(pairwise.Count&1)==1?pairwise[mid]:(pairwise[mid-1]+pairwise[mid])*0.5;
 
-        double slopePerDay=(n*sumXY-sumX*sumY)/denom;
-        double variation=ordered.Sum(s=>Math.Pow(s.Free-sumY/n,2));
-        double fit=variation==0?1:slopePerDay*slopePerDay*denom/(n*variation);
-        string confidence=n>=21&&fit>=0.8?"high":n>=7&&fit>=0.5?"medium":"low";
+        var intercepts=new double[count];
+        for(int i=0;i<count;i++)intercepts[i]=ys[i]-slopePerDay*xs[i];
+        Array.Sort(intercepts);
+        double intercept=(count&1)==1?intercepts[count/2]:(intercepts[count/2-1]+intercepts[count/2])*0.5;
+
+        double meanY=ys.Average();
+        double ssTot=0,ssRes=0;
+        for(int i=0;i<count;i++){
+            double dy=ys[i]-meanY;
+            ssTot+=dy*dy;
+            double err=ys[i]-(intercept+slopePerDay*xs[i]);
+            ssRes+=err*err;
+        }
+        double fit=ssTot==0?1.0:Math.Clamp(1.0-(ssRes/ssTot),0.0,1.0);
+        string confidence=count>=21&&fit>=0.8?"high":count>=7&&fit>=0.5?"medium":"low";
         long bytesPerWeek=(long)Math.Round(slopePerDay*7.0);
         long latestFree=currentFreeBytes>=0?currentFreeBytes:ordered[^1].Free;
 
         if(slopePerDay>=-MinDeclineBytesPerDay){
             return new("stable",drive??"C:\\",ordered.Count,spanDays,latestFree,Math.Max(0,totalBytes),bytesPerWeek,null,null,confidence);
+        }
+
+        // Require at least 4 samples spanning at least 4 days before warning about a declining trend.
+        if(ordered.Count<4 || spanDays<4){
+            return new("insufficient",drive??"C:\\",ordered.Count,spanDays,latestFree,Math.Max(0,totalBytes),0,null,null,"low");
         }
 
         double rawDays=latestFree/(-slopePerDay);

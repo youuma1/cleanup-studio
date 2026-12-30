@@ -515,7 +515,6 @@
   "Recently modified files": "Nedávno změněné soubory",
   "24 hours": "24 hodin",
   "Analyzed files": "Analyzované soubory",
-  "Daily snapshots: {0}/3": "Denní snímky: {0}/3",
   "X-Ray": "X-Ray",
   "Model": "Model",
   "Archive": "Archiv",
@@ -1014,5 +1013,7 @@
   "Finishing": "Dokončování",
   "Waiting for installer or UAC prompt…": "Čekání na instalátor nebo výzvu UAC…",
   "Live output": "Živý výstup",
-  "System components (read only)": "Systémové komponenty (jen pro čtení)"
+  "System components (read only)": "Systémové komponenty (jen pro čtení)",
+  "Largest decrease": "Největší úbytek",
+  "Daily snapshots: {0}/4": "Denní snímky: {0}/4"
 }

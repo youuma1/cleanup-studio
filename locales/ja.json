@@ -515,7 +515,6 @@
   "Recently modified files": "最近変更されたファイル",
   "24 hours": "24 時間",
   "Analyzed files": "分析したファイル",
-  "Daily snapshots: {0}/3": "日次スナップショット：{0}/3",
   "X-Ray": "X-Ray",
   "Model": "モデル",
   "Archive": "アーカイブ",
@@ -1014,5 +1013,7 @@
   "Finishing": "完了処理中",
   "Waiting for installer or UAC prompt…": "インストーラーまたは UAC の確認を待機中…",
   "Live output": "ライブ出力",
-  "System components (read only)": "システムコンポーネント（読み取り専用）"
+  "System components (read only)": "システムコンポーネント（読み取り専用）",
+  "Largest decrease": "最も減少したフォルダ",
+  "Daily snapshots: {0}/4": "日次スナップショット: {0}/4"
 }

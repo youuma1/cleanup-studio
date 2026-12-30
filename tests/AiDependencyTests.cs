@@ -836,6 +836,9 @@ internal static class AiDependencyTests {
         string torchDir=Directory.CreateDirectory(Path.Combine(cacheProf,".cache","torch","hub")).FullName;
         string cacheFile=Path.Combine(torchDir,"weights.pt");
         File.WriteAllBytes(cacheFile,new byte[4096]);
+        var settledUtc=new DateTime(2025,6,1,12,0,0,DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(cacheFile,settledUtc);
+        Directory.SetLastWriteTimeUtc(torchDir,settledUtc);
         var cacheScan=AiRadar.Scan(new AiRadarOptions{
             UserProfile=cacheProf,LocalAppData=Path.Combine(cacheProf,"local"),AppData=Path.Combine(cacheProf,"roaming"),
             IncludeDefaultCaches=true,ActiveProcessProvider=()=>[],MinModelBytes=1000

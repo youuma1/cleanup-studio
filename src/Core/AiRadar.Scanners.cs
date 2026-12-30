@@ -835,6 +835,9 @@ internal static partial class AiRadar {
         if(IsProtectedComfyOutput(normalized,protectedComfyOutputs)){result.Skipped++;return;}
         if(!FileGuard.SafeDirectory(normalized)){result.Skipped++;return;}
         if(!seenPaths.Add(normalized))return;
+        ScanEntry rootExpected;
+        try{rootExpected=FileGuard.Capture(normalized,true);}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){result.Skipped++;return;}
         var totals=new ScanTotals();
         long totalBytes=0;
         var fileEntries=new List<ScanEntry>();
@@ -866,7 +869,7 @@ internal static partial class AiRadar {
             Kind="cache",
             Format=formatOverride??"cache",
             Name=displayName,
-            Expected=FileGuard.Capture(normalized,true),Path=normalized,
+            Expected=rootExpected,Path=normalized,
             SizeBytes=totalBytes,
             UniqueBytes=totalBytes,
             LastUsedUtc=latest==DateTime.MinValue?DateTime.UtcNow:latest,
