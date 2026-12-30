@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Update Center** now shows cached results while fresh batches arrive. Source diagnostics expose timing, failures and detected Python environments. Refresh an index or retry one source independently.
+- **Package discovery** separates WinGet and Store queries, recovers uniquely shortened IDs from export data, and checks multiple Python environments. Update checks and snapshots follow the selected interpreter.
+- **Additional sources** include conda, Poetry, Yarn, Deno, rustup, Go, vcpkg, RubyGems and Windsurf. Go, Poetry and vcpkg provide inventory only. GitHub release tracking is read-only and opt-in.
+- Added `--updates-json` and `--diagnose-sources` to the [CLI](docs/CLI.md).
+
 - **Sprint 5 hardening & fuzz/boundary suite:** hardened native `IO_REPARSE_TAG_MOUNT_POINT` junctions for long (`>= 260`) Cyrillic/space paths and interrupted-crash recovery (`ModelTransfer.cs`/`FileGuard.cs`), expanded MS-SHLLINK `.lnk` parsing (`EnvironmentVariableDataBlock`, fixed-drive checks, non-ASCII ANSI fail-closed), fixed BMP `int.MinValue` height overflow and JPEG marker handling (`PhotoPreview.cs`), added tab-separated & `0B` `docker system df` support, split `StartupManager.Extensions.cs`, eliminated bare `catch {}` blocks, and added a deterministic seeded fuzz/boundary test suite (`FuzzAndBoundaryTests.cs`) across 12 parsers.
 - **AI Radar 3.0:** added `Multimodal (mmproj)` badges for coupled GGUF + projector bundles, a read-only Ollama Store Audit card (valid/corrupt manifests, missing blob refs, fail-closed orphan & partial blobs), an `OLLAMA_MODELS` / `HF_HOME` relocation planner (`ai.planStore`) with free-space, junction feasibility and copyable `setx` commands, and 1-click `4K`/`8K`/`32K`/`128K` VRAM/RAM context presets with OS/GPU reserve guidance.
 - **Disk X-Ray 3.0 & Smart Duplicates:** added a true virtualized scroll viewport (`VirtualList.svelte`) for large file/tree lists, a compound filter query engine (`*.vhdx >10gb >90d -node_modules`, `type:`, `ext:`) with live extension reclaim summaries and color-coded tree snapshot delta pills, and a persistent reusable SHA-256 duplicate hash cache (`DuplicateHashCache.cs`) validated via `FileId + Size + Modified/Created` timestamps with zero payload re-reads on warm hits.
