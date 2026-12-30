@@ -1130,5 +1130,13 @@
   "Low free space on system drive ({0}). Free space before batch updates.": "システムドライブの空き容量が少なくなっています ({0})。一括更新の前に容量を確保してください。",
   "Security & runtimes": "セキュリティとランタイム",
   "Measure disk footprint": "ディスク使用量を計測",
-  "Measure size": "サイズ計測"
+  "Measure size": "サイズ計測",
+  "Recommendations": "推奨事項",
+  "Summary": "概要",
+  "Space trend": "容量の推移",
+  "Health overview": "状態の概要",
+  "No immediate action needed.": "直ちに対応が必要な項目はありません。",
+  "Free space is declining — review large files and caches.": "空き容量が減少しています。大きなファイルとキャッシュを確認してください。",
+  "Confirmed duplicate AI models can be reclaimed safely.": "確認済みの重複 AI モデルを安全に整理できます。",
+  "Quarantine holds recoverable items waiting for review.": "アプリの隔離領域に確認待ちの復元可能な項目があります。"
 }

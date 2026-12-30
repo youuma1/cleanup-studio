@@ -435,5 +435,26 @@ Build Cache     48        0         4.25GiB   4.25GiB
               UpdateAdvisor.ClassifyError(samplePkg,PackageUpdateState.Failed,unchecked((int)0x8A150044),"").ReasonCode=="installerFailed"&&
               UpdateAdvisor.ClassifyError(samplePkg,PackageUpdateState.Failed,unchecked((int)0x8A150011),"").ReasonCode=="sourceUnavailable",
             "Expanded MSI and WinGet diagnostic catalog maps error codes accurately");
+        // Phase 1.6: Standalone HTML report inline SVGs + CLI --apps-export & --validate-profile
+        var repHtml=ReportExporter.Render(false,false,[new SpaceSample{Date=DateTime.Today.AddDays(-2),Free=60L<<30},new SpaceSample{Date=DateTime.Today,Free=52L<<30}],
+            new(){["pagefile.sys"]=8L<<30,["hiberfil.sys"]=12L<<30},new(){["Startup"]=[new("AppA","Enabled")]},null,null);
+        check(repHtml.Contains("@page{size:A4")&&repHtml.Contains("kpi-grid")&&repHtml.Contains("<polygon")&&repHtml.Contains("hiberfil.sys"),
+            "HTML report renders print-A4 layout, KPI summary, area SVG and reserves bar chart");
+        var cliCsvOut=Path.Combine(root,"cli-apps.csv");
+        var cliHtmlOut=Path.Combine(root,"cli-apps.html");
+        var cliAppsInputs=new Cli.Inputs(cliHome,cliLocal,cliRoaming,()=>new{},(_,_)=>"{}",AppsProvider:()=>[fpEntry]);
+        check(Cli.Run(["--apps-export","--format","csv","--output",cliCsvOut,"--silent"],inputs:cliAppsInputs)==0&&
+              File.ReadAllText(cliCsvOut).Contains("'=FormulaApp"),
+            "CLI --apps-export --format csv writes sanitized inventory");
+        check(Cli.Run(["--apps-export","--format","html","--privacy","--output",cliHtmlOut,"--silent"],inputs:cliAppsInputs)==0&&
+              !File.ReadAllText(cliHtmlOut).Contains("FormulaApp")&&File.ReadAllText(cliHtmlOut).Contains("App #1"),
+            "CLI --apps-export --format html --privacy masks app names");
+        var validProf=Path.Combine(root,"valid-profile.json");
+        File.WriteAllText(validProf,"{\"SchemaVersion\":2,\"Packages\":[\"7zip.7zip\"],\"Pins\":[],\"Skips\":[],\"Rules\":[],\"Selections\":[[],[],[],[]],\"Profiles\":[\"clean\"]}");
+        var badProf=Path.Combine(root,"bad-profile.json");
+        File.WriteAllText(badProf,"{\"SchemaVersion\":2,\"Packages\":[\"C:\\\\evil.exe\"],\"Pins\":[],\"Skips\":[],\"Rules\":[],\"Selections\":[[],[],[],[]],\"Profiles\":[]}");
+        check(Cli.Run(["--validate-profile",validProf,"--json","--silent"],inputs:cliInputs)==0&&
+              Cli.Run(["--validate-profile",badProf,"--json","--silent"],inputs:cliInputs)==3,
+            "CLI --validate-profile returns 0 for valid profile and 3 for invalid profile");
     }
 }

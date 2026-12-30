@@ -1130,5 +1130,13 @@
   "Low free space on system drive ({0}). Free space before batch updates.": "Мало места на системном диске ({0}). Освободите место перед пакетным обновлением.",
   "Security & runtimes": "Безопасность и рантаймы",
   "Measure disk footprint": "Оценить занимаемое место",
-  "Measure size": "Оценить размер"
+  "Measure size": "Оценить размер",
+  "Recommendations": "Рекомендации",
+  "Summary": "Сводка",
+  "Space trend": "Динамика места",
+  "Health overview": "Сводка модулей",
+  "No immediate action needed.": "Срочных действий не требуется.",
+  "Free space is declining — review large files and caches.": "Свободное место сокращается — проверьте крупные файлы и кэши.",
+  "Confirmed duplicate AI models can be reclaimed safely.": "Подтверждённые копии AI-моделей можно безопасно освободить.",
+  "Quarantine holds recoverable items waiting for review.": "В корзине приложения есть объекты, ожидающие проверки или очистки."
 }

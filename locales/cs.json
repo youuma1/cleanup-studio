@@ -1130,5 +1130,13 @@
   "Low free space on system drive ({0}). Free space before batch updates.": "Málo volného místa na systémovém disku ({0}). Před hromadnou aktualizací uvolněte místo.",
   "Security & runtimes": "Zabezpečení a běhová prostředí",
   "Measure disk footprint": "Změřit místo na disku",
-  "Measure size": "Změřit velikost"
+  "Measure size": "Změřit velikost",
+  "Recommendations": "Doporučení",
+  "Summary": "Souhrn",
+  "Space trend": "Vývoj místa",
+  "Health overview": "Přehled stavu",
+  "No immediate action needed.": "Není nutná žádná okamžitá akce.",
+  "Free space is declining — review large files and caches.": "Volné místo klesá — zkontrolujte velké soubory a mezipaměti.",
+  "Confirmed duplicate AI models can be reclaimed safely.": "Potvrzené kopie AI modelů lze bezpečně uvolnit.",
+  "Quarantine holds recoverable items waiting for review.": "V karanténě aplikace čekají obnovitelné položky na kontrolu."
 }

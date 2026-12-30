@@ -1130,5 +1130,13 @@
   "Low free space on system drive ({0}). Free space before batch updates.": "Pouco espaço livre na unidade do sistema ({0}). Libere espaço antes de atualizar em lote.",
   "Security & runtimes": "Segurança e runtimes",
   "Measure disk footprint": "Medir espaço em disco",
-  "Measure size": "Medir tamanho"
+  "Measure size": "Medir tamanho",
+  "Recommendations": "Recomendações",
+  "Summary": "Resumo",
+  "Space trend": "Tendência de espaço",
+  "Health overview": "Visão geral",
+  "No immediate action needed.": "Nenhuma ação imediata necessária.",
+  "Free space is declining — review large files and caches.": "O espaço livre está diminuindo — revise arquivos grandes e caches.",
+  "Confirmed duplicate AI models can be reclaimed safely.": "Cópias confirmadas de modelos de IA podem ser recuperadas com segurança.",
+  "Quarantine holds recoverable items waiting for review.": "A quarentena contém itens recuperáveis aguardando revisão."
 }

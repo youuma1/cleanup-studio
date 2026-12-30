@@ -1130,5 +1130,13 @@
   "Low free space on system drive ({0}). Free space before batch updates.": "系统盘可用空间不足 ({0})，建议先释放空间再批量更新。",
   "Security & runtimes": "安全与运行库",
   "Measure disk footprint": "估算磁盘占用",
-  "Measure size": "估算大小"
+  "Measure size": "估算大小",
+  "Recommendations": "建议",
+  "Summary": "摘要",
+  "Space trend": "空间趋势",
+  "Health overview": "模块概览",
+  "No immediate action needed.": "目前无需立即操作。",
+  "Free space is declining — review large files and caches.": "可用空间正在减少——请检查大文件和缓存。",
+  "Confirmed duplicate AI models can be reclaimed safely.": "可安全清理已确认的重复 AI 模型副本。",
+  "Quarantine holds recoverable items waiting for review.": "应用回收站中仍有待检查的可恢复项目。"
 }

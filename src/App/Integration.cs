@@ -42,13 +42,14 @@ internal static class Cli {
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
         bool scanJson=args.Contains("--scan-json"),reportMode=args.Contains("--report"),vaultCheck=args.Contains("--quarantine-check");
         bool supportDiag=args.Contains("--support-diagnostics"),appsJson=args.Contains("--apps-json"),startupJson=args.Contains("--startup-json");
         bool devJson=args.Contains("--dev-json"),rulesJson=args.Contains("--rules-json");
+        bool appsExport=args.Contains("--apps-export"),validateProfile=args.Contains("--validate-profile");
         string profile="Basic";
         string format=null,outputPath=null;
         bool forcePrivacy=false;
@@ -78,8 +79,58 @@ internal static class Cli {
                 WriteOutput(json,outFile,".json",silent);
             }
             if(args is ["--diagnostics-json"]){Print(inputs==null?new Telemetry().Sample():inputs.Diagnostics(),redact:privacy);return 0;}
-            int modes=(scanJson?1:0)+(appsJson?1:0)+(startupJson?1:0)+(devJson?1:0)+(rulesJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
+            int modes=(scanJson?1:0)+(appsJson?1:0)+(appsExport?1:0)+(validateProfile?1:0)+(startupJson?1:0)+(devJson?1:0)+(rulesJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
             if(modes>1)return 2;
+            if(appsExport){
+                for(int i=0;i<args.Length;i++){
+                    if(args[i] is "--apps-export" or "--silent")continue;
+                    if(args[i]=="--privacy"){forcePrivacy=true;continue;}
+                    if(args[i]=="--format"){
+                        if(format!=null||++i>=args.Length||args[i] is not ("json" or "csv" or "html"))return 2;
+                        format=args[i];
+                        continue;
+                    }
+                    if(args[i]=="--output"){if(!ReadOutput(args,ref i,ref outputPath))return 2;continue;}
+                    return 2;
+                }
+                if(format==null)return 2;
+                privacy|=forcePrivacy;
+                var apps=(inputs?.AppsProvider??(()=>InstalledAppsManager.LoadAll(default)))();
+                var sanitized=privacy?apps.Select((a,i)=>new InstalledAppEntry{
+                    DisplayName=$"App #{i+1}",Publisher="",DisplayVersion=a.DisplayVersion,
+                    Scope=a.Scope,InstallDate=a.InstallDate,EstimatedSizeBytes=a.EstimatedSizeBytes
+                }).ToArray():apps;
+                string content=InstalledAppsManager.FormatInventory(sanitized,format);
+                WriteOutput(content,outputPath,"."+format,silent);
+                return 0;
+            }
+            if(validateProfile){
+                string profilePath=null;
+                bool asJson=false;
+                for(int i=0;i<args.Length;i++){
+                    if(args[i]=="--silent")continue;
+                    if(args[i]=="--json"){asJson=true;continue;}
+                    if(args[i]=="--validate-profile"){if(!ReadOutput(args,ref i,ref profilePath))return 2;continue;}
+                    return 2;
+                }
+                if(string.IsNullOrWhiteSpace(profilePath))return 2;
+                try{
+                    using var file=FileGuard.OpenRegularRead(Path.GetFullPath(profilePath));
+                    if(file.Stream.Length is <=0 or >2*1024*1024)throw new InvalidDataException("size");
+                    var data=Shell.ReadProfile(file.Stream,new JsonSerializerOptions{PropertyNameCaseInsensitive=true});
+                    if(!silent){
+                        if(asJson)Console.WriteLine(JsonSerializer.Serialize(new{valid=true,schemaVersion=data.SchemaVersion,packages=data.Packages.Length,pins=data.Pins.Length,skips=data.Skips.Length,rules=data.Rules.Length}));
+                        else Console.WriteLine($"OK · schema v{data.SchemaVersion} · {data.Packages.Length} packages · {data.Rules.Length} rules");
+                    }
+                    return 0;
+                }catch(Exception ex) when(ex is FormatException or JsonException or InvalidDataException or IOException or UnauthorizedAccessException){
+                    if(!silent){
+                        if(asJson)Console.WriteLine(JsonSerializer.Serialize(new{valid=false,error=ex.GetType().Name}));
+                        else Console.WriteLine("INVALID · "+ex.GetType().Name);
+                    }
+                    return 3;
+                }
+            }
             if(devJson){
                 for(int i=0;i<args.Length;i++){
                     if(args[i] is "--dev-json" or "--silent")continue;

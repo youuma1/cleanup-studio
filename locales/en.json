@@ -1130,5 +1130,13 @@
   "Low free space on system drive ({0}). Free space before batch updates.": "Low free space on system drive ({0}). Free space before batch updates.",
   "Security & runtimes": "Security & runtimes",
   "Measure disk footprint": "Measure disk footprint",
-  "Measure size": "Measure size"
+  "Measure size": "Measure size",
+  "Recommendations": "Recommendations",
+  "Summary": "Summary",
+  "Space trend": "Space trend",
+  "Health overview": "Health overview",
+  "No immediate action needed.": "No immediate action needed.",
+  "Free space is declining — review large files and caches.": "Free space is declining — review large files and caches.",
+  "Confirmed duplicate AI models can be reclaimed safely.": "Confirmed duplicate AI models can be reclaimed safely.",
+  "Quarantine holds recoverable items waiting for review.": "Quarantine holds recoverable items waiting for review."
 }
