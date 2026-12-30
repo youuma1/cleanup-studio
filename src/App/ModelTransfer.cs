@@ -373,6 +373,54 @@ internal sealed partial class Shell {
         return new {id=relocId,junction,files=entry.FileCount,bytes=entry.TotalBytes,sha256=entry.ManifestSha256};
     }
 
+    internal record StorageRelocationPlan(
+        string Platform,string SourceRoot,string TargetPath,string EnvVarName,string EnvCommand,
+        int Files,long TotalBytes,long FreeBytes,bool EnoughSpace,bool JunctionSupported,bool Busy);
+
+    internal static StorageRelocationPlan PlanStorageRelocation(string platform,string sourceRoot,string targetParent,
+        long freeBytes,bool busy,CancellationToken token,string[] protectedRoots=null){
+        sourceRoot=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(sourceRoot)).TrimEnd('\\');
+        targetParent=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(targetParent)).TrimEnd('\\');
+        ValidateFolder(sourceRoot,protectedRoots);
+        ValidateFolder(targetParent,protectedRoots);
+        if(IsSubPath(targetParent,sourceRoot)||IsSubPath(sourceRoot,targetParent))throw new IOException("relocationOverlap");
+        var totals=new ScanTotals();
+        int files=0;
+        long bytes=0;
+        foreach(var item in FastScanner.Walk(sourceRoot,totals,token,false,false,DateTime.MinValue,false)){
+            if(!item.Directory){files++;bytes+=item.Length;}
+        }
+        bool isOllama=platform.Contains("Ollama",StringComparison.OrdinalIgnoreCase);
+        string envVar=isOllama?"OLLAMA_MODELS":"HF_HOME";
+        string folderName=isOllama?"ollama-models":"huggingface-cache";
+        string targetPath=Path.Combine(targetParent,folderName);
+        string envCommand=$"setx {envVar} \"{targetPath}\"";
+        return new(platform,sourceRoot,targetPath,envVar,envCommand,files,bytes,freeBytes,
+            freeBytes>=bytes&&bytes>0,FileGuard.SupportsJunction(sourceRoot),busy);
+    }
+
+    async Task<object> PlanStoreReloc(Request req,CancellationToken token){
+        if(prefs.Privacy||req.Data.GetProperty("scanId").GetGuid()!=aiScanId||Environment.TickCount64>=aiScanExpiry||lastAi==null)
+            throw new InvalidOperationException();
+        string store=req.Data.GetProperty("store").GetString();
+        string rootPath=store switch{
+            "ollama"=>lastAi.OllamaAudit?.RootPath??lastAi.Locations.FirstOrDefault(l=>l.Platform.Contains("Ollama",StringComparison.OrdinalIgnoreCase)&&l.Status=="Found")?.Path,
+            "hf"=>lastAi.Locations.FirstOrDefault(l=>l.Platform.Contains("Hugging",StringComparison.OrdinalIgnoreCase)&&l.Status=="Found")?.Path,
+            _=>throw new FormatException()
+        };
+        if(string.IsNullOrWhiteSpace(rootPath))throw new InvalidOperationException();
+        var targetParent=PickRoot()??throw new OperationCanceledException();
+        var free=new DriveInfo(Path.GetPathRoot(targetParent)).AvailableFreeSpace;
+        bool busy=AiRadar.IsPlatformBusy(store=="ollama"?"Ollama":"HuggingFace",lastAi.ActiveProcesses);
+        var plan=await Task.Run(()=>PlanStorageRelocation(store=="ollama"?"Ollama":"HuggingFace",rootPath,targetParent,free,busy,token),token);
+        return new {
+            platform=plan.Platform,sourceRoot=plan.SourceRoot,targetPath=plan.TargetPath,
+            envVar=plan.EnvVarName,envCommand=plan.EnvCommand,files=plan.Files,
+            totalBytes=plan.TotalBytes,freeBytes=plan.FreeBytes,enoughSpace=plan.EnoughSpace,
+            junctionSupported=plan.JunctionSupported,busy=plan.Busy
+        };
+    }
+
     async Task<object> RollbackReloc(Request req,CancellationToken token){
         if(prefs.Privacy)throw new InvalidOperationException();
         string id=req.Data.GetProperty("id").GetString();

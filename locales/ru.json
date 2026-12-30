@@ -1069,5 +1069,21 @@
   "Package caches": "Кэши пакетов",
   "Engines": "Движки",
   "Bookmarked folders": "Закладки папок",
-  "Bookmark current": "В закладки"
+  "Bookmark current": "В закладки",
+  "Multimodal (mmproj)": "Мультимодальная (mmproj)",
+  "Ollama store audit": "Аудит хранилища Ollama",
+  "Valid manifests": "Исправные манифесты",
+  "Corrupt manifests": "Повреждённые манифесты",
+  "Missing blob references": "Отсутствующие ссылки слоёв",
+  "Orphan blobs": "Осиротевшие слои",
+  "Plan store move": "План переноса хранилища",
+  "Ollama store": "Хранилище Ollama",
+  "Hugging Face cache": "Кэш Hugging Face",
+  "Store relocation plan": "План переноса хранилища",
+  "Enough free space": "Места достаточно",
+  "Not enough free space": "Недостаточно свободного места",
+  "Junction supported": "Поддерживается junction",
+  "Environment variable recommended": "Рекомендуется переменная среды",
+  "Environment variable": "Переменная среды",
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Примерная оценка (~10% VRAM и ~20% RAM зарезервировано под ОС и экран)."
 }

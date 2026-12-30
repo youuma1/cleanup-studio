@@ -120,10 +120,15 @@ internal static partial class AiRadar {
 
         var parsed=new List<(ScanEntry entry,List<string> blobs)>();
         var refCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
-        int skippedManifests=0;
+        int skippedManifests=0,missingBlobRefs=0;
+        var corruptNames=new List<string>();
         foreach(var entry in manifestEntries){
             token.ThrowIfCancellationRequested();
-            if(!TryParseOllamaManifest(entry.Path,blobsDir,out var blobs)){result.Skipped++;skippedManifests++;continue;}
+            if(!TryParseOllamaManifest(entry.Path,blobsDir,out var blobs)){
+                result.Skipped++;skippedManifests++;
+                if(corruptNames.Count<20)corruptNames.Add(FormatOllamaName(manifestsDir,entry.Path));
+                continue;
+            }
             parsed.Add((entry,blobs));
             foreach(var b in blobs){
                 refCounts[b]=refCounts.TryGetValue(b,out var n)?n+1:1;
@@ -145,7 +150,7 @@ internal static partial class AiRadar {
             bool partial=false;
 
             foreach(var blob in blobs){
-                if(!File.Exists(blob))continue;
+                if(!File.Exists(blob)){missingBlobRefs++;partial=true;continue;}
                 try{
                     var attr=File.GetAttributes(blob);
                     if((attr&(FileAttributes.ReparsePoint|FileAttributes.Directory))!=0){result.Skipped++;continue;}
@@ -190,14 +195,19 @@ internal static partial class AiRadar {
         // Detect interrupted/partial and unreferenced orphan Ollama blobs in blobs/.
         long minOrphanBytes=Math.Min(Math.Max(1L,minModelBytes),1024L*1024L);
         var blobTotals=new ScanTotals();
+        int orphanCount=0,partialCount=0;
+        long orphanBytes=0,partialBytes=0,storeBytes=0;
         foreach(var blob in FastScanner.Walk(blobsDir,blobTotals,token,false,false,DateTime.MinValue,false)){
             token.ThrowIfCancellationRequested();
             if(blob.Directory||blob.Length<=0)continue;
+            storeBytes+=blob.Length;
             if(!blob.Name.StartsWith("sha256-",StringComparison.OrdinalIgnoreCase))continue;
             bool isPartial=blob.Name.Contains("-partial",StringComparison.OrdinalIgnoreCase);
             bool isOrphan=!isPartial&&completeManifestScan&&blob.Length>=minOrphanBytes&&IsValidSha256BlobName(blob.Name);
             if(!isPartial&&!isOrphan)continue;
             if(refCounts.ContainsKey(blob.Path)||!seenPaths.Add(blob.Path))continue;
+            if(isPartial){partialCount++;partialBytes+=blob.Length;}
+            else{orphanCount++;orphanBytes+=blob.Length;}
             result.Items.Add(new AiRadarItem{
                 Platform="Ollama",
                 Kind="incomplete",
@@ -212,6 +222,9 @@ internal static partial class AiRadar {
             });
         }
         RecordTotals(result,"Ollama",blobTotals);
+        result.OllamaAudit=new OllamaStoreAudit(
+            root,parsed.Count,skippedManifests,corruptNames.ToArray(),missingBlobRefs,
+            refCounts.Count,orphanCount,orphanBytes,partialCount,partialBytes,storeBytes);
     }
 
     static void ScanHuggingFace(string hubRoot,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token){

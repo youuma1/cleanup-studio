@@ -326,5 +326,43 @@ Build Cache     48        0         4.25GiB   4.25GiB
         check(StartupManager.IsSafeUserTaskName(@"\МоиЗадачи\Синхронизация 1")&&
             !StartupManager.IsSafeUserTaskName(@"\Folder\\Bad")&&!StartupManager.IsSafeUserTaskName(@"\-flag"),
             "User scheduled task name validation handles nested Cyrillic and blocks malformed paths");
+        // Phase 1.1: AI Radar 3.0 — multimodal mmproj pairing, Ollama store audit, store relocation planner
+        var mmDir=Directory.CreateDirectory(Path.Combine(root,"mm-studio")).FullName;
+        var mainGguf=Path.Combine(mmDir,"llava-q4.gguf");
+        var mmProj=Path.Combine(mmDir,"mmproj-llava-f16.gguf");
+        File.WriteAllBytes(mainGguf,new byte[256]);
+        File.WriteAllBytes(mmProj,new byte[128]);
+        var aiBlank=Directory.CreateDirectory(Path.Combine(root,"ai-empty-home")).FullName;
+        var mmScan=AiRadar.Scan(new AiRadarOptions{UserProfile=aiBlank,LocalAppData=aiBlank,AppData=aiBlank,
+            CustomFolders=[mmDir],MinModelBytes=64,IncludeDefaultCaches=false,ActiveProcessProvider=()=>[]},default);
+        var mmItem=mmScan.Items.FirstOrDefault(x=>x.Path.Equals(mainGguf,StringComparison.OrdinalIgnoreCase));
+        check(mmItem!=null&&mmItem.HasMmproj&&mmItem.Blocks.Length==1&&Shell.Transferable(mmItem),
+            "Multimodal GGUF pairs exclusive mmproj and stays transferable as a group");
+        var ollamaRoot=Path.Combine(root,"ollama-audit-store");
+        var manifestsDir=Directory.CreateDirectory(Path.Combine(ollamaRoot,"manifests","registry.ollama.ai","library","llama3")).FullName;
+        var blobsDir=Directory.CreateDirectory(Path.Combine(ollamaRoot,"blobs")).FullName;
+        string validHex=new('a',64),missingHex=new('b',64),orphanHex=new('c',64),partHex=new('d',64);
+        File.WriteAllBytes(Path.Combine(blobsDir,"sha256-"+validHex),new byte[64]);
+        File.WriteAllBytes(Path.Combine(blobsDir,"sha256-"+orphanHex),new byte[96]);
+        File.WriteAllBytes(Path.Combine(blobsDir,"sha256-"+partHex+"-partial"),new byte[32]);
+        File.WriteAllText(Path.Combine(manifestsDir,"latest"),$"{{\"config\":{{\"digest\":\"sha256:{validHex}\"}},\"layers\":[{{\"digest\":\"sha256:{missingHex}\"}}]}}");
+        var brokenPath=Path.Combine(manifestsDir,"broken");
+        File.WriteAllText(brokenPath,"{not json");
+        var ollamaOpts=new AiRadarOptions{UserProfile=aiBlank,LocalAppData=aiBlank,AppData=aiBlank,
+            OllamaModelsEnv=ollamaRoot,MinModelBytes=16,IncludeDefaultCaches=false,ActiveProcessProvider=()=>[]};
+        var ollamaScan=AiRadar.Scan(ollamaOpts,default);
+        check(ollamaScan.OllamaAudit!=null&&ollamaScan.OllamaAudit.ValidManifests==1&&
+            ollamaScan.OllamaAudit.CorruptManifests==1&&ollamaScan.OllamaAudit.MissingBlobRefs==1&&
+            ollamaScan.OllamaAudit.OrphanBlobs==0&&ollamaScan.OllamaAudit.PartialBlobs==1,
+            "Ollama audit counts corrupt manifests, missing refs, partials and fails closed on orphans");
+        File.Delete(brokenPath);
+        var ollamaClean=AiRadar.Scan(ollamaOpts,default);
+        check(ollamaClean.OllamaAudit!=null&&ollamaClean.OllamaAudit.CorruptManifests==0&&
+            ollamaClean.OllamaAudit.OrphanBlobs==1&&ollamaClean.OllamaAudit.OrphanBytes==96,
+            "Ollama audit detects exact unreferenced 64-hex orphan blobs when all manifests parse");
+        var planTarget=Directory.CreateDirectory(Path.Combine(root,"store-plan-dst")).FullName;
+        var plan=Shell.PlanStorageRelocation("Ollama",ollamaRoot,planTarget,10_000_000,false,default,[]);
+        check(plan.EnvVarName=="OLLAMA_MODELS"&&plan.EnoughSpace&&plan.Files==4&&plan.EnvCommand.Contains("OLLAMA_MODELS"),
+            "Store relocation planner computes space, env command and junction feasibility");
     }
 }

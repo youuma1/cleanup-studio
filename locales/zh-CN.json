@@ -1069,5 +1069,21 @@
   "Package caches": "包缓存",
   "Engines": "引擎",
   "Bookmarked folders": "收藏文件夹",
-  "Bookmark current": "收藏当前目录"
+  "Bookmark current": "收藏当前目录",
+  "Multimodal (mmproj)": "多模态 (mmproj)",
+  "Ollama store audit": "Ollama 存储库检查",
+  "Valid manifests": "有效清单",
+  "Corrupt manifests": "损坏的清单",
+  "Missing blob references": "缺失的 Blob 引用",
+  "Orphan blobs": "孤立的 Blob",
+  "Plan store move": "规划存储库迁移",
+  "Ollama store": "Ollama 存储库",
+  "Hugging Face cache": "Hugging Face 缓存",
+  "Store relocation plan": "存储库迁移计划",
+  "Enough free space": "可用空间充足",
+  "Not enough free space": "可用空间不足",
+  "Junction supported": "支持目录联接 (Junction)",
+  "Environment variable recommended": "建议使用环境变量",
+  "Environment variable": "环境变量",
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "近似估算（为系统和显示预留约 10% 显存与 20% 内存）。"
 }

@@ -1069,5 +1069,21 @@
   "Package caches": "パッケージキャッシュ",
   "Engines": "エンジン",
   "Bookmarked folders": "ブックマーク済みフォルダ",
-  "Bookmark current": "現在のフォルダを追加"
+  "Bookmark current": "現在のフォルダを追加",
+  "Multimodal (mmproj)": "マルチモーダル (mmproj)",
+  "Ollama store audit": "Ollama ストア監査",
+  "Valid manifests": "有効なマニフェスト",
+  "Corrupt manifests": "破損したマニフェスト",
+  "Missing blob references": "欠落した Blob 参照",
+  "Orphan blobs": "孤立した Blob",
+  "Plan store move": "ストア移動を計画",
+  "Ollama store": "Ollama ストア",
+  "Hugging Face cache": "Hugging Face キャッシュ",
+  "Store relocation plan": "ストア移動計画",
+  "Enough free space": "空き容量は十分です",
+  "Not enough free space": "空き容量が不足しています",
+  "Junction supported": "ジャンクション対応",
+  "Environment variable recommended": "環境変数の使用を推奨",
+  "Environment variable": "環境変数",
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "概算値（OS と表示用に VRAM 約 10%、RAM 約 20% を予約）。"
 }

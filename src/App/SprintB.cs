@@ -32,7 +32,9 @@ internal sealed partial class Shell {
     StorageForecastResult lastForecast;
     AiRadarResult lastAi;
     object FormatAiScan(AiRadarResult scan){
-        lastAi=new(){TotalBytes=scan.TotalBytes,DuplicateBytes=scan.DuplicateBytes,Errors=scan.Errors,Skipped=scan.Skipped};
+        lastAi=new(){TotalBytes=scan.TotalBytes,DuplicateBytes=scan.DuplicateBytes,Errors=scan.Errors,Skipped=scan.Skipped,
+            OllamaAudit=scan.OllamaAudit,ActiveProcesses=scan.ActiveProcesses};
+        lastAi.Locations.AddRange(scan.Locations);
         aiBlobGraph=scan.BlobGraph??AiBlobGraph.Empty;
         aiItems.Clear();
         foreach(var item in scan.Items)aiItems[item.Id]=item;
@@ -76,6 +78,7 @@ internal sealed partial class Shell {
                 label=prefs.Privacy?(x.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(index):x.DisplayLabel(false),
                 transferable=!prefs.Privacy&&Transferable(x),
                 relocatable=!prefs.Privacy&&Relocatable(x),
+                hasMmproj=x.HasMmproj,
                 inventoryOnly=x.InventoryOnly,
                 directOnly=x.DirectOnly,
                 canQuarantine=x.Reviewable&&!excludedQuarantine.Contains(x.DuplicateGroup),
@@ -108,6 +111,19 @@ internal sealed partial class Shell {
                     kvPer1k=x.Gguf.KvBytesPer1kFp16
                 }
             }).ToArray(),
+            ollamaAudit=scan.OllamaAudit==null?null:new {
+                rootPath=prefs.Privacy?"••••":scan.OllamaAudit.RootPath,
+                validManifests=scan.OllamaAudit.ValidManifests,
+                corruptManifests=scan.OllamaAudit.CorruptManifests,
+                corruptNames=prefs.Privacy?Array.Empty<string>():scan.OllamaAudit.CorruptManifestNames,
+                missingBlobRefs=scan.OllamaAudit.MissingBlobRefs,
+                referencedBlobs=scan.OllamaAudit.ReferencedBlobs,
+                orphanBlobs=scan.OllamaAudit.OrphanBlobs,
+                orphanBytes=scan.OllamaAudit.OrphanBytes,
+                partialBlobs=scan.OllamaAudit.PartialBlobs,
+                partialBytes=scan.OllamaAudit.PartialBytes,
+                totalStoreBytes=scan.OllamaAudit.TotalStoreBytes
+            },
             blobSummary=aiBlobGraph.Summarize() is var bs?new {
                 totalBlobs=bs.TotalBlobs,
                 sharedBlobs=bs.SharedBlobs,
@@ -126,8 +142,9 @@ internal sealed partial class Shell {
                 bytes=kv.Value.TotalBytes,
                 stage=kv.Value.Stage,
                 utc=kv.Value.Utc,
-                intact=FileGuard.TryReadJunctionTarget(kv.Value.SourcePath,out var resolved)&&
-                    string.Equals(resolved.TrimEnd('\\'),kv.Value.TargetPath.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)
+                intact=(FileGuard.TryReadJunctionTarget(kv.Value.SourcePath,out var resolved)&&
+                    string.Equals(FileGuard.StripExtendedPrefix(resolved).TrimEnd('\\'),FileGuard.StripExtendedPrefix(kv.Value.TargetPath).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))||
+                    (!string.IsNullOrEmpty(kv.Value.BackupPath)&&Directory.Exists(FileGuard.NativePath(kv.Value.BackupPath)))
             }).OrderByDescending(r=>r.utc).ToArray(),
             blobGraph=aiBlobGraph.SharedOrLinkedNodes().Select((b,idx)=>new {
                 k="b"+idx,

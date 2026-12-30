@@ -1069,5 +1069,21 @@
   "Package caches": "Package caches",
   "Engines": "Engines",
   "Bookmarked folders": "Bookmarked folders",
-  "Bookmark current": "Bookmark current"
+  "Bookmark current": "Bookmark current",
+  "Multimodal (mmproj)": "Multimodal (mmproj)",
+  "Ollama store audit": "Ollama store audit",
+  "Valid manifests": "Valid manifests",
+  "Corrupt manifests": "Corrupt manifests",
+  "Missing blob references": "Missing blob references",
+  "Orphan blobs": "Orphan blobs",
+  "Plan store move": "Plan store move",
+  "Ollama store": "Ollama store",
+  "Hugging Face cache": "Hugging Face cache",
+  "Store relocation plan": "Store relocation plan",
+  "Enough free space": "Enough free space",
+  "Not enough free space": "Not enough free space",
+  "Junction supported": "Junction supported",
+  "Environment variable recommended": "Environment variable recommended",
+  "Environment variable": "Environment variable",
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display)."
 }

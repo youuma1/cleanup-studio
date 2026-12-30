@@ -174,6 +174,8 @@ internal static class Rpc {
                 p.GetProperty("junction").GetBoolean();break;
             case "ai.rollback":
                 Require(count==1&&Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _));break;
+            case "ai.planStore":
+                Require(count==2&&p.GetProperty("scanId").GetGuid()!=Guid.Empty&&p.GetProperty("store").GetString() is "ollama" or "hf");break;
             case "ai.folders.remove":
                 Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
             case "sweeper.scan":

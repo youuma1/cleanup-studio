@@ -1069,5 +1069,21 @@
   "Package caches": "Mezipaměti balíčků",
   "Engines": "Enginy",
   "Bookmarked folders": "Oblíbené složky",
-  "Bookmark current": "Přidat do oblíbených"
+  "Bookmark current": "Přidat do oblíbených",
+  "Multimodal (mmproj)": "Multimodální (mmproj)",
+  "Ollama store audit": "Audit úložiště Ollama",
+  "Valid manifests": "Platné manifesty",
+  "Corrupt manifests": "Poškozené manifesty",
+  "Missing blob references": "Chybějící odkazy na bloby",
+  "Orphan blobs": "Osiřelé bloby",
+  "Plan store move": "Naplánovat přesun úložiště",
+  "Ollama store": "Úložiště Ollama",
+  "Hugging Face cache": "Mezipaměť Hugging Face",
+  "Store relocation plan": "Plán přesunu úložiště",
+  "Enough free space": "Dostatek volného místa",
+  "Not enough free space": "Nedostatek volného místa",
+  "Junction supported": "Podpora junction",
+  "Environment variable recommended": "Doporučena proměnná prostředí",
+  "Environment variable": "Proměnná prostředí",
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Přibližný odhad (~10 % VRAM a ~20 % RAM vyhrazeno pro systém a obraz)."
 }

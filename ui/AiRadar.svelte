@@ -8,14 +8,16 @@
 
  type BlobNode={k:string,b:number,saved?:number,kind?:string,ext:number,m:string[]}
  type BlobSummary={totalBlobs:number,sharedBlobs:number,uniqueBlobs:number,sharedPhysicalBytes:number,logicalSharedBytes:number,dedupSavedBytes:number}
+ type OllamaAudit={rootPath:string,validManifests:number,corruptManifests:number,corruptNames:string[],missingBlobRefs:number,referencedBlobs:number,orphanBlobs:number,orphanBytes:number,partialBlobs:number,partialBytes:number,totalStoreBytes:number}
+ type StorePlan={platform:string,sourceRoot:string,targetPath:string,envVar:string,envCommand:string,files:number,totalBytes:number,freeBytes:number,enoughSpace:boolean,junctionSupported:boolean,busy:boolean}
  type Relocation={id:string,name:string,platform:string,sourcePath:string,targetPath:string,files:number,bytes:number,stage:string,utc:string,intact:boolean}
  type GgufMeta={arch:string,quant:string,paramsLabel:string,ctx:number,layers:number,kvPer1k:number}
  type Hardware={ramBytes:number,vramBytes:number,gpuCount:number,gpuName:string}
  type StreamRow={id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label:string,bytes:number,logicalBytes?:number,cloudOnly?:boolean}
- type Row={transferable?:boolean,relocatable?:boolean,inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
+ type Row={transferable?:boolean,relocatable?:boolean,hasMmproj?:boolean,inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
- type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,hardware?:Hardware|null,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[],blobSummary?:BlobSummary|null,relocations?:Relocation[]}
+ type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,hardware?:Hardware|null,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[],blobSummary?:BlobSummary|null,ollamaAudit?:OllamaAudit|null,relocations?:Relocation[]}
  type Outcome={declined?:boolean,direct?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number,errorCode?:string,errorPath?:string|null}
 
  let {deferScan=false,privacy,size,badge,busy=$bindable(),disabled}:{deferScan?:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
@@ -56,7 +58,9 @@
  let liveBytes=$state(0)
  let livePhase=$state('scan')
  let liveStageItem=$state('')
- let graphOpen=$state(false),graphStart=$state(0),relocOpen=$state(false)
+ let graphOpen=$state(false),graphStart=$state(0),relocOpen=$state(false),auditOpen=$state(false)
+ let storePlan=$state<StorePlan|null>(null),copiedCmd=$state(false)
+ const hasHfFound=$derived((scan?.locations??[]).some(l=>l.platform.toLowerCase().includes('hugging')&&l.status==='Found'))
  const graphPage=20
  const hasShared=$derived(scan?.blobGraph?.some(n=>n.m.length>1&&n.b>0))
  const sharedNodes=$derived((scan?.blobGraph??[]).filter(n=>n.m.length>1&&n.b>0).sort((a,b)=>b.b-a.b))
@@ -172,7 +176,7 @@
    busy='ai';message='';showErrors=false;selected=[];keepers={};scan=undefined;outcome=undefined
    liveRows=[];liveModels=0;liveBytes=0;livePhase='scan';liveStageItem=''
    try{
-     graphStart=0;graphOpen=false;scan=await call<Scan>(method,params)
+     graphStart=0;graphOpen=false;auditOpen=false;storePlan=null;scan=await call<Scan>(method,params)
      selected=[]
      if(platformFilter&&!(scan?.rows??[]).some(r=>r.platform===platformFilter))platformFilter=''
    }catch(e){
@@ -297,6 +301,20 @@
    if(res.junction){scan=undefined;selected=[];await badge();void run('ai.scan')}
    message=res.junction?t('Relocate with junction')+' · '+res.files:t('Verified copy')+' · '+res.files
   }catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable or failed')}finally{busy=''}
+ }
+
+ async function planStoreMove(store:'ollama'|'hf'){
+  if(!scan||busy||privacy)return
+  busy='ai';message='';storePlan=null;copiedCmd=false
+  try{
+   storePlan=await call<StorePlan>('ai.planStore',{scanId:scan.scanId,store})
+   auditOpen=true
+  }catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable or failed')}finally{busy=''}
+ }
+
+ async function copyPlanCommand(){
+  if(!storePlan?.envCommand)return
+  try{await navigator.clipboard.writeText(storePlan.envCommand);copiedCmd=true;setTimeout(()=>copiedCmd=false,1800)}catch{}
  }
 
  async function rollbackRelocation(id:string){
@@ -467,6 +485,11 @@
     {/if}
    </div>
    <div class="hw-controls">
+    <div class="ctx-presets" role="group" aria-label={t('Context')}>
+     {#each [4,8,32,128] as preset}
+      <button type="button" class={{'ctx-chip':true,active:ctxK===preset}} aria-pressed={ctxK===preset} onclick={()=>ctxK=preset}>{preset+'K'}</button>
+     {/each}
+    </div>
     <label class="hw-ctl"><span>{t('Context')}</span>
      <input type="range" min="1" max="128" step="1" bind:value={ctxK} aria-label={t('Context')} aria-valuetext={ctxK+'K'}/>
      <b>{ctxK+'K'}</b>
@@ -477,7 +500,7 @@
      </select>
     </label>
    </div>
-   <small class="hw-note">{t('Approximate memory estimate (weights + KV cache + runtime overhead).')}</small>
+   <small class="hw-note">{t('Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).')}</small>
   </div>
  {/if}
 
@@ -530,6 +553,48 @@
       {#if node.ext===0}<button type="button" class="keep-btn" disabled={!!busy} onclick={()=>selectSharedGroup(node.m)}>{t('Select group')}</button>{/if}
      </div>
     {/each}
+   </div>
+   {/if}
+  </details>
+ {/if}
+ {#if scan.ollamaAudit||(!privacy&&hasHfFound)}
+  <details class="reloc-card" bind:open={auditOpen}>
+   <summary>{t('Ollama store audit')}{#if scan.ollamaAudit} · {size(scan.ollamaAudit.totalStoreBytes)}{#if scan.ollamaAudit.corruptManifests>0||scan.ollamaAudit.missingBlobRefs>0||scan.ollamaAudit.orphanBlobs>0} · {scan.ollamaAudit.corruptManifests+scan.ollamaAudit.missingBlobRefs+scan.ollamaAudit.orphanBlobs}{/if}{/if}</summary>
+   {#if auditOpen}
+   <div class="audit-body">
+    {#if scan.ollamaAudit}
+     <div class="audit-grid">
+      <div><small>{t('Valid manifests')}</small><b>{scan.ollamaAudit.validManifests}</b></div>
+      <div><small>{t('Corrupt manifests')}</small><b>{scan.ollamaAudit.corruptManifests}</b></div>
+      <div><small>{t('Missing blob references')}</small><b>{scan.ollamaAudit.missingBlobRefs}</b></div>
+      <div><small>{t('Orphan blobs')}</small><b>{scan.ollamaAudit.orphanBlobs}{#if scan.ollamaAudit.orphanBytes>0} · {size(scan.ollamaAudit.orphanBytes)}{/if}</b></div>
+     </div>
+     {#if !privacy&&scan.ollamaAudit.corruptNames.length}
+      <small class="audit-warn">{t('Corrupt manifests')}: {scan.ollamaAudit.corruptNames.join(', ')}</small>
+     {/if}
+    {/if}
+    {#if !privacy}
+     <div class="bar">
+      {#if scan.ollamaAudit}<button type="button" class="keep-btn" disabled={!!busy||disabled} onclick={()=>planStoreMove('ollama')}>{t('Plan store move')} · {t('Ollama store')}</button>{/if}
+      {#if hasHfFound}<button type="button" class="keep-btn" disabled={!!busy||disabled} onclick={()=>planStoreMove('hf')}>{t('Plan store move')} · {t('Hugging Face cache')}</button>{/if}
+     </div>
+    {/if}
+    {#if storePlan&&!privacy}
+     <div class="plan-card" role="region" aria-label={t('Store relocation plan')}>
+      <div class="plan-head">
+       <strong>{storePlan.platform} · {t('Store relocation plan')}</strong>
+       <span class="pill-badge" style:--tone={storePlan.enoughSpace?'var(--c-emerald)':'var(--c-coral)'}>{storePlan.enoughSpace?t('Enough free space'):t('Not enough free space')}</span>
+       <span class="pill-badge" style:--tone={storePlan.junctionSupported?'var(--c-sky)':'var(--c-amber)'}>{storePlan.junctionSupported?t('Junction supported'):t('Environment variable recommended')}</span>
+       {#if storePlan.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
+      </div>
+      <small>{storePlan.sourceRoot} → {storePlan.targetPath}</small>
+      <small>{t('Files')}: {storePlan.files} · {size(storePlan.totalBytes)} / {t('Free space')}: {size(storePlan.freeBytes)}</small>
+      <div class="plan-cmd">
+       <small>{t('Environment variable')}: <code>{storePlan.envCommand}</code></small>
+       <button type="button" class="keep-btn" onclick={copyPlanCommand}>{copiedCmd?t('Copied'):t('Copy command')}</button>
+      </div>
+     </div>
+    {/if}
    </div>
    {/if}
   </details>
@@ -627,6 +692,7 @@
        <strong title={privacy?undefined:r.path}>{r.label??r.name}</strong>
        <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
        {#if r.gguf?.arch}<span class="tag muted">{r.gguf.arch}{#if r.gguf.paramsLabel} · {r.gguf.paramsLabel}{/if}</span>{/if}
+       {#if r.hasMmproj}<span class="pill-badge" style:--tone="var(--c-cyan)">{t('Multimodal (mmproj)')}</span>{/if}
        {#if quant}<span class="pill-badge" style:--tone="var(--c-violet)">{quant}</span>{/if}
        {#if fit}<span class="pill-badge" style:--tone={fit.tone} title={t('Approximate memory estimate (weights + KV cache + runtime overhead).')}>{fit.label} · ~{size(fit.est)} · {t('KV cache')} {size(fit.kv)}</span>
        {#if r.gguf?.ctx&&ctxK*1024>r.gguf.ctx}<span class="tag warn-tag">{t('Context')} {'>'} {r.gguf.ctx}</span>{/if}{/if}
@@ -766,6 +832,19 @@
  .hw-controls{margin-left:auto}
  .hw-ctl{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
  .hw-ctl select{margin:0;padding:4px 8px;min-height:30px;font-size:12.5px}
+ .ctx-presets{display:inline-flex;gap:4px;flex-wrap:wrap}
+ .ctx-chip{min-height:28px;padding:3px 9px;font-size:12px;border-radius:999px;border:1px solid var(--hairline);background:var(--surface-recessed);color:var(--ink)}
+ .ctx-chip.active{background:var(--tint);border-color:var(--blue);color:var(--blue);font-weight:620}
+ .audit-body{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+ .audit-grid{display:flex;flex-wrap:wrap;gap:8px 18px}
+ .audit-grid div{display:flex;align-items:baseline;gap:6px}
+ .audit-grid small{font-size:12px;color:var(--muted)}
+ .audit-grid b{font-size:13.5px;font-variant-numeric:tabular-nums}
+ .audit-warn{color:var(--c-coral,#d9534f);font-size:12px;overflow-wrap:anywhere}
+ .plan-card{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:var(--surface-recessed);border:1px solid var(--hairline)}
+ .plan-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .plan-cmd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .plan-cmd code{font-size:12px;padding:2px 6px;border-radius:6px;background:var(--panel);overflow-wrap:anywhere}
  .hw-note{flex:1 0 100%;font-size:11.5px;color:var(--muted)}
  .model-path{font-variant-numeric:tabular-nums}
  .keep-btn{padding:7px 12px;font-size:12.5px;border:0;background:var(--surface-recessed);color:var(--ink);white-space:nowrap;min-height:34px}

@@ -1069,5 +1069,21 @@
   "Package caches": "Cachés de paquetes",
   "Engines": "Motores",
   "Bookmarked folders": "Carpetas guardadas",
-  "Bookmark current": "Guardar actual"
+  "Bookmark current": "Guardar actual",
+  "Multimodal (mmproj)": "Multimodal (mmproj)",
+  "Ollama store audit": "Auditoría del almacén Ollama",
+  "Valid manifests": "Manifiestos válidos",
+  "Corrupt manifests": "Manifiestos dañados",
+  "Missing blob references": "Referencias de blobs faltantes",
+  "Orphan blobs": "Blobs huérfanos",
+  "Plan store move": "Planificar traslado del almacén",
+  "Ollama store": "Almacén Ollama",
+  "Hugging Face cache": "Caché de Hugging Face",
+  "Store relocation plan": "Plan de reubicación del almacén",
+  "Enough free space": "Espacio libre suficiente",
+  "Not enough free space": "Espacio libre insuficiente",
+  "Junction supported": "Compatible con junction",
+  "Environment variable recommended": "Variable de entorno recomendada",
+  "Environment variable": "Variable de entorno",
+  "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Estimación aproximada (~10 % de VRAM y ~20 % de RAM reservados para el sistema y la pantalla)."
 }

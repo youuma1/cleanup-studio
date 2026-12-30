@@ -84,10 +84,24 @@ internal sealed class AiRadarItem {
     internal bool Busy {get;set;}
     internal bool Partial {get;set;}
     internal GgufInfo Gguf {get;set;}
+    internal bool HasMmproj=>Blocks!=null&&Blocks.Any(b=>System.IO.Path.GetFileName(b.Path).Contains("mmproj",StringComparison.OrdinalIgnoreCase));
     internal string DisplayLabel(bool privacy)=>privacy&&(Kind is "model" or "incomplete")?"••••":Name;
 }
 
 internal sealed record AiRadarIssue(string Platform,string Path,string Reason);
+
+internal sealed record OllamaStoreAudit(
+    string RootPath,
+    int ValidManifests,
+    int CorruptManifests,
+    string[] CorruptManifestNames,
+    int MissingBlobRefs,
+    int ReferencedBlobs,
+    int OrphanBlobs,
+    long OrphanBytes,
+    int PartialBlobs,
+    long PartialBytes,
+    long TotalStoreBytes);
 
 internal sealed record AiStorageRoot(string Platform,string Source,string Path,string Status,int Index);
 internal sealed class AiRadarResult {
@@ -106,6 +120,7 @@ internal sealed class AiRadarResult {
     internal long Errors {get;set;}
     internal AiBlobGraph BlobGraph {get;set;}=AiBlobGraph.Empty;
     internal HardwareSnapshot Hardware {get;set;}
+    internal OllamaStoreAudit OllamaAudit {get;set;}
 }
 
 internal sealed record AiQuarantineOutcome(long FreedBytes,int QuarantinedCount,int PreservedSharedBlobs,int Skipped);
