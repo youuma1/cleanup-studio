@@ -1042,5 +1042,6 @@
   "Missing locally": "Missing locally",
   "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.",
   "Subfolder depth": "Subfolder depth",
-  "Save install script (.ps1)": "Save install script (.ps1)"
+  "Save install script (.ps1)": "Save install script (.ps1)",
+  "Clean start": "Clean start"
 }

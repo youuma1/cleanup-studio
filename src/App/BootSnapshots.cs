@@ -32,18 +32,44 @@ internal sealed partial class Shell {
                 change=before==null?"New":after==null?"Removed":before!=after?"Changed":null};
         }).Where(x=>x.change!=null).Cast<object>().ToArray();
     }
+    internal static void Rotate(Dictionary<string,BootEntry[]> log,string pin=null){
+        if(pin!=null){
+            var selected=log[pin];
+            if(pin.StartsWith('!'))return;
+            foreach(var key in log.Keys.Where(k=>k.StartsWith('!')).ToArray()){
+                log.Add(key[1..],log[key]);log.Remove(key);
+            }
+            log.Remove(pin);log.Add("!"+pin,selected);
+        }
+        while(log.Count>12)log.Remove(log.Keys.Where(k=>!k.StartsWith('!')).Order(StringComparer.Ordinal).First());
+    }
+    static IEnumerable<BootEntry> ExplorerCommands(){
+        foreach(var type in new[]{"*","Directory","Directory\\Background","Drive"}){
+            using var root=Registry.CurrentUser.OpenSubKey(@"Software\Classes\"+type+@"\shell");
+            if(root==null)continue;
+            foreach(var verb in root.GetSubKeyNames()){
+                using var key=root.OpenSubKey(verb);
+                using var command=key?.OpenSubKey("command");
+                if(command?.GetValue(null,null,RegistryValueOptions.DoNotExpandEnvironmentNames) is not string text)continue;
+                yield return new(Digest(new{type,verb}),verb,"Explorer",Digest(text),key.GetValue("LegacyDisable")==null);
+            }
+        }
+    }
     Task<object> Boot(Request req,CancellationToken token){
         if(prefs.Privacy)throw new InvalidOperationException();
         return Task.Run<object>(()=>{
             var store=new HistoryFile<BootEntry[]>(AppSettings.AppDataDirectory(Workflow.Local),"startup-snapshots.json");
             var log=store.Load();
             if(req.Method=="boot.compare")return BootDiff(log[req.Data.GetProperty("a").GetString()],log[req.Data.GetProperty("b").GetString()]);
+            if(req.Method=="boot.pin"){
+                Rotate(log,req.Data.GetProperty("date").GetString());store.Save(log);
+            }
             if(req.Method=="boot.save"){
-                var rows=new StartupManager().LoadAll().Select(BootRow).Concat(Services(token)).ToArray();
+                var rows=new StartupManager().LoadAll().Select(BootRow).Concat(Services(token)).Concat(ExplorerCommands()).ToArray();
                 token.ThrowIfCancellationRequested();
                 if(rows.Length==0||rows.Select(x=>x.Key).Distinct().Count()!=rows.Length)throw new InvalidDataException();
                 log.Add(DateTime.UtcNow.ToString("O"),rows);
-                while(log.Count>6)log.Remove(log.Keys.Order(StringComparer.Ordinal).First());
+                Rotate(log);
                 store.Save(log);
             }
             return log.Keys.Order(StringComparer.Ordinal).ToArray();

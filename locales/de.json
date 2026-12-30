@@ -1042,5 +1042,6 @@
   "Missing locally": "Lokal nicht gefunden",
   "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "WinGet-Pakete, Pins, übersprungene Versionen und einfache Muster (*.ext). Nur Vorschau ohne Verfügbarkeitsprüfung.",
   "Subfolder depth": "Unterordnertiefe",
-  "Save install script (.ps1)": "Installationsskript speichern (.ps1)"
+  "Save install script (.ps1)": "Installationsskript speichern (.ps1)",
+  "Clean start": "Sauberer Start"
 }

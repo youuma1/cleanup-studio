@@ -3,13 +3,14 @@
  import {t} from './locale.svelte'
  let {busy=$bindable()}:{busy:string}=$props()
  type Delta={name:string,source:string,change:string,before:boolean|null,after:boolean|null}
+ let offset=$state(0)
  let dates=$state<string[]>([]),a=$state(''),b=$state(''),rows=$state<Delta[]>(),error=$state('')
  async function load(action:string){
   if(busy)return
-  busy='boot';error='';rows=undefined
+  busy='boot';offset=0;error='';rows=undefined
   try{
    if(action==='compare')rows=await call('boot.compare',{a,b})
-   else{dates=await call('boot.'+action);a=dates.at(-2)??'';b=dates.at(-1)??''}
+   else{dates=await call('boot.'+action,action==='pin'?{date:a}:{});a=dates.find(d=>d.startsWith('!'))??dates.at(-2)??'';b=dates.at(-1)??''}
   }catch{error=t('Operation unavailable or failed')}finally{busy=''}
  }
  const describe=(v:boolean|null)=>v===null?'—':t(v?'Enabled':'Disabled')
@@ -17,18 +18,21 @@
 <details ontoggle={e=>{if(e.currentTarget.open)void load('list')}}>
  <summary>{t('Startup snapshots')} · {t('Read only')}</summary>
  <div class="bar">
-  <button disabled={!!busy} onclick={()=>load('save')}>{t('Save')} · {dates.length}/6</button>
+  <button disabled={!!busy} onclick={()=>load('save')}>{t('Save')} · {dates.length}/12</button>
   {#if dates.length>1}
    {#each ['A','B'] as id,i}
     <label>{id}<select value={i?b:a} disabled={!!busy} onchange={e=>{rows=undefined;if(i)b=e.currentTarget.value;else a=e.currentTarget.value}}>
-     {#each dates as d}<option value={d}>{new Date(d).toLocaleString(document.documentElement.lang)}</option>{/each}
+     {#each dates as d}<option value={d}>{d.startsWith('!')?t('Clean start')+' · ':''}{new Date(d.replace('!','')).toLocaleString(document.documentElement.lang)}</option>{/each}
     </select></label>
    {/each}
+   <button disabled={!!busy||a.startsWith('!')} onclick={()=>load('pin')}>{t('Clean start')} ← {t('Save')}</button>
    <button disabled={a===b||!!busy} onclick={()=>load('compare')}>{t('Compare')}</button>
   {/if}
  </div>
  {#if rows}<p>{t('Changed')} · {rows.length}</p>
-  {#each rows as row}<p><b>{t(row.change)}</b> · {row.source} · {row.name} {#if row.before!==row.after}{describe(row.before)} → {describe(row.after)}{/if}</p>{/each}
+   {#if offset}<button onclick={()=>offset-=40}>{t('Previous page')}</button>{/if}
+  {#if offset+40<rows.length}<button onclick={()=>offset+=40}>{t('Next page')}</button>{/if}
+  {#each rows.slice(offset,offset+40) as row}<p><b>{t(row.change)}</b> · {row.source} · {row.name} {#if row.before!==row.after}{describe(row.before)} → {describe(row.after)}{/if}</p>{/each}
  {/if}
  {#if error}<p role="alert">{error}</p>{/if}
 </details>

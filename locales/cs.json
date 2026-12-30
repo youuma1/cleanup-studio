@@ -1042,5 +1042,6 @@
   "Missing locally": "Lokálně nenalezeno",
   "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "Balíčky WinGet, připnutí, vynechané verze a jednoduché masky (*.ext). Jen náhled bez kontroly dostupnosti.",
   "Subfolder depth": "Hloubka podsložek",
-  "Save install script (.ps1)": "Uložit instalační skript (.ps1)"
+  "Save install script (.ps1)": "Uložit instalační skript (.ps1)",
+  "Clean start": "Čisté spuštění"
 }

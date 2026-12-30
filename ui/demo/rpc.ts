@@ -204,7 +204,7 @@ let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
 const boots=[new Date(Date.now()-86400000).toISOString(),new Date().toISOString()]
 let filters:{depth:number,id:string,name:string,mask:string,path:string,days:number,enabled:boolean}[]=[]
-type Params={depth?:number,profiles?:string[],mask?:string,days?:number,enabled?:boolean,slot?:number,selection?:string[],offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={date?:string,depth?:number,profiles?:string[],mask?:string,days?:number,enabled?:boolean,slot?:number,selection?:string[],offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -212,7 +212,11 @@ async function dispatch(method:string,p:Params){
  case 'ready':
    emit('metrics',{cpu:16,ram:11*GB,total:32*GB,disks:[disk]})
    return
- case 'boot.save':boots.push(new Date().toISOString());if(boots.length>6)boots.shift();return [...boots]
+ case 'boot.pin':{
+  const next=boots.map(d=>d===p.date?'!'+d:d.replace('!','')).sort()
+  boots.splice(0,boots.length,...next);return next
+ }
+ case 'boot.save':boots.push(new Date().toISOString());if(boots.length>12)boots.splice(boots[0].startsWith('!')?1:0,1);return [...boots]
  case 'boot.list':return [...boots]
  case 'boot.compare':{
   const before=boots.indexOf(p.a!)===0,after=boots.indexOf(p.b!)===0

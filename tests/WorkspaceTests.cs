@@ -12,6 +12,10 @@ internal static class WorkspaceTests {
             !ProjectGit.PassiveConfig(new(){Output="filter.lfs.process\0"})&&
             !ProjectGit.PassiveConfig(new(){Output="includeIf.onbranch:main.path\0"})&&
             !ProjectGit.PassiveConfig(new(){Output="",Truncated=true}),"Git status refuses external filters and indirect config");
+        var timeline=new System.Collections.Generic.Dictionary<string,Shell.BootEntry[]>();
+        for(int i=0;i<15;i++)timeline.Add(i.ToString("D2"),[boot]);
+        Shell.Rotate(timeline,"00");
+        check(timeline.Count==12&&timeline.ContainsKey("!00")&&!timeline.ContainsKey("01"),"Pinned startup baseline survives rotation");
         var app=new InstalledAppEntry{DisplayName="ExampleTool",Publisher="ExampleVendor",Scope="HKCU",InstallLocation=@"C:\Demo\ExampleTool"};
         var remnant=Shell.Candidate(app);
         bool removed=false;
