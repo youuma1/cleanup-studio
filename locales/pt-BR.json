@@ -1046,5 +1046,6 @@
   "Clean start": "Inicialização limpa",
   "Last commit": "Último commit",
   "Copy only. All source files stay in place.": "Apenas copiar. Todos os originais serão mantidos.",
-  "Registry backups": "Backups do registro"
+  "Registry backups": "Backups do registro",
+  "Compact lists": "Listas compactas"
 }

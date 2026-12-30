@@ -1046,5 +1046,6 @@
   "Clean start": "Clean start",
   "Last commit": "Last commit",
   "Copy only. All source files stay in place.": "Copy only. All source files stay in place.",
-  "Registry backups": "Registry backups"
+  "Registry backups": "Registry backups",
+  "Compact lists": "Compact lists"
 }

@@ -1046,5 +1046,6 @@
   "Clean start": "クリーンスタート",
   "Last commit": "最終コミット",
   "Copy only. All source files stay in place.": "コピーのみ。元のファイルは保持されます。",
-  "Registry backups": "レジストリのバックアップ"
+  "Registry backups": "レジストリのバックアップ",
+  "Compact lists": "コンパクトな一覧"
 }

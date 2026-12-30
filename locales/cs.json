@@ -1046,5 +1046,6 @@
   "Clean start": "Čisté spuštění",
   "Last commit": "Poslední commit",
   "Copy only. All source files stay in place.": "Pouze kopie. Všechny původní soubory zůstanou na místě.",
-  "Registry backups": "Zálohy registru"
+  "Registry backups": "Zálohy registru",
+  "Compact lists": "Kompaktní seznamy"
 }

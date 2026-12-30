@@ -1046,5 +1046,6 @@
   "Clean start": "干净启动",
   "Last commit": "最近提交",
   "Copy only. All source files stay in place.": "仅复制，保留所有源文件。",
-  "Registry backups": "注册表备份"
+  "Registry backups": "注册表备份",
+  "Compact lists": "紧凑列表"
 }

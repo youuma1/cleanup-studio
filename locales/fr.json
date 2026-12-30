@@ -1046,5 +1046,6 @@
   "Clean start": "Démarrage propre",
   "Last commit": "Dernier commit",
   "Copy only. All source files stay in place.": "Copie seule. Tous les originaux sont conservés.",
-  "Registry backups": "Sauvegardes du registre"
+  "Registry backups": "Sauvegardes du registre",
+  "Compact lists": "Listes compactes"
 }

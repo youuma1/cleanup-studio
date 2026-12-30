@@ -24,6 +24,7 @@
  import ImpactCard from './ImpactCard.svelte'
  import Illustration from './Illustration.svelte'
  let welcomed=$state(false)
+ try{document.documentElement.classList.toggle('compact-lists',localStorage.getItem('cleanup-studio-compact')==='1')}catch{}
  try{welcomed=localStorage.getItem('cleanup-studio-welcomed')==='1'}catch{}
  function dismissWelcome(){welcomed=true;try{localStorage.setItem('cleanup-studio-welcomed','1')}catch{}}
  let inspectedRow=$state<Row>()
@@ -723,6 +724,11 @@
 {/if}
 
 <style>
+ :global(html.compact-lists :is(.model-row,.list>.row,.tl-item article,.wg-res-row,.startup-ctrl,.entry,.s-row)){
+  padding-block:5px!important;row-gap:4px!important
+ }
+ :global(html.compact-lists .tl-item){padding-block:3px}
+
  .saved-selection{font-size:13px;margin:8px 0;color:var(--muted)}
  .saved-selection summary{cursor:pointer;color:var(--ink)}
  .saved-selection span{display:inline-block;padding:4px 10px 4px 0}

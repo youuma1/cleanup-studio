@@ -1046,5 +1046,6 @@
   "Clean start": "Чистый старт",
   "Last commit": "Последний коммит",
   "Copy only. All source files stay in place.": "Только копирование. Все исходные файлы останутся на месте.",
-  "Registry backups": "Резервные копии реестра"
+  "Registry backups": "Резервные копии реестра",
+  "Compact lists": "Компактные списки"
 }

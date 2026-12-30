@@ -1,5 +1,6 @@
 """Exercise the local preview with synthetic data and no native RPC."""
 import json
+import re
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -31,20 +32,29 @@ with sync_playwright() as pw:
                     [e,...e.querySelectorAll('button')].every(x=>x.scrollWidth<=x.clientWidth+2)"""), (lang, width, text)
             page.emulate_media(forced_colors="none")
 
+        density = page.get_by_role("switch", name=t["Compact lists"], exact=True)
+        density.click()
+        expect(page.locator("html")).to_have_class(re.compile("compact-lists"))
         env = panel("Environment")
         env.locator("button").last.click()
         check(env, "Microsoft.PowerToys")
+        env.get_by_role("checkbox").last.check()
+        expect(env.get_by_role("button", name=t["Save install script (.ps1)"], exact=False)).to_be_enabled()
         click("Cleanup")
         rules = panel("Custom cleanup rules")
         rules.locator("input").first.fill("Build cache")
         rules.locator("form button").click()
         rules.get_by_role("button", name=t["Preview"], exact=True).click()
         check(rules, "sample.tmp")
+        rules.get_by_role("button", name=t["Move to Quarantine"], exact=False).click()
+        expect(rules).to_contain_text("1 / 1")
         click("Apps")
         click("Startup")
         boot = panel("Startup snapshots")
         boot.get_by_role("button", name=t["Compare"], exact=True).click()
         check(boot, "Example Sync")
+        boot.get_by_role("button", name=t["Clean start"], exact=False).click()
+        expect(boot.locator("select").first).to_have_value(re.compile("^!"))
         page.close()
         print("PASS workspace", lang)
     browser.close()

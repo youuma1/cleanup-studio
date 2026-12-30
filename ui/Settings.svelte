@@ -6,6 +6,12 @@
  import Trust from './Trust.svelte'
  type Settings={hidePhotos:boolean,watch:string,last:string|null,ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,recoveryToken?:string|null,rules:{path:string,kind:string}[]}
  let {prefs,t,save,apply,themes,report,size,initialTab='general',busy=$bindable()}:{prefs:{choice:string,languages:Record<string,string>,lang:string,theme:string,privacy:boolean},t:(a:string)=>string,save:(v:{lang?:string,theme?:string,privacy?:boolean})=>void,apply:(v:any)=>void,themes:string[],report:(json:boolean,privacy:boolean)=>void,size:(n:number)=>string,initialTab?:'general'|'trust',busy:string}=$props()
+ let compact=$state(document.documentElement.classList.contains('compact-lists'))
+ function toggleDensity(){
+  compact=!compact
+  document.documentElement.classList.toggle('compact-lists',compact)
+  try{localStorage.setItem('cleanup-studio-compact',compact?'1':'0')}catch{}
+ }
  let tab=$state<'general'|'trust'>('general')
  $effect(()=>{tab=initialTab})
  $effect(()=>{if(prefs.privacy)redact=true})
@@ -96,6 +102,7 @@
    </button>
   {/each}
  </div>
+ <label class="s-row"><span>{t('Compact lists')}</span><input type="checkbox" role="switch" aria-checked={compact} class="switch" checked={compact} onchange={toggleDensity}/></label>
  <label class="s-row"><span>{t('Privacy Mode')}</span><input type="checkbox" role="switch" aria-checked={prefs.privacy} class="switch" data-privacy checked={prefs.privacy} disabled={!!busy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/></label>
 </article>
 <article class="settings-group">
