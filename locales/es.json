@@ -1086,5 +1086,19 @@
   "Environment variable recommended": "Variable de entorno recomendada",
   "Environment variable": "Variable de entorno",
   "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Estimación aproximada (~10 % de VRAM y ~20 % de RAM reservados para el sistema y la pantalla).",
-  "Smart filter": "Filtro inteligente"
+  "Smart filter": "Filtro inteligente",
+  "Maintenance workflows": "Flujos de mantenimiento",
+  "Preview first · confirm every step": "Vista previa primero · confirmar cada paso",
+  "Weekly safe hygiene": "Higiene semanal segura",
+  "Preview safe caches, custom rules, and a fresh startup snapshot.": "Vista previa de cachés seguros, reglas propias y una nueva instantánea de inicio.",
+  "Project space prep": "Preparar espacio para proyecto",
+  "Preview developer caches, build stores, and local AI models.": "Vista previa de cachés de desarrollo, almacenes de compilación y modelos de IA locales.",
+  "Startup and updates audit": "Auditoría de inicio y actualizaciones",
+  "Check startup entries, browser extensions, and pending app updates.": "Revisar entradas de inicio, extensiones del navegador y actualizaciones pendientes.",
+  "Enabled rules": "Reglas activas",
+  "Save baseline snapshot on confirmation": "Guardar instantánea base al confirmar",
+  "Review startup items and browser extensions": "Revisar inicio y extensiones del navegador",
+  "Review pending app updates": "Revisar actualizaciones de aplicaciones pendientes",
+  "Startup snapshot saved. Nothing else was modified.": "Instantánea de inicio guardada. No se modificó nada más.",
+  "Unified preview": "Vista previa unificada"
 }

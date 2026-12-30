@@ -1086,5 +1086,19 @@
   "Environment variable recommended": "建议使用环境变量",
   "Environment variable": "环境变量",
   "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "近似估算（为系统和显示预留约 10% 显存与 20% 内存）。",
-  "Smart filter": "智能筛选"
+  "Smart filter": "智能筛选",
+  "Maintenance workflows": "维护工作流",
+  "Preview first · confirm every step": "先预览 · 每步需确认",
+  "Weekly safe hygiene": "每周安全清理检查",
+  "Preview safe caches, custom rules, and a fresh startup snapshot.": "预览安全缓存、自定义规则并创建新的启动项快照。",
+  "Project space prep": "项目空间整理预览",
+  "Preview developer caches, build stores, and local AI models.": "预览开发缓存、构建存储和本地 AI 模型占用。",
+  "Startup and updates audit": "启动项与更新检查",
+  "Check startup entries, browser extensions, and pending app updates.": "检查启动项、浏览器扩展和待安装的软件更新。",
+  "Enabled rules": "已启用规则",
+  "Save baseline snapshot on confirmation": "确认后保存基准快照",
+  "Review startup items and browser extensions": "查看启动项与浏览器扩展",
+  "Review pending app updates": "查看待处理的应用更新",
+  "Startup snapshot saved. Nothing else was modified.": "已保存启动项快照，未修改其他内容。",
+  "Unified preview": "统一预览"
 }

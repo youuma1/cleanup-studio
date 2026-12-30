@@ -20,6 +20,7 @@
   if(route==='disk'&&trail?.length){await tick();explorer?.resume(trail)}
  }
  import RuleEditor from './RuleEditor.svelte'
+ import Workflows from './Workflows.svelte'
  import ForecastCard from './ForecastCard.svelte'
  import ImpactCard from './ImpactCard.svelte'
  import Illustration from './Illustration.svelte'
@@ -42,7 +43,7 @@
  import Settings from './Settings.svelte'
  import {labelsFor} from './labels'
  const themes=['System','Light','Dark','Midnight','Graphite','AMOLED']
- let settings:ReturnType<typeof Settings>|undefined=$state(), explorer:ReturnType<typeof Space>|undefined=$state(),hub:ReturnType<typeof Hub>|undefined=$state()
+ let settings:ReturnType<typeof Settings>|undefined=$state(), explorer:ReturnType<typeof Space>|undefined=$state(),hub:ReturnType<typeof Hub>|undefined=$state(),workflows:ReturnType<typeof Workflows>|undefined=$state()
  let dialog=$state<HTMLDialogElement>(null!), search=$state<HTMLInputElement>(null!)
  let query=$state(''), cursor=$state(0), revision=$state(0),notice=$state(''),finding=$state(false)
  let timer:number
@@ -55,7 +56,7 @@
  }
  function summary(r:Result){return (r.quarantined?t('Quarantined · space not freed '):t('Deleted '))+size(r.bytes)+t(' in ')+r.seconds.toFixed(1)+t(' s')}
  function share(r:Result){call('share',{text:summary(r)+' · '+r.outcome+' · '+t('Errors')+' '+r.failed}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))}
- const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,winget:PanelsTopLeft,sidebar:PanelLeft,cleanup:Brush,cleanprofile:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,preset:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft,rule:Brush,snapshot:Rocket,model:BrainCircuit,backup:History}
+ const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,winget:PanelsTopLeft,sidebar:PanelLeft,cleanup:Brush,cleanprofile:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,preset:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft,rule:Brush,snapshot:Rocket,model:BrainCircuit,backup:History,workflow:Brush}
  type PaletteData={rules:string[],snapshots:string[],models:string[],backups:string[]}
  let paletteData=$state<PaletteData>({rules:[],snapshots:[],models:[],backups:[]})
  const commands=$derived.by(()=>{
@@ -68,6 +69,8 @@
    names['preset/'+k]=labels.tweaks+' · '+t(lbl)
   for(const [idx,lbl] of [[0,'Basic'],[1,'Gaming and media'],[2,'Developer'],[3,'All safe']] as const)
    names['cleanprofile/'+idx]=t('Cleanup')+' · '+t(lbl)
+  for(const [wfId,wfLbl] of [['hygiene','Weekly safe hygiene'],['project','Project space prep'],['audit','Startup and updates audit']] as const)
+   names['workflow/'+wfId]=t('Maintenance workflows')+' · '+t(wfLbl)
   for(const key of prefs?.tweaks??[])names['item/'+key]=labels.tweaks+' · '+labels[key]
   for(const key of ['appx','winget','pins','history','left'])names['tab/'+key]=(key==='appx'?'AppX':key==='left'?names.apps:'WinGet')+' · '+labels[key]
   if(!prefs?.privacy){
@@ -94,6 +97,7 @@
   if(key==='model'){space='ai';return}
   if(key==='backup'){space='undo';return}
   if(key==='cleanprofile'){const i=Number(value);if(Number.isFinite(i))await save({profile:i});space='';home=false;return run()}
+  if(key==='workflow'){space='';home=true;await tick();workflows?.start(value as 'hygiene'|'project'|'audit');return}
   if(key==='xray')return startDisk(true)
   if(key==='folder')return startDisk(false)
   if(key==='devInspector'){focus='developer';space='dev';return}
@@ -598,6 +602,7 @@
   <button disabled={!!busy||prefs.probe} onclick={()=>{space='apps';void tick().then(()=>hub?.jump('tab','winget'))}}><span class="sc-icon"><PanelsTopLeft/></span><span class="sc-text"><strong>{t('Updates')}</strong><small>{t('20 package sources + system updates')}</small></span></button>
   <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><span class="sc-icon"><Copy/></span><span class="sc-text"><strong>{t('Duplicates')}</strong><small>{t('Exact SHA-256 copy finder')}</small></span></button>
  </div>
+ {#if !prefs.probe}<Workflows bind:this={workflows} privacy={prefs.privacy} disabled={prefs.probe} {size} bind:busy onOpenCleanup={async p=>{profile=p;space='';home=false;await run()}} onNavigate={route=>{if(route==='cleanup'){space='';home=false}else space=route}}/>{/if}
  <details class="diagnostics"><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
  <div class="overview">
  {#each history as data,i}

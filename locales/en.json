@@ -1086,5 +1086,19 @@
   "Environment variable recommended": "Environment variable recommended",
   "Environment variable": "Environment variable",
   "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).",
-  "Smart filter": "Smart filter"
+  "Smart filter": "Smart filter",
+  "Maintenance workflows": "Maintenance workflows",
+  "Preview first · confirm every step": "Preview first · confirm every step",
+  "Weekly safe hygiene": "Weekly safe hygiene",
+  "Preview safe caches, custom rules, and a fresh startup snapshot.": "Preview safe caches, custom rules, and a fresh startup snapshot.",
+  "Project space prep": "Project space prep",
+  "Preview developer caches, build stores, and local AI models.": "Preview developer caches, build stores, and local AI models.",
+  "Startup and updates audit": "Startup and updates audit",
+  "Check startup entries, browser extensions, and pending app updates.": "Check startup entries, browser extensions, and pending app updates.",
+  "Enabled rules": "Enabled rules",
+  "Save baseline snapshot on confirmation": "Save baseline snapshot on confirmation",
+  "Review startup items and browser extensions": "Review startup items and browser extensions",
+  "Review pending app updates": "Review pending app updates",
+  "Startup snapshot saved. Nothing else was modified.": "Startup snapshot saved. Nothing else was modified.",
+  "Unified preview": "Unified preview"
 }

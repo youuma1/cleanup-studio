@@ -1086,5 +1086,19 @@
   "Environment variable recommended": "環境変数の使用を推奨",
   "Environment variable": "環境変数",
   "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "概算値（OS と表示用に VRAM 約 10%、RAM 約 20% を予約）。",
-  "Smart filter": "スマートフィルター"
+  "Smart filter": "スマートフィルター",
+  "Maintenance workflows": "メンテナンスワークフロー",
+  "Preview first · confirm every step": "最初にプレビュー・各手順を確認",
+  "Weekly safe hygiene": "週次の安全なメンテナンス",
+  "Preview safe caches, custom rules, and a fresh startup snapshot.": "安全なキャッシュ、カスタムルール、新しいスタートアップスナップショットをプレビューします。",
+  "Project space prep": "プロジェクト用の空き容量準備",
+  "Preview developer caches, build stores, and local AI models.": "開発キャッシュ、ビルドストア、ローカル AI モデルをプレビューします。",
+  "Startup and updates audit": "スタートアップと更新の監査",
+  "Check startup entries, browser extensions, and pending app updates.": "スタートアップ項目、ブラウザー拡張機能、保留中のアプリ更新を確認します。",
+  "Enabled rules": "有効なルール",
+  "Save baseline snapshot on confirmation": "確認後にベースラインスナップショットを保存",
+  "Review startup items and browser extensions": "スタートアップ項目とブラウザー拡張機能を確認",
+  "Review pending app updates": "保留中のアプリ更新を確認",
+  "Startup snapshot saved. Nothing else was modified.": "スタートアップスナップショットを保存しました。他に何も変更されていません。",
+  "Unified preview": "統合プレビュー"
 }

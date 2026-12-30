@@ -1086,5 +1086,19 @@
   "Environment variable recommended": "Doporučena proměnná prostředí",
   "Environment variable": "Proměnná prostředí",
   "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Přibližný odhad (~10 % VRAM a ~20 % RAM vyhrazeno pro systém a obraz).",
-  "Smart filter": "Chytrý filtr"
+  "Smart filter": "Chytrý filtr",
+  "Maintenance workflows": "Scénáře údržby",
+  "Preview first · confirm every step": "Nejprve náhled · potvrdit každý krok",
+  "Weekly safe hygiene": "Týdenní bezpečná údržba",
+  "Preview safe caches, custom rules, and a fresh startup snapshot.": "Náhled bezpečných mezipamětí, vlastních pravidel a nového snímku spouštění.",
+  "Project space prep": "Příprava místa pro projekt",
+  "Preview developer caches, build stores, and local AI models.": "Náhled vývojářských mezipamětí, úložišť sestavení a lokálních AI modelů.",
+  "Startup and updates audit": "Revize spouštění a aktualizací",
+  "Check startup entries, browser extensions, and pending app updates.": "Zkontrolovat položky spouštění, rozšíření prohlížečů a čekající aktualizace aplikací.",
+  "Enabled rules": "Zapnutá pravidla",
+  "Save baseline snapshot on confirmation": "Uložit výchozí snímek po potvrzení",
+  "Review startup items and browser extensions": "Zkontrolovat spouštění a rozšíření prohlížečů",
+  "Review pending app updates": "Zkontrolovat čekající aktualizace aplikací",
+  "Startup snapshot saved. Nothing else was modified.": "Snímek spouštění byl uložen. Nic dalšího nebylo změněno.",
+  "Unified preview": "Jednotný náhled"
 }

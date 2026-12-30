@@ -1086,5 +1086,19 @@
   "Environment variable recommended": "Рекомендуется переменная среды",
   "Environment variable": "Переменная среды",
   "Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).": "Примерная оценка (~10% VRAM и ~20% RAM зарезервировано под ОС и экран).",
-  "Smart filter": "Умный фильтр"
+  "Smart filter": "Умный фильтр",
+  "Maintenance workflows": "Сценарии обслуживания",
+  "Preview first · confirm every step": "Сначала предпросмотр · подтверждение каждого шага",
+  "Weekly safe hygiene": "Еженедельная безопасная гигиена",
+  "Preview safe caches, custom rules, and a fresh startup snapshot.": "Предпросмотр безопасных кэшей, ваших правил очистки и нового снимка автозагрузки.",
+  "Project space prep": "Подготовка места под проект",
+  "Preview developer caches, build stores, and local AI models.": "Предпросмотр кэшей разработки, хранилищ сборок и локальных AI-моделей.",
+  "Startup and updates audit": "Ревизия автозагрузки и обновлений",
+  "Check startup entries, browser extensions, and pending app updates.": "Проверка записей автозагрузки, расширений браузеров и доступных обновлений ПО.",
+  "Enabled rules": "Включённые правила",
+  "Save baseline snapshot on confirmation": "Сохранить снимок после подтверждения",
+  "Review startup items and browser extensions": "Просмотр автозагрузки и расширений браузеров",
+  "Review pending app updates": "Просмотр доступных обновлений приложений",
+  "Startup snapshot saved. Nothing else was modified.": "Снимок автозагрузки сохранён. Ничего больше не изменено.",
+  "Unified preview": "Единый предпросмотр"
 }
