@@ -95,7 +95,7 @@ After a scan, [save the checked categories](docs/screenshots/cleanup-selection.p
 
 [Compare two daily free-space readings](docs/screenshots/space-history.png) on the dashboard. In [AI Radar](docs/screenshots/ai-radar.png), adjust context and KV cache precision to compare estimated memory across possible variants of a model. Only the duplicate scan verifies copies.
 
-**Local preview · Update Center** — [Inspect source diagnostics](docs/screenshots/update-sources.png) to see which Python environments responded, retry individual sources and distinguish a timeout from an empty result. [CLI examples](docs/CLI.md) cover inventory and update reports.
+**Local preview · Update Center & Disk/AI** — [Inspect source diagnostics](docs/screenshots/update-sources.png) across multiple Python and distinct global Node prefixes, copy exact rollback commands from History, review opt-in GitHub release notes and architecture-matched assets, export filtered Disk X-Ray slices as CSV/JSON, use `!exclude` globs in custom cleanup rules, and inspect ComfyUI component folders plus legacy Transformers/Diffusers/PyTorch caches in AI Radar. [CLI examples](docs/CLI.md) cover inventory and update reports.
 
 ## What Cleanup Studio does
 
