@@ -283,7 +283,7 @@
   "Find project outputs by manifest. Review generated files before removal.": "Выберите папку с проектами. Проверьте найденные по манифестам артефакты перед удалением.",
   "Map a folder now. Scan it again later to compare with this snapshot.": "Выберите папку для карты. Повторный анализ покажет изменения относительно первого снимка.",
   "Back": "Назад",
-  "Direct files": "Файлы в папке",
+  "Direct files": "Файлы в корне папки",
   "At least 100 MiB and 180 days old": "От 100 МиБ, возраст от 180 дней",
   "Growth since ": "Рост с ",
   "First snapshot. Scan this folder again to compare.": "Первый снимок. Повторите анализ этой папки для сравнения.",
@@ -1015,5 +1015,9 @@
   "Live output": "Вывод",
   "System components (read only)": "Системные компоненты (только чтение)",
   "Largest decrease": "Наибольшее уменьшение",
-  "Daily snapshots: {0}/4": "Дневных снимков: {0}/4"
+  "Daily snapshots: {0}/4": "Дневных снимков: {0}/4",
+  "Current folder": "Текущая папка",
+  "Largest files found so far": "Самые крупные найденные файлы",
+  "Top extensions in Other": "Крупнейшие расширения в «Прочее»",
+  "No extension": "Без расширения"
 }

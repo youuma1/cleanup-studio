@@ -1015,5 +1015,9 @@
   "Live output": "Saída ao vivo",
   "System components (read only)": "Componentes do sistema (somente leitura)",
   "Largest decrease": "Maior redução",
-  "Daily snapshots: {0}/4": "Snapshots diários: {0}/4"
+  "Daily snapshots: {0}/4": "Snapshots diários: {0}/4",
+  "Current folder": "Pasta atual",
+  "Largest files found so far": "Maiores arquivos encontrados até agora",
+  "Top extensions in Other": "Principais extensões em Outros",
+  "No extension": "Sem extensão"
 }

@@ -1015,5 +1015,9 @@
   "Live output": "实时输出",
   "System components (read only)": "系统组件（只读）",
   "Largest decrease": "减少最多的文件夹",
-  "Daily snapshots: {0}/4": "每日快照：{0}/4"
+  "Daily snapshots: {0}/4": "每日快照：{0}/4",
+  "Current folder": "当前文件夹",
+  "Largest files found so far": "目前已发现的最大文件",
+  "Top extensions in Other": "“其他”中占比最高的扩展名",
+  "No extension": "无扩展名"
 }

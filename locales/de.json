@@ -1015,5 +1015,9 @@
   "Live output": "Live-Ausgabe",
   "System components (read only)": "Systemkomponenten (schreibgeschützt)",
   "Largest decrease": "Größter Rückgang",
-  "Daily snapshots: {0}/4": "Tägliche Snapshots: {0}/4"
+  "Daily snapshots: {0}/4": "Tägliche Snapshots: {0}/4",
+  "Current folder": "Aktueller Ordner",
+  "Largest files found so far": "Größte bisher gefundene Dateien",
+  "Top extensions in Other": "Größte Erweiterungen in „Sonstiges“",
+  "No extension": "Ohne Erweiterung"
 }

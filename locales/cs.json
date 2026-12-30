@@ -1015,5 +1015,9 @@
   "Live output": "Živý výstup",
   "System components (read only)": "Systémové komponenty (jen pro čtení)",
   "Largest decrease": "Největší úbytek",
-  "Daily snapshots: {0}/4": "Denní snímky: {0}/4"
+  "Daily snapshots: {0}/4": "Denní snímky: {0}/4",
+  "Current folder": "Aktuální složka",
+  "Largest files found so far": "Největší dosud nalezené soubory",
+  "Top extensions in Other": "Největší přípony v kategorii Ostatní",
+  "No extension": "Bez přípony"
 }

@@ -1015,5 +1015,9 @@
   "Live output": "Live output",
   "System components (read only)": "System components (read only)",
   "Largest decrease": "Largest decrease",
-  "Daily snapshots: {0}/4": "Daily snapshots: {0}/4"
+  "Daily snapshots: {0}/4": "Daily snapshots: {0}/4",
+  "Current folder": "Current folder",
+  "Largest files found so far": "Largest files found so far",
+  "Top extensions in Other": "Top extensions in Other",
+  "No extension": "No extension"
 }

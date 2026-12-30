@@ -52,7 +52,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         total=source.Count,rows=source.Skip(offset).Take(50).Select(map).ToArray()
     };
     object Node(DiskNode n)=>new {id=Register(n),alias=Label(n.FullPath),name=n.Name,bytes=n.TotalBytes,files=n.FileCount,
-        delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
+        directories=n.DirectoryCount,delta=n.DeltaBytes,fresh=n.IsNew,self=n.SelfBytes,folder=true};
     ProtectedPaths.ProtectedRootsSnapshot protectedSnapshot;
     internal ScanEntry Capture(Guid id){
         var location=Location(id);
@@ -153,13 +153,16 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                     var currentDisk=disk??throw new InvalidOperationException();
                     return new {breakdown=currentDisk.Totals.Breakdown,cloud=currentDisk.CloudFiles.Select(x=>new {path=x.Path,logical=x.LogicalBytes,bytes=x.Length}).ToArray(),
                         largest=currentDisk.TopFiles.Select(FileRow).ToArray(),recent=currentDisk.RecentFiles.Select(files=>Page(files,0,FileRow)).ToArray(),
-                        categories=currentDisk.CategoryBreakdown.Select(c=>new {id=Register(c),code=c.Id,bytes=c.TotalBytes}).ToArray(),
+                        categories=currentDisk.CategoryBreakdown.Select(c=>new {id=Register(c),code=c.Id,bytes=c.TotalBytes,files=c.FileCount,
+                            extensions=c.TopExtensions.Count==0?null:c.TopExtensions.Select(e=>new {ext=e.Extension,bytes=e.Bytes,files=e.FileCount}).ToArray()}).ToArray(),
                         branch=Branch(currentDisk.Root,0),previous=currentDisk.PreviousSnapshotUtc,
+                        directories=currentDisk.Totals.Directories,
                         errors=currentDisk.Totals.Errors,skipped=currentDisk.Totals.Skipped};
                 }
                 case "disk.getNode":return Branch((DiskNode)objects[Id("id")],offset);
                 case "disk.getCategories":return Page((disk??throw new InvalidOperationException()).CategoryBreakdown,offset,c=>new {
-                    id=Register(c),code=c.Id,name=c.Id,bytes=c.TotalBytes,files=c.FileCount,category=true});
+                    id=Register(c),code=c.Id,name=c.Id,bytes=c.TotalBytes,files=c.FileCount,category=true,
+                    extensions=c.TopExtensions.Count==0?null:c.TopExtensions.Select(e=>new {ext=e.Extension,bytes=e.Bytes,files=e.FileCount}).ToArray()});
                 case "disk.getLargest":return Page(p.TryGetProperty("id",out _)?
                     ((DiskCategoryStats)objects[Id("id")]).TopFiles:(disk??throw new InvalidOperationException()).TopFiles,offset,FileRow);
                 case "disk.getStale":return Page((disk??throw new InvalidOperationException()).StaleLargeFiles,offset,FileRow);

@@ -15,7 +15,7 @@ export const library={games,gpu:3*GB,skipped:0,folders:[],
  bytes:[9,7,12,2][i]*GB,partial:false,eligible:i===3
  }))}
 
-type Node={id:string,name:string,alias:string,bytes:number,delta:number,folder:boolean,files:number,
+type Node={id:string,name:string,alias:string,bytes:number,delta:number,folder:boolean,files:number,directories?:number,
  date:string,fresh:boolean,code:string,children?:Node[]}
 const nodes=new Map<string,Node>()
 function node(name:string,gb:number,code:string,age:number,children?:Node[]):Node{
@@ -75,18 +75,32 @@ function scan(tree:Node,removed:Set<string>){
      row.children=n.children.filter(x=>!removed.has(x.id)).map(x=>visit(x,trail))
      row.bytes=sum(row.children)
      row.files=row.children.reduce((s,x)=>s+x.files,0)
+     row.directories=row.children.reduce((s,x)=>s+(x.folder?1+(x.directories??0):0),0)
      row.delta=row.children.reduce((s,x)=>s+x.delta,0)
    }else files.push({...row,kind:classify(n),locked:n.name.endsWith('.blob')||parents.some(x=>x.name==='Windows')})
    return row
  }
  const root=visit(tree,[])
  files.sort((a,b)=>b.bytes-a.bytes)
- const categories=codes.map(code=>({id:code,category:true,name:code,code,bytes:sum(files.filter(n=>n.code===code))}))
+ const otherMap=new Map<string,{bytes:number,files:number}>()
+ for(const f of files){
+   if(f.code!=='other')continue
+   const dot=f.name.lastIndexOf('.')
+   const ext=dot>0&&dot<f.name.length-1?f.name.slice(dot).toLowerCase():''
+   const cur=otherMap.get(ext)??{bytes:0,files:0}
+   cur.bytes+=f.bytes;cur.files++
+   otherMap.set(ext,cur)
+ }
+ const otherExtensions=[...otherMap].map(([ext,v])=>({ext,bytes:v.bytes,files:v.files})).sort((a,b)=>b.bytes-a.bytes).slice(0,12)
+ const categories=codes.map(code=>{
+   const matched=files.filter(n=>n.code===code)
+   return {id:code,category:true,name:code,code,bytes:sum(matched),files:matched.length,extensions:code==='other'?otherExtensions:null}
+ })
  function branch(id=root.id){
    const trail=trails.get(id)??[root],node=trail.at(-1)!,map=node.children??[]
    return {node,map,page:page(map),trail}
  }
- const snapshot={breakdown:{accessDenied:7,reparseSkipped:12,cloudOnly:root.name.startsWith('C')?1:0,cloudLogical:root.name.startsWith('C')?20*GB:0,cloudPhysical:0,sparseCompressed:0,sparseLogical:0,sparsePhysical:0},cloud:root.name.startsWith('C')?[{path:'C:\\Cloud\\Aurora.gguf',logical:20*GB,bytes:0}]:[],errors:7,skipped:12,branch:branch(),categories,previous:ago(3),largest:files.slice(0,100),
+ const snapshot={breakdown:{accessDenied:7,reparseSkipped:12,cloudOnly:root.name.startsWith('C')?1:0,cloudLogical:root.name.startsWith('C')?20*GB:0,cloudPhysical:0,sparseCompressed:0,sparseLogical:0,sparsePhysical:0},cloud:root.name.startsWith('C')?[{path:'C:\\Cloud\\Aurora.gguf',logical:20*GB,bytes:0}]:[],errors:7,skipped:12,branch:branch(),categories,directories:root.directories??0,previous:ago(3),largest:files.slice(0,100),
    recent:[1,7,30].map(days=>page(files.filter(x=>x.date>=ago(days))))}
  return {root,folders:root.children!,files,categories,branch,snapshot}
 }

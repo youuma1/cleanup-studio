@@ -424,14 +424,17 @@
    {:else if meter.phase==='inspect'}
     {t('Checking…')}{meter.totalFiles?' · '+meter.files.toLocaleString(prefs.lang)+'/'+meter.totalFiles.toLocaleString(prefs.lang):''}{meter.item&&!prefs.privacy?' · '+meter.item:''}
    {:else if meter.directories||meter.files>0||meter.bytes>0}
-    {meter.phase==='map'?t('Building disk map'):meter.phase==='snapshot'?t('Comparing snapshots'):meter.phase==='verify'?t('Checking…'):busy==='sweeper'?t('Scanned'):t('Scanning')} · {t('Files')} {meter.files.toLocaleString(prefs.lang)}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories.toLocaleString(prefs.lang):''} · {size(meter.bytes)}{meter.item&&!prefs.privacy?' · '+meter.item:''}
+    {meter.phase==='map'?t('Building disk map'):meter.phase==='snapshot'?t('Comparing snapshots'):meter.phase==='verify'?t('Checking…'):busy==='sweeper'?t('Scanned'):t('Scanning')} · {t('Files')} {meter.files.toLocaleString(prefs.lang)}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories.toLocaleString(prefs.lang):''} · {size(meter.bytes)}
    {:else if meter.item&&!prefs.privacy}
-    {t('Scanning')} · {meter.item}
+    {t('Scanning')}
    {:else}
     {t('Preparing…')}
    {/if}
   </strong>
   <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
+  {#if meter.item&&!prefs.privacy&&meter.action!=='transfer'&&meter.phase!=='hash'&&meter.phase!=='metadata'&&meter.phase!=='inspect'}
+   <div class="meter-current"><small>{t('Current folder')}</small><span title={meter.item}>{meter.item}</span></div>
+  {/if}
   {#if meter.totalBytes&&meter.totalBytes>0&&meter.bytes>0}
    <progress aria-label={t('Progress')} max={meter.totalBytes} value={Math.min(meter.bytes,meter.totalBytes)}></progress>
   {:else if meter.totalFiles&&meter.totalFiles>0&&meter.files>0&&(meter.phase==='metadata'||meter.phase==='inspect')}
@@ -439,9 +442,12 @@
   {:else}
    <progress aria-label={t('Progress')}></progress>
   {/if}
-  {#each meter.top??[] as file}
-   <div class="preview"><span>{prefs.privacy?'••••':file.name}</span><b>{size(file.bytes)}</b></div>
-  {/each}
+  {#if meter.top?.length}
+   <div class="meter-top-head">{t('Largest files found so far')}</div>
+   {#each meter.top as file}
+    <div class="preview"><span>{prefs.privacy?'••••':file.name}</span><b>{size(file.bytes)}</b></div>
+   {/each}
+  {/if}
  </article>
  {/if}
  {#if space==='storage'||space==='sweeper'}

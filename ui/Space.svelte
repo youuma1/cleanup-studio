@@ -10,7 +10,8 @@
  import {call,perform} from './rpc'
  import {searchMatcher} from './command-search'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
- type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,files?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,ru?:string}
+ type ExtStat={ext:string,bytes:number,files:number}
+ type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,files?:number,directories?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,extensions?:ExtStat[]|null,ru?:string}
  type Artifact=Row & {kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
  type Page<T>={total:number,rows:T[]}
  let map=$state<Row[]>([])
@@ -21,7 +22,7 @@
    await call('disk.report',{markdown,private:privacy||redact})
    message=t('Copied')
  },true)}
- type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
+ type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number,files?:number,extensions?:ExtStat[]|null}[],directories?:number,previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
  let {focus="",startingDisk=false,badge,dev,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{},onFindDuplicates}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void,onFindDuplicates?:(id:string)=>void}=$props()
@@ -112,6 +113,15 @@
    if(event.key!=='Backspace'||event.defaultPrevented||busy||dev||!disk||tab!==0||trail.length<2)return
    if(event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable],[role=textbox]'))return
    event.preventDefault();back()
+ }
+ const otherExtensions=$derived(disk?.categories.find(c=>c.code==='other')?.extensions??[])
+ function inspectOtherExtension(ext:string){
+   if(!disk?.largest||!ext)return
+   const hasSuffix=disk.largest.some(r=>suffix(r)===ext)
+   page={rows:disk.largest,total:disk.largest.length}
+   offset=0;tab=2;category=undefined;selected=''
+   query=hasSuffix?'':ext;kind='';minSize=0;minAgeDays=0
+   extension=hasSuffix?ext:''
  }
  let tiles=$derived(tab===0&&!offset?map:tab===4?page.rows.map(r=>({...r,bytes:r.delta??0})):
    tab===0||tab===5||tab===1&&!category?page.rows:[])
@@ -249,7 +259,8 @@
 {#if stats&&dev}<p>{t('Skipped')} {stats.skipped} · {t('Errors')} {stats.errors}</p>{/if}
 {#if disk&&current}
  {#if tab===0||(tab===1&&!category)}
- <StorageSpectrum {size} segments={disk.categories.map(c=>({...c,label:categories[c.code]}))}
+ <StorageSpectrum {size} files={disk.branch.node.files} directories={disk.directories??disk.branch.node.directories}
+  segments={disk.categories.map(c=>({...c,label:categories[c.code]}))}
   choose={id=>{
    const c=disk?.categories.find(item=>item.id===id)
    if(c)open({...c,name:c.code,category:true})
@@ -291,6 +302,23 @@
   </div>
  {:else if category}
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
+ {:else if tab===1&&!privacy&&otherExtensions.length}
+  <div class="other-exts" role="region" aria-label={t('Top extensions in Other')}>
+   <small>{t('Top extensions in Other')}</small>
+   <div class="ext-chips">
+    {#each otherExtensions as item (item.ext)}
+     {#if item.ext}
+      <button type="button" class="ext-chip" title={item.ext+' · '+size(item.bytes)+' ('+item.files.toLocaleString(document.documentElement.lang||'en')+')'} onclick={()=>inspectOtherExtension(item.ext)}>
+       <code>{item.ext}</code><b>{size(item.bytes)}</b>
+      </button>
+     {:else}
+      <span class="ext-chip static" title={t('No extension')+' · '+size(item.bytes)}>
+       <span>{t('No extension')}</span><b>{size(item.bytes)}</b>
+      </span>
+     {/if}
+    {/each}
+   </div>
+  </div>
  {:else if tab===2&&disk.largest}
   <div class="bar file-filters">
    <input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
@@ -390,10 +418,26 @@
    <div class="xi-grid">
     <div><small>{t('Logical size')}</small><b>{size(choice.bytes)}</b></div>
     <div><small>{t('Share of parent')}</small><b>{(100*choice.bytes/(current.bytes||1)).toFixed(1)}%</b></div>
+    {#if choice.files!=null}<div><small>{t('Files')}</small><b>{choice.files.toLocaleString(document.documentElement.lang||'en')}</b></div>{/if}
+    {#if choice.directories!=null}<div><small>{t('Folders')}</small><b>{choice.directories.toLocaleString(document.documentElement.lang||'en')}</b></div>{/if}
     {#if choice.physical!=null}<div><small>{t('On disk')}</small><b>{size(choice.physical)}</b></div>{/if}
     {#if choice.delta}<div><small>Δ</small><b>{signed(choice.delta)}</b></div>{/if}
     {#if choice.date}<div><small>{t('Date')}</small><b>{new Date(choice.date).toLocaleDateString(document.documentElement.lang)}</b></div>{/if}
    </div>
+   {#if !privacy&&choice.category&&choice.extensions?.length}
+    <div class="xi-exts">
+     <small>{t('Top extensions in Other')}</small>
+     <div class="ext-chips">
+      {#each choice.extensions.slice(0,8) as item (item.ext)}
+       {#if item.ext}
+        <button type="button" class="ext-chip" onclick={()=>inspectOtherExtension(item.ext)}><code>{item.ext}</code><b>{size(item.bytes)}</b></button>
+       {:else}
+        <span class="ext-chip static"><span>{t('No extension')}</span><b>{size(item.bytes)}</b></span>
+       {/if}
+      {/each}
+     </div>
+    </div>
+   {/if}
    <div class="xi-actions">
     {#if choice.category||choice.folder}<button class="primary" onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
     {#if choice.folder&&onFindDuplicates&&!disabled&&!privacy}<button disabled={!!busy} onclick={()=>choice&&onFindDuplicates?.(choice.id)}>{t('Find duplicates here')}</button>{/if}
@@ -563,5 +607,15 @@
  .xi-grid small{display:block;font-size:11.5px;margin-bottom:2px}
  .xi-grid b{font-size:13.5px;color:var(--ink)}
  .xi-actions{display:flex;flex-wrap:wrap;gap:6px}
+ .other-exts,.xi-exts{display:flex;flex-direction:column;gap:6px;margin:8px 0 4px}
+ .other-exts{padding:10px 12px;border-radius:12px;background:var(--surface-recessed);border:1px solid var(--hairline)}
+ .other-exts small,.xi-exts small{font-size:12px;font-weight:600;color:var(--muted)}
+ .ext-chips{display:flex;flex-wrap:wrap;gap:6px}
+ .ext-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;font-size:12px;background:var(--panel);border:1px solid var(--hairline);color:var(--ink);min-height:0}
+ .ext-chip:hover:not(.static){background:var(--tint);border-color:color-mix(in srgb,var(--mint) 40%,var(--hairline))}
+ .ext-chip code{font-size:12px;color:var(--mint)}
+ .ext-chip b{font-size:12px;font-weight:600;color:var(--ink)}
+ .ext-chip.static{color:var(--muted)}
+ .ext-chip.static span{flex:none}
  @media(max-width:960px){.xray-grid.split{grid-template-columns:minmax(0,1fr)}}
 </style>

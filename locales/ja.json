@@ -1015,5 +1015,9 @@
   "Live output": "ライブ出力",
   "System components (read only)": "システムコンポーネント（読み取り専用）",
   "Largest decrease": "最も減少したフォルダ",
-  "Daily snapshots: {0}/4": "日次スナップショット: {0}/4"
+  "Daily snapshots: {0}/4": "日次スナップショット: {0}/4",
+  "Current folder": "現在のフォルダー",
+  "Largest files found so far": "これまでに見つかった最大のファイル",
+  "Top extensions in Other": "「その他」の上位拡張子",
+  "No extension": "拡張子なし"
 }
