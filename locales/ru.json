@@ -1007,5 +1007,12 @@
   "Reading model metadata": "Чтение метаданных моделей",
   "Scanning AI folders": "Сканирование папок ИИ",
   "Discovered so far": "Найдено сейчас",
-  "Scanning models and caches across local AI runtimes…": "Поиск моделей и кэшей локальных ИИ-рантаймов…"
+  "Scanning models and caches across local AI runtimes…": "Поиск моделей и кэшей локальных ИИ-рантаймов…",
+  "Downloading": "Загрузка",
+  "Verifying": "Проверка",
+  "Installing": "Установка",
+  "Finishing": "Завершение",
+  "Waiting for installer or UAC prompt…": "Ожидание установщика или окна UAC…",
+  "Live output": "Вывод",
+  "System components (read only)": "Системные компоненты (только чтение)"
 }

@@ -428,7 +428,7 @@ async function dispatch(method:string,p:Params){
      })()
     }
     return (async()=>{
-     const results:{id:string,key:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success:boolean}[]=[]
+     const results:{id:string,key:string,name:string,fromVersion?:string,toVersion?:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success:boolean}[]=[]
      const hook=(globalThis as any).__wingetMock??{}
      const fail=new Set<string>(Array.isArray(hook.fail)?hook.fail:[])
      let done=0
@@ -437,12 +437,16 @@ async function dispatch(method:string,p:Params){
       const undo=tokens[i].startsWith('undo:')
       const row=[...wingetBase,...extraPackages].find(x=>x.id===(undo?tokens[i].slice(5):tokens[i]))
       const key=row?.key??tokens[i],name=row?.name??key
-      emit('package',{step:i+1,total:ids.length,name,key})
+      const delay=hook.delay??350
+      emit('package',{step:i+1,total:ids.length,name,key,stage:'downloading',percent:45,detail:'Downloading installer…'})
       const started=generation
-      await new Promise(resolve=>setTimeout(resolve,hook.delay??350))
+      await new Promise(resolve=>setTimeout(resolve,Math.max(40,Math.floor(delay/2))))
+      if(started!==generation)break
+      emit('package',{step:i+1,total:ids.length,name,key,stage:'installing',percent:null,detail:'Installing update…'})
+      await new Promise(resolve=>setTimeout(resolve,Math.max(40,delay-Math.floor(delay/2))))
       if(started!==generation)break
       if(fail.has(key)){
-       results.push({id:key,key,name,state:'Failed',code:hook.code??1603,reason:hook.reason??'failed',retryable:true,detail:hook.detail??null,success:false})
+       results.push({id:key,key,name,fromVersion:row?.installed,toVersion:row?.available,state:'Failed',code:hook.code??1603,reason:hook.reason??'failed',retryable:true,detail:hook.detail??null,success:false})
       }else{
        done++
        if(undo&&row){
@@ -454,7 +458,7 @@ async function dispatch(method:string,p:Params){
         recentUpdates.unshift({...row,id:'undo:'+row.id,info:row.source+' · '+row.installed+(row.available?' → '+row.available:''),
           installed:row.available,available:row.installed,reversible:['pip','npm'].includes(row.source),on:true})
        }
-       results.push({id:key,key,name,state:row?.available?'Updated':'Completed',reason:'ok',success:true})
+       results.push({id:key,key,name,fromVersion:row?.installed,toVersion:row?.available,state:row?.available?'Updated':'Completed',reason:'ok',success:true})
       }
      }
      demoPaused=false

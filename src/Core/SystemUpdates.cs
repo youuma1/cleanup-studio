@@ -177,7 +177,7 @@ internal static class SystemUpdates {
                         return new SystemProbeResult { State=reason=="timedOut"?"TimedOut":"Failed",Reason=reason };
                     } finally { slot.Release(); }
                 });
-                result=task.WaitAsync(TimeSpan.FromSeconds(remote?60:15),token).GetAwaiter().GetResult();
+                result=task.WaitAsync(TimeSpan.FromSeconds(remote?25:10),token).GetAwaiter().GetResult();
             } catch(TimeoutException) {
                 result=new SystemProbeResult { State="TimedOut",Reason="timedOut" };
             }

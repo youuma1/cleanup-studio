@@ -1007,5 +1007,12 @@
   "Reading model metadata": "モデルのメタデータを読み取り中",
   "Scanning AI folders": "AI フォルダをスキャン中",
   "Discovered so far": "これまでの検出量",
-  "Scanning models and caches across local AI runtimes…": "ローカル AI ランタイムのモデルとキャッシュを検索中…"
+  "Scanning models and caches across local AI runtimes…": "ローカル AI ランタイムのモデルとキャッシュを検索中…",
+  "Downloading": "ダウンロード中",
+  "Verifying": "検証中",
+  "Installing": "インストール中",
+  "Finishing": "完了処理中",
+  "Waiting for installer or UAC prompt…": "インストーラーまたは UAC の確認を待機中…",
+  "Live output": "ライブ出力",
+  "System components (read only)": "システムコンポーネント（読み取り専用）"
 }

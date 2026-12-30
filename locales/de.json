@@ -1007,5 +1007,12 @@
   "Reading model metadata": "Modell-Metadaten lesen",
   "Scanning AI folders": "KI-Ordner werden gescannt",
   "Discovered so far": "Bisher gefunden",
-  "Scanning models and caches across local AI runtimes…": "Suche nach Modellen und Caches lokaler KI-Runtimes…"
+  "Scanning models and caches across local AI runtimes…": "Suche nach Modellen und Caches lokaler KI-Runtimes…",
+  "Downloading": "Herunterladen",
+  "Verifying": "Prüfung",
+  "Installing": "Installation",
+  "Finishing": "Abschluss",
+  "Waiting for installer or UAC prompt…": "Warte auf Installer oder UAC-Abfrage…",
+  "Live output": "Live-Ausgabe",
+  "System components (read only)": "Systemkomponenten (schreibgeschützt)"
 }

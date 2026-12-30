@@ -1007,5 +1007,12 @@
   "Reading model metadata": "Čtení metadat modelů",
   "Scanning AI folders": "Kontrola složek AI",
   "Discovered so far": "Zatím nalezeno",
-  "Scanning models and caches across local AI runtimes…": "Hledání modelů a mezipamětí lokálních AI běhových prostředí…"
+  "Scanning models and caches across local AI runtimes…": "Hledání modelů a mezipamětí lokálních AI běhových prostředí…",
+  "Downloading": "Stahování",
+  "Verifying": "Ověřování",
+  "Installing": "Instalace",
+  "Finishing": "Dokončování",
+  "Waiting for installer or UAC prompt…": "Čekání na instalátor nebo výzvu UAC…",
+  "Live output": "Živý výstup",
+  "System components (read only)": "Systémové komponenty (jen pro čtení)"
 }

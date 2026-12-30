@@ -1007,5 +1007,12 @@
   "Reading model metadata": "Lendo metadados dos modelos",
   "Scanning AI folders": "Analisando pastas de IA",
   "Discovered so far": "Encontrado até agora",
-  "Scanning models and caches across local AI runtimes…": "Buscando modelos e caches em runtimes locais de IA…"
+  "Scanning models and caches across local AI runtimes…": "Buscando modelos e caches em runtimes locais de IA…",
+  "Downloading": "Baixando",
+  "Verifying": "Verificando",
+  "Installing": "Instalando",
+  "Finishing": "Concluindo",
+  "Waiting for installer or UAC prompt…": "Aguardando o instalador ou a janela UAC…",
+  "Live output": "Saída ao vivo",
+  "System components (read only)": "Componentes do sistema (somente leitura)"
 }

@@ -1007,5 +1007,12 @@
   "Reading model metadata": "正在读取模型元数据",
   "Scanning AI folders": "正在扫描 AI 目录",
   "Discovered so far": "目前已发现",
-  "Scanning models and caches across local AI runtimes…": "正在扫描本地 AI 运行时的模型与缓存…"
+  "Scanning models and caches across local AI runtimes…": "正在扫描本地 AI 运行时的模型与缓存…",
+  "Downloading": "正在下载",
+  "Verifying": "正在校验",
+  "Installing": "正在安装",
+  "Finishing": "即将完成",
+  "Waiting for installer or UAC prompt…": "正在等待安装程序或 UAC 确认…",
+  "Live output": "实时输出",
+  "System components (read only)": "系统组件（只读）"
 }
