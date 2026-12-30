@@ -28,7 +28,7 @@
    if(!ids.length)return
    if(await call<boolean>('disk.exportSlice',{ids}))message=t('Saved')
  })}
- type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number,files?:number,extensions?:ExtStat[]|null}[],directories?:number,previous?:string}
+ type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number,hardlinkDuplicates?:number,hardlinkSavedBytes?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number,files?:number,extensions?:ExtStat[]|null}[],directories?:number,previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
  let {focus="",startingDisk=false,badge,dev,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{},onFindDuplicates}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void,onFindDuplicates?:(id:string)=>void}=$props()
@@ -541,6 +541,9 @@
   <div>{t('Cloud-only')} {disk.breakdown.cloudOnly} · {t('Logical size')} {size(disk.breakdown.cloudLogical)} · {t('On disk')} {size(disk.breakdown.cloudPhysical)}</div>
   {#if (disk.breakdown.sparseCompressed??0)>0}
    <div>{t('Sparse / compressed')} {disk.breakdown.sparseCompressed} · {t('Logical size')} {size(disk.breakdown.sparseLogical??0)} · {t('On disk')} {size(disk.breakdown.sparsePhysical??0)}</div>
+  {/if}
+  {#if (disk.breakdown.hardlinkDuplicates??0)>0}
+   <div>{t('Hard links deduplicated')} {disk.breakdown.hardlinkDuplicates} · {size(disk.breakdown.hardlinkSavedBytes??0)}</div>
   {/if}
   <small>{t('Volume usage explained')}</small>
  </details>

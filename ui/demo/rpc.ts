@@ -350,6 +350,10 @@ async function dispatch(method:string,p:Params){
  case 'report':
  case 'preset.export':
  case 'trust.export':simulated(prefs.dict['Demo only. No file was saved.']);return false
+ case 'trust.bundle':{
+   if(p.preview)return {files:['summary.txt','sources.json','settings-redacted.json','recent-audit.json','system-health.json']}
+   simulated(prefs.dict['Demo only. No file was saved.']);return false
+ }
  case 'trust.diagnostics':{
    if(p.save){simulated(prefs.dict['Demo only. No file was saved.']);return false}
    const text=[
@@ -590,9 +594,30 @@ async function dispatch(method:string,p:Params){
   if(p.repo)tracked.delete(p.repo.toLowerCase())
   return [...tracked.values()]
  case 'hub.refreshIndexes':simulated(prefs.dict['Demo only. No file was saved.']);return {ok:false}
+ case 'hub.pipCheck':return {ok:true,warning:null}
+ case 'hub.github.download':simulated(prefs.dict['Demo only. No file was saved.']);return {ok:true,sha256Verified:true,revealId:'demo-dl'}
+ case 'hub.reveal':simulated();return true
  case 'hub.list':{
    if(p.tab==='undo')return undoEntries.filter(available)
-   if(p.tab==='storage')return {...system,worker:'',rows:[]}
+   if(p.tab==='storage')return {
+     ...system,worker:'',rows:[],
+     health:{
+       elevated:false,
+       reboot:{cbsPending:false,windowsUpdatePending:false,pendingFileRenames:0,anyPending:false},
+       defender:{status:'Healthy',signatureVersion:'1.423.180.0',ageDays:0,realTimeEnabled:true},
+       drives:[{device:'C:',mediaType:'SSD / NVMe',status:'Requires administrator',wearPercent:null,tempC:null,note:'SMART wear/temperature requires administrator rights.'}],
+       stores:[
+         {name:'SoftwareDistribution',status:'Measured',bytes:640*MB,guidance:'Managed by Windows Update service.'},
+         {name:'Delivery Optimization',status:'Measured',bytes:410*MB,guidance:'Cleared via Settings → Delivery Optimization or Disk Cleanup.'},
+         {name:'WinSxS',status:'Requires administrator',bytes:null,guidance:'Manual check only: Dism /Online /Cleanup-Image /AnalyzeComponentStore (never run automatically).'},
+         {name:'System Restore',status:'Requires administrator',bytes:null,guidance:'Managed via Windows System Protection (vssadmin list shadowstorage).'}
+       ]
+     },
+     browsers:[
+       {browser:'Edge',profile:'Default',running:true,bytes:310*MB,files:4120,caches:['Cache','Code Cache','GPUCache','DawnCache'],protectedData:['Cookies','Passwords','History','Bookmarks','Extensions']},
+       {browser:'Firefox',profile:'default-release',running:false,bytes:185*MB,files:2190,caches:['cache2'],protectedData:['Cookies','Passwords','History','Extensions']}
+     ]
+   }
    if(p.tab==='apps')return {worker:'',rows:[
      {id:'a0',name:'Studio Editor',scope:'HKLM 64',info:'Northwind Labs · 4.2.1 · HKLM 64',date:'2026-03-14',sort:'20260314',bytes:2*GB},
      {id:'a1',name:'Orbit Launcher',scope:'HKCU',info:'Orbit Interactive · 2.8.0 · HKCU',date:'2026-02-28',sort:'20260228',bytes:GB},

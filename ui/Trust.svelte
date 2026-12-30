@@ -20,7 +20,7 @@
  let update=$state<UpdateInfo>()
  let updateError=$state('')
  let exportMsg=$state('')
- let diagMsg=$state(''),preview=$state('')
+ let diagMsg=$state(''),preview=$state(''),bundleFiles=$state<string[]>([]),bundleMsg=$state('')
  let checking=$state(false)
 
  const neverTouches=$derived([t('Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)'),t('Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies'),t('Windows system directories (C:\\Windows, Program Files, System Volume Information)'),t('Junctions, symlinks, OneDrive cloud placeholders, hardlinks, and alternate data streams (ADS)'),t('Shared Ollama blobs still referenced by another installed model'),t('Anything matching your Exclusions list')])
@@ -149,6 +149,22 @@
    }finally{busy=''}
  }
 
+ async function exportBundle(save?:boolean){
+   if(save===undefined&&bundleFiles.length){bundleFiles=[];bundleMsg='';return}
+   if(busy)return
+   busy='trust.bundle';bundleMsg=''
+   try{
+     if(save===undefined){
+       const res=await call<{files:string[]}>('trust.bundle',{preview:true})
+       bundleFiles=res?.files??[]
+     }else if(await call<boolean>('trust.bundle',{save})){
+       bundleMsg=t('Support bundle saved.')
+     }
+   }catch{
+     bundleMsg=save===undefined?t('Preview unavailable'):t('Export failed.')
+   }finally{busy=''}
+ }
+
  $effect(()=>{
    void privacy
    void load()
@@ -192,9 +208,14 @@
     <button disabled={!!busy} aria-expanded={!!preview} onclick={()=>exportDiagnostics()}>{preview?t('Close'):t('Preview')}</button>
     <button disabled={!!busy} onclick={()=>exportDiagnostics(false)}>{t('Copy diagnostics')}</button>
     <button disabled={!!busy} onclick={()=>exportDiagnostics(true)}>{t('Save TXT')}</button>
+    <button data-support-bundle disabled={!!busy} onclick={()=>bundleFiles.length?exportBundle(true):exportBundle()}>{bundleFiles.length?t('Save'):t('Create support bundle')}</button>
    </div>
   </div>
   <p>{t('Version, OS, mode and source statuses only. No paths, usernames or apps.')}</p>
+  {#if bundleFiles.length}
+   <p role="status"><small>{t('Bundle contents')}{': '+bundleFiles.join(', ')}</small></p>
+  {/if}
+  {#if bundleMsg}<p role="status">{bundleMsg}</p>{/if}
   {#if preview}<pre>{preview}</pre>{/if}
   {#if diagMsg}<p role="status">{diagMsg}</p>{/if}
  </article>

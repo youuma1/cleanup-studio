@@ -11,7 +11,9 @@
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
  type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean}}
- type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,systemFreeBytes?:number,indexStale?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
+ type HealthReport={elevated:boolean,reboot:{cbsPending:boolean,windowsUpdatePending:boolean,pendingFileRenames:number,anyPending:boolean},defender:{status:string,signatureVersion:string,ageDays:number|null,realTimeEnabled:boolean|null},drives:{device:string,mediaType:string,status:string,wearPercent:number|null,tempC:number|null,note:string|null}[],stores:{name:string,status:string,bytes:number|null,guidance:string}[]}
+ type BrowserProfile={browser:string,profile:string,running:boolean,bytes:number,files:number,caches:string[],protectedData:string[]}
+ type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,systemFreeBytes?:number,indexStale?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[],health?:HealthReport,browsers?:BrowserProfile[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,manager?:string,fromVersion?:string,toVersion?:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
  type TrackedRepo={repo:string,notes?:string,assetName?:string|null,hasChecksums?:boolean,installedTag?:string,latestTag?:string,checkedUtc?:string|null}
@@ -30,6 +32,8 @@
  let pipCheckWarning=$state('')
  let trackedRepos=$state.raw<TrackedRepo[]>([])
  let ghRepoInput=$state(''),ghTagInput=$state('')
+ let ghReveals=$state<Record<string,string>>({})
+ let pipDiagNote=$state('')
  let bundlePreview=$state.raw<BundleRow[]>([])
  const sourceBatch=$derived(source?batches.find(b=>b.manager===source):undefined)
  const selectedReason=$derived(sourceBatch?.reason??(!source&&batches.some(b=>b.reason==='Cached Windows Update results')?'Cached Windows Update results':''))
@@ -385,6 +389,28 @@
    if(Array.isArray(list))trackedRepos=list
   })
  }
+ function downloadTrackedRepo(repo:string){
+  return run(async()=>{
+   const res=await call<{ok:boolean,sha256Verified?:boolean,errorCode?:string,revealId?:string}>('hub.github.download',{repo})
+   if(res?.ok){
+    if(res.revealId)ghReveals={...ghReveals,[repo]:res.revealId}
+    note=res.sha256Verified?t('Download verified'):t('Completed')
+   }else{
+    note=t('Operation unavailable or failed')+(res?.errorCode?' · '+res.errorCode:'')
+   }
+  })
+ }
+ function revealDownload(repo:string){
+  const id=ghReveals[repo]
+  if(!id)return
+  return run(async()=>{await call('hub.reveal',{id})})
+ }
+ function runPipCheck(){
+  return run(async()=>{
+   const res=await call<{ok:boolean,warning?:string|null}>('hub.pipCheck')
+   pipDiagNote=res?.ok?t('Dependencies OK'):(res?.warning||t('Dependency check warning'))
+  })
+ }
  function refreshSources(targets:string[]){
   if(targets.length)return run(()=>scanCenter(targets))
  }
@@ -670,8 +696,10 @@
    <summary>{t('Source diagnostics')} · {batches.length}{#if data?.indexStale} · {t('Refresh indexes')}{/if}</summary>
    <div class="source-diag-bar">
     <button type="button" class="row-btn" data-refresh-indexes disabled={!!busy} onclick={refreshIndexes}><RefreshCw/>{t('Refresh indexes')}</button>
+    <button type="button" class="row-btn" disabled={!!busy} onclick={runPipCheck}>{t('Check dependencies')}</button>
     <button type="button" class="row-btn" disabled={!!busy} onclick={copyDiagnostics}><FileOutput/>{t('Copy diagnostics')}</button>
    </div>
+   {#if pipDiagNote}<p class="diag-meta" role="status">{pipDiagNote}</p>{/if}
    <div class="source-diag-list active-diag-list">
     {#each batches as b (b.manager)}
      <div class="source-diag-card">
@@ -703,7 +731,11 @@
        {#each trackedRepos as tr (tr.repo)}
         <div class="gh-row">
          <span><b>{tr.repo}</b>{#if tr.installedTag} · {tr.installedTag}{/if}{#if tr.latestTag} → {tr.latestTag}{/if}{#if tr.assetName} <span class="pill-badge">{tr.assetName}</span>{/if}{#if tr.hasChecksums} <span class="pill-badge">{'SHA-256'}</span>{/if}{#if tr.notes}<small class="diag-meta">{tr.notes}</small>{/if}</span>
-         <button type="button" class="row-btn" disabled={!!busy} onclick={()=>removeTrackedRepo(tr.repo)}>{t('Remove')}</button>
+         <div class="bar" style="padding:0;gap:4px">
+          {#if tr.assetName}<button type="button" class="row-btn" disabled={!!busy} onclick={()=>downloadTrackedRepo(tr.repo)}><Download/>{t('Update')}</button>{/if}
+          {#if ghReveals[tr.repo]}<button type="button" class="row-btn" disabled={!!busy} onclick={()=>revealDownload(tr.repo)}>{t('Show in Explorer')}</button>{/if}
+          <button type="button" class="row-btn" disabled={!!busy} onclick={()=>removeTrackedRepo(tr.repo)}>{t('Remove')}</button>
+         </div>
         </div>
        {/each}
       </div>
@@ -815,6 +847,46 @@
      </div>
     {/each}
    </article>
+  {/if}
+  {#if data?.health}
+   <article class="reserve" data-system-health>
+    <div class="bar" style="justify-content:space-between;padding:0">
+     <strong>{t('System health')}</strong>
+     <span class={['pill-badge',{warn:data.health.reboot.anyPending}]}>{data.health.reboot.anyPending?t('Pending reboot'):t('No reboot pending')}</span>
+    </div>
+    <div class="entry">
+     <div class="text"><b>{t('Defender signatures')}</b>{#if data.health.defender.signatureVersion}<p>{data.health.defender.signatureVersion}</p>{/if}</div>
+     <span>{t(data.health.defender.status)}{#if data.health.defender.ageDays!=null}{' · '+data.health.defender.ageDays+t(' days')}{/if}</span>
+    </div>
+    {#each data.health.drives as dr}
+     <div class="entry">
+      <div class="text"><b>{dr.device+' · '+dr.mediaType}</b>{#if dr.note}<p>{dr.note}</p>{/if}</div>
+      <span>{t(dr.status)}{#if dr.wearPercent!=null}{' · '+dr.wearPercent+'%'}{/if}</span>
+     </div>
+    {/each}
+    {#each data.health.stores as st}
+     <div class="entry">
+      <div class="text"><b>{st.name}</b><p>{st.guidance}</p></div>
+      <span>{st.bytes!=null?size(st.bytes)+' · ':''}{t(st.status)}</span>
+     </div>
+    {/each}
+   </article>
+  {/if}
+  {#if data?.browsers?.length}
+   <details class="reserve" data-browser-profiles>
+    <summary>{t('Browser profiles')} · {data.browsers.length}</summary>
+    <p>{t('Protected data (never touched)')}</p>
+    {#each data.browsers as bp}
+     <div class="entry">
+      <div class="text">
+       <b>{bp.browser+' · '+bp.profile}</b>
+       {#if bp.running} <span class="pill-badge warn">{t('Running now')}</span>{/if}
+       {#if bp.protectedData?.length}<p>{bp.protectedData.join(' · ')}</p>{/if}
+      </div>
+      <span>{size(bp.bytes)}</span>
+     </div>
+    {/each}
+   </details>
   {/if}
   {#if data?.readiness}
    <details class="reserve" data-readiness>
