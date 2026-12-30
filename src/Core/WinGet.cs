@@ -85,7 +85,7 @@ namespace CleanupStudio {
         internal string Output, Error;
         internal bool Truncated, TimedOut;
     }
-    internal static class WinGet {
+    internal static partial class WinGet {
         const uint OpenReparsePoint=0x00200000;
         const uint FsctlGetReparsePoint=0x000900A8;
         const uint ReparseTagAppExecLink=0x8000001B;
@@ -770,67 +770,6 @@ namespace CleanupStudio {
                 }
             }
         }
-        internal sealed record UpdateLiveProgress(string Stage,int? Percent,string Detail);
-
-        static readonly Regex PercentPattern=new(@"(?<!\d)(\d{1,3})\s*%",RegexOptions.CultureInvariant);
-        static readonly Regex TransferPattern=new(@"(\d+(?:[.,]\d+)?)\s*(B|KB|KiB|MB|MiB|GB|GiB)\s*/\s*(\d+(?:[.,]\d+)?)\s*(B|KB|KiB|MB|MiB|GB|GiB)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
-        static readonly Regex UserPathMask=new(@"(?i)([A-Za-z]:\\Users\\)[^\\/\r\n""']+",RegexOptions.CultureInvariant);
-
-        static double UnitScale(string unit)=>unit.ToLowerInvariant() switch {
-            "kb" or "kib"=>1024d,
-            "mb" or "mib"=>1024d*1024d,
-            "gb" or "gib"=>1024d*1024d*1024d,
-            _=>1d
-        };
-
-        internal static UpdateLiveProgress ParseLiveProgressLine(string rawLine) {
-            if(string.IsNullOrWhiteSpace(rawLine))return null;
-            string clean=Escape.Replace(rawLine,"").Replace('\t',' ').Trim();
-            if(clean.Length==0)return null;
-            // Strip leading/trailing box-drawing progress bar glyphs and spinner ticks
-            string textOnly=Regex.Replace(clean,@"[█▓▒░■□▏▎▍▌▋▊▉]+"," ").Trim();
-            if(textOnly.Length==0 || textOnly is "-" or "\\" or "|" or "/")return null;
-            textOnly=Regex.Replace(textOnly,@"\s{2,}"," ");
-
-            int? percent=null;
-            var pct=PercentPattern.Match(textOnly);
-            if(pct.Success && int.TryParse(pct.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out int p))
-                percent=Math.Clamp(p,0,100);
-
-            var xfer=TransferPattern.Match(textOnly);
-            if(percent==null && xfer.Success &&
-               double.TryParse(xfer.Groups[1].Value.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out double cur) &&
-               double.TryParse(xfer.Groups[3].Value.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out double tot) &&
-               tot>0) {
-                double ratio=(cur*UnitScale(xfer.Groups[2].Value))/(tot*UnitScale(xfer.Groups[4].Value));
-                percent=(int)Math.Clamp(Math.Round(ratio*100.0),0,100);
-            }
-
-            string low=textOnly.ToLowerInvariant();
-            string stage=null;
-            if(low.Contains("successfully installed")||low.Contains("успешно установлено")||low.Contains("erfolgreich installiert")||
-               low.Contains("instalado correctamente")||low.Contains("installé avec succès")||low.Contains("インストールされました"))
-                stage="finishing";
-            else if(low.Contains("starting package install")||low.Contains("запуск установки")||low.Contains("installing")||
-                    low.Contains("установка")||low.Contains("installier")||low.Contains("instalando")||low.Contains("installation")||
-                    low.Contains("extracting")||low.Contains("распаковка")||low.Contains("unpacking")||low.Contains("upgrading"))
-                stage="installing";
-            else if(low.Contains("verified installer hash")||low.Contains("хэш установщика")||low.Contains("хеш установщика")||
-                    low.Contains("verifying")||low.Contains("проверка хэша")||low.Contains("проверка хеша")||low.Contains("sha256")||low.Contains("checksum"))
-                stage="verifying";
-            else if(xfer.Success||low.Contains("downloading")||low.Contains("скачивание")||low.Contains("загрузка")||
-                    low.Contains("herunterladen")||low.Contains("descargando")||low.Contains("téléchargement")||low.Contains("ダウンロード"))
-                stage="downloading";
-            else if(low.Contains("found ")||low.Contains("найдено")||low.Contains("searching")||low.Contains("поиск")||
-                    low.Contains("resolving")||low.Contains("fetching")||low.Contains("checking"))
-                stage="checking";
-
-            string detail=UserPathMask.Replace(textOnly,"$1••••");
-            if(detail.Length>110)detail=string.Concat(detail.AsSpan(0,110),"…");
-            if(stage==null && percent==null && detail.Length<4)return null;
-            return new UpdateLiveProgress(stage,percent,detail);
-        }
-
         static WinGetOutput Execute(string[] arguments,CancellationToken token,bool preview,Action<UpdateLiveProgress> onLive=null) {
             var path=PathToExe;
             if(path==null)throw new InvalidOperationException("WinGet недоступен. Откройте App Installer или включите псевдоним winget.exe.");

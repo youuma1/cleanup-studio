@@ -165,6 +165,16 @@ internal static class SystemUpdatesTests {
         var inst = WinGet.ParseLiveProgressLine("\x1b[32mStarting package install... C:\\Users\\Alice\\Temp\\setup.exe\x1b[0m");
         check(inst is { Stage: "installing" } && !inst.Detail.Contains("Alice") && inst.Detail.Contains("••••"),
             "Live progress parser recognizes installing stage, strips ANSI codes, and masks user profile paths");
+        check(WinGet.ParseLiveProgressLine("⠙ 99,9 ％")?.Percent==99 &&
+              WinGet.ParseLiveProgressLine("123%")?.Percent==null &&
+              WinGet.ParseLiveProgressLine("⠇⠏")==null,"Fractional progress, invalid percentages and spinners");
+        check(WinGet.ParseLiveProgressLine("512 МБ / 1 ГБ")?.Percent==50 &&
+              WinGet.ParseLiveProgressLine("0,25 Go / 1 Go")?.Percent==25,"Localized transfer units");
+        foreach(string prefix in new[]{@"\\host\share\",@"D:/", @"C:\\Users\\", "https://example.invalid/", "%TEMP%\\"})
+            check(WinGet.ParseLiveProgressLine("Downloading "+prefix+"Private Name/🛠.exe") is {Stage:"downloading"} line &&
+                !line.Detail.Contains("Private"),"Progress hides local, network and URL tails");
+        check(Enumerable.Range(0,101).All(i=>WinGet.ParseLiveProgressLine($"█ {i} MiB / 100 MiB")?.Percent==i)
+            && WinGet.ParseLiveProgressLine(new string('9',100000))==null,"Bounded manager frames and transfer ratios");
         var fin = WinGet.ParseLiveProgressLine("Successfully installed (100%)");
         check(fin is { Stage: "finishing", Percent: 100 },
             "Live progress parser recognizes finishing stage and explicit percentage");
