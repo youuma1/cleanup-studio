@@ -127,8 +127,8 @@
  {@render pages(t('Folders'),data.findings.length,findingOffset,n=>findingOffset=n)}
  {#each data.findings.slice(findingOffset,findingOffset+pageSize) as f (f.id)}
  <article class="game">
-  <div><strong>{t(f.category)}</strong>{f.source}
-   {#if !privacy}<p>{f.path}</p>{/if}</div>
+  <div class="finding-main"><strong>{t(f.category)}</strong> {f.source}
+   {#if !privacy}<p class="game-path" title={f.path}>{f.path}</p>{/if}</div>
   <b class="bytes">{f.partial?'≥ ':''}{size(f.bytes)}</b>
   {#if !privacy}<div><button disabled={!!busy} onclick={()=>call('games.open',{id:f.id}).catch(()=>error=true)}>{t('Open in Explorer')} ↗</button>
    {#if f.eligible}<button disabled={!!busy} onclick={()=>moveFinding(f.id)}>{t('Move to Quarantine')}</button>{:else}<small>{t('Read only')}</small>{/if}</div>{/if}
@@ -142,19 +142,33 @@
 <select aria-label={t('Sort by')} bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest played first')}</option></select></div>
 {@render pages(t('Games'),visible.length,gameOffset,n=>gameOffset=n)}
 {#each visible.slice(gameOffset,gameOffset+pageSize) as g (g.id)}
- {const sharePct=$derived(total>0?Math.max(0,Math.min(100,Math.round(100*weight(g)/total))):0)}
+ {const w=$derived(weight(g))}
+ {const sharePct=$derived(total>0?Math.max(0,Math.min(100,Math.round(100*w/total))):0)}
+ {const gamePct=$derived(w>0?100*g.bytes/w:100)}
+ {const wsPct=$derived(w>0?100*g.workshop/w:0)}
+ {const shPct=$derived(w>0?100*g.shaders/w:0)}
  <article class="game">
   <span class="game-badge" style:--tone={launcherTone(g.source)} aria-hidden="true">{g.source.slice(0,2).toUpperCase()}</span>
   <div class="game-main">
-   <div class="row" style="gap:8px;flex-wrap:wrap"><strong>{privacy?'••••':g.name}</strong><span class="pill-badge" style:--tone={launcherTone(g.source)}>{g.source}</span></div>
+   <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:0"><strong>{privacy?'••••':g.name}</strong><span class="pill-badge" style:--tone={launcherTone(g.source)}>{g.source}</span></div>
    <span>{t('Last played')} · {playedOn(g)}</span>
-   {#if !privacy}<p>{g.path}</p>{/if}
-   <div class="game-share" aria-hidden="true"><i style:width={sharePct+'%'} style:background={launcherTone(g.source)}></i></div>
+   {#if !privacy}<p class="game-path" title={g.path}>{g.path}</p>{/if}
+   <div class="game-share" aria-hidden="true" title={sharePct+'%'}>
+    <div class="game-share-fill" style:width={Math.max(sharePct,w>0?3:0)+'%'}>
+     <i style:width={gamePct+'%'} style:background={launcherTone(g.source)}></i>
+     {#if g.workshop>0}<i style:width={wsPct+'%'} style:background="var(--c-amber)"></i>{/if}
+     {#if g.shaders>0}<i style:width={shPct+'%'} style:background="var(--blue)"></i>{/if}
+    </div>
+   </div>
   </div>
   <div class="game-end">
    <div class="game-sizes">
-    <strong>{g.partial?'≥ ':''}{size(weight(g))}</strong>
-    <span>{t('Game')} {size(g.bytes)}{#if g.source==='Steam'} · Workshop {size(g.workshop)} · {t('Shaders')} {size(g.shaders)}{/if}</span>
+    <strong>{g.partial?'≥ ':''}{size(w)}</strong>
+    <span class="game-parts">
+     <span><em class="dot" style:background={launcherTone(g.source)}></em>{t('Game')} {size(g.bytes)}</span>
+     {#if g.source==='Steam'||g.workshop>0}<span><em class="dot" style:background="var(--c-amber)"></em>Workshop {size(g.workshop)}</span>{/if}
+     {#if g.source==='Steam'||g.shaders>0}<span><em class="dot" style:background="var(--blue)"></em>{t('Shaders')} {size(g.shaders)}</span>{/if}
+    </span>
    </div>
    {#if !privacy}<button disabled={!!busy} onclick={()=>call('games.open',{id:g.id}).catch(()=>error=true)}>{t('Open in Explorer')} ↗</button>{/if}
   </div>
@@ -174,13 +188,18 @@
  .bar div:first-child{border-radius:999px 3px 3px 999px}.bar div:last-child{border-radius:3px 999px 999px 3px}.bar div:only-child{border-radius:999px}
  .legend{flex-wrap:wrap;font-weight:600}.legend>div{flex:1 1 130px;overflow-wrap:anywhere}.game{flex-wrap:wrap;justify-content:space-between;margin-bottom:4px;padding:9px 16px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
  .game strong{color:var(--ink);margin-bottom:2px}.game p{margin:3px 0 0;font-size:12.5px}.game button{color:var(--mint);background:var(--tint);padding:7px 13px;border-radius:999px;font-size:12.5px;font-weight:600}
- .game-main{flex:1 1 260px;min-width:0}
+ .game-main,.finding-main{flex:1 1 260px;min-width:0}
+ .game-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
  .game-badge{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--tone,var(--mint)) 16%,var(--surface-recessed));color:var(--tone,var(--mint));border:1px solid color-mix(in srgb,var(--tone,var(--mint)) 28%,transparent)}
- .game-share{height:4px;border-radius:99px;background:var(--surface-recessed);overflow:hidden;margin-top:8px;max-width:220px}
- .game-share i{display:block;height:100%;border-radius:99px}
+ .game-share{height:5px;border-radius:99px;background:var(--surface-recessed);overflow:hidden;margin-top:8px;max-width:240px}
+ .game-share-fill{display:flex;height:100%;border-radius:99px;overflow:hidden;gap:1px}
+ .game-share-fill i{display:block;height:100%;min-width:2px}
  .game-end{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-left:auto}
  .game-sizes{text-align:right}
  .game-sizes strong{justify-content:flex-end;font-size:16px}
+ .game-parts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 10px;font-size:12px}
+ .game-parts span{display:inline-flex;align-items:center;gap:4px}
+ .dot{display:inline-block;width:6px;height:6px;border-radius:50%;flex:none}
  .bytes{min-width:110px;text-align:right;color:var(--ink)}.game>div{min-width:0;max-width:100%}
  .loading{display:flex;align-items:center;gap:12px;margin:12px 0;padding:14px 18px}
  .empty-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px}

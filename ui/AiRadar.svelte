@@ -1,7 +1,7 @@
 <script lang="ts">
  import {onMount} from 'svelte'
  import {BrainCircuit,FolderPlus,RefreshCw,ShieldCheck,AlertTriangle,Trash2,X,ChevronDown,ChevronUp,ChevronLeft,ChevronRight} from '@lucide/svelte'
- import {call} from './rpc'
+ import {call,events} from './rpc'
  import Share from './Share.svelte'
  import {confirmationKeys} from './confirmation'
  import {searchMatcher} from './command-search'
@@ -9,6 +9,7 @@
  type BlobNode={k:string,b:number,ext:number,m:string[]}
  type GgufMeta={arch:string,quant:string,paramsLabel:string,ctx:number,layers:number,kvPer1k:number}
  type Hardware={ramBytes:number,vramBytes:number,gpuCount:number,gpuName:string}
+ type StreamRow={id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label:string,bytes:number,logicalBytes?:number,cloudOnly?:boolean}
  type Row={inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
@@ -52,6 +53,11 @@
  }
 
  let scan=$state<Scan>()
+ let liveRows=$state<StreamRow[]>([])
+ let liveModels=$state(0)
+ let liveBytes=$state(0)
+ let livePhase=$state('scan')
+ let liveStageItem=$state('')
  let graphOpen=$state(false),graphStart=$state(0)
  const graphPage=20
  const hasShared=$derived(scan?.blobGraph?.some(n=>n.m.length>1&&n.b>0))
@@ -166,13 +172,14 @@
  async function run(method:'ai.scan'|'ai.folders.add'|'ai.folders.remove',params:object={}){
    if(busy||disabled)return
    busy='ai';message='';showErrors=false;selected=[];keepers={};scan=undefined;outcome=undefined
+   liveRows=[];liveModels=0;liveBytes=0;livePhase='scan';liveStageItem=''
    try{
      graphStart=0;graphOpen=false;scan=await call<Scan>(method,params)
      selected=[]
      if(platformFilter&&!(scan?.rows??[]).some(r=>r.platform===platformFilter))platformFilter=''
    }catch(e){
      message=e===-32800?t('Cancelled'):t('Scan unavailable. Check folder access.')
-   }finally{busy=''}
+   }finally{busy='';liveRows=[]}
  }
 
  const batchLimit=1000
@@ -279,7 +286,30 @@
    void execute(attempt.direct,attempt.rows,attempt.extra)
  }
 
- onMount(()=>{if(!deferScan)void run('ai.scan')})
+ onMount(()=>{
+   const onBatch=(e:Event)=>{
+     if(busy!=='ai'||scan)return
+     const d=(e as CustomEvent).detail as {items?:StreamRow[],totalModels?:number,totalBytes?:number}
+     if(!d?.items?.length)return
+     liveModels=d.totalModels??liveModels
+     liveBytes=d.totalBytes??liveBytes
+     const merged=[...liveRows,...d.items].sort((a,b)=>(b.logicalBytes??b.bytes)-(a.logicalBytes??a.bytes))
+     liveRows=merged.slice(0,40)
+   }
+   const onMeter=(e:Event)=>{
+     if(busy!=='ai'||scan)return
+     const m=(e as CustomEvent).detail as {phase?:string,item?:string}
+     if(m?.phase)livePhase=m.phase
+     if(typeof m?.item==='string')liveStageItem=m.item
+   }
+   events.addEventListener('ai.batch',onBatch)
+   events.addEventListener('meter',onMeter)
+   if(!deferScan)void run('ai.scan')
+   return ()=>{
+     events.removeEventListener('ai.batch',onBatch)
+     events.removeEventListener('meter',onMeter)
+   }
+ })
 </script>
 
 <div class="heading">
@@ -317,6 +347,49 @@
   <div>
    <b>{t('Active AI processes detected')}: {scan.activeProcesses.join(', ')}</b>
    <div>{t('Close running model servers before deleting or quarantining their models.')}</div>
+  </div>
+ </article>
+{/if}
+
+{#if !scan&&busy==='ai'}
+ <article class="live-scan" role="status" aria-live="polite">
+  <div class="live-head">
+   <div>
+    <strong>{livePhase==='hash'?t('Checking duplicate models (SHA-256)'):livePhase==='metadata'?t('Reading model metadata'):livePhase==='inspect'?t('Checking…'):t('Scanning AI folders')}</strong>
+    <small>{liveStageItem&&!privacy?liveStageItem:t('Scanning models and caches across local AI runtimes…')}</small>
+   </div>
+   <div class="live-stats">
+    <span><small>{t('AI models')}</small><b>{liveModels}</b></span>
+    <span><small>{t('Discovered so far')}</small><b>{size(liveBytes)}</b></span>
+   </div>
+  </div>
+  {#if liveRows.length}
+   <div class="live-list">
+    {#each liveRows as r (r.id)}
+     <div class="live-row">
+      <div class="live-meta">
+       <strong>{r.label}</strong>
+       <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
+       <span class="tag muted">{r.format}</span>
+      </div>
+      <b>{size(r.cloudOnly?(r.logicalBytes??r.bytes):r.bytes)}</b>
+     </div>
+    {/each}
+   </div>
+  {:else}
+   <div class="live-skeletons" aria-hidden="true">
+    <div class="skeleton live-sk"></div>
+    <div class="skeleton live-sk"></div>
+    <div class="skeleton live-sk"></div>
+   </div>
+  {/if}
+ </article>
+{:else if !scan&&!busy}
+ <article class="live-empty">
+  <Illustration kind="ai"/>
+  <div>
+   <p>{message||t('Scanning models and caches across local AI runtimes…')}</p>
+   <button type="button" class="primary" disabled={disabled} onclick={()=>run('ai.scan')}><RefreshCw/>{t('Rescan')}</button>
   </div>
  </article>
 {/if}
@@ -641,4 +714,21 @@
  .blob-models{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
  .blob-link{color:var(--muted);font-size:12px}
  .sub{display:block;font-weight:400;font-size:11px}
+ .live-scan{margin-top:8px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+ .live-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+ .live-head strong{display:block;font-size:15px}
+ .live-head small{color:var(--muted);font-size:12.5px}
+ .live-stats{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+ .live-stats span{display:inline-flex;align-items:baseline;gap:6px}
+ .live-stats b{font-size:14.5px;font-variant-numeric:tabular-nums}
+ .live-list{display:flex;flex-direction:column;border-top:1px solid var(--hairline)}
+ .live-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--hairline);flex-wrap:wrap}
+ .live-row:last-child{border-bottom:0}
+ .live-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;flex:1}
+ .live-meta strong{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+ .live-row b{font-size:14px;font-variant-numeric:tabular-nums}
+ .live-skeletons{display:flex;flex-direction:column;gap:10px;padding:4px 0}
+ .live-sk{height:38px;border-radius:10px}
+ .live-empty{margin-top:8px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:20px 18px}
+ .live-empty p{margin:0 0 10px;color:var(--muted)}
 </style>

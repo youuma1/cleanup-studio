@@ -15,6 +15,9 @@ using System.Runtime.InteropServices;
 namespace CleanupStudio;
 
 internal static class Program {
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode)]
+    static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+    internal const string AppUserModelId="youuma1.CleanupStudio";
     internal static readonly string BuildVersion=(System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Program).Assembly)?.InformationalVersion??"0.0.0").Split('+')[0];
     internal const string Brand="Cleanup Studio";
     internal static bool Timing;
@@ -65,6 +68,7 @@ internal static class Program {
         if(!Timing&&args.Length>0 && args is not ["--probe"])return Cli.Run(args);
         using var signal=Instance.Open(Timing||args.Length>0?Guid.NewGuid().ToString():"Main",out bool first);
         if(!first){signal.Set();return 0;}
+        try{_=SetCurrentProcessExplicitAppUserModelID(AppUserModelId);}catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
         try {
@@ -93,6 +97,37 @@ internal sealed partial class Shell:NativeWindow {
     [DllImport("user32")] static extern bool SetWindowPos(nint hwnd,nint after,int x,int y,int width,int height,int flags);
     [DllImport("user32")] static extern uint GetDpiForSystem();
     [DllImport("user32")] static extern uint GetDpiForWindow(nint hwnd);
+    [DllImport("user32")] static extern int GetSystemMetricsForDpi(int index,uint dpi);
+    [DllImport("user32",CharSet=CharSet.Unicode,SetLastError=true)] static extern nint LoadImageW(nint hInst,nint name,uint type,int cx,int cy,uint flags);
+    [DllImport("user32",SetLastError=true)] static extern bool DestroyIcon(nint hIcon);
+    [DllImport("kernel32",CharSet=CharSet.Unicode)] static extern nint GetModuleHandleW(string moduleName);
+    nint bigIcon,smallIcon;
+    void ApplyWindowIcon(){
+        uint dpi=GetDpiForWindow(Handle);
+        if(dpi==0)dpi=GetDpiForSystem();
+        int big=GetSystemMetricsForDpi(11,dpi);
+        int small=GetSystemMetricsForDpi(49,dpi);
+        if(big<=0)big=32;
+        if(small<=0)small=16;
+        nint mod=GetModuleHandleW(null);
+        // Roslyn embeds <ApplicationIcon> under resource ID 32512 (IDI_APPLICATION).
+        nint nextBig=LoadImageW(mod,(nint)32512,1,big,big,0);
+        nint nextSmall=LoadImageW(mod,(nint)32512,1,small,small,0);
+        if(nextBig!=0){
+            SendMessage(Handle,0x0080,1,nextBig);
+            if(bigIcon!=0)DestroyIcon(bigIcon);
+            bigIcon=nextBig;
+        }
+        if(nextSmall!=0){
+            SendMessage(Handle,0x0080,0,nextSmall);
+            if(smallIcon!=0)DestroyIcon(smallIcon);
+            smallIcon=nextSmall;
+        }
+    }
+    void DisposeWindowIcons(){
+        if(bigIcon!=0){DestroyIcon(bigIcon);bigIcon=0;}
+        if(smallIcon!=0){DestroyIcon(smallIcon);smallIcon=0;}
+    }
 
     [DllImport("dwmapi")] static extern int DwmExtendFrameIntoClientArea(nint hwnd,ref Rectangle margins);
     readonly bool backdrop;
@@ -132,6 +167,7 @@ internal sealed partial class Shell:NativeWindow {
         int h=Math.Min(area.Height,(int)(770*GetDpiForSystem()/96));
         CreateHandle(new CreateParams{Caption=Program.Brand+"   ·   v"+Program.BuildVersion,Style=0x02CF0000,
             X=area.Left+(area.Width-w)/2,Y=area.Top+(area.Height-h)/2,Width=w,Height=h});
+        ApplyWindowIcon();
         int mica=2;
         var margins=new Rectangle(-1,-1,-1,-1);
         backdrop=DwmSetWindowAttribute(Handle,38,ref mica,4)==0 && DwmExtendFrameIntoClientArea(Handle,ref margins)==0;
@@ -232,6 +268,7 @@ internal sealed partial class Shell:NativeWindow {
             case 0x2e0:
                 var r=Marshal.PtrToStructure<Rectangle>(m.LParam);
                 SetWindowPos(m.HWnd,0,r.X,r.Y,r.Width-r.X,r.Height-r.Y,0x14);
+                ApplyWindowIcon();
                 controller?.NotifyParentWindowPositionChanged();Resize();if(ready)Notify("dpi",true);
                 break;
             case 3:controller?.NotifyParentWindowPositionChanged();break;
@@ -247,7 +284,7 @@ internal sealed partial class Shell:NativeWindow {
                 if(workflow.Busy||space.Busy||toolBusy){toolCancel?.Cancel();workflow.Cancel();space.Cancel();closing=true;return;}
                 break;
             case 2:
-                closing=true;CancelStartTimeout();activity?.Dispose();DisposeTray(ref tray);diskTimer.Dispose();timer.Dispose();workflow.Dispose();space.Dispose();controller?.Close();Application.ExitThread();break;
+                closing=true;CancelStartTimeout();activity?.Dispose();DisposeTray(ref tray);DisposeWindowIcons();diskTimer.Dispose();timer.Dispose();workflow.Dispose();space.Dispose();controller?.Close();Application.ExitThread();break;
         }
         base.WndProc(ref m);
     }

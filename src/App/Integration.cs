@@ -351,11 +351,14 @@ internal sealed partial class Shell {
     }
     NotifyIcon tray;
     readonly System.Windows.Forms.Timer diskTimer=new(){Interval=3600000};
+    static Icon trayOwnedIcon;
     internal static void DisposeTray(ref NotifyIcon icon){
         var old=icon;
         icon=null;
         old?.ContextMenuStrip?.Dispose();
         old?.Dispose();
+        var oldIcon=System.Threading.Interlocked.Exchange(ref trayOwnedIcon,null);
+        oldIcon?.Dispose();
     }
     void ConfigureTray(){
         DisposeTray(ref tray);
@@ -365,7 +368,13 @@ internal sealed partial class Shell {
         menu.Items.Add(L.T("Quick clean"),null,(_,_)=>{Activate();Notify("shortcut","scan");});
         menu.Items.Add(L.T("Quarantine"),null,(_,_)=>{Activate();Notify("shortcut","vault");});
         menu.Items.Add(L.T("Exit"),null,(_,_)=>SendMessage(Handle,16,0,0));
-        tray=new(){Text=Program.Brand,Icon=SystemIcons.Application,ContextMenuStrip=menu,Visible=true};
+        Icon appIcon=null;
+        try{
+            string exe=Environment.ProcessPath;
+            if(!string.IsNullOrEmpty(exe)&&File.Exists(exe))appIcon=Icon.ExtractAssociatedIcon(exe);
+        }catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
+        trayOwnedIcon=appIcon;
+        tray=new(){Text=Program.Brand,Icon=appIcon??SystemIcons.Application,ContextMenuStrip=menu,Visible=true};
         tray.DoubleClick+=(_,_)=>Activate();
     }
     void CheckDisk(){

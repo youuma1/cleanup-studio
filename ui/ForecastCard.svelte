@@ -19,9 +19,9 @@
 </script>
 
 {#if data}
- <article class={['forecast', { compact: data.sampleCount<3, warn: data.status==='declining' }]}>
-  {#if data.sampleCount<2}
-   <Clock/><span>{t('Storage Forecast')} · {t('Daily snapshots: {0}/3',data.sampleCount)}</span>
+ <article class={['forecast', { compact: data.status==='insufficient', warn: data.status==='declining'&&data.confidence!=='low' }]}>
+  {#if data.status==='insufficient'}
+   <Clock/><span>{t('Storage Forecast')} · {t('Daily snapshots: {0}/4',data.sampleCount)}</span>
   {:else if data.status==='full'}
    <strong>{t('Disk full')} · {data.drive}</strong>
   {:else if data.status==='declining'}
@@ -43,7 +43,7 @@
     <div>{t("Free space on {0} is stable ({1} samples over {2} days) \u2014 no downward trend.",data.drive,data.sampleCount,data.spanDays)}</div>
    </div>
   {:else}
-   <Clock/><span>{t('Storage Forecast')} · {t('Daily snapshots: {0}/3',data.sampleCount)}</span>
+   <Clock/><span>{t('Storage Forecast')} · {t('Daily snapshots: {0}/4',data.sampleCount)}</span>
   {/if}
  </article>
 {/if}

@@ -565,7 +565,7 @@ internal static class UpdateSources {
         return new(name,rows.Values.Where(x=>!StringComparer.OrdinalIgnoreCase.Equals(x.Installed,x.Available)).ToArray(),incomplete?"Partial":null);
     }
 
-    static WinGetOutput Invoke(Tool tool,CancellationToken token,Package row=null,string[] query=null){
+    static WinGetOutput Invoke(Tool tool,CancellationToken token,Package row=null,string[] query=null,Action<string> onLine=null){
         var info=new ProcessStartInfo(tool.Exe){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
         bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
         foreach(var arg in tool.Prefix.Concat(query??Arguments(tool.Name,row,cargoOnDemand)))info.ArgumentList.Add(arg);
@@ -610,7 +610,7 @@ internal static class UpdateSources {
         info.Environment.Remove("NODE_OPTIONS");
         info.Environment.Remove("NODE_PATH");
         if(tool.Name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
-        return WinGet.Capture(info,TimeSpan.FromSeconds(row==null?45:900),token,row!=null);
+        return WinGet.Capture(info,TimeSpan.FromSeconds(row==null?45:900),token,row!=null,onLine:onLine);
     }
     // Up to six local managers are polled at once: enough to hide slow network-bound
     // checks behind fast ones without flooding the machine with child processes.
@@ -725,7 +725,7 @@ internal static class UpdateSources {
         return prefix+" "+string.Join(" ",args.Select(QuoteArg));
     }
 
-    internal static WinGetOutput Apply(Package row,CancellationToken token){
+    internal static WinGetOutput Apply(Package row,CancellationToken token,Action<string> onLine=null){
         var tool=Detect().First(t=>t.Name==row.Manager);
         if(row.Pinned)throw new InvalidOperationException();
         bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
@@ -738,7 +738,7 @@ internal static class UpdateSources {
         }
         bool exact=row.Manager is "npm" or "pip";
         if(exact&&!Matches(tool,row,row.Installed,token))throw new InvalidOperationException("staleItem");
-        var result=Invoke(tool,token,row);
+        var result=Invoke(tool,token,row,onLine:onLine);
         if(exact&&!result.TimedOut&&result.ExitCode==0&&!Matches(tool,row,row.Available,token))
             throw new InvalidOperationException("versionUnchanged");
         return result;

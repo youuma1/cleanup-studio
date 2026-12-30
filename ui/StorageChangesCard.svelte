@@ -1,6 +1,6 @@
 <script lang="ts">
  import Share from "./Share.svelte"
- import {TrendingUp,FolderPlus,FolderMinus,ChevronRight} from '@lucide/svelte'
+ import {TrendingUp,TrendingDown,FolderPlus,FolderMinus,ChevronRight} from '@lucide/svelte'
  import {call} from './rpc'
  import {t} from './locale.svelte'
  import {quarantineSize} from './format'
@@ -22,6 +22,7 @@
   quarantineCount:number|null,
   otherDeltaBytes:number,
   grown:ChangeEntry[],
+  shrunk?:ChangeEntry[],
   newFolders:ChangeEntry[],
   removedFolders:ChangeEntry[]
  }
@@ -71,8 +72,8 @@
  <div class="head">
   <div>
    <h2><TrendingUp/>{t('Where did my space go?')}</h2>
-   {#if report.rootPath&&!privacy}<details><summary>{t("Folder")}</summary>
-    <small>{privacy?'••••':report.rootPath}{#if report.baselineUtc&&report.latestUtc}{' · '}{new Date(report.baselineUtc).toLocaleDateString(document.documentElement.lang)} → {new Date(report.latestUtc).toLocaleDateString(document.documentElement.lang)}{/if}</small></details>
+   {#if report.rootPath}
+    <small class="scope-meta">{privacy?'••••':report.rootPath}{#if report.baselineUtc&&report.latestUtc}{' · '}{new Date(report.baselineUtc).toLocaleDateString(document.documentElement.lang)} → {new Date(report.latestUtc).toLocaleDateString(document.documentElement.lang)}{:else if report.latestUtc}{' · '}{new Date(report.latestUtc).toLocaleDateString(document.documentElement.lang)}{/if}</small>
    {/if}
   </div>
   {#if report.status!=='missing'&&report.status!=='none'&&report.status!=='single'}
@@ -135,6 +136,23 @@
    </div>
   {/if}
 
+  {#if report.shrunk?.length}
+   <h3><TrendingDown/>{t('Largest decrease')}</h3>
+   <div class="rows">
+    {#each report.shrunk as item}
+     <div class="row-item">
+      <button class="link" disabled={disabled||loading} onclick={()=>item.destination==="disk"&&item.trail&&onOpenBranch?onOpenBranch(item.trail):onSafeActions(item.destination,item.trail)}>
+       <span>{privacy?item.alias:item.name}</span>
+       <small>{privacy?'••••':item.path}</small>
+       <em class="minus">{signed(item.deltaBytes)}</em>
+       <b>{size(item.currentBytes)}</b>
+       <ChevronRight/>
+      </button>
+     </div>
+    {/each}
+   </div>
+  {/if}
+
   {#if report.newFolders.length||report.removedFolders.length}
    <p class="note">{t('Snapshots retain a limited set of folders. A missing entry cannot confirm deletion or free space.')}</p>
   {/if}
@@ -187,6 +205,8 @@
  .changes{margin:12px 0;padding:18px 22px}
  .head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
  .head h2{margin:0;font-size:18px;display:flex;align-items:center;gap:8px}
+ .scope-meta{display:block;margin-top:4px;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+ .minus{color:var(--mint);font-style:normal;font-weight:600;white-space:nowrap}
  .controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:10px 0}
  .metrics div{padding:12px 14px;border:1px solid var(--hairline);border-radius:12px;background:var(--surface-recessed)}

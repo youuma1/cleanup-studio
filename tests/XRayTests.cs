@@ -128,5 +128,61 @@ internal static class XRayTests {
         try {RunScan(new Meter(_=>workflow.Cancel()));}
         catch(OperationCanceledException){cancelled=true;}
         check(cancelled&&!workflow.Busy&&before.Length>0&&before.SequenceEqual(History()),"X-Ray cancellation preserves snapshots");
+
+        CheckParallelAndOtherExtensions(sandbox,check);
+    }
+
+    static void CheckParallelAndOtherExtensions(string sandbox,Action<bool,string> check) {
+        string tree=Directory.CreateDirectory(Path.Combine(sandbox,"xray-parallel-eq")).FullName;
+        var now=new DateTime(2026,6,1,12,0,0,DateTimeKind.Utc);
+        void Put(string rel,int len,DateTime ts) {
+            string p=Path.Combine(tree,rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+            File.WriteAllBytes(p,new byte[len]);
+            File.SetLastWriteTimeUtc(p,ts);
+        }
+        // Build multi-branch nested tree with equal-size ties, stale/recent dates, and varied "Other" extensions
+        for(int b=0;b<8;b++) {
+            for(int s=0;s<3;s++) {
+                string sub=Path.Combine($"branch-{b:D2}",$"sub-{s:D2}");
+                Put(Path.Combine(sub,"model.gguf"),500+b*10+s,now.AddDays(-1));
+                Put(Path.Combine(sub,"pack.pak"),400,now.AddDays(-5)); // equal-size tie across all 24 folders
+                Put(Path.Combine(sub,"clip.mp4"),300+s,now.AddDays(-200)); // stale video
+                Put(Path.Combine(sub,"README"),120,now.AddDays(-10)); // extensionless "Other"
+                Put(Path.Combine(sub,"shader.BIN"),80,now.AddDays(-2)); // case-insensitive .bin
+            }
+        }
+        Put("root-model.GGUF",900,now.AddDays(-1));
+        Put("root-raw",250,now.AddDays(-1));
+
+        var seq=DiskAnalyzer.AnalyzeInternal(tree,CancellationToken.None,null,null,null,0,25,100,10,200,180,15,now,null,false,parallelOverride:false);
+        var par=DiskAnalyzer.AnalyzeInternal(tree,CancellationToken.None,null,null,null,0,25,100,10,200,180,15,now,null,false,parallelOverride:true);
+
+        bool totalsMatch=seq.Root.TotalBytes==par.Root.TotalBytes &&
+            seq.Root.FileCount==par.Root.FileCount &&
+            seq.Root.DirectoryCount==par.Root.DirectoryCount &&
+            seq.Totals.Files==par.Totals.Files &&
+            seq.Totals.Directories==par.Totals.Directories &&
+            seq.Totals.Bytes==par.Totals.Bytes &&
+            seq.NodesByPath.Count==par.NodesByPath.Count;
+        bool topMatch=seq.TopFiles.Select(f=>(f.FullPath,f.SizeBytes)).SequenceEqual(par.TopFiles.Select(f=>(f.FullPath,f.SizeBytes)));
+        bool staleMatch=seq.StaleLargeFiles.Select(f=>(f.FullPath,f.SizeBytes)).SequenceEqual(par.StaleLargeFiles.Select(f=>(f.FullPath,f.SizeBytes)));
+        bool recentMatch=seq.RecentFiles.Length==par.RecentFiles.Length &&
+            Enumerable.Range(0,seq.RecentFiles.Length).All(i=>seq.RecentFiles[i].Select(f=>(f.FullPath,f.SizeBytes)).SequenceEqual(par.RecentFiles[i].Select(f=>(f.FullPath,f.SizeBytes))));
+        bool catMatch=seq.CategoryBreakdown.Select(c=>(c.Id,c.TotalBytes,c.FileCount)).SequenceEqual(par.CategoryBreakdown.Select(c=>(c.Id,c.TotalBytes,c.FileCount)));
+
+        var seqOther=seq.CategoryBreakdown.Single(c=>c.Id=="other");
+        var parOther=par.CategoryBreakdown.Single(c=>c.Id=="other");
+        bool extMatch=seqOther.TopExtensions.SequenceEqual(parOther.TopExtensions);
+        check(totalsMatch&&topMatch&&staleMatch&&recentMatch&&catMatch&&extMatch,
+            "Parallel DiskAnalyzer matches sequential walk bit-for-bit across totals, heaps, categories and extensions");
+
+        // Verify "Other" extension breakdown ranking: .gguf > .pak > "" (no ext) > .bin
+        check(parOther.TopExtensions.Count==4 &&
+            parOther.TopExtensions[0].Extension==".gguf" && parOther.TopExtensions[0].FileCount==25 &&
+            parOther.TopExtensions[1].Extension==".pak" && parOther.TopExtensions[1].Bytes==24*400 &&
+            parOther.TopExtensions[2].Extension=="" && parOther.TopExtensions[2].Bytes==24*120+250 &&
+            parOther.TopExtensions[3].Extension==".bin" && parOther.TopExtensions[3].Bytes==24*80,
+            "Other category TopExtensions ranks .gguf, .pak, extensionless and case-folded .bin accurately");
     }
 }

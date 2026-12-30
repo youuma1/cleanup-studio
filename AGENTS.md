@@ -1,4 +1,4 @@
-# Cleanup Studio 2.3.0
+# Cleanup Studio 2.4.0
 
 ## Stack
 
@@ -54,7 +54,7 @@ Do not read all 9 `locales/*.json` files in full when translations are not invol
 ## Critical rules
 
 - Never modify `habr-v2-pack/` or `promo-v1.6.0/`.
-- Do not change the release version `2.3.0`; never rewrite existing release tags (`v2.2.0`, `v2.3.0`) or force-push `main`.
+- Do not change the release version `2.4.0`; never rewrite existing release tags (`v2.2.0`, `v2.3.0`, `v2.4.0`) or force-push `main`.
 - Preserve `asInvoker` in `src/App/app.manifest` and keep `src/Core` zero-dependency.
 - Preserve extended-length (`\\?\`) path handling and system directory protections in `FileGuard.cs` and `Exclusions.cs`.
 - Keep 32-bit/64-bit registry view handling intact in `LeftoverScanner.cs`.

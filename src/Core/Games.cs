@@ -251,9 +251,95 @@ internal sealed class GameLibrary(CancellationToken token=default){
         Object(0,"");
         return fields;
     }
+    static Dictionary<string,long> ReadSteamLocalConfigLastPlayed(string steamRoot,CancellationToken token){
+        var result=new Dictionary<string,long>(StringComparer.Ordinal);
+        string userData=Path.Combine(steamRoot,"userdata");
+        if(!Local(userData))return result;
+        long nowUnix=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        try{
+            foreach(var accountDir in Directory.EnumerateDirectories(userData)){
+                token.ThrowIfCancellationRequested();
+                if(!Local(accountDir))continue;
+                string cfgDir=Path.Combine(accountDir,"config");
+                if(!Local(cfgDir))continue;
+                string cfgPath=Path.Combine(cfgDir,"localconfig.vdf");
+                if(!File.Exists(cfgPath))continue;
+                try{
+                    using var verified=FileGuard.OpenRegularRead(cfgPath,allowReplace:true,allowHardLinks:true);
+                    if(verified.Stream.Length is 0 or >16*1024*1024)continue;
+                    using var reader=new StreamReader(verified.Stream,System.Text.Encoding.UTF8,detectEncodingFromByteOrderMarks:true);
+                    string text=reader.ReadToEnd();
+                    ParseSteamLocalConfigLastPlayed(text,nowUnix,result);
+                }catch(Exception e) when(e is not OperationCanceledException){}
+            }
+        }catch(Exception e) when(e is not OperationCanceledException){}
+        return result;
+    }
+    static void ParseSteamLocalConfigLastPlayed(string text,long nowUnix,Dictionary<string,long> dest){
+        int i=0;
+        var path=new List<string>(12);
+        void Skip(){
+            while(i<text.Length){
+                if(char.IsWhiteSpace(text[i])){i++;continue;}
+                if(text[i]!='/'||i+1>=text.Length||text[i+1]!='/')break;
+                while(i<text.Length&&text[i]!='\n')i++;
+            }
+        }
+        bool TryQuoted(out string value){
+            value=null;
+            Skip();
+            if(i>=text.Length||text[i]!='"')return false;
+            i++;
+            var sb=new System.Text.StringBuilder();
+            while(i<text.Length){
+                char c=text[i++];
+                if(c=='"'){value=sb.ToString();return true;}
+                if(c=='\\'&&i<text.Length){
+                    char esc=text[i++];
+                    sb.Append(esc switch{'n'=>'\n','t'=>'\t','\\'=>'\\','"'=>'"',_=>esc});
+                    continue;
+                }
+                sb.Append(c);
+            }
+            return false;
+        }
+        bool IsAppsContext(){
+            if(path.Count<5)return false;
+            string appId=path[^1];
+            if(appId.Length==0||appId.Length>10)return false;
+            for(int k=0;k<appId.Length;k++)if(appId[k]<'0'||appId[k]>'9')return false;
+            return path[^2]=="apps"&&path[^3]=="steam"&&path[^4]=="valve"&&path[^5]=="software";
+        }
+        while(i<text.Length){
+            Skip();
+            if(i>=text.Length)break;
+            if(text[i]=='}'){
+                i++;
+                if(path.Count>0)path.RemoveAt(path.Count-1);
+                continue;
+            }
+            if(!TryQuoted(out string key))break;
+            string low=key.ToLowerInvariant();
+            Skip();
+            if(i<text.Length&&text[i]=='{'){
+                i++;
+                if(path.Count>=32)break;
+                path.Add(low);
+                continue;
+            }
+            if(!TryQuoted(out string val))break;
+            if(low=="lastplayed"&&IsAppsContext()&&
+               long.TryParse(val,System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out long ts)&&
+               ts>0&&ts<=nowUnix){
+                string appId=path[^1];
+                if(!dest.TryGetValue(appId,out long existing)||ts>existing)dest[appId]=ts;
+            }
+        }
+    }
     internal void Steam(string root){
         if(!Local(root))return;
         var roots=new HashSet<string>(StringComparer.OrdinalIgnoreCase){root};
+        var localPlayed=ReadSteamLocalConfigLastPlayed(root,token);
         var vdf=Path.Combine(root,"steamapps","libraryfolders.vdf");
         if(File.Exists(vdf))Read(()=>{foreach(var (key,value) in Fields(vdf))if(key=="path"||int.TryParse(key,out _)&&value.Contains(':'))roots.Add(value);});
         var pending=new List<PendingGame>();
@@ -267,6 +353,7 @@ internal sealed class GameLibrary(CancellationToken token=default){
                 if(!Regex.IsMatch(id,@"\A[0-9]{1,10}\z")||Path.GetFileName(file)!="appmanifest_"+id+".acf"||
                     dir.Length==0||dir.IndexOfAny(Path.GetInvalidFileNameChars())>=0||dir.TrimEnd(' ','.')!=dir)throw new InvalidDataException();
                 if(!long.TryParse(data.GetValueOrDefault("lastplayed"),System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out long last))last=0;
+                if(localPlayed.TryGetValue(id,out long cfgLast)&&cfgLast>last)last=cfgLast;
                 pending.Add(new("Steam",data["name"],Path.Combine(apps,"common",dir),apps,id,last));
             });
         });

@@ -1,76 +1,95 @@
-[Русский](README.ru.md) · **[Download for Windows](#download--choose-a-build)** · **[Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+<div align="center">
 
-# Cleanup Studio — Windows Disk, Updates & AI Model Analyzer
+<img src="assets/icon.svg" alt="Cleanup Studio icon" width="84" height="84" />
 
-**One portable, open-source Windows 10/11 toolbox: see what fills your drive, update apps from 20 package sources, clean safe caches through a reversible Quarantine, review local AI models, and apply reversible Windows tweaks — with no administrator rights, zero telemetry, and an MIT license.**
+# Cleanup Studio
 
-[![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release)](https://github.com/youuma1/cleanup-studio/releases/latest)
+**Windows Disk X-Ray, Universal Update Center, AI Model Radar & Reversible Tweaks**
+
+*One fast, open-source Windows 10/11 desktop app — no admin rights (`asInvoker`), zero telemetry, reversible Quarantine, MIT license.*
+
+[![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release&color=14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest)
 [![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
-[![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Platform Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11%20(x64%20%7C%20ARM64)-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64 ~1.12 MB](https://img.shields.io/badge/Lite%20x64-~1.14%20MB-14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
-[![Interactive Demo](https://img.shields.io/badge/demo-live%20in%20browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
+[![License MIT](https://img.shields.io/badge/license-MIT-3b82f6)](LICENSE)
+[![Windows 10/11 x64 | ARM64](https://img.shields.io/badge/Windows%2010%2F11-x64%20%7C%20ARM64-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
+[![Lite x64](https://img.shields.io/badge/Lite%20x64-~1.2%20MB-0ea5e9)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
+[![Browser Demo](https://img.shields.io/badge/Interactive%20Demo-Try%20in%20Browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
 
-> **Current download · v2.3.0.** Updating from **v2.2.0** to **v2.3.0** requires a **one-time manual update** (v2.2.0 had bugs in `ApplyInstaller`, `ApplyPortable` and WUA COM). In-app self-update is repaired for **v2.3.0 → following versions**. Verify SHA-256 and GitHub Artifact Attestations before running these unsigned binaries. [Changelog](CHANGELOG.md).
+[Русский](README.ru.md) · **[Download for Windows](#download--choose-a-build)** · **[Interactive Browser Demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
-**In 30 seconds:** extract the ZIP, open **Cleanup Studio.exe**, and choose a task. Nothing is moved or changed until you review and confirm it. Prefer to look first? [Try the offline browser demo](https://youuma1.github.io/cleanup-studio/demo/) with synthetic data.
+<br />
 
-[Review a cleanup](https://youuma1.github.io/cleanup-studio/demo/#smart-scan) · [Map disk usage](https://youuma1.github.io/cleanup-studio/demo/#disk-x-ray) · [Review AI model copies](https://youuma1.github.io/cleanup-studio/demo/#ai-radar) · [Preview a Windows tweak](https://youuma1.github.io/cleanup-studio/demo/#windows-tweaks)
+<img src="docs/media/social-preview.png" alt="Cleanup Studio showcase banner" width="900" />
 
-![Disk X-Ray dashboard with demo data](docs/screenshots/dashboard.png)
-
-[Light theme](docs/screenshots/light-theme.png) · [Share Card without names or paths](docs/screenshots/share-card.png) · [Try the browser demo](https://youuma1.github.io/cleanup-studio/demo/)
+</div>
 
 ---
 
 ## Download & choose a build
 
-**Which file do I need?**
-
-| Your Windows PC | Download | Why |
+| Your Windows PC | Download | Why choose this build |
 | --- | --- | --- |
-| Windows 10/11 on a normal Intel/AMD PC (**recommended**) | **[CleanupStudio-2.3.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/CleanupStudio-2.3.0-Setup-x64.exe)** | Inno Setup installer. Per-user by default without UAC; optional all-users install with one UAC prompt. Start Menu shortcuts; uninstaller keeps data unless you choose to remove it. Requires WebView2. |
-| Windows on ARM (Snapdragon, Surface Pro X etc.) | **[CleanupStudio-2.3.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/CleanupStudio-2.3.0-Setup-arm64.exe)** | ARM64 installer (CI-built and attested; physical ARM64 hardware testing pending). |
-| Portable x64, self-contained | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/Standalone-x64.zip)** | Extract and run Cleanup Studio.exe. Bundles .NET 10; requires WebView2. |
-| Portable ARM64, self-contained | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/Standalone-arm64.zip)** | Self-contained portable ARM64 build. |
-| x64 PC that already has **.NET 10 Desktop Runtime (x64)** | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/Lite-x64.zip)** | Same app in about **1.14 MB**; uses your installed runtime. |
-| ARM64 PC that already has **.NET 10 Desktop Runtime (ARM64)** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/Lite-arm64.zip)** | Same app for ARM64 in about **1.10 MB**; uses your installed runtime. |
-| Scoop user | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` then `scoop install cleanup-studio` | Installs the Standalone package; manifests pin the v2.3.0 Standalone SHA-256 hashes. |
-| WinGet user | [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663) | Validated manifests live in [`packaging/winget/`](packaging/winget/); submission is still under review. |
+| **Windows 10/11 (Intel / AMD x64)** — **Recommended** | **[CleanupStudio-2.4.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-x64.exe)** | Modern Inno Setup installer (per-user without UAC by default, optional all-users, Start Menu shortcuts, keeps user data on uninstall). Requires WebView2. |
+| **Windows on ARM (Snapdragon / ARM64)** | **[CleanupStudio-2.4.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-arm64.exe)** | ARM64 installer (CI-built and attested; physical ARM64 hardware verification pending). |
+| **Portable x64** (self-contained) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-x64.zip)** | Extract and run `Cleanup Studio.exe`. Bundles .NET 10; requires WebView2. |
+| **Portable ARM64** (self-contained) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-arm64.zip)** | Self-contained portable ARM64 build. |
+| **Lite x64** (~1.2 MB) | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-x64.zip)** | Same full app; uses an existing **.NET 10 Desktop Runtime (x64)** + WebView2. |
+| **Lite ARM64** (~1.1 MB) | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-arm64.zip)** | Same full app for ARM64; requires **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
+| **Scoop** | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` <br /> `scoop install cleanup-studio` | Installs Standalone ZIP with pinned SHA-256 hashes. |
+| **WinGet** | [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663) | Validated manifests live in [`packaging/winget/`](packaging/winget/) while review is pending. |
 
-Check your architecture in **Settings → System → About → System type**. Extract the ZIP and open **Cleanup Studio.exe** — there is no installer and no registry footprint required. All builds need the Microsoft Edge **WebView2 Runtime** (preinstalled on Windows 11 and current Windows 10; if missing, install it from Microsoft).
-
-| Build | Arch | Notes |
-| --- | --- | --- |
-| **CleanupStudio-2.3.0-Setup-x64.exe** | x64 | Inno Setup installer (per-user default, optional all-users); requires WebView2. |
-| **CleanupStudio-2.3.0-Setup-arm64.exe** | ARM64 | ARM64 installer; requires WebView2. |
-| **Standalone-x64.zip** | x64 | Portable, .NET 10 bundled. |
-| **Standalone-arm64.zip** | ARM64 | Portable ARM64, .NET 10 bundled. |
-| **Lite-x64.zip** | x64 | Portable (~1.14 MB); requires .NET 10 Desktop Runtime (x64) + WebView2. |
-| **Lite-arm64.zip** | ARM64 | Portable ARM64; requires .NET 10 Desktop Runtime (ARM64) + WebView2. |
-
-Asset sizes are shown directly on the [v2.3.0 release page](https://github.com/youuma1/cleanup-studio/releases/tag/v2.3.0).
-
-Exact hashes for every archive, Setup executable and SBOM are in [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/SHA256SUMS.txt).
-
-> **VirusTotal** · On 2026-12-29, Bkav Pro flagged the v2.1.0 `Lite-x64.zip` as W32.Malware.22154A28 (1/68). No cause has been confirmed; v2.3.0 files were not uploaded to VirusTotal as part of this release.
+> **Current release · v2.4.0.** Users on **v2.3.0** can update via in-app self-update or download v2.4.0 directly. Updating from **v2.2.0** requires a **one-time manual update** (v2.2.0 had bugs in `ApplyInstaller`, `ApplyPortable`, and WUA COM). See [`CHANGELOG.md`](CHANGELOG.md) for full release notes.
 >
-> **Signing & SmartScreen:** the `v2.3.0` binaries are **not Authenticode-signed**, so SmartScreen may warn on first run. Verify the exact archive or Setup executable with SHA-256 and GitHub Artifact Attestations below. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).
+> **SmartScreen & verification:** release binaries are **not Authenticode-signed yet**, so Windows SmartScreen may warn on first run. Verify exact checksums from [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt), the CycloneDX SBOM ([`inputs.cdx.json`](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/inputs.cdx.json), 73 locked components), and GitHub Artifact Attestations:
+>
+> ```powershell
+> Get-FileHash -Algorithm SHA256 .\CleanupStudio-2.4.0-Setup-x64.exe
+> gh attestation verify .\CleanupStudio-2.4.0-Setup-x64.exe -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
+> ```
+>
+> *(VirusTotal note: on 2026-12-29, Bkav Pro flagged v2.1.0 `Lite-x64.zip` 1/68 as W32.Malware.22154A28; v2.4.0 binaries were not uploaded to VirusTotal. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).)*
 
-### What `asInvoker` and “zero telemetry” mean here
+---
 
-- **No administrator rights by default (`asInvoker`):** the app runs with your normal user token, so it cannot silently touch system directories or install services. Machine-wide package updates may still trigger the package manager’s own UAC prompt; you will see a warning before that happens.
-- **Zero telemetry:** no analytics, accounts, crash uploads or background network calls. Nothing contacts the internet at startup. Package managers run only when you ask to scan/update, and the separate Cleanup Studio release check is opt-in (at most once per 24 hours).
-- **Reversible first:** cleanup moves items into a crash-safe journaled **Quarantine**, tweaks snapshot the exact registry values before changing them, and every destructive action requires an explicit review step.
+## Try it in 30 seconds — no install required
 
-### Verify checksums & build provenance
+Prefer to explore first? **[Open the offline interactive browser demo](https://youuma1.github.io/cleanup-studio/demo/)** (100% synthetic sample data, zero network requests):
 
-Every release includes [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt), a CycloneDX SBOM ([`inputs.cdx.json`](https://github.com/youuma1/cleanup-studio/releases/latest/download/inputs.cdx.json), 73 locked components), and [GitHub Artifact Attestations](SECURITY.md#verify-release-provenance):
+[Smart Scan](https://youuma1.github.io/cleanup-studio/demo/#smart-scan) · [Disk X-Ray](https://youuma1.github.io/cleanup-studio/demo/#disk-x-ray) · [Update Center](https://youuma1.github.io/cleanup-studio/demo/#updates) · [AI Radar](https://youuma1.github.io/cleanup-studio/demo/#ai-radar) · [Windows Tweaks](https://youuma1.github.io/cleanup-studio/demo/#windows-tweaks)
 
-```powershell
-Get-FileHash -Algorithm SHA256 .\Standalone-x64.zip
-gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
-```
+### Interface preview (dark & light themes)
+
+| Dashboard (Dark) | Dashboard (Light) |
+| --- | --- |
+| ![Cleanup Studio Dashboard Dark](docs/screenshots/dashboard.png) | ![Cleanup Studio Dashboard Light](docs/screenshots/light-theme.png) |
+
+| Disk X-Ray · Treemap, Spectrum & Counts | Universal Update Center · 25 Source Groups |
+| --- | --- |
+| ![Disk X-Ray Treemap](docs/screenshots/disk-treemap.png) | ![Universal Update Center](docs/screenshots/updates.png) |
+
+| AI Radar · GGUF Metadata, VRAM Fit & Duplicates | Reversible Windows Tweaks & Snapshot Undo |
+| --- | --- |
+| ![AI Radar](docs/screenshots/ai-radar.png) | ![Windows Tweaks](docs/screenshots/tweaks-undo.png) |
+
+| Developer & Shader Cache Inspector | Game Library Detective |
+| --- | --- |
+| [![Developer Storage Inspector](docs/screenshots/dev-inspector.png)](docs/screenshots/dev-inspector.png) | [![Game Library Detective](docs/screenshots/game-detective.png)](docs/screenshots/game-detective.png) |
+
+[System Storage & Readiness](docs/screenshots/system-readiness.png) · [Aggregate Share Card (path-free PNG)](docs/screenshots/share-card.png)
+
+---
+
+## What Cleanup Studio does
+
+| Module | Highlights |
+| --- | --- |
+| **Disk X-Ray & Forecast** | SSD/NVMe-aware parallel directory walk (sequential on HDD/USB), HiDPI Treemap & Sunburst, logical vs. physical (`PhysicalBytes`) sparse/compressed sizes, OneDrive cloud-placeholder protection, real file/folder counts on `StorageSpectrum`, top-12 extension chips inside `Other`, largest-files filters (type/size/extension/age), **“Find duplicates here”** pivot, **“Where did my space go?”** snapshot diffs (tracking both grown and shrunken folders), and outlier-resistant **Theil-Sen** Storage Forecast. |
+| **Universal Update Center** | **25 source groups** in one queue: WinGet + 19 CLI package managers plus Windows Update software & drivers (WUA COM), Defender signatures, WSL 2, and read-only system runtimes; live progress stage/% and collapsible sanitized output log during updates, `from → to` version deltas, targeted manager-only post-update refresh, safe-first queue ordering (`patch`/`minor` before `major`), driver exclusion from bulk actions, pins, release notes, and persistent History. |
+| **AI Radar** | Unified scanner for **Ollama** (shared-blob graph & fail-closed orphan detection), **LM Studio 0.4+**, **`llama.cpp`**, **Foundry Local**, **ModelScope**, **HuggingFace Hub & Xet**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only), **ComfyUI** (`output` strictly protected), **Stability Matrix / InvokeAI / SwarmUI**, **Jan**, **KoboldCpp**, and **vLLM / PyTorch / Triton / CUDA / AI IDE** caches; zero-dependency GGUF v2/v3 header parser, DXGI VRAM/RAM fit estimator, streaming live discovery, and fast 1 MiB-buffered cancellable SHA-256 duplicate detection. |
+| **Cleanup, Downloads & Dev Space** | **72 safe opt-in cleanup categories** across 4 profiles (`Basic`, `GamerMedia`, `Developer`, `All`) with determinate step/byte progress, structured **“What resets”** inspector, HTML/JSON result export, Smart Downloads Sweeper, manifest-verified Dev Space build artifact cleanup (`.sln`/`.slnx`, `Cargo.toml`, `package.json`, `pyproject.toml`, `build.zig`), and strictly read-only Docker/WSL2 `.vhdx` inspection. |
+| **Duplicates, Quarantine & Undo** | SSD/HDD-adaptive 3-point + full SHA-256 Duplicate Finder with explicit keeper selection; crash-safe journaled **Quarantine** (`Prepared → Moved → Committed`) with in-place SHA-256 verification and one unified Undo timeline across Quarantine, Startup toggles, and HKCU tweaks. |
+| **Games, Startup, Store & Tweaks** | Steam (`appmanifest_*.acf` + `localconfig.vdf` `LastPlayed` fallback), Epic, GOG, Ubisoft, EA & Xbox game breakdown (Game / Workshop / Shaders); Startup manager with offline Authenticode + Windows Catalog (`CatRoot`) verification, Scheduled Tasks & `RunOnce`; safe AppX viewer; **53 reversible HKCU tweaks + 3 read-only AI diagnostics** with compact quick-profile chips, drift detection, and exact raw-byte registry rollback. |
+| **Trust Center, CLI & 9 Languages** | Runtime ACL/privilege/WebView2 trust checks, opt-in SHA-256 verified self-update, schema v2 HTML/JSON reports with `Privacy Mode`, read-only CLI (`docs/CLI.md`), and **9 embedded Brotli languages** (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS`). |
 
 ---
 
@@ -79,76 +98,31 @@ gh attestation verify .\Standalone-x64.zip -R youuma1/cleanup-studio --signer-wo
 | Capability | Cleanup Studio | UniGetUI | WizTree | WinDirStat | BleachBit |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | Open source | MIT | GPL v3 | Closed | GPL v3 | GPL v3 |
-| Runs without admin (`asInvoker`) | Yes | Partial — installers may request UAC | MFT needs UAC | Partial | Partial |
-| Updates: 20 package managers + Windows Update, drivers, Defender, WSL, runtimes | Yes — **25 source groups** with app version checks | Yes — package managers only | — | — | — |
-| Disk treemap + snapshot diff | Yes | — | Yes — faster raw NTFS MFT scan | Yes | — |
-| Local AI model Radar + shared-blob graph | Yes | — | — | — | — |
+| Runs without admin (`asInvoker`) | Yes | Partial | MFT needs UAC | Partial | Partial |
+| 20 package managers + Windows Update, drivers, Defender, WSL, runtimes | Yes (**25 groups**) | Package managers only | — | — | — |
+| Disk treemap + snapshot diffs + forecast | Yes | — | Faster raw NTFS MFT | Treemap only | — |
+| Local AI Model Radar + shared-blob graph | Yes | — | — | — | — |
 | Reversible Quarantine + exact HKCU tweak undo | Yes | — | — | — | Delete / shred |
 | 53 reversible Windows tweaks + drift detection | Yes | — | — | — | — |
-| Portable ~1 MB Lite + SBOM + attestations + live demo | Yes | Windows installer | Portable | Portable | Portable |
+| Portable ~1.2 MB Lite + SBOM + attestations + browser demo | Yes | Installer | Portable | Portable | Portable |
 
-> **Honest notes:** **WizTree** is still faster for raw NTFS MFT scanning because it reads the MFT directly with administrator privileges. **UniGetUI** is a dedicated package-manager GUI with broader install/uninstall workflows; Cleanup Studio focuses on review-first updates (safe bulk selection, pins, duplicate detection, human failure hints) alongside disk, AI, cleanup and tweak tools in one portable app. **BleachBit** covers more application-specific cleaners; Cleanup Studio favors reversible quarantine and explicit previews. Cleanup Studio binaries are not Authenticode-signed yet, and ARM64 has not been run on physical hardware. See [Local limitations & honest notes](#local-limitations--honest-notes).
-
----
-
-## New in 2.3.0
-
-Cleanup Studio **v2.3.0** replaces the problematic v2.2.0 release with both audit passes, expanded module features, a 1004-key localization set and repository cleanup. Setup and portable builds are produced and attested by CI; download the v2.3.0 assets linked above.
-
-- **One-time manual upgrade from v2.2.0:** v2.2.0 could not complete self-update safely (`ApplyInstaller`, `ApplyPortable`) and had Windows Update Agent COM bugs. Run the matching v2.3.0 Setup with the original installation scope, or close the portable app, extract the matching ZIP separately and replace program files while keeping `Data`. Scoop/WinGet users should update through their package manager. In-app self-update is intended to work from **v2.3.0 → following versions**. Portable executable paths must remain shorter than 260 characters.
-- **Post-audit hardening:** repaired installer/portable staging, rollback diagnostics, separate temp/target volume checks and `1223`/cancellation handling; fixed WUA collection indexing, update IDs, reboot flags and bounded offline fallback; improved WinGet/an output decoding, path redaction, quarantine hard-link/read-only handling, tweak rollback conflicts, release digest verification and `asInvoker`/zero-telemetry guarantees.
-- **New in this branch:** AI Radar Pro GGUF metadata + DXGI VRAM/RAM fit estimator + fail-closed Ollama orphan blobs; offline Authenticode/Catalog startup verification with Scheduled Tasks and RunOnce; 72 safe cleanup categories + "What resets" inspector + HTML/JSON export; Disk X-Ray live filters, age filter, duplicate pivot and drag-drop overlay; Installed Apps filters/leftover preview/export, WinGet release notes and Safe updates; Tweak quick profiles, expanded command palette and CLI `--apps-json`/`--startup-json`; repository cleanup and a 1,250,000 B CI Lite budget (archive currently 1,144,512 B).
-- **Check counts for v2.3.0:** Release build 0 errors/0 warnings, Svelte/TypeScript/Vite and offline demo, **1535 C# console checks**, **1538 native WebView2 `-Live` checks**, JavaScript and Playwright at 910×512/1280×800 across all 9 languages, Lite layout/swap-smoke/SBOM checks and Windows PowerShell 5.1 package build.
-## New in 2.1.0 (published)
-
-Multi-manager update center with **19 external sources** plus Cleanup Studio's own update check. Some tools run only on demand. Retry one source without rescanning the others. **Patch + minor** selects forward numeric changes and skips major upgrades, downgrades and prereleases. Review the plan before installing. The portable list contains up to 500 package IDs from scan results and their manager/source identifiers; importing it does not install software, and Privacy Mode disables both import and export. See [CHANGELOG.md](CHANGELOG.md) for 2.1.0 and earlier releases (`v2.0.0`, `v1.9.0`, `v1.8.x`).
+> **Honest notes:** **WizTree** remains faster on raw NTFS MFT scans because it elevates to read the MFT directly. **UniGetUI** offers broader package install/uninstall workflows. **BleachBit** includes more third-party application-specific cleaners. Cleanup Studio stays `asInvoker`, puts reversible Quarantine and explicit review first, and combines disk, updates, AI models, cleanup, and tweaks in one compact app.
 
 ---
 
-## Screenshots
+## Security, privacy & zero telemetry
 
-| Disk Space · HiDPI Treemap & Storage Changes | AI Radar 3.1 · Local Models & Duplicates |
-| --- | --- |
-| ![Disk Space Treemap](docs/screenshots/disk-treemap.png) | ![AI Radar 3.1](docs/screenshots/ai-radar.png) |
+See [`docs/architecture.md`](docs/architecture.md) and [`SECURITY.md`](SECURITY.md):
 
-| Docker / WSL2 / Developer & Shader Storage Inspector | Safe Windows Tweaks & Exact Snapshot Undo |
-| --- | --- |
-| ![Developer & Shader Storage Inspector](docs/screenshots/dev-inspector.png) | ![Windows Tweaks](docs/screenshots/tweaks-undo.png) |
-
-| Game Library Detective | Windows Storage Explained & Gaming Readiness |
-| --- | --- |
-| [![Workshop, shaders and unmatched folders](docs/screenshots/game-detective.png)](docs/screenshots/game-detective.png) | [![Read-only Windows storage and gaming checks](docs/screenshots/system-readiness.png)](docs/screenshots/system-readiness.png) |
+- **No administrator rights by default (`asInvoker`):** runs with your normal user token. Single validated actions (Windows Update, drivers, Defender, WSL, all-users startup, or machine-scope Setup update) request point UAC only after explicit in-app confirmation.
+- **Zero background telemetry:** no analytics, accounts, crash uploads, or startup network calls. Package scans run on demand; release checks are opt-in (max once per 24h) and verified against `SHA256SUMS.txt`.
+- **Zero-Network WebView2 & `FileGuard`:** embedded UI served solely on `https://app.cleanupstudio.localhost/` with strict CSP (`connect-src 'none'`), zero `innerHTML`/`{@html}`/`eval`, `System32`-pinned P/Invoke, handle-pinned directory traversal rejecting junctions/reparse points/cloud hydration, and `UseShellExecute = false` + `ArgumentList` for all external commands.
 
 ---
-
-## What you can inspect & clean
-
-| Area | Capabilities |
-| --- | --- |
-| **Universal Update Center** | 20 package sources (WinGet + 19 CLI managers) plus Windows Update software/driver discovery via WUA COM, Defender signatures, WSL 2 and system runtime inventory (25 source groups total) and self-update; parallel polling, exact cross-manager deduplication, pause/resume/cancel queue with safe-first ordering, per-source retry, pins/skip-version, single-action system installs with explicit UAC, running-app and reboot warnings, human failure hints, persistent History for package and system results, portable package list export/import (up to 500 IDs); Installed Apps scope/size filters, read-only pre-uninstall leftover preview, JSON app list export, multi-line WinGet release notes, one-click Safe updates (Patch + Minor) and a live queue timer. |
-| **Disk X-Ray & Forecast** | HiDPI Canvas Treemap, Sunburst, logical vs. physical (`PhysicalBytes`) sizes for sparse/compressed NTFS files, cloud-placeholder protection (no accidental OneDrive hydration), largest-files filtering by type/size/extension and age (`> 90 days` / `> 180 days` / `> 1 year`), live folder-tree filter, **“Find duplicates here”** SHA-256 pivot, full-window drag-and-drop overlay, **“Where did my space go?”** snapshot diffs (since last run / 7d / 30d), and linear Storage Forecast (≥ 3 daily snapshots). |
-| **AI Radar 3.1** | Unified radar for **Ollama**, **LM Studio 0.4+**, **`llama.cpp`**, **Foundry Local**, **ModelScope**, **HuggingFace Hub & Xet**, **Lemonade**, **Unsloth**, **Docker Model Runner** (read-only OCI), **ComfyUI** (`output` strictly excluded), **Stability Matrix / InvokeAI / SwarmUI**, **Jan**, **KoboldCpp**, and **vLLM / PyTorch / Triton / CUDA / AI IDE** caches with shared-blob dependency graph (`AiBlobGraph`) and grouped multi-file bundles; bounded zero-dependency GGUF v2/v3 header metadata (architecture, quantization, parameters, layers, KV-cache estimate), DXGI VRAM/RAM hardware-fit calculator with context and KV-quant controls, and fail-closed Ollama orphan-blob detection. |
-| **Developer Storage Inspector 2.0** | On-demand inspector in `Dev Space`: Docker Desktop & WSL2 `.vhdx` virtual disks are **strictly read-only** with copyable maintenance commands. Safe preview & Quarantine for Gradle, Android SDK, Unity, Unreal DDC, Conda/Mamba, Poetry, Ruff, Triton, pre-commit, Composer, sccache, JetBrains Toolbox, Playwright, vcpkg, Deno, Zig, Godot, Electron, Cypress, Puppeteer, Cursor/Windsurf/VS Code `CachedData`, and DirectX/NVIDIA/Optix/AMD/Intel shader caches (`PyTorch Hub` tracked as read-only `ai-radar-ref`). |
-| **Cleanup, Smart Downloads & Dev Space** | Profile-scoped cache scans (`Basic`, `GamerMedia`, `Developer`, `All` — 72 safe rules), search and selected-only review, structured “What resets” inspector, HTML/JSON result export, Smart Downloads Sweeper (`.exe`, `.msi`, `.msix`, `.appx`, `.iso`, `.img`, `.zip`, `.7z`, `.rar`, `.tar`/`.gz`/`.tgz`/`.xz`/`.bz2`/`.zst`), and manifest-verified Dev Space build artifact cleanup (`.sln`/`.slnx`, `Cargo.toml`, `package.json`, `pyproject.toml`, `build.zig`). |
-| **Duplicates, Quarantine & Undo Center** | SSD/HDD-adaptive 3-point + full SHA-256 Duplicate Finder with explicit keeper selection, crash-safe journaled Quarantine (`Prepared → Moved → Committed`), in-place SHA-256 integrity checks, and one unified Undo timeline for Quarantine, Startup toggles, and HKCU tweaks. |
-| **Games, Startup, Store & Tweaks** | Read-only Steam/Epic inventory, Startup manager with critical/`Unsigned` filters, offline Authenticode + Windows Catalog verification, read-only Scheduled Tasks and `RunOnce` inspection, `Hide Microsoft` toggle and local `CompanyName` metadata, safe AppX packages with risk filter, **53 reversible HKCU tweaks + 3 read-only AI diagnostics** with drift detection, caution warnings and quick-profile chips (`Minimalism`, `Laptop & Battery`), expanded `Ctrl+K` command palette, `Ctrl+B` sidebar toggle, and `?` keyboard shortcuts modal. |
-| **Trust Center, Reports & 9 Languages** | Runtime checks for FileGuard ACL, process privileges, and WebView2 request filter; opt-in GitHub release checks with mode badge (Installed/Portable/Managed), SHA-256 verified self-update for installer/portable copies, staged progress and localized errors; schema v2 HTML/JSON reports with `Privacy Mode`; 9 embedded Brotli locales (`EN`, `RU`, `DE`, `ES`, `FR`, `ZH-CN`, `JA`, `PT-BR`, `CS`, see [docs/TRANSLATING.md](docs/TRANSLATING.md)). |
-
----
-
-## Local limitations & honest notes
-
-- Disk X-Ray totals are logical sizes including cloud placeholders; sparse and compressed files can occupy fewer on-disk bytes. Quarantining a file does not establish how much space was freed.
-- If Quarantine recovery is pending, close applications using the affected files and refresh Quarantine. The CLI integrity check leaves pending journals intact.
-- Storage Changes compares a limited set of folders from each snapshot; a path seen in just one snapshot says only where it was recorded. Games inventory shows up to 100 items per page.
-- Dev Space inventories custom cache roots taken from tool environment variables; overlapping or AI-referenced paths stay read-only and outside totals.
-- Quarantine shows 100 groups per page; changing search or type clears checked rows. Up to 10,000 groups can be purged in one batch after explicit confirmation.
-- AI Radar accepts up to 1,000 items per operation. **Delete permanently** opens a review of every selected item before Windows asks for final confirmation; shared layers are accounted for in estimates. A failed operation can leave a partly removed model — rescan before retrying.
-- Real installations, uninstalls, user-file cleanup and Windows registry tweaks are exercised only on isolated fixtures in the test suite; they were not run against live user data on the development machine. System update scanning is read-only against Windows Update Agent/registry/`wsl --version`; installs are mocked in tests and were not triggered on the developer machine. Store/AppX app updates continue through the WinGet `msstore` source when available. Setup executables were compiled and attested in CI with Inno Setup 6.7.1; a live Setup install/self-update check on an isolated Windows VM is still pending. Portable self-update refuses folders whose executable path reaches `MAX_PATH` (260 characters) before any download; move the folder to a shorter path or update manually. Physical ARM64 hardware, ReFS volumes and elevated DISM remain untested.
 
 ## CLI
 
-Run read-only scans, snapshots, quarantine integrity checks, and schema v2 report exports without launching WebView2 (full reference in **[docs/CLI.md](docs/CLI.md)**):
+Run read-only scans, snapshots, quarantine integrity checks, and reports without launching WebView2 (full reference in **[`docs/CLI.md`](docs/CLI.md)**):
 
 ```powershell
 & '.\Cleanup Studio.exe' --version | Out-Host
@@ -161,29 +135,25 @@ Run read-only scans, snapshots, quarantine integrity checks, and schema v2 repor
 & '.\Cleanup Studio.exe' --startup-json --privacy --output .\startup.json
 ```
 
-Profiles: `Basic`, `Developer`, `GamerMedia`, `All`. Use `--clean-caches` only after previewing the same profile with `--dry-run`. After closing applications that hold quarantined files, use `--quarantine-retry` to retry interrupted moves or restores. Exit 4 means recovery is still pending.
+---
 
-## Security architecture · FileGuard + Zero-Trust WebView2
+## Honest limitations
 
-See [docs/architecture.md](docs/architecture.md) and [SECURITY.md](SECURITY.md):
-
-- **Zero-Network WebView2:** Serves embedded UI resources only for exact origin `https://app.cleanupstudio.localhost/` with strict CSP (`connect-src 'none'`, 0 CDNs), no `innerHTML` / `{@html}` / `eval`, and non-admin (`asInvoker`) execution.
-- **Single-use plans, `System32` P/Invoke & FileGuard ACLs:** Operations resolve opaque IDs against native state; P/Invoke DLL resolution is pinned to `DllImportSearchPath.System32`; `FileGuard` pins directory handles and rejects reparse points, junctions, and OneDrive cloud placeholders.
-- **Safe process launches:** External tools start with `UseShellExecute = false` and validated argument lists (never renderer-supplied command strings), and never force-kill an installer that is already running. The only `runas` launches are validated single-action helpers (Windows Update, drivers, Defender, WSL, all-users startup approval or machine-scope Setup self-update) after explicit in-app confirmation and the Windows UAC prompt. The portable update helper is a plain ASCII PowerShell 5.1 script with fixed arguments, disabled network use and no encoded command.
-- **Zero Background Telemetry:** No network calls at startup by default. Update checks run only when initiated or explicitly opted into (at most once per 24 hours) and verify the archive against the same release's `SHA256SUMS.txt`.
+- Disk X-Ray totals report logical sizes including cloud placeholders; sparse/compressed files can use less physical disk space. Moving files to Quarantine does not free disk space until permanent purge.
+- Portable self-update refuses executable paths at or above `MAX_PATH` (260 characters) before download; move the portable folder to a shorter path or update manually.
+- Real installs, uninstalls, user-file cleanup, and OS registry tweaks are validated on isolated synthetic fixtures rather than live personal data. Setup EXEs are compiled and attested in CI with Inno Setup 6.7.1; physical ARM64 hardware, ReFS volumes, and live Windows Sandbox Setup/WUA end-to-end runs remain outside local automation.
 
 ## Build from source
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). `.\Build.ps1 -Runtime all` runs `svelte-check`, Vite build, `CoreAndBridge.Tests`, publishes `Standalone` and `Lite` for `x64` & `ARM64`, packages `Source.zip`, regenerates `inputs.cdx.json`, and writes `artifacts/local/all/SHA256SUMS.txt`. Original code is [MIT licensed](LICENSE); [third-party notices](THIRD-PARTY-NOTICES.md) apply separately.
-
-## Repository layout
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). Run `.\Build.ps1 -Runtime all` in Windows PowerShell 5.1 to run `svelte-check`, Vite build, `CoreAndBridge.Tests`, publish `Standalone` & `Lite` (`x64` / `ARM64`), package `Source.zip`, regenerate `inputs.cdx.json`, and write `SHA256SUMS.txt`. Original code is [MIT licensed](LICENSE); [third-party notices](THIRD-PARTY-NOTICES.md) apply separately.
 
 | Directory | Purpose |
 | --- | --- |
-| [src/App](src/App/) | Windows shell, CLI entry points, updater and WebView2 bridge |
-| [src/Core](src/Core/) | Zero-dependency disk analysis, update sources, AI Radar, FileGuard and cleanup safeguards |
-| [ui](ui/) | Svelte 5 interface and synthetic browser demo |
-| [locales](locales/) | 9 translation dictionaries (1004 synced keys) |
-| [tests](tests/) | .NET regression suite, layout & browser demo checks |
-| [packaging](packaging/) | WinGet and Scoop manifests, third-party licenses |
-| [docs](docs/) | Website, offline demo, architecture and CLI guides |
+| [`src/App`](src/App/) | Windows shell, CLI, updater, tray/icon integration, and WebView2 bridge |
+| [`src/Core`](src/Core/) | Zero-dependency disk analysis, update sources, AI Radar, FileGuard, and cleanup core |
+| [`ui`](ui/) | Svelte 5 + TypeScript UI and synthetic offline browser demo |
+| [`locales`](locales/) | 9 embedded Brotli translation dictionaries (1,023 synced keys) |
+| [`tests`](tests/) | .NET regression suite, native WebView2 matrix, and Playwright demo suites |
+| [`installer`](installer/) | Localized Inno Setup 6.7.1 modern dynamic installer & light/dark artwork |
+| [`packaging`](packaging/) | WinGet and Scoop manifests and third-party license notices |
+| [`docs`](docs/) | Landing page, offline demo, screenshots, architecture, and CLI guides |

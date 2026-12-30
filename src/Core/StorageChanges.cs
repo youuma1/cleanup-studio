@@ -32,7 +32,8 @@ internal sealed record StorageChangeReport(
     long OtherDeltaBytes,
     StorageChangeEntry[] Grown,
     StorageChangeEntry[] NewFolders,
-    StorageChangeEntry[] RemovedFolders
+    StorageChangeEntry[] RemovedFolders,
+    StorageChangeEntry[] Shrunk=null
 );
 
 internal static class StorageChanges {
@@ -158,11 +159,11 @@ internal static class StorageChanges {
         long? quarantineCount=0,
         long? volumeFreeDeltaBytes=null){
         if(latest==null)
-            return new("none",mode,availableModes??[],"",null,null,0,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
+            return new("none",mode,availableModes??[],"",null,null,0,0,0,null,quarantineBytes,quarantineCount,0,[],[],[],[]);
         string rootKey=DiskAnalyzer.NormalizeDirKey(latest.RootPath??"");
         DateTime? latestUtc=ParseUtc(latest.CapturedAtUtc);
         if(baseline==null||!string.Equals(DiskAnalyzer.NormalizeDirKey(baseline.RootPath??""),rootKey,StringComparison.OrdinalIgnoreCase))
-            return new("single",mode,availableModes??[],rootKey,latestUtc,null,latest.TotalBytes,0,0,null,quarantineBytes,quarantineCount,0,[],[],[]);
+            return new("single",mode,availableModes??[],rootKey,latestUtc,null,latest.TotalBytes,0,0,null,quarantineBytes,quarantineCount,0,[],[],[],[]);
 
         DateTime? baselineUtc=ParseUtc(baseline.CapturedAtUtc);
         var prevMap=new Dictionary<string,long>(baseline.Folders?.Length??0,StringComparer.OrdinalIgnoreCase);
@@ -181,11 +182,13 @@ internal static class StorageChanges {
         }
 
         var rawGrowth=new List<RawChange>();
+        var rawShrunk=new List<RawChange>();
         var rawAdded=new List<RawChange>();
         foreach(var (path,currBytes) in currMap){
             if(prevMap.TryGetValue(path,out long prevBytes)){
                 long delta=currBytes-prevBytes;
                 if(delta>0)rawGrowth.Add(new(path,currBytes,prevBytes,delta));
+                else if(delta<0)rawShrunk.Add(new(path,currBytes,prevBytes,-delta));
             }else if(currBytes>0){
                 rawAdded.Add(new(path,currBytes,0,currBytes));
             }
@@ -199,12 +202,16 @@ internal static class StorageChanges {
         }
 
         var grown=TopCollapsed(rawGrowth,"grown");
+        var shrunk=TopCollapsed(rawShrunk,"shrunk")
+            .Select(e=>e with {DeltaBytes=-e.DeltaBytes})
+            .ToArray();
         var added=TopCollapsed(rawAdded,"new");
         var removed=TopRemoved(rawRemoved);
 
         long logicalDelta=latest.TotalBytes-baseline.TotalBytes;
-        // An omitted folder has an unknown size in that snapshot.
-        long explainedNet=grown.Sum(e=>e.DeltaBytes);
+        // Measured growth and shrinkage in folders present in both snapshots explain logical changes;
+        // membership-only entries (new/removed due to top-N snapshot cutoff) remain separate observations.
+        long explainedNet=grown.Sum(e=>e.DeltaBytes)+shrunk.Sum(e=>e.DeltaBytes);
         long otherDelta=logicalDelta-explainedNet;
 
         long? freeDelta=volumeFreeDeltaBytes;
@@ -227,7 +234,8 @@ internal static class StorageChanges {
             otherDelta,
             grown,
             added,
-            removed
+            removed,
+            shrunk
         );
     }
 
@@ -335,7 +343,8 @@ internal static class StorageChanges {
         }
         if(chosenSeries==null){
             chosenSeries=seriesByRoot.Values
-                .OrderByDescending(list=>list.Select(s=>ParseUtc(s.CapturedAtUtc)??DateTime.MinValue).Max())
+                .OrderByDescending(list=>list.Count>=2?1:0)
+                .ThenByDescending(list=>list.Select(s=>ParseUtc(s.CapturedAtUtc)??DateTime.MinValue).Max())
                 .First();
         }
 

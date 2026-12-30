@@ -158,16 +158,111 @@ internal sealed partial class Shell {
         sweeperItems.Clear();
     }
 
+    async Task<object> RunAiScanAsync(Request req,string[] folders,CancellationToken token){
+        ClearAiScan();
+        bool privacy=prefs.Privacy;
+        var meterUi=new Progress<object>(v=>Notify("meter",v,req.Id));
+        var batchUi=new Progress<object>(v=>Notify("ai.batch",v,req.Id));
+        long walkedFiles=0,walkedBytes=0,lastWalkTick=0,lastBatchTick=0;
+        string activePlatform="";
+        int foundModels=0,foundTotal=0;
+        long foundBytes=0;
+        var pendingBatch=new List<object>(16);
+        object batchGate=new();
+        void FlushBatch(bool force){
+            object[] send=null;
+            int modelsSnapshot=0;
+            long bytesSnapshot=0;
+            lock(batchGate){
+                if(pendingBatch.Count==0)return;
+                long now=Environment.TickCount64;
+                if(!force&&now-lastBatchTick<120)return;
+                lastBatchTick=now;
+                send=pendingBatch.ToArray();
+                pendingBatch.Clear();
+                modelsSnapshot=foundModels;
+                bytesSnapshot=foundBytes;
+            }
+            if(send!=null)((IProgress<object>)batchUi).Report(new {items=send,totalModels=modelsSnapshot,totalBytes=bytesSnapshot});
+        }
+        void OnItemFound(AiRadarItem item){
+            int ordinal;
+            lock(batchGate){
+                ordinal=foundTotal++;
+                if(item.Kind=="model")foundModels++;
+                foundBytes+=item.LogicalBytes;
+                pendingBatch.Add(new {
+                    id=item.Id,
+                    platform=item.Platform,
+                    kind=item.Kind,
+                    format=item.Format,
+                    label=privacy?(item.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(ordinal):item.DisplayLabel(false),
+                    bytes=item.SizeBytes,
+                    logicalBytes=item.LogicalBytes,
+                    cloudOnly=item.CloudOnly
+                });
+            }
+            FlushBatch(false);
+        }
+        void OnProgress(AiScanProgress p){
+            if(p.Phase=="scan"){
+                Volatile.Write(ref activePlatform,p.Item??"");
+                ((IProgress<object>)meterUi).Report(new {
+                    phase="scan",
+                    files=Volatile.Read(ref walkedFiles),
+                    bytes=Volatile.Read(ref walkedBytes),
+                    item=privacy?"":p.Item
+                });
+                return;
+            }
+            FlushBatch(true);
+            if(p.Phase=="hash"&&p.TotalBytes>0){
+                int pct=(int)Math.Clamp(p.Bytes*100L/Math.Max(1L,p.TotalBytes),0,100);
+                activity?.Report($"{pct}/100");
+            }
+            ((IProgress<object>)meterUi).Report(new {
+                phase=p.Phase,
+                files=p.Done>0?p.Done:Volatile.Read(ref walkedFiles),
+                totalFiles=p.Total,
+                bytes=p.Phase=="hash"?p.Bytes:Volatile.Read(ref walkedBytes),
+                totalBytes=p.TotalBytes,
+                item=privacy?"":p.Item
+            });
+        }
+        var scan=await Task.Run(()=>{
+            var previousMeter=FastScanner.Meter.Value;
+            FastScanner.Meter.Value=n=>{
+                long f=Interlocked.Increment(ref walkedFiles);
+                long b=Interlocked.Add(ref walkedBytes,n);
+                long now=Environment.TickCount64;
+                if(now-Volatile.Read(ref lastWalkTick)>=120){
+                    Volatile.Write(ref lastWalkTick,now);
+                    string stage=Volatile.Read(ref activePlatform);
+                    ((IProgress<object>)meterUi).Report(new {
+                        phase="scan",
+                        files=f,
+                        bytes=b,
+                        item=privacy?"":stage
+                    });
+                }
+            };
+            try{
+                var r=AiRadar.ScanDefault(folders,token,OnProgress,OnItemFound);
+                FlushBatch(true);
+                return r;
+            }finally{
+                FastScanner.Meter.Value=previousMeter;
+            }
+        },token);
+        token.ThrowIfCancellationRequested();
+        return FormatAiScan(scan);
+    }
+
     async Task<object> HandleAiRadar(Request req,CancellationToken token){
         var p=req.Data;
         switch(req.Method){
-            case "ai.scan":{
-                ClearAiScan();
-                var folders=prefs.AiFolders??[];
-                var scan=await Task.Run(()=>AiRadar.ScanDefault(folders,token),token);
-                token.ThrowIfCancellationRequested();
-                return FormatAiScan(scan);
-            }
+            case "ai.scan":
+                return await RunAiScanAsync(req,prefs.AiFolders??[],token);
             case "ai.folders.add":{
                 string folder=PickRoot();
                 var list=(prefs.AiFolders??[]).ToList();
@@ -178,10 +273,7 @@ internal sealed partial class Shell {
                     AppSettings.Save(root,updated);
                     prefs=updated;
                 }
-                ClearAiScan();
-                var scan=await Task.Run(()=>AiRadar.ScanDefault(prefs.AiFolders??[],token),token);
-                token.ThrowIfCancellationRequested();
-                return FormatAiScan(scan);
+                return await RunAiScanAsync(req,prefs.AiFolders??[],token);
             }
             case "ai.folders.remove":{
                 int idx=p.GetProperty("index").GetInt32();
@@ -192,10 +284,7 @@ internal sealed partial class Shell {
                 updated.AiFolders=list.ToArray();
                 AppSettings.Save(root,updated);
                 prefs=updated;
-                ClearAiScan();
-                var scan=await Task.Run(()=>AiRadar.ScanDefault(prefs.AiFolders??[],token),token);
-                token.ThrowIfCancellationRequested();
-                return FormatAiScan(scan);
+                return await RunAiScanAsync(req,prefs.AiFolders??[],token);
             }
             case "ai.prepare":{
                 aiPlanId=Guid.Empty;

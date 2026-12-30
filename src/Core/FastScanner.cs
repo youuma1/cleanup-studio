@@ -25,11 +25,13 @@ namespace CleanupStudio {
         public readonly List<string> Details=new List<string>();
         internal Exception FirstError;
         internal void Error(string path,Exception error) {
-            if(FirstError==null)FirstError=error;
             Interlocked.Increment(ref Errors);
             if(error is UnauthorizedAccessException or Win32Exception {NativeErrorCode:5} || error.HResult==unchecked((int)0x80070005))
                 Interlocked.Increment(ref AccessDenied);
-            if(Details.Count<20)Details.Add(path+" · "+error.Message);
+            lock(Details) {
+                if(FirstError==null)FirstError=error;
+                if(Details.Count<20)Details.Add(path+" · "+error.Message);
+            }
         }
     }
     public sealed class ScanEntry {
@@ -122,6 +124,87 @@ namespace CleanupStudio {
                     return buffer;
                 },
                 buffer=>Marshal.FreeHGlobal(buffer));
+        }
+        internal static bool TryWalkSingleDirectory(string path,FileGuard.FileKey expectedId,bool hasIdentity,
+            FileGuard.DirectoryLease pinnedParent,bool isRoot,ScanTotals stats,CancellationToken cancel,bool includeCloud,
+            IntPtr sharedBuffer,char[] nameBuffer,out FileGuard.DirectoryLease lease,ScanFileVisitor onItem) {
+            lease=null;
+            try {
+                lease=FileGuard.HoldDirectory(path,pinnedParent:pinnedParent);
+            } catch(Exception error) {
+                if(!(error is IOException || error is UnauthorizedAccessException || error is Win32Exception))throw;
+                if(isRoot)stats.RootUnavailable=true;
+                stats.Error(path,error);
+                return false;
+            }
+            if(hasIdentity && expectedId!=lease.Id) {
+                lease.Dispose();
+                lease=null;
+                stats.Error(path,new IOException("Идентичность каталога изменилась."));
+                return false;
+            }
+            ReadDirectoryRaw(path,lease,stats,cancel,includeCloud,sharedBuffer,nameBuffer,(ref ScanFileView view)=>{
+                if(view.Directory)Interlocked.Increment(ref stats.Directories);
+                else {
+                    Interlocked.Increment(ref stats.Files);
+                    Interlocked.Add(ref stats.Bytes,view.LocalBytes);
+                }
+                onItem(ref view);
+            });
+            return true;
+        }
+        internal static void WalkSubtreeDirect(string path,FileGuard.FileKey expectedId,bool hasIdentity,
+            FileGuard.DirectoryLease pinnedParent,ScanTotals stats,CancellationToken cancel,bool includeCloud,
+            IntPtr sharedBuffer,char[] nameBuffer,Action<string> onEnterDirectory,Action<string,string> onDirectory,ScanFileVisitor onEntry) {
+            var pending=new Stack<(WalkDirItem entry,int depth)>();
+            pending.Push((new WalkDirItem{Path=path,Id=expectedId,HasIdentity=hasIdentity},0));
+            var ancestors=new Stack<FileGuard.DirectoryLease>();
+            try {
+                while(pending.Count>0) {
+                    cancel.ThrowIfCancellationRequested();
+                    var (expected,depth)=pending.Pop();
+                    while(ancestors.Count>depth)ancestors.Pop().Dispose();
+                    if(includeCloud && depth>0 && !expected.Probed && pending.Count>=128 &&
+                       pending.Peek().depth==depth && Meter.Value==null) {
+                        var batch=new List<WalkDirItem>(128){expected};
+                        while(batch.Count<128 && pending.TryPeek(out var sibling) && sibling.depth==depth)
+                            batch.Add(pending.Pop().entry);
+                        ProbeSiblings(batch,ancestors.Peek(),cancel,x=>x.Path,x=>x.HasIdentity,x=>x.Id,(x,v)=>x.Probed=v);
+                        for(int i=batch.Count-1;i>=0;i--)
+                            if(batch[i].Probed)pending.Push((batch[i],depth));
+                        continue;
+                    }
+                    FileGuard.DirectoryLease lease;
+                    try {
+                        lease=FileGuard.HoldDirectory(expected.Path,pinnedParent:ancestors.Count==0?pinnedParent:ancestors.Peek());
+                    } catch(Exception error) {
+                        if(!(error is IOException || error is UnauthorizedAccessException || error is Win32Exception))throw;
+                        stats.Error(expected.Path,error);
+                        continue;
+                    }
+                    ancestors.Push(lease);
+                    if(expected.HasIdentity && expected.Id!=lease.Id) {
+                        stats.Error(expected.Path,new IOException("Идентичность каталога изменилась."));
+                        continue;
+                    }
+                    onEnterDirectory(expected.Path);
+                    ReadDirectoryRaw(expected.Path,lease,stats,cancel,includeCloud,sharedBuffer,nameBuffer,(ref ScanFileView view)=>{
+                        if(view.Directory) {
+                            Interlocked.Increment(ref stats.Directories);
+                            string dirName=view.Name.ToString();
+                            string dirPath=string.Concat(view.DirPrefix,dirName);
+                            onDirectory(dirName,dirPath);
+                            pending.Push((new WalkDirItem{Path=dirPath,Id=view.Id,HasIdentity=view.Id.Valid},depth+1));
+                        } else {
+                            Interlocked.Increment(ref stats.Files);
+                            Interlocked.Add(ref stats.Bytes,view.LocalBytes);
+                            onEntry(ref view);
+                        }
+                    });
+                }
+            } finally {
+                while(ancestors.Count>0)ancestors.Pop().Dispose();
+            }
         }
         internal static void WalkDirect(string root,ScanTotals stats,CancellationToken cancel,bool includeCloud,
             Action<string> onEnterDirectory,Action<string,string> onDirectory,ScanFileVisitor onEntry) {

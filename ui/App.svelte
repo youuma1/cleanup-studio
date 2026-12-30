@@ -363,7 +363,7 @@
 {/if}
 {#if prefs}
 <header class={{ compact }}>
- <strong><svg width="30" height="32" viewBox="0 0 30 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"><path d="M2 9 15 2 28 9 15 16Z M2 16 15 23 28 16 M2 23 15 30 28 23"/></svg><span>{prefs.brand}</span><button class="collapse" aria-expanded={!compact} title={t('Sidebar')} aria-label={t('Sidebar')} onclick={()=>manual=!compact}><PanelLeft/></button></strong>
+ <strong><svg class="brand-mark" width="30" height="30" viewBox="0 0 64 64" fill="none" aria-hidden="true"><rect x="3" y="3" width="58" height="58" rx="15" fill="#0d1d27" stroke="var(--mint)" stroke-opacity="0.48" stroke-width="2.6"/><path d="M15 41 L32 50 L49 41" stroke="#28849a" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 31.5 L32 40.5 L49 31.5" stroke="#31c7b2" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 13 L49 22 L32 31 L15 22 Z" fill="var(--mint)"/><circle cx="32" cy="22" r="2.6" fill="#0d1d27"/></svg><span>{prefs.brand}</span><button class="collapse" aria-expanded={!compact} title={t('Sidebar')} aria-label={t('Sidebar')} onclick={()=>manual=!compact}><PanelLeft/></button></strong>
  <button class="trigger" title={t('Commands')} aria-label={t('Commands')} disabled={!!busy} onclick={()=>palette()}><Search/><span>{t('Commands')}</span> <kbd>Ctrl K</kbd></button>
  <nav>
   <button title={t('Dashboard')} aria-label={t('Dashboard')} disabled={!!busy} class={{ active: !space&&home }} aria-current={!space&&home?'page':undefined} onclick={()=>{space='';home=true}}><LayoutDashboard/><span>{t('Dashboard')}</span></button>
@@ -417,21 +417,37 @@
     {:else}
      {t('Moving to quarantine…')}
     {/if}
+   {:else if meter.phase==='hash'}
+    {t('Checking duplicate models (SHA-256)')}{meter.totalBytes&&meter.totalBytes>0?' · '+size(meter.bytes)+' / '+size(meter.totalBytes):''}{meter.item&&!prefs.privacy?' · '+meter.item:''}
+   {:else if meter.phase==='metadata'}
+    {t('Reading model metadata')}{meter.totalFiles?' · '+meter.files.toLocaleString(prefs.lang)+'/'+meter.totalFiles.toLocaleString(prefs.lang):''}{meter.item&&!prefs.privacy?' · '+meter.item:''}
+   {:else if meter.phase==='inspect'}
+    {t('Checking…')}{meter.totalFiles?' · '+meter.files.toLocaleString(prefs.lang)+'/'+meter.totalFiles.toLocaleString(prefs.lang):''}{meter.item&&!prefs.privacy?' · '+meter.item:''}
    {:else if meter.directories||meter.files>0||meter.bytes>0}
-    {meter.phase==='map'?t('Building disk map'):meter.phase==='snapshot'?t('Comparing snapshots'):meter.phase==='verify'?t('Checking…'):busy==='sweeper'?t('Scanned'):t('Scanning')} · {t('Files')} {meter.files.toLocaleString(prefs.lang)}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories.toLocaleString(prefs.lang):''} · {size(meter.bytes)}{meter.item&&!prefs.privacy?' · '+meter.item:''}
+    {meter.phase==='map'?t('Building disk map'):meter.phase==='snapshot'?t('Comparing snapshots'):meter.phase==='verify'?t('Checking…'):busy==='sweeper'?t('Scanned'):t('Scanning')} · {t('Files')} {meter.files.toLocaleString(prefs.lang)}{meter.directories!=null?' · '+t('Folders')+' '+meter.directories.toLocaleString(prefs.lang):''} · {size(meter.bytes)}
+   {:else if meter.item&&!prefs.privacy}
+    {t('Scanning')}
    {:else}
     {t('Preparing…')}
    {/if}
   </strong>
   <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
-  {#if meter.action==='transfer'&&meter.totalBytes&&meter.totalBytes>0&&meter.bytes>0}
+  {#if meter.item&&!prefs.privacy&&meter.action!=='transfer'&&meter.phase!=='hash'&&meter.phase!=='metadata'&&meter.phase!=='inspect'}
+   <div class="meter-current"><small>{t('Current folder')}</small><span title={meter.item}>{meter.item}</span></div>
+  {/if}
+  {#if meter.totalBytes&&meter.totalBytes>0&&meter.bytes>0}
    <progress aria-label={t('Progress')} max={meter.totalBytes} value={Math.min(meter.bytes,meter.totalBytes)}></progress>
+  {:else if meter.totalFiles&&meter.totalFiles>0&&meter.files>0&&(meter.phase==='metadata'||meter.phase==='inspect')}
+   <progress aria-label={t('Progress')} max={meter.totalFiles} value={Math.min(meter.files,meter.totalFiles)}></progress>
   {:else}
    <progress aria-label={t('Progress')}></progress>
   {/if}
-  {#each meter.top??[] as file}
-   <div class="preview"><span>{prefs.privacy?'••••':file.name}</span><b>{size(file.bytes)}</b></div>
-  {/each}
+  {#if meter.top?.length}
+   <div class="meter-top-head">{t('Largest files found so far')}</div>
+   {#each meter.top as file}
+    <div class="preview"><span>{prefs.privacy?'••••':file.name}</span><b>{size(file.bytes)}</b></div>
+   {/each}
+  {/if}
  </article>
  {/if}
  {#if space==='storage'||space==='sweeper'}
@@ -576,7 +592,7 @@
  <article class={['action', { pinned: !!plan&&!home }]}>
   <div class="symbol"><ScanLine/></div>
   <div aria-live="polite"><b>{busy?busy==='scan'?t('Scanning…'):t('Cleaning…'):t('Smart Scan')}</b>
-  <div>{busy?label(stage):plan?.preview?t('Preview only'):plan?t('Selected')+' · '+items(selected.reduce((n,r)=>n+r.count,0))+' · '+size(sum):t('Find temporary files and caches. Review before deleting.')}</div></div>
+  <div>{#if busy==='scan'&&meter.phase==='cleanup'&&meter.totalFiles}{meter.files} / {meter.totalFiles} · {size(meter.bytes)}{meter.item?' · '+label(meter.item):''}{:else if busy}{label(stage)}{:else if plan?.preview}{t('Preview only')}{:else if plan}{t('Selected')+' · '+items(selected.reduce((n,r)=>n+r.count,0))+' · '+size(sum)}{:else}{t('Find temporary files and caches. Review before deleting.')}{/if}</div></div>
   {#if busy}<button onclick={()=>call('cancel')}>{t('Cancel')}</button>
   {:else}
    {#if plan}<button aria-label={t('Rescan')} onclick={()=>run()}><RefreshCw/></button>{/if}
@@ -586,6 +602,9 @@
    {/if}
    {#if !plan?.preview || home}<button class="primary hero" disabled={!!plan&&!home&&(!selected.length||prefs.probe)} onclick={()=>plan&&home?home=false:run(!!plan)}>
    {plan?home?t('Review'):direct?t('Delete'):t('Move to Quarantine'):t('Start scan')}<ArrowRight/></button>{/if}
+  {/if}
+  {#if busy==='scan'}
+   <progress class="action-progress" aria-label={t('Progress')} max={meter.phase==='cleanup'&&meter.totalFiles?meter.totalFiles:undefined} value={meter.phase==='cleanup'&&meter.totalFiles?Math.min(meter.files,meter.totalFiles):undefined}></progress>
   {/if}
  </article>
  {/if}
@@ -621,12 +640,14 @@
      {#if entries.length}<h3 class="category">{caption}<span>{size(entries.reduce((n,r)=>n+r.bytes,0))}</span></h3>{/if}
     {#each entries as row}
      {const badgeInfo=$derived(safetyBadge(row))}
-     <div class="cleanup-row">
-      <label><input type="checkbox" disabled={!row.enabled||!!busy||(direct?!row.direct:row.id==='bin')} bind:checked={row.selected}/>
+     {const rowEmpty=$derived(row.bytes===0&&row.count===0&&row.status==='ok')}
+     {const rowBlocked=$derived(!row.enabled||(direct?!row.direct:row.id==='bin'))}
+     <div class={['cleanup-row', { empty: rowEmpty, muted: rowBlocked&&!rowEmpty }]}>
+      <label><input type="checkbox" disabled={rowBlocked||!!busy} bind:checked={row.selected}/>
        <span>{label(row.id)}</span>
        <span class="pill-badge" style:--tone={badgeInfo.tone}>{badgeInfo.label}</span>
-       <small>{row.status==='busy'?t('In use'):row.status==='partial'?t('Incomplete'):items(row.count)}</small>
-       {#if detectedTotal>0}<span class="cleanup-bar" aria-hidden="true"><i style:width={Math.max(4,Math.round(100*row.bytes/detectedTotal))+'%'}></i></span>{/if}
+       <small class="cleanup-status">{#if row.status==='busy'}{t('In use')} · {t('Close app to clean')}{:else if row.status==='partial'}{t('Incomplete')}{:else if row.id==='bin'&&!direct&&row.count>0}{items(row.count)} · {t('Permanent deletion only')}{:else if rowEmpty}{t('Empty')}{:else}{items(row.count)}{/if}</small>
+       {#if detectedTotal>0&&row.bytes>0}<span class="cleanup-bar" aria-hidden="true"><i style:width={Math.max(4,Math.round(100*row.bytes/detectedTotal))+'%'}></i></span>{/if}
        <b title={row.bytes.toLocaleString(prefs.lang)+" "+t("B")}>{size(row.bytes)}</b>
       </label>
       {#if row.files.length&&!prefs.privacy}

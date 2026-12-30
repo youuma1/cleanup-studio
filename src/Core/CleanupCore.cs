@@ -212,7 +212,7 @@ namespace CleanupStudio {
             }
         }
         internal CleanupPlan[] Scan(Func<string,bool> protectedPath,CancellationToken cancel,bool ignoreProcesses=false,
-            bool includeSystem=false,bool cachesOnly=false,ISet<string> retainedCategories=null,CleanupProfile? profileFilter=null,Action<string> progress=null) {
+            bool includeSystem=false,bool cachesOnly=false,ISet<string> retainedCategories=null,CleanupProfile? profileFilter=null,Action<string> progress=null,Action<int,int,long,string> onStep=null) {
             var categories=Categories(cancel);
             if(includeSystem && Elevated())categories=categories.Concat(new[]{
                 new Category{Id="windows-temp",Name="Временные файлы Windows",Group=CleanupGroups.System,Profile=CleanupProfile.Basic,
@@ -233,7 +233,10 @@ namespace CleanupStudio {
             var sharedProtected=eligible.Any(c=>c.Mode=="OldFolders")?ProtectedPaths.DiscoverVirtualDiskRoots():null;
             var nowUtc=DateTime.UtcNow;
             var plans=new CleanupPlan[eligible.Count];
-            object progressGate=progress==null?null:new object();
+            object progressGate=(progress!=null||onStep!=null)?new object():null;
+            int completed=0;
+            long cumulativeBytes=0;
+            if(onStep!=null)onStep(0,eligible.Count,0,eligible[0].Id);
             void ScanOne(int idx) {
                 cancel.ThrowIfCancellationRequested();
                 var category=eligible[idx];
@@ -254,6 +257,11 @@ namespace CleanupStudio {
                     plan.Blocking=[];
                 }
                 plans[idx]=plan;
+                if(onStep!=null&&progressGate!=null) {
+                    int done=Interlocked.Increment(ref completed);
+                    long bytes=Interlocked.Add(ref cumulativeBytes,plan.Bytes);
+                    lock(progressGate)onStep(done,eligible.Count,bytes,category.Id);
+                }
             }
             int workers=Math.Clamp(Environment.ProcessorCount,2,8);
             if(eligible.Count>=4 && workers>1) {

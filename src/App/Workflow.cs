@@ -55,7 +55,7 @@ internal sealed class Workflow:IDisposable {
         return result.Task;
     }
 
-    internal async Task<object> Scan(Action<string> progress,CleanupProfile? profileFilter=null) {
+    internal async Task<object> Scan(Action<string> progress,CleanupProfile? profileFilter=null,IProgress<object> meter=null) {
         if(Busy) throw new InvalidOperationException();
         Busy=true;
         scanId=ticket=Guid.Empty;
@@ -69,7 +69,8 @@ internal sealed class Workflow:IDisposable {
             var scanTask=Task.Run(()=>{
                 var rules=new Exclusions(local,profile);
                 preview=rules.State!=ExclusionStorageState.Ready;
-                return engine.Scan(preview ? _=>false : rules.Matches,cts.Token,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:effectiveFilter,progress:progress);
+                return engine.Scan(preview ? _=>false : rules.Matches,cts.Token,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:effectiveFilter,progress:progress,
+                    onStep:meter==null?null:(done,total,bytes,id)=>meter.Report(new {phase="cleanup",files=done,totalFiles=total,bytes,item=id}));
             },cts.Token);
             await Task.WhenAll(binTask,scanTask);
             bin=await binTask;
@@ -87,10 +88,10 @@ internal sealed class Workflow:IDisposable {
         }
     }
 
-    internal Task<object> Dispatch(Request request,Func<int,long,bool> confirm,Action<string> progress){
+    internal Task<object> Dispatch(Request request,Func<int,long,bool> confirm,Action<string> progress,IProgress<object> meter=null){
         var p=request.Data;
         return request.Method switch {
-            "cleanup.scan"=>Scan(progress,p.TryGetProperty("profile",out var prof)?(CleanupProfile?)prof.GetInt32():null),
+            "cleanup.scan"=>Scan(progress,p.TryGetProperty("profile",out var prof)?(CleanupProfile?)prof.GetInt32():null,meter),
             "cleanup.prepare"=>Task.FromResult(Prepare(p.GetProperty("scanId").GetGuid(),p.GetProperty("ids").Deserialize<string[]>(),p.TryGetProperty("direct",out var mode)&&mode.GetBoolean())),
             "cleanup.execute"=>Execute(p.GetProperty("planId").GetGuid(),confirm,progress),
             _=>throw new FormatException()

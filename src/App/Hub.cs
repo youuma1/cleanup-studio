@@ -266,7 +266,7 @@ internal sealed partial class Shell {
         var worker=AddRow(items,"bundle");
         var packageBatches=rawBatches.Select(b=>new SourceBatch(b.Name,b.Error,b.Reason,
             b.Entries.Select(e=>PackageRow(e.Pkg,e.Id,ignores,duplicates,running)).ToArray())).ToArray();
-        var batches=systemBatches.Concat(packageBatches).ToArray();
+        var batches=packageBatches.Concat(systemBatches).ToArray();
         hubItems=items;
         return new {worker,checkedAt=DateTime.UtcNow,duplicates,running=running.ToArray(),batches,missing,rebootRequired=systemReboot};
     }
@@ -403,7 +403,7 @@ internal sealed partial class Shell {
                 hubItems=new();
                 post=false;
                 activity?.Report("0/1");
-                if(operations.Active(req.Id))Notify("package",new{step=1,total=1,key=system.Key,name=prefs.Privacy?"••••":system.Name},req.Id);
+                if(operations.Active(req.Id))Notify("package",new{step=1,total=1,key=system.Key,name=prefs.Privacy?"••••":system.Name,stage="installing",percent=(int?)null,detail=""},req.Id);
                 var applied=await Task.Run(()=>SystemUpdates.Apply(system,token),token);
                 try{auditLog.Append("system-update",1,0,applied.Success?"ok":"failed",false,system.Kind);}
                 catch(Exception error) when(error is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
@@ -419,7 +419,8 @@ internal sealed partial class Shell {
                     System.Diagnostics.Debug.WriteLine(error.GetType().Name);
                 }
                 return new {historySaved=systemHistorySaved,done=applied.Success?1:0,results=new[]{
-                    new {id=system.Id,key=system.Key,name=prefs.Privacy?"••••":system.Name,state=applied.State,
+                    new {id=system.Id,key=system.Key,name=prefs.Privacy?"••••":system.Name,manager=system.Source,
+                        fromVersion=system.Installed,toVersion=system.Available,state=applied.State,
                         code=applied.Code,reason=applied.Reason,retryable=applied.Retryable,
                         detail=prefs.Privacy?null:applied.Detail,success=applied.Success}
                 }};
@@ -432,15 +433,54 @@ internal sealed partial class Shell {
             var bar=activity;
             using var gate=new UpdateQueueGate();
             activeGate=gate;
+            int activeStep=0;
+            string activeKey="",activeName="",activeStage="checking";
+            int? activePercent=null;
+            long lastLiveTick=0;
+            object liveGate=new();
+            var liveUi=new Progress<object>(payload=>{
+                if(!operations.Active(req.Id))return;
+                try{Notify("package",payload,req.Id);}
+                catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
+            });
+            void ReportLive(WinGet.UpdateLiveProgress live){
+                if(live==null)return;
+                object payload=null;
+                lock(liveGate){
+                    if(activeStep<=0)return;
+                    bool stageChanged=!string.IsNullOrEmpty(live.Stage)&&live.Stage!=activeStage;
+                    if(!string.IsNullOrEmpty(live.Stage))activeStage=live.Stage;
+                    if(live.Percent.HasValue)activePercent=live.Percent;
+                    else if(stageChanged&&activeStage is "verifying" or "installing" or "finishing")activePercent=null;
+                    long now=Environment.TickCount64;
+                    if(!stageChanged&&now-lastLiveTick<150)return;
+                    lastLiveTick=now;
+                    payload=new {
+                        step=activeStep,total=packages.Length,key=activeKey,
+                        name=prefs.Privacy?"••••":activeName,
+                        stage=activeStage,percent=activePercent,
+                        detail=prefs.Privacy?"":live.Detail
+                    };
+                }
+                if(payload!=null)((IProgress<object>)liveUi).Report(payload);
+            }
             List<PackageUpdate> updates;
             try{
                 updates=await WinGet.Update(packages,token,new Progress<(int step,int total,string name)>(p=>{
                 if(!operations.Active(req.Id))return;
                 try {
+                    lock(liveGate){
+                        activeStep=p.step;
+                        activeKey=packages[p.step-1].Key;
+                        activeName=p.name;
+                        activeStage="checking";
+                        activePercent=null;
+                        lastLiveTick=0;
+                    }
                     bar?.Report($"{p.step-1}/{p.total}");
-                    Notify("package",new{p.step,p.total,key=packages[p.step-1].Key,name=prefs.Privacy?"••••":p.name},req.Id);
+                    Notify("package",new{p.step,p.total,key=packages[p.step-1].Key,name=prefs.Privacy?"••••":p.name,stage="checking",percent=(int?)null,detail=""},req.Id);
                 } catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
-                }),includeUnknown:includeUnknown,wait:gate.Wait);
+                }),includeUnknown:includeUnknown,wait:gate.Wait,onLive:ReportLive);
             }finally{activeGate=null;}
             var session=Guid.NewGuid().ToString();
             var entries=updates.Select(u=>new WinGetHistoryEntry{Utc=DateTime.UtcNow.ToString("O"),SessionId=session,
@@ -457,7 +497,8 @@ internal sealed partial class Shell {
             return new {historySaved,done=entries.Count(x=>x.Success),results=packages.Select((pkg,i)=>{
                 var u=updates.ElementAtOrDefault(i);
                 return new {
-                    id=pkg.Id,key=pkg.Key,name=prefs.Privacy?"••••":pkg.Name,
+                    id=pkg.Id,key=pkg.Key,name=prefs.Privacy?"••••":pkg.Name,manager=pkg.Manager,
+                    fromVersion=pkg.Installed,toVersion=pkg.Available,
                     state=u?.State.ToString()??"Skipped",
                     code=u?.ErrorCode,
                     reason=u?.ReasonCode??"failed",

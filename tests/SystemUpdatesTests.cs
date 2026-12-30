@@ -152,5 +152,21 @@ internal static class SystemUpdatesTests {
             check(items.SequenceEqual(["KB5000001", "KB5000002"]),
                 "WUA COM collection reader uses 0-based GetProperty Item indexing");
         }
+
+        // WinGet / manager live progress parser (EN + RU stages, % / MB ratio, spinner filtering, path scrubbing)
+        check(WinGet.ParseLiveProgressLine("   \\   ") == null && WinGet.ParseLiveProgressLine("  ███████▒▒▒  ") == null,
+            "Live progress parser ignores bare spinner ticks and empty progress blocks");
+        var dl = WinGet.ParseLiveProgressLine("  ██████▒▒▒▒ 24.5 MB / 98.0 MB");
+        check(dl is { Stage: "downloading", Percent: 25 },
+            "Live progress parser computes downloading stage and percentage from MB/MB transfer output");
+        var verRu = WinGet.ParseLiveProgressLine("Хэш установщика успешно проверен");
+        check(verRu is { Stage: "verifying" },
+            "Live progress parser recognizes Russian hash verification line");
+        var inst = WinGet.ParseLiveProgressLine("\x1b[32mStarting package install... C:\\Users\\Alice\\Temp\\setup.exe\x1b[0m");
+        check(inst is { Stage: "installing" } && !inst.Detail.Contains("Alice") && inst.Detail.Contains("••••"),
+            "Live progress parser recognizes installing stage, strips ANSI codes, and masks user profile paths");
+        var fin = WinGet.ParseLiveProgressLine("Successfully installed (100%)");
+        check(fin is { Stage: "finishing", Percent: 100 },
+            "Live progress parser recognizes finishing stage and explicit percentage");
     }
 }

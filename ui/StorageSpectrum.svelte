@@ -5,8 +5,8 @@
 <script lang="ts">
  import {t} from './locale.svelte'
  type Segment={id:string,code:string,label:string,bytes:number}
- let {size,volume,segments=[],choose}:{
-  size:(bytes:number)=>string,volume?:{free:number,total:number},segments?:Segment[],choose?:(id:string)=>void
+ let {size,volume,segments=[],files,directories,choose}:{
+  size:(bytes:number)=>string,volume?:{free:number,total:number},segments?:Segment[],files?:number,directories?:number,choose?:(id:string)=>void
  }=$props()
  let total=$derived(segments.reduce((n,c)=>n+c.bytes,0))
  let groups=$derived.by(()=>{
@@ -15,13 +15,23 @@
   if(rest)large.push({id:'',code:'other',label:t('Other'),bytes:rest})
   return large
  })
+ let countsText=$derived.by(()=>{
+  const lang=document.documentElement.lang||'en'
+  const parts:string[]=[]
+  if(files!=null)parts.push(`${t('Files')} ${files.toLocaleString(lang)}`)
+  if(directories!=null)parts.push(`${t('Folders')} ${directories.toLocaleString(lang)}`)
+  return parts.join(' · ')
+ })
  let active=$state('')
 </script>
 {#if volume}
  <meter min="0" max={volume.total||1} value={volume.free} aria-label={t('Free space')}></meter>
 {:else}
  <article class="spectrum">
-  <b>{t('Analyzed files')} · {t('Logical size')} · {size(total)}</b>
+  <div class="spectrum-head">
+   <b>{t('Analyzed files')} · {t('Logical size')} · {size(total)}</b>
+   {#if countsText}<small class="spectrum-counts">{countsText}</small>{/if}
+  </div>
   {#if total}
    <div class="strip">
     {#each groups as c}
@@ -49,6 +59,8 @@
  meter::-webkit-meter-bar{background:var(--surface-recessed);border:none;border-radius:999px}
  meter::-webkit-meter-optimum-value{background:linear-gradient(90deg,var(--blue),var(--mint));border-radius:999px}
  .spectrum{margin:12px 0;padding:16px 20px}
+ .spectrum-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
+ .spectrum-counts{color:var(--muted);font-size:12.5px;font-weight:500}
  .strip,.legend{display:flex}
  .strip{margin:12px 0 10px;gap:2px;background:var(--surface-recessed);padding:2px;border-radius:999px}
  .strip button{height:14px;min-width:4px;min-height:0;border:0;border-radius:3px;padding:0;background:transparent}
