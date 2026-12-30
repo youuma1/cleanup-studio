@@ -56,7 +56,7 @@
  let liveBytes=$state(0)
  let livePhase=$state('scan')
  let liveStageItem=$state('')
- let graphOpen=$state(false),graphStart=$state(0)
+ let graphOpen=$state(false),graphStart=$state(0),relocOpen=$state(false)
  const graphPage=20
  const hasShared=$derived(scan?.blobGraph?.some(n=>n.m.length>1&&n.b>0))
  const sharedNodes=$derived((scan?.blobGraph??[]).filter(n=>n.m.length>1&&n.b>0).sort((a,b)=>b.b-a.b))
@@ -535,8 +535,9 @@
   </details>
  {/if}
  {#if !privacy&&(scan.relocations?.length??0)>0}
-  <details class="blob-card">
+  <details class="reloc-card" bind:open={relocOpen}>
    <summary>{t('Relocated models')} · {scan.relocations!.length}</summary>
+   {#if relocOpen}
    <div class="blob-list">
     {#each scan.relocations! as rel (rel.id)}
      <div class="blob-row">
@@ -551,6 +552,7 @@
      </div>
     {/each}
    </div>
+   {/if}
   </details>
  {/if}
 
@@ -801,8 +803,8 @@
  .busyrow{opacity:.68}
  .empty{padding:18px 0}
  .empty-filter{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:18px 6px}
- .blob-card summary{cursor:pointer;color:var(--muted);font-size:13px}
- .blob-card{margin:4px 0;padding:8px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--c-violet) 32%,var(--hairline));background:linear-gradient(120deg,color-mix(in srgb,var(--c-violet) 8%,var(--panel)),var(--panel))}
+ .blob-card summary,.reloc-card summary{cursor:pointer;color:var(--muted);font-size:13px}
+ .blob-card,.reloc-card{margin:4px 0;padding:8px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--c-violet) 32%,var(--hairline));background:linear-gradient(120deg,color-mix(in srgb,var(--c-violet) 8%,var(--panel)),var(--panel))}
  .blob-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
  .blob-list{display:flex;flex-direction:column;gap:8px}
  .blob-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--surface-recessed);border:1px solid var(--hairline)}

@@ -154,9 +154,9 @@ with sync_playwright() as pw:
         review(page, page.locator('button.active').filter(has_text=t['Update selected']+' ·'), path.stem+' updates')
         visit('Startup')
         filters = page.locator('[data-startup-filters] button')
-        expect(filters.first).to_contain_text('· 4')
-        filters.nth(3).click()
-        expect(page.locator('.startup-ctrl .pill-badge.warn')).to_have_count(2)
+        expect(filters.first).to_contain_text('· 7')
+        filters.filter(has_text=t['Unsigned']).click()
+        expect(page.locator('.startup-ctrl .pill-badge.warn')).to_have_count(3)
         filters.last.click()
         expect(page.locator('.startup-ctrl .switch')).to_be_disabled()
         page.locator('.startup-detail summary').click()
@@ -526,7 +526,7 @@ with sync_playwright() as pw:
       const filter = Array.prototype.filter
       let leftCalls = 0
       Array.prototype.filter = function(callback, context) {
-        if(window.__failLeft && this.length===2 && this[0]?.id==='l0' && this[1]?.id==='l1' && ++leftCalls===2){
+        if(window.__failLeft && this[0]?.id==='l0' && this[1]?.id==='l1' && ++leftCalls===2){
           window.__failLeft = false
           Array.prototype.filter = filter
           throw -32000

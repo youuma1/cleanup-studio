@@ -63,17 +63,21 @@ function move(items:Item[],ids:string[],kind:string){
 // The Orbit manifests share one physical layer and are not independent copies.
 const duplicatePairs=[['model0','model1'],['model2','model3']]
 const orbitIds=['model4','model5']
+const demoRelocations=[
+ {id:'reloc0',name:'demo/phi-4-mini',platform:'HuggingFace',sourcePath:'C:\\Models\\Hugging Face\\models--demo--phi-4-mini',targetPath:'D:\\AI-Archive\\models--demo--phi-4-mini',files:4,bytes:7*GB,stage:'committed',utc:ago(2),intact:true}
+]
 function radar(){
  const active=models.filter(available)
  const pairs=duplicatePairs.filter(pair=>pair.every(id=>!removed.has(id)))
  const sharedIds=orbitIds.filter(id=>!removed.has(id))
  const rows=active.map(r=>{
    const duplicateGroup=pairs.find(pair=>pair.includes(r.id))?.[0]??null
-   return {...r,transferable:r.platform==='LM Studio'&&!r.cloudOnly,duplicateGroup,crossEcosystem:!!duplicateGroup}
+   return {...r,transferable:r.platform==='LM Studio'&&!r.cloudOnly,relocatable:r.platform==='Hugging Face'&&!r.cloudOnly,duplicateGroup,crossEcosystem:!!duplicateGroup}
  })
- const blobGraph=sharedIds.length?[{k:'b0',b:20*GB,ext:0,m:sharedIds}]:[]
+ const blobGraph=sharedIds.length?[{k:'b0',b:20*GB,saved:sharedIds.length>1?20*GB*(sharedIds.length-1):0,kind:'shared-blob',ext:0,m:sharedIds}]:[]
  const duplicateBytes=rows.reduce((total,row)=>total+(row.duplicateGroup===row.id?row.bytes:0),0)
- return {rows,blobGraph,scanId:'ai',activeProcesses:[],totalModels:rows.length,logicalBytes:sum(rows),
+ return {rows,blobGraph,blobSummary:{totalBlobs:rows.length+1,sharedBlobs:sharedIds.length>1?1:0,uniqueBlobs:rows.length,sharedPhysicalBytes:sharedIds.length>1?20*GB:0,logicalSharedBytes:sharedIds.length>1?20*GB*sharedIds.length:0,dedupSavedBytes:sharedIds.length>1?20*GB*(sharedIds.length-1):0},
+   relocations:prefs.privacy?[]:demoRelocations.filter(available),scanId:'ai',activeProcesses:[],totalModels:rows.length,logicalBytes:sum(rows),
    totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0)+(sharedIds.length?20*GB:0),
    sharedBytes:sharedIds.length>1?20*GB:0,duplicateBytes,
    duplicateGroupCount:pairs.length,crossEcosystemDuplicateGroups:pairs.length,skipped:0,errors:0,errorDetails:[],
@@ -93,8 +97,8 @@ const downloads=['Setup.exe','Studio.msi','Tools.exe'].map((name,i)=>({name,id:'
 const projects=['node_modules','target','bin'].map((name,i)=>({name,id:'dev'+i,kind:name,path:'C:\\Build\\'+name,
  restore:['npm ci','cargo build','dotnet build'][i],bytes:(3+i)*GB,eligible:GB,days:50,partial:false}))
 const copies=[
- {name:'C:\\Archive\\Replay.mp4',id:'dup0',bytes:4*GB,keep:true,blocked:false,lastWriteUtc:ago(14),hasDate:true},
- {name:'C:\\Backup\\Replay.mp4',id:'dup1',bytes:4*GB,keep:false,blocked:false,lastWriteUtc:ago(2),hasDate:true}
+ {name:'C:\\Archive\\Replay.mp4',id:'dup0',bytes:4*GB,keep:true,blocked:false,lastWriteUtc:ago(14),hasDate:true,links:1,hardLinked:false,ext:'.mp4',dimensions:null},
+ {name:'C:\\Backup\\Replay.mp4',id:'dup1',bytes:4*GB,keep:false,blocked:false,lastWriteUtc:ago(2),hasDate:true,links:1,hardLinked:false,ext:'.mp4',dimensions:null}
 ]
 let timer:number
 function simulated(message='Simulation only · No system access'){
@@ -191,14 +195,24 @@ function recordAudit(kind:string,count:number,bytes:number,reversible=true,detai
  if(bytes>0||count>0)auditEntries.unshift({id:'aud-'+(auditEntries.length+1),utc:ago(0),kind,count,bytes,status:'ok',reversible,detail})
 }
 const leftoverEntries=[
- {id:'l0',name:'OldRenderSuite',info:'AppData\\Local\\OldRenderSuite',bytes:420*MB,files:84,days:19},
- {id:'l1',name:'LegacyAudioPack',info:'AppData\\Roaming\\LegacyAudioPack',bytes:190*MB,files:37,days:41}
+ {id:'l0',name:'OldRenderSuite',kind:'folder',confidence:'high',info:'AppData\\Local\\OldRenderSuite',bytes:420*MB,files:84,days:19},
+ {id:'l1',name:'LegacyAudioPack',kind:'folder',confidence:'medium',info:'AppData\\Roaming\\LegacyAudioPack',bytes:190*MB,files:37,days:41},
+ {id:'l2',name:'Desktop\\OldTool.lnk',kind:'shortcut',confidence:'high',info:'→ C:\\Apps\\OldTool\\oldtool.exe',bytes:2048,files:1,days:120},
+ {id:'l3',name:'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\oldtool.exe',kind:'apppath',confidence:'high',info:'→ C:\\Apps\\OldTool\\oldtool.exe',bytes:0,files:1,days:0},
+ {id:'l4',name:'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\OldToolSync',kind:'run',confidence:'high',info:'→ C:\\Apps\\OldTool\\sync.exe --tray',bytes:0,files:1,days:0}
 ]
 const startupEntries=[
  {id:'s0',name:'SecurityHealth',publisher:'Microsoft Corporation',info:'HKLM Run · Microsoft Corporation · C:\\Windows\\System32\\SecurityHealthSystray.exe',source:'HklmRun',sig:'signed',canToggle:true,isMicrosoft:true,readOnly:false,on:true,admin:true,critical:true},
  {id:'s1',name:'Orbit Launcher',publisher:'Orbit Interactive',info:'HKCU Run · Orbit Interactive · C:\\Apps\\Orbit\\launcher.exe --tray',source:'HkcuRun',sig:'signed',canToggle:true,isMicrosoft:false,readOnly:false,on:true,admin:false,critical:false},
  {id:'s2',name:'Cloud Notes Sync',publisher:'Atelier Software',info:'HKCU Run · Atelier Software · C:\\Apps\\CloudNotes\\sync.exe',source:'HkcuRun',sig:'unsigned',canToggle:true,isMicrosoft:false,readOnly:false,on:false,admin:false,critical:false},
- {id:'s3',name:'LegacyUpdater',publisher:'',info:'ScheduledTask · \\LegacyUpdater · C:\\Tools\\updater.exe --logon',source:'ScheduledTask',sig:'unsigned',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:true,critical:false}
+ {id:'s3',name:'DailyWorkspaceBackup',publisher:'Local User',info:'ScheduledTask · \\DailyWorkspaceBackup · C:\\Tools\\backup.exe --logon',source:'ScheduledTask',sig:'unsigned',canToggle:true,isMicrosoft:false,readOnly:false,on:true,admin:false,critical:false},
+ {id:'s4',name:'LegacyUpdater',publisher:'',info:'ScheduledTask · \\LegacyUpdater · C:\\Tools\\updater.exe --logon',source:'ScheduledTask',sig:'unsigned',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:true,critical:false},
+ {id:'s5',name:'uBlock Origin',publisher:'Firefox',info:'BrowserExtension · Firefox · uBlock@raymondhill.net · v1.60',source:'BrowserExtension',sig:'unchecked',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:false,critical:false},
+ {id:'s6',name:'JSON Formatter',publisher:'Edge',info:'BrowserExtension · Edge · bcjindcccaagfpapjjmafapmmgkkhgoa · v0.7.1',source:'BrowserExtension',sig:'unchecked',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:false,critical:false}
+]
+const demoBookmarks=[
+ {id:'bm0',name:'Downloads',path:'C:\\Downloads'},
+ {id:'bm1',name:'Projects',path:'C:\\Projects'}
 ]
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
@@ -226,8 +240,34 @@ async function dispatch(method:string,p:Params){
    {name:'Example Updater',source:'ScheduledTask',change:before?'New':'Removed',before:before?null:true,after:after?null:true}]
  }
  case 'env.script':simulated(prefs.dict['Demo only. No file was saved.']);return false
+ case 'env.check':{
+  const ids=p.ids??[]
+  return {checkedItems:ids.map(id=>({id,available:true,version:'0.88.0',publisher:'Verified Publisher'}))}
+ }
+ case 'env.install':{
+  const ids=p.ids??[]
+  const results=[]
+  for(let i=0;i<ids.length;i++){
+   if(demoPaused)await new Promise<void>(resolve=>pauseWaiters.push(resolve))
+   emit('env.queue',{step:i+1,total:ids.length,id:ids[i],stage:'installing',percent:60})
+   await new Promise(resolve=>setTimeout(resolve,40))
+   results.push({id:ids[i],status:'Completed',reason:'ok',retryable:false})
+  }
+  return {total:ids.length,installed:results.length,failed:0,cancelled:0,results}
+ }
  case 'env.export':simulated(prefs.dict['Demo only. No file was saved.']);return {items:[{id:'Git.Git',status:'Installed'}],profiles:p.profiles,sets:1,rules:filters.map(({mask,days})=>({mask,days})),pins:[],skips:[]}
- case 'env.preview':return {items:[{id:'Git.Git',status:'Installed'},{id:'Microsoft.PowerToys',status:'Missing locally'},{id:'Example.Editor',status:'Conflict'}],profiles:['dev'],sets:1,rules:[{mask:'*.tmp',days:30}],pins:['Example.Editor 2.0'],skips:[]}
+ case 'env.preview':return {items:[{id:'Git.Git',status:'Installed'},{id:'Microsoft.PowerToys',status:'Missing locally'},{id:'Example.Editor',status:'Conflict',localPin:'1.9',profilePin:'2.0'}],profiles:['dev'],sets:1,rules:[{mask:'*.tmp',days:30}],pins:['Example.Editor 2.0'],skips:[]}
+ case 'palette.index':return prefs.privacy?{rules:[],snapshots:[],models:[],backups:[]}:{rules:filters.map(f=>f.name),snapshots:[...boots],models:models.filter(available).map(m=>m.name),backups:['reg:sample01','HuggingFace · demo/phi-4-mini']}
+ case 'disk.bookmarks':return prefs.privacy?[]:[...demoBookmarks]
+ case 'disk.bookmarks.add':{
+  if(!prefs.privacy&&demoBookmarks.length<16)demoBookmarks.push({id:'bm'+demoBookmarks.length,name:'Models',path:'C:\\Models'})
+  return prefs.privacy?[]:[...demoBookmarks]
+ }
+ case 'disk.bookmarks.remove':{
+  const idx=demoBookmarks.findIndex(x=>x.id===p.id)
+  if(idx>=0)demoBookmarks.splice(idx,1)
+  return prefs.privacy?[]:[...demoBookmarks]
+ }
  case 'filters.move':return {moved:1}
  case 'filters.preview':return {plan:'demo',limited:false,count:1,bytes:4096,skipped:0,examples:['sample.tmp']}
  case 'filters.list':return filters
@@ -316,6 +356,11 @@ async function dispatch(method:string,p:Params){
  case 'share.png':simulated();return false
  case 'share.preview':return p
  case 'ai.transfer':simulated(prefs.dict['Demo only. No file was saved.']);throw -32800
+ case 'ai.relocate':simulated(prefs.dict['Demo only. No file was saved.']);return {id:'reloc-demo',junction:true,files:4,bytes:7*GB}
+ case 'ai.rollback':{
+  if(p.id)removed.add(p.id)
+  return {status:'ok'}
+ }
  case 'ai.scan':case 'ai.folders.add':case 'ai.folders.remove':return radar()
  case 'ai.prepare':
    aiDirect=!!p.direct;plan=p.ids??[];return {planId:method,direct:aiDirect}
@@ -583,7 +628,12 @@ async function dispatch(method:string,p:Params){
    const caches=devCaches.filter(available)
    const included=caches.filter(item=>item.reasonCode!=='ai-radar-ref')
    const roots=included.filter(item=>!included.some(parent=>item.path.toLowerCase().startsWith(parent.path.toLowerCase()+'\\')))
-   return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(roots),
+   return {scanId:'dev',dockerSummary:null,dockerRows:prefs.privacy?[]:[
+     {type:'Images',total:'8',active:'2',size:'6.4GB',reclaimable:'4.2GB (65%)',reclaimableBytes:4.2*GB},
+     {type:'Containers',total:'3',active:'1',size:'180MB',reclaimable:'120MB (66%)',reclaimableBytes:120*MB},
+     {type:'Local Volumes',total:'4',active:'1',size:'1.2GB',reclaimable:'450MB (37%)',reclaimableBytes:450*MB},
+     {type:'Build Cache',total:'34',active:'0',size:'3.8GB',reclaimable:'3.8GB',reclaimableBytes:3.8*GB}
+   ],totalVhdxBytes:sum(virtual),totalCacheBytes:sum(roots),
     skipped:0,errors:0,rows:[...virtual,...caches]}
  }
  case 'duplicates.pick':case 'duplicates.fromDisk':case 'downloads':case 'documents':case 'pictures':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
