@@ -1055,13 +1055,28 @@ internal static partial class UpdateSources {
            !char.IsAsciiDigit(entry.FromVersion[0]))return null;
         return mgr switch{
             "pip"=>"python -m pip install "+QuoteArg(entry.Id+"=="+entry.FromVersion),
+            "uv"=>"uv tool install "+QuoteArg(entry.Id+"=="+entry.FromVersion),
+            "pipx"=>"pipx install "+QuoteArg(entry.Id+"=="+entry.FromVersion),
             "npm"=>"npm install --global "+QuoteArg(entry.Id+"@"+entry.FromVersion),
             "pnpm"=>"pnpm add --global "+QuoteArg(entry.Id+"@"+entry.FromVersion),
+            "Bun"=>"bun add --global "+QuoteArg(entry.Id+"@"+entry.FromVersion),
+            "Deno"=>"deno upgrade --version "+QuoteArg(entry.FromVersion),
             "WinGet"=>"winget install --id "+QuoteArg(entry.Id)+" --version "+QuoteArg(entry.FromVersion)+" --exact --force",
             "Chocolatey"=>"choco install "+QuoteArg(entry.Id)+" --version "+QuoteArg(entry.FromVersion)+" --allow-downgrade --yes",
             _=>null
         };
     }
+
+    static readonly Regex GoModuleRegex=new(@"\A[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}(?:/[a-zA-Z0-9._~+-]+)+\z",RegexOptions.CultureInvariant);
+    internal static bool IsValidGoModule(string module)=>!string.IsNullOrWhiteSpace(module)&&module.Length<=200&&
+        GoModuleRegex.IsMatch(module)&&!module.Contains("..",StringComparison.Ordinal);
+
+    internal static string ManagedActionPreview(string manager,string id)=>manager switch{
+        "Poetry"=>"poetry self update",
+        "vcpkg"=>"vcpkg upgrade --no-dry-run",
+        "Go" when IsValidGoModule(id)=>"go install "+QuoteArg(id+"@latest"),
+        _=>null
+    };
 
     static string NormalizePipName(string name)=>Regex.Replace(name??"","[-_.]+","-").ToLowerInvariant();
 

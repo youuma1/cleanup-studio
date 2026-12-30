@@ -48,6 +48,7 @@ internal sealed partial class Shell {
     }
 
     static readonly JsonSerializerOptions IndentedJson=new(){WriteIndented=true};
+    sealed record DownloadReveal(string Path);
     Dictionary<Guid,object> hubItems=new();
     readonly Dictionary<string,InstalledAppsManager.AppFootprint> footprintCache=new(StringComparer.OrdinalIgnoreCase);
     UpdateQueueGate activeGate;
@@ -396,6 +397,40 @@ internal sealed partial class Shell {
                 return UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local);
             },token);
             return updated.Select(r=>new {repo=r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,notes=r.Notes,assetName=r.AssetName,hasChecksums=r.HasChecksums,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+        }
+        if(req.Method=="hub.pipCheck"){
+            var warning=await Task.Run(()=>{
+                var pipTool=UpdateSources.Probe().FirstOrDefault(x=>x.Name=="pip")?.Tool;
+                return pipTool!=null?UpdateSources.RunPipCheck(pipTool,null,token):null;
+            },token);
+            return new {ok=string.IsNullOrEmpty(warning),warning=prefs.Privacy?null:warning};
+        }
+        if(req.Method=="hub.github.download"){
+            if(prefs.Privacy)throw new InvalidOperationException();
+            string repo=p.GetProperty("repo").GetString().Trim();
+            var item=UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local)
+                .FirstOrDefault(r=>string.Equals(r.Repo,repo,StringComparison.OrdinalIgnoreCase))
+                ??throw new InvalidOperationException();
+            if(string.IsNullOrEmpty(item.AssetName)||string.IsNullOrEmpty(item.AssetUrl))
+                throw new InvalidOperationException();
+            string prompt=$"{L.T("Download")} {item.AssetName} ({item.Repo} {item.LatestTag})?\n"
+                +(item.HasChecksums?"SHA-256 will be verified against SHA256SUMS. File will NOT be executed automatically.":"No SHA256SUMS published. File will NOT be executed automatically.");
+            if(!Ask(prompt))throw new OperationCanceledException();
+            string downloads=KnownFolder("downloads");
+            if(string.IsNullOrEmpty(downloads)||!FileGuard.SafeDirectory(downloads))
+                downloads=PickRoot();
+            var dl=await UpdateProviderCatalog.DownloadGitHubAssetAsync(item.Repo,item.AssetName,item.AssetUrl,item.ChecksumsUrl,downloads,token);
+            Guid? revealId=null;
+            if(dl.Ok&&!string.IsNullOrEmpty(dl.SavedPath))
+                revealId=AddRow(hubItems,new DownloadReveal(dl.SavedPath));
+            return new {ok=dl.Ok,sha256Verified=dl.Sha256Verified,sha256=dl.Sha256,errorCode=dl.ErrorCode,revealId};
+        }
+        if(req.Method=="hub.reveal"){
+            if(prefs.Privacy)throw new InvalidOperationException();
+            var id=p.GetProperty("id").GetGuid();
+            if(!hubItems.TryGetValue(id,out var obj)||obj is not DownloadReveal rev)throw new InvalidOperationException();
+            System.Diagnostics.Process.Start(Reveal(rev.Path))?.Dispose();
+            return true;
         }
         if(req.Method=="hub.github.remove"){
             string repo=p.GetProperty("repo").GetString().Trim();

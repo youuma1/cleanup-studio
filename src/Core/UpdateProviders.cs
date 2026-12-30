@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -129,7 +130,7 @@ internal static class UpdateProviderCatalog {
     }
 
     // Opt-in GitHub Releases tracker with ETag conditional requests (strictly 0 network calls unless user adds repos).
-    internal sealed record TrackedGitHubRepo(string Repo,string InstalledTag,string LatestTag,string ETag,DateTime? CheckedUtc,string Notes=null,string AssetName=null,string AssetUrl=null,bool HasChecksums=false);
+    internal sealed record TrackedGitHubRepo(string Repo,string InstalledTag,string LatestTag,string ETag,DateTime? CheckedUtc,string Notes=null,string AssetName=null,string AssetUrl=null,bool HasChecksums=false,string ChecksumsUrl=null);
     static readonly Regex RepoRegex=new(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z",RegexOptions.CultureInvariant);
 
     internal static bool IsValidGitHubRepo(string repo)=>!string.IsNullOrWhiteSpace(repo)&&RepoRegex.IsMatch(repo.Trim())&&!repo.Contains("..",StringComparison.Ordinal);
@@ -175,12 +176,13 @@ internal static class UpdateProviderCatalog {
         return (tag,responseEtag);
     }
 
-    internal static (string AssetName,string AssetUrl,bool HasChecksums) SelectGitHubAsset(JsonElement root,string repo,Architecture arch){
+    internal static (string AssetName,string AssetUrl,bool HasChecksums,string ChecksumsUrl) SelectGitHubAsset(JsonElement root,string repo,Architecture arch){
         if(!IsValidGitHubRepo(repo)||root.ValueKind!=JsonValueKind.Object||
            !root.TryGetProperty("assets",out var assets)||assets.ValueKind!=JsonValueKind.Array)
-            return (null,null,false);
+            return (null,null,false,null);
         string expectedPrefix="https://github.com/"+repo.Trim()+"/releases/download/";
         bool hasChecksums=false;
+        string checksumsUrl=null;
         string bestName=null,bestUrl=null;
         int bestScore=-1;
         bool wantArm=arch==Architecture.Arm64;
@@ -191,7 +193,7 @@ internal static class UpdateProviderCatalog {
             if(string.IsNullOrEmpty(name)||name.Length>180||string.IsNullOrEmpty(url)||url.Length>512)continue;
             if(!url.StartsWith(expectedPrefix,StringComparison.OrdinalIgnoreCase))continue;
             string low=name.ToLowerInvariant();
-            if(low.Contains("sha256",StringComparison.Ordinal)||low.Contains("checksum",StringComparison.Ordinal)){hasChecksums=true;continue;}
+            if(low.Contains("sha256",StringComparison.Ordinal)||low.Contains("checksum",StringComparison.Ordinal)){hasChecksums=true;checksumsUrl??=url;continue;}
             if(!(low.EndsWith(".exe",StringComparison.Ordinal)||low.EndsWith(".msi",StringComparison.Ordinal)||low.EndsWith(".zip",StringComparison.Ordinal)))continue;
             if(low.Contains("linux",StringComparison.Ordinal)||low.Contains("darwin",StringComparison.Ordinal)||low.Contains("macos",StringComparison.Ordinal))continue;
             bool isArm=low.Contains("arm64",StringComparison.Ordinal)||low.Contains("aarch64",StringComparison.Ordinal);
@@ -203,7 +205,117 @@ internal static class UpdateProviderCatalog {
             if(low.EndsWith(".exe",StringComparison.Ordinal)||low.EndsWith(".msi",StringComparison.Ordinal))score+=2;
             if(score>bestScore){bestScore=score;bestName=name;bestUrl=url;}
         }
-        return (bestName,bestUrl,hasChecksums);
+        return (bestName,bestUrl,hasChecksums,checksumsUrl);
+    }
+
+    internal sealed record GitHubDownloadResult(bool Ok,string SavedPath,bool Sha256Verified,string Sha256,string ErrorCode);
+
+    internal static bool IsSafeDownloadRedirect(Uri uri){
+        if(uri==null||!uri.IsAbsoluteUri||!string.Equals(uri.Scheme,"https",StringComparison.OrdinalIgnoreCase))return false;
+        if(uri.IsLoopback||IPAddress.TryParse(uri.Host,out _))return false;
+        string host=uri.Host.ToLowerInvariant();
+        return host=="github.com"||host=="objects.githubusercontent.com"||host=="release-assets.githubusercontent.com";
+    }
+
+    internal static string ParseExpectedSha256(string checksumsText,string assetName){
+        if(string.IsNullOrWhiteSpace(checksumsText)||string.IsNullOrWhiteSpace(assetName))return null;
+        foreach(string line in checksumsText.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+            var m=Regex.Match(line,@"^([0-9a-fA-F]{64})\s+\*?(.+)$");
+            if(!m.Success)continue;
+            string file=m.Groups[2].Value.Trim().TrimStart('.','/','\\');
+            if(string.Equals(file,assetName,StringComparison.OrdinalIgnoreCase)||
+               string.Equals(Path.GetFileName(file),assetName,StringComparison.OrdinalIgnoreCase))
+                return m.Groups[1].Value.ToLowerInvariant();
+        }
+        return null;
+    }
+
+    static async Task<HttpResponseMessage> SendSafeGitHubAsync(HttpClient http,string url,CancellationToken token){
+        Uri current=new(url);
+        for(int hop=0;hop<=2;hop++){
+            if(!IsSafeDownloadRedirect(current))throw new InvalidOperationException("unsafeHost");
+            using var req=new HttpRequestMessage(HttpMethod.Get,current);
+            var resp=await http.SendAsync(req,HttpCompletionOption.ResponseHeadersRead,token).ConfigureAwait(false);
+            if((int)resp.StatusCode is >=300 and <=399&&resp.Headers.Location!=null){
+                Uri next=resp.Headers.Location.IsAbsoluteUri?resp.Headers.Location:new Uri(current,resp.Headers.Location);
+                resp.Dispose();
+                if(!IsSafeDownloadRedirect(next))throw new InvalidOperationException("unsafeRedirect");
+                current=next;
+                continue;
+            }
+            return resp;
+        }
+        throw new InvalidOperationException("tooManyRedirects");
+    }
+
+    internal static async Task<GitHubDownloadResult> DownloadGitHubAssetAsync(
+        string repo,string assetName,string assetUrl,string checksumsUrl,string destDir,
+        CancellationToken token,HttpClient client=null){
+        if(!IsValidGitHubRepo(repo)||string.IsNullOrWhiteSpace(assetName)||assetName.IndexOfAny(['\\','/',':','*','?','"','<','>','|'])>=0||
+           assetName is "." or ".."||string.IsNullOrWhiteSpace(assetUrl))
+            return new(false,null,false,null,"invalidArgs");
+        string expectedPrefix="https://github.com/"+repo.Trim()+"/releases/download/";
+        if(!assetUrl.StartsWith(expectedPrefix,StringComparison.OrdinalIgnoreCase))
+            return new(false,null,false,null,"unsafeUrl");
+        if(!string.IsNullOrEmpty(checksumsUrl)&&!checksumsUrl.StartsWith(expectedPrefix,StringComparison.OrdinalIgnoreCase))
+            return new(false,null,false,null,"unsafeUrl");
+        if(string.IsNullOrWhiteSpace(destDir)||!FileGuard.SafeDirectory(destDir))
+            return new(false,null,false,null,"unsafeDest");
+
+        var http=client??GhHttp.Value;
+        string expectedSha=null;
+        if(!string.IsNullOrEmpty(checksumsUrl)){
+            try{
+                using var csResp=await SendSafeGitHubAsync(http,checksumsUrl,token).ConfigureAwait(false);
+                if(!csResp.IsSuccessStatusCode)return new(false,null,false,null,"checksumUnavailable");
+                using var csStream=await csResp.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+                using var ms=new MemoryStream();
+                var buf=new byte[8192];
+                int read;
+                while((read=await csStream.ReadAsync(buf,token).ConfigureAwait(false))>0){
+                    if(ms.Length+read>262144)return new(false,null,false,null,"checksumTooLarge");
+                    ms.Write(buf,0,read);
+                }
+                expectedSha=ParseExpectedSha256(System.Text.Encoding.UTF8.GetString(ms.ToArray()),assetName);
+                if(expectedSha==null)return new(false,null,false,null,"checksumMissingEntry");
+            }catch(InvalidOperationException ex){return new(false,null,false,null,ex.Message);}
+            catch(HttpRequestException){return new(false,null,false,null,"network");}
+        }
+
+        string destPath=Path.Combine(destDir,assetName);
+        if(File.Exists(destPath)||Directory.Exists(destPath))return new(false,null,false,null,"alreadyExists");
+        string tmp=destPath+"."+Guid.NewGuid().ToString("N")+".tmp";
+        const long MaxBytes=250L*1024*1024;
+        try{
+            using var resp=await SendSafeGitHubAsync(http,assetUrl,token).ConfigureAwait(false);
+            if(!resp.IsSuccessStatusCode)return new(false,null,false,null,"downloadFailed");
+            using var stream=await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            using var hasher=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            long written=0;
+            using(var fs=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                var buf=new byte[65536];
+                int read;
+                while((read=await stream.ReadAsync(buf,token).ConfigureAwait(false))>0){
+                    written+=read;
+                    if(written>MaxBytes)throw new InvalidOperationException("tooLarge");
+                    hasher.AppendData(buf,0,read);
+                    await fs.WriteAsync(buf.AsMemory(0,read),token).ConfigureAwait(false);
+                }
+            }
+            string actualSha=Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+            if(expectedSha!=null&&!string.Equals(actualSha,expectedSha,StringComparison.OrdinalIgnoreCase)){
+                try{File.Delete(tmp);}catch{}
+                return new(false,null,false,actualSha,"checksumMismatch");
+            }
+            File.Move(tmp,destPath,overwrite:false);
+            return new(true,destPath,expectedSha!=null,actualSha,null);
+        }catch(InvalidOperationException ex){
+            try{if(File.Exists(tmp))File.Delete(tmp);}catch{}
+            return new(false,null,false,null,ex.Message);
+        }catch(Exception ex) when(ex is HttpRequestException or IOException or UnauthorizedAccessException){
+            try{if(File.Exists(tmp))File.Delete(tmp);}catch{}
+            return new(false,null,false,null,ex is HttpRequestException?"network":"ioError");
+        }
     }
 
     static readonly Lazy<HttpClient> GhHttp=new(()=>CreateGhHttp());
@@ -240,8 +352,8 @@ internal static class UpdateProviderCatalog {
                     string notes=doc.RootElement.TryGetProperty("body",out var b)&&b.ValueKind==JsonValueKind.String
                         ?SupportDiagnostics.DisplayLine(b.GetString()).Trim():"";
                     if(notes.Length>320)notes=notes[..(char.IsHighSurrogate(notes[319])?319:320)]+"…";
-                    var (assetName,assetUrl,hasChecksums)=SelectGitHubAsset(doc.RootElement,item.Repo,RuntimeInformation.OSArchitecture);
-                    next=next with {LatestTag=tag,ETag=etag is {Length:<=256}?etag:null,Notes=notes,AssetName=assetName,AssetUrl=assetUrl,HasChecksums=hasChecksums};
+                    var (assetName,assetUrl,hasChecksums,checksumsUrl)=SelectGitHubAsset(doc.RootElement,item.Repo,RuntimeInformation.OSArchitecture);
+                    next=next with {LatestTag=tag,ETag=etag is {Length:<=256}?etag:null,Notes=notes,AssetName=assetName,AssetUrl=assetUrl,HasChecksums=hasChecksums,ChecksumsUrl=checksumsUrl};
                 }else if(resp.StatusCode!=HttpStatusCode.NotModified||req.Headers.IfNoneMatch.Count==0){
                     anyErr=true;updatedList.Add(item);continue;
                 }

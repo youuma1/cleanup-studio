@@ -662,7 +662,7 @@ internal static partial class AiRadar {
     static string ComfyComponent(string root,string path){
         foreach(var part in Path.GetRelativePath(root,path).Split(Path.DirectorySeparatorChar)){
             string key=part.ToLowerInvariant();
-            if(key is "checkpoints" or "loras" or "vae" or "controlnet" or "clip" or "embeddings" or "unet" or "diffusion_models" or "text_encoders")return key;
+            if(key is "checkpoints" or "loras" or "lora" or "vae" or "controlnet" or "clip" or "embeddings" or "unet" or "diffusion_models" or "text_encoders" or "stable-diffusion" or "esrgan")return key;
         }
         return null;
     }
@@ -752,7 +752,7 @@ internal static partial class AiRadar {
                 if(logicalBytes<minBytes)return;
                 result.Items.Add(new AiRadarItem{
                     Platform=platform,
-                    ComponentFolder=platform=="ComfyUI"?ComfyComponent(root,primary.Path):null,
+                    ComponentFolder=platform is "ComfyUI" or "Stable Diffusion WebUI"?ComfyComponent(root,primary.Path):null,
                     Kind=isComponent?"component":"model",
                     InventoryOnly=inventoryOnly||forceReadOnly,
                     Format=format,

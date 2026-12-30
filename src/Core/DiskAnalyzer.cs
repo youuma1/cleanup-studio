@@ -642,12 +642,19 @@ namespace CleanupStudio {
             var otherExts=new Dictionary<string,(long Bytes,long Files)>(StringComparer.OrdinalIgnoreCase);
             var catHeaps=new TopFileHeap[CategoryCount];
             for(int c=0;c<CategoryCount;c++)catHeaps[c]=new TopFileHeap(DefaultCategoryTopFilesLimit);
+            var seenFileIds=new System.Collections.Concurrent.ConcurrentDictionary<FileGuard.FileKey,byte>();
 
             void RecordFile(ref ScanFileView view,DiskNode node,TopFileHeap tHeap,TopFileHeap sHeap,
                 TopFileHeap[] rHeaps,TopFileHeap[] cHeaps,long[] cBytes,long[] cFiles,
                 List<ScanEntry> clouds,Dictionary<string,(long Bytes,long Files)> otherMap,LivePreviewTop3 preview) {
                 // Cloud placeholders contribute their logical length without opening the content.
                 if(view.CloudOnly)Interlocked.Add(ref stats.Bytes,view.LogicalBytes-view.LocalBytes);
+                else if(view.Id.Valid && view.LocalBytes>0 && seenFileIds.Count<2_000_000 && !seenFileIds.TryAdd(view.Id,0)) {
+                    // Hardlink pointing to an already-counted NTFS file identity: do not double-count physical bytes.
+                    Interlocked.Increment(ref stats.HardlinkDuplicates);
+                    long phys=(view.Attributes&0xA00u)!=0 && view.AllocatedBytes<view.LocalBytes ? view.AllocatedBytes : view.LocalBytes;
+                    Interlocked.Add(ref stats.HardlinkSavedBytes,phys);
+                }
                 int catIdx=ClassifyCategoryIndex(view.Name);
                 node.AddFile(catIdx,view.LogicalBytes);
                 cBytes[catIdx]+=view.LogicalBytes;

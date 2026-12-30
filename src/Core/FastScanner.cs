@@ -16,10 +16,12 @@ namespace CleanupStudio {
         public long Files, Bytes, Visited, Skipped, Errors;
         public long Directories, AccessDenied, ReparseSkipped, CloudOnly, CloudLogical, CloudPhysical;
         public long SparseCompressedCount, SparseCompressedLogical, SparseCompressedPhysical;
+        public long HardlinkDuplicates, HardlinkSavedBytes;
         internal object Breakdown=>new {
             accessDenied=AccessDenied,reparseSkipped=ReparseSkipped,cloudOnly=CloudOnly,
             cloudLogical=CloudLogical,cloudPhysical=CloudPhysical,
-            sparseCompressed=SparseCompressedCount,sparseLogical=SparseCompressedLogical,sparsePhysical=SparseCompressedPhysical
+            sparseCompressed=SparseCompressedCount,sparseLogical=SparseCompressedLogical,sparsePhysical=SparseCompressedPhysical,
+            hardlinkDuplicates=HardlinkDuplicates,hardlinkSavedBytes=HardlinkSavedBytes
         };
         public bool RootUnavailable;
         public readonly List<string> Details=new List<string>();

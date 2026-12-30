@@ -512,9 +512,10 @@ internal static partial class AiRadar {
             AddWeightRoot(Path.Combine(options.UserProfile,"invokeai","models"),"InvokeAI",ModelExtensions);
             AddWeightRoot(Path.Combine(options.UserProfile,"SwarmUI","Models"),"SwarmUI",ModelExtensions);
             AddWeightRoot(Path.Combine(options.UserProfile,"SwarmUI","dlbackend","ComfyUI","models"),"SwarmUI",ModelExtensions);
-            AddWeightRoot(Path.Combine(options.UserProfile,"stable-diffusion-webui-forge","models"),"GGUF / Models",ModelExtensions);
-            AddWeightRoot(Path.Combine(options.UserProfile,"stable-diffusion-webui-reForge","models"),"GGUF / Models",ModelExtensions);
-            AddWeightRoot(Path.Combine(options.UserProfile,"sd-next","models"),"GGUF / Models",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,"stable-diffusion-webui-forge","models"),"Stable Diffusion WebUI",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,"stable-diffusion-webui-reForge","models"),"Stable Diffusion WebUI",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,"sd-next","models"),"Stable Diffusion WebUI",ModelExtensions);
+            AddWeightRoot(Path.Combine(options.UserProfile,"stable-diffusion-webui","models"),"Stable Diffusion WebUI",ModelExtensions);
             AddWeightRoot(Path.Combine(options.UserProfile,".cache","whisper"),"Whisper / Audio",ModelExtensions);
             AddWeightRoot(Path.Combine(options.UserProfile,".cache","tts"),"Whisper / Audio",ModelExtensions);
         }
@@ -561,10 +562,9 @@ internal static partial class AiRadar {
         if(!string.IsNullOrWhiteSpace(options.LocalAppData))TryAddRoot(janRoots,Path.Combine(options.LocalAppData,"Jan","data","models"));
         foreach(var root in janRoots){ReportStage("scan","Jan");ScanWeightDirectory(root,"Jan",LmStudioExtensions,options.MinModelBytes,result,seenPaths,token);NotifyFound();}
 
-        // 6. KoboldCpp & Stable Diffusion / generic GGUF + user custom folders
+        // 6. KoboldCpp & generic GGUF + user custom folders
         if(!string.IsNullOrWhiteSpace(options.UserProfile)){
             TryAddRoot(koboldRoots,Path.Combine(options.UserProfile,"koboldcpp","models"));
-            TryAddRoot(modelRoots,Path.Combine(options.UserProfile,"stable-diffusion-webui","models"));
             TryAddRoot(modelRoots,Path.Combine(options.UserProfile,"models"));
         }
         foreach(var (folder,index) in (options.CustomFolders??[]).Select((path,index)=>(path,index)).OrderBy(x=>x.path?.Length)){
