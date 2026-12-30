@@ -3,11 +3,18 @@
  import {t} from './locale.svelte'
  let {busy=$bindable()}:{busy:string}=$props()
  const labels:Record<string,string>={clean:'Clean & Safe',dev:'Developer',gaming:'Gaming & Speed',privacy:'Fewer recommendations',minimal:'Minimalism',battery:'Laptop & Battery'}
- type Summary={items:{id:string,status:string}[],profiles:string[],rules:{mask:string,days:number}[],sets:number,pins:string[],skips:string[]}
+ type Summary={items:{id:string,status:string}[],profiles:string[],rules:{mask:string,days:number,depth?:number}[],sets:number,pins:string[],skips:string[]}
  let profiles=$state<string[]>([]),result=$state<Summary>(),message=$state(''),limit=$state(40)
+ let selected=$state<string[]>([])
+ async function script(){
+  if(busy)return
+  busy='environment'
+  try{if(await call<boolean>('env.script',{ids:selected}))message=t('Saved')}
+  catch(e){if(e!==-32800)message=t('Operation unavailable or failed')}finally{busy=''}
+ }
  async function run(save:boolean){
   if(busy)return
-  busy='environment';result=undefined;message='';limit=40
+  busy='environment';result=undefined;message='';limit=40;selected=[]
   try{
    result=save?await call<Summary>('env.export',{profiles}):await call<Summary>('env.preview')
    message=t(save?'Export preset':'Preview')
@@ -27,9 +34,11 @@
  <div role="status">{busy==='environment'?t('Checking…'):message}</div>
  {#if result}
   <p>{t('Quick profiles')} · {result.profiles.map(x=>t(labels[x])).join(', ')||'—'} · {t('Cleanup')} × {result.sets}</p>
-  <p>{t('Custom cleanup rules')} · {result.rules.map(r=>r.mask+' > '+r.days).join(', ')||'—'}</p>
+  <p>{t('Custom cleanup rules')} · {result.rules.map(r=>r.mask+' > '+r.days+' · '+t('Subfolder depth')+' '+(r.depth??0)).join(', ')||'—'}</p>
   <p>{t('Pinned')} · {result.pins.join(', ')||'—'}</p><p>{t('Skipped')} · {result.skips.join(', ')||'—'}</p>
-  {#each result.items.slice(0,limit) as item}<div class="entry"><b>{item.id}</b><span>{t(item.status)}</span></div>{/each}
+  <button disabled={!!busy||!selected.length||selected.length>500} onclick={script}>{t('Save install script (.ps1)')} ({selected.length})</button>
+  {#each result.items.slice(limit-40,limit) as item}<div class="entry"><label>{#if item.status==='Missing locally'}<input type="checkbox" value={item.id} bind:group={selected}/>{/if}<b>{item.id}</b></label><span>{t(item.status)}</span></div>{/each}
+   {#if limit>40}<button onclick={()=>limit-=40}>{t('Previous page')}</button>{/if}
   {#if result.items.length>limit}<button onclick={()=>limit+=40}>+ {result.items.length-limit}</button>{/if}
  {/if}
 </details>

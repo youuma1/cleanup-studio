@@ -1041,5 +1041,6 @@
   "Git status": "Статус Git",
   "Missing locally": "Не найдено локально",
   "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "Пакеты WinGet, закрепления, пропущенные версии и простые маски (*.ext). Только просмотр. Доступность не проверяется.",
-  "Subfolder depth": "Глубина вложенности"
+  "Subfolder depth": "Глубина вложенности",
+  "Save install script (.ps1)": "Сохранить скрипт установки (.ps1)"
 }

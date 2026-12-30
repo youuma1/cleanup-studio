@@ -219,6 +219,7 @@ async function dispatch(method:string,p:Params){
   return before===after?[]:[{name:'Example Sync',source:'HkcuRun',change:'Changed',before,after},
    {name:'Example Updater',source:'ScheduledTask',change:before?'New':'Removed',before:before?null:true,after:after?null:true}]
  }
+ case 'env.script':simulated(prefs.dict['Demo only. No file was saved.']);return false
  case 'env.export':simulated(prefs.dict['Demo only. No file was saved.']);return {items:[{id:'Git.Git',status:'Installed'}],profiles:p.profiles,sets:1,rules:filters.map(({mask,days})=>({mask,days})),pins:[],skips:[]}
  case 'env.preview':return {items:[{id:'Git.Git',status:'Installed'},{id:'Microsoft.PowerToys',status:'Missing locally'},{id:'Example.Editor',status:'Conflict'}],profiles:['dev'],sets:1,rules:[{mask:'*.tmp',days:30}],pins:['Example.Editor 2.0'],skips:[]}
  case 'filters.move':return {moved:1}

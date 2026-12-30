@@ -1041,5 +1041,6 @@
   "Git status": "Git の状態",
   "Missing locally": "ローカルにありません",
   "WinGet inventory, pins, skipped versions and simple masks (*.ext). Preview only. Availability is not checked.": "WinGet パッケージ、ピン、スキップしたバージョンと簡単なパターン (*.ext)。プレビューのみ。入手可否は未確認です。",
-  "Subfolder depth": "サブフォルダーの深さ"
+  "Subfolder depth": "サブフォルダーの深さ",
+  "Save install script (.ps1)": "インストールスクリプトを保存 (.ps1)"
 }
