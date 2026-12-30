@@ -30,26 +30,22 @@
   if(k.includes('llama'))return 'var(--c-cyan)'
   return 'var(--c-indigo)'
  }
- function detectQuant(name:string,gguf?:GgufMeta|null){
-  if(gguf?.quant)return gguf.quant
-  const m=/(?:^|[._\-:\s])(IQ[1-4]_(?:XXS|XS|S|M|NL)|Q[2-8]_(?:K_(?:S|M|L)|[01K])|Q[2-8]|FP16|BF16|FP8|F16|F32|INT[48])(?=$|[._\-:\s])/i.exec(name)
-  return m?m[1].toUpperCase():''
- }
- let ctxK=$state(8),kvQ8=$state(true)
+ import {detectQuant,variants,memoryEstimate} from './model-memory'
+ let ctxK=$state(8),cache=$state('q8')
+ const families=$derived(privacy?[]:variants(scan?.rows??[]))
  function estimateFit(r:Row,hw?:Hardware|null){
   if(r.kind!=='model'||!hw||(hw.ramBytes<=0&&hw.vramBytes<=0))return null
   const w=r.cloudOnly?(r.logicalBytes??0):r.bytes
   if(w<=0)return null
-  const kvPer1k=r.gguf?.kvPer1k&&r.gguf.kvPer1k>0?r.gguf.kvPer1k:Math.max(32*1024*1024,Math.round(w/64))
-  const kv=Math.round(kvPer1k*ctxK*(kvQ8?0.53:1))
-  const est=Math.round(w*1.06)+kv+256*1024*1024
+  const {kv,est}=memoryEstimate(w,r.gguf?.kvPer1k??0,ctxK,cache)
+  if(!Number.isSafeInteger(est))return null
   const usableVram=hw.vramBytes*0.9
   const usableRam=hw.ramBytes*0.8
-  if(hw.vramBytes>=1024**3&&est<=usableVram)return {est,label:t('Fits VRAM'),tone:'var(--c-emerald)'}
-  if(hw.vramBytes>=1024**3&&est<=usableVram+usableRam)return {est,label:t('GPU + RAM'),tone:'var(--c-sky)'}
-  if(est<=usableRam)return {est,label:t('CPU RAM'),tone:'var(--c-amber)'}
-  if(est<=hw.ramBytes+hw.vramBytes)return {est,label:t('Tight fit'),tone:'var(--c-amber)'}
-  return {est,label:t('Too large'),tone:'var(--c-coral)'}
+  if(hw.vramBytes>=1024**3&&est<=usableVram)return {est,kv,label:t('Fits VRAM'),tone:'var(--c-emerald)'}
+  if(hw.vramBytes>=1024**3&&est<=usableVram+usableRam)return {est,kv,label:t('GPU + RAM'),tone:'var(--c-sky)'}
+  if(est<=usableRam)return {est,kv,label:t('CPU RAM'),tone:'var(--c-amber)'}
+  if(est<=hw.ramBytes+hw.vramBytes)return {est,kv,label:t('Tight fit'),tone:'var(--c-amber)'}
+  return {est,kv,label:t('Too large'),tone:'var(--c-coral)'}
  }
 
  let scan=$state<Scan>()
@@ -421,13 +417,12 @@
    </div>
    <div class="hw-controls">
     <label class="hw-ctl"><span>{t('Context')}</span>
-     <select aria-label={t('Context')} bind:value={ctxK}>
-      {#each [4,8,16,32] as n}<option value={n}>{n+'K'}</option>{/each}
-     </select>
+     <input type="range" min="1" max="128" step="1" bind:value={ctxK} aria-label={t('Context')} aria-valuetext={ctxK+'K'}/>
+     <b>{ctxK}K</b>
     </label>
     <label class="hw-ctl"><span>{t('KV cache')}</span>
-     <select aria-label={t('KV cache')} value={kvQ8?'q8':'fp16'} onchange={e=>kvQ8=e.currentTarget.value==='q8'}>
-      {#each [['q8','Q8_0'],['fp16','FP16']] as [val,lbl]}<option value={val}>{lbl}</option>{/each}
+     <select aria-label={t('KV cache')} bind:value={cache}>
+      {#each [['q4','Q4_0'],['q8','Q8_0'],['fp16','FP16']] as [val,lbl]}<option value={val}>{lbl}</option>{/each}
      </select>
     </label>
    </div>
@@ -435,6 +430,20 @@
   </div>
  {/if}
 
+ {#if families.length}
+  <details class="blob-card variants">
+   <summary>{t('Possible quantization variants')} · {families.length}</summary>
+   <p>{t('Matched by name. These are not verified duplicates.')}</p>
+   {#each families as family}
+    <article>
+     {#each family as model}
+      <div><strong>{model.name}</strong> · {model.platform} · {model.gguf?.quant} · {size(model.logicalBytes??model.bytes)}
+       {#if model.sharedBlobs||model.linked} · {t('Shared layers')}{/if}</div>
+     {/each}
+    </article>
+   {/each}
+  </details>
+ {/if}
  {#if hasShared}
   <details class="blob-card" bind:open={graphOpen}><summary>{t('Shared layer graph')} · {size(scan.sharedBytes)}</summary>
    {#if graphOpen}
@@ -539,7 +548,8 @@
        <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
        {#if r.gguf?.arch}<span class="tag muted">{r.gguf.arch}{#if r.gguf.paramsLabel} · {r.gguf.paramsLabel}{/if}</span>{/if}
        {#if quant}<span class="pill-badge" style:--tone="var(--c-violet)">{quant}</span>{/if}
-       {#if fit}<span class="pill-badge" style:--tone={fit.tone} title={t('Approximate memory estimate (weights + KV cache + runtime overhead).')}>{fit.label} · ~{size(fit.est)}</span>{/if}
+       {#if fit}<span class="pill-badge" style:--tone={fit.tone} title={t('Approximate memory estimate (weights + KV cache + runtime overhead).')}>{fit.label} · ~{size(fit.est)} · KV {size(fit.kv)}</span>
+       {#if r.gguf?.ctx&&ctxK*1024>r.gguf.ctx}<span class="tag warn-tag">{t('Context')} &gt; {r.gguf.ctx}</span>{/if}{/if}
        {#if r.format==='ollama-orphan'}<span class="tag warn-tag">{t('Orphan blob')}</span>{/if}
        <span class="tag muted">{r.format}</span>
        {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
@@ -664,6 +674,9 @@
  .summary-grid div{display:flex;align-items:baseline;gap:6px}
  .summary-grid small{font-size:12px}
  .summary-grid b{font-size:14px;color:var(--ink);white-space:nowrap}
+ .variants article{padding:10px;overflow-wrap:anywhere;line-height:1.6}
+ .hw-ctl input[type=range]{width:128px;accent-color:var(--blue)}
+ .hw-ctl b{min-width:4ch;font-variant-numeric:tabular-nums}
  .hw-bar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px 14px;margin:6px 0 10px;border-radius:14px;background:var(--panel);border:1px solid var(--hairline)}
  .hw-specs,.hw-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .hw-controls{margin-left:auto}

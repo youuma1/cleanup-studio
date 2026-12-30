@@ -1021,5 +1021,7 @@
   "Top extensions in Other": "Крупнейшие расширения в «Прочее»",
   "No extension": "Без расширения",
   "Close app to clean": "Закройте приложение для очистки",
-  "Permanent deletion only": "Только безвозвратное удаление"
+  "Permanent deletion only": "Только безвозвратное удаление",
+  "Possible quantization variants": "Возможные варианты квантования",
+  "Matched by name. These are not verified duplicates.": "Совпадение по имени. Это не подтверждённые дубликаты."
 }

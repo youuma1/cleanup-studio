@@ -194,6 +194,8 @@ for(const [i,part] of ['checkpoints','loras','vae','controlnet','TorchHub'].entr
    exclusiveBytes:i===4?0:bytes,otherModelRefs:0,relation:i===4?'hardlink':'unique',
    linked:i===4,blocked:false,canQuarantine:true,canDelete:true,directOnly:false,blockReason:null,format:i===4?'BIN':'SafeTensors',gguf:null})
 }
+models.push({...models[0],id:'atlas-q4',name:'Atlas-Q4_K_M.gguf',path:'C:\\Models\\Atlas-Q4_K_M.gguf',
+ bytes:19*GB,logicalBytes:19*GB,exclusiveBytes:19*GB,uniqueBytes:19*GB,relation:'unique',gguf:{...models[0].gguf!,quant:'Q4_K_M'}})
 models.push({...models[0],id:'cloud',name:'Aurora.gguf',path:'C:\\Cloud\\Aurora.gguf',
  platform:'Local',cloudOnly:true,blocked:true,canQuarantine:false,canDelete:false,directOnly:false,blockReason:'cloud',logicalBytes:20*GB,bytes:0,uniqueBytes:0,
  exclusiveBytes:0,otherModelRefs:0,relation:'unique'})

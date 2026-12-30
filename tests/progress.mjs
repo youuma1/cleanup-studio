@@ -8,6 +8,11 @@ for(const [code,values] of Object.entries(translations)){
  assert.deepEqual(decoded,JSON.parse(readFileSync(new URL('../locales/'+code+'.json',import.meta.url))))
 }
 import {readFileSync} from 'node:fs'
+import {memoryEstimate,variants} from '../ui/model-memory.ts'
+assert.deepEqual(['fp16','q8','q4'].map(q=>memoryEstimate(1024,64,2,q).kv),[128,68,36])
+const variant=(quant,arch='llama')=>({kind:'model',name:'Atlas-7B-'+quant+'.gguf',gguf:{quant,arch,paramsLabel:'7B'}})
+assert.equal(variants([variant('Q4_K_M'),variant('Q5_K_M'),variant('Q8_0','other'),{...variant('Q6_K'),partial:true}])[0].length,2)
+assert.equal(variants([variant('Q4_K_M'),variant('Q4_K_M')]).length,0)
 import {searchMatcher} from '../ui/command-search.ts'
 assert(searchMatcher('MANUEL parametres')('Paramètres manuel.pdf'))
 assert(searchMatcher('  ')('設定'))

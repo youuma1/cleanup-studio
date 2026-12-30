@@ -1021,5 +1021,7 @@
   "Top extensions in Other": "Größte Erweiterungen in „Sonstiges“",
   "No extension": "Ohne Erweiterung",
   "Close app to clean": "App zum Bereinigen schließen",
-  "Permanent deletion only": "Nur dauerhaftes Löschen"
+  "Permanent deletion only": "Nur dauerhaftes Löschen",
+  "Possible quantization variants": "Mögliche Quantisierungsvarianten",
+  "Matched by name. These are not verified duplicates.": "Nach Namen gruppiert. Keine bestätigten Duplikate."
 }

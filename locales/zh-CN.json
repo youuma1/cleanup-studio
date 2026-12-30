@@ -1021,5 +1021,7 @@
   "Top extensions in Other": "“其他”中占比最高的扩展名",
   "No extension": "无扩展名",
   "Close app to clean": "请关闭应用后再清理",
-  "Permanent deletion only": "仅支持永久删除"
+  "Permanent deletion only": "仅支持永久删除",
+  "Possible quantization variants": "可能的量化版本",
+  "Matched by name. These are not verified duplicates.": "按名称匹配，未确认是重复文件。"
 }

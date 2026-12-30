@@ -1021,5 +1021,7 @@
   "Top extensions in Other": "Top extensions in Other",
   "No extension": "No extension",
   "Close app to clean": "Close app to clean",
-  "Permanent deletion only": "Permanent deletion only"
+  "Permanent deletion only": "Permanent deletion only",
+  "Possible quantization variants": "Possible quantization variants",
+  "Matched by name. These are not verified duplicates.": "Matched by name. These are not verified duplicates."
 }

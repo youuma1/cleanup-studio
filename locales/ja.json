@@ -1021,5 +1021,7 @@
   "Top extensions in Other": "「その他」の上位拡張子",
   "No extension": "拡張子なし",
   "Close app to clean": "アプリを閉じてからクリーンアップ",
-  "Permanent deletion only": "完全削除のみ"
+  "Permanent deletion only": "完全削除のみ",
+  "Possible quantization variants": "量子化違いの候補",
+  "Matched by name. These are not verified duplicates.": "名前による照合です。重複は未確認です。"
 }

@@ -107,6 +107,12 @@ with sync_playwright() as pw:
                 expect(button('Move to Quarantine')).to_have_count(0)
                 layout(page,path.stem+' cache inspector')
             if key == 'AI Radar':
+                page.locator('.variants summary').click()
+                expect(page.locator('.variants article')).to_contain_text('Atlas-Q4_K_M')
+                page.locator('.variants summary').click()
+                page.get_by_role('slider', name=t['Context']).press('End')
+                page.get_by_role('combobox', name=t['KV cache']).select_option('q4')
+                expect(page.locator('.hw-ctl b')).to_have_text('128K')
                 search = page.get_by_role('searchbox', name=t['Search'])
                 search.fill('__no_matches__')
                 button('Safe Reclaim Plan').press('Enter')

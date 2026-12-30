@@ -1021,5 +1021,7 @@
   "Top extensions in Other": "Největší přípony v kategorii Ostatní",
   "No extension": "Bez přípony",
   "Close app to clean": "Pro vyčištění zavřete aplikaci",
-  "Permanent deletion only": "Pouze trvalé smazání"
+  "Permanent deletion only": "Pouze trvalé smazání",
+  "Possible quantization variants": "Možné varianty kvantizace",
+  "Matched by name. These are not verified duplicates.": "Shoda podle názvu. Duplicity nejsou potvrzeny."
 }

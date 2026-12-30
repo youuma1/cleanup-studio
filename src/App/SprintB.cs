@@ -167,7 +167,8 @@ internal sealed partial class Shell {
         string activePlatform="";
         int foundModels=0,foundTotal=0;
         long foundBytes=0;
-        var pendingBatch=new List<object>(16);
+        // Only the largest 40 items can survive the UI's running top 40.
+        var pendingBatch=new PriorityQueue<object,long>(41);
         object batchGate=new();
         void FlushBatch(bool force){
             object[] send=null;
@@ -178,7 +179,7 @@ internal sealed partial class Shell {
                 long now=Environment.TickCount64;
                 if(!force&&now-lastBatchTick<120)return;
                 lastBatchTick=now;
-                send=pendingBatch.ToArray();
+                send=pendingBatch.UnorderedItems.Select(x=>x.Element).ToArray();
                 pendingBatch.Clear();
                 modelsSnapshot=foundModels;
                 bytesSnapshot=foundBytes;
@@ -191,7 +192,7 @@ internal sealed partial class Shell {
                 ordinal=foundTotal++;
                 if(item.Kind=="model")foundModels++;
                 foundBytes+=item.LogicalBytes;
-                pendingBatch.Add(new {
+                pendingBatch.Enqueue(new {
                     id=item.Id,
                     platform=item.Platform,
                     kind=item.Kind,
@@ -200,7 +201,8 @@ internal sealed partial class Shell {
                     bytes=item.SizeBytes,
                     logicalBytes=item.LogicalBytes,
                     cloudOnly=item.CloudOnly
-                });
+                },item.LogicalBytes);
+                if(pendingBatch.Count>40)pendingBatch.Dequeue();
             }
             FlushBatch(false);
         }
