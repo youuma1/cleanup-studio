@@ -10,11 +10,13 @@ Uses Playwright + system Microsoft Edge to render vector-crisp, anti-aliased PNG
 """
 from __future__ import annotations
 
+import io
 import pathlib
 import shutil
 import struct
 import sys
 import zlib
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -67,6 +69,17 @@ def optimize_png(png: bytes) -> bytes:
     packed_idat = struct.pack(">I", len(best)) + idat_chunk + struct.pack(">I", zlib.crc32(idat_chunk) & 0xFFFFFFFF)
     out = b"\x89PNG\r\n\x1a\n" + b"".join(other_before) + packed_idat + b"".join(other_after)
     return out if len(out) < len(png) else png
+
+
+def optimize_ico_png(png: bytes) -> bytes:
+    """Compact PNG layer for app.ico: indexed 8-bit PNG with full alpha when smaller."""
+    base = optimize_png(png)
+    im = Image.open(io.BytesIO(base)).convert("RGBA")
+    q = im.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    buf = io.BytesIO()
+    q.save(buf, format="PNG", optimize=True, compress_level=9)
+    cand = optimize_png(buf.getvalue())
+    return cand if len(cand) < len(base) else base
 
 
 def pack_ico(layers: list[tuple[int, bytes]]) -> bytes:
@@ -266,7 +279,7 @@ def main() -> int:
                     f'<!doctype html><html><body style="margin:0;width:{sz}px;height:{sz}px;overflow:hidden;background:transparent">'
                     f'<div style="width:{sz}px;height:{sz}px">{svg}</div></body></html>'
                 )
-                png = optimize_png(page.screenshot(type="png", omit_background=True))
+                png = optimize_ico_png(page.screenshot(type="png", omit_background=True))
                 layers.append((sz, png))
 
             ico_bytes = pack_ico(layers)
