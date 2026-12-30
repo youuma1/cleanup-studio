@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Added 32 local cleanup rules with confirmed folders, filename wildcards, age cutoffs and read-only previews of direct children. Rules never run on a schedule.
+- Compare up to six local startup snapshots, including third-party service start modes. Only changes recorded by Cleanup Studio can be undone.
+- Dev Space shows modification dates and optional Git diagnostics for trusted projects. Distribution folders stay read-only. Single-item quarantine now requires confirmation.
+- Review leftover folders before quarantine. For a narrowly matched HKCU InstallLocation value, the app verifies a local .reg backup before removal.
+- AI Radar copies standalone GGUF files without overwriting existing files, verifies SHA-256 and asks separately before quarantining the original.
+- Export a portable environment profile and compare it with a WinGet inventory. The preview does not install packages, apply tweaks or restore paths.
+
 - Cleanup remembers an optional category selection per profile. Restore it for review on a fresh scan. Only eligible categories can be selected, with permanent deletion and the Windows Recycle Bin excluded.
 - Dashboard compares two daily free-space measurements from the same 30-day window used for the forecast.
 - AI Radar compares likely GGUF quantization variants separately from verified duplicates. A 1K–128K context slider and FP16, Q8_0 and Q4_0 KV cache estimates show memory tradeoffs. Live batches retain at most 40 rows.

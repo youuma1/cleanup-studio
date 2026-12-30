@@ -81,6 +81,10 @@ Prefer to explore first? **[Open the offline interactive browser demo](https://y
 
 ### In the local preview
 
+[Preview folder rules](docs/screenshots/cleanup-rules.png) by filename pattern and age. Only files directly inside the confirmed folder are counted. [Compare startup snapshots](docs/screenshots/startup-diff.png) or [review a portable environment profile](docs/screenshots/environment-preview.png) without applying changes.
+
+AI Radar can copy a standalone GGUF to another drive. Keep the original until the target is verified and tested in your model runner. If you chose quarantine, restore the original in Undo Center. Shared layers and linked files are excluded.
+
 After a scan, [save the checked categories](docs/screenshots/cleanup-selection.png) for each of the four cleanup profiles. Restore them on a later scan to review the available items and their current size. Permanent deletion and the Windows Recycle Bin are excluded.
 
 [Compare two daily free-space readings](docs/screenshots/space-history.png) on the dashboard. In [AI Radar](docs/screenshots/ai-radar.png), adjust context and KV cache precision to compare estimated memory across possible variants of a model. Only the duplicate scan verifies copies.
