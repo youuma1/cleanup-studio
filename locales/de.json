@@ -1100,5 +1100,17 @@
   "Review startup items and browser extensions": "Autostart-Einträge und Browser-Erweiterungen prüfen",
   "Review pending app updates": "Ausstehende App-Updates prüfen",
   "Startup snapshot saved. Nothing else was modified.": "Autostart-Schnappschuss gespeichert. Sonst wurde nichts geändert.",
-  "Unified preview": "Gesamtvorschau"
+  "Unified preview": "Gesamtvorschau",
+  "Access to all websites": "Zugriff auf alle Websites",
+  "Native messaging / debugger": "Native Kommunikation / Debugger",
+  "Tabs and browsing history": "Tabs und Browserverlauf",
+  "Clipboard access": "Zwischenablage-Zugriff",
+  "Downloads access": "Download-Zugriff",
+  "Low permissions": "Geringe Berechtigungen",
+  "High impact (est.)": "Hoher Einfluss (Schätzung)",
+  "Medium impact (est.)": "Mittlerer Einfluss (Schätzung)",
+  "Low impact (est.)": "Geringer Einfluss (Schätzung)",
+  "Shell extensions": "Shell-Erweiterungen",
+  "Group by publisher": "Nach Herausgeber gruppieren",
+  "Estimated startup impact (heuristic based on type and binary size).": "Geschätzter Starteinfluss (Heuristik nach Typ und Dateigröße)."
 }

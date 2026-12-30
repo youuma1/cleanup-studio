@@ -1100,5 +1100,17 @@
   "Review startup items and browser extensions": "Просмотр автозагрузки и расширений браузеров",
   "Review pending app updates": "Просмотр доступных обновлений приложений",
   "Startup snapshot saved. Nothing else was modified.": "Снимок автозагрузки сохранён. Ничего больше не изменено.",
-  "Unified preview": "Единый предпросмотр"
+  "Unified preview": "Единый предпросмотр",
+  "Access to all websites": "Доступ ко всем сайтам",
+  "Native messaging / debugger": "Нативный обмен / отладчик",
+  "Tabs and browsing history": "Вкладки и история браузера",
+  "Clipboard access": "Доступ к буферу обмена",
+  "Downloads access": "Доступ к загрузкам",
+  "Low permissions": "Минимальные права",
+  "High impact (est.)": "Высокое влияние (оценка)",
+  "Medium impact (est.)": "Среднее влияние (оценка)",
+  "Low impact (est.)": "Низкое влияние (оценка)",
+  "Shell extensions": "Контекстное меню",
+  "Group by publisher": "Группировать по издателю",
+  "Estimated startup impact (heuristic based on type and binary size).": "Ориентировочное влияние на старт (эвристика по типу и размеру файла)."
 }

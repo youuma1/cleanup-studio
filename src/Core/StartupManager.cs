@@ -20,7 +20,8 @@ namespace CleanupStudio {
         HkcuRunOnce,
         HklmRunOnce,
         ScheduledTask,
-        BrowserExtension
+        BrowserExtension,
+        ShellExtension
     }
 
     internal sealed class StartupItem {
@@ -33,6 +34,9 @@ namespace CleanupStudio {
         internal string ResolvedPath {get;set;}
         internal string Publisher {get;set;}
         internal string SignatureStatus {get;set;}="unchecked";
+        internal string ImpactHeuristic {get;set;}="";
+        internal string[] PermissionTags {get;set;}=[];
+        internal string PermissionRisk {get;set;}="";
         internal bool Enabled {get;set;}
         internal bool FileExists {get;set;}
         internal bool RequiresAdmin {get;set;}
@@ -62,6 +66,7 @@ namespace CleanupStudio {
         internal string TasksRootPath;
         internal string BrowserKind;
         internal string BrowserRootPath;
+        internal bool InspectShellExtensions;
         internal StartupSource Source;
         internal bool RequiresAdmin;
     }
@@ -203,6 +208,11 @@ namespace CleanupStudio {
                     RequiresAdmin=false
                 });
             }
+            list.Add(new StartupSourceConfig {
+                InspectShellExtensions=true,
+                Source=StartupSource.ShellExtension,
+                RequiresAdmin=false
+            });
             return list.ToArray();
         }
 
@@ -453,10 +463,13 @@ namespace CleanupStudio {
                     LoadScheduledTasksSource(cfg,items);
                 } else if(!String.IsNullOrEmpty(cfg.BrowserRootPath)) {
                     LoadBrowserExtensionsSource(cfg,items);
+                } else if(cfg.InspectShellExtensions) {
+                    LoadShellExtensionsSource(items);
                 }
             }
 
             PopulatePublishers(items);
+            for(int i=0;i<items.Count;i++)items[i].ImpactHeuristic=ComputeImpactHeuristic(items[i]);
 
             return items
                 .OrderBy(item=>item.Name,StringComparer.CurrentCultureIgnoreCase)
@@ -855,15 +868,15 @@ namespace CleanupStudio {
             }
         }
 
-        internal static StartupItem[] ScanBrowserExtensions(string chromeUserData,string edgeUserData,string firefoxProfiles) {
+        internal static StartupItem[] ScanBrowserExtensions(string chromeUserData,string edgeUserData,string firefoxProfiles,string preferredLocale=null) {
             var list=new List<StartupItem>();
-            if(!String.IsNullOrEmpty(chromeUserData))ScanChromiumExtensions("Chrome",chromeUserData,list);
-            if(!String.IsNullOrEmpty(edgeUserData))ScanChromiumExtensions("Edge",edgeUserData,list);
+            if(!String.IsNullOrEmpty(chromeUserData))ScanChromiumExtensions("Chrome",chromeUserData,list,preferredLocale);
+            if(!String.IsNullOrEmpty(edgeUserData))ScanChromiumExtensions("Edge",edgeUserData,list,preferredLocale);
             if(!String.IsNullOrEmpty(firefoxProfiles))ScanFirefoxExtensions(firefoxProfiles,list);
             return list.OrderBy(x=>x.Publisher,StringComparer.OrdinalIgnoreCase).ThenBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).ToArray();
         }
 
-        static void ScanChromiumExtensions(string browser,string userDataDir,List<StartupItem> target) {
+        static void ScanChromiumExtensions(string browser,string userDataDir,List<StartupItem> target,string preferredLocale=null) {
             if(!Directory.Exists(userDataDir) || !FileGuard.SafeDirectory(userDataDir))return;
             const int MaxPerBrowser=120;
             int found=0;
@@ -893,11 +906,13 @@ namespace CleanupStudio {
                             if(root.ValueKind!=System.Text.Json.JsonValueKind.Object)continue;
                             string name=root.TryGetProperty("name",out var n) && n.ValueKind==System.Text.Json.JsonValueKind.String ? n.GetString()?.Trim() : "";
                             string version=root.TryGetProperty("version",out var v) && v.ValueKind==System.Text.Json.JsonValueKind.String ? v.GetString()?.Trim() : "";
+                            string defaultLocale=root.TryGetProperty("default_locale",out var dl) && dl.ValueKind==System.Text.Json.JsonValueKind.String ? dl.GetString()?.Trim() : null;
                             if(!String.IsNullOrEmpty(name) && name.StartsWith("__MSG_",StringComparison.Ordinal) && name.EndsWith("__",StringComparison.Ordinal)) {
-                                string resolved=ResolveChromiumMsg(latestVerDir,name[6..^2]);
+                                string resolved=ResolveChromiumMsg(latestVerDir,name[6..^2],defaultLocale,preferredLocale??L.Code);
                                 if(!String.IsNullOrEmpty(resolved))name=resolved;
                             }
                             if(String.IsNullOrEmpty(name))name=extId;
+                            ClassifyExtensionPermissions(root,out var permTags,out var permRisk);
                             target.Add(new StartupItem {
                                 Name=name,
                                 ApprovedValueName=extId,
@@ -908,6 +923,8 @@ namespace CleanupStudio {
                                 ResolvedPath="",
                                 Publisher=browser,
                                 SignatureStatus="unchecked",
+                                PermissionTags=permTags,
+                                PermissionRisk=permRisk,
                                 Enabled=true,
                                 FileExists=true,
                                 RequiresAdmin=false,
@@ -922,25 +939,169 @@ namespace CleanupStudio {
             }
         }
 
-        static string ResolveChromiumMsg(string versionDir,string key) {
-            foreach(string loc in new[]{"en","en_US","en-US"}) {
+        static bool IsSafeLocaleToken(string loc)=>
+            !String.IsNullOrWhiteSpace(loc) && loc.Length<=16 &&
+            !loc.Contains("..",StringComparison.Ordinal) &&
+            loc.All(c=>char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+        internal static string ResolveChromiumMsg(string versionDir,string key,string defaultLocale=null,string preferredLocale=null) {
+            var candidates=new List<string>();
+            void Add(string raw){
+                if(!IsSafeLocaleToken(raw))return;
+                string under=raw.Replace('-','_');
+                if(!candidates.Contains(under,StringComparer.OrdinalIgnoreCase))candidates.Add(under);
+                if(!candidates.Contains(raw,StringComparer.OrdinalIgnoreCase))candidates.Add(raw);
+                int sep=under.IndexOf('_');
+                if(sep>0){
+                    string baseLang=under[..sep];
+                    if(!candidates.Contains(baseLang,StringComparer.OrdinalIgnoreCase))candidates.Add(baseLang);
+                }
+            }
+            Add(preferredLocale);
+            Add(defaultLocale);
+            Add("en");
+            Add("en_US");
+            Add("en-US");
+            foreach(string loc in candidates) {
                 string msgPath=Path.Combine(versionDir,"_locales",loc,"messages.json");
                 if(!File.Exists(msgPath))continue;
                 try {
                     using var opened=FileGuard.OpenRegularRead(msgPath,allowHardLinks:true);
                     if(opened.Stream.Length is <=0 or >262144)continue;
                     using var doc=System.Text.Json.JsonDocument.Parse(opened.Stream,new System.Text.Json.JsonDocumentOptions{MaxDepth=6});
+                    if(doc.RootElement.ValueKind!=System.Text.Json.JsonValueKind.Object)continue;
                     foreach(var prop in doc.RootElement.EnumerateObject()) {
                         if(prop.Name.Equals(key,StringComparison.OrdinalIgnoreCase) &&
                            prop.Value.ValueKind==System.Text.Json.JsonValueKind.Object &&
                            prop.Value.TryGetProperty("message",out var msg) &&
                            msg.ValueKind==System.Text.Json.JsonValueKind.String) {
-                            return msg.GetString()?.Trim();
+                            string val=msg.GetString()?.Trim();
+                            if(!String.IsNullOrEmpty(val))return val;
                         }
                     }
                 } catch {continue;}
             }
             return null;
+        }
+
+        internal static void ClassifyExtensionPermissions(System.Text.Json.JsonElement root,out string[] tags,out string risk) {
+            var set=new HashSet<string>(StringComparer.Ordinal);
+            void InspectArray(string propName){
+                if(!root.TryGetProperty(propName,out var arr) || arr.ValueKind!=System.Text.Json.JsonValueKind.Array)return;
+                foreach(var el in arr.EnumerateArray()){
+                    if(el.ValueKind!=System.Text.Json.JsonValueKind.String)continue;
+                    string p=el.GetString()?.Trim()??"";
+                    if(p is "<all_urls>" or "*://*/*" or "http://*/*" or "https://*/*" || p.StartsWith("*://*.",StringComparison.Ordinal))
+                        set.Add("all-sites");
+                    else if(p is "nativeMessaging" or "debugger" or "proxy" or "webRequestBlocking" or "declarativeNetRequestWithHostAccess")
+                        set.Add("native");
+                    else if(p is "tabs" or "history" or "bookmarks" or "topSites" or "webNavigation" or "cookies")
+                        set.Add("tabs-history");
+                    else if(p is "clipboardRead" or "clipboardWrite")
+                        set.Add("clipboard");
+                    else if(p is "downloads")
+                        set.Add("downloads");
+                }
+            }
+            InspectArray("permissions");
+            InspectArray("host_permissions");
+            InspectArray("optional_permissions");
+            if(set.Count==0){tags=["low"];risk="low";return;}
+            tags=set.OrderBy(x=>x,StringComparer.Ordinal).ToArray();
+            risk=(set.Contains("all-sites")||set.Contains("native"))?"high":"medium";
+        }
+
+        internal static string ComputeImpactHeuristic(StartupItem item) {
+            if(item==null || !item.Enabled || !item.FileExists)return "";
+            if(item.Source is StartupSource.BrowserExtension or StartupSource.ShellExtension)return "";
+            string exeName=Path.GetFileName(item.ResolvedPath??item.ExecutablePath??"").ToLowerInvariant();
+            string cmd=(item.Command??"").ToLowerInvariant();
+            if(item.IsMicrosoft && (item.IsCritical || exeName is "ctfmon.exe" or "securityhealthsystray.exe"))return "low";
+            long sizeBytes=0;
+            try{
+                if(!String.IsNullOrEmpty(item.ResolvedPath) && FileExistsSafe(item.ResolvedPath))
+                    sizeBytes=new FileInfo(FileGuard.IsAbsoluteDrivePath(item.ResolvedPath)?FileGuard.NativePath(item.ResolvedPath):item.ResolvedPath).Length;
+            }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+            if(sizeBytes>=30L*1024*1024 ||
+               cmd.Contains("electron") || cmd.Contains("discord") || cmd.Contains("teams") ||
+               cmd.Contains("slack") || cmd.Contains("steam") || cmd.Contains("epicgames") ||
+               cmd.Contains("onedrive") || cmd.Contains("docker") || cmd.Contains("jetbrains"))
+                return "high";
+            if(sizeBytes>0 && sizeBytes<=2L*1024*1024 && item.Source is StartupSource.HkcuRun or StartupSource.UserStartupFolder)
+                return "low";
+            return "medium";
+        }
+
+        static void LoadShellExtensionsSource(List<StartupItem> target) {
+            const int MaxHandlers=120;
+            var seenClsid=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var scopes=new[] {
+                (Hive:RegistryHive.ClassesRoot,Path:@"*\shellex\ContextMenuHandlers",Label:"Explorer · *"),
+                (Hive:RegistryHive.ClassesRoot,Path:@"Directory\shellex\ContextMenuHandlers",Label:"Explorer · Directory"),
+                (Hive:RegistryHive.ClassesRoot,Path:@"Directory\Background\shellex\ContextMenuHandlers",Label:"Explorer · Background"),
+                (Hive:RegistryHive.CurrentUser,Path:@"Software\Classes\*\shellex\ContextMenuHandlers",Label:"HKCU · *")
+            };
+            int added=0;
+            var nativeView=Environment.Is64BitOperatingSystem?RegistryView.Registry64:RegistryView.Default;
+            foreach(var scope in scopes) {
+                if(added>=MaxHandlers)break;
+                try {
+                    using var baseKey=RegistryKey.OpenBaseKey(scope.Hive,nativeView);
+                    using var root=baseKey.OpenSubKey(scope.Path,false);
+                    if(root==null)continue;
+                    foreach(string handlerName in root.GetSubKeyNames()) {
+                        if(added>=MaxHandlers)break;
+                        try {
+                            using var sub=root.OpenSubKey(handlerName,false);
+                            string rawVal=(sub?.GetValue(null) as string)?.Trim();
+                            string clsid=!String.IsNullOrEmpty(rawVal) && rawVal.StartsWith('{') ? rawVal :
+                                         handlerName.StartsWith('{') ? handlerName : null;
+                            if(String.IsNullOrEmpty(clsid) || !Guid.TryParse(clsid,out _) || !seenClsid.Add(clsid))continue;
+                            string dllPath=ResolveClsidInprocServer(clsid,nativeView);
+                            if(String.IsNullOrWhiteSpace(dllPath))continue;
+                            var item=BuildShellExtensionItem(handlerName,scope.Label,clsid,dllPath);
+                            if(item!=null){target.Add(item);added++;}
+                        }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+                    }
+                }catch(Exception ex) when(ex is SecurityException or UnauthorizedAccessException or IOException) {
+                    Debug.WriteLine(ex.GetType().Name);
+                }
+            }
+        }
+
+        static string ResolveClsidInprocServer(string clsid,RegistryView view) {
+            foreach(var hive in new[]{RegistryHive.CurrentUser,RegistryHive.ClassesRoot}) {
+                string sub=hive==RegistryHive.CurrentUser?$@"Software\Classes\CLSID\{clsid}\InprocServer32":$@"CLSID\{clsid}\InprocServer32";
+                try {
+                    using var b=RegistryKey.OpenBaseKey(hive,view);
+                    using var k=b.OpenSubKey(sub,false);
+                    string raw=k?.GetValue(null,null,RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+                    if(!String.IsNullOrWhiteSpace(raw))return ExpandEnvSafe(raw).Trim('"');
+                }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+            }
+            return null;
+        }
+
+        internal static StartupItem BuildShellExtensionItem(string handlerName,string scopeLabel,string clsid,string dllPath) {
+            if(String.IsNullOrWhiteSpace(dllPath))return null;
+            string cleanName=handlerName.StartsWith('{')?Path.GetFileNameWithoutExtension(dllPath):handlerName;
+            if(String.IsNullOrWhiteSpace(cleanName))cleanName=clsid;
+            bool exists=TryResolveTarget(dllPath,out string resolved);
+            return new StartupItem {
+                Name=cleanName,
+                ApprovedValueName=clsid,
+                Source=StartupSource.ShellExtension,
+                Location=scopeLabel,
+                Command=dllPath,
+                ExecutablePath=dllPath,
+                ResolvedPath=resolved,
+                Publisher="",
+                Enabled=true,
+                FileExists=exists,
+                RequiresAdmin=true,
+                IsCritical=IsCriticalSystemEntry(cleanName,dllPath,resolved,out string crit),
+                CriticalReason=crit
+            };
         }
 
         static void ScanFirefoxExtensions(string profilesDir,List<StartupItem> target) {

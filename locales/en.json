@@ -1100,5 +1100,17 @@
   "Review startup items and browser extensions": "Review startup items and browser extensions",
   "Review pending app updates": "Review pending app updates",
   "Startup snapshot saved. Nothing else was modified.": "Startup snapshot saved. Nothing else was modified.",
-  "Unified preview": "Unified preview"
+  "Unified preview": "Unified preview",
+  "Access to all websites": "Access to all websites",
+  "Native messaging / debugger": "Native messaging / debugger",
+  "Tabs and browsing history": "Tabs and browsing history",
+  "Clipboard access": "Clipboard access",
+  "Downloads access": "Downloads access",
+  "Low permissions": "Low permissions",
+  "High impact (est.)": "High impact (est.)",
+  "Medium impact (est.)": "Medium impact (est.)",
+  "Low impact (est.)": "Low impact (est.)",
+  "Shell extensions": "Shell extensions",
+  "Group by publisher": "Group by publisher",
+  "Estimated startup impact (heuristic based on type and binary size).": "Estimated startup impact (heuristic based on type and binary size)."
 }

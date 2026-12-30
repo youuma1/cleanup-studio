@@ -389,5 +389,28 @@ Build Cache     48        0         4.25GiB   4.25GiB
         var afterEdit=DuplicateFinder.Find(dupDir,default,null,null,cache3);
         check(afterEdit.Groups.Count==0,
             "Modified file invalidates SHA-256 duplicate cache cleanly");
+        // Phase 1.4: Startup 3.0 — __MSG__ fallback locale resolution, permission risk classification, ShellExtension audit, impact heuristic
+        var extBase=Path.Combine(root,"ext-locale-test","Default","Extensions","extabc123","1.2.0");
+        Directory.CreateDirectory(Path.Combine(extBase,"_locales","de"));
+        Directory.CreateDirectory(Path.Combine(extBase,"_locales","ru"));
+        File.WriteAllText(Path.Combine(extBase,"manifest.json"),
+            "{\"manifest_version\":3,\"name\":\"__MSG_appName__\",\"version\":\"1.2.0\",\"default_locale\":\"de\",\"permissions\":[\"tabs\",\"clipboardRead\"],\"host_permissions\":[\"<all_urls>\"]}");
+        File.WriteAllText(Path.Combine(extBase,"_locales","de","messages.json"),"{\"appName\":{\"message\":\"Deutsch Erweiterung\"}}");
+        File.WriteAllText(Path.Combine(extBase,"_locales","ru","messages.json"),"{\"appName\":{\"message\":\"Русское расширение\"}}");
+        var extRu=StartupManager.ScanBrowserExtensions(Path.Combine(root,"ext-locale-test"),null,null,"ru");
+        var extFr=StartupManager.ScanBrowserExtensions(Path.Combine(root,"ext-locale-test"),null,null,"fr");
+        check(extRu.Length==1&&extRu[0].Name=="Русское расширение"&&extRu[0].PermissionRisk=="high"&&
+            extRu[0].PermissionTags.Contains("all-sites")&&extRu[0].PermissionTags.Contains("tabs-history")&&extRu[0].PermissionTags.Contains("clipboard"),
+            "Chromium extension resolves user locale __MSG__ and classifies human-readable permissions");
+        check(extFr.Length==1&&extFr[0].Name=="Deutsch Erweiterung",
+            "Chromium extension falls back to default_locale when user locale is absent");
+        var fakeDll=Path.Combine(root,"ctx-handler.dll");
+        File.WriteAllBytes(fakeDll,new byte[64]);
+        var shellExt=StartupManager.BuildShellExtensionItem("TestHandler","Explorer · *","{11111111-2222-3333-4444-555555555555}",fakeDll);
+        check(shellExt!=null&&shellExt.Source==StartupSource.ShellExtension&&!shellExt.CanToggle&&shellExt.FileExists,
+            "ShellExtension audit builds read-only entry with resolved DLL target");
+        var heavyStartup=new StartupItem{Name="ElectronApp",Source=StartupSource.HkcuRun,Command="C:\\app\\electron.exe",ResolvedPath=fakeDll,Enabled=true,FileExists=true};
+        check(StartupManager.ComputeImpactHeuristic(heavyStartup)=="high",
+            "Startup impact heuristic flags heavy runtime launchers honestly");
     }
 }

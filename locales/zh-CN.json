@@ -1100,5 +1100,17 @@
   "Review startup items and browser extensions": "查看启动项与浏览器扩展",
   "Review pending app updates": "查看待处理的应用更新",
   "Startup snapshot saved. Nothing else was modified.": "已保存启动项快照，未修改其他内容。",
-  "Unified preview": "统一预览"
+  "Unified preview": "统一预览",
+  "Access to all websites": "访问所有网站",
+  "Native messaging / debugger": "原生通信 / 调试器",
+  "Tabs and browsing history": "标签页与浏览历史",
+  "Clipboard access": "剪贴板访问权限",
+  "Downloads access": "下载管理权限",
+  "Low permissions": "低权限",
+  "High impact (est.)": "高影响（估算）",
+  "Medium impact (est.)": "中等影响（估算）",
+  "Low impact (est.)": "低影响（估算）",
+  "Shell extensions": "资源管理器扩展",
+  "Group by publisher": "按发布者分组",
+  "Estimated startup impact (heuristic based on type and binary size).": "启动影响估算（基于类型和文件大小的启发式评估）。"
 }

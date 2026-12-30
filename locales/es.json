@@ -1100,5 +1100,17 @@
   "Review startup items and browser extensions": "Revisar inicio y extensiones del navegador",
   "Review pending app updates": "Revisar actualizaciones de aplicaciones pendientes",
   "Startup snapshot saved. Nothing else was modified.": "Instantánea de inicio guardada. No se modificó nada más.",
-  "Unified preview": "Vista previa unificada"
+  "Unified preview": "Vista previa unificada",
+  "Access to all websites": "Acceso a todos los sitios web",
+  "Native messaging / debugger": "Mensajería nativa / depurador",
+  "Tabs and browsing history": "Pestañas e historial de navegación",
+  "Clipboard access": "Acceso al portapapeles",
+  "Downloads access": "Acceso a descargas",
+  "Low permissions": "Permisos mínimos",
+  "High impact (est.)": "Impacto alto (est.)",
+  "Medium impact (est.)": "Impacto medio (est.)",
+  "Low impact (est.)": "Impacto bajo (est.)",
+  "Shell extensions": "Extensiones del shell",
+  "Group by publisher": "Agrupar por editor",
+  "Estimated startup impact (heuristic based on type and binary size).": "Impacto estimado en el inicio (heurística según tipo y tamaño del archivo)."
 }

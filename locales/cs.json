@@ -1100,5 +1100,17 @@
   "Review startup items and browser extensions": "Zkontrolovat spouštění a rozšíření prohlížečů",
   "Review pending app updates": "Zkontrolovat čekající aktualizace aplikací",
   "Startup snapshot saved. Nothing else was modified.": "Snímek spouštění byl uložen. Nic dalšího nebylo změněno.",
-  "Unified preview": "Jednotný náhled"
+  "Unified preview": "Jednotný náhled",
+  "Access to all websites": "Přístup ke všem webům",
+  "Native messaging / debugger": "Nativní komunikace / ladění",
+  "Tabs and browsing history": "Karty a historie prohlížení",
+  "Clipboard access": "Přístup ke schránce",
+  "Downloads access": "Přístup ke staženým souborům",
+  "Low permissions": "Minimální oprávnění",
+  "High impact (est.)": "Vysoký dopad (odhad)",
+  "Medium impact (est.)": "Střední dopad (odhad)",
+  "Low impact (est.)": "Nízký dopad (odhad)",
+  "Shell extensions": "Rozšíření Průzkumníka",
+  "Group by publisher": "Seskupit podle vydavatele",
+  "Estimated startup impact (heuristic based on type and binary size).": "Odhadovaný dopad na spouštění (heuristika podle typu a velikosti souboru)."
 }

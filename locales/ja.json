@@ -1100,5 +1100,17 @@
   "Review startup items and browser extensions": "スタートアップ項目とブラウザー拡張機能を確認",
   "Review pending app updates": "保留中のアプリ更新を確認",
   "Startup snapshot saved. Nothing else was modified.": "スタートアップスナップショットを保存しました。他に何も変更されていません。",
-  "Unified preview": "統合プレビュー"
+  "Unified preview": "統合プレビュー",
+  "Access to all websites": "すべてのウェブサイトへのアクセス",
+  "Native messaging / debugger": "ネイティブメッセージング / デバッガー",
+  "Tabs and browsing history": "タブと閲覧履歴",
+  "Clipboard access": "クリップボードへのアクセス",
+  "Downloads access": "ダウンロードへのアクセス",
+  "Low permissions": "最小限の権限",
+  "High impact (est.)": "影響大（推定）",
+  "Medium impact (est.)": "影響中（推定）",
+  "Low impact (est.)": "影響小（推定）",
+  "Shell extensions": "シェル拡張機能",
+  "Group by publisher": "発行元ごとにグループ化",
+  "Estimated startup impact (heuristic based on type and binary size).": "起動への推定影響（種類とファイルサイズに基づくヒューリスティック）。"
 }

@@ -9,7 +9,7 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,canToggle?:boolean,isMicrosoft?:boolean}
+ type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean}
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,manager?:string,fromVersion?:string,toVersion?:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
@@ -126,7 +126,22 @@
  const labels=$derived(labelsFor(t))
  const tabs=$derived(mode==='apps'?['apps','winget','left']:mode==='tweaks'?['tweaks','appx']:[])
  const wing=$derived(['winget','pins','history'].includes(tab))
- let showSystem=$state(false),hideMicrosoft=$state(false)
+ let showSystem=$state(false),hideMicrosoft=$state(false),groupByPublisher=$state(false)
+ function permLabel(tag:string){
+  if(tag==='all-sites')return t('Access to all websites')
+  if(tag==='native')return t('Native messaging / debugger')
+  if(tag==='tabs-history')return t('Tabs and browsing history')
+  if(tag==='clipboard')return t('Clipboard access')
+  if(tag==='downloads')return t('Downloads access')
+  return t('Low permissions')
+ }
+ function impactLabel(lvl:string){
+  if(lvl==='high')return t('High impact (est.)')
+  if(lvl==='medium')return t('Medium impact (est.)')
+  if(lvl==='low')return t('Low impact (est.)')
+  return ''
+ }
+ const startupGroupKey=(x:Row)=>groupByPublisher?(x.publisher?.trim()||t('Unknown')):(x.info?.split(' · ')[0]??t('Startup'))
  const matched=$derived.by(()=>{
   if(!query.trim())return rows
   const matches=searchMatcher(query)
@@ -142,7 +157,7 @@
   // Exclude numeric downgrades and equivalent versions. Opaque hashes still need manual review in the plan.
   return classifyChange(x)!=='unknown'||![x.installed,x.available].every(v=>/^[vV=]?[0-9]+(?:[.][0-9]+){1,3}$/.test(v!.trim()))
  }
- const startupMatch=(x:Row,k:string)=>(!hideMicrosoft||!x.isMicrosoft)&&(k==='all'||(k==='tasks'?x.source==='ScheduledTask':k==='ext'?x.source==='BrowserExtension':k==='critical'?x.critical:k==='broken'?x.broken:k==='unsigned'?x.sig==='unsigned'||x.sig==='invalid':k==='on'?x.on:!x.on))
+ const startupMatch=(x:Row,k:string)=>(!hideMicrosoft||!x.isMicrosoft)&&(k==='all'||(k==='tasks'?x.source==='ScheduledTask':k==='ext'?x.source==='BrowserExtension':k==='shell'?x.source==='ShellExtension':k==='critical'?x.critical:k==='broken'?x.broken:k==='unsigned'?x.sig==='unsigned'||x.sig==='invalid':k==='on'?x.on:!x.on))
  const visible=$derived.by(()=>{
   const list=matched.filter(x=>{
    if(tab==='winget'){
@@ -170,6 +185,7 @@
   })
   if(tab==='appx')list.sort((a,b)=>Number(a.risk==='protected')-Number(b.risk==='protected'))
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
+  if(tab==='startup')list.sort((a,b)=>startupGroupKey(a).localeCompare(startupGroupKey(b))||a.name.localeCompare(b.name))
   return list
  })
  const appsTotalBytes=$derived(tab==='apps'?visible.reduce((n,x)=>n+(x.bytes>0?x.bytes:0),0):0)
@@ -667,11 +683,12 @@
      </select>
     {:else if tab==='startup'}
     <div class="segmented" data-startup-filters role="group" aria-label={t('Filter')}>
-     {#each ['all','on','off','tasks','ext','unsigned','broken','critical'] as k}
-      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{k==='critical'?t('Critical'):k==='unsigned'?t('Unsigned'):k==='tasks'?t('Scheduled tasks'):k==='ext'?t('Browser extensions'):labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
+     {#each ['all','on','off','tasks','ext','shell','unsigned','broken','critical'] as k}
+      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{k==='critical'?t('Critical'):k==='unsigned'?t('Unsigned'):k==='tasks'?t('Scheduled tasks'):k==='ext'?t('Browser extensions'):k==='shell'?t('Shell extensions'):labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
      {/each}
     </div>
     <label class="hide-ms"><input class="switch" type="checkbox" role="switch" aria-checked={hideMicrosoft} bind:checked={hideMicrosoft}/>{t('Hide Microsoft')}</label>
+    <label class="hide-ms"><input class="switch" type="checkbox" role="switch" aria-checked={groupByPublisher} bind:checked={groupByPublisher}/>{t('Group by publisher')}</label>
    {/if}
   </div>
   {#if tab==='appx'}
@@ -832,8 +849,8 @@
   </div>
  {/if}
  {#each visible.slice(hubOffset,hubOffset+hubPageSize) as x,i (x.id)}
-  {#if tab==='startup'&&x.info?.split(' · ')[0]!==visible[i-1]?.info?.split(' · ')[0]}
-   <h3>{mask(x.info?.split(' · ')[0]??t('Startup'))}</h3>
+  {#if tab==='startup'&&startupGroupKey(x)!==(i>0?startupGroupKey(visible[hubOffset+i-1]):'')}
+   <h3>{mask(startupGroupKey(x))}</h3>
   {/if}
   <div class="entry">
    {#if eligible(x)}
@@ -843,6 +860,16 @@
     <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
    {/if}
     <div class="text"><b>{tab==='storage'?x.name:mask(tab==='startup'&&x.name.includes('\\')?(x.publisher?.trim()||t('Startup')):x.name)}</b>
+     {#if tab==='startup'&&(x.impact||(x.permTags?.length??0)>0)}
+      <div class="startup-meta-pills">
+       {#if x.impact}<span class="pill-badge" style:--tone={x.impact==='high'?'var(--c-coral)':x.impact==='medium'?'var(--c-amber)':'var(--c-emerald)'} title={t('Estimated startup impact (heuristic based on type and binary size).')}>{impactLabel(x.impact)}</span>{/if}
+       {#if x.permTags?.length}
+        {#each x.permTags as tag}
+         <span class="pill-badge" style:--tone={tag==='all-sites'||tag==='native'?'var(--c-coral)':tag==='low'?'var(--c-emerald)':'var(--c-amber)'}>{permLabel(tag)}</span>
+        {/each}
+       {/if}
+      </div>
+     {/if}
      {#if tab==='startup'&&x.info&&!privacy}
       <details class="startup-detail">
        <summary>{x.publisher||x.info.split(' · ')[0]} · {t('Details')}</summary>
@@ -1038,6 +1065,7 @@
  .sys-readonly-group summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted);padding:4px 0}
  .sys-readonly-group .wg-list{margin:8px 0 0;background:transparent}
  [data-startup-filters]{flex-wrap:wrap}
+ .startup-meta-pills{display:flex;flex-wrap:wrap;gap:5px;margin:3px 0}
  .hide-ms{font-size:13px;color:var(--muted);gap:6px;white-space:nowrap}
  .startup-detail summary{cursor:pointer;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
  .startup-detail p{white-space:normal;overflow-wrap:anywhere;user-select:text}
