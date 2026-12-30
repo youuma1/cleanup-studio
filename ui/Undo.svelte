@@ -5,11 +5,11 @@
  import {searchMatcher} from './command-search'
  import Illustration from './Illustration.svelte'
  let {privacy,badge,busy=$bindable(),onNavigate}:{privacy:boolean,badge:()=>Promise<void>,busy:string,onNavigate?:(next:string)=>void}=$props()
- type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak',enabled?:boolean,conflict?:boolean}
+ type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak'|'reg'|'history',enabled?:boolean,conflict?:boolean}
  let loaded=$state(false)
  let rows=$state.raw<Entry[]>([]),filter=$state(''),query=$state(''),status=$state(''),refreshError=$state(false)
  import {t} from './locale.svelte'
- const labels=$derived({startup:t('Startup'),vault:t('Quarantine'),tweak:t('Registry')})
+ const labels=$derived({reg:t('Registry backups'),history:t('History'),startup:t('Startup'),vault:t('Quarantine'),tweak:t('Registry')})
  $effect(()=>{if(privacy)query=''})
  let visible=$derived.by(()=>{
   const term=privacy?'':query
@@ -72,7 +72,7 @@
   <span class="tl-dot" style:--tone={tone} aria-hidden="true"></span>
   <article><div><small><span class="pill-badge" style:--tone={tone}>{labels[x.kind]}</span> · {new Date(x.utc).toLocaleString(document.documentElement.lang)}{#if x.kind==='startup'} · {x.enabled?t('Enabled'):t('Disabled')}{/if}{#if x.conflict} · {t('Modified externally')}{/if}</small>
   <b>{privacy&&x.kind!=='tweak'?'••••':x.name}</b></div>
-  <button disabled={!!busy} onclick={()=>refresh(x.id)}><Undo2/>{t('Undo')}</button></article>
+  {#if x.kind==='history'}<small>{t('Read only')}</small>{:else}<button disabled={!!busy} onclick={()=>refresh(x.id)}><Undo2/>{t('Undo')}</button>{/if}</article>
  </div>
 {/each}
 </div>
@@ -84,6 +84,7 @@
  {/if}
 {/if}{/if}
 <style>
+ .segmented{flex-wrap:wrap;max-width:100%}
  .heading h1{display:inline-flex;align-items:center;gap:10px}
  .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
  .controls input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}

@@ -25,7 +25,7 @@ internal sealed partial class Shell {
             }
         }
         internal static bool ValidRows(HubAction action,object[] rows)=>rows.Length>0 && action switch {
-            HubAction.Rollback=>rows.Length==1&&rows[0] is UndoRow,
+            HubAction.Rollback=>rows.Length==1&&rows[0] is UndoRow {Kind:not "history"},
             HubAction.Show=>rows.Length==1&&rows[0] is Package {Manager:"WinGet"},
             HubAction.Copy=>rows.Length==1&&rows[0] is Package pkg&&(pkg.Manager=="WinGet"||!pkg.Pinned),
             HubAction.Export=>(rows.Length==1&&rows[0] is "export" or "bundle") || rows.All(r=>r is InstalledAppEntry),

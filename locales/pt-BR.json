@@ -1045,5 +1045,6 @@
   "Save install script (.ps1)": "Salvar script de instalação (.ps1)",
   "Clean start": "Inicialização limpa",
   "Last commit": "Último commit",
-  "Copy only. All source files stay in place.": "Apenas copiar. Todos os originais serão mantidos."
+  "Copy only. All source files stay in place.": "Apenas copiar. Todos os originais serão mantidos.",
+  "Registry backups": "Backups do registro"
 }

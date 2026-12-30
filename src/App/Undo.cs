@@ -38,7 +38,19 @@ internal sealed partial class Shell {
     }
     object Timeline(Dictionary<Guid,object> target){
         var rows=BuildTimeline(new StartupManager().LoadAll(),startupLog.Load(),tweaks,QuarantineStore.Default());
-        return rows.Select(x=>new {id=AddRow(target,x),kind=x.Kind,name=x.Name,utc=x.Utc,enabled=x.Startup?.Enabled,conflict=x.Conflict}).ToArray();
+        if(!prefs.Privacy){
+            foreach(var pair in regHistory.Load()){
+                try{
+                    var r=ReadReg(pair.Key,pair.Value);
+                    rows.Add(new("reg",pair.Key,Path.GetFileName(r.Key),pair.Value.Utc));
+                }catch(Exception e) when(e is IOException or FormatException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){continue;}
+            }
+        }
+        foreach(var entry in auditLog.Load(true)){
+            if(DateTime.TryParse(entry.Utc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc))
+                rows.Add(new("history",entry.Id,$"{entry.Kind} · {entry.Status} · {entry.Count}",utc));
+        }
+        return rows.OrderByDescending(x=>x.Utc).Select(x=>new {id=AddRow(target,x),kind=x.Kind,name=x.Name,utc=x.Utc,enabled=x.Startup?.Enabled,conflict=x.Conflict}).ToArray();
     }
     internal static async Task<string> ToggleCore(StartupItem item,DateTime? undo,Func<StartupItem[]> loadAll,
         Func<StartupItem,Task> applyChange,HistoryFile<Previous> history){
@@ -101,6 +113,7 @@ internal sealed partial class Shell {
         throw new InvalidOperationException();
     }
     async Task<object> Rollback(UndoRow row,CancellationToken token){
+        if(row.Kind=="reg")return new {status=RestoreReg(row,token)};
         if(row.Kind=="startup"){
             string s=await Toggle(row.Startup,row.Utc,token);
             auditLog.Append("undo",1,0,s,true,"startup");

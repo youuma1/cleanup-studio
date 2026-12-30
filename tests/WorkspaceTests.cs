@@ -30,6 +30,14 @@ internal static class WorkspaceTests {
         var reg=Path.Combine(root,"fixture.reg");
         Shell.BackupValue(remnant,reg,()=>true,()=>removed=true);
         check(removed&&File.ReadAllText(reg).Contains(@"C:\\Demo\\ExampleTool"),"Verified UTF16 registry backup precedes removal");
+        app.Publisher="Microsoft Corporation";
+        check(Shell.Candidate(app)==null,"Shared publisher registry branch blocked");
+        var bytes=File.ReadAllBytes(reg);
+        var sha=Shell.HashReg(bytes);
+        check(Shell.ParseBackup(bytes,sha)==remnant,"Registry syntax and checksum round trip");
+        bytes[4]^=1;
+        reject(()=>Shell.ParseBackup(bytes,sha),"Tampered backup rejected");
+        reject(()=>Shell.ParseBackup(bytes,Shell.HashReg(bytes)),"Rehashed malformed registry header rejected");
         int reads=0;
         reject(()=>Shell.BackupValue(remnant,Path.Combine(root,"stale.reg"),()=>++reads==1,()=>throw new Exception()),"Changed registry value retained");
         app.Publisher=@"X]\bad";

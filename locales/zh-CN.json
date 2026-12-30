@@ -1045,5 +1045,6 @@
   "Save install script (.ps1)": "保存安装脚本 (.ps1)",
   "Clean start": "干净启动",
   "Last commit": "最近提交",
-  "Copy only. All source files stay in place.": "仅复制，保留所有源文件。"
+  "Copy only. All source files stay in place.": "仅复制，保留所有源文件。",
+  "Registry backups": "注册表备份"
 }

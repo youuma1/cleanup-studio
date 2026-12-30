@@ -1045,5 +1045,6 @@
   "Save install script (.ps1)": "インストールスクリプトを保存 (.ps1)",
   "Clean start": "クリーンスタート",
   "Last commit": "最終コミット",
-  "Copy only. All source files stay in place.": "コピーのみ。元のファイルは保持されます。"
+  "Copy only. All source files stay in place.": "コピーのみ。元のファイルは保持されます。",
+  "Registry backups": "レジストリのバックアップ"
 }

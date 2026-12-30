@@ -1045,5 +1045,6 @@
   "Save install script (.ps1)": "Uložit instalační skript (.ps1)",
   "Clean start": "Čisté spuštění",
   "Last commit": "Poslední commit",
-  "Copy only. All source files stay in place.": "Pouze kopie. Všechny původní soubory zůstanou na místě."
+  "Copy only. All source files stay in place.": "Pouze kopie. Všechny původní soubory zůstanou na místě.",
+  "Registry backups": "Zálohy registru"
 }

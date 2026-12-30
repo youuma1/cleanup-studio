@@ -175,6 +175,8 @@ function decorateDemoRow<T extends Record<string,any>>(row:T){
  return {...row,pinned:!!row.pinned||localPin,localPin,ignoredVersion:localPin&&ig?.version?ig.version:null,on:!!row.pinned||localPin}
 }
 const undoEntries=[
+ {id:'u-reg',name:'Example Editor',utc:ago(.2),kind:'reg'},
+ {id:'u-history',name:'AI Radar · 2',utc:ago(.4),kind:'history'},
  {id:'u-vault',name:'Archive-19.zip',utc:ago(1),kind:'vault'},
  {id:'u-tweak',name:'Show file extensions',utc:ago(2),kind:'tweak'},
  {id:'u-start',name:'Orbit Launcher',utc:ago(3),kind:'startup',enabled:false}
