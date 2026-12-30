@@ -346,8 +346,8 @@ internal static class HardeningTests {
                 Path.Combine(r,"sys32"),k=>vars.TryGetValue(k,out var v)?v:null);
         }
         var emptyProbes=UpdateSources.Probe(MakeEnv("empty",new(){["NVM_SYMLINK"]="relative\\dir",["CARGO_HOME"]=""}));
-        check(emptyProbes.Length==19&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
-            "empty discovery reports NotInstalled across all 19 external probes and ignores non-rooted env vars");
+        check(emptyProbes.Length==28&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
+            "empty discovery reports NotInstalled across all 28 external probes and ignores non-rooted env vars");
 
         var nvmVars=new Dictionary<string,string>();
         var nvmEnv=MakeEnv("nvm",nvmVars);
@@ -438,12 +438,12 @@ internal static class HardeningTests {
         var diagReport=SupportDiagnostics.Collect("2.1.0","Lite",true,diagErrors,diagEnv,winGetAvailable:true);
         string diagText=SupportDiagnostics.FormatText(diagReport,diagEnv,secretUser,secretHost);
         string diagJson=SupportDiagnostics.FormatJson(diagReport,diagEnv,secretUser,secretHost);
-        check(diagReport.Sources.Length==20&&
+        check(diagReport.Sources.Length==29&&
               diagReport.Sources.Single(s=>s.Name=="WinGet") is {Status:"error",Reason:"TimedOut"}&&
               diagReport.Sources.Single(s=>s.Name=="npm") is {Status:"partial",Reason:"Partial",Location:"nvm"}&&
               diagReport.Sources.Single(s=>s.Name=="Skills") is {Status:"not_found",Reason:"MissingSkills",Location:null}&&
               diagReport.Sources.Single(s=>s.Name=="Cargo") is {Status:"found",Reason:"CargoOnDemand",Location:"cargo-home"},
-            "support diagnostics captures version, mode, all 20 sources and canonical statuses/reasons");
+            "support diagnostics captures version, mode, all 29 sources and canonical statuses/reasons");
         foreach(string secret in new[]{secretUser,secretHost,secretHome,secretNvm,secretCargo,"secret-leak","http://","127.0.0.1"})
             check(!diagText.Contains(secret,StringComparison.OrdinalIgnoreCase)&&!diagJson.Contains(secret,StringComparison.OrdinalIgnoreCase),
                 "support diagnostics excludes private token "+secret);
@@ -466,9 +466,9 @@ internal static class HardeningTests {
               !File.ReadAllText(cliTxt).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
             "CLI --support-diagnostics writes anonymized text report");
         check(Cli.Run(["--support-diagnostics","--json","--output",cliJson,"--silent"],inputs:cliInputs)==0&&
-              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==20&&
+              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==29&&
               !File.ReadAllText(cliJson).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
-            "CLI --support-diagnostics --json writes anonymized 19-source JSON report");
+            "CLI --support-diagnostics --json writes anonymized 29-source JSON report");
         string other=Path.Combine(diagRoot,"other.txt");
         check(Cli.Run(["--support-diagnostics","--output","","--silent"],inputs:cliInputs)==2,
             "CLI rejects empty destination instead of reporting success");

@@ -362,6 +362,12 @@ internal static class UpdateSources {
                 (Combine(env.Programs,"VSCodium"),"standard"),
                 ..scoopRoots.Select(s=>(Path.Combine(s,@"apps\vscodium\current"),"scoop"))
             ]);
+        ProbeEditor("Windsurf","Windsurf.exe",
+            [
+                (Combine(env.Local,@"Programs\Windsurf"),"standard"),
+                (Combine(env.Programs,"Windsurf"),"standard"),
+                ..scoopRoots.Select(s=>(Path.Combine(s,@"apps\windsurf\current"),"scoop"))
+            ]);
 
         // PowerShell 7 (pwsh.exe)
         var pwshCandidates=new List<(string Path,string Loc)>{
@@ -495,6 +501,89 @@ internal static class UpdateSources {
         var pipxHit=pipxCandidates.FirstOrDefault(c=>HasFile(c.Path));
         list.Add(pipxHit.Path!=null?new("pipx",new("pipx",pipxHit.Path,[]),null,pipxHit.Loc):new("pipx",null,"NotInstalled"));
 
+        // Conda / Mamba / Micromamba
+        var condaCandidates=new List<(string Path,string Loc)>();
+        foreach(string cr in DistinctPaths(env.Var("CONDA_PREFIX"),Combine(env.Home,"miniconda3"),Combine(env.Home,"anaconda3"),
+            Combine(env.Home,"miniforge3"),Combine(env.Home,"mambaforge"),Combine(env.Local,"miniconda3"),Combine(env.Local,"anaconda3"))){
+            condaCandidates.Add((Path.Combine(cr,@"Scripts\conda.exe"),"conda"));
+            condaCandidates.Add((Path.Combine(cr,@"condabin\conda.exe"),"conda"));
+            condaCandidates.Add((Path.Combine(cr,@"Library\bin\mamba.exe"),"conda"));
+        }
+        foreach(string scoop in scoopRoots){
+            condaCandidates.Add((Path.Combine(scoop,@"shims\micromamba.exe"),"scoop"));
+            condaCandidates.Add((Path.Combine(scoop,@"shims\conda.exe"),"scoop"));
+        }
+        var condaHit=condaCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        list.Add(condaHit.Path!=null?new("conda",new("conda",condaHit.Path,[]),null,condaHit.Loc):new("conda",null,"NotInstalled"));
+
+        // Poetry
+        var poetryCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Roaming,@"Python\Scripts\poetry.exe"),"standard"),
+            (Combine(env.Home,@".local\bin\poetry.exe"),"standard"),
+            (Combine(env.Var("POETRY_HOME"),@"bin\poetry.exe"),"poetry-home")
+        };
+        foreach(string scoop in scoopRoots)poetryCandidates.Add((Path.Combine(scoop,@"shims\poetry.exe"),"scoop"));
+        var poetryHit=poetryCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        list.Add(poetryHit.Path!=null?new("Poetry",new("Poetry",poetryHit.Path,[]),null,poetryHit.Loc):new("Poetry",null,"NotInstalled"));
+
+        // Yarn global (direct node + yarn.js, no .cmd wrapper)
+        if(nodeExe==null)list.Add(new("Yarn",null,"NotInstalled"));
+        else{
+            string yarnJs=new[]{
+                Combine(env.Roaming,@"npm\node_modules\yarn\bin\yarn.js"),
+                Combine(env.Programs,@"Yarn\bin\yarn.js"),
+                Path.Combine(nodeDir,@"node_modules\yarn\bin\yarn.js")
+            }.Concat(scoopRoots.Select(s=>Path.Combine(s,@"apps\yarn\current\bin\yarn.js"))).FirstOrDefault(HasFile);
+            list.Add(yarnJs!=null?new("Yarn",new("Yarn",nodeExe,[yarnJs]),null,nodeLoc):new("Yarn",null,"NotInstalled"));
+        }
+
+        // Deno
+        var denoCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("DENO_INSTALL"),@"bin\deno.exe"),"deno-install"),
+            (Combine(env.Home,@".deno\bin\deno.exe"),"standard")
+        };
+        foreach(string scoop in scoopRoots)denoCandidates.Add((Path.Combine(scoop,@"shims\deno.exe"),"scoop"));
+        var denoHit=denoCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        list.Add(denoHit.Path!=null?new("Deno",new("Deno",denoHit.Path,[]),null,denoHit.Loc):new("Deno",null,"NotInstalled"));
+
+        // rustup
+        string rustupExe=cargoBins.Select(b=>Path.Combine(b,"rustup.exe")).FirstOrDefault(HasFile);
+        list.Add(rustupExe!=null?new("rustup",new("rustup",rustupExe,[]),null,"cargo-home"):new("rustup",null,"NotInstalled"));
+
+        // Go (global tools in GOPATH/bin or ~/go/bin)
+        var goCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("GOROOT"),@"bin\go.exe"),"goroot"),
+            (Combine(env.Programs,@"Go\bin\go.exe"),"standard")
+        };
+        foreach(string scoop in scoopRoots)goCandidates.Add((Path.Combine(scoop,@"apps\go\current\bin\go.exe"),"scoop"));
+        var goHit=goCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        if(goHit.Path==null)list.Add(new("Go",null,"NotInstalled"));
+        else{
+            string goBin=new[]{Combine(env.Var("GOPATH"),"bin"),Combine(env.Home,@"go\bin")}.FirstOrDefault(HasDir);
+            list.Add(goBin!=null?new("Go",new("Go",goHit.Path,[],ExtraPath:goBin),null,goHit.Loc):new("Go",null,"NoGlobalTools",goHit.Loc));
+        }
+
+        // vcpkg
+        var vcpkgCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("VCPKG_ROOT"),"vcpkg.exe"),"vcpkg-root"),
+            (Combine(env.Home,@"vcpkg\vcpkg.exe"),"standard")
+        };
+        foreach(string scoop in scoopRoots)vcpkgCandidates.Add((Path.Combine(scoop,@"shims\vcpkg.exe"),"scoop"));
+        var vcpkgHit=vcpkgCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        list.Add(vcpkgHit.Path!=null?new("vcpkg",new("vcpkg",vcpkgHit.Path,[]),null,vcpkgHit.Loc):new("vcpkg",null,"NotInstalled"));
+
+        // RubyGems (direct ruby.exe + gem script, no .cmd wrapper)
+        var rubyCandidates=new List<(string Path,string Loc)>{
+            (Combine(env.Var("RUBY_HOME"),@"bin\ruby.exe"),"ruby-home")
+        };
+        foreach(string scoop in scoopRoots)rubyCandidates.Add((Path.Combine(scoop,@"apps\ruby\current\bin\ruby.exe"),"scoop"));
+        var rubyHit=rubyCandidates.FirstOrDefault(c=>HasFile(c.Path));
+        if(rubyHit.Path==null)list.Add(new("RubyGems",null,"NotInstalled"));
+        else{
+            string gemScript=Path.Combine(Path.GetDirectoryName(rubyHit.Path),"gem");
+            list.Add(HasFile(gemScript)?new("RubyGems",new("RubyGems",rubyHit.Path,[gemScript]),null,rubyHit.Loc):new("RubyGems",null,"NotInstalled"));
+        }
+
         return list.ToArray();
     }
 
@@ -502,10 +591,11 @@ internal static class UpdateSources {
 
     static bool Valid(string name,string id)=>id!=null&&id.Length<=180&&!id.Contains("..",StringComparison.Ordinal)
         &&Regex.IsMatch(id,name switch{
-            "npm" or "pnpm" or "Bun"=>@"\A(?:@[a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
-            "Composer"=>@"\A[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
+            "npm" or "pnpm" or "Bun" or "Yarn"=>@"\A(?:@[a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
+            "Composer" or "GitHub Releases"=>@"\A[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._-]*\z",
             "GitHub CLI"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*/gh-[a-zA-Z0-9._-]+\z",
-            "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z0-9._-]+\z",
+            "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or "Windsurf"=>@"\A[a-zA-Z0-9][a-zA-Z0-9-]*\.[a-zA-Z0-9._-]+\z",
+            "vcpkg"=>@"\A[a-zA-Z0-9][a-zA-Z0-9._:-]*\z",
             _=>@"\A[a-zA-Z0-9][a-zA-Z0-9._-]*\z"});
     static bool VersionToken(string v)=>v!=null&&Regex.IsMatch(v,@"\A[0-9a-zA-Z][0-9a-zA-Z.+_-]{0,95}\z");
     internal static string[] Arguments(string name,Package row=null,bool onDemand=false){
@@ -515,18 +605,26 @@ internal static class UpdateSources {
         return name switch{
             "npm"=>scan?["outdated","--global","--json","--fetch-retries=0"]:["install","--global",id+"@"+version,"--no-audit","--no-fund"],
             "pnpm"=>scan?["outdated","--global","--format","json"]:["add","--global",id+"@"+version],
+            "Yarn"=>scan?["global","list","--depth=0"]:["global","upgrade",id],
             "Bun"=>scan?["pm","ls","--global"]:["update","--global",id],
+            "Deno"=>scan?["--version"]:["upgrade"],
             "Composer"=>scan?["global","outdated","--format=json","--direct","--no-interaction","--no-ansi"]:["global","require",id+":"+version,"--no-interaction","--no-ansi"],
             "pip"=>scan?["list","--outdated","--format=json"]:["install","--upgrade",id+"=="+version],
+            "conda"=>scan?["list","--json"]:["update","-y",id],
+            "Poetry"=>scan?["self","show","plugins"]:["self","update"],
             "pipx"=>scan?["list","--json"]:["upgrade",id],
             "uv"=>scan?["tool","list","--outdated","--color","never"]:["tool","upgrade",id],
             "Chocolatey"=>scan?["outdated","--limit-output","--no-color"]:["upgrade",id,"--version="+version,"--yes","--no-progress"],
             "Skills"=>scan?["check","-g","--json"]:["update",id,"-g","-y","--json"],
             ".NET"=>scan?["tool","list","--global"]:["tool","update","--global",id],
             "GitHub CLI"=>scan?["extension","list"]:["extension","upgrade",id],
-            "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium"=>scan?["--list-extensions","--show-versions"]:["--install-extension",id,"--force"],
+            "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or "Windsurf"=>scan?["--list-extensions","--show-versions"]:["--install-extension",id,"--force"],
             "Scoop"=>scan?["status"]:["update",id],
             "Cargo"=>scan?(onDemand?["install","--list"]:["install-update","--list"]):(string.IsNullOrEmpty(version)?["install",id]:["install-update",id]),
+            "rustup"=>scan?["check"]:["update",id],
+            "Go"=>scan?["version"]:["version"],
+            "vcpkg"=>scan?["list"]:["upgrade",id,"--no-dry-run"],
+            "RubyGems"=>scan?["outdated"]:["update",id],
             "PowerShell"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\WindowsPowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
                 ["$ErrorActionPreference='Stop'; $u=@{Name=$env:CLEANUP_MODULE;Confirm=$false}; if((Get-Command Update-Module).Parameters.ContainsKey('Scope')){$u.Scope='CurrentUser'}; Update-Module @u"],
             "PowerShell 7"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\PowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
@@ -543,7 +641,7 @@ internal static class UpdateSources {
         var rows=new Dictionary<string,Package>(StringComparer.OrdinalIgnoreCase);
         var conflicts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool incomplete=false;
-        bool onDemand=name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or ".NET" or "GitHub CLI" or "PowerShell" or "PowerShell 7" or "pipx" or "Bun"||(name=="Cargo"&&cargoOnDemand);
+        bool onDemand=name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or "Windsurf" or ".NET" or "GitHub CLI" or "PowerShell" or "PowerShell 7" or "pipx" or "Bun" or "Yarn" or "Deno" or "conda" or "Poetry" or "Go" or "vcpkg"||(name=="Cargo"&&cargoOnDemand);
         void Add(string id,string current,string target="",bool pinned=false,string envLabel=null){
             if(!Valid(name,id)||!VersionToken(current)||!(onDemand&&target=="")&&!VersionToken(target)){incomplete=true;return;}
             string rowKey=name=="pip"?(envLabel??"")+"|"+NormalizePipName(id):(envLabel??"")+"|"+id;
@@ -608,9 +706,37 @@ internal static class UpdateSources {
                 }
                 Add(m.Groups[1].Value,m.Groups[2].Value,"");
             }
-        }else if(name is "npm" or "pnpm" or "pip" or "pipx" or "Skills" or "PowerShell" or "PowerShell 7" or "Composer"){
-            if(name is "pnpm" or "Composer"&&result.ExitCode==0&&string.IsNullOrWhiteSpace(output))return new(name,[]);
-            string jsonBody=name=="pip"?StripJsonNoise(output,expectArray:true):name is "npm" or "pnpm"?StripJsonNoise(output,expectArray:false):output;
+        }else if(name=="rustup"){
+            foreach(string line in output.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+                var m=Regex.Match(line,@"^(\S+)\s+-\s+Update available\s*:\s*([0-9][0-9a-zA-Z.+-]*)(?:\s+\([^)]*\))?\s*->\s*([0-9][0-9a-zA-Z.+-]*)",RegexOptions.IgnoreCase);
+                if(m.Success)Add(m.Groups[1].Value,m.Groups[2].Value,m.Groups[3].Value);
+            }
+        }else if(name=="RubyGems"){
+            foreach(string line in output.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+                var m=Regex.Match(line,@"^(\S+)\s+\(([^\s,)]+)\s*<\s*([^\s)]+)\)");
+                if(m.Success)Add(m.Groups[1].Value,m.Groups[2].Value,m.Groups[3].Value);
+            }
+        }else if(name=="Yarn"){
+            foreach(string line in output.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+                var m=Regex.Match(line,@"info\s+""((?:@[a-zA-Z0-9][a-zA-Z0-9._-]*/)?[a-zA-Z0-9][a-zA-Z0-9._-]*)@([0-9a-zA-Z][0-9a-zA-Z.+_-]{0,95})""");
+                if(m.Success)Add(m.Groups[1].Value,m.Groups[2].Value,"");
+            }
+        }else if(name=="Deno"){
+            var m=Regex.Match(output,@"deno\s+([0-9][0-9a-zA-Z.+_-]*)",RegexOptions.IgnoreCase);
+            if(m.Success)Add("deno",m.Groups[1].Value,"");
+        }else if(name=="Poetry"){
+            foreach(string line in output.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+                var m=Regex.Match(line,@"^\s*•\s+([a-zA-Z0-9][a-zA-Z0-9._-]*)\s+\(([0-9][0-9a-zA-Z.+_-]*)\)");
+                if(m.Success)Add(m.Groups[1].Value,m.Groups[2].Value,"");
+            }
+        }else if(name=="vcpkg"){
+            foreach(string line in output.Split('\n',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+                var m=Regex.Match(line,@"^([a-zA-Z0-9][a-zA-Z0-9._:-]*)\s+([0-9][0-9a-zA-Z.+_-]*)");
+                if(m.Success)Add(m.Groups[1].Value,m.Groups[2].Value,"");
+            }
+        }else if(name is "npm" or "pnpm" or "pip" or "conda" or "pipx" or "Skills" or "PowerShell" or "PowerShell 7" or "Composer"){
+            if(name is "pnpm" or "Composer" or "conda"&&result.ExitCode==0&&string.IsNullOrWhiteSpace(output))return new(name,[]);
+            string jsonBody=name is "pip" or "conda"?StripJsonNoise(output,expectArray:true):name is "npm" or "pnpm"?StripJsonNoise(output,expectArray:false):output;
             using var doc=JsonDocument.Parse(jsonBody,InventoryJson);
             if(name is "npm" or "pnpm"){
                 if(doc.RootElement.ValueKind!=JsonValueKind.Object)return new(name,[],"Failed");
@@ -663,7 +789,7 @@ internal static class UpdateSources {
                 line.StartsWith("These app manifests",StringComparison.OrdinalIgnoreCase)))continue;
             var match=Regex.Match(line,name switch{
                 "uv"=>@"^(\S+) v(\S+) \[latest: ([^\]]+)\]$",
-                "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium"=>@"^([^@]+)@(\S+)$",
+                "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or "Windsurf"=>@"^([^@]+)@(\S+)$",
                 "GitHub CLI"=>@"^gh\s+\S+\s+(\S+/gh-\S+)\s+(\S+)",
                 "Scoop"=>@"^(\S+)\s+(v?\d\S*)\s+(v?\d\S*)(.*)$",
                 _=>@"^(\S+)\s+([0-9]\S+)\s+.+$"});
@@ -709,7 +835,7 @@ internal static class UpdateSources {
         info.Environment["PYTHONUTF8"]="1";
         info.Environment.Remove("NODE_OPTIONS");
         info.Environment.Remove("NODE_PATH");
-        if(tool.Name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
+        if(tool.Name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or "Windsurf")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
         TimeSpan scanTimeout=tool.Name=="pip"?TimeSpan.FromSeconds(120):TimeSpan.FromSeconds(45);
         return WinGet.Capture(info,row==null?scanTimeout:TimeSpan.FromMinutes(15),token,row!=null,onLine:onLine);
     }
@@ -822,37 +948,63 @@ internal static class UpdateSources {
         }catch(Exception ex){Debug.WriteLine("RunPipCheck: "+ex.GetType().Name);return null;}
     }
 
-    // Up to six local managers are polled at once: enough to hide slow network-bound
-    // checks behind fast ones without flooding the machine with child processes.
-    internal const int MaxParallelScans=6;
-    internal static Task Scan(Action<Report> publish,CancellationToken token,ProbeResult[] probes=null){
-        var active=(probes??Probe()).Where(x=>x.Tool!=null).ToArray();
-        return Parallel.ForEachAsync(active,
-            new ParallelOptions{MaxDegreeOfParallelism=MaxParallelScans,CancellationToken=token},(probe,ct)=>{
-                var tool=probe.Tool;
-                bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
-                Report report;
-                var sw=Stopwatch.StartNew();
-                try{
-                    if(tool.Name=="pip"){
-                        report=ScanPipAllEnvs(tool,ct) with {Reason=probe.Reason};
-                    }else{
-                        var raw=Invoke(tool,ct);
-                        sw.Stop();
-                        string safeErr=string.IsNullOrWhiteSpace(raw.Error)?null:SupportDiagnostics.MaskPaths(WinGet.Escape.Replace(raw.Error.Trim(),""));
-                        if(safeErr is {Length:>220})safeErr=safeErr[..220]+"…";
-                        report=Parse(tool.Name,raw,cargoOnDemand) with {
-                            Reason=probe.Reason,ElapsedMs=sw.ElapsedMilliseconds,ExitCode=raw.ExitCode,
-                            TimedOut=raw.TimedOut,Truncated=raw.Truncated,SafeError=safeErr
-                        };
-                    }
-                }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException or FormatException or ArgumentException or OverflowException){
-                    sw.Stop();
-                    report=new(tool.Name,[],"Failed",probe.Reason,sw.ElapsedMilliseconds,-1,false,false,e.GetType().Name);
+    static Report ScanGoTools(Tool tool){
+        var sw=Stopwatch.StartNew();
+        var list=new List<Package>();
+        if(!string.IsNullOrEmpty(tool.ExtraPath)&&HasDir(tool.ExtraPath)){
+            try{
+                foreach(string exe in Directory.EnumerateFiles(tool.ExtraPath,"*.exe").Take(120)){
+                    string id=Path.GetFileNameWithoutExtension(exe);
+                    if(Valid("Go",id))list.Add(new Package{Manager="Go",Source="Go",Id=id,Name=id,Installed="installed",Available=""});
                 }
-                publish(report);
-                return ValueTask.CompletedTask;
-            });
+            }catch(Exception ex){Debug.WriteLine("ScanGoTools: "+ex.GetType().Name);}
+        }
+        sw.Stop();
+        return new Report("Go",list.ToArray(),null,null,sw.ElapsedMilliseconds,0);
+    }
+
+    // Separate concurrency budgets: local fast probes (6) vs network-bound probes (4), with 1 transient-network retry.
+    internal const int MaxParallelScans=6;
+    internal const int MaxNetworkParallelScans=4;
+    internal static async Task Scan(Action<Report> publish,CancellationToken token,ProbeResult[] probes=null){
+        var active=(probes??Probe()).Where(x=>x.Tool!=null).ToArray();
+        var local=active.Where(p=>!UpdateProviderCatalog.IsNetworkBound(p.Name)).ToArray();
+        var network=active.Where(p=>UpdateProviderCatalog.IsNetworkBound(p.Name)).ToArray();
+        async Task RunOne(ProbeResult probe,CancellationToken ct){
+            var tool=probe.Tool;
+            bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
+            Report report;
+            var sw=Stopwatch.StartNew();
+            try{
+                if(tool.Name=="pip"){
+                    report=ScanPipAllEnvs(tool,ct) with {Reason=probe.Reason};
+                }else if(tool.Name=="Go"){
+                    report=ScanGoTools(tool) with {Reason=probe.Reason};
+                }else{
+                    var raw=Invoke(tool,ct);
+                    if(UpdateProviderCatalog.IsNetworkBound(tool.Name)&&raw.ExitCode!=0&&
+                       UpdateProviderCatalog.IsTransientNetworkError(raw.Error,raw.TimedOut)&&!ct.IsCancellationRequested){
+                        await Task.Delay(600,ct).ConfigureAwait(false);
+                        raw=Invoke(tool,ct);
+                    }
+                    sw.Stop();
+                    string safeErr=string.IsNullOrWhiteSpace(raw.Error)?null:SupportDiagnostics.MaskPaths(WinGet.Escape.Replace(raw.Error.Trim(),""));
+                    if(safeErr is {Length:>220})safeErr=safeErr[..220]+"…";
+                    report=Parse(tool.Name,raw,cargoOnDemand) with {
+                        Reason=probe.Reason,ElapsedMs=sw.ElapsedMilliseconds,ExitCode=raw.ExitCode,
+                        TimedOut=raw.TimedOut,Truncated=raw.Truncated,SafeError=safeErr
+                    };
+                }
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException or FormatException or ArgumentException or OverflowException){
+                sw.Stop();
+                report=new(tool.Name,[],"Failed",probe.Reason,sw.ElapsedMilliseconds,-1,false,false,e.GetType().Name);
+            }
+            publish(report);
+        }
+        await Task.WhenAll(
+            Parallel.ForEachAsync(local,new ParallelOptions{MaxDegreeOfParallelism=MaxParallelScans,CancellationToken=token},(p,ct)=>new ValueTask(RunOne(p,ct))),
+            Parallel.ForEachAsync(network,new ParallelOptions{MaxDegreeOfParallelism=MaxNetworkParallelScans,CancellationToken=token},(p,ct)=>new ValueTask(RunOne(p,ct)))
+        ).ConfigureAwait(false);
     }
 
     internal static Package Reverse(WinGetHistoryEntry entry){
@@ -888,9 +1040,13 @@ internal static class UpdateSources {
             "WinGet"=>"winget install --id "+QuoteArg(id)+" --exact"+(!string.IsNullOrWhiteSpace(source)&&WinGet.IsValidPackageId(source)?" --source "+QuoteArg(source):""),
             "npm"=>"npm install --global "+QuoteArg(id),
             "pnpm"=>"pnpm add --global "+QuoteArg(id),
+            "Yarn"=>"yarn global add "+QuoteArg(id),
             "Bun"=>"bun add --global "+QuoteArg(id),
+            "Deno"=>"deno upgrade",
             "Composer"=>"composer global require "+QuoteArg(id),
-            "pip"=>"python -m pip install --user "+QuoteArg(id),
+            "pip"=>"python -m pip install "+QuoteArg(id),
+            "conda"=>"conda install -y "+QuoteArg(id),
+            "Poetry"=>"poetry self add "+QuoteArg(id),
             "pipx"=>"pipx install "+QuoteArg(id),
             "uv"=>"uv tool install "+QuoteArg(id),
             "Chocolatey"=>"choco install "+QuoteArg(id)+" --yes",
@@ -901,8 +1057,14 @@ internal static class UpdateSources {
             "VS Code"=>"code --install-extension "+QuoteArg(id),
             "Cursor"=>"cursor --install-extension "+QuoteArg(id),
             "VSCodium"=>"codium --install-extension "+QuoteArg(id),
+            "Windsurf"=>"windsurf --install-extension "+QuoteArg(id),
             "Scoop"=>"scoop install "+QuoteArg(id),
             "Cargo"=>"cargo install "+QuoteArg(id),
+            "rustup"=>"rustup update "+QuoteArg(id),
+            "Go"=>"go install "+QuoteArg(id)+"@latest",
+            "vcpkg"=>"vcpkg install "+QuoteArg(id),
+            "RubyGems"=>"gem install "+QuoteArg(id),
+            "GitHub Releases"=>"https://github.com/"+id+"/releases/latest",
             "PowerShell"=>"Install-Module -Name "+id+" -Scope CurrentUser",
             "PowerShell 7"=>"pwsh -NoProfile -Command \"Install-Module -Name "+id+" -Scope CurrentUser\"",
             _=>throw new InvalidOperationException()
@@ -910,9 +1072,10 @@ internal static class UpdateSources {
     }
 
     internal static bool IsKnownSource(string name)=>name is
-        "WinGet" or "npm" or "Skills" or "uv" or "pip" or "Chocolatey" or ".NET" or
-        "GitHub CLI" or "Scoop" or "PowerShell" or "PowerShell 7" or "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or
-        "Cargo" or "pnpm" or "pipx" or "Bun" or "Composer";
+        "WinGet" or "npm" or "Skills" or "uv" or "pip" or "conda" or "Poetry" or "Chocolatey" or ".NET" or
+        "GitHub CLI" or "GitHub Releases" or "Scoop" or "PowerShell" or "PowerShell 7" or
+        "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or "Windsurf" or
+        "Cargo" or "rustup" or "pnpm" or "Yarn" or "pipx" or "Bun" or "Deno" or "Composer" or "Go" or "vcpkg" or "RubyGems";
 
     static string QuoteArg(string arg)=>arg.Any(c=>char.IsWhiteSpace(c)||c=='"')?"\""+arg.Replace("\"","\\\"")+"\"":arg;
 
@@ -929,9 +1092,13 @@ internal static class UpdateSources {
         string prefix=row.Manager switch{
             "npm"=>"npm",
             "pnpm"=>"pnpm",
+            "Yarn"=>"yarn",
             "Bun"=>"bun",
+            "Deno"=>"deno",
             "Composer"=>"composer",
             "pip"=>"python -m pip",
+            "conda"=>"conda",
+            "Poetry"=>"poetry",
             "pipx"=>"pipx",
             "uv"=>"uv",
             "Chocolatey"=>"choco",
@@ -942,8 +1109,13 @@ internal static class UpdateSources {
             "VS Code"=>"code",
             "Cursor"=>"cursor",
             "VSCodium"=>"codium",
+            "Windsurf"=>"windsurf",
             "Scoop"=>"scoop",
             "Cargo"=>"cargo",
+            "rustup"=>"rustup",
+            "Go"=>"go",
+            "vcpkg"=>"vcpkg",
+            "RubyGems"=>"gem",
             _=>throw new InvalidOperationException()
         };
         return prefix+" "+string.Join(" ",args.Select(QuoteArg));
