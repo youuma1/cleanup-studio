@@ -591,8 +591,18 @@ scoop install cleanup-studio</pre>
       version: "2.4.0",
       tag: "v2.4.0",
       arch: "x64",
-      hashes: {},
-      sizes: {}
+      hashes: {
+        "Standalone-x64.zip": "1470fc14bc8c366c22dbc224cf07ad7031544edfd616958fa3dc31ff3a483c49",
+        "Standalone-arm64.zip": "4ac67f068a6e37ccc5fadee1c3f56232a471fcd308232f3dd609adf4851d487e"
+      },
+      sizes: {
+        "CleanupStudio-2.4.0-Setup-x64.exe": 48177856,
+        "CleanupStudio-2.4.0-Setup-arm64.exe": 46194301,
+        "Standalone-x64.zip": 47137615,
+        "Standalone-arm64.zip": 45222124,
+        "Lite-x64.zip": 1198141,
+        "Lite-arm64.zip": 1170203
+      }
     };
 
     const ruDict = {
@@ -846,7 +856,7 @@ scoop install cleanup-studio</pre>
       } catch {}
     })();
 
-    // Optional live GitHub Releases API check (HTTPS only; offline & file:// keep static v2.3.0 fallback)
+    // Optional live GitHub Releases API check (HTTPS only; offline & file:// keep static v2.4.0 fallback)
     if (location.protocol === "https:") {
       fetch("https://api.github.com/repos/youuma1/cleanup-studio/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
         .then(r => r.ok ? r.json() : null)
