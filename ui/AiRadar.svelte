@@ -32,7 +32,6 @@
  }
  import {detectQuant,variants,memoryEstimate} from './model-memory'
  let ctxK=$state(8),cache=$state('q8')
- const families=$derived(privacy?[]:variants(scan?.rows??[]))
  function estimateFit(r:Row,hw?:Hardware|null){
   if(r.kind!=='model'||!hw||(hw.ramBytes<=0&&hw.vramBytes<=0))return null
   const w=r.cloudOnly?(r.logicalBytes??0):r.bytes
@@ -49,6 +48,7 @@
  }
 
  let scan=$state<Scan>()
+ const families=$derived(privacy?[]:variants(scan?.rows??[]))
  let liveRows=$state<StreamRow[]>([])
  let liveModels=$state(0)
  let liveBytes=$state(0)
