@@ -14,6 +14,8 @@ internal static class Rpc {
         if(patch.TryGetProperty("lang",out var lang))next.Language=lang.GetString();
         if(patch.TryGetProperty("privacy",out var privacy))next.Privacy=privacy.GetBoolean();
         if(patch.TryGetProperty("profile",out var profile))next.CleanupProfile=AppSettings.FormatCleanupProfile((CleanupProfile)profile.GetInt32());
+        if(patch.TryGetProperty("selection",out var selection))
+            next.Selections[patch.GetProperty("slot").GetInt32()]=selection.Deserialize<string[]>(Options);
         return next;
     }
     internal static Request Parse(string source,string json)=>Parse(source,json,out _);
@@ -214,6 +216,11 @@ internal static class Rpc {
                 Require(count==2&&p.GetProperty("png").GetString() is {Length:>0 and <=2800000});
                 p.GetProperty("save").GetBoolean();break;
             case "share":Require(count==1&&p.GetProperty("text").GetString() is {Length:>0 and <=512});break;
+            case "preferences" when p.TryGetProperty("selection",out var selection):
+                Require(count==2&&p.TryGetProperty("slot",out var slot)&&slot.TryGetInt32(out int index)&&index is >=0 and <=3 &&
+                    selection.ValueKind==JsonValueKind.Array&&selection.GetArrayLength()<=CleanupCatalog.Rules.Length &&
+                    AppSettings.ValidSelection(selection.Deserialize<string[]>(Options),index));
+                break;
             case "preferences":
                 Require(count>0 && p.EnumerateObject().All(x=>x.Name switch {
                     "theme"=>x.Value.GetString() is "Dark" or "Light" or "System" or "AMOLED" or "Graphite" or "Midnight",

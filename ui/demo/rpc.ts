@@ -13,7 +13,7 @@ function locale(code:string):Dictionary{
  const values=translations[code]
  return Object.fromEntries(Object.entries(en).map(([key,text],i)=>[key,values[i]??text]))
 }
-let prefs={profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
+let prefs={selections:[[],[],[],[]] as string[][],profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
  theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'2.4.0'}
 const disk={label:'C:',name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
 let devDryRun=false
@@ -202,7 +202,7 @@ const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:f
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
-type Params={offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={slot?:number,selection?:string[],offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -211,6 +211,7 @@ async function dispatch(method:string,p:Params){
    emit('metrics',{cpu:16,ram:11*GB,total:32*GB,disks:[disk]})
    return
  case 'preferences':{
+   if(p.selection&&p.slot!==undefined)prefs.selections[p.slot]=p.selection
    const choice=p.lang??prefs.choice
    const lang=choice in languages?choice:'en'
    const theme=p.theme??prefs.theme

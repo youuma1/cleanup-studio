@@ -1023,5 +1023,8 @@
   "Close app to clean": "Feche o aplicativo para limpar",
   "Permanent deletion only": "Somente exclusão permanente",
   "Possible quantization variants": "Possíveis variantes de quantização",
-  "Matched by name. These are not verified duplicates.": "Agrupados por nome. Duplicatas não confirmadas."
+  "Matched by name. These are not verified duplicates.": "Agrupados por nome. Duplicatas não confirmadas.",
+  "Saved selection for this profile": "Seleção salva deste perfil",
+  "Restore selection": "Restaurar seleção",
+  "Save selection": "Salvar seleção"
 }

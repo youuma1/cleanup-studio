@@ -159,7 +159,7 @@
  let space=$state('')
  $effect(()=>{void space;void home;window.scrollTo(0,0)})
  import {events,call,demo} from './rpc'
- type Prefs={profile:number,dark:boolean,backdrop:boolean,brand:string,privacy:boolean,user:string|null,theme:string,lang:string,choice:string,languages:Record<string,string>,dict:Record<string,string>,probe:boolean,accent:string|null,tweaks:string[],version:string}
+ type Prefs={selections:string[][],profile:number,dark:boolean,backdrop:boolean,brand:string,privacy:boolean,user:string|null,theme:string,lang:string,choice:string,languages:Record<string,string>,dict:Record<string,string>,probe:boolean,accent:string|null,tweaks:string[],version:string}
  type Disk={system:boolean,name:string,label?:string,free:number,total:number}
  type Metrics={cpu:number|null,ram:number,total:number,disks:Disk[]}
  let direct=$state(false)
@@ -198,6 +198,15 @@
    &&(!reviewOnly||r.selected)&&cleanupMatches(label(r.id)+' '+safetyBadge(r).label))??[])
  const detectedTotal=$derived(rows.reduce((n,r)=>n+r.bytes,0))
  let selected=$derived(rows.filter(r=>r.selected&&r.enabled&&(direct?r.direct:r.id!=='bin')))
+ const savedIds=$derived(prefs?.selections?.[profile]??[])
+ const restorable=$derived((plan?.rows??[]).filter(r=>r.enabled&&r.id!=='bin'&&r.status!=='partial'&&r.status!=='busy'&&
+   (r.count>0||r.bytes>0)&&(profile===3||r.profile===0||r.profile===profile)&&savedIds.includes(r.id)))
+ function restoreSelection(){
+  if(!plan||plan.preview||direct||busy||saving||!restorable.length)return
+  const allowed=new Set(restorable.map(r=>r.id))
+  for(const row of plan.rows)row.selected=allowed.has(row.id)
+  cleanupQuery='';group=-1;reviewOnly=true;inspectedRow=undefined
+ }
  let sum=$derived(selected.reduce((n,r)=>n+r.bytes,0))
  import {t,install} from './locale.svelte'
  function label(id:string){
@@ -246,11 +255,11 @@
    document.documentElement.dataset.mica=String(p.backdrop&&['Dark','Light','System'].includes(p.theme))
  }
  let writes=Promise.resolve()
- function save(change:Partial<Prefs>){
+ function save(change:Partial<Prefs>|{selection:string[],slot:number}){
    if(!prefs)return
    return writes=writes.then(()=>persist(change))
  }
- async function persist(change:Partial<Prefs>){
+ async function persist(change:Partial<Prefs>|{selection:string[],slot:number}){
    saving=true
    try{apply(await call<Prefs>('preferences',change))}
    catch{error=t('Could not save settings')}
@@ -631,6 +640,17 @@
  </div>
  {/if}
  {#if !home && plan}
+  {#if !plan.preview&&!direct}
+   <details class="saved-selection">
+    <summary>{t('Saved selection for this profile')} · {restorable.length}/{savedIds.length}</summary>
+    <div class="filters">
+     <button disabled={saving||!!busy||!selected.length||selected.some(r=>r.status==='partial'||r.status==='busy')} onclick={()=>save({slot:profile,selection:selected.map(r=>r.id)})}>{t('Save selection')} · {selected.length}</button>
+     <button disabled={saving||!!busy||!restorable.length} onclick={restoreSelection}>{t('Restore selection')} · {size(restorable.reduce((n,r)=>n+r.bytes,0))}</button>
+     <button disabled={saving||!!busy||!savedIds.length} onclick={()=>save({slot:profile,selection:[]})}>{t('Reset')}</button>
+    </div>
+    {#each savedIds as id}<span>{label(id)}{restorable.some(r=>r.id===id)?'':' · '+t('Unavailable')}</span>{/each}
+   </details>
+  {/if}
   {#if plan.preview}<p role='alert'>{t('Preview only. Exclusions unavailable. Estimates include excluded files. Deletion disabled.')}</p>{:else}
   <p>{direct?t('Permanent deletion after confirmation. Selection expires in 5 minutes.'):t('Quarantined · space is freed after permanent deletion')}</p>{/if}
   <div class={['cleanup-split', { single: !inspectedRow||!rows.some(r=>r.id===inspectedRow?.id) }]}>
@@ -699,3 +719,9 @@
  <button onclick={()=>location.reload()}>{t('Refresh')}</button>
 </section>
 {/if}
+
+<style>
+ .saved-selection{font-size:13px;margin:8px 0;color:var(--muted)}
+ .saved-selection summary{cursor:pointer;color:var(--ink)}
+ .saved-selection span{display:inline-block;padding:4px 10px 4px 0}
+</style>

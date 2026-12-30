@@ -1023,5 +1023,8 @@
   "Close app to clean": "请关闭应用后再清理",
   "Permanent deletion only": "仅支持永久删除",
   "Possible quantization variants": "可能的量化版本",
-  "Matched by name. These are not verified duplicates.": "按名称匹配，未确认是重复文件。"
+  "Matched by name. These are not verified duplicates.": "按名称匹配，未确认是重复文件。",
+  "Saved selection for this profile": "此配置的已保存选择",
+  "Restore selection": "恢复选择",
+  "Save selection": "保存选择"
 }

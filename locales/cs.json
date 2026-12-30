@@ -1023,5 +1023,8 @@
   "Close app to clean": "Pro vyčištění zavřete aplikaci",
   "Permanent deletion only": "Pouze trvalé smazání",
   "Possible quantization variants": "Možné varianty kvantizace",
-  "Matched by name. These are not verified duplicates.": "Shoda podle názvu. Duplicity nejsou potvrzeny."
+  "Matched by name. These are not verified duplicates.": "Shoda podle názvu. Duplicity nejsou potvrzeny.",
+  "Saved selection for this profile": "Uložený výběr pro tento profil",
+  "Restore selection": "Obnovit výběr",
+  "Save selection": "Uložit výběr"
 }

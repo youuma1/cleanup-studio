@@ -1023,5 +1023,8 @@
   "Close app to clean": "Close app to clean",
   "Permanent deletion only": "Permanent deletion only",
   "Possible quantization variants": "Possible quantization variants",
-  "Matched by name. These are not verified duplicates.": "Matched by name. These are not verified duplicates."
+  "Matched by name. These are not verified duplicates.": "Matched by name. These are not verified duplicates.",
+  "Saved selection for this profile": "Saved selection for this profile",
+  "Restore selection": "Restore selection",
+  "Save selection": "Save selection"
 }

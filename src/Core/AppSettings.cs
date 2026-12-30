@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 
 using System.IO;
 using System.Text;
@@ -34,6 +35,7 @@ namespace CleanupStudio {
             public int? Height {get;set;}
             public bool Maximized {get;set;}
             public string CleanupProfile {get;set;}
+            public string[][] Selections {get;set;}=[[],[],[],[]];
             public bool CheckUpdatesOnStartup {get;set;}
             public long LastUpdateCheckUtc {get;set;}
             public bool MinimizeToTray {get;set;}
@@ -157,6 +159,11 @@ namespace CleanupStudio {
             }
         }
 
+        internal static bool ValidSelection(string[] ids,int index) =>
+            ids!=null && ids.Length<=CleanupCatalog.Rules.Length &&
+            ids.Distinct(StringComparer.Ordinal).Count()==ids.Length &&
+            ids.All(id=>CleanupCatalog.Rules.Any(r=>r.Id==id&&CleanupCatalog.MatchesProfile(r.Profile,(CleanupProfile)index)));
+
         internal static SettingsData Normalize(SettingsData source) {
             var data=source??Defaults();
             var normalized=new SettingsData {
@@ -168,6 +175,8 @@ namespace CleanupStudio {
                 ThemeMode=data.ThemeMode is "Midnight" or "Graphite" or "AMOLED"?data.ThemeMode:FormatThemeMode(ParseThemeMode(data.ThemeMode)),
                 UseSystemAccent=data.UseSystemAccent,
                 Maximized=data.Maximized,
+                Selections=Enumerable.Range(0,4).Select(i=>data.Selections is {Length:4} &&
+                    ValidSelection(data.Selections[i],i)?data.Selections[i].ToArray():Array.Empty<string>()).ToArray(),
                 CleanupProfile=FormatCleanupProfile(ParseCleanupProfile(data.CleanupProfile)),
                 CheckUpdatesOnStartup=data.CheckUpdatesOnStartup,LastUpdateCheckUtc=data.LastUpdateCheckUtc,
                 MinimizeToTray=data.MinimizeToTray,

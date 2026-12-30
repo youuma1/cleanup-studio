@@ -1023,5 +1023,8 @@
   "Close app to clean": "Cierra la aplicación para limpiar",
   "Permanent deletion only": "Solo eliminación permanente",
   "Possible quantization variants": "Posibles variantes de cuantización",
-  "Matched by name. These are not verified duplicates.": "Coinciden por nombre. No son duplicados verificados."
+  "Matched by name. These are not verified duplicates.": "Coinciden por nombre. No son duplicados verificados.",
+  "Saved selection for this profile": "Selección guardada para este perfil",
+  "Restore selection": "Restaurar selección",
+  "Save selection": "Guardar selección"
 }

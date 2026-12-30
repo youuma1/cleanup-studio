@@ -569,7 +569,15 @@ void PatchPreferences(object patch){
 PatchPreferences(new{lang="en"});
 PatchPreferences(new{theme="Dark"});
 Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark","EN survives Dark");
+PatchPreferences(new{slot=0,selection=new[]{"user-temp-files"}});
+Reject(()=>PatchPreferences(new{slot=0,selection=new[]{"bin"}}),"Reject Recycle Bin in saved selection");
+Reject(()=>PatchPreferences(new{slot=1,selection=new[]{@"C:\Private"}}),"Reject paths in saved selection");
+Reject(()=>PatchPreferences(new{slot=4,selection=Array.Empty<string>()}),"Reject unknown selection slot");
+Reject(()=>PatchPreferences(new{slot=0,selection=new[]{"user-temp-files","user-temp-files"}}),"Reject repeated category");
 PatchPreferences(new{profile=2});
+Check(preferences.Selections[0].SequenceEqual(new[]{"user-temp-files"})&&preferences.Selections[2].Length==0,"Selections stay scoped across preference writes");
+PatchPreferences(new{slot=0,selection=Array.Empty<string>()});
+Check(preferences.Selections[0].Length==0,"Forget a saved cleanup selection");
 PatchPreferences(new{privacy=true});
 Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark"&&preferences.Privacy&&preferences.CleanupProfile=="Developer","Independent preferences");
 Check(GameLibrary.Utility("Example","228980")&&GameLibrary.Utility("Example","431960")&&GameLibrary.Utility("Proton Experimental","")&&!GameLibrary.Utility("Example","42"),"game utility filter");
