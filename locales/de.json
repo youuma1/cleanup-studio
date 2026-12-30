@@ -1026,5 +1026,7 @@
   "Matched by name. These are not verified duplicates.": "Nach Namen gruppiert. Keine bestätigten Duplikate.",
   "Saved selection for this profile": "Gespeicherte Auswahl für dieses Profil",
   "Restore selection": "Auswahl wiederherstellen",
-  "Save selection": "Auswahl speichern"
+  "Save selection": "Auswahl speichern",
+  "Custom cleanup rules": "Eigene Bereinigungsregeln",
+  "Older than (days)": "Älter als (Tage)"
 }

@@ -1,0 +1,20 @@
+using System;
+using System.IO;
+using CleanupStudio;
+internal static class WorkspaceTests {
+    internal static void Run(string root,Action<bool,string> check,Action<Action,string> reject){
+        var dir=Directory.CreateDirectory(Path.Combine(root,"rules-demo")).FullName;
+        var f=new Shell.Filter("demo",dir,"*.tmp",30,true);
+        var now=DateTime.UtcNow;
+        foreach(var name in new[]{"old.TMP","recent.tmp","keep.txt"}){
+            var file=Path.Combine(dir,name);
+            File.WriteAllBytes(file,[1,2]);
+            File.SetLastWriteTimeUtc(file,now.AddDays(name=="recent.tmp"?-1:-31));
+        }
+        var preview=Shell.PreviewFilter(f,now,default,[]);
+        check(preview.Count==1&&preview.Bytes==2&&Directory.GetFiles(dir).Length==3,"Dry run checks age and mask without deletion");
+        reject(()=>Shell.ValidateFilter(f with {Mask="../*"}),"Reject traversal glob");
+        reject(()=>Shell.PreviewFilter(f with {Enabled=false},now,default,[]),"Disabled filter cannot run");
+        reject(()=>Shell.ValidateFolder(dir,[dir]),"Protected root rejected");
+    }
+}

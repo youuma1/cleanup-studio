@@ -1026,5 +1026,7 @@
   "Matched by name. These are not verified duplicates.": "名前による照合です。重複は未確認です。",
   "Saved selection for this profile": "このプロファイルの保存済み選択",
   "Restore selection": "選択を復元",
-  "Save selection": "選択を保存"
+  "Save selection": "選択を保存",
+  "Custom cleanup rules": "カスタム清掃ルール",
+  "Older than (days)": "経過日数"
 }

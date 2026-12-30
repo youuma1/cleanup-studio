@@ -19,6 +19,7 @@
   space=focus?'dev':route
   if(route==='disk'&&trail?.length){await tick();explorer?.resume(trail)}
  }
+ import RuleEditor from './RuleEditor.svelte'
  import ForecastCard from './ForecastCard.svelte'
  import ImpactCard from './ImpactCard.svelte'
  import Illustration from './Illustration.svelte'
@@ -639,6 +640,7 @@
   {/if}
  </div>
  {/if}
+ {#if !home&&!prefs.privacy}<RuleEditor {size} bind:busy/>{/if}
  {#if !home && plan}
   {#if !plan.preview&&!direct}
    <details class="saved-selection">

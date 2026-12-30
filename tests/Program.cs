@@ -239,6 +239,7 @@ OperationIdentityTests.Run(sandbox);
 RpcConcurrencyTests.Run();
 AiDependencyTests.Run(sandbox,Check);
 ForecastTests.Run(sandbox);
+WorkspaceTests.Run(sandbox,Check,Reject);
 {
     string tree=Path.Combine(sandbox,"category-storage");
     string mixed=Path.Combine(tree,"mixed"),single=Path.Combine(tree,"single");

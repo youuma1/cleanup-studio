@@ -1026,5 +1026,7 @@
   "Matched by name. These are not verified duplicates.": "Shoda podle názvu. Duplicity nejsou potvrzeny.",
   "Saved selection for this profile": "Uložený výběr pro tento profil",
   "Restore selection": "Obnovit výběr",
-  "Save selection": "Uložit výběr"
+  "Save selection": "Uložit výběr",
+  "Custom cleanup rules": "Vlastní pravidla čištění",
+  "Older than (days)": "Starší než (dny)"
 }

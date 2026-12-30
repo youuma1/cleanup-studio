@@ -1026,5 +1026,7 @@
   "Matched by name. These are not verified duplicates.": "Совпадение по имени. Это не подтверждённые дубликаты.",
   "Saved selection for this profile": "Сохранённый выбор для этого профиля",
   "Restore selection": "Восстановить выбор",
-  "Save selection": "Сохранить выбор"
+  "Save selection": "Сохранить выбор",
+  "Custom cleanup rules": "Свои правила очистки",
+  "Older than (days)": "Старше (дней)"
 }

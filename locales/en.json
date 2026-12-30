@@ -1026,5 +1026,7 @@
   "Matched by name. These are not verified duplicates.": "Matched by name. These are not verified duplicates.",
   "Saved selection for this profile": "Saved selection for this profile",
   "Restore selection": "Restore selection",
-  "Save selection": "Save selection"
+  "Save selection": "Save selection",
+  "Custom cleanup rules": "Custom cleanup rules",
+  "Older than (days)": "Older than (days)"
 }

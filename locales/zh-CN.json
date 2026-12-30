@@ -1026,5 +1026,7 @@
   "Matched by name. These are not verified duplicates.": "按名称匹配，未确认是重复文件。",
   "Saved selection for this profile": "此配置的已保存选择",
   "Restore selection": "恢复选择",
-  "Save selection": "保存选择"
+  "Save selection": "保存选择",
+  "Custom cleanup rules": "自定义清理规则",
+  "Older than (days)": "早于（天）"
 }
