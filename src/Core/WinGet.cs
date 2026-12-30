@@ -52,11 +52,17 @@ namespace CleanupStudio {
         public int Version {get;set;}
         public WinGetHistoryEntry[] Entries {get;set;}
     }
+    internal sealed record ClippedWinGetRow(string Name,string PrefixId,string Installed,string Available,string Source,string Scope);
     internal sealed class PackageScan {
         public readonly List<Package> Packages = new List<Package>();
+        public readonly List<ClippedWinGetRow> Clipped = new List<ClippedWinGetRow>();
         public string Status;
         public bool Failed;
         public bool Partial;
+        public long ElapsedMs;
+        public int ExitCode;
+        public bool TimedOut;
+        public string SafeError;
     }
     internal enum PackageUpdateState { Completed, Updated, Current, RebootRequired, Failed, TimedOut, Cancelled }
     internal sealed class PackageUpdate {
@@ -221,25 +227,36 @@ namespace CleanupStudio {
         internal const int ErrorSuccessRebootRequired = 3010;
         static readonly char[] LineBreaks=['\n','\r'];
         static readonly System.Buffers.SearchValues<char> ColonChars=System.Buffers.SearchValues.Create(":\uFF1A");
-        public static PackageScan Parse(string content,int code,bool truncated=false) {
-            var scan = new PackageScan();
+        public static PackageScan Parse(string content,int code,bool truncated=false) => Parse(content,code,truncated,null);
+        internal static PackageScan Parse(string content,int code,bool truncated,string defaultSource) {
+            var scan = new PackageScan{ExitCode=code};
             if (code == NoUpdate) { scan.Status="WinGet не нашёл применимых обновлений."; return scan; }
             if (code != 0) { scan.Failed=true; scan.Status="Проверка WinGet не завершилась. Проверьте App Installer и доступность источников. Код 0x"+code.ToString("X8",CultureInfo.InvariantCulture); return scan; }
             var lines = Escape.Replace(content ?? "", "").Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
             var ids = new Dictionary<string,Package>(StringComparer.OrdinalIgnoreCase);
             var ambiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             bool invalidRows = truncated;
+            bool allowFour = !string.IsNullOrEmpty(defaultSource) && Identifier(defaultSource);
             for (int i=0;i+1<lines.Length;i++) {
                 if (!Regex.IsMatch(lines[i+1],@"^\s*-{8,}(?:\s+-+)*\s*$")) continue;
                 var header = Regex.Matches(lines[i],@"\S+(?: \S+)*(?=\s{2,}|$)");
-                bool alignedColumns = header.Count==5 || header.Count==6;
+                bool alignedColumns = (allowFour && header.Count==4) || header.Count==5 || header.Count==6;
                 if (!alignedColumns) header=Regex.Matches(lines[i],@"\S+");
                 int[] columns=header.Cast<Match>().Select(m=>DisplayPosition(lines[i],m.Index)).ToArray();
                 for (int j=i+2;j<lines.Length;j++) {
                     if (IsProgress(lines[j]))continue;
                     if (Regex.IsMatch(lines[j],@"^\s*-{8,}\s*$")) break;
-                    var fields=columns.Length==5 || columns.Length==6 ? SplitColumns(lines[j],columns) : [];
-                    if (!ValidRow(fields)) {
+                    var fields=(columns.Length==4 && allowFour) || columns.Length==5 || columns.Length==6 ? SplitColumns(lines[j],columns) : [];
+                    if (!ValidRow(fields,allowFour)) {
+                        if(fields.Length>=4 && Clipped(fields[1]) && fields[0].Length>0 && fields[2].Length>0 && Regex.IsMatch(fields[3],@"\d")) {
+                            string src=fields.Length==4?defaultSource:fields[fields.Length-1];
+                            if(Identifier(src)) {
+                                string prefix=fields[1].Replace("...","",StringComparison.Ordinal).TrimEnd('…').Trim();
+                                if(prefix.Length>=3)scan.Clipped.Add(new ClippedWinGetRow(fields[0],prefix,fields[2],fields[3],src,"Неизвестно"));
+                            }
+                            invalidRows=true;
+                            continue;
+                        }
                         if(fields.Length>1 && (Clipped(fields[1]) || Clipped(fields[fields.Length-1]))) {
                             invalidRows=true;
                             continue;
@@ -250,17 +267,23 @@ namespace CleanupStudio {
                             invalidRows=true;
                             continue;
                         }
-                        fields=FallbackColumns(lines[j]);
+                        fields=allowFour ? FallbackColumns4(lines[j]) : FallbackColumns(lines[j]);
                     }
-                    if (!ValidRow(fields)) {
+                    if (!ValidRow(fields,allowFour)) {
                         if (!IsSummary(lines[j]))invalidRows=true;
                         if(scan.Packages.Count>0 && j+1<lines.Length && Regex.IsMatch(lines[j+1],@"^\s*-{8,}\s*$")) break;
                         continue;
                     }
-                    bool sourceFirst=fields.Length==6 && (ScopeName(fields[5])!="Неизвестно" ||
-                        (header.Count==6 && Regex.IsMatch(header[4].Value,@"^(source|источник)$",RegexOptions.IgnoreCase)));
-                    var scope=fields.Length==6?ScopeName(fields[sourceFirst?5:4]):"Неизвестно";
-                    var source=fields[sourceFirst?4:fields.Length-1];
+                    string source,scope;
+                    if(fields.Length==4 && allowFour) {
+                        source=defaultSource;
+                        scope="Неизвестно";
+                    } else {
+                        bool sourceFirst=fields.Length==6 && (ScopeName(fields[5])!="Неизвестно" ||
+                            (header.Count==6 && Regex.IsMatch(header[4].Value,@"^(source|источник)$",RegexOptions.IgnoreCase)));
+                        scope=fields.Length==6?ScopeName(fields[sourceFirst?5:4]):"Неизвестно";
+                        source=fields[sourceFirst?4:fields.Length-1];
+                    }
                     if (!Identifier(source)) {invalidRows=true;continue;}
                     var key = fields[1] + "|" + source;
                     if(ambiguous.Contains(key))continue;
@@ -286,6 +309,30 @@ namespace CleanupStudio {
                 "Доступно обновлений: "+scan.Packages.Count+".")+(invalidRows?" Часть списка не прочитана.":"");
             return scan;
         }
+        internal static int RecoverClippedIds(PackageScan scan,IEnumerable<string> fullIds) {
+            if(scan==null || scan.Clipped.Count==0 || fullIds==null)return 0;
+            var pool=fullIds.Where(Identifier).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if(pool.Length==0)return 0;
+            var existing=scan.Packages.Select(p=>p.Id+"|"+p.Source).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            int recovered=0;
+            var remaining=new List<ClippedWinGetRow>();
+            foreach(var row in scan.Clipped) {
+                var matches=pool.Where(id=>id.StartsWith(row.PrefixId,StringComparison.OrdinalIgnoreCase)).ToArray();
+                if(matches.Length==1) {
+                    string fullId=matches[0];
+                    if(existing.Add(fullId+"|"+row.Source) && !string.Equals(row.Installed.Trim(),row.Available.Trim(),StringComparison.OrdinalIgnoreCase)) {
+                        scan.Packages.Add(new Package{Name=row.Name,Id=fullId,Installed=row.Installed,Available=row.Available,Source=row.Source,Scope=row.Scope});
+                    }
+                    recovered++;
+                } else {
+                    remaining.Add(row);
+                }
+            }
+            scan.Clipped.Clear();
+            scan.Clipped.AddRange(remaining);
+            if(recovered>0 && remaining.Count==0)scan.Partial=false;
+            return recovered;
+        }
         static bool IsProgress(string line) {
             return Regex.IsMatch(line.Trim(),@"^(?:[|/\\-]|[█▒░▓].*|working[\s.…]*|выполняется[\s.…]*|загрузка[\s.…]*)$",RegexOptions.IgnoreCase);
         }
@@ -298,9 +345,10 @@ namespace CleanupStudio {
                 @"Несколько.*--include-unknown.*|.*--include-unknown.*)$",
                 RegexOptions.IgnoreCase);
         }
-        static bool ValidRow(string[] fields) {
-            if((fields.Length!=5 && fields.Length!=6) || fields[0].Length==0 ||
+        static bool ValidRow(string[] fields,bool allowFour=false) {
+            if((fields.Length!=5 && fields.Length!=6 && !(allowFour && fields.Length==4)) || fields[0].Length==0 ||
                 !Identifier(fields[1]) || fields[2].Length==0 || !Regex.IsMatch(fields[3],@"\d"))return false;
+            if(fields.Length==4)return allowFour;
             if(fields.Length==5)return Identifier(fields[4]);
             return Identifier(fields[5]) || (ScopeName(fields[5])!="Неизвестно" && Identifier(fields[4]));
         }
@@ -308,6 +356,11 @@ namespace CleanupStudio {
             var m=Regex.Match(line,@"^\s*(.+?)\s+([A-Za-z0-9][A-Za-z0-9._-]*)\s+(\S+)\s+(\S*\d\S*)\s+(?:(user|machine|system)\s+)?([A-Za-z0-9][A-Za-z0-9._-]*)\s*$",RegexOptions.IgnoreCase);
             if(!m.Success)return [];
             return Enumerable.Range(1,6).Where(i=>i!=5 || m.Groups[5].Success).Select(i=>m.Groups[i].Value).ToArray();
+        }
+        static string[] FallbackColumns4(string line) {
+            var m=Regex.Match(line,@"^\s*(.+?)\s+([A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9._-]+|[A-Za-z0-9]{10,16})\s+(\S+)\s+(\S*\d\S*)\s*$",RegexOptions.IgnoreCase);
+            if(!m.Success)return [];
+            return [m.Groups[1].Value,m.Groups[2].Value,m.Groups[3].Value,m.Groups[4].Value];
         }
         static string ScopeName(string value) {
             if (Regex.IsMatch(value,@"^(user|пользователь|benutzer|utilisateur|usuario|u\u017eivatel|usu\u00e1rio|ユーザー|用户)$",RegexOptions.IgnoreCase)) return "User";
@@ -365,13 +418,114 @@ namespace CleanupStudio {
             return Check(token,false);
         }
         public static Task<PackageScan> Check(CancellationToken token,bool includeUnknown) {
+            return CheckWithRunner(token,includeUnknown,(args,ct)=>Execute(args,ct,true),ReadExportedPackageIds);
+        }
+        internal static Task<PackageScan> CheckWithRunner(
+            CancellationToken token,
+            bool includeUnknown,
+            Func<string[],CancellationToken,WinGetOutput> run,
+            Func<CancellationToken,string[]> fullIdProvider=null) {
             return Task.Run(() => {
-                string[] args=includeUnknown?["upgrade","--include-unknown","--disable-interactivity"]:["upgrade","--disable-interactivity"];
-                var result=Execute(args,token,true);
-                var scan=Parse(result.Output,result.ExitCode,result.Truncated);
-                if(result.TimedOut){scan.Failed=true;scan.Status="WinGet не ответил за две минуты.";}
-                scan.Status+=Diagnostic(result.Error);
-                return scan;
+                var sw=Stopwatch.StartNew();
+                string[] MakeArgs(string source)=>includeUnknown
+                    ?["upgrade","--source",source,"--include-unknown","--accept-source-agreements","--disable-interactivity"]
+                    :["upgrade","--source",source,"--accept-source-agreements","--disable-interactivity"];
+                // Query winget and msstore independently so an msstore failure/timeout never hides winget packages.
+                var tWinget=Task.Run(()=>run(MakeArgs("winget"),token),token);
+                var tStore=Task.Run(()=>run(MakeArgs("msstore"),token),token);
+                Task.WaitAll([tWinget,tStore],token);
+                var wgOut=tWinget.Result;
+                var msOut=tStore.Result;
+                var wgScan=Parse(wgOut.Output,wgOut.ExitCode,wgOut.Truncated,"winget");
+                var msScan=Parse(msOut.Output,msOut.ExitCode,msOut.Truncated,"msstore");
+                if(wgOut.TimedOut){wgScan.Failed=true;wgScan.TimedOut=true;}
+                if(msOut.TimedOut){msScan.Failed=true;msScan.TimedOut=true;}
+
+                var merged=new PackageScan{ElapsedMs=sw.ElapsedMilliseconds,ExitCode=wgOut.ExitCode,TimedOut=wgOut.TimedOut&&msOut.TimedOut};
+                var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                void Merge(PackageScan part){
+                    foreach(var p in part.Packages)if(seen.Add(p.Id+"|"+p.Source))merged.Packages.Add(p);
+                    merged.Clipped.AddRange(part.Clipped);
+                }
+                if(!wgScan.Failed)Merge(wgScan);
+                if(!msScan.Failed)Merge(msScan);
+
+                // Recover any clipped IDs (e.g. TashfeenAhmed.FreeLLMA…) from winget export JSON.
+                if(merged.Clipped.Count>0 && fullIdProvider!=null) {
+                    try { RecoverClippedIds(merged,fullIdProvider(token)); }
+                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException or System.Text.Json.JsonException) {
+                        Debug.WriteLine("RecoverClippedIds: "+ex.GetType().Name);
+                    }
+                }
+
+                merged.Failed=wgScan.Failed && msScan.Failed;
+                merged.Partial=(!merged.Failed && (wgScan.Failed || msScan.Failed || wgScan.Partial || msScan.Partial || merged.Clipped.Count>0));
+                if(merged.Failed) {
+                    merged.Status=merged.TimedOut?"WinGet не ответил за две минуты.":wgScan.Status+Diagnostic(wgOut.Error);
+                } else {
+                    merged.Status=(merged.Packages.Count==0?"Список обновлений недоступен или пуст. Проверьте App Installer.":"Доступно обновлений: "+merged.Packages.Count+".")+
+                        (merged.Partial?" Часть списка не прочитана.":"");
+                }
+                string errText=!string.IsNullOrWhiteSpace(wgOut.Error)?wgOut.Error:msOut.Error;
+                if(!string.IsNullOrWhiteSpace(errText))merged.SafeError=SupportDiagnostics.MaskPaths(Escape.Replace(errText.Trim(),""));
+                sw.Stop();
+                merged.ElapsedMs=sw.ElapsedMilliseconds;
+                return merged;
+            },token);
+        }
+
+        static string[] ReadExportedPackageIds(CancellationToken token) {
+            string tmp=Path.Combine(Path.GetTempPath(),"cs-wg-ids-"+Guid.NewGuid().ToString("N")+".json");
+            try {
+                var res=Execute(["export","-o",tmp,"--accept-source-agreements","--disable-interactivity"],token,true);
+                if(res.TimedOut||res.ExitCode!=0||!File.Exists(tmp))return [];
+                using var opened=FileGuard.OpenRegularRead(tmp);
+                if(opened.Stream.Length is <=0 or >2*1024*1024)return [];
+                using var doc=System.Text.Json.JsonDocument.Parse(opened.Stream);
+                if(!doc.RootElement.TryGetProperty("Sources",out var sources)||sources.ValueKind!=System.Text.Json.JsonValueKind.Array)return [];
+                var ids=new List<string>();
+                foreach(var s in sources.EnumerateArray()) {
+                    if(!s.TryGetProperty("Packages",out var pkgs)||pkgs.ValueKind!=System.Text.Json.JsonValueKind.Array)continue;
+                    foreach(var p in pkgs.EnumerateArray()) {
+                        if(p.TryGetProperty("PackageIdentifier",out var idEl)&&idEl.ValueKind==System.Text.Json.JsonValueKind.String) {
+                            string id=idEl.GetString()?.Trim();
+                            if(Identifier(id))ids.Add(id);
+                        }
+                    }
+                }
+                return ids.ToArray();
+            } finally {
+                try{if(File.Exists(tmp))File.Delete(tmp);}catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+            }
+        }
+
+        internal static bool IsIndexStale(string localAppData,int maxHours=18) {
+            try {
+                string meta=Path.Combine(AppSettings.AppDataDirectory(localAppData),"winget-index-meta.txt");
+                if(!File.Exists(meta))return true;
+                string txt=File.ReadAllText(meta).Trim();
+                return !DateTime.TryParse(txt,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var last) ||
+                    (DateTime.UtcNow-last).TotalHours>=maxHours;
+            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { return true; }
+        }
+
+        internal static Task<(bool Ok,long ElapsedMs,string Detail)> RefreshIndexesAsync(CancellationToken token,string localAppData=null) {
+            return Task.Run(()=>{
+                var sw=Stopwatch.StartNew();
+                var path=PathToExe;
+                if(path==null)return (false,0L,"missing");
+                var res=Capture(StartInfo(path,["source","update","--disable-interactivity"]),TimeSpan.FromSeconds(45),token);
+                sw.Stop();
+                bool ok=!res.TimedOut&&res.ExitCode==0;
+                if(ok&&!string.IsNullOrEmpty(localAppData)) {
+                    try {
+                        string dir=AppSettings.AppDataDirectory(localAppData);
+                        Directory.CreateDirectory(dir);
+                        File.WriteAllText(Path.Combine(dir,"winget-index-meta.txt"),DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture));
+                    } catch(Exception ex) { Debug.WriteLine("RefreshIndexesAsync: "+ex.GetType().Name); }
+                }
+                string detail=res.TimedOut?"timedOut":ok?"ok":SupportDiagnostics.MaskPaths(Escape.Replace((res.Error??res.Output??"").Trim(),""));
+                return (ok,sw.ElapsedMilliseconds,detail);
             },token);
         }
         public static Task<List<PackageUpdate>> Update(IEnumerable<Package> chosen,CancellationToken token,IProgress<(int step,int total,string name)> progress,
