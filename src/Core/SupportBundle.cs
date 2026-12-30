@@ -7,11 +7,13 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 
 namespace CleanupStudio;
 
 internal static class SupportBundle {
     static readonly JsonSerializerOptions PrettyJson=new(){WriteIndented=true};
+    static readonly Encoding Utf8NoBom=new UTF8Encoding(false);
     static readonly Regex SecretPattern=new(
         @"(?i)\b(?:ghp_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9._~+/=-]{8,}|(?:api[_-]?key|token|password|secret|cookie)\s*[:=]\s*[^\s,;""']+)",
         RegexOptions.CultureInvariant);
@@ -53,33 +55,33 @@ internal static class SupportBundle {
         summary.AppendLine(CultureInfo.InvariantCulture,$"Elevated: {input.Health.Elevated} · RebootPending: {input.Health.Reboot.AnyPending} · Defender: {input.Health.Defender.Status}");
         summary.AppendLine("Note: Personal paths, usernames, hostnames, tokens and file contents are omitted.");
 
-        var settingsJson=JsonSerializer.Serialize(new{
-            schemaVersion=1,
-            theme=input.Settings?.ThemeMode??"System",
-            lang=input.Settings?.Language??"auto",
-            privacy=input.Settings?.Privacy??false,
-            profile=input.Settings?.CleanupProfile??"Basic",
-            ttlDays=input.Settings?.QuarantineTtlDays??30,
-            schedule=input.Settings?.Schedule??"Off",
-            customRulesCount=input.RulesCount
+        var settingsJson=JsonSerializer.Serialize(new JObj{
+            ["schemaVersion"]=1,
+            ["theme"]=input.Settings?.ThemeMode??"System",
+            ["lang"]=input.Settings?.Language??"auto",
+            ["privacy"]=input.Settings?.Privacy??false,
+            ["profile"]=input.Settings?.CleanupProfile??"Basic",
+            ["ttlDays"]=input.Settings?.QuarantineTtlDays??30,
+            ["schedule"]=input.Settings?.Schedule??"Off",
+            ["customRulesCount"]=input.RulesCount
         },PrettyJson);
 
-        var auditRows=(input.RecentAudit??[]).TakeLast(20).Select(a=>new{
-            utc=a.Utc,
-            action=SupportDiagnostics.DisplayLine(a.Kind??""),
-            items=a.Count,
-            bytes=a.Bytes,
-            status=SupportDiagnostics.DisplayLine(a.Status??""),
-            reversible=a.Reversible,
-            detail=Clean(SupportDiagnostics.DisplayLine(a.Detail??""))
+        var auditRows=(input.RecentAudit??[]).TakeLast(20).Select(a=>new JObj{
+            ["utc"]=a.Utc,
+            ["action"]=SupportDiagnostics.DisplayLine(a.Kind??""),
+            ["items"]=a.Count,
+            ["bytes"]=a.Bytes,
+            ["status"]=SupportDiagnostics.DisplayLine(a.Status??""),
+            ["reversible"]=a.Reversible,
+            ["detail"]=Clean(SupportDiagnostics.DisplayLine(a.Detail??""))
         }).ToArray();
 
-        var healthJson=JsonSerializer.Serialize(new{
-            elevated=input.Health.Elevated,
-            reboot=input.Health.Reboot,
-            defender=input.Health.Defender,
-            drives=input.Health.Drives.Select(d=>new{d.MediaType,d.Status,d.WearPercent,d.TempC}).ToArray(),
-            stores=input.Health.Stores.Select(s=>new{s.Name,s.Status,s.Bytes}).ToArray()
+        var healthJson=JsonSerializer.Serialize(new JObj{
+            ["elevated"]=input.Health.Elevated,
+            ["reboot"]=input.Health.Reboot,
+            ["defender"]=input.Health.Defender,
+            ["drives"]=input.Health.Drives.Select(d=>new JObj{["MediaType"]=d.MediaType,["Status"]=d.Status,["WearPercent"]=d.WearPercent,["TempC"]=d.TempC}).ToArray(),
+            ["stores"]=input.Health.Stores.Select(s=>new JObj{["Name"]=s.Name,["Status"]=s.Status,["Bytes"]=s.Bytes}).ToArray()
         },PrettyJson);
 
         return new Dictionary<string,string>(StringComparer.Ordinal){
@@ -107,7 +109,7 @@ internal static class SupportBundle {
                 foreach(string name in EntryNames){
                     var entry=zip.CreateEntry(name,CompressionLevel.Optimal);
                     entry.LastWriteTime=fixedStamp;
-                    using var writer=new StreamWriter(entry.Open(),new UTF8Encoding(false));
+                    using var writer=new StreamWriter(entry.Open(),Utf8NoBom);
                     writer.Write(entries[name]);
                 }
             }

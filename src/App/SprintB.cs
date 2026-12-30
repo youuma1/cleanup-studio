@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 
 namespace CleanupStudio;
 
@@ -47,112 +48,112 @@ internal sealed partial class Shell {
             .ToDictionary(g=>g.Key,g=>Guid.NewGuid().ToString("N"));
         var excludedQuarantine=scan.Items.Where(x=>!x.Reviewable&&x.DuplicateGroup!=null).Select(x=>x.DuplicateGroup).ToHashSet();
         var excludedDelete=scan.Items.Where(x=>!x.CanDirectDelete&&x.DuplicateGroup!=null).Select(x=>x.DuplicateGroup).ToHashSet();
-        return new {
-            scanId=aiScanId,
-            activeProcesses=scan.ActiveProcesses,
-            totalModels=scan.TotalModels,
-            logicalBytes=scan.LogicalBytes,sharedBytes=scan.SharedBytes,
-            totalBytes=scan.TotalBytes,
-            duplicateBytes=scan.DuplicateBytes,
-            duplicateGroupCount=scan.DuplicateGroupCount,
-            crossEcosystemDuplicateGroups=scan.CrossEcosystemDuplicateGroups,
-            skipped=scan.Skipped,
-            errors=scan.Errors,
-            hardware=scan.Hardware==null?null:new {
-                ramBytes=scan.Hardware.TotalRamBytes,
-                vramBytes=scan.Hardware.MaxVramBytes,
-                gpuCount=scan.Hardware.GpuCount,
-                gpuName=prefs.Privacy?"":scan.Hardware.PrimaryGpuName
+        return new JObj{
+            ["scanId"]=aiScanId,
+            ["activeProcesses"]=scan.ActiveProcesses,
+            ["totalModels"]=scan.TotalModels,
+            ["logicalBytes"]=scan.LogicalBytes,["sharedBytes"]=scan.SharedBytes,
+            ["totalBytes"]=scan.TotalBytes,
+            ["duplicateBytes"]=scan.DuplicateBytes,
+            ["duplicateGroupCount"]=scan.DuplicateGroupCount,
+            ["crossEcosystemDuplicateGroups"]=scan.CrossEcosystemDuplicateGroups,
+            ["skipped"]=scan.Skipped,
+            ["errors"]=scan.Errors,
+            ["hardware"]=scan.Hardware==null?null:new JObj{
+                ["ramBytes"]=scan.Hardware.TotalRamBytes,
+                ["vramBytes"]=scan.Hardware.MaxVramBytes,
+                ["gpuCount"]=scan.Hardware.GpuCount,
+                ["gpuName"]=prefs.Privacy?"":scan.Hardware.PrimaryGpuName
             },
-            errorDetails=scan.ErrorDetails.Select(e=>new {
-                platform=e.Platform,
-                path=prefs.Privacy?"••••":e.Path,
-                reason=e.Reason
+            ["errorDetails"]=scan.ErrorDetails.Select(e=>new JObj{
+                ["platform"]=e.Platform,
+                ["path"]=prefs.Privacy?"••••":e.Path,
+                ["reason"]=e.Reason
             }).ToArray(),
-            locations=scan.Locations.Select(r=>new {platform=r.Platform,source=r.Source,path=prefs.Privacy?"••••":r.Path,status=r.Status,index=r.Index}).ToArray(),
-            rows=scan.Items.Select((x,index)=>new {
-                id=x.Id,
-                platform=x.Platform,
-                kind=x.Kind,
-                format=x.Format,componentFolder=x.ComponentFolder,
-                label=prefs.Privacy?(x.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(index):x.DisplayLabel(false),
-                transferable=!prefs.Privacy&&Transferable(x),
-                relocatable=!prefs.Privacy&&Relocatable(x),
-                hasMmproj=x.HasMmproj,
-                inventoryOnly=x.InventoryOnly,
-                directOnly=x.DirectOnly,
-                canQuarantine=x.Reviewable&&!excludedQuarantine.Contains(x.DuplicateGroup),
-                canDelete=x.CanDirectDelete&&!excludedDelete.Contains(x.DuplicateGroup),
-                blocked=!x.CanDirectDelete||excludedDelete.Contains(x.DuplicateGroup),
-                blockReason=x.BlockReason,
-                linked=x.Linked,
-                name=prefs.Privacy?"••••":x.Name,
-                path=prefs.Privacy?"••••":x.Path,
-                bytes=x.SizeBytes,
-                uniqueBytes=x.UniqueBytes,
-                exclusiveBytes=x.ExclusiveBytes,
-                otherModelRefs=x.OtherModelRefs,
-                relation=x.RelationKind,
-                cloudOnly=x.CloudOnly,logicalBytes=x.LogicalBytes,
-                lastUsed=x.LastUsedUtc,
-                duplicateGroup=x.DuplicateGroup==null?null:groups[x.DuplicateGroup],
-                crossEcosystem=x.CrossEcosystemDuplicate,
-                sharedBlobs=x.SharedBlobCount,
-                files=x.IsDirectory?0:1+(x.Blocks?.Length??0),
-                isDirectory=x.IsDirectory,
-                busy=x.Busy,
-                partial=x.Partial,
-                gguf=x.Gguf==null?null:new {
-                    arch=x.Gguf.Architecture,
-                    quant=x.Gguf.Quant,
-                    paramsLabel=x.Gguf.ParamLabel,
-                    ctx=x.Gguf.ContextLength,
-                    layers=x.Gguf.BlockCount,
-                    kvPer1k=x.Gguf.KvBytesPer1kFp16
+            ["locations"]=scan.Locations.Select(r=>new JObj{["platform"]=r.Platform,["source"]=r.Source,["path"]=prefs.Privacy?"••••":r.Path,["status"]=r.Status,["index"]=r.Index}).ToArray(),
+            ["rows"]=scan.Items.Select((x,index)=>new JObj{
+                ["id"]=x.Id,
+                ["platform"]=x.Platform,
+                ["kind"]=x.Kind,
+                ["format"]=x.Format,["componentFolder"]=x.ComponentFolder,
+                ["label"]=prefs.Privacy?(x.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(index):x.DisplayLabel(false),
+                ["transferable"]=!prefs.Privacy&&Transferable(x),
+                ["relocatable"]=!prefs.Privacy&&Relocatable(x),
+                ["hasMmproj"]=x.HasMmproj,
+                ["inventoryOnly"]=x.InventoryOnly,
+                ["directOnly"]=x.DirectOnly,
+                ["canQuarantine"]=x.Reviewable&&!excludedQuarantine.Contains(x.DuplicateGroup),
+                ["canDelete"]=x.CanDirectDelete&&!excludedDelete.Contains(x.DuplicateGroup),
+                ["blocked"]=!x.CanDirectDelete||excludedDelete.Contains(x.DuplicateGroup),
+                ["blockReason"]=x.BlockReason,
+                ["linked"]=x.Linked,
+                ["name"]=prefs.Privacy?"••••":x.Name,
+                ["path"]=prefs.Privacy?"••••":x.Path,
+                ["bytes"]=x.SizeBytes,
+                ["uniqueBytes"]=x.UniqueBytes,
+                ["exclusiveBytes"]=x.ExclusiveBytes,
+                ["otherModelRefs"]=x.OtherModelRefs,
+                ["relation"]=x.RelationKind,
+                ["cloudOnly"]=x.CloudOnly,["logicalBytes"]=x.LogicalBytes,
+                ["lastUsed"]=x.LastUsedUtc,
+                ["duplicateGroup"]=x.DuplicateGroup==null?null:groups[x.DuplicateGroup],
+                ["crossEcosystem"]=x.CrossEcosystemDuplicate,
+                ["sharedBlobs"]=x.SharedBlobCount,
+                ["files"]=x.IsDirectory?0:1+(x.Blocks?.Length??0),
+                ["isDirectory"]=x.IsDirectory,
+                ["busy"]=x.Busy,
+                ["partial"]=x.Partial,
+                ["gguf"]=x.Gguf==null?null:new JObj{
+                    ["arch"]=x.Gguf.Architecture,
+                    ["quant"]=x.Gguf.Quant,
+                    ["paramsLabel"]=x.Gguf.ParamLabel,
+                    ["ctx"]=x.Gguf.ContextLength,
+                    ["layers"]=x.Gguf.BlockCount,
+                    ["kvPer1k"]=x.Gguf.KvBytesPer1kFp16
                 }
             }).ToArray(),
-            ollamaAudit=scan.OllamaAudit==null?null:new {
-                rootPath=prefs.Privacy?"••••":scan.OllamaAudit.RootPath,
-                validManifests=scan.OllamaAudit.ValidManifests,
-                corruptManifests=scan.OllamaAudit.CorruptManifests,
-                corruptNames=prefs.Privacy?Array.Empty<string>():scan.OllamaAudit.CorruptManifestNames,
-                missingBlobRefs=scan.OllamaAudit.MissingBlobRefs,
-                referencedBlobs=scan.OllamaAudit.ReferencedBlobs,
-                orphanBlobs=scan.OllamaAudit.OrphanBlobs,
-                orphanBytes=scan.OllamaAudit.OrphanBytes,
-                partialBlobs=scan.OllamaAudit.PartialBlobs,
-                partialBytes=scan.OllamaAudit.PartialBytes,
-                totalStoreBytes=scan.OllamaAudit.TotalStoreBytes
+            ["ollamaAudit"]=scan.OllamaAudit==null?null:new JObj{
+                ["rootPath"]=prefs.Privacy?"••••":scan.OllamaAudit.RootPath,
+                ["validManifests"]=scan.OllamaAudit.ValidManifests,
+                ["corruptManifests"]=scan.OllamaAudit.CorruptManifests,
+                ["corruptNames"]=prefs.Privacy?Array.Empty<string>():scan.OllamaAudit.CorruptManifestNames,
+                ["missingBlobRefs"]=scan.OllamaAudit.MissingBlobRefs,
+                ["referencedBlobs"]=scan.OllamaAudit.ReferencedBlobs,
+                ["orphanBlobs"]=scan.OllamaAudit.OrphanBlobs,
+                ["orphanBytes"]=scan.OllamaAudit.OrphanBytes,
+                ["partialBlobs"]=scan.OllamaAudit.PartialBlobs,
+                ["partialBytes"]=scan.OllamaAudit.PartialBytes,
+                ["totalStoreBytes"]=scan.OllamaAudit.TotalStoreBytes
             },
-            blobSummary=aiBlobGraph.Summarize() is var bs?new {
-                totalBlobs=bs.TotalBlobs,
-                sharedBlobs=bs.SharedBlobs,
-                uniqueBlobs=bs.UniqueBlobs,
-                sharedPhysicalBytes=bs.SharedPhysicalBytes,
-                logicalSharedBytes=bs.LogicalSharedBytes,
-                dedupSavedBytes=bs.DedupSavedBytes
+            ["blobSummary"]=aiBlobGraph.Summarize() is var bs?new JObj{
+                ["totalBlobs"]=bs.TotalBlobs,
+                ["sharedBlobs"]=bs.SharedBlobs,
+                ["uniqueBlobs"]=bs.UniqueBlobs,
+                ["sharedPhysicalBytes"]=bs.SharedPhysicalBytes,
+                ["logicalSharedBytes"]=bs.LogicalSharedBytes,
+                ["dedupSavedBytes"]=bs.DedupSavedBytes
             }:null,
-            relocations=prefs.Privacy?Array.Empty<object>():aiRelocationLog.Load().Select(kv=>new {
-                id=kv.Key,
-                name=kv.Value.Name,
-                platform=kv.Value.Platform,
-                sourcePath=kv.Value.SourcePath,
-                targetPath=kv.Value.TargetPath,
-                files=kv.Value.FileCount,
-                bytes=kv.Value.TotalBytes,
-                stage=kv.Value.Stage,
-                utc=kv.Value.Utc,
-                intact=(FileGuard.TryReadJunctionTarget(kv.Value.SourcePath,out var resolved)&&
+            ["relocations"]=prefs.Privacy?Array.Empty<object>():aiRelocationLog.Load().OrderByDescending(kv=>kv.Value.Utc).Select(kv=>new JObj{
+                ["id"]=kv.Key,
+                ["name"]=kv.Value.Name,
+                ["platform"]=kv.Value.Platform,
+                ["sourcePath"]=kv.Value.SourcePath,
+                ["targetPath"]=kv.Value.TargetPath,
+                ["files"]=kv.Value.FileCount,
+                ["bytes"]=kv.Value.TotalBytes,
+                ["stage"]=kv.Value.Stage,
+                ["utc"]=kv.Value.Utc,
+                ["intact"]=(FileGuard.TryReadJunctionTarget(kv.Value.SourcePath,out var resolved)&&
                     string.Equals(FileGuard.StripExtendedPrefix(resolved).TrimEnd('\\'),FileGuard.StripExtendedPrefix(kv.Value.TargetPath).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))||
                     (!string.IsNullOrEmpty(kv.Value.BackupPath)&&Directory.Exists(FileGuard.NativePath(kv.Value.BackupPath)))
-            }).OrderByDescending(r=>r.utc).ToArray(),
-            blobGraph=aiBlobGraph.SharedOrLinkedNodes().Select((b,idx)=>new {
-                k="b"+idx,
-                b=b.Bytes,
-                saved=b.ModelIds.Length>1?b.Bytes*(b.ModelIds.Length-1):0,
-                kind=b.RelationKind,
-                ext=b.ExternalLinkCount,
-                m=b.ModelIds
+            }).ToArray(),
+            ["blobGraph"]=aiBlobGraph.SharedOrLinkedNodes().Select((b,idx)=>new JObj{
+                ["k"]="b"+idx,
+                ["b"]=b.Bytes,
+                ["saved"]=b.ModelIds.Length>1?b.Bytes*(b.ModelIds.Length-1):0,
+                ["kind"]=b.RelationKind,
+                ["ext"]=b.ExternalLinkCount,
+                ["m"]=b.ModelIds
             }).ToArray()
         };
     }
@@ -226,7 +227,7 @@ internal sealed partial class Shell {
                 modelsSnapshot=foundModels;
                 bytesSnapshot=foundBytes;
             }
-            if(send!=null)((IProgress<object>)batchUi).Report(new {items=send,totalModels=modelsSnapshot,totalBytes=bytesSnapshot});
+            if(send!=null)((IProgress<object>)batchUi).Report(new JObj{["items"]=send,["totalModels"]=modelsSnapshot,["totalBytes"]=bytesSnapshot});
         }
         void OnItemFound(AiRadarItem item){
             int ordinal;
@@ -234,15 +235,15 @@ internal sealed partial class Shell {
                 ordinal=foundTotal++;
                 if(item.Kind=="model")foundModels++;
                 foundBytes+=item.LogicalBytes;
-                pendingBatch.Enqueue(new {
-                    id=item.Id,
-                    platform=item.Platform,
-                    kind=item.Kind,
-                    format=item.Format,
-                    label=privacy?(item.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(ordinal):item.DisplayLabel(false),
-                    bytes=item.SizeBytes,
-                    logicalBytes=item.LogicalBytes,
-                    cloudOnly=item.CloudOnly
+                pendingBatch.Enqueue(new JObj{
+                    ["id"]=item.Id,
+                    ["platform"]=item.Platform,
+                    ["kind"]=item.Kind,
+                    ["format"]=item.Format,
+                    ["label"]=privacy?(item.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(ordinal):item.DisplayLabel(false),
+                    ["bytes"]=item.SizeBytes,
+                    ["logicalBytes"]=item.LogicalBytes,
+                    ["cloudOnly"]=item.CloudOnly
                 },item.LogicalBytes);
                 if(pendingBatch.Count>40)pendingBatch.Dequeue();
             }
@@ -251,11 +252,11 @@ internal sealed partial class Shell {
         void OnProgress(AiScanProgress p){
             if(p.Phase=="scan"){
                 Volatile.Write(ref activePlatform,p.Item??"");
-                ((IProgress<object>)meterUi).Report(new {
-                    phase="scan",
-                    files=Volatile.Read(ref walkedFiles),
-                    bytes=Volatile.Read(ref walkedBytes),
-                    item=privacy?"":p.Item
+                ((IProgress<object>)meterUi).Report(new JObj{
+                    ["phase"]="scan",
+                    ["files"]=Volatile.Read(ref walkedFiles),
+                    ["bytes"]=Volatile.Read(ref walkedBytes),
+                    ["item"]=privacy?"":p.Item
                 });
                 return;
             }
@@ -264,13 +265,13 @@ internal sealed partial class Shell {
                 int pct=(int)Math.Clamp(p.Bytes*100L/Math.Max(1L,p.TotalBytes),0,100);
                 activity?.Report($"{pct}/100");
             }
-            ((IProgress<object>)meterUi).Report(new {
-                phase=p.Phase,
-                files=p.Done>0?p.Done:Volatile.Read(ref walkedFiles),
-                totalFiles=p.Total,
-                bytes=p.Phase=="hash"?p.Bytes:Volatile.Read(ref walkedBytes),
-                totalBytes=p.TotalBytes,
-                item=privacy?"":p.Item
+            ((IProgress<object>)meterUi).Report(new JObj{
+                ["phase"]=p.Phase,
+                ["files"]=p.Done>0?p.Done:Volatile.Read(ref walkedFiles),
+                ["totalFiles"]=p.Total,
+                ["bytes"]=p.Phase=="hash"?p.Bytes:Volatile.Read(ref walkedBytes),
+                ["totalBytes"]=p.TotalBytes,
+                ["item"]=privacy?"":p.Item
             });
         }
         var scan=await Task.Run(()=>{
@@ -282,11 +283,11 @@ internal sealed partial class Shell {
                 if(now-Volatile.Read(ref lastWalkTick)>=120){
                     Volatile.Write(ref lastWalkTick,now);
                     string stage=Volatile.Read(ref activePlatform);
-                    ((IProgress<object>)meterUi).Report(new {
-                        phase="scan",
-                        files=f,
-                        bytes=b,
-                        item=privacy?"":stage
+                    ((IProgress<object>)meterUi).Report(new JObj{
+                        ["phase"]="scan",
+                        ["files"]=f,
+                        ["bytes"]=b,
+                        ["item"]=privacy?"":stage
                     });
                 }
             };
@@ -349,7 +350,7 @@ internal sealed partial class Shell {
                 aiPlanId=Guid.NewGuid();
                 aiPlanExpiry=Math.Min(aiScanExpiry,Environment.TickCount64+60_000);
                 long estReclaim=aiBlobGraph.EstimateReclaimable(chosen.Select(x=>x.Id));
-                return new {planId=aiPlanId,count=chosen.Length,bytes=estReclaim,direct};
+                return new JObj{["planId"]=aiPlanId,["count"]=chosen.Length,["bytes"]=estReclaim,["direct"]=direct};
             }
             case "ai.execute":{
                 if(aiPlanId==Guid.Empty||p.GetProperty("planId").GetGuid()!=aiPlanId||Environment.TickCount64>=aiPlanExpiry)
@@ -368,13 +369,13 @@ internal sealed partial class Shell {
                 var meterUi=new Progress<object>(v=>Notify("meter",v,req.Id));
                 void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string name){
                     activity?.Report($"{done}/{Math.Max(1,total)}");
-                    ((IProgress<object>)meterUi).Report(new {
-                        action="transfer",
-                        files=done,
-                        totalFiles=total,
-                        bytes=movedBytes,
-                        totalBytes,
-                        item=prefs.Privacy?"":name
+                    ((IProgress<object>)meterUi).Report(new JObj{
+                        ["action"]="transfer",
+                        ["files"]=done,
+                        ["totalFiles"]=total,
+                        ["bytes"]=movedBytes,
+                        ["totalBytes"]=totalBytes,
+                        ["item"]=prefs.Privacy?"":name
                     });
                 }
                 EmitTransfer(0,chosen.Length,0,estBytes,chosen[0].Name);
@@ -395,18 +396,18 @@ internal sealed partial class Shell {
                 } catch(Exception error) when(error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException) {
                     audit.Complete(true);
                     var (code,path)=DescribeAiFailure(error);
-                    return new {declined=false,direct,errorCode=code,errorPath=prefs.Privacy?null:path};
+                    return new JObj{["declined"]=false,["direct"]=direct,["errorCode"]=code,["errorPath"]=prefs.Privacy?null:path};
                 }
                 aiScanId=Guid.Empty;
                 audit.Complete(outcome.Skipped>0);
-                return new {
-                    declined=false,
-                    direct,
-                    bytes=outcome.FreedBytes,
-                    quarantined=outcome.QuarantinedCount,
-                    preservedSharedBlobs=outcome.PreservedSharedBlobs,
-                    skipped=outcome.Skipped,
-                    seconds=sw.Elapsed.TotalSeconds
+                return new JObj{
+                    ["declined"]=false,
+                    ["direct"]=direct,
+                    ["bytes"]=outcome.FreedBytes,
+                    ["quarantined"]=outcome.QuarantinedCount,
+                    ["preservedSharedBlobs"]=outcome.PreservedSharedBlobs,
+                    ["skipped"]=outcome.Skipped,
+                    ["seconds"]=sw.Elapsed.TotalSeconds
                 };
             }
             default:throw new FormatException();
@@ -433,20 +434,20 @@ internal sealed partial class Shell {
                 sweeperScanExpiry=Environment.TickCount64+900_000;
                 sweeperPlanId=Guid.Empty;
                 sweeperSelected=[];
-                return new {
-                    scanId=sweeperScanId,
-                    folder=prefs.Privacy?"••••":scan.Folder,
-                    inspectedBytes=scan.InspectedBytes,totalBytes=scan.TotalBytes,
-                    skipped=scan.Skipped,
-                    errors=scan.Errors,
-                    rows=scan.Items.Select(x=>new {
-                        id=x.Id,
-                        name=prefs.Privacy?"••••"+x.Extension:x.Name,
-                        ext=x.Extension,
-                        category=x.Category,
-                        bytes=x.SizeBytes,
-                        ageDays=x.AgeDays,
-                        date=x.LastWriteUtc
+                return new JObj{
+                    ["scanId"]=sweeperScanId,
+                    ["folder"]=prefs.Privacy?"••••":scan.Folder,
+                    ["inspectedBytes"]=scan.InspectedBytes,["totalBytes"]=scan.TotalBytes,
+                    ["skipped"]=scan.Skipped,
+                    ["errors"]=scan.Errors,
+                    ["rows"]=scan.Items.Select(x=>new JObj{
+                        ["id"]=x.Id,
+                        ["name"]=prefs.Privacy?"••••"+x.Extension:x.Name,
+                        ["ext"]=x.Extension,
+                        ["category"]=x.Category,
+                        ["bytes"]=x.SizeBytes,
+                        ["ageDays"]=x.AgeDays,
+                        ["date"]=x.LastWriteUtc
                     }).ToArray()
                 };
             }
@@ -460,7 +461,7 @@ internal sealed partial class Shell {
                 sweeperSelected=wanted.Select(id=>sweeperItems[id]).ToArray();
                 sweeperPlanId=Guid.NewGuid();
                 sweeperPlanExpiry=Math.Min(sweeperScanExpiry,Environment.TickCount64+60_000);
-                return new {planId=sweeperPlanId,count=sweeperSelected.Length,bytes=sweeperSelected.Sum(x=>x.SizeBytes)};
+                return new JObj{["planId"]=sweeperPlanId,["count"]=sweeperSelected.Length,["bytes"]=sweeperSelected.Sum(x=>x.SizeBytes)};
             }
             case "sweeper.execute":{
                 if(sweeperPlanId==Guid.Empty||p.GetProperty("planId").GetGuid()!=sweeperPlanId||Environment.TickCount64>=sweeperPlanExpiry)
@@ -475,13 +476,13 @@ internal sealed partial class Shell {
                 var meterUi=new Progress<object>(v=>Notify("meter",v,req.Id));
                 void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string name){
                     activity?.Report($"{done}/{Math.Max(1,total)}");
-                    ((IProgress<object>)meterUi).Report(new {
-                        action="transfer",
-                        files=done,
-                        totalFiles=total,
-                        bytes=movedBytes,
-                        totalBytes,
-                        item=prefs.Privacy?"":name
+                    ((IProgress<object>)meterUi).Report(new JObj{
+                        ["action"]="transfer",
+                        ["files"]=done,
+                        ["totalFiles"]=total,
+                        ["bytes"]=movedBytes,
+                        ["totalBytes"]=totalBytes,
+                        ["item"]=prefs.Privacy?"":name
                     });
                 }
                 EmitTransfer(0,chosen.Length,0,estBytes,chosen[0].Name);
@@ -495,12 +496,12 @@ internal sealed partial class Shell {
                     return r;
                 },token);
                 audit.Complete(outcome.Skipped>0);
-                return new {
-                    declined=false,
-                    bytes=outcome.FreedBytes,
-                    quarantined=outcome.QuarantinedCount,
-                    skipped=outcome.Skipped,
-                    seconds=sw.Elapsed.TotalSeconds
+                return new JObj{
+                    ["declined"]=false,
+                    ["bytes"]=outcome.FreedBytes,
+                    ["quarantined"]=outcome.QuarantinedCount,
+                    ["skipped"]=outcome.Skipped,
+                    ["seconds"]=sw.Elapsed.TotalSeconds
                 };
             }
             default:throw new FormatException();
@@ -525,32 +526,32 @@ internal sealed partial class Shell {
                 foreach(var item in scan.Items)devInspectItems[item.Id]=item;
                 devInspectScanId=Guid.NewGuid();
                 devInspectScanExpiry=Environment.TickCount64+900_000;
-                return new {
-                    scanId=devInspectScanId,
-                    dockerSummary=prefs.Privacy?null:scan.DockerSummary,
-                    dockerRows=prefs.Privacy?Array.Empty<object>():scan.DockerRows.Select(d=>new {
-                        type=d.Type,total=d.Total,active=d.Active,size=d.Size,reclaimable=d.Reclaimable,reclaimableBytes=d.ReclaimableBytes
+                return new JObj{
+                    ["scanId"]=devInspectScanId,
+                    ["dockerSummary"]=prefs.Privacy?null:scan.DockerSummary,
+                    ["dockerRows"]=prefs.Privacy?Array.Empty<object>():scan.DockerRows.Select(d=>new JObj{
+                        ["type"]=d.Type,["total"]=d.Total,["active"]=d.Active,["size"]=d.Size,["reclaimable"]=d.Reclaimable,["reclaimableBytes"]=d.ReclaimableBytes
                     }).ToArray(),
-                    totalVhdxBytes=scan.TotalVhdxBytes,
-                    totalCacheBytes=scan.TotalCacheBytes,
-                    skipped=scan.Skipped,
-                    errors=scan.Errors,
-                    rows=scan.Items.Select(x=>new {
-                        id=x.Id,
-                        category=x.Category,
-                        platform=x.Platform,
-                        label=x.DisplayLabel(prefs.Privacy),
-                        name=x.DisplayLabel(prefs.Privacy),
-                        allocatedBytes=x.AllocatedBytes,
-                        availability=x.Availability,
-                        path=prefs.Privacy?"••••":x.Path,
-                        bytes=x.SizeBytes,
-                        files=x.FileCount,
-                        readOnly=x.ReadOnly,
-                        canQuarantine=DeveloperStorageInspector.IsQuarantineAllowed(x),
-                        reasonCode=x.ReasonCode,
-                        commands=x.MaintenanceCommands,
-                        samples=prefs.Privacy?Array.Empty<string>():x.SampleFiles
+                    ["totalVhdxBytes"]=scan.TotalVhdxBytes,
+                    ["totalCacheBytes"]=scan.TotalCacheBytes,
+                    ["skipped"]=scan.Skipped,
+                    ["errors"]=scan.Errors,
+                    ["rows"]=scan.Items.Select(x=>new JObj{
+                        ["id"]=x.Id,
+                        ["category"]=x.Category,
+                        ["platform"]=x.Platform,
+                        ["label"]=x.DisplayLabel(prefs.Privacy),
+                        ["name"]=x.DisplayLabel(prefs.Privacy),
+                        ["allocatedBytes"]=x.AllocatedBytes,
+                        ["availability"]=x.Availability,
+                        ["path"]=prefs.Privacy?"••••":x.Path,
+                        ["bytes"]=x.SizeBytes,
+                        ["files"]=x.FileCount,
+                        ["readOnly"]=x.ReadOnly,
+                        ["canQuarantine"]=DeveloperStorageInspector.IsQuarantineAllowed(x),
+                        ["reasonCode"]=x.ReasonCode,
+                        ["commands"]=x.MaintenanceCommands,
+                        ["samples"]=prefs.Privacy?Array.Empty<string>():x.SampleFiles
                     }).ToArray()
                 };
             }
@@ -566,7 +567,7 @@ internal sealed partial class Shell {
                 devInspectSelected=chosen;
                 devInspectPlanId=Guid.NewGuid();
                 devInspectPlanExpiry=Math.Min(devInspectScanExpiry,Environment.TickCount64+60_000);
-                return new {planId=devInspectPlanId,count=chosen.Length,bytes=chosen.Sum(x=>x.SizeBytes)};
+                return new JObj{["planId"]=devInspectPlanId,["count"]=chosen.Length,["bytes"]=chosen.Sum(x=>x.SizeBytes)};
             }
             case "dev.inspect.execute":{
                 if(devInspectPlanId==Guid.Empty||p.GetProperty("planId").GetGuid()!=devInspectPlanId||Environment.TickCount64>=devInspectPlanExpiry)
@@ -588,12 +589,12 @@ internal sealed partial class Shell {
                     return r;
                 },token);
                 audit.Complete(outcome.Skipped>0);
-                return new {
-                    declined=false,
-                    bytes=outcome.FreedBytes,
-                    quarantined=outcome.QuarantinedCount,
-                    skipped=outcome.Skipped,
-                    seconds=sw.Elapsed.TotalSeconds
+                return new JObj{
+                    ["declined"]=false,
+                    ["bytes"]=outcome.FreedBytes,
+                    ["quarantined"]=outcome.QuarantinedCount,
+                    ["skipped"]=outcome.Skipped,
+                    ["seconds"]=sw.Elapsed.TotalSeconds
                 };
             }
             default:throw new FormatException();
@@ -602,17 +603,17 @@ internal sealed partial class Shell {
 
     object HandleForecast(){
         var f=lastForecast=StorageForecast.ComputeForSystemDrive(Workflow.Local,prefs.Privacy);
-        return new {
-            status=f.Status,
-            drive=f.Drive,
-            sampleCount=f.SampleCount,
-            history=f.History.Select(s=>new {day=s.Date.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),free=s.Free}),
-            spanDays=f.SpanDays,
-            currentFreeBytes=f.CurrentFreeBytes,
-            totalBytes=f.TotalBytes,
-            bytesPerWeek=f.BytesPerWeek,
-            daysUntilFull=f.DaysUntilFull,
-            confidence=f.Confidence,driverName=f.DriverName
+        return new JObj{
+            ["status"]=f.Status,
+            ["drive"]=f.Drive,
+            ["sampleCount"]=f.SampleCount,
+            ["history"]=f.History.Select(s=>new JObj{["day"]=s.Date.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture),["free"]=s.Free}),
+            ["spanDays"]=f.SpanDays,
+            ["currentFreeBytes"]=f.CurrentFreeBytes,
+            ["totalBytes"]=f.TotalBytes,
+            ["bytesPerWeek"]=f.BytesPerWeek,
+            ["daysUntilFull"]=f.DaysUntilFull,
+            ["confidence"]=f.Confidence,["driverName"]=f.DriverName
         };
     }
 
@@ -623,17 +624,17 @@ internal sealed partial class Shell {
                 bool aclActive=false;
                 try{FileGuard.ValidateSettingsDirectory(Storage);aclActive=true;}catch{aclActive=false;}
                 var entries=await Task.Run(()=>auditLog.Load(prefs.Privacy),token);
-                return new {
-                    runtime=new {
-                        fileGuardAcl=aclActive,
-                        resourceFilterInstalled,
-                        nonAdmin=!SystemStorageAnalyzer.IsElevated(),
-                        mode=AppSettings.IsPortable?"Portable":"Standard"
+                return new JObj{
+                    ["runtime"]=new JObj{
+                        ["fileGuardAcl"]=aclActive,
+                        ["resourceFilterInstalled"]=resourceFilterInstalled,
+                        ["nonAdmin"]=!SystemStorageAnalyzer.IsElevated(),
+                        ["mode"]=AppSettings.IsPortable?"Portable":"Standard"
                     },
-                    version=Program.BuildVersion,
-                    repoSlug=ReleaseChecker.RepoSlug,auto=prefs.CheckUpdatesOnStartup,update=updateInfo,
-                    audit=entries.Take(100).Select(x=>new {
-                        id=x.Id,utc=x.Utc,kind=x.Kind,count=x.Count,bytes=x.Bytes,status=x.Status,reversible=x.Reversible,detail=x.Detail
+                    ["version"]=Program.BuildVersion,
+                    ["repoSlug"]=ReleaseChecker.RepoSlug,["auto"]=prefs.CheckUpdatesOnStartup,["update"]=updateInfo,
+                    ["audit"]=entries.Take(100).Select(x=>new JObj{
+                        ["id"]=x.Id,["utc"]=x.Utc,["kind"]=x.Kind,["count"]=x.Count,["bytes"]=x.Bytes,["status"]=x.Status,["reversible"]=x.Reversible,["detail"]=x.Detail
                     }).ToArray()
                 };
             }
@@ -678,7 +679,7 @@ internal sealed partial class Shell {
             }
             case "trust.bundle":{
                 if(p.TryGetProperty("preview",out _))
-                    return new {files=SupportBundle.EntryNames};
+                    return new JObj{["files"]=SupportBundle.EntryNames};
                 if(!p.GetProperty("save").GetBoolean())throw new FormatException();
                 using var dialog=new SaveFileDialog{
                     FileName=$"CleanupStudio-SupportBundle-{DateTime.Now:yyyyMMdd-HHmmss}.zip",

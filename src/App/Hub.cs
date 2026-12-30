@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 internal sealed partial class Shell {
     internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Preview, Footprint, Move, Toggle, Pin, Skip, Unpin, Remove }
@@ -76,18 +77,18 @@ internal sealed partial class Shell {
             LeftoverScanner.Scan(rules.Matches,token);
         var list=new List<object>(entries.Length);
         foreach(var x in entries){
-            list.Add(new {id=AddRow(items,x),name=x.Path,kind="folder",info=(string)null,confidence=Confidence(x,app),bytes=x.SizeBytes,files=x.FileCount,
-                days=Math.Max(0,(int)(DateTime.UtcNow-x.LastWriteUtc).TotalDays)});
+            list.Add(new JObj{["id"]=AddRow(items,x),["name"]=x.Path,["kind"]="folder",["info"]=(string)null,["confidence"]=Confidence(x,app),["bytes"]=x.SizeBytes,["files"]=x.FileCount,
+                ["days"]=Math.Max(0,(int)(DateTime.UtcNow-x.LastWriteUtc).TotalDays)});
         }
         if(app==null){
             foreach(var sc in LeftoverScanner.ScanDeadShortcuts(rules.Matches,token)){
-                list.Add(new {id=AddRow(items,sc),name=sc.Shortcut.Path,kind="shortcut",info="→ "+sc.TargetPath,confidence="high",
-                    bytes=sc.Shortcut.SizeBytes,files=1,days=Math.Max(0,(int)(DateTime.UtcNow-sc.Shortcut.LastWriteUtc).TotalDays)});
+                list.Add(new JObj{["id"]=AddRow(items,sc),["name"]=sc.Shortcut.Path,["kind"]="shortcut",["info"]="→ "+sc.TargetPath,["confidence"]="high",
+                    ["bytes"]=sc.Shortcut.SizeBytes,["files"]=1,["days"]=Math.Max(0,(int)(DateTime.UtcNow-sc.Shortcut.LastWriteUtc).TotalDays)});
             }
             foreach(var rem in ScanHkcuRemnants(token)){
                 string title=rem.Kind=="run"?$"HKCU\\{rem.Key}\\{rem.ValueName}":$"HKCU\\{rem.Key}";
-                list.Add(new {id=AddRow(items,rem),name=title,kind=rem.Kind,info="→ "+rem.Location,confidence="high",
-                    bytes=0L,files=1,days=0});
+                list.Add(new JObj{["id"]=AddRow(items,rem),["name"]=title,["kind"]=rem.Kind,["info"]="→ "+rem.Location,["confidence"]="high",
+                    ["bytes"]=0L,["files"]=1,["days"]=0});
             }
         }
         return list.ToArray();
@@ -99,32 +100,32 @@ internal sealed partial class Shell {
             "apps"=>InstalledAppsManager.LoadAll(token).Select(x=>{
                 bool canLaunch=InstalledAppsManager.CanLaunchUninstall(x,out var blockReason);
                 var hint=UpdateProviderCatalog.MatchLocalAppToWinGet(x);
-                return new {id=AddRow(items,x),name=x.DisplayName,scope=x.Scope,
-                    info=x.Publisher+" · "+x.DisplayVersion+" · "+x.Scope,date=x.InstallDateFormatted,sort=x.InstallDate,
-                    bytes=x.EstimatedSizeBytes,blocked=!canLaunch,
-                    wingetHint=hint!=null?new {id=hint.WinGetId,confidence=hint.Confidence}:null,
-                    reason=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
+                return new JObj{["id"]=AddRow(items,x),["name"]=x.DisplayName,["scope"]=x.Scope,
+                    ["info"]=x.Publisher+" · "+x.DisplayVersion+" · "+x.Scope,["date"]=x.InstallDateFormatted,["sort"]=x.InstallDate,
+                    ["bytes"]=x.EstimatedSizeBytes,["blocked"]=!canLaunch,
+                    ["wingetHint"]=hint!=null?new JObj{["id"]=hint.WinGetId,["confidence"]=hint.Confidence}:null,
+                    ["reason"]=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
             }).ToArray(),
             "left"=>Leftovers(items,token),
-            "startup"=>new StartupManager().LoadAll().Select(x=>new {id=AddRow(items,x),name=x.Name,publisher=x.Publisher,
-                info=string.IsNullOrWhiteSpace(x.Publisher)?x.Source.ToString()+" · "+x.Command:x.Source.ToString()+" · "+x.Publisher+" · "+x.Command,
-                source=x.Source.ToString(),sig=x.SignatureStatus,impact=x.ImpactHeuristic,permTags=x.PermissionTags,permRisk=x.PermissionRisk,
-                canToggle=x.CanToggle,isMicrosoft=x.IsMicrosoft,readOnly=!x.CanToggle,
-                on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray(),
-            "appx"=>(await StoreApp.Query(token)).Select(x=>new {id=AddRow(items,x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray(),
-            "storage"=>new {
-                rows=Array.Empty<object>(),
-                storage=SystemStorageAnalyzer.Explain(token),
-                readiness=Readiness.Check(),
-                health=SystemHealth.Inspect(token),
-                browsers=BrowserProfileInspector.InspectDefault(token).Select((b,i)=>new{
-                    browser=b.Browser,
-                    profile=prefs.Privacy?$"Profile #{i+1}":b.ProfileName,
-                    running=b.Running,
-                    bytes=b.CleanableCacheBytes,
-                    files=b.CacheFiles,
-                    caches=b.CacheFoldersFound,
-                    protectedData=b.ProtectedDataPresent
+            "startup"=>new StartupManager().LoadAll().Select(x=>new JObj{["id"]=AddRow(items,x),["name"]=x.Name,["publisher"]=x.Publisher,
+                ["info"]=string.IsNullOrWhiteSpace(x.Publisher)?x.Source.ToString()+" · "+x.Command:x.Source.ToString()+" · "+x.Publisher+" · "+x.Command,
+                ["source"]=x.Source.ToString(),["sig"]=x.SignatureStatus,["impact"]=x.ImpactHeuristic,["permTags"]=x.PermissionTags,["permRisk"]=x.PermissionRisk,
+                ["canToggle"]=x.CanToggle,["isMicrosoft"]=x.IsMicrosoft,["readOnly"]=!x.CanToggle,
+                ["on"]=x.Enabled,["broken"]=!x.FileExists,["admin"]=x.RequiresAdmin,["critical"]=x.IsCritical}).ToArray(),
+            "appx"=>(await StoreApp.Query(token)).Select(x=>new JObj{["id"]=AddRow(items,x),["name"]=x.Name,["info"]=x.Family,["risk"]=x.Risk}).ToArray(),
+            "storage"=>new JObj{
+                ["rows"]=Array.Empty<object>(),
+                ["storage"]=SystemStorageAnalyzer.Explain(token),
+                ["readiness"]=Readiness.Check(),
+                ["health"]=SystemHealth.Inspect(token),
+                ["browsers"]=BrowserProfileInspector.InspectDefault(token).Select((b,i)=>new JObj{
+                    ["browser"]=b.Browser,
+                    ["profile"]=prefs.Privacy?$"Profile #{i+1}":b.ProfileName,
+                    ["running"]=b.Running,
+                    ["bytes"]=b.CleanableCacheBytes,
+                    ["files"]=b.CacheFiles,
+                    ["caches"]=b.CacheFoldersFound,
+                    ["protectedData"]=b.ProtectedDataPresent
                 }).ToArray()
             },
             "pins"=>await ListPins(items,token),
@@ -133,10 +134,10 @@ internal sealed partial class Shell {
                 string info=(x.Manager??"")=="System"
                     ?x.Source+(string.IsNullOrEmpty(x.ToVersion)?"":" · "+x.FromVersion+" → "+x.ToVersion)
                     :x.Source+" · "+x.Id+" · "+x.FromVersion+(string.IsNullOrEmpty(x.ToVersion)?"":" → "+x.ToVersion);
-                return new {id=AddRow(items,(object)reverse??x),name=x.Name,
-                    info,date=x.Utc,on=x.Success,key=(x.Manager??"WinGet")+"|"+x.Source+"|"+x.Id,
-                    reversible=reverse!=null,rollbackCmd=prefs.Privacy?null:UpdateSources.RollbackRecipe(x),
-                    source=x.Source,installed=x.ToVersion,available=x.FromVersion};
+                return new JObj{["id"]=AddRow(items,(object)reverse??x),["name"]=x.Name,
+                    ["info"]=info,["date"]=x.Utc,["on"]=x.Success,["key"]=(x.Manager??"WinGet")+"|"+x.Source+"|"+x.Id,
+                    ["reversible"]=reverse!=null,["rollbackCmd"]=prefs.Privacy?null:UpdateSources.RollbackRecipe(x),
+                    ["source"]=x.Source,["installed"]=x.ToVersion,["available"]=x.FromVersion};
             }).ToArray(),
             "winget"=>await ListWinGet(items,showUnknown,token),
             _=>throw new FormatException()
@@ -150,19 +151,19 @@ internal sealed partial class Shell {
                 var pins=await WinGet.ListPinnedAsync(token);
                 if(pins.Supported)
                     foreach(var x in pins.Pins)
-                        list.Add(new {id=AddRow(items,x),name=x.Name,info=x.Id+" · "+x.Version,manager="WinGet",local=false});
+                        list.Add(new JObj{["id"]=AddRow(items,x),["name"]=x.Name,["info"]=x.Id+" · "+x.Version,["manager"]="WinGet",["local"]=false});
             }catch(Exception ex) when(ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
                 System.Diagnostics.Debug.WriteLine("ListPins: "+ex.GetType().Name);
             }
         }
         foreach(var rule in updateIgnores.Load())
-            list.Add(new {
-                id=AddRow(items,rule),
-                name=rule.Name,
-                info=rule.Manager+" · "+rule.Id+(string.IsNullOrEmpty(rule.Version)?"":" · "+rule.Version),
-                manager=rule.Manager,
-                local=true,
-                ignoredVersion=string.IsNullOrEmpty(rule.Version)?null:rule.Version
+            list.Add(new JObj{
+                ["id"]=AddRow(items,rule),
+                ["name"]=rule.Name,
+                ["info"]=rule.Manager+" · "+rule.Id+(string.IsNullOrEmpty(rule.Version)?"":" · "+rule.Version),
+                ["manager"]=rule.Manager,
+                ["local"]=true,
+                ["ignoredVersion"]=string.IsNullOrEmpty(rule.Version)?null:rule.Version
             });
         return list.ToArray();
     }
@@ -171,29 +172,29 @@ internal sealed partial class Shell {
         UpdateIgnoreRule rule=ignores!=null&&ignores.TryGetValue(x.Key,out var r)&&UpdateIgnoreStore.Matches(r,x)?r:null;
         bool localPin=rule!=null;
         bool pinned=x.Pinned||localPin;
-        return new {
-            id,name=x.Name,key=x.Key,idText=x.Id,
-            info=x.Installed+" → "+x.Available,installed=x.Installed,available=x.Available,
-            source=x.Source,manager=x.Manager,scope=x.Scope,
-            env=x.Environment,riskTag=x.RiskTag,tier=UpdateProviderCatalog.TierFor(x.Manager),
-            change=UpdateAdvisor.ClassifyVersion(x.Installed,x.Available,x.Manager),
-            pinsUnknown=x.PinsUnknown,pinned,localPin,
-            ignoredVersion=localPin&&!string.IsNullOrEmpty(rule.Version)?rule.Version:null,
-            mayNeedAdmin=UpdateAdvisor.MayNeedAdmin(x),
-            duplicateOf=duplicates!=null&&duplicates.TryGetValue(x.Key,out var owner)?owner:null,
-            running=running!=null&&running.Contains(x.Key),
-            on=pinned
+        return new JObj{
+            ["id"]=id,["name"]=x.Name,["key"]=x.Key,["idText"]=x.Id,
+            ["info"]=x.Installed+" → "+x.Available,["installed"]=x.Installed,["available"]=x.Available,
+            ["source"]=x.Source,["manager"]=x.Manager,["scope"]=x.Scope,
+            ["env"]=x.Environment,["riskTag"]=x.RiskTag,["tier"]=UpdateProviderCatalog.TierFor(x.Manager),
+            ["change"]=UpdateAdvisor.ClassifyVersion(x.Installed,x.Available,x.Manager),
+            ["pinsUnknown"]=x.PinsUnknown,["pinned"]=pinned,["localPin"]=localPin,
+            ["ignoredVersion"]=localPin&&!string.IsNullOrEmpty(rule.Version)?rule.Version:null,
+            ["mayNeedAdmin"]=UpdateAdvisor.MayNeedAdmin(x),
+            ["duplicateOf"]=duplicates!=null&&duplicates.TryGetValue(x.Key,out var owner)?owner:null,
+            ["running"]=running!=null&&running.Contains(x.Key),
+            ["on"]=pinned
         };
     }
-    static object SystemRow(SystemUpdate x,Guid id,bool privacy)=>new {
-        id,name=x.Name,key=x.Key,
-        idText=x.Kb.Length>0?x.Kb:x.Kind is "windows" or "driver"?"":x.Id,
-        info=privacy?"":x.Description,installed=x.Installed,available=x.Available,
-        source=x.Source,manager=x.Manager,change=x.Change,
-        pinned=false,pinsUnknown=false,system=true,kind=x.Kind,severity=x.Severity,
-        kb=x.Kb,sizeBytes=x.SizeBytes,requiresAdmin=x.RequiresAdmin,rebootRequired=x.RebootRequired,
-        canInstall=x.CanInstall,readOnly=x.ReadOnly,detailCode=x.DetailCode,
-        mayNeedAdmin=x.RequiresAdmin,duplicateOf=(string)null,running=false,on=false
+    static object SystemRow(SystemUpdate x,Guid id,bool privacy)=>new JObj{
+        ["id"]=id,["name"]=x.Name,["key"]=x.Key,
+        ["idText"]=x.Kb.Length>0?x.Kb:x.Kind is "windows" or "driver"?"":x.Id,
+        ["info"]=privacy?"":x.Description,["installed"]=x.Installed,["available"]=x.Available,
+        ["source"]=x.Source,["manager"]=x.Manager,["change"]=x.Change,
+        ["pinned"]=false,["pinsUnknown"]=false,["system"]=true,["kind"]=x.Kind,["severity"]=x.Severity,
+        ["kb"]=x.Kb,["sizeBytes"]=x.SizeBytes,["requiresAdmin"]=x.RequiresAdmin,["rebootRequired"]=x.RebootRequired,
+        ["canInstall"]=x.CanInstall,["readOnly"]=x.ReadOnly,["detailCode"]=x.DetailCode,
+        ["mayNeedAdmin"]=x.RequiresAdmin,["duplicateOf"]=(string)null,["running"]=false,["on"]=false
     };
     static async Task<PackageScan> ScanWindows(bool unknown,CancellationToken token){
         var scan=await WinGet.Check(token,unknown);
@@ -209,7 +210,7 @@ internal sealed partial class Shell {
     }
     async Task<object> ListWinGet(Dictionary<Guid,object> items,bool showUnknown,CancellationToken token){
         if(WinGet.PathToExe==null)
-            return new {worker=AddRow(items,"export"),rows=Array.Empty<object>(),state="missing",partial=false,checkedAt=DateTime.UtcNow};
+            return new JObj{["worker"]=AddRow(items,"export"),["rows"]=Array.Empty<object>(),["state"]="missing",["partial"]=false,["checkedAt"]=DateTime.UtcNow};
         var scan=await ScanWindows(showUnknown,token);
         var ignores=updateIgnores.Load().ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
         var running=UpdateAdvisor.FindRunningApps(scan.Packages).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -220,9 +221,9 @@ internal sealed partial class Shell {
         string state=scan.Failed?"error":scan.Packages.Count>0?"updates":"current";
         long freeBytes=CleanupCore.TryReadSystemFreeSpace(out var f)?f:-1L;
         // Status includes CLI stderr. Only send it on failure, in a field covered by PrivacyPolicy.
-        return new {worker=AddRow(items,"export"),state,detail=scan.Failed?scan.Status:null,partial=scan.Partial,
-            checkedAt=DateTime.UtcNow,systemFreeBytes=freeBytes,
-            rows=scan.Packages.Select(x=>PackageRow(x,AddRow(items,x),ignores,null,running)).ToArray()};
+        return new JObj{["worker"]=AddRow(items,"export"),["state"]=state,["detail"]=scan.Failed?scan.Status:null,["partial"]=scan.Partial,
+            ["checkedAt"]=DateTime.UtcNow,["systemFreeBytes"]=freeBytes,
+            ["rows"]=scan.Packages.Select(x=>PackageRow(x,AddRow(items,x),ignores,null,running)).ToArray()};
     }
     // Keep source identifiers and fixed status codes separate from private package names and error text.
     internal sealed record SourceBatch(string manager,string state,string reason,object[] rows,
@@ -245,10 +246,10 @@ internal sealed partial class Shell {
         var probePaths=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         if(WinGet.PathToExe!=null)probePaths["WinGet"]=SupportDiagnostics.MaskPaths(WinGet.PathToExe);
         var missing=new List<object>();
-        if(WinGet.PathToExe==null)missing.Add(new {manager="WinGet",reason="NotInstalled"});
+        if(WinGet.PathToExe==null)missing.Add(new JObj{["manager"]="WinGet",["reason"]="NotInstalled"});
         foreach(var probe in probes){
             if(probe.Tool==null){
-                missing.Add(new {manager=probe.Name,reason=probe.Reason??"NotInstalled"});
+                missing.Add(new JObj{["manager"]=probe.Name,["reason"]=probe.Reason??"NotInstalled"});
             }else{
                 probePaths[probe.Name]=SupportDiagnostics.MaskPaths(probe.Tool.Exe);
             }
@@ -261,7 +262,7 @@ internal sealed partial class Shell {
         foreach(var p in selectedProbes)if(p.Tool!=null)activeNames.Add(p.Name);
         if(runGitHub)activeNames.Add("GitHub Releases");
         activeNames.AddRange(systemSources);
-        if(operations.Active(requestId))Notify("source.plan",new {sources=activeNames.ToArray(),total=activeNames.Count},requestId);
+        if(operations.Active(requestId))Notify("source.plan",new JObj{["sources"]=activeNames.ToArray(),["total"]=activeNames.Count},requestId);
         var ignores=updateIgnores.Load().ToDictionary(r=>r.Key,StringComparer.OrdinalIgnoreCase);
         IProgress<object> progress=new Progress<object>(batch=>{
             if(operations.Active(requestId))Notify("updates.batch",batch,requestId);
@@ -350,27 +351,32 @@ internal sealed partial class Shell {
         var batches=packageBatches.Concat(systemBatches).ToArray();
         hubItems=items;
         long freeBytes=CleanupCore.TryReadSystemFreeSpace(out var sysFree)?sysFree:-1L;
-        return new {worker,checkedAt=DateTime.UtcNow,indexStale=WinGet.IsIndexStale(Workflow.Local),systemFreeBytes=freeBytes,duplicates,running=running.ToArray(),batches,missing,rebootRequired=systemReboot};
+        return new JObj{["worker"]=worker,["checkedAt"]=DateTime.UtcNow,["indexStale"]=WinGet.IsIndexStale(Workflow.Local),["systemFreeBytes"]=freeBytes,["duplicates"]=duplicates,["running"]=running.ToArray(),["batches"]=batches,["missing"]=missing,["rebootRequired"]=systemReboot};
     }
+    static JObj TrackedRepoRow(UpdateProviderCatalog.TrackedGitHubRepo r,bool privacy)=>new JObj{
+        ["repo"]=privacy?"••••":r.Repo,["installedTag"]=r.InstalledTag,["latestTag"]=r.LatestTag,
+        ["notes"]=privacy?null:r.Notes,["assetName"]=privacy?null:r.AssetName,
+        ["hasChecksums"]=r.HasChecksums,["checkedUtc"]=r.CheckedUtc?.ToString("O")
+    };
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
         var plan=hubPlan;
         if(req.Method is not ("hub.cache" or "hub.github.list"))hubPlan=null;
         if(req.Method=="hub.cache"){
             var snap=await Task.Run(()=>UpdateProviderCatalog.LoadCenterCache(Workflow.Local),token);
-            if(snap==null||prefs.Privacy)return new {cached=false};
-            return new {
-                cached=true,
-                savedUtc=snap.SavedUtc.ToString("O"),
-                batches=snap.Sources.Select(s=>new SourceBatch(s.Name,s.State,s.Reason,
-                    s.Rows.Select(r=>new {
-                        id="cached:"+r.Manager+"|"+r.Source+"|"+r.Id+"|"+r.Environment,name=prefs.Privacy?"••••":r.Name,
-                        key=r.Manager+"|"+r.Source+"|"+(string.IsNullOrEmpty(r.Environment)?"":r.Environment+"|")+r.Id,
-                        idText=r.Id,info=r.Installed+" → "+r.Available,installed=r.Installed,available=r.Available,
-                        source=r.Source,manager=r.Manager,scope=r.Scope,env=r.Environment,riskTag=r.RiskTag,
-                        tier=UpdateProviderCatalog.TierFor(r.Manager),
-                        change=UpdateAdvisor.ClassifyVersion(r.Installed,r.Available,r.Manager),
-                        pinned=false,pinsUnknown=false,cached=true
+            if(snap==null||prefs.Privacy)return new JObj{["cached"]=false};
+            return new JObj{
+                ["cached"]=true,
+                ["savedUtc"]=snap.SavedUtc.ToString("O"),
+                ["batches"]=snap.Sources.Select(s=>new SourceBatch(s.Name,s.State,s.Reason,
+                    s.Rows.Select(r=>new JObj{
+                        ["id"]="cached:"+r.Manager+"|"+r.Source+"|"+r.Id+"|"+r.Environment,["name"]=prefs.Privacy?"••••":r.Name,
+                        ["key"]=r.Manager+"|"+r.Source+"|"+(string.IsNullOrEmpty(r.Environment)?"":r.Environment+"|")+r.Id,
+                        ["idText"]=r.Id,["info"]=r.Installed+" → "+r.Available,["installed"]=r.Installed,["available"]=r.Available,
+                        ["source"]=r.Source,["manager"]=r.Manager,["scope"]=r.Scope,["env"]=r.Environment,["riskTag"]=r.RiskTag,
+                        ["tier"]=UpdateProviderCatalog.TierFor(r.Manager),
+                        ["change"]=UpdateAdvisor.ClassifyVersion(r.Installed,r.Available,r.Manager),
+                        ["pinned"]=false,["pinsUnknown"]=false,["cached"]=true
                     }).ToArray(),
                     s.ElapsedMs,s.ExitCode,s.TimedOut,s.Truncated,prefs.Privacy?null:s.SafeError,s.Environments,null,
                     UpdateProviderCatalog.TierFor(s.Name))).ToArray()
@@ -379,11 +385,11 @@ internal sealed partial class Shell {
         if(req.Method=="hub.refreshIndexes"){
             sessionProbes=null;
             var res=await WinGet.RefreshIndexesAsync(token,Workflow.Local);
-            return new {ok=res.Ok,elapsedMs=res.ElapsedMs,detail=prefs.Privacy?null:res.Detail};
+            return new JObj{["ok"]=res.Ok,["elapsedMs"]=res.ElapsedMs,["detail"]=prefs.Privacy?null:res.Detail};
         }
         if(req.Method=="hub.github.list"){
             var repos=await Task.Run(()=>UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local),token);
-            return repos.Select(r=>new {repo=prefs.Privacy?"••••":r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,notes=prefs.Privacy?null:r.Notes,assetName=prefs.Privacy?null:r.AssetName,hasChecksums=r.HasChecksums,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+            return repos.Select(r=>TrackedRepoRow(r,prefs.Privacy)).ToArray();
         }
         if(req.Method=="hub.github.add"){
             if(prefs.Privacy)throw new InvalidOperationException();
@@ -396,14 +402,14 @@ internal sealed partial class Shell {
                 UpdateProviderCatalog.SaveTrackedRepos(Workflow.Local,list);
                 return UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local);
             },token);
-            return updated.Select(r=>new {repo=r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,notes=r.Notes,assetName=r.AssetName,hasChecksums=r.HasChecksums,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+            return updated.Select(r=>TrackedRepoRow(r,false)).ToArray();
         }
         if(req.Method=="hub.pipCheck"){
             var warning=await Task.Run(()=>{
                 var pipTool=UpdateSources.Probe().FirstOrDefault(x=>x.Name=="pip")?.Tool;
                 return pipTool!=null?UpdateSources.RunPipCheck(pipTool,null,token):null;
             },token);
-            return new {ok=string.IsNullOrEmpty(warning),warning=prefs.Privacy?null:warning};
+            return new JObj{["ok"]=string.IsNullOrEmpty(warning),["warning"]=prefs.Privacy?null:warning};
         }
         if(req.Method=="hub.github.download"){
             if(prefs.Privacy)throw new InvalidOperationException();
@@ -423,7 +429,7 @@ internal sealed partial class Shell {
             Guid? revealId=null;
             if(dl.Ok&&!string.IsNullOrEmpty(dl.SavedPath))
                 revealId=AddRow(hubItems,new DownloadReveal(dl.SavedPath));
-            return new {ok=dl.Ok,sha256Verified=dl.Sha256Verified,sha256=dl.Sha256,errorCode=dl.ErrorCode,revealId};
+            return new JObj{["ok"]=dl.Ok,["sha256Verified"]=dl.Sha256Verified,["sha256"]=dl.Sha256,["errorCode"]=dl.ErrorCode,["revealId"]=revealId};
         }
         if(req.Method=="hub.reveal"){
             if(prefs.Privacy)throw new InvalidOperationException();
@@ -439,7 +445,7 @@ internal sealed partial class Shell {
                 UpdateProviderCatalog.SaveTrackedRepos(Workflow.Local,list);
                 return list;
             },token);
-            return updated.Select(r=>new {repo=prefs.Privacy?"••••":r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,notes=prefs.Privacy?null:r.Notes,assetName=prefs.Privacy?null:r.AssetName,hasChecksums=r.HasChecksums,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+            return updated.Select(r=>TrackedRepoRow(r,prefs.Privacy)).ToArray();
         }
         if(req.Method=="hub.list"){
             bool showUnknown=p.GetProperty("unknown").GetBoolean();
@@ -462,7 +468,7 @@ internal sealed partial class Shell {
             if(!HubPlan.TryParseAction(p.GetProperty("action").GetString(),out var parsedAction))throw new FormatException();
             if(!HubPlan.ValidRows(parsedAction,items))throw new InvalidOperationException();
             hubPlan=new HubPlan(Guid.NewGuid(),Environment.TickCount64+60000,parsedAction,items);
-            return new {planId=hubPlan.Id};
+            return new JObj{["planId"]=hubPlan.Id};
         }
         if(plan==null||plan.Id==Guid.Empty||p.GetProperty("planId").GetGuid()!=plan.Id||plan.IsExpired(Environment.TickCount64))throw new InvalidOperationException();
         var rows=plan.Rows;
@@ -477,7 +483,7 @@ internal sealed partial class Shell {
             if(!d.Success)throw new IOException();
             var parts=new[]{d.Publisher,d.Version,d.License,d.Homepage,d.ReleaseNotesUrl,d.Description,d.ReleaseNotes}
                 .Where(s=>!string.IsNullOrWhiteSpace(s));
-            return new {details=string.Join("\n",parts)};
+            return new JObj{["details"]=string.Join("\n",parts)};
         }
         if(action==HubAction.Preview){
             var app=(InstalledAppEntry)rows.Single();
@@ -485,14 +491,14 @@ internal sealed partial class Shell {
                 var rules=new Exclusions(Workflow.Local,home);
                 return LeftoverScanner.ScanForRemovedApp(app,rules.Matches,token).Candidates;
             },token);
-            return new {
-                appName=prefs.Privacy?"••••":app.DisplayName,
-                count=found.Length,
-                totalBytes=found.Sum(x=>x.SizeBytes),
-                entries=found.Take(40).Select(x=>new {
-                    path=prefs.Privacy?"••••":x.Path,
-                    bytes=x.SizeBytes,
-                    confidence=Confidence(x,app),files=x.FileCount
+            return new JObj{
+                ["appName"]=prefs.Privacy?"••••":app.DisplayName,
+                ["count"]=found.Length,
+                ["totalBytes"]=found.Sum(x=>x.SizeBytes),
+                ["entries"]=found.Take(40).Select(x=>new JObj{
+                    ["path"]=prefs.Privacy?"••••":x.Path,
+                    ["bytes"]=x.SizeBytes,
+                    ["confidence"]=Confidence(x,app),["files"]=x.FileCount
                 }).ToArray()
             };
         }
@@ -506,11 +512,11 @@ internal sealed partial class Shell {
                 },token);
                 footprintCache[cacheKey]=fp;
             }
-            return new {bytes=fp.TotalBytes,installBytes=fp.InstallBytes,appDataBytes=fp.AppDataBytes,files=fp.Files,truncated=fp.Truncated};
+            return new JObj{["bytes"]=fp.TotalBytes,["installBytes"]=fp.InstallBytes,["appDataBytes"]=fp.AppDataBytes,["files"]=fp.Files,["truncated"]=fp.Truncated};
         }
         if(action==HubAction.Copy){
             CopyTextToClipboard(UpdateSources.CommandPreview((Package)rows.Single(),includeUnknown));
-            return new {copied=true};
+            return new JObj{["copied"]=true};
         }
         if(prefs.Privacy&&action is HubAction.Export or HubAction.Import)throw new InvalidOperationException();
         if(action==HubAction.Export&&rows.All(r=>r is InstalledAppEntry)){
@@ -544,19 +550,19 @@ internal sealed partial class Shell {
                 using var reader=new StreamReader(file.Stream,System.Text.Encoding.UTF8,true);
                 return UpdateAdvisor.ParseBundleJson(reader.ReadToEnd());
             },token);
-            return new {entries=imported.Select(x=>new {
-                manager=x.Manager,source=x.Source,id=x.Id,name=prefs.Privacy?"••••":x.Name,
-                installed=x.Installed,available=x.Available,command=x.Command
+            return new JObj{["entries"]=imported.Select(x=>new JObj{
+                ["manager"]=x.Manager,["source"]=x.Source,["id"]=x.Id,["name"]=prefs.Privacy?"••••":x.Name,
+                ["installed"]=x.Installed,["available"]=x.Available,["command"]=x.Command
             }).ToArray()};
         }
         if(action==HubAction.Skip){
             var pkg=(Package)rows.Single();
             await Task.Run(()=>updateIgnores.Set(pkg,pkg.Available),token);
-            return new {skipped=pkg.Available};
+            return new JObj{["skipped"]=pkg.Available};
         }
         if(action==HubAction.Pin&&rows.Single() is Package localPinPkg&&localPinPkg.Manager!="WinGet"){
             await Task.Run(()=>updateIgnores.Set(localPinPkg,null),token);
-            return new {pinned=true};
+            return new JObj{["pinned"]=true};
         }
         if(action==HubAction.Unpin&&rows.Single() is UpdateIgnoreRule or Package){
             if(rows.Single() is Package wingetPkg&&wingetPkg.Manager=="WinGet"&&wingetPkg.Pinned){
@@ -564,7 +570,7 @@ internal sealed partial class Shell {
             }
             string key=rows.Single() is UpdateIgnoreRule r?r.Key:((Package)rows.Single()).Key;
             await Task.Run(()=>updateIgnores.Remove(key),token);
-            return new {unpinned=true};
+            return new JObj{["unpinned"]=true};
         }
         if(action==HubAction.Update){
             if(!p.TryGetProperty("confirmed",out var ok)||!ok.GetBoolean())throw new OperationCanceledException();
@@ -573,7 +579,7 @@ internal sealed partial class Shell {
                 hubItems=new();
                 post=false;
                 activity?.Report("0/1");
-                if(operations.Active(req.Id))Notify("package",new{step=1,total=1,key=system.Key,name=prefs.Privacy?"••••":system.Name,stage="installing",percent=(int?)null,detail=""},req.Id);
+                if(operations.Active(req.Id))Notify("package",new JObj{["step"]=1,["total"]=1,["key"]=system.Key,["name"]=prefs.Privacy?"••••":system.Name,["stage"]="installing",["percent"]=(int?)null,["detail"]=""},req.Id);
                 var applied=await Task.Run(()=>SystemUpdates.Apply(system,token),token);
                 try{auditLog.Append("system-update",1,0,applied.Success?"ok":"failed",false,system.Kind);}
                 catch(Exception error) when(error is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
@@ -588,11 +594,11 @@ internal sealed partial class Shell {
                     systemHistorySaved=false;
                     System.Diagnostics.Debug.WriteLine(error.GetType().Name);
                 }
-                return new {historySaved=systemHistorySaved,done=applied.Success?1:0,results=new[]{
-                    new {id=system.Id,key=system.Key,name=prefs.Privacy?"••••":system.Name,manager=system.Source,
-                        fromVersion=system.Installed,toVersion=system.Available,state=applied.State,
-                        code=applied.Code,reason=applied.Reason,retryable=applied.Retryable,
-                        detail=prefs.Privacy?null:applied.Detail,success=applied.Success}
+                return new JObj{["historySaved"]=systemHistorySaved,["done"]=applied.Success?1:0,["results"]=new[]{
+                    new JObj{["id"]=system.Id,["key"]=system.Key,["name"]=prefs.Privacy?"••••":system.Name,["manager"]=system.Source,
+                        ["fromVersion"]=system.Installed,["toVersion"]=system.Available,["state"]=applied.State,
+                        ["code"]=applied.Code,["reason"]=applied.Reason,["retryable"]=applied.Retryable,
+                        ["detail"]=prefs.Privacy?null:applied.Detail,["success"]=applied.Success}
                 }};
             }
             var packages=rows.Cast<Package>().OrderBy(UpdateAdvisor.QueueRank).ToArray();
@@ -650,11 +656,11 @@ internal sealed partial class Shell {
                     long now=Environment.TickCount64;
                     if(!stageChanged&&now-lastLiveTick<150)return;
                     lastLiveTick=now;
-                    payload=new {
-                        step=activeStep,total=packages.Length,key=activeKey,
-                        name=prefs.Privacy?"••••":activeName,
-                        stage=activeStage,percent=activePercent,
-                        detail=prefs.Privacy?"":live.Detail
+                    payload=new JObj{
+                        ["step"]=activeStep,["total"]=packages.Length,["key"]=activeKey,
+                        ["name"]=prefs.Privacy?"••••":activeName,
+                        ["stage"]=activeStage,["percent"]=activePercent,
+                        ["detail"]=prefs.Privacy?"":live.Detail
                     };
                 }
                 if(payload!=null)((IProgress<object>)liveUi).Report(payload);
@@ -673,7 +679,7 @@ internal sealed partial class Shell {
                         lastLiveTick=0;
                     }
                     bar?.Report($"{p.step-1}/{p.total}");
-                    Notify("package",new{p.step,p.total,key=packages[p.step-1].Key,name=prefs.Privacy?"••••":p.name,stage="checking",percent=(int?)null,detail=""},req.Id);
+                    Notify("package",new JObj{["step"]=p.step,["total"]=p.total,["key"]=packages[p.step-1].Key,["name"]=prefs.Privacy?"••••":p.name,["stage"]="checking",["percent"]=(int?)null,["detail"]=""},req.Id);
                 } catch(Exception error){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
                 }),includeUnknown:includeUnknown,wait:gate.Wait,onLive:ReportLive);
             }finally{activeGate=null;}
@@ -699,17 +705,17 @@ internal sealed partial class Shell {
                 }
                 catch(Exception ex){System.Diagnostics.Debug.WriteLine("RunPipCheck: "+ex.GetType().Name);}
             }
-            return new {historySaved,snapshotSaved,pipCheckWarning=prefs.Privacy?null:pipCheckWarning,done=entries.Count(x=>x.Success),results=packages.Select((pkg,i)=>{
+            return new JObj{["historySaved"]=historySaved,["snapshotSaved"]=snapshotSaved,["pipCheckWarning"]=prefs.Privacy?null:pipCheckWarning,["done"]=entries.Count(x=>x.Success),["results"]=packages.Select((pkg,i)=>{
                 var u=updates.ElementAtOrDefault(i);
-                return new {
-                    id=pkg.Id,key=pkg.Key,name=prefs.Privacy?"••••":pkg.Name,manager=pkg.Manager,
-                    fromVersion=pkg.Installed,toVersion=pkg.Available,
-                    state=u?.State.ToString()??"Skipped",
-                    code=u?.ErrorCode,
-                    reason=u?.ReasonCode??"failed",
-                    retryable=u?.Retryable??false,
-                    detail=prefs.Privacy?null:u?.SafeDetail,
-                    success=i<entries.Length&&entries[i].Success
+                return new JObj{
+                    ["id"]=pkg.Id,["key"]=pkg.Key,["name"]=prefs.Privacy?"••••":pkg.Name,["manager"]=pkg.Manager,
+                    ["fromVersion"]=pkg.Installed,["toVersion"]=pkg.Available,
+                    ["state"]=u?.State.ToString()??"Skipped",
+                    ["code"]=u?.ErrorCode,
+                    ["reason"]=u?.ReasonCode??"failed",
+                    ["retryable"]=u?.Retryable??false,
+                    ["detail"]=prefs.Privacy?null:u?.SafeDetail,
+                    ["success"]=i<entries.Length&&entries[i].Success
                 };
             }).ToArray()};
         }
@@ -766,7 +772,7 @@ internal sealed partial class Shell {
             }
             hubItems=snapshot;
             post=!scanFailed;
-            return new {rows=leftovers,scanFailed=scanFailed||registryFailed};
+            return new JObj{["rows"]=leftovers,["scanFailed"]=scanFailed||registryFailed};
         }
 
         return await Task.Run<object>(async ()=>{
@@ -805,7 +811,7 @@ internal sealed partial class Shell {
                     }
                     string status=done==rows.Length?"ok":done>0?"partial":"failed";
                     auditLog.Append("leftovers",done,movedBytes,status,done>0,"leftovers");
-                    return new {done};
+                    return new JObj{["done"]=done};
                 }
                 case HubAction.Remove:foreach(var app in rows.Cast<StoreApp>())await StoreApp.Query(token,app);break;
                 case HubAction.Pin:if(await WinGet.PinPackageAsync(((Package)rows.Single()).Id,token)!=null)throw new IOException();break;
