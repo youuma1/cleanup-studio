@@ -223,13 +223,12 @@ internal static class UpdateCenterProTests {
         check(loadedCache!=null&&loadedCache.Sources.Length==1&&loadedCache.Sources[0].Rows[0].Id=="TashfeenAhmed.FreeLLMAPI"&&swCache.ElapsedMilliseconds<250,
             $"Stale-While-Revalidate cache round-trips cleanly ({swCache.ElapsedMilliseconds}ms)");
 
-        UpdateProviderCatalog.ClearNegativeCache();
-        UpdateProviderCatalog.RecordNegative("Chocolatey","NotInstalled");
-        check(UpdateProviderCatalog.TryGetNegativeCached("Chocolatey",out var negReason)&&negReason=="NotInstalled",
-            "Negative probe cache records NotInstalled tools");
-        UpdateProviderCatalog.ClearNegativeCache();
-        check(!UpdateProviderCatalog.TryGetNegativeCached("Chocolatey",out _),
-            "ClearNegativeCache resets missing tool cache");
+        check(new[]{"AMD Software","Visual Studio Code Updater","AIDA64 Engineer","Steam Server","Git Extensions","Notepad++ plugin"}.All(
+            n=>UpdateProviderCatalog.MatchLocalAppToWinGet(new InstalledAppEntry{DisplayName=n})==null),
+            "No automatic mapping of unrelated editions, helpers and AMD drivers");
+        check(UpdateProviderCatalog.MatchLocalAppToWinGet(new InstalledAppEntry{DisplayName="FinalWire AIDA64 Extreme 7.30 (64-bit)",Publisher="FinalWire"})?.Confidence=="high"&&
+              UpdateProviderCatalog.MatchLocalAppToWinGet(new InstalledAppEntry{DisplayName="Android SDK Platform-Tools Community Edition x64"})?.Confidence=="medium",
+            "ARP normalizes publisher, version and architecture and marks edition uncertainty");
 
         check(UpdateProviderCatalog.MatchLocalAppToWinGet(new InstalledAppEntry{DisplayName="AIDA64 Extreme"})?.WinGetId=="FinalWire.AIDA64.Extreme"&&
               UpdateProviderCatalog.MatchLocalAppToWinGet(new InstalledAppEntry{DisplayName="Android SDK Platform-Tools"})?.WinGetId=="Google.PlatformTools"&&

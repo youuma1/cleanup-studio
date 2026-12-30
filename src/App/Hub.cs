@@ -232,7 +232,6 @@ internal sealed partial class Shell {
         if(WinGet.PathToExe==null)missing.Add(new {manager="WinGet",reason="NotInstalled"});
         foreach(var probe in probes){
             if(probe.Tool==null){
-                UpdateProviderCatalog.RecordNegative(probe.Name,probe.Reason??"NotInstalled");
                 missing.Add(new {manager=probe.Name,reason=probe.Reason??"NotInstalled"});
             }else{
                 probePaths[probe.Name]=SupportDiagnostics.MaskPaths(probe.Tool.Exe);
@@ -363,7 +362,6 @@ internal sealed partial class Shell {
         }
         if(req.Method=="hub.refreshIndexes"){
             sessionProbes=null;
-            UpdateProviderCatalog.ClearNegativeCache();
             var res=await WinGet.RefreshIndexesAsync(token,Workflow.Local);
             return new {ok=res.Ok,elapsedMs=res.ElapsedMs,detail=prefs.Privacy?null:res.Detail};
         }

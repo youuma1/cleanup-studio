@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -25,10 +24,6 @@ internal interface IUpdateProvider {
 
 internal static class UpdateProviderCatalog {
     static readonly JsonSerializerOptions CacheJson=new(){WriteIndented=false,PropertyNameCaseInsensitive=true};
-    static readonly ConcurrentDictionary<string,string> NegativeProbeCache=new(StringComparer.OrdinalIgnoreCase);
-
-    internal static void ClearNegativeCache()=>NegativeProbeCache.Clear();
-
     internal static string TierFor(string manager)=>manager switch{
         "WinGet" or "Scoop" or "Chocolatey" or "GitHub Releases"=>"app",
         "Windows Update" or "Drivers" or "Defender" or "WSL" or "Runtimes"=>"system",
@@ -50,11 +45,6 @@ internal static class UpdateProviderCatalog {
                low.Contains("eai_again",StringComparison.Ordinal)||
                low.Contains("connection reset",StringComparison.Ordinal)||
                low.Contains("temporary failure",StringComparison.Ordinal);
-    }
-
-    internal static bool TryGetNegativeCached(string name,out string reason)=>NegativeProbeCache.TryGetValue(name,out reason);
-    internal static void RecordNegative(string name,string reason){
-        if(reason=="NotInstalled")NegativeProbeCache[name]=reason;
     }
 
     internal sealed record LocalMatchHint(string WinGetId,string Confidence);
@@ -86,19 +76,28 @@ internal static class UpdateProviderCatalog {
         ("insomnia","Insomnia.Insomnia","high"),
         ("cursor","Anysphere.Cursor","high"),
         ("windsurf","Codeium.Windsurf","high"),
-        ("amd software","AMD.RyzenMaster","medium")
+        ("amd ryzen master","AMD.RyzenMaster","high")
     ];
 
     internal static LocalMatchHint MatchLocalAppToWinGet(InstalledAppEntry app){
         if(app==null||string.IsNullOrWhiteSpace(app.DisplayName))return null;
-        string name=app.DisplayName.Trim().ToLowerInvariant();
-        foreach(var (tok,id,conf) in KnownArpHints){
-            if(name==tok||name.StartsWith(tok+" ",StringComparison.Ordinal)||name.Contains(tok,StringComparison.Ordinal)){
-                // Guard short ambiguous tokens like "git" or "everything"
-                if(tok.Length<=4&&name!=tok&&!name.StartsWith(tok+" ",StringComparison.Ordinal))continue;
-                return new LocalMatchHint(id,conf);
-            }
+        if(app.DisplayName.Length>512)return null;
+        static string Fold(string s)=>Regex.Replace(s.Trim().ToLowerInvariant(),@"\s+"," ");
+        string name=Fold(app.DisplayName);
+        if(app.Publisher is {Length:>2 and <=128}){
+            string prefix=Fold(app.Publisher)+" ";
+            if(name.StartsWith(prefix,StringComparison.Ordinal)&&!KnownArpHints.Any(h=>name.StartsWith(h.Token,StringComparison.Ordinal)))
+                name=name[prefix.Length..];
         }
+        // Strip only complete suffixes. A different edition or helper can be a different package.
+        const string suffix=@"\s+(?:\(?\b(?:x64|x86|arm64|32[- ]bit|64[- ]bit)\)?|v?\d+(?:\.\d+){1,5}|edition|community)$";
+        bool edition=false;
+        while(Regex.Match(name,suffix) is {Success:true} tail){
+            edition|=tail.Value is " edition" or " community";
+            name=name[..tail.Index];
+        }
+        foreach(var (tok,id,conf) in KnownArpHints)
+            if(name==tok)return new LocalMatchHint(id,edition?"medium":conf);
         return null;
     }
 

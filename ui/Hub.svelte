@@ -1067,7 +1067,7 @@
     <span class="app-avatar" style:--tone={avatarTone(x.name)} aria-hidden="true">{privacy?'••':monogram(x.name)}</span>
    {/if}
     <div class="text"><b>{tab==='storage'?x.name:mask(tab==='startup'&&x.name.includes('\\')?(x.publisher?.trim()||t('Startup')):x.name)}</b>
-     {#if tab==='apps'&&x.wingetHint&&!privacy}<span class="pill-badge" title={t('WinGet hint')}>{'WinGet: '+x.wingetHint.id}</span>{/if}
+     {#if tab==='apps'&&x.wingetHint&&!privacy}<span class="pill-badge" title={t('WinGet hint')}>{'WinGet: '+x.wingetHint.id+' · '+t('Confidence')+' '+t(x.wingetHint.confidence)}</span>{/if}
      {#if tab==='startup'&&(x.impact||(x.permTags?.length??0)>0)}
       <div class="startup-meta-pills">
        {#if x.impact}<span class="pill-badge" style:--tone={x.impact==='high'?'var(--c-coral)':x.impact==='medium'?'var(--c-amber)':'var(--c-emerald)'} title={t('Estimated startup impact (heuristic based on type and binary size).')}>{impactLabel(x.impact)}</span>{/if}
