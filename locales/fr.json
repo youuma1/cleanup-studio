@@ -1034,5 +1034,6 @@
   "Removed": "Supprimé",
   "Uncommitted changes": "Modifications non validées",
   "No remote": "Aucun dépôt distant",
-  "Run Git status only for trusted projects.": "Utilisez Git uniquement dans les projets fiables."
+  "Run Git status only for trusted projects.": "Utilisez Git uniquement dans les projets fiables.",
+  "Back up and remove only this registry value?": "Sauvegarder et supprimer uniquement cette valeur du registre ?"
 }

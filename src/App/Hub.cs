@@ -63,11 +63,13 @@ internal sealed partial class Shell {
         string status=result.Cancelled?"cancelled":result.Moved.Count==batch.Length?"ok":result.Moved.Count>0?"partial":"failed";
         return (bytes,status);
     }
+    internal static string Confidence(ScanEntry entry,InstalledAppEntry app)=>app==null?"Review":
+        string.Equals(Path.GetFileName(entry.Path),app.DisplayName,StringComparison.OrdinalIgnoreCase)?"high":"medium";
     static object Leftovers(Dictionary<Guid,object> items,CancellationToken token,InstalledAppEntry app=null){
         var rules=new Exclusions(Workflow.Local,home);
         var entries=app!=null?LeftoverScanner.ScanForRemovedApp(app,rules.Matches,token).Candidates:
             LeftoverScanner.Scan(rules.Matches,token);
-        return entries.Select(x=>new {id=AddRow(items,x),name=x.Path,bytes=x.SizeBytes,files=x.FileCount,
+        return entries.Select(x=>new {id=AddRow(items,x),name=x.Path,confidence=Confidence(x,app),bytes=x.SizeBytes,files=x.FileCount,
             days=Math.Max(0,(int)(DateTime.UtcNow-x.LastWriteUtc).TotalDays)}).ToArray();
     }
     async Task<(Dictionary<Guid,object> Items,object Payload)> ListHub(string tab,bool showUnknown,CancellationToken token){
@@ -325,7 +327,7 @@ internal sealed partial class Shell {
                 entries=found.Take(40).Select(x=>new {
                     path=prefs.Privacy?"••••":x.Path,
                     bytes=x.SizeBytes,
-                    files=x.FileCount
+                    confidence=Confidence(x,app),files=x.FileCount
                 }).ToArray()
             };
         }
@@ -518,6 +520,14 @@ internal sealed partial class Shell {
         };
         var names=rows.Select(x=>x switch {InstalledAppEntry a=>a.DisplayName,ScanEntry e=>e.Path,StartupItem s=>s.Name,
             StoreApp a=>a.Name,DriveRecycleInfo d=>d.RootPath,Package u=>u.Id,PinnedPackage b=>b.Id,_=>""});
+        if(action==HubAction.Move){
+            if(prefs.Privacy)throw new OperationCanceledException();
+            foreach(var group in rows.Cast<ScanEntry>().Chunk(8)){
+                var diff=string.Join("\n",group.Select(x=>$"{x.Path} → {L.T("Quarantine")} · {x.SizeBytes:N0} B"));
+                if(!Ask($"{L.T("Preview leftovers")} · {rows.Length} · {rows.Cast<ScanEntry>().Sum(x=>x.SizeBytes):N0} B\n{diff}\n{title}"))
+                    throw new OperationCanceledException();
+            }
+        }
         if(action is not (HubAction.Move or HubAction.Toggle)&&!Ask(title+" ("+rows.Length+")\n"+(prefs.Privacy?"":string.Join("\n",names.Take(12)))))throw new OperationCanceledException();
         if(plan.IsExpired(Environment.TickCount64))throw new OperationCanceledException();
         bool allowRecent=post;
@@ -539,6 +549,7 @@ internal sealed partial class Shell {
                     return (new Dictionary<Guid,object>(),(object)Array.Empty<object>(),true);
                 }
             },token);
+            if(!scanFailed)await ReviewRemnant(app,token);
             hubItems=snapshot;
             post=!scanFailed;
             return new {rows=leftovers,scanFailed};

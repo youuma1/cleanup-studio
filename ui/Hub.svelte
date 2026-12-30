@@ -8,7 +8,7 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,canToggle?:boolean,isMicrosoft?:boolean}
+ type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,canToggle?:boolean,isMicrosoft?:boolean}
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,manager?:string,fromVersion?:string,toVersion?:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
@@ -84,7 +84,7 @@
   if(stage==='finishing')return t('Finishing')
   return t('Checking…')
  }
- let leftoverPreview=$state<{appName:string,count:number,totalBytes:number,entries:{path:string,bytes:number,files:number}[]}|null>(null)
+ let leftoverPreview=$state<{appName:string,count:number,totalBytes:number,entries:{path:string,bytes:number,files:number,confidence?:string}[]}|null>(null)
  let appScope=$state('all')
  $effect(()=>{
   if(!current){queueStarted=null;queueElapsed=0;return}
@@ -357,7 +357,7 @@
   }
   return reason&&hints[reason]?t(hints[reason]):''
  }
- function eligible(x:Row){return tab==='left'||tab==='winget'&&!x.system&&!x.pinsUnknown&&!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')||tab==='appx'&&x.risk==='safe'}
+ function eligible(x:Row){return tab==='left'&&!privacy||tab==='winget'&&!x.system&&!x.pinsUnknown&&!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')||tab==='appx'&&x.risk==='safe'}
  const selection=$derived.by(()=>{
   const ids=new Set(picked)
   return ids.size?visible.filter(x=>eligible(x)&&ids.has(x.id)):[]
@@ -687,7 +687,7 @@
    {#if leftoverPreview.entries.length}
     {#each leftoverPreview.entries as item}
      <div class="bundle-row">
-      <small>{mask(item.path)}</small>
+      <small>{mask(item.path)} {item.confidence?' · '+t('Confidence')+' '+t(item.confidence):''}</small>
       <span>{item.files} · {size(item.bytes)}</span>
      </div>
     {/each}
@@ -839,6 +839,7 @@
      {:else if x.info}<p title={mask(x.info)}>{mask(x.info)}</p>{/if}
     {#if x.reason}<p>{t(x.reason)}</p>{:else if x.refresh}<p>{t(x.refresh)}</p>{/if}
     {#if x.date}<p>{x.date}</p>{/if}
+    {#if x.confidence}<small>{t('Confidence')} · {t(x.confidence)}</small>{/if}
     {#if x.files!=null}<p>{t('Items')} · {x.files} {x.days!=null?' · '+x.days+t(' days'):''}</p>{/if}
    </div>
    {#if x.bytes!=null}<span>{x.bytes<0||(tab==='apps'&&!x.bytes)?'—':size(x.bytes)}</span>{/if}

@@ -8,6 +8,16 @@ internal static class WorkspaceTests {
             Shell.BootDiff([boot],[boot with {Key="2"}]).Length==2,"Startup snapshot addition, removal and command change");
         check(ProjectGit.Describe(new(){Output=" M file"},new(){Output=""})=="dirty-local"&&
             ProjectGit.Describe(new(){TimedOut=true},new())=="unknown","Git warnings never report timeout as clean");
+        var app=new InstalledAppEntry{DisplayName="ExampleTool",Publisher="ExampleVendor",Scope="HKCU",InstallLocation=@"C:\Demo\ExampleTool"};
+        var remnant=Shell.Candidate(app);
+        bool removed=false;
+        var reg=Path.Combine(root,"fixture.reg");
+        Shell.BackupValue(remnant,reg,()=>true,()=>removed=true);
+        check(removed&&File.ReadAllText(reg).Contains(@"C:\\Demo\\ExampleTool"),"Verified UTF16 registry backup precedes removal");
+        int reads=0;
+        reject(()=>Shell.BackupValue(remnant,Path.Combine(root,"stale.reg"),()=>++reads==1,()=>throw new Exception()),"Changed registry value retained");
+        app.Publisher=@"X]\bad";
+        check(Shell.Candidate(app)==null,"Reject registry path injection");
         var dir=Directory.CreateDirectory(Path.Combine(root,"rules-demo")).FullName;
         var f=new Shell.Filter("demo",dir,"*.tmp",30,true);
         var now=DateTime.UtcNow;

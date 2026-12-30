@@ -1034,5 +1034,6 @@
   "Removed": "Odebráno",
   "Uncommitted changes": "Nepotvrzené změny",
   "No remote": "Bez vzdáleného repozitáře",
-  "Run Git status only for trusted projects.": "Git spouštějte pouze u důvěryhodných projektů."
+  "Run Git status only for trusted projects.": "Git spouštějte pouze u důvěryhodných projektů.",
+  "Back up and remove only this registry value?": "Zálohovat a odebrat jen tuto hodnotu registru?"
 }
