@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -128,7 +129,7 @@ internal static class UpdateProviderCatalog {
     }
 
     // Opt-in GitHub Releases tracker with ETag conditional requests (strictly 0 network calls unless user adds repos).
-    internal sealed record TrackedGitHubRepo(string Repo,string InstalledTag,string LatestTag,string ETag,DateTime? CheckedUtc,string Notes=null);
+    internal sealed record TrackedGitHubRepo(string Repo,string InstalledTag,string LatestTag,string ETag,DateTime? CheckedUtc,string Notes=null,string AssetName=null,string AssetUrl=null,bool HasChecksums=false);
     static readonly Regex RepoRegex=new(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z",RegexOptions.CultureInvariant);
 
     internal static bool IsValidGitHubRepo(string repo)=>!string.IsNullOrWhiteSpace(repo)&&RepoRegex.IsMatch(repo.Trim())&&!repo.Contains("..",StringComparison.Ordinal);
@@ -174,6 +175,37 @@ internal static class UpdateProviderCatalog {
         return (tag,responseEtag);
     }
 
+    internal static (string AssetName,string AssetUrl,bool HasChecksums) SelectGitHubAsset(JsonElement root,string repo,Architecture arch){
+        if(!IsValidGitHubRepo(repo)||root.ValueKind!=JsonValueKind.Object||
+           !root.TryGetProperty("assets",out var assets)||assets.ValueKind!=JsonValueKind.Array)
+            return (null,null,false);
+        string expectedPrefix="https://github.com/"+repo.Trim()+"/releases/download/";
+        bool hasChecksums=false;
+        string bestName=null,bestUrl=null;
+        int bestScore=-1;
+        bool wantArm=arch==Architecture.Arm64;
+        foreach(var item in assets.EnumerateArray().Take(64)){
+            if(item.ValueKind!=JsonValueKind.Object)continue;
+            string name=item.TryGetProperty("name",out var n)&&n.ValueKind==JsonValueKind.String?SupportDiagnostics.DisplayLine(n.GetString()).Trim():null;
+            string url=item.TryGetProperty("browser_download_url",out var u)&&u.ValueKind==JsonValueKind.String?u.GetString()?.Trim():null;
+            if(string.IsNullOrEmpty(name)||name.Length>180||string.IsNullOrEmpty(url)||url.Length>512)continue;
+            if(!url.StartsWith(expectedPrefix,StringComparison.OrdinalIgnoreCase))continue;
+            string low=name.ToLowerInvariant();
+            if(low.Contains("sha256",StringComparison.Ordinal)||low.Contains("checksum",StringComparison.Ordinal)){hasChecksums=true;continue;}
+            if(!(low.EndsWith(".exe",StringComparison.Ordinal)||low.EndsWith(".msi",StringComparison.Ordinal)||low.EndsWith(".zip",StringComparison.Ordinal)))continue;
+            if(low.Contains("linux",StringComparison.Ordinal)||low.Contains("darwin",StringComparison.Ordinal)||low.Contains("macos",StringComparison.Ordinal))continue;
+            bool isArm=low.Contains("arm64",StringComparison.Ordinal)||low.Contains("aarch64",StringComparison.Ordinal);
+            bool isX64=low.Contains("x64",StringComparison.Ordinal)||low.Contains("amd64",StringComparison.Ordinal)||low.Contains("win64",StringComparison.Ordinal)||low.Contains("x86_64",StringComparison.Ordinal);
+            if(wantArm&&isX64&&!isArm)continue;
+            if(!wantArm&&isArm&&!isX64)continue;
+            int score=(wantArm?isArm:isX64)?10:4;
+            if(low.Contains("win",StringComparison.Ordinal))score+=3;
+            if(low.EndsWith(".exe",StringComparison.Ordinal)||low.EndsWith(".msi",StringComparison.Ordinal))score+=2;
+            if(score>bestScore){bestScore=score;bestName=name;bestUrl=url;}
+        }
+        return (bestName,bestUrl,hasChecksums);
+    }
+
     static readonly Lazy<HttpClient> GhHttp=new(()=>CreateGhHttp());
     internal static HttpClient CreateGhHttp(HttpMessageHandler handler=null){
         var client=new HttpClient(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
@@ -208,7 +240,8 @@ internal static class UpdateProviderCatalog {
                     string notes=doc.RootElement.TryGetProperty("body",out var b)&&b.ValueKind==JsonValueKind.String
                         ?SupportDiagnostics.DisplayLine(b.GetString()).Trim():"";
                     if(notes.Length>320)notes=notes[..(char.IsHighSurrogate(notes[319])?319:320)]+"…";
-                    next=next with {LatestTag=tag,ETag=etag is {Length:<=256}?etag:null,Notes=notes};
+                    var (assetName,assetUrl,hasChecksums)=SelectGitHubAsset(doc.RootElement,item.Repo,RuntimeInformation.OSArchitecture);
+                    next=next with {LatestTag=tag,ETag=etag is {Length:<=256}?etag:null,Notes=notes,AssetName=assetName,AssetUrl=assetUrl,HasChecksums=hasChecksums};
                 }else if(resp.StatusCode!=HttpStatusCode.NotModified||req.Headers.IfNoneMatch.Count==0){
                     anyErr=true;updatedList.Add(item);continue;
                 }

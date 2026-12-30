@@ -74,8 +74,46 @@ internal static class UpdateCenterProTests {
         check(UpdateAdvisor.ClassifyVersion(dateutil.Installed,dateutil.Available,"pip")=="patch"&&
               UpdateAdvisor.ClassifyVersion("2.9.0","2.9.0.post1","pip")=="post"&&
               UpdateAdvisor.ClassifyVersion("1.0.0rc1","1.0.0","pip")=="patch"&&
+              UpdateAdvisor.ClassifyVersion("1!2.3.0","2!1.0.0","pip")=="major"&&
+              UpdateAdvisor.ClassifyVersion("2.5.1+cu124","2.6.0+cu124","pip")=="minor"&&
               UpdateAdvisor.ClassifyVersion("1.0.0-rc1","1.0.0","WinGet")=="unknown",
-            "PEP 440 post-release and prerelease classification scoped to Python managers");
+            "PEP 440 epoch, +local, post-release and prerelease classification scoped to Python managers");
+
+        // Rollback recipes for WinGet, pip, npm and injection rejection
+        check(UpdateSources.RollbackRecipe(new WinGetHistoryEntry{Manager="pip",Id="torch",FromVersion="2.5.1",ToVersion="2.6.0",Success=true})=="python -m pip install torch==2.5.1"&&
+              UpdateSources.RollbackRecipe(new WinGetHistoryEntry{Manager="npm",Id="@opencode/cli",FromVersion="0.4.0",ToVersion="0.5.0",Success=true})=="npm install --global @opencode/cli@0.4.0"&&
+              UpdateSources.RollbackRecipe(new WinGetHistoryEntry{Manager="WinGet",Id="ZhipuAI.ZCode",FromVersion="0.5.3",ToVersion="0.5.4",Success=true})=="winget install --id ZhipuAI.ZCode --version 0.5.3 --exact --force"&&
+              UpdateSources.RollbackRecipe(new WinGetHistoryEntry{Manager="pip",Id="--evil",FromVersion="1.0.0",ToVersion="2.0.0",Success=true})==null&&
+              UpdateSources.RollbackRecipe(new WinGetHistoryEntry{Manager="pip",Id="torch",FromVersion="2.5.1",ToVersion="2.6.0",Success=false})==null,
+            "RollbackRecipe generates exact copyable commands and rejects unsafe or failed entries");
+
+        // Legacy console CP866/CP1251 fallback decoder & bidi sanitization on WinGet.Parse
+        check(WinGet.DecodeConsoleBytes(Encoding.UTF8.GetBytes("Привет UTF-8"))=="Привет UTF-8"&&
+              WinGet.DecodeConsoleBytes([0x8F,0xE0,0xA8,0xA2,0xA5,0xE2])=="Привет",
+            "WinGet.DecodeConsoleBytes handles UTF-8 and legacy CP866 Cyrillic cleanly");
+        var bidiScan=WinGet.Parse(
+            "Name            Id               Version  Available\r\n"+
+            "---------------------------------------------------\r\n"+
+            "Safe\u202Egpj.exe  Vendor.SafeTool  1.0.0    1.1.0\r\n",0,false,"winget");
+        check(bidiScan.Packages.Single().Name=="Safe gpj.exe"&&!bidiScan.Packages.Single().Name.Contains('\u202E'),
+            "WinGet.Parse neutralizes Unicode bidi spoofing in package names");
+
+        // GitHub arch-aware asset picker & SHA256SUMS detector (host allowlist enforced)
+        using(var ghDoc=JsonDocument.Parse("""
+            {"tag_name":"v2.5.0","assets":[
+              {"name":"app-linux-x64.AppImage","browser_download_url":"https://github.com/cli/cli/releases/download/v2.5.0/app-linux-x64.AppImage"},
+              {"name":"app-win-x64.zip","browser_download_url":"https://github.com/cli/cli/releases/download/v2.5.0/app-win-x64.zip"},
+              {"name":"app-win-arm64.exe","browser_download_url":"https://github.com/cli/cli/releases/download/v2.5.0/app-win-arm64.exe"},
+              {"name":"evil-win-x64.exe","browser_download_url":"https://evil.example/app-win-x64.exe"},
+              {"name":"SHA256SUMS.txt","browser_download_url":"https://github.com/cli/cli/releases/download/v2.5.0/SHA256SUMS.txt"}
+            ]}
+            """)){
+            var x64Pick=UpdateProviderCatalog.SelectGitHubAsset(ghDoc.RootElement,"cli/cli",System.Runtime.InteropServices.Architecture.X64);
+            var armPick=UpdateProviderCatalog.SelectGitHubAsset(ghDoc.RootElement,"cli/cli",System.Runtime.InteropServices.Architecture.Arm64);
+            check(x64Pick.AssetName=="app-win-x64.zip"&&x64Pick.HasChecksums&&
+                  armPick.AssetName=="app-win-arm64.exe"&&armPick.HasChecksums,
+                "SelectGitHubAsset picks architecture-matched Windows asset, detects SHA256SUMS and ignores untrusted hosts");
+        }
         check(torchPkg.RiskTag=="ml-sdk"&&otelPkg.RiskTag=="ml-sdk"&&
               UpdateAdvisor.IsRiskyMlSdkPackage("pip","ultralytics")&&
               UpdateAdvisor.IsRiskyMlSdkPackage("pip","protobuf")&&

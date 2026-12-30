@@ -295,7 +295,7 @@ namespace CleanupStudio {
                             invalidRows=true;
                         }
                     } else {
-                        var package=new Package{Name=fields[0],Id=fields[1],Installed=fields[2],Available=fields[3],Source=source,Scope=scope};
+                        var package=new Package{Name=SupportDiagnostics.DisplayLine(fields[0]).Trim(),Id=fields[1],Installed=fields[2],Available=fields[3],Source=source,Scope=scope};
                         ids.Add(key,package);
                         scan.Packages.Add(package);
                     }
@@ -321,7 +321,7 @@ namespace CleanupStudio {
                 if(matches.Length==1) {
                     string fullId=matches[0];
                     if(existing.Add(fullId+"|"+row.Source) && !string.Equals(row.Installed.Trim(),row.Available.Trim(),StringComparison.OrdinalIgnoreCase)) {
-                        scan.Packages.Add(new Package{Name=row.Name,Id=fullId,Installed=row.Installed,Available=row.Available,Source=row.Source,Scope=row.Scope});
+                        scan.Packages.Add(new Package{Name=SupportDiagnostics.DisplayLine(row.Name).Trim(),Id=fullId,Installed=row.Installed,Available=row.Available,Source=row.Source,Scope=row.Scope});
                     }
                     recovered++;
                 } else {
@@ -846,6 +846,23 @@ namespace CleanupStudio {
         const int HistoryLimitBytes=524288;
         const int DefaultMaxHistoryEntries=200;
         static readonly Encoding Utf8NoBom=new UTF8Encoding(false,true);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+        static extern int MultiByteToWideChar(uint codePage,uint flags,byte[] bytes,int byteCount,char[] chars,int charCount);
+
+        internal static string DecodeConsoleBytes(byte[] bytes,uint oemCodePage=866,uint ansiCodePage=1251) {
+            if(bytes==null || bytes.Length==0)return "";
+            try { return Utf8NoBom.GetString(bytes).TrimStart('\uFEFF'); }
+            catch(DecoderFallbackException) { }
+            foreach(uint cp in new[]{oemCodePage,ansiCodePage}) {
+                int len=MultiByteToWideChar(cp,0x00000008,bytes,bytes.Length,null,0);
+                if(len>0) {
+                    var buf=new char[len];
+                    if(MultiByteToWideChar(cp,0x00000008,bytes,bytes.Length,buf,len)==len)
+                        return new string(buf);
+                }
+            }
+            return Encoding.UTF8.GetString(bytes);
+        }
 
         internal static string HistoryFilePath(string localAppData=null) {
             return Path.Combine(AppSettings.AppDataDirectory(localAppData),"logs","winget-history.json");

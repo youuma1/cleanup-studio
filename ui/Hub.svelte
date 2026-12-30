@@ -10,11 +10,11 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean}}
+ type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean}}
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,systemFreeBytes?:number,indexStale?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,manager?:string,fromVersion?:string,toVersion?:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
- type TrackedRepo={repo:string,notes?:string,installedTag?:string,latestTag?:string,checkedUtc?:string|null}
+ type TrackedRepo={repo:string,notes?:string,assetName?:string|null,hasChecksums?:boolean,installedTag?:string,latestTag?:string,checkedUtc?:string|null}
  import {t} from './locale.svelte'
  type Batch={manager:string,state?:string,reason?:string,rows:Row[],elapsedMs?:number,exitCode?:number,timedOut?:boolean,truncated?:boolean,safeError?:string|null,environments?:string[]|null,maskedPath?:string|null,tier?:string|null}
  type MissingSource={manager:string,reason:string}
@@ -702,7 +702,7 @@
       <div class="gh-list">
        {#each trackedRepos as tr (tr.repo)}
         <div class="gh-row">
-         <span><b>{tr.repo}</b>{#if tr.installedTag} · {tr.installedTag}{/if}{#if tr.latestTag} → {tr.latestTag}{/if}{#if tr.notes}<small class="diag-meta">{tr.notes}</small>{/if}</span>
+         <span><b>{tr.repo}</b>{#if tr.installedTag} · {tr.installedTag}{/if}{#if tr.latestTag} → {tr.latestTag}{/if}{#if tr.assetName} <span class="pill-badge">{tr.assetName}</span>{/if}{#if tr.hasChecksums} <span class="pill-badge">{'SHA-256'}</span>{/if}{#if tr.notes}<small class="diag-meta">{tr.notes}</small>{/if}</span>
          <button type="button" class="row-btn" disabled={!!busy} onclick={()=>removeTrackedRepo(tr.repo)}>{t('Remove')}</button>
         </div>
        {/each}
@@ -1101,6 +1101,7 @@
    {:else if tab==='pins'}<button class="row-btn" onclick={()=>act('unpin',[x.id])}><PinOff/>{t('Unpin')}</button>
    {:else if tab==='history'}{x.on?t('Success'):t('Failed')}
     {#if x.reversible}<button disabled={!!busy} onclick={()=>act('update',[x.id])}>{t('Undo')} · {x.available}</button>{/if}
+    {#if !privacy&&x.rollbackCmd}<button type="button" class="row-btn" disabled={!!busy} title={x.rollbackCmd} onclick={()=>copyText(x.rollbackCmd!)}><FileOutput/>{t('Copy command')}</button>{/if}
    {:else if tab==='startup'}
     <div class="startup-ctrl">
      {#if x.sig==='signed'}<span class="pill-badge" style:--tone="var(--c-emerald)">{t('Signed')}</span>

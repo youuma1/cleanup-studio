@@ -20,7 +20,7 @@ internal sealed partial class Shell {
            SupportDiagnostics.DisplayLine(f.Name)!=f.Name)throw new FormatException();
         var patterns=f.Mask.Split(';');
         if(patterns.Length>9||patterns[0].StartsWith('!')||patterns.Skip(1).Any(x=>!x.StartsWith('!'))||
-           patterns.Any(x=>x.TrimStart('!') is "" or "." or ".."||x!=x.Trim()||x.StartsWith("! ")))throw new FormatException();
+           patterns.Any(x=>x.TrimStart('!') is "" or "." or ".."||x!=x.Trim()||x.StartsWith("! ",StringComparison.Ordinal)))throw new FormatException();
         if(f.Depth is <0 or >8||f.Name is not {Length:>0 and <=48}||string.IsNullOrWhiteSpace(f.Name)||f.Name.Any(char.IsControl)||
             f.Mask.Any(c=>char.IsControl(c)||"\\/:\"<>|".Contains(c))||
             f.Mask is "." or ".."||f.Days is <1 or >36500)throw new FormatException();

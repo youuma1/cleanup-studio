@@ -968,9 +968,9 @@ internal static partial class UpdateSources {
     internal static string RunPipCheck(Tool tool,Package row,CancellationToken token){
         if(tool?.Name!="pip")return null;
         try{
-            var res=Invoke(ForEnvironment(tool,row),token,query:["check"]);
+            var res=Invoke(ForEnvironment(tool,row,token),token,query:["check"]);
             if(res.TimedOut||res.ExitCode==0)return null;
-            string clean=SupportDiagnostics.MaskPaths(WinGet.Escape.Replace((res.Output+"\n"+res.Error).Trim(),""));
+            string clean=SupportDiagnostics.MaskPaths(SupportDiagnostics.DisplayLine((res.Output+"\n"+res.Error).Trim()));
             return clean.Length>260?clean[..260]+"…":clean;
         }catch(Exception ex){Debug.WriteLine("RunPipCheck: "+ex.GetType().Name);return null;}
     }
@@ -1044,6 +1044,23 @@ internal static partial class UpdateSources {
             entry.FromVersion==entry.ToVersion)return null;
         return new Package{Manager=entry.Manager,Source=entry.Manager,Id=entry.Id,Name=entry.Id,
             Installed=entry.ToVersion,Available=entry.FromVersion};
+    }
+
+    internal static string RollbackRecipe(WinGetHistoryEntry entry){
+        if(entry==null||!entry.Success||string.IsNullOrWhiteSpace(entry.Id)||
+           string.IsNullOrWhiteSpace(entry.FromVersion)||
+           string.Equals(entry.FromVersion,entry.ToVersion,StringComparison.OrdinalIgnoreCase))return null;
+        string mgr=string.IsNullOrWhiteSpace(entry.Manager)?"WinGet":entry.Manager;
+        if(!IsKnownSource(mgr)||!IsValidPackageId(mgr,entry.Id)||!VersionToken(entry.FromVersion)||
+           !char.IsAsciiDigit(entry.FromVersion[0]))return null;
+        return mgr switch{
+            "pip"=>"python -m pip install "+QuoteArg(entry.Id+"=="+entry.FromVersion),
+            "npm"=>"npm install --global "+QuoteArg(entry.Id+"@"+entry.FromVersion),
+            "pnpm"=>"pnpm add --global "+QuoteArg(entry.Id+"@"+entry.FromVersion),
+            "WinGet"=>"winget install --id "+QuoteArg(entry.Id)+" --version "+QuoteArg(entry.FromVersion)+" --exact --force",
+            "Chocolatey"=>"choco install "+QuoteArg(entry.Id)+" --version "+QuoteArg(entry.FromVersion)+" --allow-downgrade --yes",
+            _=>null
+        };
     }
 
     static string NormalizePipName(string name)=>Regex.Replace(name??"","[-_.]+","-").ToLowerInvariant();

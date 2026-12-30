@@ -120,7 +120,8 @@ internal sealed partial class Shell {
                     :x.Source+" · "+x.Id+" · "+x.FromVersion+(string.IsNullOrEmpty(x.ToVersion)?"":" → "+x.ToVersion);
                 return new {id=AddRow(items,(object)reverse??x),name=x.Name,
                     info,date=x.Utc,on=x.Success,key=(x.Manager??"WinGet")+"|"+x.Source+"|"+x.Id,
-                    reversible=reverse!=null,source=x.Source,installed=x.ToVersion,available=x.FromVersion};
+                    reversible=reverse!=null,rollbackCmd=prefs.Privacy?null:UpdateSources.RollbackRecipe(x),
+                    source=x.Source,installed=x.ToVersion,available=x.FromVersion};
             }).ToArray(),
             "winget"=>await ListWinGet(items,showUnknown,token),
             _=>throw new FormatException()
@@ -367,7 +368,7 @@ internal sealed partial class Shell {
         }
         if(req.Method=="hub.github.list"){
             var repos=await Task.Run(()=>UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local),token);
-            return repos.Select(r=>new {repo=prefs.Privacy?"••••":r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,notes=prefs.Privacy?null:r.Notes,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+            return repos.Select(r=>new {repo=prefs.Privacy?"••••":r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,notes=prefs.Privacy?null:r.Notes,assetName=prefs.Privacy?null:r.AssetName,hasChecksums=r.HasChecksums,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
         }
         if(req.Method=="hub.github.add"){
             if(prefs.Privacy)throw new InvalidOperationException();
@@ -380,7 +381,7 @@ internal sealed partial class Shell {
                 UpdateProviderCatalog.SaveTrackedRepos(Workflow.Local,list);
                 return UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local);
             },token);
-            return updated.Select(r=>new {repo=r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+            return updated.Select(r=>new {repo=r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,notes=r.Notes,assetName=r.AssetName,hasChecksums=r.HasChecksums,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
         }
         if(req.Method=="hub.github.remove"){
             string repo=p.GetProperty("repo").GetString().Trim();
@@ -389,7 +390,7 @@ internal sealed partial class Shell {
                 UpdateProviderCatalog.SaveTrackedRepos(Workflow.Local,list);
                 return list;
             },token);
-            return updated.Select(r=>new {repo=prefs.Privacy?"••••":r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
+            return updated.Select(r=>new {repo=prefs.Privacy?"••••":r.Repo,installedTag=r.InstalledTag,latestTag=r.LatestTag,notes=prefs.Privacy?null:r.Notes,assetName=prefs.Privacy?null:r.AssetName,hasChecksums=r.HasChecksums,checkedUtc=r.CheckedUtc?.ToString("O")}).ToArray();
         }
         if(req.Method=="hub.list"){
             bool showUnknown=p.GetProperty("unknown").GetBoolean();
