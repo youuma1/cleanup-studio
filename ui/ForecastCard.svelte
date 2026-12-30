@@ -100,6 +100,6 @@
  .forecast :global(svg){color:var(--mint);width:22px;height:22px;flex:none}
  .forecast b{display:block;font-size:15px;color:var(--ink);margin-bottom:3px}
  .forecast div{font-size:14px;color:var(--muted)}
- .forecast strong{color:var(--ink);font-size:14px}
+ .forecast strong{display:inline;color:var(--ink);font-size:14px}
  .forecast.compact{font-size:13px;padding:8px 12px;color:var(--muted)}
 </style>

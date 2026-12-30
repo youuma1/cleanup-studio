@@ -418,7 +418,7 @@
    <div class="hw-controls">
     <label class="hw-ctl"><span>{t('Context')}</span>
      <input type="range" min="1" max="128" step="1" bind:value={ctxK} aria-label={t('Context')} aria-valuetext={ctxK+'K'}/>
-     <b>{ctxK}K</b>
+     <b>{ctxK+'K'}</b>
     </label>
     <label class="hw-ctl"><span>{t('KV cache')}</span>
      <select aria-label={t('KV cache')} bind:value={cache}>
@@ -437,8 +437,13 @@
    {#each families as family}
     <article>
      {#each family as model}
-      <div><strong>{model.name}</strong> · {model.platform} · {model.gguf?.quant} · {size(model.logicalBytes??model.bytes)}
-       {#if model.sharedBlobs||model.linked} · {t('Shared layers')}{/if}</div>
+      {const estimate=$derived(estimateFit(model,scan.hardware))}
+      <div class="variant">
+       <span class="pill-badge" style:--tone="var(--c-violet)">{model.gguf?.quant}</span>
+       <b>{model.name}</b>
+       <small>{model.platform} · {size(model.logicalBytes??model.bytes)}{#if model.sharedBlobs||model.linked} · {t('Shared layers')}{/if}</small>
+       {#if estimate}<span class="pill-badge" style:--tone={estimate.tone}>{estimate.label} · ~{size(estimate.est)}</span>{/if}
+      </div>
      {/each}
     </article>
    {/each}
@@ -548,8 +553,8 @@
        <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
        {#if r.gguf?.arch}<span class="tag muted">{r.gguf.arch}{#if r.gguf.paramsLabel} · {r.gguf.paramsLabel}{/if}</span>{/if}
        {#if quant}<span class="pill-badge" style:--tone="var(--c-violet)">{quant}</span>{/if}
-       {#if fit}<span class="pill-badge" style:--tone={fit.tone} title={t('Approximate memory estimate (weights + KV cache + runtime overhead).')}>{fit.label} · ~{size(fit.est)} · KV {size(fit.kv)}</span>
-       {#if r.gguf?.ctx&&ctxK*1024>r.gguf.ctx}<span class="tag warn-tag">{t('Context')} &gt; {r.gguf.ctx}</span>{/if}{/if}
+       {#if fit}<span class="pill-badge" style:--tone={fit.tone} title={t('Approximate memory estimate (weights + KV cache + runtime overhead).')}>{fit.label} · ~{size(fit.est)} · {t('KV cache')} {size(fit.kv)}</span>
+       {#if r.gguf?.ctx&&ctxK*1024>r.gguf.ctx}<span class="tag warn-tag">{t('Context')} {'>'} {r.gguf.ctx}</span>{/if}{/if}
        {#if r.format==='ollama-orphan'}<span class="tag warn-tag">{t('Orphan blob')}</span>{/if}
        <span class="tag muted">{r.format}</span>
        {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
@@ -674,7 +679,11 @@
  .summary-grid div{display:flex;align-items:baseline;gap:6px}
  .summary-grid small{font-size:12px}
  .summary-grid b{font-size:14px;color:var(--ink);white-space:nowrap}
- .variants article{padding:10px;overflow-wrap:anywhere;line-height:1.6}
+ .variants article{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;padding:12px;margin:6px 0}
+ .variant{display:grid;justify-items:start;gap:6px;min-width:0;overflow-wrap:anywhere}
+ .variant b{color:var(--ink);font-size:14px}
+ .variant small,.variants p{color:var(--muted);font-size:13px}
+ .variants p{margin:4px 0}
  .hw-ctl input[type=range]{width:128px;accent-color:var(--blue)}
  .hw-ctl b{min-width:4ch;font-variant-numeric:tabular-nums}
  .hw-bar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px 14px;margin:6px 0 10px;border-radius:14px;background:var(--panel);border:1px solid var(--hairline)}
@@ -720,7 +729,7 @@
  .empty{padding:18px 0}
  .empty-filter{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:18px 6px}
  .blob-card summary{cursor:pointer;color:var(--muted);font-size:13px}
- .blob-card{margin:4px 0;padding:2px 8px;border-color:color-mix(in srgb,var(--c-violet) 32%,var(--hairline));background:linear-gradient(120deg,color-mix(in srgb,var(--c-violet) 8%,var(--panel)),var(--panel))}
+ .blob-card{margin:4px 0;padding:8px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--c-violet) 32%,var(--hairline));background:linear-gradient(120deg,color-mix(in srgb,var(--c-violet) 8%,var(--panel)),var(--panel))}
  .blob-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
  .blob-list{display:flex;flex-direction:column;gap:8px}
  .blob-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--surface-recessed);border:1px solid var(--hairline)}

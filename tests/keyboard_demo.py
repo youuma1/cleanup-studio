@@ -564,7 +564,7 @@ with sync_playwright() as pw:
     saved.get_by_role('button',name='Restore selection').click()
     expect(page.locator('.cleanup-row input:checked')).to_have_count(3)
     saved.get_by_role('button',name='Reset').click()
-    expect(saved.locator('summary')).to_contain_text('0/0')
+    expect(saved.get_by_role('button',name='Restore selection')).to_be_disabled()
     profile = page.get_by_role('combobox', name='Profile', exact=True)
     profile.select_option('3')
     expect(profile).to_have_value('3')

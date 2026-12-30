@@ -642,7 +642,7 @@
  {#if !home && plan}
   {#if !plan.preview&&!direct}
    <details class="saved-selection">
-    <summary>{t('Saved selection for this profile')} · {restorable.length}/{savedIds.length}</summary>
+    <summary>{t('Saved selection for this profile')}{#if savedIds.length} · {restorable.length}/{savedIds.length}{/if}</summary>
     <div class="filters">
      <button disabled={saving||!!busy||!selected.length||selected.some(r=>r.status==='partial'||r.status==='busy')} onclick={()=>save({slot:profile,selection:selected.map(r=>r.id)})}>{t('Save selection')} · {selected.length}</button>
      <button disabled={saving||!!busy||!restorable.length} onclick={restoreSelection}>{t('Restore selection')} · {size(restorable.reduce((n,r)=>n+r.bytes,0))}</button>
