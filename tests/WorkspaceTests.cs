@@ -27,6 +27,14 @@ internal static class WorkspaceTests {
         var fileInfo=FileGuard.Capture(src);
         var dest=Directory.CreateDirectory(Path.Combine(root,"verified-copy")).FullName;
         reject(()=>Shell.VerifiedCopy(fileInfo,dest,1,default,[]),"Insufficient space blocks model copy");
+        var model=new AiRadarItem{Platform="Local",Path=src,Kind="model",Expected=fileInfo,SizeBytes=fileInfo.Length};
+        check(Shell.Transferable(model),"Standalone GGUF eligible for verified copy");
+        model.Linked=true;
+        check(!Shell.Transferable(model),"Linked model retained");
+        model.Linked=false;model.Platform="Ollama";
+        check(!Shell.Transferable(model),"Ollama files retained");
+        try{Shell.VerifiedCopy(fileInfo,dest,300000,new System.Threading.CancellationToken(true),[]);throw new Exception();}
+        catch(OperationCanceledException){check(Directory.GetFiles(dest).Length==0&&File.Exists(src),"Cancelled copy removes temporary file only");}
         var hash=Shell.VerifiedCopy(fileInfo,dest,300000,default,[]);
         check(File.Exists(src)&&Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(dest,Path.GetFileName(src)))))==hash,"Stream copy verified without removing source");
         reject(()=>Shell.VerifiedCopy(fileInfo,dest,300000,default,[]),"Existing model never overwritten");
