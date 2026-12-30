@@ -3,7 +3,7 @@
 ; to all-users, and silent self-updates reuse the existing mode and folder.
 
 #ifndef AppVersion
-  #define AppVersion "2.3.0"
+  #define AppVersion "2.4.0"
 #endif
 #ifndef Arch
   #define Arch "x64"

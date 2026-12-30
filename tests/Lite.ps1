@@ -3,7 +3,7 @@ param(
     [string]$Executable='release/Lite-x64/Cleanup Studio.exe'
 )
 $ErrorActionPreference='Stop'
-# 1.25 MB budget for v2.3.0: 72 cleanup categories, 1004 locale keys and expanded module features.
+# 1.25 MB budget for v2.4.0: 72 cleanup categories, 1,023 locale keys, 7-layer brand icon and expanded modules.
 $limit=1250000
 $size=(Get-Item -LiteralPath $Archive).Length
 if($size -le 0){throw "Empty archive: $Archive"}

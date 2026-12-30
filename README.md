@@ -29,25 +29,25 @@
 
 | Your Windows PC | Download | Why choose this build |
 | --- | --- | --- |
-| **Windows 10/11 (Intel / AMD x64)** — **Recommended** | **[CleanupStudio-2.3.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/CleanupStudio-2.3.0-Setup-x64.exe)** | Modern Inno Setup installer (per-user without UAC by default, optional all-users, Start Menu shortcuts, keeps user data on uninstall). Requires WebView2. |
-| **Windows on ARM (Snapdragon / ARM64)** | **[CleanupStudio-2.3.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/CleanupStudio-2.3.0-Setup-arm64.exe)** | ARM64 installer (CI-built and attested; physical ARM64 hardware verification pending). |
-| **Portable x64** (self-contained) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/Standalone-x64.zip)** | Extract and run `Cleanup Studio.exe`. Bundles .NET 10; requires WebView2. |
-| **Portable ARM64** (self-contained) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/Standalone-arm64.zip)** | Self-contained portable ARM64 build. |
-| **Lite x64** (~1.2 MB) | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/Lite-x64.zip)** | Same full app; uses an existing **.NET 10 Desktop Runtime (x64)** + WebView2. |
-| **Lite ARM64** (~1.1 MB) | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/Lite-arm64.zip)** | Same full app for ARM64; requires **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
+| **Windows 10/11 (Intel / AMD x64)** — **Recommended** | **[CleanupStudio-2.4.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-x64.exe)** | Modern Inno Setup installer (per-user without UAC by default, optional all-users, Start Menu shortcuts, keeps user data on uninstall). Requires WebView2. |
+| **Windows on ARM (Snapdragon / ARM64)** | **[CleanupStudio-2.4.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-arm64.exe)** | ARM64 installer (CI-built and attested; physical ARM64 hardware verification pending). |
+| **Portable x64** (self-contained) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-x64.zip)** | Extract and run `Cleanup Studio.exe`. Bundles .NET 10; requires WebView2. |
+| **Portable ARM64** (self-contained) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-arm64.zip)** | Self-contained portable ARM64 build. |
+| **Lite x64** (~1.2 MB) | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-x64.zip)** | Same full app; uses an existing **.NET 10 Desktop Runtime (x64)** + WebView2. |
+| **Lite ARM64** (~1.1 MB) | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-arm64.zip)** | Same full app for ARM64; requires **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
 | **Scoop** | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` <br /> `scoop install cleanup-studio` | Installs Standalone ZIP with pinned SHA-256 hashes. |
 | **WinGet** | [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663) | Validated manifests live in [`packaging/winget/`](packaging/winget/) while review is pending. |
 
-> **Current published release · v2.3.0.** Updating from **v2.2.0** to **v2.3.0** requires a **one-time manual update** (v2.2.0 had bugs in `ApplyInstaller`, `ApplyPortable`, and WUA COM). In-app self-update works for **v2.3.0 → following versions**. See [`CHANGELOG.md`](CHANGELOG.md) for published notes and upcoming `Unreleased` polish.
+> **Current release · v2.4.0.** Users on **v2.3.0** can update via in-app self-update or download v2.4.0 directly. Updating from **v2.2.0** requires a **one-time manual update** (v2.2.0 had bugs in `ApplyInstaller`, `ApplyPortable`, and WUA COM). See [`CHANGELOG.md`](CHANGELOG.md) for full release notes.
 >
-> **SmartScreen & verification:** release binaries are **not Authenticode-signed yet**, so Windows SmartScreen may warn on first run. Verify exact checksums from [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/SHA256SUMS.txt), the CycloneDX SBOM ([`inputs.cdx.json`](https://github.com/youuma1/cleanup-studio/releases/download/v2.3.0/inputs.cdx.json), 73 locked components), and GitHub Artifact Attestations:
+> **SmartScreen & verification:** release binaries are **not Authenticode-signed yet**, so Windows SmartScreen may warn on first run. Verify exact checksums from [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt), the CycloneDX SBOM ([`inputs.cdx.json`](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/inputs.cdx.json), 73 locked components), and GitHub Artifact Attestations:
 >
 > ```powershell
-> Get-FileHash -Algorithm SHA256 .\CleanupStudio-2.3.0-Setup-x64.exe
-> gh attestation verify .\CleanupStudio-2.3.0-Setup-x64.exe -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
+> Get-FileHash -Algorithm SHA256 .\CleanupStudio-2.4.0-Setup-x64.exe
+> gh attestation verify .\CleanupStudio-2.4.0-Setup-x64.exe -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
 > ```
 >
-> *(VirusTotal note: on 2026-12-29, Bkav Pro flagged v2.1.0 `Lite-x64.zip` 1/68 as W32.Malware.22154A28; v2.3.0 binaries were not uploaded to VirusTotal. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).)*
+> *(VirusTotal note: on 2026-12-29, Bkav Pro flagged v2.1.0 `Lite-x64.zip` 1/68 as W32.Malware.22154A28; v2.4.0 binaries were not uploaded to VirusTotal. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).)*
 
 ---
 
