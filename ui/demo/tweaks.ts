@@ -71,8 +71,12 @@ const specs:Spec[]=[
   d(cdm,'RotatingLockScreenOverlayEnabled','1','0'),
   d(cdm,'SubscribedContent-338387Enabled','1','0')
  ]},
- {id:'privacy.noConsumerFeatures',category:'Privacy',refresh:'SignOut',privacy:true,diff:[d(pol+'CloudContent','DisableWindowsConsumerFeatures','missingKey','1')]},
- {id:'privacy.noFeedbackPrompts',category:'Privacy',refresh:'SignOut',privacy:true,diff:[d('Software\\Microsoft\\Siuf\\Rules','NumberOfSIUFInPeriod','missingKey','0'),d('Software\\Microsoft\\Siuf\\Rules','PeriodInNanoSeconds','missingKey','0')]},
+ {id:'privacy.noConsumerFeatures',category:'Privacy',refresh:'SignOut',privacy:true,diff:[
+  d(cdm,'SilentInstalledAppsEnabled','1','0'),
+  d(cdm,'PreInstalledAppsEnabled','1','0'),
+  d(cdm,'OemPreInstalledAppsEnabled','1','0')
+ ]},
+ {id:'privacy.noFeedbackPrompts',category:'Privacy',refresh:'SignOut',privacy:true,diff:[d('Software\\Microsoft\\Siuf\\Rules','NumberOfSIUFInPeriod','missingKey','0')]},
  {id:'privacy.noFinishSetupNag',category:'Privacy',refresh:'SignOut',privacy:true,diff:[d('Software\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement','ScoobeSystemSettingEnabled','1','0')]},
  {id:'privacy.noSearchHighlights',category:'Privacy',refresh:'SignOut',privacy:true,diff:[d('Software\\Microsoft\\Windows\\CurrentVersion\\SearchSettings','IsDynamicSearchBoxEnabled','1','0')]},
  {id:'ai.recall',category:'Privacy',refresh:'Policy only',scope:'ReadOnlyDiagnostic',privacy:true,diff:[d(pol+'WindowsAI','DisableAIDataAnalysis','missingKey','1')]},

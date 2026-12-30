@@ -177,5 +177,37 @@ internal static class TweakTests {
             profile.Replace("{","{\"schema\":1,"),profile+new string(' ',32768),
             profile.Replace(mouse,string.Join("\",\"",Enumerable.Repeat(mouse,65)))})
             reject(()=>TweakCatalog.Import(bad),"invalid profile");
+
+        // Regression checks: build matrix, real HKCU consumer/feedback keys, all 6 legacy overlaps, drift-repair conflict stage
+        check(TweakCatalog.Active("explorer.classicMenu").Compatible(22000)&&
+              !TweakCatalog.Active("explorer.classicMenu").Compatible(19045)&&
+              TweakCatalog.Active("taskbar.clockSeconds").Compatible(22621)&&
+              !TweakCatalog.Active("taskbar.clockSeconds").Compatible(22000)&&
+              TweakCatalog.Active("taskbar.endTask").Compatible(22631)&&
+              !TweakCatalog.Active("taskbar.endTask").Compatible(22621)&&
+              TweakCatalog.Active("extensions").Compatible(19044),
+            "TweakCatalog build matrix supports Win11 21H2/22H2/23H2 and Win10 LTSC accurately");
+        var consumerTargets=TweakCatalog.Active("privacy.noConsumerFeatures").Targets;
+        var feedbackTargets=TweakCatalog.Active("privacy.noFeedbackPrompts").Targets;
+        check(consumerTargets.Length==3&&consumerTargets.All(t=>t.SubKey.EndsWith("ContentDeliveryManager",StringComparison.Ordinal))&&
+              feedbackTargets.Length==1&&feedbackTargets[0].ValueName=="NumberOfSIUFInPeriod",
+            "Consumer features and feedback tweaks target real working HKCU values without REG_QWORD conflict");
+        foreach(var (legacy,modern) in new[]{("extensions","extensions"),("hidden","hidden"),("web","explorer.searchHistory"),
+            ("classic","explorer.classicMenu"),("animations","ux.snappyMenus"),("settings","privacy.noTips"),
+            ("lock","privacy.noLockTips"),("ads","privacy.advertisingId")}){
+            new LegacyFixture(local,prefix).Seed(legacy);
+            reject(()=>Plan(modern),"legacy "+legacy+" blocks overlapping "+modern);
+            Undo(legacy);
+        }
+        explorer.SetValue(hidden.ValueName,0);
+        Apply("hidden");
+        explorer.SetValue(hidden.ValueName,0); // drift
+        var driftConflict=store.Execute(Plan("hidden","extensions"),false,os,default,(id,i)=>{
+            if(id=="extensions"){explorer.SetValue(hidden.ValueName,7);throw new IOException();}
+        });
+        check(driftConflict[0].Status=="conflict"&&store.Operations()["hidden"].Stage=="conflict",
+            "Drift repair compensation conflict updates journal stage to conflict");
+        explorer.SetValue(hidden.ValueName,1);
+        Undo("hidden");
     }
 }

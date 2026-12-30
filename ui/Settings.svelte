@@ -9,6 +9,7 @@
  $effect(()=>{tab=initialTab})
  $effect(()=>{if(prefs.privacy)redact=true})
  let s=$state<Settings>(),message=$state(''),path=$state(''),index=$state(-1),kind=$state('Directory'),redact=$state(true)
+ let pendingSave=false
  const kindLabel=(value:string)=>value==='Directory'?t('Folder'):value==='File'?t('File'):t('Mask')
  const themeSwatches:Record<string,{bg:string,side:string,card:string,accent:string}>={
   System:{bg:'linear-gradient(135deg,#0b0f17 50%,#f3f6fb 50%)',side:'#161c28',card:'#232d40',accent:'#5de4c7'},
@@ -24,12 +25,16 @@
    message=t('Cancelled or invalid settings')
    return
   }
-  queueMicrotask(()=>void edit('settings.save'))
+  queueMicrotask(()=>{
+   if(busy){pendingSave=true;return}
+   void edit('settings.save')
+  })
  }
  function reset(){path='';index=-1;kind='Directory'}
  async function edit(method='settings',params={},files?:File[]){
-  if(busy)return
+  if(busy){if(method==='settings.save')pendingSave=true;return}
   busy='hub';message=''
+  let ok=false
   try{
    if(method==='settings.save'&&s){
     const {ttl,threshold,accent,tray,profile,time,schedule,hidePhotos}=s
@@ -44,11 +49,16 @@
     if(s){s.watch=next.watch;s.last=next.last;s.rules=next.rules;s.recovery=next.recovery;s.recoveryToken=next.recoveryToken}else s=next
     reset()
    }
+   ok=true
    if(method!=='settings')message=t('Saved')
   }catch{
+   pendingSave=false
    message=t('Cancelled or invalid settings')
    if(method==='settings.save')s=await call<Settings>('settings').catch(()=>s)
-  }finally{busy=''}
+  }finally{
+   busy=''
+   if(ok&&pendingSave){pendingSave=false;void edit('settings.save')}
+  }
  }
  export function drop(files:File[]){if(s&&!s.recovery&&tab==='general')void edit('rules.drop',{},files)}
  export function openTrust(){tab='trust'}
@@ -56,9 +66,9 @@
 </script>
 <div class="heading">
  <h1>{t('Settings')}</h1>
- <div class="tabs segmented">
-  <button class={{ active: tab==='general' }} onclick={()=>tab='general'}><Settings2/>{t('General')}</button>
-  <button class={{ active: tab==='trust' }} onclick={()=>tab='trust'}><ShieldCheck/>{t('Security & Transparency')}</button>
+ <div class="tabs segmented" role="group" aria-label={t('Settings')}>
+  <button aria-pressed={tab==='general'} class={{ active: tab==='general' }} onclick={()=>tab='general'}><Settings2/>{t('General')}</button>
+  <button aria-pressed={tab==='trust'} class={{ active: tab==='trust' }} onclick={()=>tab='trust'}><ShieldCheck/>{t('Security & Transparency')}</button>
  </div>
  {#if s?.portable}<small>{t('Portable')}</small>{/if}
 </div>
@@ -85,14 +95,14 @@
    </button>
   {/each}
  </div>
- <label class="s-row"><span>{t('Privacy Mode')}</span><input type="checkbox" role="switch" class="switch" data-privacy checked={prefs.privacy} disabled={!!busy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/></label>
+ <label class="s-row"><span>{t('Privacy Mode')}</span><input type="checkbox" role="switch" aria-checked={prefs.privacy} class="switch" data-privacy checked={prefs.privacy} disabled={!!busy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/></label>
 </article>
 <article class="settings-group">
  <fieldset disabled={!!busy} onchange={saveGeneral}>
  <strong>{t('General')}</strong>
- <label class="s-row"><span>{t('Disable photo previews')}</span><input type="checkbox" role="switch" class="switch" bind:checked={s.hidePhotos}/></label>
- <label class="s-row"><span>{t('Windows accent')}</span><input type="checkbox" role="switch" class="switch" bind:checked={s.accent}/></label>
- <label class="s-row"><span>{t('Minimize to tray')}</span><input type="checkbox" role="switch" class="switch" bind:checked={s.tray}/></label>
+ <label class="s-row"><span>{t('Disable photo previews')}</span><input type="checkbox" role="switch" aria-checked={s.hidePhotos} class="switch" bind:checked={s.hidePhotos}/></label>
+ <label class="s-row"><span>{t('Windows accent')}</span><input type="checkbox" role="switch" aria-checked={s.accent} class="switch" bind:checked={s.accent}/></label>
+ <label class="s-row"><span>{t('Minimize to tray')}</span><input type="checkbox" role="switch" aria-checked={s.tray} class="switch" bind:checked={s.tray}/></label>
  <label class="s-row"><span>{t('Low disk warning (%)')}</span><input class="field num-field" type="number" required min="1" max="90" bind:value={s.threshold}/></label>
  <label class="s-row"><span>{t('Quarantine (days)')}</span><input class="field num-field" type="number" required min="0" max="365" bind:value={s.ttl}/></label>
  <div class="s-row">
@@ -112,7 +122,7 @@
    <p>{s.last?t('Last sample (30 days)')+' · '+new Intl.DateTimeFormat(prefs.lang,{dateStyle:'short',timeStyle:'short'}).format(new Date(s.last)):t('No snapshot yet')}</p>
   </div>
   <div class="inline-controls">
-   <label class="watch-toggle"><input type="checkbox" class="switch" role="switch" checked={s.watch==='Enabled'} disabled={!!busy||s.watch==='Unavailable'||s.watch==='Disabled'} onclick={e=>{e.preventDefault();void edit(s?.watch==='Off'?'watch.enable':'watch.remove')}}/>{t('Daily')} · 09:00</label>
+   <label class="watch-toggle"><input type="checkbox" class="switch" role="switch" aria-checked={s.watch==='Enabled'} checked={s.watch==='Enabled'} disabled={!!busy||s.watch==='Unavailable'||s.watch==='Disabled'} onclick={e=>{e.preventDefault();void edit(s?.watch==='Off'?'watch.enable':'watch.remove')}}/>{t('Daily')} · 09:00</label>
    {#if s.watch==='Enabled'||s.watch==='Disabled'}<button disabled={!!busy} onclick={()=>edit('watch.remove')}>{t('Remove')}</button>{/if}
   </div>
  </div>
@@ -128,7 +138,7 @@
 </article>
 <article class="settings-group">
  <strong><FileOutput/>{t('Export report')}</strong>
- <label class="s-row"><span>{t('Export with Privacy Mode')}</span><input type="checkbox" role="switch" class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy||!!busy} onchange={()=>redact=!redact}/></label>
+ <label class="s-row"><span>{t('Export with Privacy Mode')}</span><input type="checkbox" role="switch" aria-checked={redact||prefs.privacy} class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy||!!busy} onchange={()=>redact=!redact}/></label>
  {#if !redact&&!prefs.privacy}<p class="warn-note" role="status">{t('This report can include file paths and app names.')}</p>{/if}
  <div role="group" class="report-buttons" aria-label={t('Export report')}>
   <button disabled={!!busy} onclick={()=>report(false,redact||prefs.privacy)}>HTML ↗</button>

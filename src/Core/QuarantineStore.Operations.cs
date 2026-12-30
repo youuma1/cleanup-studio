@@ -39,7 +39,6 @@ namespace CleanupStudio {
                 int lockLookups=0;
                 try {
                     using(var source=FileGuard.OpenForQuarantine(normalized,expected,allowReadOnly,allowHardLinks)) {
-                        if((source.Attributes&1u)!=0)FileGuard.ClearReadOnlyOnHandle(source.Handle,source.Attributes,normalized);
                         record=new QuarantineEntry {
                             Id=id,
                             Kind=String.IsNullOrEmpty(kind)?QuarantineKind.Duplicate:kind,
@@ -72,7 +71,7 @@ namespace CleanupStudio {
             cancel.ThrowIfCancellationRequested();
             string rootPath=FileGuard.NormalizePath(rootEntry.Path);
             string rootTrimmed=rootPath.TrimEnd('\\');
-            string[] protectedRoots=ProtectedPaths.ProtectedVirtualDiskRoots();
+            var protectedRoots=ProtectedPaths.DiscoverVirtualDiskRoots();
             ProtectedPaths.EnsureDirectoryAllowed(rootTrimmed,protectedRoots);
 
             string id=Guid.NewGuid().ToString("N");
@@ -94,7 +93,7 @@ namespace CleanupStudio {
                     rootId=rootLease.Id;
 
                     var totals=new ScanTotals();
-                    foreach(var item in FastScanner.Walk(rootPath,totals,cancel,false,false,DateTime.MinValue,true)) {
+                    foreach(var item in FastScanner.Walk(rootTrimmed,totals,cancel,false,false,DateTime.MinValue,true)) {
                         if(totals.FirstError!=null)throw totals.FirstError;
                         if(totals.Skipped!=0)
                             throw new IOException("Каталог содержит точки перенаправления (junction/symlink) или недоступные объекты: "+rootPath);
@@ -142,7 +141,6 @@ namespace CleanupStudio {
                         string fileHash;
                         try {
                             using(var open=FileGuard.OpenForQuarantine(file.Path,file,true,allowHardLinks)) {
-                                if(allowReadOnly&&(open.Attributes&1u)!=0)FileGuard.ClearReadOnlyOnHandle(open.Handle,open.Attributes,file.Path);
                                 MoveOpenFileToDestination(open,targetFile,null,false,cancel,out fileHash);
                             }
                         } catch(Exception error) {
@@ -250,9 +248,11 @@ namespace CleanupStudio {
                             if(FileGuard.PathExists(targetPath))
                                 throw new IOException("restoreConflict");
                             if(!entry.IsDirectory) {
+                                if(string.IsNullOrEmpty(entry.Sha256)||entry.Sha256.Length!=64)
+                                    throw new IOException("Unverified quarantine payload");
                                 string restoredHash;
                                 using(var open=FileGuard.OpenForQuarantine(payloadPath,null,true)) {
-                                    MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,prepare:_=>PrepareRestore(),stagingPath:RestoreStagingPath(targetPath));
+                                    MoveOpenFileToDestination(open,targetPath,Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,prepare:_=>PrepareRestore(),stagingPath:RestoreStagingPath(targetPath));
                                 }
                             } else {
                                 RestoreDirectoryTree(payloadPath,targetPath,entry,cancel,PrepareRestore);
@@ -279,8 +279,9 @@ namespace CleanupStudio {
             cancel.ThrowIfCancellationRequested();
 
             string normalizedParent=FileGuard.NormalizePath(targetParentDir).TrimEnd('\\');
-            if(IsSystemRestoreTarget(normalizedParent))
+            if(IsSystemRestoreTarget(normalizedParent)||ProtectedPaths.IsUnderRoot(normalizedParent,RootDirectory))
                 throw new IOException("Восстановление в системный каталог запрещено: "+FileGuard.StripExtendedPrefix(normalizedParent));
+            ProtectedPaths.EnsureDirectoryAllowed(normalizedParent);
 
             using(FileGuard.LockSettings(RootDirectory)) {
                 EnsureStoreLocked();
@@ -314,9 +315,11 @@ namespace CleanupStudio {
                         }
 
                         if(!entry.IsDirectory) {
+                            if(string.IsNullOrEmpty(entry.Sha256)||entry.Sha256.Length!=64)
+                                throw new IOException("Unverified quarantine payload");
                             string restoredHash;
                             using(var open=FileGuard.OpenForQuarantine(payloadPath,null,true)) {
-                                MoveOpenFileToDestination(open,targetPath,entry.Sha256==null?null:Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,prepare:_=>PrepareRestore(),stagingPath:RestoreStagingPath(targetPath));
+                                MoveOpenFileToDestination(open,targetPath,Convert.ToBase64String(Convert.FromHexString(entry.Sha256)),false,cancel,out restoredHash,prepare:_=>PrepareRestore(),stagingPath:RestoreStagingPath(targetPath));
                             }
                         } else {
                             RestoreDirectoryTree(payloadPath,targetPath,entry,cancel,PrepareRestore);
@@ -446,9 +449,12 @@ namespace CleanupStudio {
                         break;
                     }catch(Exception error) when(error is IOException or UnauthorizedAccessException or Win32Exception or ArgumentException or InvalidOperationException){
                         Debug.WriteLine(error.GetType().Name);
+                        string safeReason=error.Message is "Duplicate quarantine group" or "Quarantine selection changed" or "Quarantine selection is too recent" or "Unverified quarantine payload"
+                            ? error.Message : null;
                         if(IsLockedFailure(error)){locked++;items.Add(new(index,"locked","inUse",entryFiles));}
-                        else if(IsUnverifiedFailure(error)){unverified++;items.Add(new(index,"unverified",error.Message,entryFiles));}
-                        else{failed++;items.Add(new(index,"failed",error.Message,entryFiles));}
+                        else if(IsUnverifiedFailure(error)){unverified++;items.Add(new(index,"unverified",safeReason??"unverified",entryFiles));}
+                        else if(error is UnauthorizedAccessException){failed++;items.Add(new(index,"failed","accessDenied",entryFiles));}
+                        else{failed++;items.Add(new(index,"failed",safeReason??"failed",entryFiles));}
                     }
                     done++;
                     progress?.Invoke(done,selected.Length);

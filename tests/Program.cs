@@ -204,11 +204,13 @@ Reject(()=>Rpc.Parse(Rpc.Page+"index.html",request),"only root document");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("{}","{\"a\":[[[[1]]]]}")),"depth");
 Reject(()=>new Workflow().Execute(Guid.NewGuid(),(_,_)=>throw new Exception("confirm"),_=>{}).GetAwaiter().GetResult(),"forged plan");
 Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("cleanup.scan","cleanup.prepare").Replace("{}", """{"scanId":"00000000-0000-0000-0000-000000000000","ids":["user-temp-files"]}""")),"preview cannot execute");
+Check(Rpc.Parse(Rpc.Page,request.Replace("cleanup.scan","duplicates.fromDisk").Replace("{}", """{"id":"12345678-1234-1234-1234-123456789012"}""")).Method=="duplicates.fromDisk","duplicates.fromDisk accepts opaque node GUID");
+Reject(()=>Rpc.Parse(Rpc.Page,request.Replace("cleanup.scan","duplicates.fromDisk").Replace("{}", """{"id":"00000000-0000-0000-0000-000000000000"}""")),"duplicates.fromDisk rejects empty GUID");
 Check(new Exclusions(dir,dir).State==ExclusionStorageState.Ready,"protected settings directory");
 var catalog=CleanupCatalog.Rules;
-Check(catalog.Length==56 && catalog.Select(r=>r.Id).Distinct().Count()==56,"56 unique categories");
-foreach(var (filter,count) in new[]{(CleanupProfile.Basic,14),(CleanupProfile.GamerMedia,38),
-    (CleanupProfile.Developer,32),(CleanupProfile.All,56)})
+Check(catalog.Length==72 && catalog.Select(r=>r.Id).Distinct().Count()==72,"72 unique categories");
+foreach(var (filter,count) in new[]{(CleanupProfile.Basic,17),(CleanupProfile.GamerMedia,47),
+    (CleanupProfile.Developer,42),(CleanupProfile.All,72)})
     Check(catalog.Count(r=>CleanupCatalog.MatchesProfile(r.Profile,filter))==count,$"{filter} {count}");
 
 bool testFailed=false;
@@ -279,7 +281,7 @@ JsonElement Call(string method,object data){
     },_=>{}).GetAwaiter().GetResult());
 }
 var cleanupIds=Call("scan",new{}).GetProperty("rows").EnumerateArray().Select(r=>r.GetProperty("id").GetString()).ToHashSet();
-Check(cleanupIds.Count==57&&cleanupIds.Contains("bin")&&catalog.All(r=>cleanupIds.Contains(r.Id)),"all cleanup rows and recycle bin");
+Check(cleanupIds.Count==catalog.Length+1&&cleanupIds.Contains("bin")&&catalog.All(r=>cleanupIds.Contains(r.Id)),"all cleanup rows and recycle bin");
 Guid Prepare(){
     var scanId=Call("scan",new{}).GetProperty("scanId").GetGuid();
     return Call("prepare",new {scanId,ids=new[]{"user-temp-files"}}).GetProperty("planId").GetGuid();

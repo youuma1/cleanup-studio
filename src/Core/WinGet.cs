@@ -32,7 +32,7 @@ namespace CleanupStudio {
         public string Status;
     }
     internal sealed class PackageDetails {
-        public string Id, Publisher, Version, Homepage, License, ReleaseNotesUrl, Description, RawText, Error;
+        public string Id, Publisher, Version, Homepage, License, ReleaseNotesUrl, ReleaseNotes, Description, RawText, Error;
         public bool Success;
     }
     public sealed class WinGetHistoryEntry {
@@ -211,7 +211,7 @@ namespace CleanupStudio {
             }
         }
         static readonly Regex Token = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z",RegexOptions.CultureInvariant);
-        static readonly Regex Escape = new Regex(@"\x1B\[[0-?]*[ -/]*[@-~]");
+        internal static readonly Regex Escape = new Regex(@"\x1B\[[0-?]*[ -/]*[@-~]");
         const int NoUpdate = unchecked((int)0x8A15002B); // -1978335189 APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE
         const int PinDoesNotExist = unchecked((int)0x8A150063); // -1978335133 APPINSTALLER_CLI_ERROR_PIN_DOES_NOT_EXIST
         internal const int RebootRequiredToFinish = unchecked((int)0x8A150109); // APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_REQUIRED_TO_FINISH
@@ -293,13 +293,15 @@ namespace CleanupStudio {
                 @"^(?:\d+\s+(?:upgrades? available|Aktualisierungen? verf\u00fcgbar|mises? \u00e0 niveau disponibles?|actualizaciones? disponibles?|atualiza\u00e7(?:\u00e3o|\u00f5es) dispon\u00edve(?:l|is)|aktualizac[\u00edei]\s+k\s+dispozici)\.?|" +
                 @"(?:Доступны обновления|Aktualisierungen verf\u00fcgbar|Mises \u00e0 niveau disponibles|Actualizaciones disponibles):\s*\d+\.?|" +
                 @"\d+\s*(?:個のアップグレード|个升级可用).*|" +
+                @".*\bwinget\s+pin\b.*|.*--include-pinned.*|" +
                 @"Несколько.*--include-unknown.*|.*--include-unknown.*)$",
                 RegexOptions.IgnoreCase);
         }
         static bool ValidRow(string[] fields) {
-            return (fields.Length==5 || fields.Length==6) && fields[0].Length>0 &&
-                Identifier(fields[1]) && fields[2].Length>0 && Regex.IsMatch(fields[3],@"\d") &&
-                Identifier(fields[fields.Length-1]);
+            if((fields.Length!=5 && fields.Length!=6) || fields[0].Length==0 ||
+                !Identifier(fields[1]) || fields[2].Length==0 || !Regex.IsMatch(fields[3],@"\d"))return false;
+            if(fields.Length==5)return Identifier(fields[4]);
+            return Identifier(fields[5]) || (ScopeName(fields[5])!="Неизвестно" && Identifier(fields[4]));
         }
         static string[] FallbackColumns(string line) {
             var m=Regex.Match(line,@"^\s*(.+?)\s+([A-Za-z0-9][A-Za-z0-9._-]*)\s+(\S+)\s+(\S*\d\S*)\s+(?:(user|machine|system)\s+)?([A-Za-z0-9][A-Za-z0-9._-]*)\s*$",RegexOptions.IgnoreCase);
@@ -382,7 +384,8 @@ namespace CleanupStudio {
             if(onProgress!=null && queue.Count>0)onProgress(0,queue.Count);
             for(int index=0;index<queue.Count;index++) {
                 if(token.IsCancellationRequested)break;
-                wait?.Invoke(token);
+                try { wait?.Invoke(token); }
+                catch(OperationCanceledException) { break; }
                 if(token.IsCancellationRequested)break;
                 var package=queue[index];
                 progress?.Report((index+1,queue.Count,package.Name));
@@ -398,13 +401,17 @@ namespace CleanupStudio {
                         bool manual=package.Manager!="WinGet"&&string.IsNullOrEmpty(package.Available);
                         update.State=manual?PackageUpdateState.Completed:PackageUpdateState.Updated;
                         update.Status=manual?"Выполнено":"Обновлено";
+                    } else if(result.ExitCode is ErrorSuccessRebootRequired or 1641) {
+                        update.StopQueue=true;
+                        update.State=PackageUpdateState.RebootRequired;
+                        update.Status="Обновление установлено; для завершения требуется перезагрузка Windows.";
                     } else if(package.Manager!="WinGet"){
                         update.State=PackageUpdateState.Failed;
-                        update.Status=result.Error;
+                        update.Status=string.IsNullOrWhiteSpace(result.Error)?result.Output:result.Error;
                     } else if(result.ExitCode==NoUpdate) {
                         update.State=PackageUpdateState.Current;
                         update.Status="Уже актуальна";
-                    } else if(result.ExitCode==RebootRequiredToFinish || result.ExitCode==ErrorSuccessRebootRequired) {
+                    } else if(result.ExitCode==RebootRequiredToFinish) {
                         update.StopQueue=true;
                         update.State=PackageUpdateState.RebootRequired;
                         update.Status="Обновление установлено; для завершения требуется перезагрузка Windows.";
@@ -418,9 +425,10 @@ namespace CleanupStudio {
                         update.Status="Установщик инициировал перезагрузку Windows. Очередь остановлена.";
                     } else {
                         update.State=PackageUpdateState.Failed;
-                        update.Status="Сбой 0x"+result.ExitCode.ToString("X8",CultureInfo.InvariantCulture)+Diagnostic(result.Error);
+                        update.Status="Сбой 0x"+result.ExitCode.ToString("X8",CultureInfo.InvariantCulture)+Diagnostic(string.IsNullOrWhiteSpace(result.Error)?result.Output:result.Error);
                     }
-                    var diag=UpdateAdvisor.ClassifyError(package,update.State,update.ErrorCode,result.Error,update.Status);
+                    string errorSource=string.IsNullOrWhiteSpace(result.Error)?result.Output:result.Error;
+                    var diag=UpdateAdvisor.ClassifyError(package,update.State,update.ErrorCode,errorSource,update.Status);
                     update.ReasonCode=diag.ReasonCode;
                     update.SafeDetail=diag.SafeDetail;
                     update.Retryable=diag.Retryable;
@@ -428,8 +436,8 @@ namespace CleanupStudio {
                     if(!(error is InvalidOperationException || error is IOException || error is System.ComponentModel.Win32Exception ||
                         error is OperationCanceledException || error is TimeoutException || error is UnauthorizedAccessException))throw;
                     update.ErrorCode=error is System.ComponentModel.Win32Exception native?native.NativeErrorCode:error.HResult;
-                    bool versionUnchanged=error is InvalidOperationException&&error.Message=="versionUnchanged";
-                    if(!versionUnchanged)update.StopQueue=true;
+                    bool continueQueue=error is InvalidOperationException&&error.Message is "versionUnchanged" or "staleItem" or "Invalid package metadata";
+                    if(!continueQueue)update.StopQueue=true;
                     update.State=error is OperationCanceledException?PackageUpdateState.Cancelled:PackageUpdateState.Failed;
                     update.Status=error is OperationCanceledException?"Ожидание отменено. Установка может продолжаться в фоне — проверьте установленную версию позже.":
                         "Сбой выполнения: "+error.Message;
@@ -514,7 +522,9 @@ namespace CleanupStudio {
                 }
                 break;
             }
-            if(result.Pins.Count==0&&!Regex.IsMatch(content??"", @"(?i)No pins|Закрепления не настроены|Нет закреп"))result.Incomplete=true;
+            if(result.Pins.Count==0&&!Regex.IsMatch(content??"",
+                @"(?i)No pins|Закрепления не настроены|Нет закреп|Keine Pins|No hay.*(?:pin|anclaj)|Aucune\s+\u00e9pingle|Aucun\s+pin|Nenhum\s+(?:pin|fixado)|N\u00e3o\s+h\u00e1\s+pins|Nejsou\s+nakonfigurov\u00e1ny|\u017d\u00e1dn\u00e9\s+(?:piny|p\u0159ipnut)|ピンは構成されていません|ピンがありません|未配置任何固定|没有固定"))
+                result.Incomplete=true;
             result.Status=result.Incomplete?"Не удалось прочитать все закрепления.":result.Pins.Count==0?"Закреплённых пакетов нет.":"Закреплено пакетов: "+result.Pins.Count+".";
             return result;
         }
@@ -561,11 +571,26 @@ namespace CleanupStudio {
             details.RawText=clean;
             details.Success=true;
             var lines=clean.Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
+            bool inNotes=false;
+            var notesLines=new List<string>();
             foreach(string raw in lines) {
+                if(inNotes) {
+                    if(raw.Length>0 && (raw[0]==' ' || raw[0]=='\t') && notesLines.Count<15) {
+                        string line=raw.Trim();
+                        if(line.Length>0)notesLines.Add(line);
+                        continue;
+                    }
+                    inNotes=false;
+                }
                 int colon=raw.AsSpan().IndexOfAny(ColonChars);
                 if(colon<=0)continue;
                 string key=raw.Substring(0,colon).Trim().ToLowerInvariant();
                 string val=raw.Substring(colon+1).Trim();
+                if(key=="release notes" || key=="заметки о выпуске" || key=="примечания к выпуску" || key=="versionshinweise" || key=="notas de la versión" || key=="notes de publication" || key=="リリース ノート" || key=="发行说明") {
+                    inNotes=true;
+                    if(val.Length>0)notesLines.Add(val);
+                    continue;
+                }
                 if(String.IsNullOrEmpty(val))continue;
                 if((key=="publisher" || key=="издатель" || key=="herausgeber" || key=="éditeur" || key=="editor" || key=="vydavatel" || key=="発行元" || key=="发布者") && String.IsNullOrEmpty(details.Publisher))details.Publisher=val;
                 else if((key=="version" || key=="версия" || key=="versión" || key=="versão" || key=="verze" || key=="バージョン" || key=="版本") && String.IsNullOrEmpty(details.Version))details.Version=val;
@@ -573,6 +598,10 @@ namespace CleanupStudio {
                 else if((key=="license" || key=="лицензия" || key=="lizenz" || key=="licence" || key=="licencia" || key=="licença" || key=="ライセンス" || key=="许可证") && String.IsNullOrEmpty(details.License))details.License=val;
                 else if((key=="release notes url" || key=="url заметок о выпуске" || key=="url примечаний к выпуску") && String.IsNullOrEmpty(details.ReleaseNotesUrl))details.ReleaseNotesUrl=val;
                 else if((key=="description" || key=="описание" || key=="beschreibung" || key=="descripción" || key=="descrição" || key=="popis" || key=="説明" || key=="说明") && String.IsNullOrEmpty(details.Description))details.Description=val;
+            }
+            if(notesLines.Count>0) {
+                string joined=String.Join("\n",notesLines);
+                details.ReleaseNotes=joined.Length>1500?joined[..1500]+"…":joined;
             }
             return details;
         }
@@ -753,26 +782,37 @@ namespace CleanupStudio {
             info.RedirectStandardError=true;
             info.StandardOutputEncoding=encoding??Encoding.UTF8;
             info.StandardErrorEncoding=encoding??Encoding.UTF8;
-            using(var process=new Process{StartInfo=info}) {
+            var process=new Process{StartInfo=info};
+            bool detach=false;
+            try {
                 if(!process.Start())throw new InvalidOperationException("WinGet не запустился.");
-                using(var job=mutating?null:ChildProcessJob.Attach(process))
-                using(var stdout=process.StandardOutput)
-                using(var stderr=process.StandardError) {
-                    var output=new CapturedStream();
-                    var errors=new CapturedStream();
-                    var drain=Task.WhenAll(output.Drain(stdout),errors.Drain(stderr));
-                    try {
-                        var watch=Stopwatch.StartNew();
-                        while(!process.WaitForExit(150)) {
-                            cancel.ThrowIfCancellationRequested();
-                            if(watch.Elapsed>=timeout)return new WinGetOutput{TimedOut=true};
-                        }
-                        if(!drain.Wait(2000))output.Incomplete();
-                        bool truncated, errorTruncated;
-                        string text=output.Snapshot(out truncated);
-                        string detail=errors.Snapshot(out errorTruncated);
-                        return new WinGetOutput{ExitCode=process.ExitCode,Output=text,Error=detail,Truncated=truncated || errorTruncated};
-                    } finally {
+                using var job=mutating?null:ChildProcessJob.Attach(process);
+                var stdout=process.StandardOutput;
+                var stderr=process.StandardError;
+                var output=new CapturedStream();
+                var errors=new CapturedStream();
+                var drain=Task.WhenAll(output.Drain(stdout),errors.Drain(stderr));
+                try {
+                    var watch=Stopwatch.StartNew();
+                    while(!process.WaitForExit(150)) {
+                        cancel.ThrowIfCancellationRequested();
+                        if(watch.Elapsed>=timeout)return new WinGetOutput{TimedOut=true};
+                    }
+                    if(!drain.Wait(2000))output.Incomplete();
+                    bool truncated, errorTruncated;
+                    string text=output.Snapshot(out truncated);
+                    string detail=errors.Snapshot(out errorTruncated);
+                    return new WinGetOutput{ExitCode=process.ExitCode,Output=text,Error=detail,Truncated=truncated || errorTruncated};
+                } finally {
+                    if(mutating && !process.HasExited) {
+                        // Keep draining mutating child pipes until exit to prevent ERROR_BROKEN_PIPE.
+                        detach=true;
+                        _ = drain.ContinueWith(_=>{
+                            try { process.WaitForExit(); }
+                            catch(Exception ex) when(ex is InvalidOperationException or Win32Exception) { Trace.TraceInformation(ex.Message); }
+                            finally { stdout.Dispose(); stderr.Dispose(); process.Dispose(); }
+                        },TaskScheduler.Default);
+                    } else {
                         if(!mutating && !process.HasExited) {
                             try {process.Kill(true);process.WaitForExit(3000);}
                             catch(InvalidOperationException error) {
@@ -781,8 +821,12 @@ namespace CleanupStudio {
                                 Trace.TraceInformation(error.Message);
                             }
                         }
+                        stdout.Dispose();
+                        stderr.Dispose();
                     }
                 }
+            } finally {
+                if(!detach)process.Dispose();
             }
         }
         sealed class CapturedStream {

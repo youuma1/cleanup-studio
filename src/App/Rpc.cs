@@ -115,7 +115,7 @@ internal static class Rpc {
                 break;
             }
             case "hub.prepare":
-                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "pin" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
+                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "preview" or "pin" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
                 var items=p.GetProperty("ids");
                 Require(items.GetArrayLength() is >0 and <=10000&&items.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "vault.inspect":
@@ -179,10 +179,10 @@ internal static class Rpc {
             case "cleanup.prepare":
                 Require((count==2 || count==3 && p.GetProperty("direct").ValueKind is JsonValueKind.True or JsonValueKind.False) && p.GetProperty("scanId").GetGuid()!=Guid.Empty);
                 var ids=p.GetProperty("ids");
-                Require(ids.GetArrayLength() is >0 and <=64 && ids.EnumerateArray().All(i=>i.GetString() is {Length:>0 and <=64}));
+                Require(ids.GetArrayLength() is >0 and <=128 && ids.EnumerateArray().All(i=>i.GetString() is {Length:>0 and <=64}));
                 break;
             case "readiness.open":Require(count==1&&Readiness.Uri(p.GetProperty("key").GetString())!=null);break;
-            case "duplicates.preview":case "games.move":case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
+            case "duplicates.preview":case "duplicates.fromDisk":case "games.move":case "games.open":Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "games.remove":Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
             case "unlock.pick":case "dev.scan":
                 Require(count==0||(count==1&&p.GetProperty("folder").GetString() is "downloads" or "documents" or "pictures"));break;

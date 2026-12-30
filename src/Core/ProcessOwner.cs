@@ -12,15 +12,6 @@ namespace CleanupStudio {
     internal static class ProcessOwner {
         [DllImport("advapi32.dll",SetLastError=true)]
         static extern bool OpenProcessToken(IntPtr process,uint access,out SafeAccessTokenHandle token);
-        delegate bool EnumWindowsProc(IntPtr hwnd,IntPtr data);
-        [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback,IntPtr data);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
-        [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd,uint command);
-        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,StringBuilder title,int size);
-        [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
-        static extern bool PostMessage(IntPtr hwnd,uint message,IntPtr wParam,IntPtr lParam);
-
         const int RmErrorMoreData=234;
         [StructLayout(LayoutKind.Sequential)]
         struct RM_UNIQUE_PROCESS {
@@ -153,120 +144,6 @@ namespace CleanupStudio {
                 using(var identity=new WindowsIdentity(token.DangerousGetHandle()))return owner.Equals(identity.User);
             }
         }
-        internal static bool IsSharedHost(string name) {
-            return String.Equals(name,"ApplicationFrameHost",StringComparison.OrdinalIgnoreCase) ||
-                String.Equals(name,"ApplicationFrameHost.exe",StringComparison.OrdinalIgnoreCase);
-        }
-        internal static IntPtr SelectWindow(IntPtr main,Func<IntPtr,bool> suitable,Func<IntPtr> fallback) {
-            return main!=IntPtr.Zero && suitable(main)?main:fallback();
-        }
-        static bool BelongsTo(IntPtr window,int pid) {
-            uint owner;
-            return GetWindowThreadProcessId(window,out owner)!=0 && owner==(uint)pid;
-        }
-        static string WindowTitle(IntPtr hwnd) {
-            var title=new StringBuilder(1024);
-            return GetWindowText(hwnd,title,title.Capacity)>0?title.ToString():"";
-        }
-        static IntPtr FindWindow(Process process,IntPtr excluded=default(IntPtr)) {
-            int pid=process.Id;
-            Func<IntPtr,bool> suitable=w=>w!=excluded && BelongsTo(w,pid) && IsWindowVisible(w) &&
-                GetWindow(w,4)==IntPtr.Zero && WindowTitle(w).Length!=0;
-            return SelectWindow(process.MainWindowHandle,suitable,()=>{
-                IntPtr found=IntPtr.Zero;
-                EnumWindows((window,data)=>{
-                    if(!suitable(window))return true;
-                    found=window;
-                    return false;
-                },IntPtr.Zero);
-                return found;
-            });
-        }
-        static int SendClose(Process process,IntPtr window,out bool sent) {
-            sent=false;
-            if(window==IntPtr.Zero || !BelongsTo(window,process.Id) || process.HasExited)return 1400;
-            sent=PostMessage(window,0x0010,IntPtr.Zero,IntPtr.Zero);
-            return sent?0:Marshal.GetLastWin32Error();
-        }
-        internal static string CloseStatus(bool sent,bool exited,int error) {
-            if(exited)return (sent?"Запрос отправлен. ":"")+"Процесс завершился.";
-            if(sent)return "Запрос отправлен. Процесс остался активен: возможно, он в трее или ждёт подтверждения сохранения.";
-            if(error==5)return "Доступ запрещён (Win32 5, возможна блокировка UIPI). Закройте приложение вручную.";
-            return error!=0?"Запрос отклонён (Win32 "+error+").":"Видимое окно не найдено. Закройте приложение через трей или его меню.";
-        }
-        sealed class Attempt {
-            internal Process Process;
-            internal string Label,Status;
-            internal bool Sent,Exited;
-        }
-        internal static string[] RequestClose(string[] names,CancellationToken cancel) {
-            var attempts=new List<Attempt>();
-            var processes=new List<Process[]>();
-            try {
-                using(var current=Process.GetCurrentProcess())
-                using(var identity=WindowsIdentity.GetCurrent()) {
-                    foreach(string name in names) {
-                        cancel.ThrowIfCancellationRequested();
-                        var matches=Process.GetProcessesByName(name);
-                        processes.Add(matches);
-                        foreach(var process in matches) {
-                            cancel.ThrowIfCancellationRequested();
-                            if(process.Id==current.Id)continue;
-                            Attempt attempt=null;
-                            try {
-                                if(process.HasExited || process.SessionId!=current.SessionId)continue;
-                                attempt=new Attempt{Process=process,Label=name+" · PID "+process.Id};
-                                if(!Matches(process,identity.User))continue;
-                                attempts.Add(attempt);
-                                if(IsSharedHost(process.ProcessName)) {
-                                    attempt.Status="Общий хост UWP. Закройте нужное приложение вручную.";
-                                    continue;
-                                }
-                                var window=FindWindow(process);
-                                string title=window==IntPtr.Zero?"":WindowTitle(window);
-                                if(window!=IntPtr.Zero) {
-                                    int error=SendClose(process,window,out attempt.Sent);
-                                    if(error==1400) {
-                                        var fallback=FindWindow(process,window);
-                                        if(fallback!=IntPtr.Zero) {
-                                            title=WindowTitle(fallback);
-                                            error=SendClose(process,fallback,out attempt.Sent);
-                                        }
-                                    }
-                                    if(!attempt.Sent)attempt.Status=CloseStatus(false,false,error);
-                                }
-                                attempt.Label+=title.Length==0?" · без видимого окна":" · «"+title+"»";
-                            } catch(Win32Exception error) {
-                                if(attempt!=null) {
-                                    attempt.Status=CloseStatus(false,false,error.NativeErrorCode);
-                                    if(!attempts.Contains(attempt))attempts.Add(attempt);
-                                }
-                            } catch(InvalidOperationException) {
-                                if(attempt!=null && attempts.Contains(attempt))attempt.Status="Процесс больше недоступен.";
-                            }
-                        }
-                    }
-                }
-                var watch=Stopwatch.StartNew();
-                foreach(var attempt in attempts) {
-                    if(!attempt.Sent)continue;
-                    try {
-                        while(!(attempt.Exited=attempt.Process.HasExited) && watch.ElapsedMilliseconds<3500) {
-                            cancel.ThrowIfCancellationRequested();
-                            if(attempt.Process.WaitForExit(100)){attempt.Exited=true;break;}
-                        }
-                    } catch(Win32Exception error) {
-                        attempt.Status="Запрос отправлен. Не удалось подтвердить выход (Win32 "+error.NativeErrorCode+").";
-                    } catch(InvalidOperationException) {
-                        attempt.Status="Запрос отправлен. Процесс больше недоступен.";
-                    }
-                }
-                return attempts.ConvertAll(a=>a.Label+": "+(a.Status??CloseStatus(a.Sent,a.Exited,0))).ToArray();
-            } finally {
-                foreach(var batch in processes)
-                    foreach(var process in batch)process.Dispose();
-            }
-        }
     }
     internal sealed class ChildProcessJob : IDisposable {
         const uint LimitKillOnJobClose=0x00002000;
@@ -324,9 +201,11 @@ namespace CleanupStudio {
                 return null;
             }
         }
+        ~ChildProcessJob() { Dispose(); }
         public void Dispose() {
             var current=Interlocked.Exchange(ref handle,IntPtr.Zero);
             if(current!=IntPtr.Zero)CloseHandle(current);
+            GC.SuppressFinalize(this);
         }
     }
 }

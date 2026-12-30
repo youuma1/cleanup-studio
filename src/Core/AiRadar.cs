@@ -31,6 +31,7 @@ internal sealed class AiRadarOptions {
     internal bool IncludeDefaultCaches {get;set;}=true;
     internal int PartialDownloadMinAgeMinutes {get;set;}=AiRadar.DefaultPartialDownloadMinAgeMinutes;
     internal Func<string[]> ActiveProcessProvider {get;set;}
+    internal Func<HardwareSnapshot> HardwareProvider {get;set;}
 }
 
 internal sealed class AiRadarItem {
@@ -77,6 +78,7 @@ internal sealed class AiRadarItem {
         InventoryOnly?"inventory":"protected";
     internal bool Busy {get;set;}
     internal bool Partial {get;set;}
+    internal GgufInfo Gguf {get;set;}
     internal string DisplayLabel(bool privacy)=>privacy&&(Kind is "model" or "incomplete")?"••••":Name;
 }
 
@@ -98,6 +100,7 @@ internal sealed class AiRadarResult {
     internal long Skipped {get;set;}
     internal long Errors {get;set;}
     internal AiBlobGraph BlobGraph {get;set;}=AiBlobGraph.Empty;
+    internal HardwareSnapshot Hardware {get;set;}
 }
 
 internal sealed record AiQuarantineOutcome(long FreedBytes,int QuarantinedCount,int PreservedSharedBlobs,int Skipped);
@@ -360,7 +363,7 @@ internal static partial class AiRadar {
         // 1. Ollama
         if(!string.IsNullOrWhiteSpace(options.OllamaModelsEnv))TryAddRoot(ollamaRoots,options.OllamaModelsEnv,"Environment",coverage:RootCoverage.Ollama);
         if(!string.IsNullOrWhiteSpace(options.UserProfile))TryAddRoot(ollamaRoots,Path.Combine(options.UserProfile,".ollama","models"),coverage:RootCoverage.Ollama);
-        foreach(var root in ollamaRoots)ScanOllama(root,result,seenPaths,token);
+        foreach(var root in ollamaRoots)ScanOllama(root,options.MinModelBytes,result,seenPaths,token);
 
         // 1b. Docker Model Runner (OCI blobs/manifests, read-only inventory to keep Docker Desktop store intact)
         if(!string.IsNullOrWhiteSpace(options.UserProfile))
@@ -532,7 +535,7 @@ internal static partial class AiRadar {
             }else if(!string.IsNullOrWhiteSpace(folder)&&FileGuard.SafeDirectory(folder)&&
                 Directory.Exists(Path.Combine(folder,"manifests"))&&Directory.Exists(Path.Combine(folder,"blobs"))){
                 if(TryAddRoot(ollamaRoots,folder,"Custom",index,coverage:RootCoverage.Ollama))
-                    ScanOllama(folder,result,seenPaths,token);
+                    ScanOllama(folder,options.MinModelBytes,result,seenPaths,token);
             }else if(!string.IsNullOrWhiteSpace(folder)&&FileGuard.SafeDirectory(folder)&&
                 Directory.EnumerateDirectories(folder,"models--*").Any()){
                 if(TryAddRoot(hfRoots,folder,"Custom",index,coverage:RootCoverage.HuggingFaceHub))
@@ -627,19 +630,44 @@ internal static partial class AiRadar {
         result.TotalModels=result.Items.Count(x=>x.Kind=="model");
         result.LogicalBytes=result.Items.Sum(x=>x.LogicalBytes);
         result.TotalBytes=ComputeUniqueTotalBytes(result.Items,token,out result.SharedBytes,out var physicalEntries);
-        // Preserve directory locality until physical IDs have been read.
+        // Preserve directory locality for reads opened with pinned ancestry.
+        ReadGgufMetadata(result.Items,token);
         result.Items.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         DetectDuplicates(result,token);
         result.BlobGraph=AiBlobGraph.Build(result.Items,physicalEntries);
         foreach(var item in result.Items){
             var summary=result.BlobGraph.ForModel(item.Id);
-            if(summary==null)continue;
-            item.ExclusiveBytes=summary.ExclusiveBytes;
-            item.OtherModelRefs=summary.OtherModelRefs;
-            item.RelationKind=summary.RelationKind;
-            if(item.Kind=="model"&&summary.SharedBlobCount>item.SharedBlobCount)
-                item.SharedBlobCount=summary.SharedBlobCount;
+            if(summary!=null){
+                item.ExclusiveBytes=summary.ExclusiveBytes;
+                item.OtherModelRefs=summary.OtherModelRefs;
+                item.RelationKind=summary.RelationKind;
+                if(item.Kind=="model"&&summary.SharedBlobCount>item.SharedBlobCount)
+                    item.SharedBlobCount=summary.SharedBlobCount;
+            }
         }
+        result.Hardware=(options.HardwareProvider??HardwareCapacity.Probe)();
         return result;
+    }
+
+    static void ReadGgufMetadata(IEnumerable<AiRadarItem> items,CancellationToken token){
+        FileGuard.DirectoryLease parent=null;
+        string directory=null;
+        try {
+            foreach(var item in items){
+                token.ThrowIfCancellationRequested();
+                string path=item.PrimaryWeightPath;
+                if(item.Kind!="model"||item.CloudOnly||string.IsNullOrEmpty(path)||
+                   (item.Format is not ("gguf" or "ollama")&&!path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase)))continue;
+                string next=Path.GetDirectoryName(path);
+                if(!string.Equals(next,directory,StringComparison.Ordinal)){
+                    parent?.Dispose();
+                    directory=next;
+                    parent=null;
+                    try{parent=FileGuard.HoldDirectory(directory);}
+                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){}
+                }
+                if(parent!=null)item.Gguf=GgufHeader.TryRead(path,parent);
+            }
+        } finally {parent?.Dispose();}
     }
 }

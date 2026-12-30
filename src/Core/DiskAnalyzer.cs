@@ -63,16 +63,6 @@ namespace CleanupStudio {
         }
         internal long[] SelfCategoryBytes;
         internal long[] SelfCategoryFiles;
-
-        public double ShareOf(long basisBytes) {
-            if(basisBytes<=0 || TotalBytes<=0)return 0.0;
-            double ratio=TotalBytes/(double)basisBytes;
-            return ratio>1.0?1.0:ratio;
-        }
-
-        public double ShareOfParent() {
-            return Parent!=null?ShareOf(Parent.TotalBytes):1.0;
-        }
     }
 
     public sealed class DiskFileItem {
@@ -87,15 +77,10 @@ namespace CleanupStudio {
 
     public sealed class DiskCategoryStats {
         public string Id;
-        public string Name;
         public long TotalBytes;
         public long FileCount;
         public double SharePercent;
         public List<DiskFileItem> TopFiles=new List<DiskFileItem>();
-
-        public double ShareRatio {
-            get {return Math.Max(0.0,Math.Min(1.0,SharePercent/100.0));}
-        }
     }
 
     public sealed class DiskScanResult {
@@ -330,9 +315,6 @@ namespace CleanupStudio {
         static readonly string[] CategoryIds=new[] {
             "video","images","audio","archives","installers","documents","code","other"
         };
-        static readonly string[] CategoryNames=new[] {
-            "Видео","Изображения","Аудио","Архивы","Образы и установщики","Документы","Код и сборки","Прочее"
-        };
         static readonly string[] VideoExts=[".mp4",".mkv",".avi",".mov",".wmv",".flv",".webm",".m4v",".mpg",".mpeg",".ts",".m2ts",".3gp",".vob"];
         static readonly string[] ImageExts=[".jpg",".jpeg",".png",".gif",".bmp",".webp",".svg",".ico",".tif",".tiff",".heic",".heif",".avif",".psd",".raw",".cr2",".nef",".arw",".dng"];
         static readonly string[] AudioExts=[".mp3",".wav",".flac",".aac",".ogg",".opus",".m4a",".wma",".aiff",".aif",".alac",".mid",".midi"];
@@ -365,10 +347,6 @@ namespace CleanupStudio {
             return index>=0 && index<CategoryIds.Length?CategoryIds[index]:CategoryIds[CategoryIds.Length-1];
         }
 
-        internal static string CategoryNameAt(int index) {
-            return index>=0 && index<CategoryNames.Length?CategoryNames[index]:CategoryNames[CategoryNames.Length-1];
-        }
-
         internal static int CategoryIndexById(string id) {
             if(String.IsNullOrEmpty(id))return CategoryIds.Length-1;
             for(int i=0;i<CategoryIds.Length;i++)
@@ -378,10 +356,6 @@ namespace CleanupStudio {
 
         public static string ClassifyCategoryId(string fileNameOrPath) {
             return CategoryIdAt(ClassifyCategoryIndex(fileNameOrPath));
-        }
-
-        public static string ClassifyCategoryName(string fileNameOrPath) {
-            return CategoryNameAt(ClassifyCategoryIndex(fileNameOrPath));
         }
 
         internal static int ClassifyCategoryIndex(string fileNameOrPath)=>
@@ -475,20 +449,6 @@ namespace CleanupStudio {
                 int cmp=b.TotalBytes.CompareTo(a.TotalBytes);
                 return cmp!=0?cmp:StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name);
             });
-        }
-
-        public static string FormatPercent(double ratio) {
-            double pct=Math.Max(0.0,Math.Min(1.0,ratio))*100.0;
-            return pct.ToString("0.0",CultureInfo.InvariantCulture)+"%";
-        }
-
-        public static string FormatDelta(DiskNode node) {
-            if(node==null || !node.DeltaBytes.HasValue)return "";
-            if(node.IsNew)return "новый";
-            long delta=node.DeltaBytes.Value;
-            if(delta==0)return "0 Б";
-            if(delta>0)return "+"+Engine.Size(delta);
-            return "-"+Engine.Size(-delta);
         }
 
         public static DiskScanResult Analyze(string root,CancellationToken token,IProgress<string> progress=null,ScanTotals totals=null) {
@@ -603,7 +563,6 @@ namespace CleanupStudio {
                 if(catFiles[c]<=0 && catBytes[c]<=0)continue;
                 categories.Add(new DiskCategoryStats {
                     Id=CategoryIds[c],
-                    Name=CategoryNames[c],
                     TotalBytes=catBytes[c],
                     FileCount=catFiles[c],
                     TopFiles=catHeaps[c].ToSortedList()

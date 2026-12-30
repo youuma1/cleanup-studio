@@ -6,7 +6,7 @@
  import {onMount,tick} from 'svelte'
  import {call,events,perform,type PerformResult} from './rpc'
  import {searchMatcher} from './command-search'
- import {canAutoPickByDate,chooseDuplicateKeeper,parseDuplicateTimestamp,type DuplicateGroup,type DuplicateStrategy} from './duplicate-selection'
+ import {canAutoPickByDate,parseDuplicateTimestamp,selectDuplicatesByStrategy,type DuplicateGroup,type DuplicateStrategy} from './duplicate-selection'
  let unresolved=$state(false)
  let feedback=$state('')
  type Entry={count:number,files:number,old14:boolean,old30:boolean,grouped:boolean,id:string,name:string,kind:string,bytes:number,date:string,expired:boolean}
@@ -92,6 +92,7 @@
   purgeDialog.close()
   const {action,rows}=review
   review=undefined
+  void tick().then(()=>reviewTrigger?.focus())
   act(action,rows.map(e=>e.id))
  }
  $effect(()=>{if(mode==='vault'){void privacy;query='';resetSelection()}})
@@ -169,9 +170,9 @@
   finally{busy=''}
  }
  onMount(()=>{if(mode==='vault')void run(refresh)})
- export function pick(method:string,files?:File[],folder?:string){void run(async()=>{
+ export function pick(method:string,files?:File[],folder?:string,nodeId?:string){void run(async()=>{
   ids=[]
-  if(dup){photo=undefined;groups=undefined;groups=await call<Group[]>(method,{},files)}
+  if(dup){photo=undefined;groups=undefined;groups=await call<Group[]>(method,nodeId?{id:nodeId}:{},files)}
   else{file=undefined;file=await call<Target>(method,folder?{folder}:{},files)}
  })}
  function drop(e:DragEvent){
@@ -273,18 +274,14 @@
    feedback=t('Date')+': '+t('Unknown')
    return
   }
-  const next:string[]=[]
+  const res=selectDuplicatesByStrategy(groups,strategy)
   for(const g of groups){
-   if(g.rows.some(r=>r.blocked)||g.rows.length<2)continue
-   const keeper=chooseDuplicateKeeper(g.rows,strategy)
-   if(!keeper)continue
-   for(const r of g.rows){
-    r.keep=r.id===keeper.id
-    if(!r.keep&&!r.blocked)next.push(r.id)
-   }
+   const keepId=res.keepers.get(g.hash)
+   if(!keepId)continue
+   for(const r of g.rows)r.keep=r.id===keepId
   }
   feedback=''
-  ids=next
+  ids=res.ids
  }
  const dupStats=$derived.by(()=>{
   if(!groups?.length)return {groups:0,copies:0,bytes:0,selectedBytes:0}

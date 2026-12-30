@@ -133,7 +133,7 @@ internal static class DownloadsSweeper {
             Report(item.Name,freed,force:true);
             if(!IsAllowedExtension(item.Path)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
             string path=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(item.Path));
-            if(!File.Exists(path)||rules.Matches(path)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
+            if(!File.Exists(FileGuard.NativePath(path))||rules.Matches(path)){skipped++;doneItems++;Report(item.Name,freed,force:true);continue;}
             long baseBytes=freed;
             var rec=store.QuarantineFile(item.Expected,null,QuarantineKind.Downloads,token,onBytesProgress:(copied,_)=>Report(item.Name,baseBytes+copied));
             freed+=rec.SizeBytes;

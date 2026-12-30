@@ -53,7 +53,7 @@ internal sealed partial class Shell {
             }
         }
         lastReleaseUrl=result.ReleaseUrl;
-        bool writable=target.Length>0&&UpdateSwap.Writable(target);
+        bool writable=context.IsInstaller?context.Scope=="machine"||!context.NeedsAdmin:context.IsPortable&&!context.NeedsAdmin;
         bool install=selected!=null&&(context.IsInstaller
             ?context.Scope=="machine"||writable
             :context.IsPortable&&writable);
@@ -95,15 +95,17 @@ internal sealed partial class Shell {
         limit.CancelAfter(TimeSpan.FromMinutes(20));
         var token=limit.Token;
         IProgress<long> progress=new Progress<long>(n=>Notify("updates.progress",n,operation));
-        void Stage(string name,string hash){
-            if(operations.Active(operation))Notify("updates.stage",new {stage=name,hash},operation);
-        }
+        IProgress<(string name,string hash)> stageProgress=new Progress<(string name,string hash)>(s=>{
+            if(operations.Active(operation))Notify("updates.stage",new {stage=s.name,hash=s.hash},operation);
+        });
+        void Stage(string name,string hash)=>stageProgress.Report((name,hash));
         try{
             await Task.Run(async ()=>{
                 if(context.IsInstaller)await SelfUpdate.ApplyInstaller(plan,context,progress.Report,Stage,token);
                 else await SelfUpdate.ApplyPortable(plan,context,progress.Report,Stage,token);
             },token);
         }catch(Exception error){
+            if(error is OperationCanceledException&&!cancel.IsCancellationRequested)throw new UpdateException("network",error);
             if(error is OperationCanceledException)throw;
             if(error is UpdateException)throw;
             if(error is HttpRequestException||error is InvalidDataException||error is IOException||error is UnauthorizedAccessException||error is System.ComponentModel.Win32Exception||error is InvalidOperationException)

@@ -59,10 +59,34 @@ Options:
 
 Use an existing folder on a local fixed drive. Report, scan JSON and preset exports write to an exclusive temporary file in that folder, flush it, then rename it without replacing an existing file. A competing writer keeps its file. A process crash can leave a temporary file containing report data. Use a private folder and choose `--privacy` before sharing. Dates, byte totals and row counts remain visible.
 
-### Live Telemetry Snapshot (`--diagnostics-json`)
+### Support diagnostics (`--support-diagnostics`)
+
+```powershell
+& ".\Cleanup Studio.exe" --support-diagnostics
+& ".\Cleanup Studio.exe" --support-diagnostics --json --output "C:\Reports\sources.json"
+```
+
+This local report describes the app build, OS, architecture and discovery status for 20 package sources. It omits package lists, raw commands and profile paths. The five system groups in Updates are separate. A missing tool differs from a failed online check. Review the report before sharing it.
+
+### Local runtime snapshot (`--diagnostics-json`)
 ```powershell
 & ".\Cleanup Studio.exe" --diagnostics-json
 ```
+
+### Installed Apps & Startup Inventory (`--apps-json`, `--startup-json`)
+Read-only JSON exports of installed applications (for clean-Windows backup/migration) and startup entries (Run, Startup folders, RunOnce, Logon/Boot Scheduled Tasks with offline Authenticode signature status).
+
+```powershell
+& ".\Cleanup Studio.exe" --apps-json --output C:\Reports\apps.json
+& ".\Cleanup Studio.exe" --apps-json --privacy --silent --output C:\Reports\apps-redacted.json
+& ".\Cleanup Studio.exe" --startup-json --output C:\Reports\startup.json
+& ".\Cleanup Studio.exe" --startup-json --privacy --silent --output C:\Reports\startup-redacted.json
+```
+
+Options:
+- `--privacy` — replaces app/entry names with ordinals and omits publishers
+- `--output <path.json>` — writes to a brand-new JSON file via `FileGuard`
+- `--silent` — suppresses stdout output
 
 ### Dry Run (`--dry-run`)
 ```powershell
@@ -85,7 +109,7 @@ Moves eligible safe caches to reversible Quarantine (respecting `Exclusions` and
 
 ## Space Watch
 
-Run `cleanup-studio --snapshot` to record available bytes and capacity for the Windows volume. It runs as the current user without WebView2, scanning or cleanup. Repeated calls on the same local day keep the first sample and return 0. The private local history retains 30 days per volume. Settings can optionally schedule this command at 09:00 daily while signed in. Removing the task keeps the history.
+Run `& ".\Cleanup Studio.exe" --snapshot` to record available bytes and capacity for the Windows volume. It runs as the current user without WebView2, scanning or cleanup. Repeated calls on the same local day keep the first sample and return 0. The private local history retains 30 days per volume. Settings can optionally schedule this command at 09:00 daily while signed in. Removing the task keeps the history.
 
 ## Scriptable Read-Only Subcommands (`--snapshot scan|diff|ai-report`)
 

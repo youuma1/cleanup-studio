@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 
 using System.IO;
-using System.Linq;
 using System.Text;
 
 
@@ -15,14 +14,7 @@ namespace CleanupStudio {
     }
 
     internal static class AppSettings {
-        const int ProfileLimit=262144;
         const int SettingsLimit=65536;
-
-        public sealed class Profile {
-            public int Version {get;set;}
-            public string WindowState {get;set;}
-            public ExclusionRule[] Exclusions {get;set;}
-        }
 
         public sealed class SettingsData {
             public int Version {get;set;}
@@ -196,12 +188,6 @@ namespace CleanupStudio {
             return normalized;
         }
 
-        internal static void WriteJson(string output,string json) {
-            WriteText(output,json,Utf8,null);
-        }
-        internal static void WriteReport(string output,string text,FileGuard.VerifiedRead existing) {
-            WriteText(output,text,new UTF8Encoding(true,true),existing);
-        }
         internal static FileGuard.VerifiedRead OpenExisting(string path,bool allowReplace=true) {
             try {return FileGuard.OpenRegularRead(path,allowReplace);}
             catch(System.ComponentModel.Win32Exception error) {
@@ -226,35 +212,6 @@ namespace CleanupStudio {
                 } finally {if(File.Exists(temporary))File.Delete(temporary);}
             }
         }
-        internal static void ExportProfile(string path,WindowMode state,Exclusions exclusions) {
-            if(exclusions.State!=ExclusionStorageState.Ready)throw new IOException("Сначала восстановите список исключений.");
-            var profile=new Profile{Version=1,WindowState=SavedWindowState(state).ToString(),Exclusions=exclusions.TypedRules};
-            var json=LegacyJson.Serialize(profile);
-            if(Utf8.GetByteCount(json)>ProfileLimit)throw new IOException("Профиль слишком велик.");
-            WriteJson(path,json);
-        }
-        internal static Profile ReadProfile(string input,Exclusions exclusions) {
-            string json;
-            using(var file=FileGuard.OpenRegularRead(input))
-            using(var reader=new StreamReader(file.Stream,Utf8,false)) {
-                if(file.Stream.Length>ProfileLimit)throw new IOException("Профиль слишком велик.");
-                json=reader.ReadToEnd().TrimStart('\uFEFF');
-            }
-            var result=new LegacyJson().Deserialize<Profile>(json);
-            if(result==null || result.Version!=1 || result.Exclusions==null || result.Exclusions.Length>2000 ||
-                (result.WindowState!="Normal" && result.WindowState!="Maximized"))throw new IOException("Неверный формат профиля.");
-            result.Exclusions=result.Exclusions.Select(rule=>{
-                if(rule==null || String.IsNullOrWhiteSpace(rule.Path))throw new IOException("Пустое правило исключения.");
-                var validated=exclusions.CreateRule(rule.Path,rule.Kind);
-                FileGuard.ValidateRulePath(validated.Path,validated.Kind==ExclusionKind.Directory);
-                return validated;
-            }).ToArray();
-            return result;
-        }
-        internal static WindowMode SavedWindowState(WindowMode state) {
-            return state==WindowMode.Maximized?state:WindowMode.Normal;
-        }
-
         internal static string SettingsJsonFile(string local) {
             return Path.Combine(AppDataDirectory(local),"settings.json");
         }
@@ -329,22 +286,6 @@ namespace CleanupStudio {
             SaveLocal(local,SettingsJsonFile(local),json);
         }
 
-        internal static WindowMode LoadWindowState(string local) {
-            return Load(local).Maximized?WindowMode.Maximized:WindowMode.Normal;
-        }
-
-        internal static void SaveSettings(string local,WindowMode state) {
-            var current=Load(local);
-            current.Maximized=SavedWindowState(state)==WindowMode.Maximized;
-            Save(local,current);
-        }
-
-        internal static void SaveOperation(string local,string title,string status,bool pending) {
-            var json=LegacyJson.Serialize(new {
-                Version=1, Utc=DateTime.UtcNow.ToString("o"), Title=title, Status=status, Pending=pending
-            });
-            SaveLocal(local,Path.Combine(AppDataDirectory(local),"last-interrupted-operation.json"),json);
-        }
         static void SaveLocal(string local,string path,string text) {
             string directory=Path.GetDirectoryName(path);
             string parent=Path.GetDirectoryName(directory);

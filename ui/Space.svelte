@@ -24,7 +24,7 @@
  type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number}[],previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
- let {focus="",startingDisk=false,badge,dev,ru,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{}}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,ru:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void}=$props()
+ let {focus="",startingDisk=false,badge,dev,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{},onFindDuplicates}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void,onFindDuplicates?:(id:string)=>void}=$props()
  let refreshKey=$state(0)
  import {untrack} from 'svelte'
  let devTab=$state<'projects'|'inspector'>(untrack(()=>focus?'inspector':'projects'))
@@ -41,7 +41,7 @@
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
  let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),shotsLoaded=$state(false),diff=$state<Diff>()
  let drivesFailed=$state(false),driveRetry=$state(0)
- let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state(''),minSize=$state(0),viewMode=$state<'treemap'|'sunburst'|'list'>('treemap')
+ let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state(''),treeQuery=$state(''),minSize=$state(0),minAgeDays=$state(0),viewMode=$state<'treemap'|'sunburst'|'list'>('treemap')
  let sortBy=$state<'size'|'name'|'kind'|'date'>('size'),sortDir=$state<'asc'|'desc'>('desc')
  let fileKinds=$derived({video:t('Video'),model:t('AI models'),archive:t('Archives'),image:t('Disk images'),other:t('Other')})
  let extension=$state('')
@@ -55,9 +55,23 @@
    return [...totals].sort((a,b)=>b[1]-a[1])
  })
  let rows=$derived.by(()=>{
+   if(tab===0&&treeQuery.trim()){
+     const matches=searchMatcher(treeQuery)
+     return page.rows.filter(r=>matches(title(r)))
+   }
    if(tab!==2)return page.rows
    const matches=searchMatcher(query)
-   const filtered=page.rows.filter(r=>(privacy||!extension||suffix(r)===extension)&&(!kind||r.kind===kind)&&(!minSize||r.bytes>=minSize)&&matches(title(r)))
+   const ageCutoff=minAgeDays>0?Date.now()-minAgeDays*86400000:0
+   const filtered=page.rows.filter(r=>{
+     if(!(privacy||!extension||suffix(r)===extension))return false
+     if(kind&&r.kind!==kind)return false
+     if(minSize&&r.bytes<minSize)return false
+     if(ageCutoff){
+       const ts=r.date?Date.parse(r.date):NaN
+       if(!Number.isFinite(ts)||ts>ageCutoff)return false
+     }
+     return matches(title(r))
+   })
    const dir=sortDir==='asc'?1:-1
    return filtered.sort((x,y)=>{
      if(sortBy==='size')return ((Number(x.bytes)||0)-(Number(y.bytes)||0))*dir
@@ -75,7 +89,7 @@
  const signed=(n:number)=>(n>0?'+':n<0?'−':'')+size(Math.abs(n))
  $effect(()=>{
    void privacy;void refreshKey
-   shots=[];diff=undefined;label=query=kind=extension=a=b='';minSize=0
+   shots=[];diff=undefined;label=query=treeQuery=kind=extension=a=b='';minSize=minAgeDays=0
  })
  $effect(()=>{
    void privacy;void refreshKey;void driveRetry
@@ -137,7 +151,7 @@
    if(!disk||!path.length)return
    if(index===0){
      const branch=await call<Branch>('disk.getNode',{offset:start,id:path[path.length-1].id})
-     map=branch.map;page=branch.page;trail=branch.trail??path
+     map=branch.map;page=branch.page;trail=branch.trail??path;treeQuery=''
    }else if(index===2&&disk?.largest)page={rows:disk.largest,total:disk.largest.length}
    else if(index===5)page=disk.recent[windowIndex]
    else page=await call<Page<Row>>('disk.'+(cat?'getLargest':methods[index]),cat?{id:cat.id,offset:start}:{offset:start})
@@ -169,9 +183,9 @@
 <div class="heading">
  <h1>{#if dev}<CodeXml/>{t('Dev Space')}{:else}<ChartNoAxesCombined/>{t('Disk Space')}{/if}</h1>
  {#if dev}
-  <div class="segmented" role="tablist">
-   <button class={{ active: devTab==='projects' }} disabled={!!busy} onclick={()=>devTab='projects'}>{t('Project artifacts')}</button>
-   <button class={{ active: devTab==='inspector' }} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
+  <div class="segmented" role="group" aria-label={t('Dev Space')}>
+   <button aria-pressed={devTab==='projects'} class={{ active: devTab==='projects' }} disabled={!!busy} onclick={()=>devTab='projects'}>{t('Project artifacts')}</button>
+   <button aria-pressed={devTab==='inspector'} class={{ active: devTab==='inspector' }} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
   </div>
  {/if}
  {#if !busy&&(!dev||devTab==='projects')}
@@ -212,7 +226,7 @@
  {/each}
  </div></details>
 {/if}
-{#if !dev&&!disk}{#key refreshKey}<ForecastCard {ru} {privacy} {size} {disabled}/>{/key}{/if}
+{#if !dev&&!disk}{#key refreshKey}<ForecastCard {privacy} {size} {disabled}/>{/key}{/if}
 {#if !dev&&!disk&&!startingDisk&&!busy}<StorageChangesCard {privacy} {size} {disabled} {refreshKey} {onSafeActions}/>{/if}
 {#if result&&!result.declined}
  <article class="summary" role="status">
@@ -254,7 +268,7 @@
   <div class="toolbar-right">
    {#if hasMap}
    <div class="segmented" role="group" aria-label={t('Preview')}>
-    <button type="button" class={{ active: viewMode==='treemap' }} aria-pressed={viewMode==='treemap'} onclick={()=>viewMode='treemap'}>{'Treemap'}</button>
+    <button type="button" class={{ active: viewMode==='treemap' }} aria-pressed={viewMode==='treemap'} onclick={()=>viewMode='treemap'}>{t('Treemap')}</button>
     <button type="button" class={{ active: viewMode==='sunburst' }} aria-pressed={viewMode==='sunburst'} onclick={()=>viewMode='sunburst'}>{t('Sunburst')}</button>
     <button type="button" class={{ active: viewMode==='list' }} aria-pressed={viewMode==='list'} onclick={()=>viewMode='list'}>{t('List')}</button>
    </div>
@@ -270,7 +284,11 @@
    {#each trail as n,i}<button class={{ crumb: true, current: i===trail.length-1 }} onclick={()=>show(0,0,trail.slice(0,i+1))}>/ {title(n)}</button>{/each}
    <b>{size(current.bytes)}</b>
   </div>
-  <p>{t('Direct files')} · {size(current.self??0)}</p>
+  <div class="bar tree-meta">
+   <p>{t('Direct files')} · {size(current.self??0)}</p>
+   {#if page.rows.length>3}<input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={treeQuery}/>{/if}
+   {#if onFindDuplicates&&!disabled&&!privacy&&trail.length>1}<button type="button" disabled={!!busy} onclick={()=>onFindDuplicates?.(current.id)}>{t('Find duplicates here')}</button>{/if}
+  </div>
  {:else if category}
   <button onclick={()=>show(1)}><ChevronLeft/>{title(category)} · {tabs[2]}</button>
  {:else if tab===2&&disk.largest}
@@ -284,6 +302,12 @@
     <option value={0}>{t('All sizes')}</option>
     <option value={100_000_000}>≥ 100 {t('MB')}</option>
     <option value={1_000_000_000}>≥ 1 {t('GB')}</option>
+   </select>
+   <select class="file-age" aria-label={t('Date')} bind:value={minAgeDays}>
+    <option value={0}>{t('All ages')}</option>
+    <option value={90}>{t('> 90 days')}</option>
+    <option value={180}>{t('> 180 days')}</option>
+    <option value={365}>{t('> 1 year')}</option>
    </select>
    {#if extensions.length}
     <select class="extensions" aria-label={t('File extension')} bind:value={extension}>
@@ -299,7 +323,7 @@
    </select>
    <button onclick={()=>sortDir=sortDir==='desc'?'asc':'desc'} title={t('Sort')} aria-label={t('Sort')}>{sortDir==='desc'?'↓':'↑'}</button>
    <b role="status">{rows.length} / {page.total} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</b>
-   {#if query||kind||extension||minSize}<button onclick={()=>{query='';kind=extension='';minSize=0}}>{t('Clear')}</button>{/if}
+   {#if query||kind||extension||minSize||minAgeDays}<button onclick={()=>{query='';kind=extension='';minSize=minAgeDays=0}}>{t('Clear')}</button>{/if}
   </div>
  {:else if tab===5}
  <div class="bar"><div class="segmented">{#each [t('24 hours'),t('7 days'),t('30 days')] as label,i}
@@ -349,8 +373,10 @@
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>
  {:else}
-  {#if tab===2&&(query.trim()||kind||extension||minSize)}
-   <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{query='';kind=extension='';minSize=0}}>{t('Reset')}</button></div>
+  {#if tab===2&&(query.trim()||kind||extension||minSize||minAgeDays)}
+   <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{query='';kind=extension='';minSize=minAgeDays=0}}>{t('Reset')}</button></div>
+  {:else if tab===0&&treeQuery.trim()}
+   <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>treeQuery=''}>{t('Reset')}</button></div>
   {:else}<p>{t('No entries')}</p>{/if}
  {/each}
  </div>
@@ -370,6 +396,7 @@
    </div>
    <div class="xi-actions">
     {#if choice.category||choice.folder}<button class="primary" onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
+    {#if choice.folder&&onFindDuplicates&&!disabled&&!privacy}<button disabled={!!busy} onclick={()=>choice&&onFindDuplicates?.(choice.id)}>{t('Find duplicates here')}</button>{/if}
     {#if !privacy&&!choice.category&&!choice.locked&&tab<2}
      <button onclick={()=>action('shell.openApprovedLocation')}>{t('Show in Explorer')}</button>
      <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>

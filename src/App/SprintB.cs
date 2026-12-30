@@ -56,6 +56,12 @@ internal sealed partial class Shell {
             crossEcosystemDuplicateGroups=scan.CrossEcosystemDuplicateGroups,
             skipped=scan.Skipped,
             errors=scan.Errors,
+            hardware=scan.Hardware==null?null:new {
+                ramBytes=scan.Hardware.TotalRamBytes,
+                vramBytes=scan.Hardware.MaxVramBytes,
+                gpuCount=scan.Hardware.GpuCount,
+                gpuName=prefs.Privacy?"":scan.Hardware.PrimaryGpuName
+            },
             errorDetails=scan.ErrorDetails.Select(e=>new {
                 platform=e.Platform,
                 path=prefs.Privacy?"••••":e.Path,
@@ -90,7 +96,15 @@ internal sealed partial class Shell {
                 files=x.IsDirectory?0:1+(x.Blocks?.Length??0),
                 isDirectory=x.IsDirectory,
                 busy=x.Busy,
-                partial=x.Partial
+                partial=x.Partial,
+                gguf=x.Gguf==null?null:new {
+                    arch=x.Gguf.Architecture,
+                    quant=x.Gguf.Quant,
+                    paramsLabel=x.Gguf.ParamLabel,
+                    ctx=x.Gguf.ContextLength,
+                    layers=x.Gguf.BlockCount,
+                    kvPer1k=x.Gguf.KvBytesPer1kFp16
+                }
             }).ToArray(),
             blobGraph=aiBlobGraph.SharedOrLinkedNodes().Select((b,idx)=>new {
                 k="b"+idx,
@@ -503,7 +517,7 @@ internal sealed partial class Shell {
             }
             case "trust.diagnostics":{
                 Dictionary<string,string> errors;
-                lock(hubItems)errors=new(lastSourceErrors,StringComparer.OrdinalIgnoreCase);
+                lock(lastSourceErrors)errors=new(lastSourceErrors,StringComparer.OrdinalIgnoreCase);
                 string text=await Task.Run(()=>{
                     var diag=SupportDiagnostics.Collect(Program.BuildVersion,Cli.DetectDistribution(),AppSettings.IsPortable,errors);
                     return SupportDiagnostics.FormatText(diag);

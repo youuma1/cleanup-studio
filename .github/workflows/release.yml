@@ -106,13 +106,14 @@ jobs:
           if ($hash -ne $env:LOCKED_SBOM) { throw 'Build changed the dependency inventory' }
           $lines = Get-Content -LiteralPath release/SHA256SUMS.txt
           $version = ([xml](Get-Content -Raw -LiteralPath Directory.Build.props)).Project.PropertyGroup.Version
-          $setupNames = foreach ($arch in 'x64','arm64') { "CleanupStudio-$version-Setup-$arch.exe" }
-          $missing = @($setupNames | Where-Object {
-            $name = $_
-            @($lines -cmatch ('  ' + [regex]::Escape($name) + '$')).Count -eq 0
-          })
-          if ($lines.Count -ne 8 -or $lines -cnotcontains "$hash  inputs.cdx.json" -or $missing.Count) {
-            throw 'Invalid release inventory'
+          $expected = @('Source.zip','inputs.cdx.json')
+          foreach ($arch in 'x64','arm64') {
+            $expected += "Lite-$arch.zip","Standalone-$arch.zip","CleanupStudio-$version-Setup-$arch.exe"
+          }
+          if ($lines.Count -ne $expected.Count) { throw 'Invalid release inventory length' }
+          foreach ($name in $expected) {
+            $digest = (Get-FileHash -LiteralPath "release/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($lines -cnotcontains "$digest  $name") { throw "Missing or incorrect SHA-256 for $name" }
           }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 namespace CleanupStudio;
 internal sealed partial class Shell {
-    internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Move, Toggle, Pin, Skip, Unpin, Remove }
+    internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Preview, Move, Toggle, Pin, Skip, Unpin, Remove }
     internal sealed record HubPlan(Guid Id,long ExpiresAtMs,HubAction Action,object[] Rows){
         internal bool IsExpired(long nowMs)=>ExpiresAtMs<=nowMs;
         internal static bool TryParseAction(string raw,out HubAction action){
@@ -14,6 +14,7 @@ internal sealed partial class Shell {
                 case "import":action=HubAction.Import;return true;
                 case "update":action=HubAction.Update;return true;
                 case "uninstall":action=HubAction.Uninstall;return true;
+                case "preview":action=HubAction.Preview;return true;
                 case "move":action=HubAction.Move;return true;
                 case "toggle":action=HubAction.Toggle;return true;
                 case "pin":action=HubAction.Pin;return true;
@@ -27,13 +28,14 @@ internal sealed partial class Shell {
             HubAction.Rollback=>rows.Length==1&&rows[0] is UndoRow,
             HubAction.Show=>rows.Length==1&&rows[0] is Package {Manager:"WinGet"},
             HubAction.Copy=>rows.Length==1&&rows[0] is Package pkg&&(pkg.Manager=="WinGet"||!pkg.Pinned),
-            HubAction.Export=>rows.Length==1&&rows[0] is "export" or "bundle",
+            HubAction.Export=>(rows.Length==1&&rows[0] is "export" or "bundle") || rows.All(r=>r is InstalledAppEntry),
             HubAction.Import=>rows.Length==1&&rows[0] is "bundle",
-            HubAction.Update=>rows.All(r=>r is Package or SystemUpdate) &&
+            HubAction.Update=>rows.All(r=>r is Package or SystemUpdate {CanInstall:true,ReadOnly:false}) &&
                 (rows.Length==1||rows.All(r=>r is Package {PinsUnknown:false} pkg && (pkg.Manager=="WinGet"||!string.IsNullOrEmpty(pkg.Available)))),
             HubAction.Uninstall=>rows.Length==1&&rows[0] is InstalledAppEntry,
+            HubAction.Preview=>rows.Length==1&&rows[0] is InstalledAppEntry,
             HubAction.Move=>rows.All(r=>r is ScanEntry),
-            HubAction.Toggle=>rows.Length==1&&rows[0] is StartupItem,
+            HubAction.Toggle=>rows.Length==1&&rows[0] is StartupItem {CanToggle:true,IsCritical:false},
             HubAction.Pin=>rows.Length==1&&rows[0] is Package,
             HubAction.Skip=>rows.Length==1&&rows[0] is Package pkg&&!string.IsNullOrWhiteSpace(pkg.Available),
             HubAction.Unpin=>rows.Length==1&&rows[0] is PinnedPackage or UpdateIgnoreRule or Package,
@@ -42,6 +44,7 @@ internal sealed partial class Shell {
         };
     }
 
+    static readonly JsonSerializerOptions IndentedJson=new(){WriteIndented=true};
     Dictionary<Guid,object> hubItems=new();
     UpdateQueueGate activeGate;
     readonly Dictionary<string,string> lastSourceErrors=new(StringComparer.OrdinalIgnoreCase);
@@ -73,7 +76,7 @@ internal sealed partial class Shell {
             "undo"=>Timeline(items),
             "apps"=>InstalledAppsManager.LoadAll(token).Select(x=>{
                 bool canLaunch=InstalledAppsManager.CanLaunchUninstall(x,out var blockReason);
-                return new {id=AddRow(items,x),name=x.DisplayName,
+                return new {id=AddRow(items,x),name=x.DisplayName,scope=x.Scope,
                     info=x.Publisher+" · "+x.DisplayVersion+" · "+x.Scope,date=x.InstallDateFormatted,sort=x.InstallDate,
                     bytes=x.EstimatedSizeBytes,blocked=!canLaunch,
                     reason=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
@@ -81,6 +84,7 @@ internal sealed partial class Shell {
             "left"=>Leftovers(items,token),
             "startup"=>new StartupManager().LoadAll().Select(x=>new {id=AddRow(items,x),name=x.Name,publisher=x.Publisher,
                 info=string.IsNullOrWhiteSpace(x.Publisher)?x.Source.ToString()+" · "+x.Command:x.Source.ToString()+" · "+x.Publisher+" · "+x.Command,
+                source=x.Source.ToString(),sig=x.SignatureStatus,canToggle=x.CanToggle,isMicrosoft=x.IsMicrosoft,readOnly=!x.CanToggle,
                 on=x.Enabled,broken=!x.FileExists,admin=x.RequiresAdmin,critical=x.IsCritical}).ToArray(),
             "appx"=>(await StoreApp.Query(token)).Select(x=>new {id=AddRow(items,x),name=x.Name,info=x.Family,risk=x.Risk}).ToArray(),
             "storage"=>new {rows=Array.Empty<object>(),storage=SystemStorageAnalyzer.Explain(token),readiness=Readiness.Check()},
@@ -208,8 +212,8 @@ internal sealed partial class Shell {
         });
         void Publish(UpdateSources.Report report){
             token.ThrowIfCancellationRequested();
+            lock(lastSourceErrors)lastSourceErrors[report.Name]=report.Error??"";
             lock(items){
-                lastSourceErrors[report.Name]=report.Error??"";
                 var entries=report.Rows.Select(x=>(AddRow(items,x),x)).ToArray();
                 rawBatches.Add((report.Name,report.Error,report.Reason,entries));
                 var batch=new SourceBatch(report.Name,report.Error,report.Reason,
@@ -239,8 +243,9 @@ internal sealed partial class Shell {
         }
         async Task SystemScan(){
             if(systemSources.Length==0)return;
+            var requested=new HashSet<string>(systemSources,StringComparer.OrdinalIgnoreCase);
             SystemScanResult scan;
-            try{scan=await SystemUpdates.ScanAsync(token);}
+            try{scan=await SystemUpdates.ScanAsync(token,sources:requested);}
             catch(OperationCanceledException){throw;}
             catch(Exception e) when(e is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException){
                 scan=new SystemScanResult();
@@ -303,13 +308,52 @@ internal sealed partial class Shell {
         if(action==HubAction.Show){
             var d=await WinGet.ShowPackageAsync(((Package)rows.Single()).Id,token);
             if(!d.Success)throw new IOException();
-            return new {details=string.Join("\n",d.Publisher,d.Version,d.License,d.Homepage,d.Description)};
+            var parts=new[]{d.Publisher,d.Version,d.License,d.Homepage,d.ReleaseNotesUrl,d.Description,d.ReleaseNotes}
+                .Where(s=>!string.IsNullOrWhiteSpace(s));
+            return new {details=string.Join("\n",parts)};
+        }
+        if(action==HubAction.Preview){
+            var app=(InstalledAppEntry)rows.Single();
+            var found=await Task.Run(()=>{
+                var rules=new Exclusions(Workflow.Local,home);
+                return LeftoverScanner.ScanForRemovedApp(app,rules.Matches,token).Candidates;
+            },token);
+            return new {
+                appName=prefs.Privacy?"••••":app.DisplayName,
+                count=found.Length,
+                totalBytes=found.Sum(x=>x.SizeBytes),
+                entries=found.Take(40).Select(x=>new {
+                    path=prefs.Privacy?"••••":x.Path,
+                    bytes=x.SizeBytes,
+                    files=x.FileCount
+                }).ToArray()
+            };
         }
         if(action==HubAction.Copy){
             CopyTextToClipboard(UpdateSources.CommandPreview((Package)rows.Single(),includeUnknown));
             return new {copied=true};
         }
         if(prefs.Privacy&&action is HubAction.Export or HubAction.Import)throw new InvalidOperationException();
+        if(action==HubAction.Export&&rows.All(r=>r is InstalledAppEntry)){
+            var apps=rows.Cast<InstalledAppEntry>().ToArray();
+            using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName="CleanupStudio-apps.json",DereferenceLinks=false};
+            if(dialog.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
+            string json=JsonSerializer.Serialize(new {
+                schemaVersion=1,
+                generatedUtc=DateTime.UtcNow.ToString("O"),
+                count=apps.Length,
+                apps=apps.Select(a=>new {
+                    name=a.DisplayName,
+                    publisher=a.Publisher,
+                    version=a.DisplayVersion,
+                    scope=a.Scope,
+                    installDate=a.InstallDateFormatted,
+                    estimatedBytes=a.EstimatedSizeBytes
+                }).ToArray()
+            },IndentedJson);
+            await Task.Run(()=>FileGuard.WriteNewText(dialog.FileName,".json",json),token);
+            return true;
+        }
         if(action==HubAction.Export&&rows.Single() is "export" or "bundle"){
             bool bundle=rows.Single() is "bundle";
             using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName=bundle?"CleanupStudio-packages.json":"packages.json",DereferenceLinks=false};
@@ -345,6 +389,9 @@ internal sealed partial class Shell {
             return new {pinned=true};
         }
         if(action==HubAction.Unpin&&rows.Single() is UpdateIgnoreRule or Package){
+            if(rows.Single() is Package wingetPkg&&wingetPkg.Manager=="WinGet"&&wingetPkg.Pinned){
+                if(await WinGet.UnpinPackageAsync(wingetPkg.Id,token)!=null)throw new IOException();
+            }
             string key=rows.Single() is UpdateIgnoreRule r?r.Key:((Package)rows.Single()).Key;
             await Task.Run(()=>updateIgnores.Remove(key),token);
             return new {unpinned=true};
@@ -356,7 +403,7 @@ internal sealed partial class Shell {
                 hubItems=new();
                 post=false;
                 activity?.Report("0/1");
-                if(operations.Active(req.Id))Notify("package",new{step=1,total=1,key=system.Key,name=prefs.Privacy?"????":system.Name},req.Id);
+                if(operations.Active(req.Id))Notify("package",new{step=1,total=1,key=system.Key,name=prefs.Privacy?"••••":system.Name},req.Id);
                 var applied=await Task.Run(()=>SystemUpdates.Apply(system,token),token);
                 try{auditLog.Append("system-update",1,0,applied.Success?"ok":"failed",false,system.Kind);}
                 catch(Exception error) when(error is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(error.GetType().Name);}
@@ -372,7 +419,7 @@ internal sealed partial class Shell {
                     System.Diagnostics.Debug.WriteLine(error.GetType().Name);
                 }
                 return new {historySaved=systemHistorySaved,done=applied.Success?1:0,results=new[]{
-                    new {id=system.Id,key=system.Key,name=prefs.Privacy?"????":system.Name,state=applied.State,
+                    new {id=system.Id,key=system.Key,name=prefs.Privacy?"••••":system.Name,state=applied.State,
                         code=applied.Code,reason=applied.Reason,retryable=applied.Retryable,
                         detail=prefs.Privacy?null:applied.Detail,success=applied.Success}
                 }};
@@ -435,7 +482,7 @@ internal sealed partial class Shell {
         bool allowRecent=post;
         hubItems=new();
         post=false;
-        if(action==HubAction.Toggle)return await Toggle((StartupItem)rows.Single(),null);
+        if(action==HubAction.Toggle)return await Toggle((StartupItem)rows.Single(),null,token);
         if(action==HubAction.Uninstall){
             var app=(InstalledAppEntry)rows.Single();
             var (snapshot,leftovers,scanFailed)=await Task.Run(async ()=>{

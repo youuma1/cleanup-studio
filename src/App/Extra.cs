@@ -39,18 +39,21 @@ internal sealed partial class Shell {
                 if(req.Method=="watch.enable"&&!Ask(L.T("Schedule a daily free space sample at 09:00?")))throw new OperationCanceledException();
                 TaskSchedulerClient.Watch(req.Method);
                 return Settings();
-            case "settings.save":
+            case "settings.save":{
+                string schedule=S("schedule"),time=S("time"),profile=S("profile");
+                if(schedule!=(prefs.Schedule??"Off")||schedule!="Off"&&(time!=prefs.ScheduleTime||profile!=prefs.ScheduleProfile)){
+                    if(!Ask((L.T("Change automatic cache cleanup? "))+schedule+" "+time+" · "+profile))throw new OperationCanceledException();
+                    TaskSchedulerClient.Apply(profile,schedule,time);
+                }
+                updated=AppSettings.Normalize(prefs);
                 if(p.TryGetProperty("hidePhotos",out var hide))updated.HidePhotos=hide.GetBoolean();
                 updated.UseSystemAccent=p.GetProperty("accent").GetBoolean();
                 updated.MinimizeToTray=p.GetProperty("tray").GetBoolean();
                 updated.QuarantineTtlDays=p.GetProperty("ttl").GetInt32();
                 updated.LowDiskThresholdPercent=p.GetProperty("threshold").GetInt32();
-                if(S("schedule")!=(prefs.Schedule??"Off")||S("schedule")!="Off"&&(S("time")!=prefs.ScheduleTime||S("profile")!=prefs.ScheduleProfile)){
-                    if(!Ask((L.T("Change automatic cache cleanup? "))+S("schedule")+" "+S("time")+" · "+S("profile")))throw new OperationCanceledException();
-                    TaskSchedulerClient.Apply(S("profile"),S("schedule"),S("time"));
-                }
-                updated.Schedule=S("schedule");updated.ScheduleTime=S("time");updated.ScheduleProfile=S("profile");
+                updated.Schedule=schedule;updated.ScheduleTime=time;updated.ScheduleProfile=profile;
                 AppSettings.Save(root,updated);prefs=updated;Theme();ConfigureTray();return Preferences();
+            }
             case "rules.drop":case "rules.edit":
                 if(editor?.State!=ExclusionStorageState.Ready)throw new IOException();
                 var rules=editor.TypedRules.ToList();
@@ -114,7 +117,12 @@ internal sealed partial class Shell {
                         string folder=PickRoot();
                         if(GameLibrary.Local(folder)&&folder.Length>3&&!folders.Contains(folder,StringComparer.OrdinalIgnoreCase)){folders.Add(folder);changed=true;}
                     }else{folders.RemoveAt(Index());changed=true;}
-                    if(changed){updated.GameFolders=folders.ToArray();AppSettings.Save(root,updated);prefs=updated;}
+                    if(changed){
+                        updated=AppSettings.Normalize(prefs);
+                        updated.GameFolders=folders.ToArray();
+                        AppSettings.Save(root,updated);
+                        prefs=updated;
+                    }
                 }
                 var scannedLibrary=new GameLibrary(token);
                 var inventory=await Task.Run(()=>scannedLibrary.Scan(folders.ToArray()),token);
@@ -133,7 +141,7 @@ internal sealed partial class Shell {
                     var forecast=lastForecast;
                     var radar=lastAi;
                     await Task.Run(()=>{
-                        var body=ReportExporter.Export(privacy,json,forecast,radar);
+                        var body=ReportExporter.Export(privacy,json,forecast,radar,token);
                         token.ThrowIfCancellationRequested();
                         FileGuard.WriteNewText(destination,"."+ext,body);
                     },token);

@@ -91,7 +91,7 @@ internal sealed class RawRegistry(string prefix){
             // Some Win32 versions include an adjacent NUL for unterminated REG_SZ.
             // Keep a nonzero sentinel outside the exact byte count passed to the API.
             int length=bytes.Length;
-            if(kind==1)bytes=[..bytes,0xff,0xff];
+            if(kind is 1 or 2 or 7)bytes=[..bytes,0xff,0xff];
             Check(RegSetValueExW(key,t.ValueName,0,kind,bytes,length));
         }else Check(RegDeleteValueW(key,t.ValueName));
         var actual=Query(key,t.ValueName);

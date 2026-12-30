@@ -9,14 +9,17 @@ using CleanupStudio;
 internal static class SystemUpdatesTests {
     sealed class FakeProbe : ISystemProbe {
         internal SystemUpdate Applied;
+        internal int WindowsScans, DefenderScans;
         public bool IsElevated() => false;
         public SystemProbeResult ScanWindows(CancellationToken token) {
+            WindowsScans++;
             var result = new SystemProbeResult { RebootRequired = true };
             result.Rows.Add(new SystemUpdate { Kind = "windows", Id = Guid.NewGuid().ToString("N"), Name = "Cumulative update", Kb = "KB5000001", RequiresAdmin = true, CanInstall = true });
             result.Drivers.Add(new SystemUpdate { Kind = "driver", Id = Guid.NewGuid().ToString("N"), Name = "Wi-Fi driver", RequiresAdmin = true, CanInstall = true });
             return result;
         }
         public SystemProbeResult ScanDefender(CancellationToken token) {
+            DefenderScans++;
             var result = new SystemProbeResult();
             result.Rows.Add(new SystemUpdate { Kind = "defender", Id = "defender", Name = "Microsoft Defender Antivirus", DetailCode = "defenderReady", RequiresAdmin = true, CanInstall = true });
             return result;
@@ -82,11 +85,13 @@ internal static class SystemUpdatesTests {
         var applied = SystemUpdates.Apply(update, CancellationToken.None, fake);
         check(applied.Success && ReferenceEquals(fake.Applied, update),
             "System apply delegates the exact validated row to the probe");
-        var systemRow = new SystemUpdate { Kind = "windows", Id = Guid.NewGuid().ToString("N"), Name = "x" };
-        var driverRow = new SystemUpdate { Kind = "driver", Id = Guid.NewGuid().ToString("N"), Name = "y" };
+        var systemRow = new SystemUpdate { Kind = "windows", Id = Guid.NewGuid().ToString("N"), Name = "x", CanInstall = true };
+        var driverRow = new SystemUpdate { Kind = "driver", Id = Guid.NewGuid().ToString("N"), Name = "y", CanInstall = true };
+        var readonlyRow = new SystemUpdate { Kind = "runtime", Id = "webview2", Name = "WebView2", CanInstall = false, ReadOnly = true };
         var pkg = new Package { Manager = "WinGet", Id = "Demo.App", Source = "winget", Name = "Demo" };
         check(Shell.HubPlan.ValidRows(Shell.HubAction.Update, [systemRow]) &&
               Shell.HubPlan.ValidRows(Shell.HubAction.Update, [pkg]) &&
+              !Shell.HubPlan.ValidRows(Shell.HubAction.Update, [readonlyRow]) &&
               !Shell.HubPlan.ValidRows(Shell.HubAction.Update, [systemRow, driverRow]) &&
               !Shell.HubPlan.ValidRows(Shell.HubAction.Update, [systemRow, pkg]) &&
               !Shell.HubPlan.ValidRows(Shell.HubAction.Copy, [systemRow]),
@@ -106,5 +111,46 @@ internal static class SystemUpdatesTests {
         try { Rpc.Parse(Rpc.Origin, body.Replace("Windows Update", "Unknown Source", StringComparison.Ordinal)); }
         catch(FormatException) { unknownRejected = true; }
         check(unknownRejected, "RPC rejects unknown update sources");
+
+        // Targeted system source scan must skip unrequested probes (e.g. skip slow WUA when refreshing Defender only)
+        var targetedProbe = new FakeProbe();
+        var defenderOnly = SystemUpdates.ScanAsync(CancellationToken.None,
+            sources: new HashSet<string>(StringComparer.Ordinal) { SystemUpdates.SourceDefender },
+            probe: targetedProbe).GetAwaiter().GetResult();
+        check(targetedProbe.DefenderScans == 1 && targetedProbe.WindowsScans == 0 &&
+              defenderOnly.Rows.ContainsKey(SystemUpdates.SourceDefender) &&
+              !defenderOnly.Rows.ContainsKey(SystemUpdates.SourceWindows),
+            "Targeted SystemUpdates.ScanAsync runs only requested source probes");
+
+        foreach(var (reason,code) in new[]{("timedOut",1460),("network",1231),("wuDisabled",1058),("wuUnavailable",1062)})
+            check(SystemUpdates.ActionExitCode(new(){Reason=reason})==code,"System action preserves "+reason);
+        check(SystemUpdates.ActionExitCode(new(){Cancelled=true})==1223&&
+              SystemUpdates.ActionExitCode(new(){Success=true,RebootRequired=true})==3010&&
+              SystemUpdates.ActionExitCode(new(){Success=true,RebootRequired=true,Code=1641})==1641,"System action cancellation and reboot exit codes");
+        foreach(Exception fault in new Exception[]{new TimeoutException(),new COMException("offline",unchecked((int)0x80072EE7))}) {
+            var attempts=new List<bool>();
+            var cached=SystemUpdates.ScanWithCache(true,default,remote=>{
+                attempts.Add(remote);
+                if(remote)throw fault;
+                return new SystemProbeResult { RebootRequired=true };
+            });
+            check(attempts.SequenceEqual([true,false])&&cached.State=="Partial"&&cached.RebootRequired,"Label cached WUA fallback on "+fault.GetType().Name);
+        }
+        using(var cancel=new CancellationTokenSource()){
+            int calls=0;
+            try { SystemUpdates.ScanWithCache(true,cancel.Token,_=>{calls++;cancel.Cancel();throw new TimeoutException();}); }
+            catch(OperationCanceledException) { check(calls==1,"WUA cancellation never starts another search"); }
+        }
+
+        // Live Windows WUA COM collection indexing (0-based GetProperty Item)
+        var strCollType = Type.GetTypeFromProgID("Microsoft.Update.StringColl", false);
+        if(strCollType != null) {
+            object coll = Activator.CreateInstance(strCollType);
+            strCollType.InvokeMember("Add", System.Reflection.BindingFlags.InvokeMethod, null, coll, new object[] { "KB5000001" });
+            strCollType.InvokeMember("Add", System.Reflection.BindingFlags.InvokeMethod, null, coll, new object[] { "KB5000002" });
+            var items = SystemUpdates.ReadComCollection(coll).Select(x => Convert.ToString(x)).ToArray();
+            check(items.SequenceEqual(["KB5000001", "KB5000002"]),
+                "WUA COM collection reader uses 0-based GetProperty Item indexing");
+        }
     }
 }

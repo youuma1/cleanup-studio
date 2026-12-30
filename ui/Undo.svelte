@@ -4,7 +4,7 @@
  import {call} from './rpc'
  import {searchMatcher} from './command-search'
  import Illustration from './Illustration.svelte'
- let {ru,privacy,badge,busy=$bindable(),onNavigate}:{ru:boolean,privacy:boolean,badge:()=>Promise<void>,busy:string,onNavigate?:(next:string)=>void}=$props()
+ let {privacy,badge,busy=$bindable(),onNavigate}:{privacy:boolean,badge:()=>Promise<void>,busy:string,onNavigate?:(next:string)=>void}=$props()
  type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak',enabled?:boolean,conflict?:boolean}
  let loaded=$state(false)
  let rows=$state.raw<Entry[]>([]),filter=$state(''),query=$state(''),status=$state(''),refreshError=$state(false)

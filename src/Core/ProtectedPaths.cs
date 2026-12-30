@@ -128,30 +128,52 @@ internal static class ProtectedPaths {
         return false;
     }
 
-    internal static void EnsureFileAllowed(string path,string[] roots=null) {
+    internal static void EnsureFileAllowed(string path,ProtectedRootsSnapshot snapshot) {
         if(IsVirtualDiskPath(path))
             throw new IOException("Защищённый виртуальный диск нельзя переносить в корзину приложения: "+path);
-        if(roots==null) {
-            var snapshot=DiscoverVirtualDiskRoots();
-            if(!snapshot.Complete)
-                throw new IOException("Не удалось полностью определить защищённые каталоги WSL/Docker ("+snapshot.FailureReason+"): "+path);
-            roots=snapshot.Roots;
-        }
+        snapshot??=DiscoverVirtualDiskRoots();
+        if(!snapshot.Complete)
+            throw new IOException("Не удалось полностью определить защищённые каталоги WSL/Docker ("+snapshot.FailureReason+"): "+path);
+        if(IsInProtectedVirtualDiskRoot(path,snapshot.Roots))
+            throw new IOException("Файл внутри каталога WSL/Docker защищён от переноса: "+path);
+    }
+
+    internal static void EnsureFileAllowed(string path,string[] roots=null) {
+        if(roots==null) { EnsureFileAllowed(path,(ProtectedRootsSnapshot)null); return; }
+        if(IsVirtualDiskPath(path))
+            throw new IOException("Защищённый виртуальный диск нельзя переносить в корзину приложения: "+path);
         if(IsInProtectedVirtualDiskRoot(path,roots))
             throw new IOException("Файл внутри каталога WSL/Docker защищён от переноса: "+path);
     }
 
-    internal static void EnsureDirectoryAllowed(string path,string[] roots=null) {
+    static bool OverlapsProtectedRoot(string path,string[] roots) {
+        if(string.IsNullOrWhiteSpace(path)||string.IsNullOrWhiteSpace(Path.GetPathRoot(path)))return false;
+        foreach(string root in roots)
+            if(IsUnderRoot(path,root)||IsUnderRoot(root,path))return true;
+        return false;
+    }
+
+    internal static void EnsureDirectoryAllowed(string path,ProtectedRootsSnapshot snapshot) {
         if(IsVirtualDiskPath(path))
             throw new IOException("Каталог виртуального диска защищён от переноса: "+path);
-        if(roots==null) {
-            var snapshot=DiscoverVirtualDiskRoots();
-            if(!snapshot.Complete)
-                throw new IOException("Не удалось полностью определить защищённые каталоги WSL/Docker ("+snapshot.FailureReason+"): "+path);
-            roots=snapshot.Roots;
-        }
-        if(IsInProtectedVirtualDiskRoot(path,roots))
+        snapshot??=DiscoverVirtualDiskRoots();
+        if(!snapshot.Complete)
+            throw new IOException("Не удалось полностью определить защищённые каталоги WSL/Docker ("+snapshot.FailureReason+"): "+path);
+        if(OverlapsProtectedRoot(path,snapshot.Roots))
             throw new IOException("Каталог WSL/Docker защищён от переноса: "+path);
+    }
+
+    internal static void EnsureDirectoryAllowed(string path,string[] roots=null) {
+        if(roots==null) { EnsureDirectoryAllowed(path,(ProtectedRootsSnapshot)null); return; }
+        if(IsVirtualDiskPath(path))
+            throw new IOException("Каталог виртуального диска защищён от переноса: "+path);
+        if(OverlapsProtectedRoot(path,roots))
+            throw new IOException("Каталог WSL/Docker защищён от переноса: "+path);
+    }
+
+    internal static void EnsureEntryAllowed(string path,bool directory,ProtectedRootsSnapshot snapshot) {
+        if(directory)EnsureDirectoryAllowed(path,snapshot);
+        else EnsureFileAllowed(path,snapshot);
     }
 
     internal static void EnsureEntryAllowed(string path,bool directory,string[] roots=null) {

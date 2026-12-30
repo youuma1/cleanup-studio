@@ -347,7 +347,7 @@ internal static class StorageChanges {
         var sourcePath=newest.RootPath;
         if(Path.IsPathFullyQualified(sourcePath)&&!sourcePath.StartsWith('\\')){
             bool missing=false;
-            try{missing=!File.GetAttributes(sourcePath).HasFlag(FileAttributes.Directory);}
+            try{missing=!File.GetAttributes(FileGuard.NativePath(sourcePath)).HasFlag(FileAttributes.Directory);}
             catch(IOException e) when(e is DirectoryNotFoundException or FileNotFoundException){missing=true;}
             catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException){
                 System.Diagnostics.Debug.WriteLine("StorageChanges.SourceCheck: "+e.GetType().Name);

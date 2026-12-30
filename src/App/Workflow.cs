@@ -124,7 +124,8 @@ internal sealed class Workflow:IDisposable {
                 if(!bin.SameContent(fresh))throw new IOException("binChanged");
                 bin=fresh;
             }
-            if(!confirm(checked(chosen.Sum(p=>p.Items.Length)+(emptyBin?(int)bin.Count:0)),chosen.Sum(p=>p.Bytes)+(emptyBin?bin.Bytes:0)))return new {declined=true};
+            long totalCount=chosen.Sum(p=>(long)p.Items.Length)+(emptyBin?bin.Count:0L);
+            if(!confirm((int)Math.Min(totalCount,int.MaxValue),chosen.Sum(p=>p.Bytes)+(emptyBin?bin.Bytes:0)))return new {declined=true};
             scanId=Guid.Empty;
             plans=[];
             if(now()>=expiry)throw new InvalidOperationException();

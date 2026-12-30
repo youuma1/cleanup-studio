@@ -14,8 +14,9 @@ function locale(code:string):Dictionary{
  return Object.fromEntries(Object.entries(en).map(([key,text],i)=>[key,values[i]??text]))
 }
 let prefs={profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
- theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'2.2.0'}
-const disk={name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
+ theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'2.3.0'}
+const disk={label:'C:',name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
+let devDryRun=false
 let autoUpdates=false
 let lastUpdate:ReturnType<typeof demoCheck>|undefined
 function demoCheck(){
@@ -76,6 +77,7 @@ function radar(){
    totalBytes:rows.reduce((n,r)=>n+r.uniqueBytes,0)+(sharedIds.length?20*GB:0),
    sharedBytes:sharedIds.length>1?20*GB:0,duplicateBytes,
    duplicateGroupCount:pairs.length,crossEcosystemDuplicateGroups:pairs.length,skipped:0,errors:0,errorDetails:[],
+   hardware:{ramBytes:64*GB,vramBytes:16*GB,gpuCount:1,gpuName:prefs.privacy?'':'Sample GPU 16 GB'},
    locations:['Ollama','LM Studio','Hugging Face','ComfyUI','TorchHub'].map((platform,index)=>({platform,index,source:'Default',status:'Found',path:prefs.privacy?'••••':'C:\\Models\\'+platform}))}
 }
 const caches=([
@@ -191,15 +193,16 @@ const leftoverEntries=[
  {id:'l1',name:'LegacyAudioPack',info:'AppData\\Roaming\\LegacyAudioPack',bytes:190*MB,files:37,days:41}
 ]
 const startupEntries=[
- {id:'s0',name:'SecurityHealth',info:'HKLM Run · Microsoft Corporation',on:true,admin:true,critical:true},
- {id:'s1',name:'Orbit Launcher',info:'HKCU Run · Orbit Interactive',on:true,admin:false,critical:false},
- {id:'s2',name:'Cloud Notes Sync',info:'HKCU Run · Atelier Software',on:false,admin:false,critical:false}
+ {id:'s0',name:'SecurityHealth',publisher:'Microsoft Corporation',info:'HKLM Run · Microsoft Corporation · C:\\Windows\\System32\\SecurityHealthSystray.exe',source:'HklmRun',sig:'signed',canToggle:true,isMicrosoft:true,readOnly:false,on:true,admin:true,critical:true},
+ {id:'s1',name:'Orbit Launcher',publisher:'Orbit Interactive',info:'HKCU Run · Orbit Interactive · C:\\Apps\\Orbit\\launcher.exe --tray',source:'HkcuRun',sig:'signed',canToggle:true,isMicrosoft:false,readOnly:false,on:true,admin:false,critical:false},
+ {id:'s2',name:'Cloud Notes Sync',publisher:'Atelier Software',info:'HKCU Run · Atelier Software · C:\\Apps\\CloudNotes\\sync.exe',source:'HkcuRun',sig:'unsigned',canToggle:true,isMicrosoft:false,readOnly:false,on:false,admin:false,critical:false},
+ {id:'s3',name:'LegacyUpdater',publisher:'',info:'ScheduledTask · \\LegacyUpdater · C:\\Tools\\updater.exe --logon',source:'ScheduledTask',sig:'unsigned',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:true,critical:false}
 ]
 const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:false,tray:false,profile:'Basic',
  time:'10:00',schedule:'Off',portable:true,recovery:false,rules:[]}
 let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
-type Params={offset?:number,confirmed?:boolean,direct?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+type Params={offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -292,7 +295,9 @@ async function dispatch(method:string,p:Params){
    aiDirect=!!p.direct;plan=p.ids??[];return {planId:method,direct:aiDirect}
  case 'cleanup.prepare':
    cleanupDirect=!!p.direct;plan=p.ids??[];return {planId:method}
- case 'dev.inspect.prepare':case 'dev.prepare':case 'sweeper.prepare':
+ case 'dev.prepare':
+   devDryRun=!!p.dryRun;plan=p.ids??[];return {planId:method}
+ case 'dev.inspect.prepare':case 'sweeper.prepare':
    plan=p.ids??[];return {planId:method}
  case 'ai.execute':{
    const selected=new Set(plan)
@@ -357,6 +362,7 @@ async function dispatch(method:string,p:Params){
      return 'ok'
    }
    if(action==='uninstall')return {rows:leftoverEntries.filter(available),scanFailed:false}
+   if(action==='preview')return {appName:'Studio Editor',count:1,totalBytes:420*MB,entries:[{path:'AppData\\Local\\StudioEditor',bytes:420*MB,files:84}]}
    if(action==='copy'){
      const row=[...wingetBase.map(x=>({...x,manager:'WinGet'})),...extraPackages].find(x=>x.id===ids[0])
      if(!row)throw new Error()
@@ -461,9 +467,9 @@ async function dispatch(method:string,p:Params){
    if(p.tab==='undo')return undoEntries.filter(available)
    if(p.tab==='storage')return {...system,worker:'',rows:[]}
    if(p.tab==='apps')return {worker:'',rows:[
-     {id:'a0',name:'Studio Editor',info:'Northwind Labs · 4.2.1',date:'2026-03-14',sort:'20260314',bytes:2*GB},
-     {id:'a1',name:'Orbit Launcher',info:'Orbit Interactive · 2.8.0',date:'2026-02-28',sort:'20260228',bytes:GB},
-     {id:'a2',name:'Vector Tools',info:'Atelier Software · 1.9.4',date:'2026-01-19',sort:'20260119',bytes:680*MB}
+     {id:'a0',name:'Studio Editor',scope:'HKLM 64',info:'Northwind Labs · 4.2.1 · HKLM 64',date:'2026-03-14',sort:'20260314',bytes:2*GB},
+     {id:'a1',name:'Orbit Launcher',scope:'HKCU',info:'Orbit Interactive · 2.8.0 · HKCU',date:'2026-02-28',sort:'20260228',bytes:GB},
+     {id:'a2',name:'Vector Tools',scope:'HKLM 32',info:'Atelier Software · 1.9.4 · HKLM 32',date:'2026-01-19',sort:'20260119',bytes:680*MB}
    ]}
    if(p.tab==='center'){
     const start=generation
@@ -480,7 +486,8 @@ async function dispatch(method:string,p:Params){
      const rows=failed?[]:(systemSources.includes(name)
       ?systemBase.filter(x=>x.manager===name&&!systemUpdated.has(x.id))
       :(name==='WinGet'?wingetBase.map(x=>({...x,manager:name})):extraPackages.filter(x=>x.manager===name)).filter(x=>!wingetUpdated.has(x.id)).map(decorateDemoRow))
-     const batch=failed?{manager:name,state:'TimedOut',rows:[]}:{manager:name,rows}
+     const batch=failed?{manager:name,state:'TimedOut',rows:[]}:
+       hook.cached&&['Windows Update','Drivers'].includes(name)?{manager:name,state:'Partial',reason:'Cached Windows Update results',rows}:{manager:name,rows}
      emit('source.ready',batch)
      batches.push(batch)
     }
@@ -531,7 +538,15 @@ async function dispatch(method:string,p:Params){
    return r
  }
  case 'dev.scan':return {errors:0,skipped:0,page:page(projects.filter(available)),scanId:'dev',containers:{disks:[]}}
- case 'dev.execute':return move(projects,plan,'Build')
+ case 'dev.execute':{
+   if(devDryRun){
+    const picked=projects.filter(x=>plan.includes(x.id)&&available(x))
+    devDryRun=false;plan=[]
+    return {bytes:sum(picked),skipped:0,dryRun:true,seconds:.2}
+   }
+   devDryRun=false
+   return move(projects,plan,'Build')
+ }
  case 'dev.inspect.execute':return move(devCaches.filter(x=>!x.readOnly),plan,'Build')
  case 'dev.inspect':{
    const caches=devCaches.filter(available)
@@ -540,8 +555,14 @@ async function dispatch(method:string,p:Params){
    return {scanId:'dev',dockerSummary:null,totalVhdxBytes:sum(virtual),totalCacheBytes:sum(roots),
     skipped:0,errors:0,rows:[...virtual,...caches]}
  }
- case 'duplicates.pick':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
- case 'unlock.pick':return {id:'sample',name:'Replay.mp4',rows:[]}
+ case 'duplicates.pick':case 'duplicates.fromDisk':case 'downloads':case 'documents':case 'pictures':return copies.every(available)?[{hash:'9c841b30',rows:copies}]:[]
+ case 'unlock.pick':case 'unlock.refresh':return {id:'sample',name:'Replay.mp4',rows:[]}
+ case 'updates.copy':{
+   const cmd=lastUpdate?.command??''
+   if(!cmd)throw -32000
+   await navigator.clipboard?.writeText(cmd).catch(()=>{})
+   return true
+ }
  case 'updates.auto':return autoUpdates=!autoUpdates
  case 'updates.check':{
    const hook=(globalThis as any).__updateMock??{}

@@ -15,13 +15,14 @@ internal static class StartupApproval {
         return remaining>0 && remaining<=ApprovalTimeoutSeconds+60;
     }
 
-    internal static async Task<bool> Start(StartupItem item,bool ru,bool privacy=false) {
+    internal static async Task<bool> Start(StartupItem item,bool ru,bool privacy=false,System.Threading.CancellationToken token=default) {
         if(item.IsCritical || !item.RequiresAdmin)throw new InvalidOperationException();
         long deadline=DateTimeOffset.UtcNow.AddSeconds(ApprovalTimeoutSeconds).ToUnixTimeSeconds();
         using var child=Process.Start(new ProcessStartInfo(Environment.ProcessPath,
             "--startup-approved "+Fingerprint(item)+" "+L.Code+" "+deadline+(privacy?" private":"")){
             UseShellExecute=true,Verb="runas",WorkingDirectory=Environment.SystemDirectory})??throw new InvalidOperationException();
-        using var timeout=new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(ApprovalTimeoutSeconds));
+        using var timeout=System.Threading.CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(ApprovalTimeoutSeconds));
         await child.WaitForExitAsync(timeout.Token);
         if(child.ExitCode!=0)throw new InvalidOperationException();
         return true;
@@ -91,6 +92,7 @@ internal static class StartupApproval {
         if(!IsDeadlineValid(deadline,DateTimeOffset.UtcNow))return 3;
         try {
             var configs=StartupManager.BuildDefaultConfigs().Where(c=>c.RequiresAdmin &&
+                !string.IsNullOrEmpty(c.ApprovedSubKey) &&
                 c.Hive==Microsoft.Win32.RegistryHive.LocalMachine).ToArray();
             var manager=new StartupManager(configs,StartupManager.IsCurrentProcessElevated);
             StartupItem Find()=>manager.LoadAll().Single(x=>!x.IsCritical && Fingerprint(x)==args[1]);

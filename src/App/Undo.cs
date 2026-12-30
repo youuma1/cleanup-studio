@@ -56,10 +56,10 @@ internal sealed partial class Shell {
         history.Save(log);
         return "ok";
     }
-    async Task<string> Toggle(StartupItem item,DateTime? undo){
+    async Task<string> Toggle(StartupItem item,DateTime? undo,CancellationToken token=default){
         var manager=new StartupManager();
         return await ToggleCore(item,undo,manager.LoadAll,async current=>{
-            if(current.RequiresAdmin)await StartupApproval.Start(current,Ru,prefs.Privacy);
+            if(current.RequiresAdmin)await StartupApproval.Start(current,Ru,prefs.Privacy,token);
             else manager.SetEnabled(current,!current.Enabled);
         },startupLog);
     }
@@ -102,7 +102,7 @@ internal sealed partial class Shell {
     }
     async Task<object> Rollback(UndoRow row,CancellationToken token){
         if(row.Kind=="startup"){
-            string s=await Toggle(row.Startup,row.Utc);
+            string s=await Toggle(row.Startup,row.Utc,token);
             auditLog.Append("undo",1,0,s,true,"startup");
             return new {status=s};
         }

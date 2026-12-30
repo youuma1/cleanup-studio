@@ -134,7 +134,62 @@ internal static class UpdateAdvisorTests {
               Shell.HubPlan.ValidRows(Shell.HubAction.Import,["bundle"]),
             "HubPlan validates skip, local pin/unpin and bundle export/import");
         check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":97,"method":"hub.prepare","params":{"action":"skip","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare"&&
-              Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":98,"method":"hub.prepare","params":{"action":"import","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare",
-            "RPC accepts hub.prepare skip and import actions");
+              Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":98,"method":"hub.prepare","params":{"action":"import","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare"&&
+              Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":99,"method":"hub.prepare","params":{"action":"preview","ids":["11111111-1111-1111-1111-111111111111"]}}""").Method=="hub.prepare",
+            "RPC accepts hub.prepare skip, import and preview actions");
+
+        var appFixture=new InstalledAppEntry{DisplayName="DemoApp",Publisher="Acme",DisplayVersion="1.0",Scope="HKLM 64"};
+        check(Shell.HubPlan.ValidRows(Shell.HubAction.Preview,[appFixture])&&
+              Shell.HubPlan.ValidRows(Shell.HubAction.Export,[appFixture]),
+            "HubPlan validates read-only leftover preview and installed apps export");
+        var showParsed=WinGet.ParseShowOutput("Acme.App","Publisher: Acme\nVersion: 2.1.0\nRelease Notes Url: https://example.org/notes\nRelease Notes:\n  - Fixed crash\n  - Faster startup\nLicense: MIT\n",0);
+        check(showParsed.Success&&showParsed.ReleaseNotesUrl=="https://example.org/notes"&&
+              showParsed.ReleaseNotes.Contains("Fixed crash")&&showParsed.ReleaseNotes.Contains("Faster startup")&&showParsed.License=="MIT",
+            "WinGet.ParseShowOutput extracts multi-line Release Notes and ReleaseNotesUrl cleanly");
+
+        // 8. Regression checks: Cargo v-prefix dedup, path-before-classification masking, Scoop status prose, localized WinGet rows/pins, queue resilience
+        var cargoV=new Package{Manager="Cargo",Source="Cargo",Id="ripgrep",Name="ripgrep",Installed="v14.0.0",Available="v14.1.0"};
+        var wingetPlain=new Package{Manager="WinGet",Source="winget",Id="BurntSushi.ripgrep.MSVC",Name="ripgrep",Installed="14.0.0",Available="14.1.0"};
+        check(UpdateAdvisor.AnnotateDuplicates([wingetPlain,cargoV]).TryGetValue(wingetPlain.Key,out var vOwner)&&vOwner=="Cargo",
+            "Deduplication strips leading v-prefix on Cargo versions");
+        var falseAdmin=UpdateAdvisor.ClassifyError(pkgs[1],PackageUpdateState.Failed,1,@"Build failed in C:\Users\Administrator\source\proj\file.rs");
+        var falseRate=UpdateAdvisor.ClassifyError(pkgs[1],PackageUpdateState.Failed,1,"Install error code 0x80070429");
+        check(falseAdmin.ReasonCode!="adminRequired"&&!falseAdmin.SafeDetail.Contains("Administrator")&&falseRate.ReasonCode!="rateLimited",
+            "ClassifyError masks paths before matching adminRequired and avoids non-HTTP 429 false positives");
+        foreach(string user in new[]{"Admin","Administrator","Denied","Error"}){
+            var diagnosis=UpdateAdvisor.ClassifyError(pkgs[1],PackageUpdateState.Failed,1,$@"Failed at C:\Users\{user}\cache\pkg.bin");
+            check(diagnosis.ReasonCode!="adminRequired"&&!diagnosis.SafeDetail.Contains(user,StringComparison.Ordinal),"Mask before classification "+user);
+        }
+        var color=UpdateSources.Parse("VS Code",new WinGetOutput{Output="\ufeff\u001b[33mpublisher.test@1.2.3-beta\u001b[0m",Error="warning"});
+        check(color.Error==null&&color.Rows.Single().Installed=="1.2.3-beta","Strip BOM and terminal colors before parsing editor inventory");
+        var pip=UpdateSources.Parse("pip",new WinGetOutput{Output="\u001b[32m[]\u001b[0m",Error="warning"});
+        check(pip.Error==null&&pip.Rows.Length==0,"ANSI wrappers do not break JSON or merge stderr");
+        var scoopOk=UpdateSources.Parse("Scoop",new WinGetOutput{ExitCode=0,Output="Scoop is up to date.\r\nEverything is ok!\r\n"});
+        check(scoopOk.Error==null&&scoopOk.Rows.Length==0,
+            "Scoop status prose lines do not trigger parse errors");
+        check(WinGet.ParsePinList("Es wurden keine Pins gefunden.",1).Pins.Count==0&&
+              WinGet.ParsePinList("Aucun \u00e9pinglage trouv\u00e9.",1).Pins.Count==0&&
+              WinGet.ParsePinList("\u30d4\u30f3\u304c\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f\u3002",1).Pins.Count==0&&
+              WinGet.ParsePinList("\u672a\u627e\u5230\u56fa\u5b9a\u3002",1).Pins.Count==0,
+            "WinGet.ParsePinList recognizes empty pin lists across locales");
+        string ruScopeTable=
+            "Имя    ИД              Версия  Доступно  Источник  Область\r\n"+
+            "-----------------------------------------------------------------\r\n"+
+            "Git    Git.Git         2.47.0  2.48.0    winget    пользователь\r\n";
+        var parsedRu=WinGet.Parse(ruScopeTable,0,false);
+        check(parsedRu.Packages.Count==1&&parsedRu.Packages[0].Id=="Git.Git"&&parsedRu.Packages[0].Source=="winget"&&parsedRu.Packages[0].Scope=="User",
+            "WinGet.Parse preserves 6-column localized trailing scope");
+        var qRes=WinGet.RunQueue(
+            [new Package{Manager="WinGet",Source="winget",Id="Demo.A",Name="a"},new Package{Manager="WinGet",Source="winget",Id="Demo.B",Name="b"}],
+            default,null,
+            (args,_)=>args.Contains("Demo.A")?new WinGetOutput{ExitCode=3010}:new WinGetOutput{ExitCode=0});
+        check(qRes.Count==1&&qRes[0].State==PackageUpdateState.RebootRequired&&qRes[0].StopQueue,
+            "WinGet.RunQueue handles 3010 reboot-required exit code and halts queue");
+        var qStale=WinGet.RunQueue(
+            [new Package{Manager="WinGet",Source="winget",Id="Demo.Stale",Name="stale"},new Package{Manager="WinGet",Source="winget",Id="Demo.Ok",Name="ok"}],
+            default,null,
+            (args,_)=>args.Contains("Demo.Stale")?throw new InvalidOperationException("staleItem"):new WinGetOutput{ExitCode=0});
+        check(qStale.Count==2&&qStale[0].State==PackageUpdateState.Failed&&!qStale[0].StopQueue&&qStale[1].State==PackageUpdateState.Updated,
+            "WinGet.RunQueue continues remaining packages after a single staleItem error");
     }
 }

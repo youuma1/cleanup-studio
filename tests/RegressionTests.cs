@@ -865,6 +865,36 @@ internal static class RegressionTests {
                 "P.6: StartupApproval.IsDeadlineValid accepts valid window and rejects expired/far-future");
             check(StartupApproval.Run(["--startup-approved",new string('a',64),"en",now.AddSeconds(-10).ToUnixTimeSeconds().ToString()]) is 3 or 5,
                 "P.6: StartupApproval.Run rejects expired deadline");
+
+            string sysNotepad=Path.Combine(Environment.SystemDirectory,"notepad.exe");
+            if(File.Exists(sysNotepad))
+                check(AuthenticodeVerifier.VerifyOffline(sysNotepad)=="signed","AuthenticodeVerifier verifies signed system binary offline");
+            string unsignedBin=Path.Combine(work,"unsigned-probe.exe");
+            File.WriteAllBytes(unsignedBin,new byte[]{0x4D,0x5A,0x90,0x00,0x03,0x00,0x00,0x00});
+            check(AuthenticodeVerifier.VerifyOffline(unsignedBin) is "unsigned" or "invalid","AuthenticodeVerifier flags unsigned PE binary");
+
+            string tasksDir=Directory.CreateDirectory(Path.Combine(work,"fake-tasks")).FullName;
+            File.WriteAllText(Path.Combine(tasksDir,"VendorUpdater"),
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"+
+                "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\n"+
+                "  <RegistrationInfo><Author>Contoso Tools</Author></RegistrationInfo>\n"+
+                "  <Triggers><LogonTrigger><Enabled>true</Enabled></LogonTrigger></Triggers>\n"+
+                "  <Settings><Enabled>true</Enabled></Settings>\n"+
+                "  <Actions><Exec><Command>\""+unsignedBin+"\"</Command><Arguments>--silent</Arguments></Exec></Actions>\n"+
+                "</Task>");
+            File.WriteAllText(Path.Combine(tasksDir,"DailyBackup"),
+                "<Task><Triggers><TimeTrigger/></Triggers><Actions><Exec><Command>cmd.exe</Command></Exec></Actions></Task>");
+            File.WriteAllText(Path.Combine(tasksDir,"MaliciousDtd"),
+                "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///c:/windows/win.ini\">]><Task><Triggers><LogonTrigger/></Triggers><Actions><Exec><Command>&xxe;</Command></Exec></Actions></Task>");
+
+            var taskMgr=new StartupManager([new StartupSourceConfig{TasksRootPath=tasksDir,Source=StartupSource.ScheduledTask,RequiresAdmin=true}],()=>false);
+            var taskItems=taskMgr.LoadAll();
+            check(taskItems.Length==1&&taskItems[0].Name=="VendorUpdater"&&taskItems[0].Source==StartupSource.ScheduledTask&&
+                !taskItems[0].CanToggle&&taskItems[0].Publisher=="Contoso Tools"&&taskItems[0].SignatureStatus is "unsigned" or "invalid"&&
+                !taskItems[0].IsMicrosoft,
+                "StartupManager loads logon ScheduledTask XML, ignores non-logon/DTD tasks, and verifies signature offline");
+            check(!Shell.HubPlan.ValidRows(Shell.HubAction.Toggle,[taskItems[0]]),
+                "Read-only ScheduledTask cannot be toggled via HubPlan");
         }
     }
 }

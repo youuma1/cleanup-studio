@@ -9,7 +9,7 @@
  type Scan={scanId:string,folder:string,inspectedBytes?:number,totalBytes:number,skipped:number,errors:number,rows:Row[]}
  type Outcome={declined?:boolean,bytes:number,quarantined:number,skipped:number,seconds:number}
 
- let {ru,privacy,size,badge,busy=$bindable(),disabled}:{ru:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
+ let {privacy,size,badge,busy=$bindable(),disabled}:{privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
  import {t} from './locale.svelte'
 
  let minDays=$state(30)
@@ -109,7 +109,7 @@
  {#if visible.length&&!selected.length}<button disabled={!!busy} onclick={()=>selected=visible.map(r=>r.id)}>{t('Select all')}</button>{/if}
  <input class="field" type="search" aria-label={t('Search')} disabled={privacy||!!busy} placeholder={t('Search')} bind:value={query} oninput={()=>selected=[]}/>
  <select aria-label={t('Sort by')} bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest')}</option><option value="name">{t('Name')}</option></select>
- <label><input type="checkbox" class="switch" disabled={privacy} bind:checked={grouped}/>{t('Group similar names')}</label>
+ <label><input type="checkbox" role="switch" aria-checked={grouped} class="switch" disabled={privacy} bind:checked={grouped}/>{t('Group similar names')}</label>
  <select disabled={!!busy} bind:value={minDays} onchange={runScan} aria-label={t('Older than')}>
   <option value={30}>{t('Older than 30 days')}</option>
   <option value={60}>{t('Older than 60 days')}</option>
@@ -129,7 +129,7 @@
  {#if scan?.rows.some(r=>r.category==='installer')}
   <button type="button" disabled={!!busy} onclick={()=>{category='installer';selected=(scan?.rows??[]).filter(r=>r.category==='installer').map(r=>r.id)}}>{t('Old installers')}</button>
  {/if}
- {#if scan}<small>{t('Scanned')} · {size(scan.inspectedBytes??scan.totalBytes)} → {t('After filters')} · {visible.length.toLocaleString()} · {size(shown)}</small>{/if}
+ {#if scan}<small>{t('Scanned')} · {size(scan.inspectedBytes??scan.totalBytes)} → {t('After filters')} · {visible.length.toLocaleString(document.documentElement.lang)} · {size(shown)}</small>{/if}
 </div>
 
 {#if scan}
@@ -159,7 +159,7 @@
  {#if selected.length}
   <div class="action-dock sweep-dock">
    <div class="dock-start">
-    <b>{t("Selected")} · {selected.length.toLocaleString()} · {size(selectedBytes)}</b>
+    <b>{t("Selected")} · {selected.length.toLocaleString(document.documentElement.lang)} · {size(selectedBytes)}</b>
     <button disabled={!!busy} onclick={()=>selected=[]}>{t('Clear')}</button>
    </div>
    <div class="dock-center">

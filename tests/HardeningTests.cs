@@ -639,9 +639,9 @@ internal static class HardeningTests {
         var codiumRows=Inventory("VSCodium","esbenp.prettier-vscode@11.0.0\n");
         var ps7Rows=Inventory("PowerShell 7","""[{"name":"PSReadLine","version":"2.3.5"}]""");
         check(cursorRows.Rows.Single() is {Manager:"Cursor",Id:"ms-python.python",Installed:"2026.2.0",Available:""}&&
-              UpdateSources.CommandPreview(cursorRows.Rows.Single())=="cursor --install-extension ms-python.python"&&
+              UpdateSources.CommandPreview(cursorRows.Rows.Single())=="cursor --install-extension ms-python.python --force"&&
               codiumRows.Rows.Single() is {Manager:"VSCodium",Id:"esbenp.prettier-vscode",Installed:"11.0.0",Available:""}&&
-              UpdateSources.CommandPreview(codiumRows.Rows.Single())=="codium --install-extension esbenp.prettier-vscode"&&
+              UpdateSources.CommandPreview(codiumRows.Rows.Single())=="codium --install-extension esbenp.prettier-vscode --force"&&
               ps7Rows.Rows.Single() is {Manager:"PowerShell 7",Id:"PSReadLine",Installed:"2.3.5",Available:""}&&
               UpdateSources.CommandPreview(ps7Rows.Rows.Single()).StartsWith("pwsh -NoProfile -Command \"Update-Module -Name PSReadLine ",StringComparison.Ordinal),
             "Cursor, VSCodium and PowerShell 7 parse inventories and build safe command previews");
@@ -673,9 +673,9 @@ internal static class HardeningTests {
             "Insiders requires a matching CLI beside the editor");
         Touch(Path.Combine(insiders,@"abcdef0123\resources\app\out\cli.js"));
         var ext=Inventory("VS Code Insiders","ms-python.python@2026.1.0\n").Rows.Single();
-        check(UpdateSources.CommandPreview(ext)=="code-insiders --install-extension ms-python.python"&&
-            UpdateSources.InstallPreview(ext.Manager,ext.Id)==UpdateSources.CommandPreview(ext)&&
-            UpdateSources.Arguments(ext.Manager,ext).SequenceEqual(new[]{"--install-extension","ms-python.python"}),
+        check(UpdateSources.CommandPreview(ext)=="code-insiders --install-extension ms-python.python --force"&&
+            UpdateSources.InstallPreview(ext.Manager,ext.Id)=="code-insiders --install-extension ms-python.python"&&
+            UpdateSources.Arguments(ext.Manager,ext).SequenceEqual(new[]{"--install-extension","ms-python.python","--force"}),
             "Insiders inventory uses a separate editor and exact arguments");
         check(Inventory("VS Code Insiders","--bad.option@1.2.3\n") is {Rows.Length:0,Error:"Partial"},
             "Insiders rejects option-like extension names");
@@ -767,7 +767,63 @@ internal static class HardeningTests {
               !Shell.HubPlan.ValidRows(Shell.HubAction.Move,["not-a-scan-entry"])&&
               Shell.HubPlan.ValidRows(Shell.HubAction.Export,["export"]),
             "Typed HubPlan rejects unknown actions and mismatched row contracts");
+
+        // Regression checks: hardlink quarantine breaks link cleanly, ProtectedPaths ancestor check, HoldDirectory trailing slash, human size & localized VSS parsing
+        string hlDir=Directory.CreateDirectory(Path.Combine(dir,"hardlink-quarantine")).FullName;
+        var hlVault=new QuarantineStore(Path.Combine(hlDir,"vault"));
+        string hlOriginal=Path.Combine(hlDir,"orig.txt"),hlAlias=Path.Combine(hlDir,"alias.txt");
+        File.WriteAllText(hlOriginal,"hardlink-payload-123");
+        bool linkCreated=CreateHardLinkW(hlAlias,hlOriginal,IntPtr.Zero);
+        if(linkCreated){
+            var hlScan=FastScanner.Walk(hlDir,new ScanTotals(),default,false,false,DateTime.MinValue,false)
+                .Single(e=>!e.Directory&&e.Path.Equals(hlOriginal,StringComparison.OrdinalIgnoreCase));
+            File.SetAttributes(hlOriginal,FileAttributes.ReadOnly);
+            try {
+                reject(()=>hlVault.QuarantineFile(hlScan,null,QuarantineKind.DiskAnalyzer,default,allowHardLinks:true,allowReadOnly:true),
+                    "Reject shared read-only attributes before mutation");
+                check(File.GetAttributes(hlAlias).HasFlag(FileAttributes.ReadOnly),"Read-only sibling stays protected");
+            } finally {File.SetAttributes(hlOriginal,FileAttributes.Normal);}
+            using(var abort=new System.Threading.CancellationTokenSource()){
+                bool cancelled=false;
+                try {hlVault.QuarantineFile(hlScan,null,QuarantineKind.DiskAnalyzer,abort.Token,allowHardLinks:true,verifyReferences:abort.Cancel);}
+                catch(OperationCanceledException){cancelled=true;}
+                check(cancelled&&File.Exists(hlOriginal)&&File.Exists(hlAlias)&&!Directory.EnumerateFiles(hlVault.ItemsDirectory).Any(),
+                    "Cancellation at hardlink commit preserves both names and removes staging");
+            }
+            var hlEntry=hlVault.QuarantineFile(hlScan,null,QuarantineKind.DiskAnalyzer,default,allowHardLinks:true);
+            string hlPayload=Path.Combine(hlVault.ItemsDirectory,hlEntry.Id);
+            check(!File.Exists(hlOriginal)&&File.Exists(hlAlias)&&File.Exists(hlPayload)&&
+                  FileGuard.OpenRegularRead(hlPayload).Stream is var hlStream && DisposeTrue(hlStream),
+                "Same-volume quarantine of hardlinked file copies+unlinks so vault payload has link count 1");
+            hlVault.RestoreEntry(hlEntry.Id,default);
+            check(File.Exists(hlOriginal)&&File.ReadAllText(hlOriginal)=="hardlink-payload-123",
+                "Hardlinked file quarantined via copy+unlink restores cleanly");
+        }
+        string fakeProtectedRoot=Path.Combine(dir,"protected-parent","wsl-root");
+        Directory.CreateDirectory(fakeProtectedRoot);
+        var snap=new ProtectedPaths.ProtectedRootsSnapshot([fakeProtectedRoot],true,null);
+        reject(()=>ProtectedPaths.EnsureDirectoryAllowed(Path.GetDirectoryName(fakeProtectedRoot),snap),
+            "ProtectedPaths blocks ancestor directory containing a protected root");
+        using(var heldTrailing=FileGuard.HoldDirectory(hlDir+@"\")){
+            check(heldTrailing!=null,"FileGuard.HoldDirectory normalizes trailing backslash on non-root directory");
+        }
+        check(SystemStorageAnalyzer.TryParseHumanSize("1,024 MB",out long mb1024)&&mb1024==1024L*1024*1024&&
+              SystemStorageAnalyzer.TryParseHumanSize("1 024 \u041c\u0411",out long ru1024)&&ru1024==1024L*1024*1024&&
+              SystemStorageAnalyzer.TryParseHumanSize("2,5 Go",out long fr25)&&fr25==(long)(2.5*1024*1024*1024),
+            "SystemStorageAnalyzer parses thousands separators and French Go units");
+        foreach(var (unit,shift) in new[]{("Ko",10),("Mo",20),("Go",30),("To",40)})
+            check(SystemStorageAnalyzer.TryParseHumanSize("1\u202f024\u00a0"+unit,out var bytesFr)&&bytesFr==(1024L<<shift),
+                "French thin and nonbreaking space "+unit);
+        string deVss="Schattenkopie-Speicherassoziation\r\n   F\u00fcr Volume: (C:)\\\\?\\Volume{00000000-0000-0000-0000-000000000001}\\\r\n   Schattenkopie-Speichervolume: (C:)\\\\?\\Volume{00000000-0000-0000-0000-000000000001}\\\r\n   Verwendeter Schattenkopie-Speicherbereich: 512 MB (1%)\r\n   Zugewiesener Schattenkopie-Speicherbereich: 1 GB (2%)\r\n   Maximaler Schattenkopie-Speicherbereich: UNBEGRENZT\r\n";
+        var parsedDeVss=SystemStorageAnalyzer.ParseVssShadowStorage(deVss);
+        check(parsedDeVss.Available&&parsedDeVss.Volumes.Count==1&&parsedDeVss.Volumes[0].Volume=="C:\\"&&
+              parsedDeVss.Volumes[0].UsedBytes==512L*1024*1024&&parsedDeVss.Volumes[0].MaxUnbounded,
+            "ParseVssShadowStorage parses German vssadmin output structurally");
     }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)]
+    static extern bool CreateHardLinkW(string lpFileName,string lpExistingFileName,IntPtr lpSecurityAttributes);
+    static bool DisposeTrue(Stream s){s.Dispose();return true;}
 
     static void StressVault(string dir,Action<bool,string> check){
         var store=new QuarantineStore(Path.Combine(dir,"stress-vault"));

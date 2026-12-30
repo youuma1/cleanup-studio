@@ -95,7 +95,16 @@ internal static partial class AiRadar {
         return "io-error";
     }
 
-    static void ScanOllama(string root,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token){
+    static bool IsValidSha256BlobName(string name){
+        if(string.IsNullOrEmpty(name)||name.Length!=71||!name.StartsWith("sha256-",StringComparison.OrdinalIgnoreCase))return false;
+        for(int i=7;i<71;i++){
+            char c=name[i];
+            if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F')))return false;
+        }
+        return true;
+    }
+
+    static void ScanOllama(string root,long minModelBytes,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token){
         if(!FileGuard.SafeDirectory(root)){result.Skipped++;return;}
         string manifestsDir=Path.Combine(root,"manifests");
         string blobsDir=Path.Combine(root,"blobs");
@@ -111,14 +120,16 @@ internal static partial class AiRadar {
 
         var parsed=new List<(ScanEntry entry,List<string> blobs)>();
         var refCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+        int skippedManifests=0;
         foreach(var entry in manifestEntries){
             token.ThrowIfCancellationRequested();
-            if(!TryParseOllamaManifest(entry.Path,blobsDir,out var blobs)){result.Skipped++;continue;}
+            if(!TryParseOllamaManifest(entry.Path,blobsDir,out var blobs)){result.Skipped++;skippedManifests++;continue;}
             parsed.Add((entry,blobs));
             foreach(var b in blobs){
                 refCounts[b]=refCounts.TryGetValue(b,out var n)?n+1:1;
             }
         }
+        bool completeManifestScan=totals.Errors==0&&totals.Skipped==0&&!totals.RootUnavailable&&skippedManifests==0;
 
         foreach(var (entry,blobs) in parsed){
             token.ThrowIfCancellationRequested();
@@ -176,19 +187,22 @@ internal static partial class AiRadar {
             });
         }
 
-        // Detect interrupted/partial Ollama downloads in blobs/ (e.g. sha256-<hex>-partial) not referenced by any manifest.
+        // Detect interrupted/partial and unreferenced orphan Ollama blobs in blobs/.
+        long minOrphanBytes=Math.Min(Math.Max(1L,minModelBytes),1024L*1024L);
         var blobTotals=new ScanTotals();
         foreach(var blob in FastScanner.Walk(blobsDir,blobTotals,token,false,false,DateTime.MinValue,false)){
             token.ThrowIfCancellationRequested();
             if(blob.Directory||blob.Length<=0)continue;
-            if(!blob.Name.StartsWith("sha256-",StringComparison.OrdinalIgnoreCase)||
-               !blob.Name.Contains("-partial",StringComparison.OrdinalIgnoreCase))continue;
+            if(!blob.Name.StartsWith("sha256-",StringComparison.OrdinalIgnoreCase))continue;
+            bool isPartial=blob.Name.Contains("-partial",StringComparison.OrdinalIgnoreCase);
+            bool isOrphan=!isPartial&&completeManifestScan&&blob.Length>=minOrphanBytes&&IsValidSha256BlobName(blob.Name);
+            if(!isPartial&&!isOrphan)continue;
             if(refCounts.ContainsKey(blob.Path)||!seenPaths.Add(blob.Path))continue;
             result.Items.Add(new AiRadarItem{
                 Platform="Ollama",
                 Kind="incomplete",
-                Format="ollama-partial",
-                Name="Ollama · "+blob.Name,
+                Format=isPartial?"ollama-partial":"ollama-orphan",
+                Name=isPartial?"Ollama · "+blob.Name:"Ollama · "+blob.Name[..Math.Min(19,blob.Name.Length)],
                 Expected=blob,Path=blob.Path,
                 OllamaRoot=root,
                 SizeBytes=blob.Length,
@@ -610,9 +624,9 @@ internal static partial class AiRadar {
         fileName.EndsWith(".onnx.data",StringComparison.OrdinalIgnoreCase)||
         fileName.EndsWith(".onnx_data",StringComparison.OrdinalIgnoreCase);
 
+    static readonly string[] PartialSuffixes=[".part",".download",".tmp",".incomplete"];
     static bool IsPartialWeightDownload(string fileName){
-        string[] partialSuffixes=[".part",".download",".tmp",".incomplete"];
-        foreach(string suffix in partialSuffixes){
+        foreach(string suffix in PartialSuffixes){
             if(!fileName.EndsWith(suffix,StringComparison.OrdinalIgnoreCase))continue;
             string inner=fileName.Substring(0,fileName.Length-suffix.Length);
             if(IsOnnxDataFile(inner))return true;
@@ -689,14 +703,16 @@ internal static partial class AiRadar {
             bool attachProjectors=!inventoryOnly&&ggufModels==1&&projectors.Count>0;
 
             void AddBundle(ScanEntry primary,List<ScanEntry> companions,string format,string displayName,bool isComponent=false,bool forceReadOnly=false){
-                var all=new List<ScanEntry>(1+companions.Count){primary};
-                all.AddRange(companions);
-                foreach(var f in all)if(seenPaths.Contains(f.Path))return;
-                foreach(var f in all){seenPaths.Add(f.Path);consumed.Add(f.Path);}
-                long diskBytes=0,logicalBytes=0;
+                if(seenPaths.Contains(primary.Path))return;
+                foreach(var f in companions)if(seenPaths.Contains(f.Path))return;
+                seenPaths.Add(primary.Path);
+                consumed.Add(primary.Path);
+                long diskBytes=primary.Length,logicalBytes=primary.LogicalBytes;
                 DateTime latest=primary.Written;
-                bool anyCloud=false;
-                foreach(var f in all){
+                bool anyCloud=primary.CloudOnly;
+                foreach(var f in companions){
+                    seenPaths.Add(f.Path);
+                    consumed.Add(f.Path);
                     diskBytes+=f.Length;
                     logicalBytes+=f.LogicalBytes;
                     if(f.Written>latest)latest=f.Written;
@@ -706,7 +722,7 @@ internal static partial class AiRadar {
                 result.Items.Add(new AiRadarItem{
                     Platform=platform,
                     Kind=isComponent?"component":"model",
-                    InventoryOnly=inventoryOnly,
+                    InventoryOnly=inventoryOnly||forceReadOnly,
                     Format=format,
                     Name=displayName,
                     Expected=primary,Path=primary.Path,
@@ -750,13 +766,15 @@ internal static partial class AiRadar {
             }
 
             // 2. ONNX models + external weight data (.onnx.data / .onnx_data / <stem>.data)
+            // Match sidecars by exact graph name. Even a single graph does not own every data file.
+            var weights = onnxFiles.Count==0 ? null : files.Where(f=>IsOnnxDataFile(f.Name)||
+                f.Name.EndsWith(".data",StringComparison.OrdinalIgnoreCase)).ToLookup(f=>f.Name,StringComparer.OrdinalIgnoreCase);
             foreach(var onnx in onnxFiles){
+                token.ThrowIfCancellationRequested();
                 string stem=Path.GetFileNameWithoutExtension(onnx.Name);
-                var dataFiles=files.Where(f=>!consumed.Contains(f.Path)&&(
-                    f.Name.Equals(onnx.Name+".data",StringComparison.OrdinalIgnoreCase)||
-                    f.Name.Equals(stem+".onnx_data",StringComparison.OrdinalIgnoreCase)||
-                    f.Name.Equals(stem+".data",StringComparison.OrdinalIgnoreCase)||
-                    (onnxFiles.Count==1&&IsOnnxDataFile(f.Name)))).ToList();
+                var dataFiles=new List<ScanEntry>();
+                foreach(string name in new[]{onnx.Name+".data",stem+".onnx_data",stem+".data"})
+                    foreach(var f in weights[name])if(!consumed.Contains(f.Path))dataFiles.Add(f);
                 long combinedLogical=onnx.LogicalBytes+dataFiles.Sum(d=>d.LogicalBytes);
                 if(combinedLogical<minBytes)continue;
                 string label=dataFiles.Count>0?$"{onnx.Name} (+ data)":onnx.Name;
@@ -764,20 +782,19 @@ internal static partial class AiRadar {
             }
 
             // 3. Standalone weights (+ exclusive mmproj for single GGUF in directory)
+            List<ScanEntry> empty=[];
             foreach(var (entry,format) in standalone){
-                var companions=new List<ScanEntry>();
                 bool withMmproj=attachProjectors&&format=="gguf";
-                if(withMmproj)companions.AddRange(projectors);
+                var companions=withMmproj?projectors:empty;
                 string label=withMmproj?$"{entry.Name} (+ mmproj)":entry.Name;
                 AddBundle(entry,companions,format,label);
             }
 
-            // 4. Remaining projectors (shared across 2+ GGUFs -> read-only component; orphaned -> deletable component)
+            // 4. Remaining projectors are listed as standalone components so deleting one GGUF never removes a shared projector.
             if(!attachProjectors){
                 foreach(var proj in projectors){
                     if(consumed.Contains(proj.Path))continue;
-                    bool sharedWithModels=inventoryOnly||ggufModels>0;
-                    AddBundle(proj,[],"gguf",proj.Name,isComponent:true,forceReadOnly:sharedWithModels);
+                    AddBundle(proj,[],"gguf",proj.Name,isComponent:true);
                 }
             }
 

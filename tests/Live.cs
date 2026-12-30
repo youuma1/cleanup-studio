@@ -370,34 +370,37 @@ internal static class Live {
                 if(await web.ExecuteScriptAsync("(()=>{const buttons=[...document.querySelectorAll('.presets button')];return buttons.length===2&&buttons.every(b=>b.offsetHeight>=40&&b.offsetHeight<=64)&&document.documentElement.scrollWidth<=innerWidth})()")!="true")
                     throw new Exception("Preset height "+locale);
                 await web.ExecuteScriptAsync("window.testSpace('disk')");
-                await Task.Delay(200);
+                for(int tick=0;tick<100&&await web.ExecuteScriptAsync("!!document.querySelector('section .heading-actions button.primary')")!="true";tick++)await Task.Delay(50);
                 if(await web.ExecuteScriptAsync("document.documentElement.scrollWidth<=innerWidth")!="true")
                     throw new Exception("Disk Space overflow "+locale);
-                await web.ExecuteScriptAsync("""
+                if(await web.ExecuteScriptAsync("""
                     (()=>{
                       const start=performance.now(), host=window.chrome.webview;
                       window.diskTiming=null;
                       const measure=e=>{
-                        const d=e.data.result;
-                        if(!d?.branch)return;
+                        const d=e.data?.result;
+                        if(!Array.isArray(d?.largest)||!Array.isArray(d?.branch?.page?.rows))return;
                         host.removeEventListener('message',measure);
                         const received=performance.now();
-                        requestAnimationFrame(()=>requestAnimationFrame(()=>{
-                          window.diskTiming={rpc:received-start,paint:performance.now()-received,
-                            files:d.largest.length,folders:d.branch.page.rows.length};
-                        }));
+                        const timing={rpc:received-start,paint:null,files:d.largest.length,folders:d.branch.page.rows.length};
+                        window.diskTiming=timing;
+                        requestAnimationFrame(()=>requestAnimationFrame(()=>{timing.paint=performance.now()-received}));
                       };
+                      const b=document.querySelector('section .heading-actions button.primary');
+                      if(!b)return false;
                       host.addEventListener('message',measure);
-                      const b=document.querySelector('section .heading button.primary');
-                      b.disabled=false;b.click();
+                      // Probe mode disables real scans. This test supplies LiveDiskSlice in the host.
+                      b.disabled=false;
+                      b.click();
+                      return true;
                     })()
-                    """);
+                    """)!="true")throw new Exception("Missing X-Ray scan button "+locale);
                 for(int tick=0;tick<100&&await web.ExecuteScriptAsync("!!document.querySelector('.mapModes')")!="true";tick++)await Task.Delay(50);
                 if(await web.ExecuteScriptAsync("document.querySelector('.breakdown')!==null&&document.querySelectorAll('.mapModes button').length===4&&[...document.querySelectorAll('.mapModes button')].every(b=>b.offsetHeight>0&&b.offsetWidth>0)&&document.documentElement.scrollWidth<=innerWidth")!="true")
                     throw new Exception("Map modes "+locale);
                 for(int tick=0;tick<100&&await web.ExecuteScriptAsync("!!window.diskTiming")!="true";tick++)await Task.Delay(20);
                 if(await web.ExecuteScriptAsync("window.diskTiming?.files===100 && window.diskTiming?.folders===50")!="true")
-                    throw new Exception("Disk slice did not reach WebView2");
+                    throw new Exception("Disk slice "+locale+" "+await web.ExecuteScriptAsync("window.diskTiming"));
                 Console.WriteLine("Disk slice (ms) "+await web.ExecuteScriptAsync("window.diskTiming"));
                 Console.WriteLine("Presets and treemap PASS "+locale);
                 await web.ExecuteScriptAsync("document.querySelector('header nav>button:nth-of-type(5)').click()");

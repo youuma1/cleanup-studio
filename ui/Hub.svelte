@@ -6,8 +6,8 @@
  import Tweaks from './Tweaks.svelte'
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
- let {mode,privacy,ru,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,ru:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string}
+ let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
+ type Row={pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,canToggle?:boolean,isMicrosoft?:boolean}
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
@@ -22,7 +22,7 @@
  let checkedAt=$state<number|null>(null)
  let bundlePreview=$state.raw<BundleRow[]>([])
  const sourceBatch=$derived(source?batches.find(b=>b.manager===source):undefined)
- const selectedReason=$derived(sourceBatch?.reason??'')
+ const selectedReason=$derived(sourceBatch?.reason??(!source&&batches.some(b=>b.reason==='Cached Windows Update results')?'Cached Windows Update results':''))
  const failedSources=$derived(batches.filter(b=>b.state==='Failed'||b.state==='TimedOut').map(b=>b.manager))
  let pendingSources=$state.raw<string[]>([])
  let now=$state(Date.now())
@@ -75,7 +75,16 @@
   return open('winget')
  }
  let current=$state<{step:number,total:number,name:string,key?:string}>()
- let paused=$state(false)
+ let paused=$state(false),queueStarted=$state<number|null>(null),queueElapsed=$state(0)
+ let leftoverPreview=$state<{appName:string,count:number,totalBytes:number,entries:{path:string,bytes:number,files:number}[]}|null>(null)
+ let appScope=$state('all')
+ $effect(()=>{
+  if(!current){queueStarted=null;queueElapsed=0;return}
+  if(queueStarted===null)queueStarted=Date.now()
+  const timer=setInterval(()=>{if(queueStarted)queueElapsed=Math.max(0,Math.floor((Date.now()-queueStarted)/1000))},1000)
+  return ()=>clearInterval(timer)
+ })
+ const fmtElapsed=(sec:number)=>Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')
  async function togglePause(){
   if(!current||busy!=='hub')return
   try{
@@ -108,7 +117,7 @@
  const labels=$derived(labelsFor(t))
  const tabs=$derived(mode==='apps'?['apps','winget','left']:mode==='tweaks'?['tweaks','appx']:[])
  const wing=$derived(['winget','pins','history'].includes(tab))
- let showSystem=$state(false)
+ let showSystem=$state(false),hideMicrosoft=$state(false)
  const matched=$derived.by(()=>{
   if(!query.trim())return rows
   const matches=searchMatcher(query)
@@ -124,7 +133,7 @@
   // Exclude numeric downgrades and equivalent versions. Opaque hashes still need manual review in the plan.
   return classifyChange(x)!=='unknown'||![x.installed,x.available].every(v=>/^[vV=]?[0-9]+(?:[.][0-9]+){1,3}$/.test(v!.trim()))
  }
- const startupMatch=(x:Row,k:string)=>k==='all'||(k==='critical'?x.critical:k==='broken'?x.broken:k==='on'?x.on:!x.on)
+ const startupMatch=(x:Row,k:string)=>(!hideMicrosoft||!x.isMicrosoft)&&(k==='all'||(k==='critical'?x.critical:k==='broken'?x.broken:k==='unsigned'?x.sig==='unsigned'||x.sig==='invalid':k==='on'?x.on:!x.on))
  const visible=$derived.by(()=>{
   const list=matched.filter(x=>{
    if(tab==='winget'){
@@ -140,6 +149,13 @@
     if(wingetFilter==='dup')return !!x.duplicateOf
     return true
    }
+   if(tab==='apps'){
+    if(appScope==='64')return x.scope==='HKLM 64'
+    if(appScope==='32')return x.scope==='HKLM 32'
+    if(appScope==='user')return x.scope==='HKCU'
+    if(appScope==='large')return x.bytes>=100*1024*1024
+    return true
+   }
    if(tab==='appx')return filter==='all'?(showSystem||x.risk!=='protected'):x.risk===filter
    return tab!=='startup'||startupMatch(x,filter)
   })
@@ -147,6 +163,7 @@
   if(tab==='apps')list.sort((a,b)=>order==='size'?b.bytes-a.bytes:order==='date'?(b.sort??'').localeCompare(a.sort??''):a.name.localeCompare(b.name))
   return list
  })
+ const appsTotalBytes=$derived(tab==='apps'?visible.reduce((n,x)=>n+(x.bytes>0?x.bytes:0),0):0)
  async function run(fn:()=>Promise<void>,copy=false){
   if(busy)return
   busy='hub';note=details='';refreshError=false
@@ -154,7 +171,7 @@
   finally{current=undefined;busy='';loading=false;paused=false}
  }
  function reset(key:string){
-  tab=key;query='';filter='all';wingetFilter='all';picked=[];rows=[];data=undefined;bundlePreview=[]
+  tab=key;query='';filter='all';appScope='all';wingetFilter='all';picked=[];rows=[];data=undefined;bundlePreview=[];leftoverPreview=null
  }
  function applyCenterMeta(duplicates?:Record<string,string>,runningList?:string[]){
   const runSet=runningList?new Set(runningList):undefined
@@ -290,11 +307,13 @@
   return open('winget')
  }
  const unpinnedVisible=$derived(visible.filter(bulkCandidate))
+ const safeVisible=$derived(unpinnedVisible.filter(x=>['patch','minor'].includes(classifyChange(x))))
+ const hasMajorVisible=$derived(unpinnedVisible.some(x=>classifyChange(x)==='major'))
  const confirmMajorCount=$derived(confirmRows.filter(x=>classifyChange(x)==='major').length)
  const confirmAdminCount=$derived(confirmRows.filter(x=>!!x.mayNeedAdmin).length)
  const confirmRunning=$derived(confirmRows.filter(x=>!!x.running))
  function known(value?:string){
-  return !!value?.trim()&&!['unknown','неизвестно','-','—','?'].includes(value.trim().toLowerCase())
+  return !!value?.trim()&&!value.trim().startsWith('<')&&!['unknown','неизвестно','-','—','?'].includes(value.trim().toLowerCase())
  }
  function hexCode(code?:number){
   return code===undefined||code===null?'':'0x'+(code>>>0).toString(16)
@@ -359,6 +378,7 @@
    const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:{})})
    if(action==='update'){current=undefined;results=result.results??[]}
    if(action==='show'){details=mask(result.details);return}
+   if(action==='preview'){leftoverPreview=result;return}
    if(action==='copy'){note=t('Copied');return}
    if(action==='import'){bundlePreview=result?.entries??[];note=t('Package bundle')+' · '+bundlePreview.length;return}
    if(action==='skip'){patchRow(ids[0],{pinned:true,localPin:true,ignoredVersion:result?.skipped??null,on:true});note=t('Skipped');return}
@@ -408,18 +428,22 @@
    try{await load(tab)}catch{refreshError=true}
   },action==='copy')
  }
- let pending='',pendingQuery='',focusNonce=$state(0)
+ let pending='',pendingQuery='',pendingPreset='',focusNonce=$state(0),presetKey=$state(''),presetNonce=$state(0)
  function flushPending(){
    if(!pending)return
-   const target=pending,q=pendingQuery
-   pending='';pendingQuery=''
-   const applyQuery=()=>{if(q){query=q;focusNonce++}}
+   const target=pending,q=pendingQuery,pr=pendingPreset
+   pending='';pendingQuery='';pendingPreset=''
+   const applyQuery=()=>{
+    if(q){query=q;focusNonce++}
+    if(pr){presetKey=pr;presetNonce++}
+   }
    if(target===tab)applyQuery()
    else void open(target).then(applyQuery)
  }
  export function jump(key:string,value:string){
-   pending=key==='item'?'tweaks':value
+   pending=key==='item'||key==='preset'?'tweaks':value
    pendingQuery=key==='item'?value:''
+   pendingPreset=key==='preset'?value:''
    if(!busy)flushPending()
  }
  onMount(()=>{void open(mode).then(flushPending)})
@@ -443,6 +467,7 @@
        <button disabled={!!busy} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void copyDiagnostics()}}><FileOutput/>{t('Copy diagnostics')}</button>
       </div>
      </details>
+     {#if !manual&&!selection.length&&safeVisible.length&&hasMajorVisible}<button type="button" disabled={!!busy} onclick={()=>act('update',safeVisible.map(x=>x.id))}><Download/>{t('Safe updates')} · {safeVisible.length}</button>{/if}
      {#if !manual&&!selection.length}<button type="button" class="primary active" disabled={!!busy||!unpinnedVisible.length} onclick={()=>act('update',unpinnedVisible.map(x=>x.id))}><Download/>{source||query.trim()||wingetFilter!=='all'?t('Update'):t('Update all')} · {unpinnedVisible.length}</button>{/if}
      <button type="button" class="wg-check" aria-label={t('Check again')} title={t('Check again')} disabled={!!busy} onclick={()=>open('winget')}><RefreshCw/></button>
     </div>
@@ -485,7 +510,7 @@
   {/if}
  </div>
  {#if manual}<p class="wg-warn">{t('No version comparison. The manager checks when you update.')}</p>{/if}
- {#if selectedReason}<p class="wg-warn">{t(selectedReason)}</p>{/if}
+ {#if selectedReason}<p class="wg-warn" role="status">{reasonLabel(selectedReason)}</p>{/if}
  {#if data?.rebootRequired&&!manual}<p class="wg-warn" role="status">{t('Windows restart is pending. Save your work before installing more updates.')}</p>{/if}
  {#if !loading&&missing.length}
   <details class="source-diag" data-source-diag>
@@ -530,7 +555,7 @@
    {/each}
   </article>
  {/if}
- {#if tab==='tweaks'}<Tweaks {privacy} {focusNonce} bind:busy bind:query/>{:else}
+ {#if tab==='tweaks'}<Tweaks {privacy} {focusNonce} {presetKey} {presetNonce} bind:busy bind:query/>{:else}
  {#if wing&&tab!=='winget'}
   <div class="bar">
    <strong>{labels[tab]}</strong>
@@ -596,7 +621,17 @@
  {:else if tab!=='winget'}
   <div class="bar searchbar">
    <input class="field" data-search aria-label={t("Search")} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>{#if tab!=='history'}<b>{visible.length.toLocaleString(document.documentElement.lang)}</b>{/if}
-   {#if tab==='apps'}<select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
+   {#if tab==='apps'}
+    <select aria-label={t('Filter')} bind:value={appScope}>
+     <option value="all">{t('All')}</option>
+     <option value="64">{t('64-bit')}</option>
+     <option value="32">{t('32-bit')}</option>
+     <option value="user">{t('User')}</option>
+     <option value="large">≥ 100 {t('MB')}</option>
+    </select>
+    <select aria-label={t("Sort by")} bind:value={order}><option value="name">{t('Name')}</option><option value="date">{t('Date')}</option><option value="size">{t('Size')}</option></select>
+    {#if appsTotalBytes>0}<small class="checked-age">{size(appsTotalBytes)}</small>{/if}
+    {#if visible.length&&!privacy}<button type="button" class="row-btn" disabled={!!busy} onclick={()=>act('export',visible.map(x=>x.id))}><FileOutput/>{t('Export list')}</button>{/if}
     {:else if tab==='appx'}
      <select aria-label={t('Filter')} bind:value={filter} onchange={()=>picked=[]}>
       {#each ['all','safe','caution'] as risk}
@@ -605,20 +640,39 @@
      </select>
     {:else if tab==='startup'}
     <div class="segmented" data-startup-filters role="group" aria-label={t('Filter')}>
-     {#each ['all','on','off','broken','critical'] as k}
-      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{k==='critical'?t('Critical'):labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
+     {#each ['all','on','off','unsigned','broken','critical'] as k}
+      <button class={{ active: filter===k }} aria-pressed={filter===k} onclick={()=>filter=k}>{k==='critical'?t('Critical'):k==='unsigned'?t('Unsigned'):labels[k]} · {matched.filter(x=>startupMatch(x,k)).length}</button>
      {/each}
     </div>
+    <label class="hide-ms"><input class="switch" type="checkbox" role="switch" aria-checked={hideMicrosoft} bind:checked={hideMicrosoft}/>{t('Hide Microsoft')}</label>
    {/if}
   </div>
   {#if tab==='appx'}
    <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem} onchange={()=>{filter='all';picked=[]}}/>{t('Show Windows system packages')} ({protectedCount})</label>
    <p>{t('Only safe packages can be removed. Reinstall via Store or WinGet.')}</p>{/if}
  {/if}
- {#if tab==='startup'}<p>{t('CompanyName comes from file metadata. The signature is unchecked.')}</p>{/if}
+ {#if tab==='startup'}<p>{t('Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.')}</p>{/if}
  {#if note}<article role="status">{note}</article>{/if}
  {#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}
  {#if details}<article><button onclick={()=>details=''}>{t('Close')}</button><pre>{mask(details)}</pre></article>{/if}
+ {#if leftoverPreview&&tab==='apps'}
+  <article class="wg-results" aria-live="polite">
+   <div class="bar" style="justify-content:space-between;padding:0">
+    <strong>{t('Preview leftovers')} · {mask(leftoverPreview.appName)}{#if leftoverPreview.count>0} · {leftoverPreview.count} · {size(leftoverPreview.totalBytes)}{/if}</strong>
+    <button type="button" onclick={()=>leftoverPreview=null}>{t('Close')}</button>
+   </div>
+   {#if leftoverPreview.entries.length}
+    {#each leftoverPreview.entries as item}
+     <div class="bundle-row">
+      <small>{mask(item.path)}</small>
+      <span>{item.files} · {size(item.bytes)}</span>
+     </div>
+    {/each}
+   {:else}
+    <p>{t('No leftovers found for this app.')}</p>
+   {/if}
+  </article>
+ {/if}
  {#if tab==='winget'}
   {#if data?.state==='missing'}
    <article class="empty-card" data-winget-state="missing">
@@ -632,7 +686,7 @@
     <Illustration kind="search"/>
     <h2>{t('WinGet check failed')}</h2>
     <p>{t('Check App Installer and available sources, then try again.')}</p>
-    {#if ru&&!privacy&&data.detail}<p class="wg-diagnostic">{data.detail}</p>{/if}
+    {#if !privacy&&data.detail}<p class="wg-diagnostic">{data.detail}</p>{/if}
     <button type="button" class="primary active" onclick={()=>open('winget')}><RefreshCw/>{t('Retry')}</button>
    </article>
   {:else if visible.length}
@@ -646,7 +700,7 @@
        <div class="wg-title">
         <b>{mask(x.name)}</b>
         {#if x.system}<span class="pill-badge" style:--tone={x.kind==='driver'?'var(--c-amber)':x.kind==='windows'?'var(--c-sky)':'var(--c-violet)'}>{systemKindLabel(x.kind??'')}</span>{:else if ch==='major'}<span class="pill-badge warn">{t('Major')}</span>{:else if ch==='minor'||ch==='patch'}<span class="pill-badge">{changeLabel(ch)}</span>{/if}
-        {#if x.system&&x.severity}<span class="pill-badge warn">{x.severity}</span>{/if}
+        {#if x.system&&x.severity}<span class="pill-badge warn">{t(x.severity)}</span>{/if}
         {#if x.rebootRequired}<span class="pill-badge warn">{t('May restart')}</span>{/if}
         {#if x.duplicateOf}<span class="pill-badge">{t('Duplicate of {0}',x.duplicateOf)}</span>{/if}
         {#if repeats(x)}<span class="pill-badge warn">{t('Still offered after refresh')}</span>{/if}
@@ -665,7 +719,7 @@
       <p class="wg-version">{#if x.system}{#if known(x.installed)}<span class="old">{x.installed}</span>{:else if x.canInstall}<span class="new">{t('Available')}</span>{/if}{#if x.sizeBytes&&x.sizeBytes>0}<small>{size(x.sizeBytes)}</small>{/if}{:else if manual}{x.installed}{:else if known(x.installed)&&known(x.available)}<span class="old">{x.installed}</span><span aria-hidden="true">→</span><span class="new">{x.available}</span>{:else}{known(x.installed)?x.installed:t('Unknown')} · {known(x.available)?x.available:t('Unknown')}{/if}</p>
       <div class="wg-actions">
        {#if current&&(current.key?current.key===x.key:current.name===x.name)}
-        <div class="inline-progress" role="status">{#if paused}<small>{t('Paused')}</small>{/if}{current.step} / {current.total}<progress aria-label={t('Progress')}></progress></div>
+        <div class="inline-progress" role="status">{#if paused}<small>{t('Paused')}</small>{/if}{current.step} / {current.total}{#if queueElapsed>0}{' · '+fmtElapsed(queueElapsed)}{/if}<progress aria-label={t('Progress')}></progress></div>
         {#if current.total>1&&busy==='hub'}<button type="button" onclick={togglePause}>{paused?t('Resume'):t('Pause')}</button>{/if}
         <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
        {:else if x.system}
@@ -738,6 +792,7 @@
    </div>
    {#if x.bytes!=null}<span>{x.bytes<0||(tab==='apps'&&!x.bytes)?'—':size(x.bytes)}</span>{/if}
    {#if tab==='apps'}
+    <button class="row-btn" disabled={!!busy} onclick={()=>act('preview',[x.id])} title={t('Preview leftovers')}><Info/>{t('Preview leftovers')}</button>
     {#if x.blocked}
      <button class="row-btn" onclick={()=>run(async()=>{await call('readiness.open',{key:'apps'})})} title={t('Settings')}><ExternalLink/>{t('Settings')}</button>
     {:else}
@@ -748,12 +803,19 @@
     {#if x.reversible}<button disabled={!!busy} onclick={()=>act('update',[x.id])}>{t('Undo')} · {x.available}</button>{/if}
    {:else if tab==='startup'}
     <div class="startup-ctrl">
+     {#if x.sig==='signed'}<span class="pill-badge" style:--tone="var(--c-emerald)">{t('Signed')}</span>
+     {:else if x.sig==='unsigned'}<span class="pill-badge warn">{t('Unsigned')}</span>
+     {:else if x.sig==='invalid'}<span class="pill-badge" style:--tone="var(--c-coral)">{t('Invalid signature')}</span>{/if}
      {#if x.broken}<span class="badge warn">{labels.broken}</span>{/if}
-     {#if x.critical}<span class="badge critical">{t('Critical')}</span>{:else if x.admin}<span class="badge uac">HKLM · UAC</span>{/if}
-     <label class="toggle" title={x.critical?t('Protected system startup entry'):x.on?t('Disable startup item'):t('Enable startup item')}>
-      <input type="checkbox" role="switch" class="switch" checked={!!x.on} aria-checked={!!x.on} disabled={x.critical||!!busy} aria-label={mask(x.name)} onchange={e=>{e.currentTarget.checked=!!x.on;void act('toggle',[x.id])}}/>
-      <span class={{ on: x.on }}>{x.on?labels.on:labels.off}</span>
-     </label>
+     {#if x.critical}<span class="badge critical">{t('Critical')}</span>{:else if x.admin&&x.canToggle!==false}<span class="badge uac">HKLM · UAC</span>{/if}
+     {#if x.canToggle===false}
+      <span class="badge">{t('Read only')}</span>
+     {:else}
+      <label class="toggle" title={x.critical?t('Protected system startup entry'):x.on?t('Disable startup item'):t('Enable startup item')}>
+       <input type="checkbox" role="switch" class="switch" checked={!!x.on} aria-checked={!!x.on} disabled={x.critical||!!busy} aria-label={mask(x.name)} onchange={e=>{e.currentTarget.checked=!!x.on;void act('toggle',[x.id])}}/>
+       <span class={{ on: x.on }}>{x.on?labels.on:labels.off}</span>
+      </label>
+     {/if}
     </div>
    {:else if tab==='appx'}{labels[x.risk!]}
 {/if}
@@ -905,6 +967,7 @@
  .inline-progress{display:grid;gap:4px;min-width:100px}
  .inline-progress progress{width:110px}
  [data-startup-filters]{flex-wrap:wrap}
+ .hide-ms{font-size:13px;color:var(--muted);gap:6px;white-space:nowrap}
  .startup-detail summary{cursor:pointer;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
  .startup-detail p{white-space:normal;overflow-wrap:anywhere;user-select:text}
  @media(max-width:1040px){

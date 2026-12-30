@@ -38,10 +38,12 @@
    }
  }
  let copied=$state(false)
+ let copyTimer:number|undefined
+ $effect(()=>{void update;copied=false;clearTimeout(copyTimer)})
  async function copyCommand(){
    if(busy)return
-   copied=false;updateError=''
-   try{await call('updates.copy');copied=true}
+   copied=false;updateError='';clearTimeout(copyTimer)
+   try{await call('updates.copy');copied=true;copyTimer=window.setTimeout(()=>copied=false,2500)}
    catch{updateError=t('Copy failed')}
  }
 
@@ -62,7 +64,7 @@
    :code===-32024?t('Installation changed since the update check. Check again.')
    :code===-32025?t('adminRequired')
    :code===-32026?t('The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.')
-   :code===-32022||code===-32023||code===-32012?t('Use the release page for manual installation.')
+   :code===-32022||code===-32023?t('Use the release page for manual installation.')
    :t('Update failed. Open the release page.')
  }
  function modeLabel(mode?:string){
