@@ -42,6 +42,7 @@
   const timer=setInterval(()=>now=Date.now(),60000)
   return ()=>clearInterval(timer)
  })
+ const inventoryOnly=(x:Row)=>['GitHub Releases','Go','Poetry','vcpkg'].includes(x.manager??'')
  const isManual=(r:Row)=>!r.system&&!!r.manager&&r.manager!=='WinGet'&&!r.available
  function classifyChange(r:Row){
   if(r.change)return r.change
@@ -160,7 +161,7 @@
  const matched=$derived.by(()=>{
   if(!query.trim())return rows
   const matches=searchMatcher(query)
-  return rows.filter(x=>matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??'')+' '+(tab==='winget'?classifyChange(x):'')+' '+(x.duplicateOf??'')))
+  return rows.filter(x=>matches((x.label??x.name)+' '+(x.info??'')+' '+(x.idText??'')+' '+(x.source??'')+' '+(x.manager??'')+' '+(x.env??'')+' '+(tab==='winget'?classifyChange(x):'')+' '+(x.duplicateOf??'')))
  })
  const protectedCount=$derived(matched.filter(x=>x.risk==='protected').length)
  // Remember exact repeated offers only for the lifetime of this view.
@@ -168,7 +169,7 @@
  const offer=(x:Row)=>JSON.stringify([x.key,x.installed,x.available])
  const repeats=(x:Row)=>!!repeated.size&&repeated.has(offer(x))
  function bulkCandidate(x:Row){
-  if(x.system||x.pinned||x.pinsUnknown||x.duplicateOf||x.running||repeats(x)||!known(x.installed)||!known(x.available))return false
+  if(inventoryOnly(x)||x.cached||x.system||x.pinned||x.pinsUnknown||x.duplicateOf||x.running||repeats(x)||!known(x.installed)||!known(x.available))return false
   // Exclude numeric downgrades and equivalent versions. Opaque hashes still need manual review in the plan.
   return classifyChange(x)!=='unknown'||![x.installed,x.available].every(v=>/^[vV=]?[0-9]+(?:[.][0-9]+){1,3}$/.test(v!.trim()))
  }
@@ -332,7 +333,7 @@
   const onBatch=(e:Event)=>{
    const batch=(e as CustomEvent<Batch>).detail
    pendingSources=pendingSources.filter(name=>name!==batch.manager)
-   if(!targets){showingCached=false;receive(batch)}
+   if(!targets){receive(batch);showingCached=rows.some(x=>x.cached)}
   }
   events.addEventListener('source.plan',onPlan)
   events.addEventListener('updates.batch',onBatch)
@@ -476,7 +477,7 @@
   }
   return reason&&hints[reason]?t(hints[reason]):''
  }
- function eligible(x:Row){return tab==='left'&&!privacy||tab==='winget'&&!x.system&&!x.pinsUnknown&&!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')||tab==='appx'&&x.risk==='safe'}
+ function eligible(x:Row){return tab==='left'&&!privacy||tab==='winget'&&!x.cached&&!inventoryOnly(x)&&!x.system&&!x.pinsUnknown&&!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')||tab==='appx'&&x.risk==='safe'}
  const selection=$derived.by(()=>{
   const ids=new Set(picked)
   return ids.size?visible.filter(x=>eligible(x)&&ids.has(x.id)):[]
@@ -487,7 +488,7 @@
   picked=picked.filter(x=>x!==id)
  }
  async function act(action:string,ids=selection.map(x=>x.id),single=false){
-  if(!ids.length)return
+  if(!ids.length||ids.some(id=>id.startsWith('cached:')))return
   if(busy||confirmation?.open)return
   if(action==='update'){
    const wanted=new Set(ids)
@@ -939,8 +940,8 @@
        </div>
        {#if current.total>1&&busy==='hub'}<button type="button" onclick={togglePause}>{paused?t('Resume'):t('Pause')}</button>{/if}
        <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
-      {:else if x.system}
-       {#if x.canInstall}
+      {:else if x.system||inventoryOnly(x)}
+       {#if x.system&&x.canInstall}
         <button type="button" disabled={!!busy} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{x.kind==='windows'||x.kind==='driver'?t('Install'):t('Update')}</button>
        {:else}
         <span class="wg-readonly">{t('Read only')}</span>

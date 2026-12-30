@@ -221,7 +221,8 @@ let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
 const boots=[new Date(Date.now()-86400000).toISOString(),new Date().toISOString()]
 let filters:{depth:number,id:string,name:string,mask:string,path:string,days:number,enabled:boolean}[]=[]
-type Params={store?:string,date?:string,depth?:number,profiles?:string[],mask?:string,days?:number,enabled?:boolean,slot?:number,selection?:string[],offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
+const tracked=new Map<string,{repo:string,installedTag?:string}>()
+type Params={repo?:string,installedTag?:string,store?:string,date?:string,depth?:number,profiles?:string[],mask?:string,days?:number,enabled?:boolean,slot?:number,selection?:string[],offset?:number,confirmed?:boolean,direct?:boolean,dryRun?:boolean,save?:boolean,preview?:boolean,action?:string,planId?:string,markdown?:boolean,private?:boolean,name?:string,text?:string,a?:string,b?:string,drive?:string,ids?:string[],sources?:string[],id?:string,mode?:string,tab?:string,lang?:string,theme?:string,privacy?:boolean,profile?:number}
 async function dispatch(method:string,p:Params){
  if(method.startsWith('tweaks.'))return simulate(method,p,prefs.privacy)
  switch(method){
@@ -551,6 +552,15 @@ async function dispatch(method:string,p:Params){
    }
    return simulated()
  }
+ case 'hub.cache':return {cached:false}
+ case 'hub.github.list':return [...tracked.values()]
+ case 'hub.github.add':
+  if(p.repo)tracked.set(p.repo.toLowerCase(),{repo:p.repo,installedTag:p.installedTag})
+  return [...tracked.values()]
+ case 'hub.github.remove':
+  if(p.repo)tracked.delete(p.repo.toLowerCase())
+  return [...tracked.values()]
+ case 'hub.refreshIndexes':simulated(prefs.dict['Demo only. No file was saved.']);return {ok:false}
  case 'hub.list':{
    if(p.tab==='undo')return undoEntries.filter(available)
    if(p.tab==='storage')return {...system,worker:'',rows:[]}
@@ -568,7 +578,7 @@ async function dispatch(method:string,p:Params){
     const names=Array.isArray(p.sources)&&p.sources.length?allNames.filter(n=>p.sources!.includes(n)):allNames
     emit('source.plan',{sources:names,total:names.length})
     for(const name of names){
-     await new Promise(resolve=>setTimeout(resolve,hook.delay??65))
+     const started=performance.now();await new Promise(resolve=>setTimeout(resolve,hook.delay??65))
      if(start!==generation)throw -32800
      const failed=failSet.has(name)
      const rows=failed?[]:(systemSources.includes(name)
@@ -576,7 +586,8 @@ async function dispatch(method:string,p:Params){
       :(name==='WinGet'?wingetBase.map(x=>({...x,manager:name})):extraPackages.filter(x=>x.manager===name)).filter(x=>!wingetUpdated.has(x.id)).map(decorateDemoRow))
      const batch=failed?{manager:name,state:'TimedOut',rows:[]}:
        hook.cached&&['Windows Update','Drivers'].includes(name)?{manager:name,state:'Partial',reason:'Cached Windows Update results',rows}:{manager:name,rows}
-     emit('source.ready',batch)
+     Object.assign(batch,{tier:systemSources.includes(name)?'system':name==='WinGet'?'app':['uv','pipx','.NET','Cargo'].includes(name)?'cli':'ecosystem',elapsedMs:Math.round(performance.now()-started),environments:name==='pip'?['Python 3.12','Python 3.13']:[]})
+     emit('updates.batch',batch)
      batches.push(batch)
     }
     return {worker:'bundle',checkedAt:new Date().toISOString(),batches,missing:demoMissingSources,rebootRequired:systemBase.some(x=>x.kind==='windows'&&!systemUpdated.has(x.id))}
