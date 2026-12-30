@@ -303,6 +303,18 @@ internal sealed partial class Shell {
                     CopyTextToClipboard(StorageReport.Render(mask||prefs.Privacy,p.GetProperty("markdown").GetBoolean(),
                         volumes,space.Disk,space.Diff,aiItems.Values,devInspectItems.Values));
                     result=true;break;
+                case "disk.exportSlice" when !probe:{
+                    if(workflow.Busy||space.Busy||prefs.Privacy)throw new InvalidOperationException();
+                    var ids=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).Distinct().ToArray();
+                    var slice=space.SliceRows(ids);
+                    if(slice.Length==0)throw new InvalidOperationException();
+                    using var dialog=new SaveFileDialog{Filter="CSV|*.csv|JSON|*.json",FileName="CleanupStudio-disk-slice.csv",DereferenceLinks=false};
+                    if(dialog.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
+                    bool isCsv=!string.Equals(Path.GetExtension(dialog.FileName),".json",StringComparison.OrdinalIgnoreCase);
+                    string body=StorageReport.RenderSlice(slice,isCsv,prefs.Privacy);
+                    await Task.Run(()=>FileGuard.WriteNewText(dialog.FileName,isCsv?".csv":".json",body));
+                    result=true;break;
+                }
                 case "shell.openApprovedLocation" or "shell.copyPath" or "disk.exclude" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     result=ActOnLocation(req);break;

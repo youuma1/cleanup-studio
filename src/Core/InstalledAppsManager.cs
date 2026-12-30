@@ -468,11 +468,7 @@ namespace CleanupStudio {
             return new AppFootprint(installBytes+appDataBytes,installBytes,appDataBytes,files,truncated);
         }
 
-        static string CsvCell(string raw) {
-            string s=SupportDiagnostics.DisplayLine(raw);
-            if(s.TrimStart() is ['=' or '+' or '-' or '@',..] || raw is ['\t' or '\r' or '\n',..])s="'"+s;
-            return s.IndexOfAny([',','"'])>=0 ? "\""+s.Replace("\"","\"\"")+"\"" : s;
-        }
+        static string CsvCell(string raw) => SupportDiagnostics.CsvCell(raw);
 
         internal static string FormatInventory(InstalledAppEntry[] apps,string format) {
             apps??=[];

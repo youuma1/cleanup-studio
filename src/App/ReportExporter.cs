@@ -39,7 +39,7 @@ internal static class ReportExporter {
         var radar=new {status=ai==null?"notScanned":ai.Errors+ai.Skipped>0?"partial":"completed",totalBytes=ai?.TotalBytes,duplicateBytes=ai?.DuplicateBytes};
         if(json)return JsonSerializer.Serialize(new {schemaVersion=2,privacy,days,reserves,sections,forecast=trend,aiRadar=radar},PrettyJson);
 
-        string H(string s)=>WebUtility.HtmlEncode(s??"");
+        string H(string s)=>WebUtility.HtmlEncode(SupportDiagnostics.DisplayLine(s));
         string SafeText(string s)=>privacy?s:SupportDiagnostics.MaskPaths(s??"");
         long max=Math.Max(Math.Max(1,forecast?.CurrentFreeBytes??0),days.Select(x=>x.free).DefaultIfEmpty().Max());
         var points=days.Select(x=>$"{12+15*(29-(today-x.date).Days)},{126-(int)(116d*x.free/max)}").ToArray();

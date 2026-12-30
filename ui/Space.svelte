@@ -23,6 +23,11 @@
    await call('disk.report',{markdown,private:privacy||redact})
    message=t('Copied')
  },true)}
+ function exportSlice(){run(async()=>{
+   const ids=rows.map(r=>r.id).filter(Boolean)
+   if(!ids.length)return
+   if(await call<boolean>('disk.exportSlice',{ids}))message=t('Saved')
+ })}
  type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number,files?:number,extensions?:ExtStat[]|null}[],directories?:number,previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
@@ -409,6 +414,7 @@
    <button onclick={()=>sortDir=sortDir==='desc'?'asc':'desc'} title={t('Sort')} aria-label={t('Sort')}>{sortDir==='desc'?'↓':'↑'}</button>
    <b role="status">{rows.length} / {page.total} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</b>
    {#if queryHasStructured}<span class="pill-badge" style:--tone="var(--c-cyan)">{t('Smart filter')}</span>{/if}
+   {#if rows.length&&!privacy}<button type="button" onclick={exportSlice}>{t('Export list')}</button>{/if}
    {#if query||kind||extension||minSize||minAgeDays}<button onclick={()=>{query='';kind=extension='';minSize=minAgeDays=0}}>{t('Clear')}</button>{/if}
   </div>
   {#if filteredExtSummary.length>1&&(query.trim()||kind||minSize||minAgeDays)}

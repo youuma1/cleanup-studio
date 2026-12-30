@@ -62,7 +62,7 @@ internal static class Rpc {
         Require(id>0 && method is {Length:>0 and <=40});
         int maxBytes=method switch {
             "share.png"=>SharePngLimit,
-            "vault.inspect" or "tools.prepare" or "hub.prepare" or "ai.prepare" or "sweeper.prepare"=>BatchLimit,
+            "vault.inspect" or "tools.prepare" or "hub.prepare" or "ai.prepare" or "sweeper.prepare" or "disk.exportSlice"=>BatchLimit,
             _=>DefaultLimit
         };
         Require(bytes<=maxBytes);
@@ -98,6 +98,11 @@ internal static class Rpc {
                 Require(count==2);
                 p.GetProperty("markdown").GetBoolean();
                 p.GetProperty("private").GetBoolean();break;
+            case "disk.exportSlice":{
+                Require(count==1&&p.TryGetProperty("ids",out var sliceIds)&&sliceIds.ValueKind==JsonValueKind.Array&&
+                    sliceIds.GetArrayLength() is >0 and <=5000&&sliceIds.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
+                break;
+            }
             case "shell.openApprovedLocation":case "shell.copyPath":case "disk.exclude":
                 Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);
                 break;

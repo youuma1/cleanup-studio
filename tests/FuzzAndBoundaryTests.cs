@@ -172,5 +172,33 @@ internal static class FuzzAndBoundaryTests {
         try { DuplicateFinder.Find(root,cts.Token,null); }
         catch(OperationCanceledException) { cancelledOk=true; }
         check(cancelledOk,"Boundary: DuplicateFinder honors pre-cancelled CancellationToken immediately");
+
+        // 14. Disk X-Ray slice CSV/JSON export: formula/bidi neutralization, Privacy masking, physical vs logical bytes & RPC validation
+        var sliceRows=new StorageReport.SliceRow[]{
+            new("\u200B\u202E=cmd|' /C calc'!A0.vhdx","image",10_000_000_000,1_200_000_000,new DateTime(2026,12,1,0,0,0,DateTimeKind.Utc)),
+            new("C:\\Users\\AliceSecret\\model.gguf","model",4_000_000_000,null,null)
+        };
+        string sliceCsv=StorageReport.RenderSlice(sliceRows,csv:true,privacy:false);
+        string sliceJsonPriv=StorageReport.RenderSlice(sliceRows,csv:false,privacy:true);
+        string firstDataRow=sliceCsv.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries)[1];
+        check(firstDataRow.StartsWith("'",StringComparison.Ordinal)&&firstDataRow.Contains("=cmd",StringComparison.Ordinal)&&
+              !sliceCsv.Contains('\u202E')&&!sliceCsv.Contains('\u200B')&&
+              sliceCsv.Contains("10000000000,1200000000",StringComparison.Ordinal)&&
+              !sliceCsv.Contains("AliceSecret",StringComparison.OrdinalIgnoreCase)&&
+              sliceJsonPriv.Contains("Item #1",StringComparison.Ordinal)&&!sliceJsonPriv.Contains("model.gguf",StringComparison.Ordinal),
+            "Security: Disk X-Ray slice export neutralizes bidi/CSV formulas, masks paths and keeps physical vs logical bytes");
+        string htmlBidi=ReportExporter.Render(false,false,[new SpaceSample{Date=DateTime.Today,Free=10}],new(),
+            new(){["Test"]=[new("Safe\u202Egpj.exe","note")]});
+        check(!htmlBidi.Contains('\u202E'),"Security: ReportExporter strips Unicode bidi controls from HTML output");
+        check(Rpc.Parse(Rpc.Page,"""{"jsonrpc":"2.0","id":801,"method":"disk.exportSlice","params":{"ids":["12345678-1234-1234-1234-123456789012"]}}""").Method=="disk.exportSlice",
+            "RPC accepts disk.exportSlice with valid GUID array");
+
+        // 15. Seeded fuzzing on WinGet.DecodeConsoleBytes (random invalid UTF-8) & RollbackRecipe
+        for(int i=0;i<200;i++) {
+            var raw=Mutate(rng,null,64);
+            _ = WinGet.DecodeConsoleBytes(raw);
+            _ = UpdateSources.RollbackRecipe(new WinGetHistoryEntry{Manager="pip",Id=RandomString(rng,24),FromVersion=RandomString(rng,16),ToVersion="9.9.9",Success=true});
+        }
+        check(true,"Fuzz: DecodeConsoleBytes and RollbackRecipe survive 200 seeded random inputs cleanly");
     }
 }

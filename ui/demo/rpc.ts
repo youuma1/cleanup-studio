@@ -314,6 +314,8 @@ async function dispatch(method:string,p:Params){
  case 'cancel':demoPaused=false;pauseWaiters.splice(0).forEach(f=>f());generation++;return
  case 'queue.pause':demoPaused=true;return true
  case 'queue.resume':demoPaused=false;pauseWaiters.splice(0).forEach(f=>f());return true
+ case 'disk.exportSlice':
+   simulated(prefs.dict['Demo only. No file was saved.']);return false
  case 'disk.report':{
    const mask=prefs.privacy||p.private
    const row=(section:string,label:string,bytes:number,allocated?:number)=>({section,label:mask?'••••':label,bytes,allocated})

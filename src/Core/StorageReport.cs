@@ -1,11 +1,41 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 
 namespace CleanupStudio;
 
 internal static class StorageReport {
     static readonly JsonSerializerOptions PrettyJson=new(){WriteIndented=true};
+    internal sealed record SliceRow(string Name,string Kind,long LogicalBytes,long? PhysicalBytes,DateTime? ModifiedUtc);
+
+    internal static string RenderSlice(IEnumerable<SliceRow> rows,bool csv,bool privacy){
+        var list=(rows??[]).Take(5000).Select((r,i)=>new SliceRow(
+            privacy?$"Item #{i+1}":SupportDiagnostics.MaskPaths(SupportDiagnostics.DisplayLine(r.Name)),
+            SupportDiagnostics.DisplayLine(r.Kind??""),
+            Math.Max(0,r.LogicalBytes),
+            r.PhysicalBytes is long p&&p>=0?p:null,
+            r.ModifiedUtc)).ToArray();
+        if(!csv){
+            return JsonSerializer.Serialize(new{
+                schemaVersion=1,mode="disk-slice",privacy,count=list.Length,
+                rows=list.Select(r=>new{name=r.Name,kind=r.Kind,logicalBytes=r.LogicalBytes,physicalBytes=r.PhysicalBytes,modifiedUtc=r.ModifiedUtc?.ToString("O")}).ToArray()
+            },PrettyJson);
+        }
+        var sb=new StringBuilder(list.Length*64+64);
+        sb.AppendLine("Name,Kind,LogicalBytes,PhysicalBytes,ModifiedUtc");
+        foreach(var r in list){
+            sb.Append(SupportDiagnostics.CsvCell(r.Name)).Append(',')
+              .Append(SupportDiagnostics.CsvCell(r.Kind)).Append(',')
+              .Append(r.LogicalBytes.ToString(CultureInfo.InvariantCulture)).Append(',')
+              .Append(r.PhysicalBytes?.ToString(CultureInfo.InvariantCulture)??"").Append(',')
+              .Append(SupportDiagnostics.CsvCell(r.ModifiedUtc?.ToString("O")??"")).AppendLine();
+        }
+        return sb.ToString();
+    }
+
     internal static string Render(bool mask,bool markdown,IEnumerable<DriveSummary> drives,
         DiskScanResult disk,SnapshotDiff diff,IEnumerable<AiRadarItem> models,IEnumerable<DeveloperStorageItem> dev){
         // Only fixed section names and numbers survive private export.

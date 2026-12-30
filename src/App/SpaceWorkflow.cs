@@ -80,6 +80,17 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     internal (string path,bool directory) Location(Guid id)=>objects[id] switch {
         DiskNode node=>(node.FullPath,true), DiskFileItem file=>(file.FullPath,false),_=>throw new IOException()
     };
+    internal StorageReport.SliceRow[] SliceRows(Guid[] sliceIds){
+        var list=new List<StorageReport.SliceRow>(sliceIds.Length);
+        foreach(var id in sliceIds){
+            if(!objects.TryGetValue(id,out var obj))continue;
+            if(obj is DiskFileItem f)
+                list.Add(new(f.Name,LargestFiles.Kind(f.FullPath),f.SizeBytes,f.PhysicalBytes>=0&&f.PhysicalBytes<f.SizeBytes?f.PhysicalBytes:null,f.LastWriteUtc));
+            else if(obj is DiskNode n)
+                list.Add(new(n.Name,"folder",n.TotalBytes,null,null));
+        }
+        return list.ToArray();
+    }
     internal async Task<object> Dispatch(Request request,Func<string> pick,Func<int,long,bool> confirm,bool inspect=true,Func<string,bool> devConfirm=null,bool Ru=false,IProgress<object> meter=null,bool privacy=false) {
         bool passive=!Shell.NeedsOperationSlot(request.Method);
         if(!passive&&Busy)throw new InvalidOperationException();
