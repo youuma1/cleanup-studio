@@ -8,6 +8,8 @@ The desktop app can save a category selection for each cleanup profile. These se
 
 The local preview keeps custom folder rules, startup comparisons, verified model copies and environment imports in the desktop UI. No CLI command executes those rules or installs packages from an environment profile. The profile includes WinGet identifiers and supported masks such as `*.tmp`. It omits custom rule names and paths. Review package IDs before sharing.
 
+Settings reads legacy schema 1 and exports schemaVersion 2. A mask imported through the UI starts disabled and requires a new folder. The optional Windows PowerShell 5.1 script contains selected missing package IDs only. It prompts before each WinGet installation. Saving it does not run it. No CLI switch applies a migration profile or restores registry values.
+
 ### Version & Help
 ```powershell
 & ".\Cleanup Studio.exe" --version

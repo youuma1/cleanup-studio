@@ -2,12 +2,12 @@
 
 ## Unreleased
 
-- Added 32 local cleanup rules with confirmed folders, filename wildcards, age cutoffs and read-only previews of direct children. Rules never run on a schedule.
-- Compare up to six local startup snapshots, including third-party service start modes. Only changes recorded by Cleanup Studio can be undone.
-- Dev Space shows modification dates and optional Git diagnostics for trusted projects. Distribution folders stay read-only. Single-item quarantine now requires confirmation.
-- Review leftover folders before quarantine. For a narrowly matched HKCU InstallLocation value, the app verifies a local .reg backup before removal.
-- AI Radar copies standalone GGUF files without overwriting existing files, verifies SHA-256 and asks separately before quarantining the original.
-- Export a portable environment profile and compare it with a WinGet inventory. The preview does not install packages, apply tweaks or restore paths.
+- Custom rules now support a depth of 0–8 and four filename templates. Preview up to 500 matches across 20,000 entries, then confirm a move to app quarantine. Incomplete over-limit plans cannot run.
+- Compare twelve startup snapshots, pin a clean baseline and track Explorer commands registered for the current user.
+- Dev Space shows the latest commit. Node dist and build require a build script, a clean Git check, ignored output, no tracked files and manual selection.
+- AI Radar verifies local GGUF and safetensors shards before publishing them. Group copies retain the originals. Progress includes processing rate, time remaining and cancellation.
+- Environment schema 2 reads legacy profiles, supports disabled rule imports into confirmed folders and generates an optional PowerShell script for selected missing IDs. It never runs the script automatically.
+- Undo Center includes read-only activity and verified HKCU InstallLocation backups. Enable compact lists in Settings.
 
 - Cleanup remembers an optional category selection per profile. Restore it for review on a fresh scan. Only eligible categories can be selected, with permanent deletion and the Windows Recycle Bin excluded.
 - Dashboard compares two daily free-space measurements from the same 30-day window used for the forecast.

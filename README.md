@@ -81,7 +81,9 @@ Prefer to explore first? **[Open the offline interactive browser demo](https://y
 
 ### In the local preview
 
-[Preview folder rules](docs/screenshots/cleanup-rules.png) by filename pattern and age. Only files directly inside the confirmed folder are counted. [Compare startup snapshots](docs/screenshots/startup-diff.png) or [review a portable environment profile](docs/screenshots/environment-preview.png) without applying changes.
+[Dev Space](docs/screenshots/dev-git.png) can check trusted Git projects. Select ignored Node.js output manually after a clean check. Environment profiles can produce a PowerShell script that prompts before each installation. Check the source of every package before running it.
+
+[Preview folder rules](docs/screenshots/cleanup-rules.png) by filename pattern and age. Choose depth 0–8 and review matches before moving files into app quarantine. A capped scan cannot run. [Undo Center](docs/screenshots/recovery.png) separates history from available restores. [Compare startup snapshots](docs/screenshots/startup-diff.png) or [review a portable environment profile](docs/screenshots/environment-preview.png) without applying changes.
 
 AI Radar can copy a standalone GGUF to another drive. Keep the original until the target is verified and tested in your model runner. If you chose quarantine, restore the original in Undo Center. Shared layers and linked files are excluded.
 

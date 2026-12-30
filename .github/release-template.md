@@ -2,6 +2,8 @@
 
 > **One-sentence summary:** concise human summary of the biggest improvements in this release.
 
+<!-- For recovery changes, describe what can be undone, what remains read-only and what needs confirmation. Keep unpublished features out of the download table. -->
+
 ## Download
 
 | Your Windows PC | File | Recommended when |
