@@ -1028,5 +1028,8 @@
   "Restore selection": "Восстановить выбор",
   "Save selection": "Сохранить выбор",
   "Custom cleanup rules": "Свои правила очистки",
-  "Older than (days)": "Старше (дней)"
+  "Older than (days)": "Старше (дней)",
+  "Startup snapshots": "Снимки автозагрузки",
+  "Changed": "Изменилось",
+  "Removed": "Исчезло"
 }

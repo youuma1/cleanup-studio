@@ -1028,5 +1028,8 @@
   "Restore selection": "選択を復元",
   "Save selection": "選択を保存",
   "Custom cleanup rules": "カスタム清掃ルール",
-  "Older than (days)": "経過日数"
+  "Older than (days)": "経過日数",
+  "Startup snapshots": "スタートアップの記録",
+  "Changed": "変更",
+  "Removed": "削除"
 }

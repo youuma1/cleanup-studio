@@ -1028,5 +1028,8 @@
   "Restore selection": "恢复选择",
   "Save selection": "保存选择",
   "Custom cleanup rules": "自定义清理规则",
-  "Older than (days)": "早于（天）"
+  "Older than (days)": "早于（天）",
+  "Startup snapshots": "启动项快照",
+  "Changed": "已更改",
+  "Removed": "已移除"
 }

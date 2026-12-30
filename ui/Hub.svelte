@@ -1,4 +1,5 @@
 <script lang="ts">
+ import BootHistory from './BootHistory.svelte'
  import {confirmationKeys} from './confirmation'
  import {searchMatcher} from './command-search'
  import Illustration from './Illustration.svelte'
@@ -672,6 +673,7 @@
    <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem} onchange={()=>{filter='all';picked=[]}}/>{t('Show Windows system packages')} ({protectedCount})</label>
    <p>{t('Only safe packages can be removed. Reinstall via Store or WinGet.')}</p>{/if}
  {/if}
+ {#if tab==='startup'&&!privacy}<BootHistory bind:busy/>{/if}
  {#if tab==='startup'}<p>{t('Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.')}</p>{/if}
  {#if note}<article role="status">{note}</article>{/if}
  {#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}

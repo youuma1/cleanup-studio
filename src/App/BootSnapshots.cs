@@ -1,0 +1,52 @@
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Threading;
+using Microsoft.Win32;
+
+namespace CleanupStudio;
+internal sealed partial class Shell {
+    internal record BootEntry(string Key,string Name,string Source,string Digest,bool Enabled);
+    static string Digest(object value)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+    internal static BootEntry BootRow(StartupItem x)=>new(
+        Digest(new{x.Source,x.Location,x.ApprovedValueName,x.Name}),x.Name,x.Source.ToString(),Identity(x),x.Enabled);
+
+    static IEnumerable<BootEntry> Services(CancellationToken token){
+        using var rootKey=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services")??throw new IOException();
+        foreach(var name in rootKey.GetSubKeyNames()){
+            token.ThrowIfCancellationRequested();
+            using var k=rootKey.OpenSubKey(name);
+            if(k?.GetValue("Type") is not int type||(type&48)==0||k.GetValue("Start") is not int start||
+                k.GetValue("ImagePath") is not string command)continue;
+            string exe=StartupManager.ExtractExecutablePath(command);
+            if(!Path.IsPathFullyQualified(exe)||ProtectedPaths.IsUnderRoot(exe,Environment.GetFolderPath(Environment.SpecialFolder.Windows)))continue;
+            yield return new(Digest(new{service=name}),name,"Service",Digest(new{command,start,delay=k.GetValue("DelayedAutoStart")}),start==2);
+        }
+    }
+    internal static object[] BootDiff(BootEntry[] first,BootEntry[] second){
+        var a=first.ToDictionary(x=>x.Key);
+        var b=second.ToDictionary(x=>x.Key);
+        return a.Keys.Union(b.Keys).Order(StringComparer.Ordinal).Select(key=>{
+            a.TryGetValue(key,out var before);b.TryGetValue(key,out var after);
+            var row=after??before;
+            return new {name=row.Name,source=row.Source,before=before?.Enabled,after=after?.Enabled,
+                change=before==null?"New":after==null?"Removed":before!=after?"Changed":null};
+        }).Where(x=>x.change!=null).Cast<object>().ToArray();
+    }
+    Task<object> Boot(Request req,CancellationToken token){
+        if(prefs.Privacy)throw new InvalidOperationException();
+        return Task.Run<object>(()=>{
+            var store=new HistoryFile<BootEntry[]>(AppSettings.AppDataDirectory(Workflow.Local),"startup-snapshots.json");
+            var log=store.Load();
+            if(req.Method=="boot.compare")return BootDiff(log[req.Data.GetProperty("a").GetString()],log[req.Data.GetProperty("b").GetString()]);
+            if(req.Method=="boot.save"){
+                var rows=new StartupManager().LoadAll().Select(BootRow).Concat(Services(token)).ToArray();
+                token.ThrowIfCancellationRequested();
+                if(rows.Length==0||rows.Select(x=>x.Key).Distinct().Count()!=rows.Length)throw new InvalidDataException();
+                log.Add(DateTime.UtcNow.ToString("O"),rows);
+                while(log.Count>6)log.Remove(log.Keys.Order(StringComparer.Ordinal).First());
+                store.Save(log);
+            }
+            return log.Keys.Order(StringComparer.Ordinal).ToArray();
+        },token);
+    }
+}

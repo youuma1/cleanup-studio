@@ -1028,5 +1028,8 @@
   "Restore selection": "Restore selection",
   "Save selection": "Save selection",
   "Custom cleanup rules": "Custom cleanup rules",
-  "Older than (days)": "Older than (days)"
+  "Older than (days)": "Older than (days)",
+  "Startup snapshots": "Startup snapshots",
+  "Changed": "Changed",
+  "Removed": "Removed"
 }

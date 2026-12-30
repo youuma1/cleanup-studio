@@ -1028,5 +1028,8 @@
   "Restore selection": "Restaurar selección",
   "Save selection": "Guardar selección",
   "Custom cleanup rules": "Reglas de limpieza",
-  "Older than (days)": "Más de (días)"
+  "Older than (days)": "Más de (días)",
+  "Startup snapshots": "Capturas de inicio",
+  "Changed": "Modificado",
+  "Removed": "Eliminado"
 }

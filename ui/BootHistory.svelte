@@ -1,0 +1,35 @@
+<script lang="ts">
+ import {call} from './rpc'
+ import {t} from './locale.svelte'
+ let {busy=$bindable()}:{busy:string}=$props()
+ type Delta={name:string,source:string,change:string,before:boolean|null,after:boolean|null}
+ let dates=$state<string[]>([]),a=$state(''),b=$state(''),rows=$state<Delta[]>(),error=$state('')
+ async function load(action:string){
+  if(busy)return
+  busy='boot';error='';rows=undefined
+  try{
+   if(action==='compare')rows=await call('boot.compare',{a,b})
+   else{dates=await call('boot.'+action);a=dates.at(-2)??'';b=dates.at(-1)??''}
+  }catch{error=t('Operation unavailable or failed')}finally{busy=''}
+ }
+ const state=(v:boolean|null)=>v===null?'—':t(v?'Enabled':'Disabled')
+</script>
+<details ontoggle={e=>{if(e.currentTarget.open)void load('list')}}>
+ <summary>{t('Startup snapshots')} · {t('Read only')}</summary>
+ <div class="bar">
+  <button disabled={!!busy} onclick={()=>load('save')}>{t('Save')} · {dates.length}/6</button>
+  {#if dates.length>1}
+   {#each ['A','B'] as id,i}
+    <label>{id}<select value={i?b:a} disabled={!!busy} onchange={e=>{rows=undefined;if(i)b=e.currentTarget.value;else a=e.currentTarget.value}}>
+     {#each dates as d}<option value={d}>{new Date(d).toLocaleString(document.documentElement.lang)}</option>{/each}
+    </select></label>
+   {/each}
+   <button disabled={a===b||!!busy} onclick={()=>load('compare')}>{t('Compare')}</button>
+  {/if}
+ </div>
+ {#if rows}<p>{t('Changed')} · {rows.length}</p>
+  {#each rows as row}<p><b>{t(row.change)}</b> · {row.source} · {row.name} {#if row.before!==row.after}{state(row.before)} → {state(row.after)}{/if}</p>{/each}
+ {/if}
+ {#if error}<p role="alert">{error}</p>{/if}
+</details>
+<style>details{padding:10px;background:var(--panel);border-radius:12px;overflow-wrap:anywhere}summary{cursor:pointer}.bar{flex-wrap:wrap;margin-top:8px}p{font-size:13px}</style>

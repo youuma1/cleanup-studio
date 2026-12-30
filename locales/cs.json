@@ -1028,5 +1028,8 @@
   "Restore selection": "Obnovit výběr",
   "Save selection": "Uložit výběr",
   "Custom cleanup rules": "Vlastní pravidla čištění",
-  "Older than (days)": "Starší než (dny)"
+  "Older than (days)": "Starší než (dny)",
+  "Startup snapshots": "Snímky spouštění",
+  "Changed": "Změněno",
+  "Removed": "Odebráno"
 }
