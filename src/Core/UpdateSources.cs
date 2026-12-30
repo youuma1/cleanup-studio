@@ -12,9 +12,10 @@ namespace CleanupStudio;
 
 // Only the host chooses executables and argument templates. Never execute a renderer-supplied command.
 internal static class UpdateSources {
-    internal sealed record Tool(string Name,string Exe,string[] Prefix,string Variant=null,string ExtraPath=null);
+    internal sealed record PythonEnv(string Exe,string Label,string Location,string Variant,bool UseUserFlag);
+    internal sealed record Tool(string Name,string Exe,string[] Prefix,string Variant=null,string ExtraPath=null,PythonEnv[] PythonEnvs=null,string UvExe=null);
     internal sealed record ProbeResult(string Name,Tool Tool,string Reason=null,string Location=null);
-    internal sealed record Report(string Name,Package[] Rows,string Error=null,string Reason=null);
+    internal sealed record Report(string Name,Package[] Rows,string Error=null,string Reason=null,long ElapsedMs=0,int ExitCode=0,bool TimedOut=false,bool Truncated=false,string SafeError=null,string[] Environments=null);
     internal sealed record ProbeEnv(
         string Home,string Local,string Roaming,string Programs,string ProgramData,string Documents,string SystemDir,
         Func<string,string> Env){
@@ -102,31 +103,116 @@ internal static class UpdateSources {
         return (null,null,null);
     }
 
-    static (string Exe,string Location,string Variant) FindPython(ProbeEnv env,string[] scoopRoots){
+    internal static bool IsWindowsAppsPythonStub(string path){
+        if(string.IsNullOrWhiteSpace(path))return true;
+        string norm=path.Replace('/','\\');
+        if(norm.Contains(@"\Microsoft\WindowsApps\",StringComparison.OrdinalIgnoreCase)&&
+           Path.GetFileName(norm).StartsWith("python",StringComparison.OrdinalIgnoreCase))
+            return true;
+        try{
+            var fi=new FileInfo(path);
+            if(fi.Exists&&fi.Length==0&&(fi.Attributes&FileAttributes.ReparsePoint)!=0)return true;
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException){return true;}
+        return false;
+    }
+
+    static string PythonLabelFor(string exe,string loc,string variant){
+        string dirName=Path.GetFileName(Path.GetDirectoryName(exe)??"")??"";
+        if(string.Equals(dirName,"Scripts",StringComparison.OrdinalIgnoreCase))
+            dirName=Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(exe)??"")??"")??"venv";
+        var m=Regex.Match(dirName,@"^Python(\d)(\d{1,2})$",RegexOptions.IgnoreCase);
+        if(m.Success)return $"Python {m.Groups[1].Value}.{m.Groups[2].Value}";
+        if(loc=="conda")return "Conda ("+dirName+")";
+        if(loc=="scoop")return "Python (Scoop)";
+        if(variant=="venv")return "venv ("+dirName+")";
+        return string.IsNullOrWhiteSpace(dirName)?"Python":dirName;
+    }
+
+    static string[] QueryPyLauncher(ProbeEnv env){
+        string[] launchers=DistinctPaths(
+            Combine(env.Local,@"Programs\Python\Launcher\py.exe"),
+            Combine(env.SystemDir,"py.exe"),
+            Combine(Path.GetDirectoryName(env.SystemDir),"py.exe"));
+        string pyLauncher=launchers.FirstOrDefault(HasFile);
+        if(pyLauncher==null)return [];
+        try{
+            var psi=new ProcessStartInfo(pyLauncher){UseShellExecute=false,WorkingDirectory=env.SystemDir??Environment.SystemDirectory};
+            psi.ArgumentList.Add("-0p");
+            var res=WinGet.Capture(psi,TimeSpan.FromSeconds(3),CancellationToken.None);
+            if(res.TimedOut||res.ExitCode!=0||string.IsNullOrWhiteSpace(res.Output))return [];
+            return ParsePyLauncherOutput(res.Output);
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException){
+            Debug.WriteLine("QueryPyLauncher: "+e.GetType().Name);
+            return [];
+        }
+    }
+
+    internal static string[] ParsePyLauncherOutput(string output){
+        if(string.IsNullOrWhiteSpace(output))return [];
+        var found=new List<string>();
+        foreach(string raw in output.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+            var m=Regex.Match(raw,@"([A-Za-z]:\\[^\r\n]+?python(?:\d+(?:\.\d+)?)?\.exe)\s*$",RegexOptions.IgnoreCase);
+            if(m.Success){
+                string p=m.Groups[1].Value.Trim().Trim('"');
+                if(!IsWindowsAppsPythonStub(p))found.Add(p);
+            }
+        }
+        return DistinctPaths(found.ToArray());
+    }
+
+    internal static PythonEnv[] DiscoverPythons(ProbeEnv env,string[] scoopRoots,Func<string[]> pyLauncherOverride=null){
+        var result=new List<PythonEnv>();
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool IsUnderProgramFiles(string p)=>!string.IsNullOrEmpty(env.Programs)&&
+            p.StartsWith(env.Programs.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
+        void AddPy(string exe,string loc,string variant){
+            if(!HasFile(exe)||IsWindowsAppsPythonStub(exe))return;
+            string full;
+            try{full=Path.GetFullPath(exe);}catch(Exception){return;}
+            if(!seen.Add(full))return;
+            bool useUser=variant!="venv"&&IsUnderProgramFiles(full);
+            result.Add(new PythonEnv(full,PythonLabelFor(full,loc,variant),loc,variant,useUser));
+        }
+
+        // 1. Standard user & system Python39..316 installs
         foreach(int v in Enumerable.Range(9,8).Reverse()){
-            string userPy=Combine(env.Local,"Programs","Python","Python3"+v,"python.exe");
-            if(HasFile(userPy))return (userPy,"standard",null);
-            string sysPy=Combine(env.Programs,"Python3"+v,"python.exe");
-            if(HasFile(sysPy))return (sysPy,"standard",null);
+            AddPy(Combine(env.Local,"Programs","Python","Python3"+v,"python.exe"),"standard",null);
+            AddPy(Combine(env.Programs,"Python3"+v,"python.exe"),"standard",null);
         }
-        foreach(string scoop in scoopRoots){
-            string scoopPy=Path.Combine(scoop,@"apps\python\current\python.exe");
-            if(HasFile(scoopPy))return (scoopPy,"scoop","scoop");
+        // 2. py -0p launcher (only when override supplied or PATH/SystemDir points to live launcher)
+        if(pyLauncherOverride!=null){
+            foreach(string p in pyLauncherOverride()??[])AddPy(p,"py-launcher",null);
+        }else if(!string.IsNullOrEmpty(env.Var("PATH"))){
+            foreach(string p in QueryPyLauncher(env))AddPy(p,"py-launcher",null);
         }
-        var venvs=new List<string>();
-        string activeVenv=Combine(env.Var("VIRTUAL_ENV"),@"Scripts\python.exe");
-        if(activeVenv!=null)venvs.Add(activeVenv);
-        string condaPy=Combine(env.Var("CONDA_PREFIX"),"python.exe");
-        if(condaPy!=null)venvs.Add(condaPy);
-        string dotVenv=Combine(env.Home,@".venv\Scripts\python.exe");
-        if(dotVenv!=null)venvs.Add(dotVenv);
-        string homeVenv=Combine(env.Home,@"venv\Scripts\python.exe");
-        if(homeVenv!=null)venvs.Add(homeVenv);
+        // 3. PATH python.exe (strictly skipping WindowsApps stub)
+        string pathVar=env.Env?.Invoke("PATH");
+        if(!string.IsNullOrWhiteSpace(pathVar)){
+            foreach(string rawDir in pathVar.Split(Path.PathSeparator,StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+                string dir=rawDir.Trim('"');
+                if(IsRooted(dir))AddPy(Path.Combine(dir,"python.exe"),"path",null);
+            }
+        }
+        // 4. Scoop
+        foreach(string scoop in scoopRoots)
+            AddPy(Path.Combine(scoop,@"apps\python\current\python.exe"),"scoop","scoop");
+        // 5. Conda / Mamba / Micromamba
+        foreach(string condaRoot in DistinctPaths(
+            env.Var("CONDA_PREFIX"),
+            Combine(env.Home,"miniconda3"),Combine(env.Home,"anaconda3"),
+            Combine(env.Home,"miniforge3"),Combine(env.Home,"mambaforge"),
+            Combine(env.Local,"miniconda3"),Combine(env.Local,"anaconda3"))){
+            AddPy(Path.Combine(condaRoot,"python.exe"),"conda","conda");
+            foreach(string subEnv in ChildDirs(Path.Combine(condaRoot,"envs"),12))
+                AddPy(Path.Combine(subEnv,"python.exe"),"conda","conda");
+        }
+        // 6. Virtual environments
+        AddPy(Combine(env.Var("VIRTUAL_ENV"),@"Scripts\python.exe"),"venv","venv");
+        AddPy(Combine(env.Home,@".venv\Scripts\python.exe"),"venv","venv");
+        AddPy(Combine(env.Home,@"venv\Scripts\python.exe"),"venv","venv");
         foreach(string dir in ChildDirs(Combine(env.Home,".virtualenvs"),16))
-            venvs.Add(Path.Combine(dir,@"Scripts\python.exe"));
-        foreach(string py in DistinctPaths(venvs.ToArray()))
-            if(HasFile(py))return (py,"venv","venv");
-        return (null,null,null);
+            AddPy(Path.Combine(dir,@"Scripts\python.exe"),"venv","venv");
+        return result.ToArray();
     }
 
     internal static ProbeResult[] Probe(ProbeEnv env=null){
@@ -187,10 +273,12 @@ internal static class UpdateSources {
         var uvHit=uvCandidates.FirstOrDefault(c=>HasFile(c.Path));
         list.Add(uvHit.Path!=null?new("uv",new("uv",uvHit.Path,[]),null,uvHit.Loc):new("uv",null,"NotInstalled"));
 
-        // pip
-        var (pyExe,pyLoc,pyVar)=FindPython(env,scoopRoots);
-        list.Add(pyExe!=null
-            ?new("pip",new("pip",pyExe,["-I","-m","pip","--disable-pip-version-check","--no-input"],pyVar),null,pyLoc)
+        // pip (multi-Python environments + uv fast-path when installed)
+        var pyEnvs=DiscoverPythons(env,scoopRoots);
+        var primaryPy=pyEnvs.FirstOrDefault();
+        string pyExe=primaryPy?.Exe,pyLoc=primaryPy?.Location,pyVar=primaryPy?.Variant;
+        list.Add(primaryPy!=null
+            ?new("pip",new("pip",pyExe,["-I","-m","pip","--disable-pip-version-check","--no-input"],pyVar,PythonEnvs:pyEnvs,UvExe:uvHit.Path),null,pyLoc)
             :new("pip",null,"NotInstalled"));
 
         // Chocolatey
@@ -429,7 +517,7 @@ internal static class UpdateSources {
             "pnpm"=>scan?["outdated","--global","--format","json"]:["add","--global",id+"@"+version],
             "Bun"=>scan?["pm","ls","--global"]:["update","--global",id],
             "Composer"=>scan?["global","outdated","--format=json","--direct","--no-interaction","--no-ansi"]:["global","require",id+":"+version,"--no-interaction","--no-ansi"],
-            "pip"=>scan?["list","--user","--outdated","--format=json","--only-binary=:all:"]:["install","--user","--upgrade","--only-binary=:all:",id+"=="+version],
+            "pip"=>scan?["list","--outdated","--format=json"]:["install","--upgrade",id+"=="+version],
             "pipx"=>scan?["list","--json"]:["upgrade",id],
             "uv"=>scan?["tool","list","--outdated","--color","never"]:["tool","upgrade",id],
             "Chocolatey"=>scan?["outdated","--limit-output","--no-color"]:["upgrade",id,"--version="+version,"--yes","--no-progress"],
@@ -456,16 +544,38 @@ internal static class UpdateSources {
         var conflicts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool incomplete=false;
         bool onDemand=name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium" or ".NET" or "GitHub CLI" or "PowerShell" or "PowerShell 7" or "pipx" or "Bun"||(name=="Cargo"&&cargoOnDemand);
-        void Add(string id,string current,string target="",bool pinned=false){
+        void Add(string id,string current,string target="",bool pinned=false,string envLabel=null){
             if(!Valid(name,id)||!VersionToken(current)||!(onDemand&&target=="")&&!VersionToken(target)){incomplete=true;return;}
-            if(conflicts.Contains(id))return;
-            if(rows.TryGetValue(id,out var old)&&(old.Installed!=current||old.Available!=target||old.Pinned!=pinned)){
-                conflicts.Add(id);rows.Remove(id);incomplete=true;return;
+            string rowKey=name=="pip"?(envLabel??"")+"|"+NormalizePipName(id):(envLabel??"")+"|"+id;
+            if(conflicts.Contains(rowKey))return;
+            if(rows.TryGetValue(rowKey,out var old)&&(old.Installed!=current||old.Available!=target||old.Pinned!=pinned)){
+                conflicts.Add(rowKey);rows.Remove(rowKey);incomplete=true;return;
             }
-            rows[id]=new Package{Manager=name,Source=name,Id=id,Name=id,Installed=current,Available=target,Pinned=pinned};
+            rows[rowKey]=new Package{
+                Manager=name,Source=name,Id=id,Name=id,Installed=current,Available=target,Pinned=pinned,
+                Environment=envLabel,
+                RiskTag=UpdateAdvisor.IsRiskyMlSdkPackage(name,id)?"ml-sdk":null
+            };
         }
         var output=WinGet.Escape.Replace(result.Output??"","").TrimStart('\uFEFF');
         if(output.Contains('\uFFFD'))incomplete=true;
+        static string StripJsonNoise(string raw,bool expectArray){
+            if(string.IsNullOrWhiteSpace(raw))return raw;
+            string t=raw.Trim();
+            char open=expectArray?'[':'{',close=expectArray?']':'}';
+            if(t.StartsWith(open)&&t.EndsWith(close))return t;
+            int start=t.IndexOf(open);
+            int end=t.LastIndexOf(close);
+            if(start>=0&&end>start){
+                // Strip leading/trailing WARNING:/[notice] lines only if everything before start looks like text lines.
+                string prefix=t[..start].Trim();
+                if(prefix.Length==0||prefix.Contains("warning",StringComparison.OrdinalIgnoreCase)||
+                   prefix.Contains("notice",StringComparison.OrdinalIgnoreCase)||
+                   prefix.Contains("deprecat",StringComparison.OrdinalIgnoreCase))
+                    return t[start..(end+1)];
+            }
+            return t;
+        }
         static string Read(JsonElement e,string key)=>e.ValueKind==JsonValueKind.Object&&e.TryGetProperty(key,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
         if(name=="Cargo"&&cargoOnDemand){
             foreach(string rawLine in output.Split('\n')){
@@ -500,7 +610,8 @@ internal static class UpdateSources {
             }
         }else if(name is "npm" or "pnpm" or "pip" or "pipx" or "Skills" or "PowerShell" or "PowerShell 7" or "Composer"){
             if(name is "pnpm" or "Composer"&&result.ExitCode==0&&string.IsNullOrWhiteSpace(output))return new(name,[]);
-            using var doc=JsonDocument.Parse(output,InventoryJson);
+            string jsonBody=name=="pip"?StripJsonNoise(output,expectArray:true):name is "npm" or "pnpm"?StripJsonNoise(output,expectArray:false):output;
+            using var doc=JsonDocument.Parse(jsonBody,InventoryJson);
             if(name is "npm" or "pnpm"){
                 if(doc.RootElement.ValueKind!=JsonValueKind.Object)return new(name,[],"Failed");
                 if(doc.RootElement.TryGetProperty("error",out var err)&&(err.ValueKind!=JsonValueKind.Object||!err.TryGetProperty("current",out _)))return new(name,[],"Failed");
@@ -570,27 +681,16 @@ internal static class UpdateSources {
         bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
         foreach(var arg in tool.Prefix.Concat(query??Arguments(tool.Name,row,cargoOnDemand)))info.ArgumentList.Add(arg);
         if(tool.Name is "PowerShell" or "PowerShell 7"&&row!=null)info.Environment["CLEANUP_MODULE"]=row.Id;
-        // Isolated Python excludes user packages from sys.path. Inspect their metadata explicitly.
+        // Scan both interpreter Lib\site-packages and user site-packages so global + --user pip packages are never missed.
         if(tool.Name=="pip"){
-            if(tool.Variant=="venv"){
-                info.ArgumentList.Remove("--user");
-                if(row==null){
-                    string scriptsDir=Path.GetDirectoryName(tool.Exe);
-                    string venvRoot=string.Equals(Path.GetFileName(scriptsDir),"Scripts",StringComparison.OrdinalIgnoreCase)
-                        ?Path.GetDirectoryName(scriptsDir):scriptsDir;
-                    string venvSite=Combine(venvRoot,@"Lib\site-packages");
-                    if(HasDir(venvSite)){info.ArgumentList.Add("--path");info.ArgumentList.Add(venvSite);}
-                }
-            }else{
-                string userSite=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Python",
-                    Path.GetFileName(Path.GetDirectoryName(tool.Exe)),"site-packages");
-                string scoopSite=tool.Variant=="scoop"?Combine(Path.GetDirectoryName(tool.Exe),@"Lib\site-packages"):null;
-                bool useScoopSite=scoopSite!=null&&!HasDir(userSite)&&HasDir(scoopSite);
-                if(useScoopSite||row==null)info.ArgumentList.Remove("--user");
-                if(row==null){
-                    info.ArgumentList.Add("--path");
-                    info.ArgumentList.Add(useScoopSite?scoopSite:userSite);
-                }
+            var pyEnv=ResolvePythonForRow(tool,row);
+            if(pyEnv!=null&&!string.Equals(info.FileName,pyEnv.Exe,StringComparison.OrdinalIgnoreCase))
+                info.FileName=pyEnv.Exe;
+            if(row!=null&&pyEnv is {UseUserFlag:true})
+                info.ArgumentList.Add("--user");
+            if(row==null){
+                var paths=GetPythonSitePackagePaths(pyEnv?.Exe??tool.Exe,pyEnv?.Variant??tool.Variant);
+                foreach(string sp in paths){info.ArgumentList.Add("--path");info.ArgumentList.Add(sp);}
             }
         }
         if(tool.Name=="Cargo"){
@@ -610,8 +710,118 @@ internal static class UpdateSources {
         info.Environment.Remove("NODE_OPTIONS");
         info.Environment.Remove("NODE_PATH");
         if(tool.Name is "VS Code" or "VS Code Insiders" or "Cursor" or "VSCodium")info.Environment["ELECTRON_RUN_AS_NODE"]="1";
-        return WinGet.Capture(info,TimeSpan.FromSeconds(row==null?45:900),token,row!=null,onLine:onLine);
+        TimeSpan scanTimeout=tool.Name=="pip"?TimeSpan.FromSeconds(120):TimeSpan.FromSeconds(45);
+        return WinGet.Capture(info,row==null?scanTimeout:TimeSpan.FromMinutes(15),token,row!=null,onLine:onLine);
     }
+
+    static PythonEnv ResolvePythonForRow(Tool tool,Package row){
+        if(tool.PythonEnvs is not {Length:>0})return null;
+        if(!string.IsNullOrEmpty(row?.Environment)){
+            var hit=tool.PythonEnvs.FirstOrDefault(e=>string.Equals(e.Label,row.Environment,StringComparison.OrdinalIgnoreCase));
+            if(hit!=null)return hit;
+        }
+        return tool.PythonEnvs[0];
+    }
+
+    static string[] GetPythonSitePackagePaths(string pyExe,string variant){
+        var paths=new List<string>();
+        string pyDir=Path.GetDirectoryName(pyExe);
+        if(string.IsNullOrEmpty(pyDir))return [];
+        string rootDir=string.Equals(Path.GetFileName(pyDir),"Scripts",StringComparison.OrdinalIgnoreCase)
+            ?Path.GetDirectoryName(pyDir):pyDir;
+        string libSite=Combine(rootDir,@"Lib\site-packages");
+        if(HasDir(libSite))paths.Add(libSite);
+        if(variant!="venv"){
+            string verDir=Path.GetFileName(rootDir);
+            string userSite=Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Python",verDir,"site-packages");
+            if(HasDir(userSite))paths.Add(userSite);
+        }
+        return DistinctPaths(paths.ToArray());
+    }
+
+    static Report ScanPipAllEnvs(Tool tool,CancellationToken token){
+        var sw=Stopwatch.StartNew();
+        var envs=tool.PythonEnvs is {Length:>0}?tool.PythonEnvs:[new PythonEnv(tool.Exe,PythonLabelFor(tool.Exe,"standard",tool.Variant),"standard",tool.Variant,false)];
+        var allRows=new List<Package>();
+        bool anyPartial=false,anyTimedOut=false,anyTruncated=false,anyFailed=false;
+        int lastExit=0;
+        string lastErr=null;
+        var envLabels=envs.Select(e=>e.Label).ToArray();
+        bool multi=envs.Length>1;
+
+        foreach(var py in envs){
+            token.ThrowIfCancellationRequested();
+            WinGetOutput raw=null;
+            // Fast path: uv pip list --outdated --format=json --python <exe> (~2s vs ~30s for pip on 85+ packages)
+            if(!string.IsNullOrEmpty(tool.UvExe)&&HasFile(tool.UvExe)){
+                var uvPsi=new ProcessStartInfo(tool.UvExe){UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory};
+                uvPsi.ArgumentList.Add("pip");uvPsi.ArgumentList.Add("list");uvPsi.ArgumentList.Add("--outdated");
+                uvPsi.ArgumentList.Add("--format=json");uvPsi.ArgumentList.Add("--python");uvPsi.ArgumentList.Add(py.Exe);
+                uvPsi.Environment["NO_COLOR"]="1";uvPsi.Environment["DO_NOT_TRACK"]="1";
+                var uvRes=WinGet.Capture(uvPsi,TimeSpan.FromSeconds(45),token);
+                if(!uvRes.TimedOut&&!uvRes.Truncated&&uvRes.ExitCode==0&&!string.IsNullOrWhiteSpace(uvRes.Output))
+                    raw=uvRes;
+            }
+            if(raw==null){
+                var envTool=tool with {Exe=py.Exe,Variant=py.Variant,PythonEnvs=[py]};
+                raw=Invoke(envTool,token);
+            }
+            lastExit=raw.ExitCode;
+            if(raw.TimedOut)anyTimedOut=true;
+            if(raw.Truncated)anyTruncated=true;
+            if(!string.IsNullOrWhiteSpace(raw.Error))lastErr=SupportDiagnostics.MaskPaths(WinGet.Escape.Replace(raw.Error.Trim(),""));
+            Report rep;
+            try{rep=Parse("pip",raw);}
+            catch(Exception e) when(e is JsonException or InvalidOperationException or FormatException){
+                anyFailed=true;continue;
+            }
+            if(rep.Error=="Failed"||rep.Error=="TimedOut")anyFailed=true;
+            else if(rep.Error=="Partial")anyPartial=true;
+            foreach(var pkg in rep.Rows){
+                if(multi||!string.IsNullOrEmpty(py.Label))pkg.Environment=py.Label;
+                allRows.Add(pkg);
+            }
+        }
+        sw.Stop();
+        string errState=allRows.Count==0&&anyTimedOut?"TimedOut":allRows.Count==0&&anyFailed?"Failed":(anyPartial||anyFailed)?"Partial":null;
+        return new Report("pip",allRows.ToArray(),errState,null,sw.ElapsedMilliseconds,lastExit,anyTimedOut,anyTruncated,
+            lastErr is {Length:>220}?lastErr[..220]+"…":lastErr,envLabels);
+    }
+
+    internal static string SavePreUpdateSnapshot(string manager,Tool tool,string localAppData,CancellationToken token){
+        try{
+            string dir=Path.Combine(AppSettings.AppDataDirectory(localAppData),"snapshots");
+            Directory.CreateDirectory(dir);
+            string stamp=DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture);
+            if(manager=="pip"&&tool!=null){
+                var res=Invoke(tool,token,query:["freeze"]);
+                if(res.ExitCode==0&&!res.TimedOut&&!string.IsNullOrWhiteSpace(res.Output)){
+                    string file=Path.Combine(dir,$"pip-freeze-{stamp}.txt");
+                    FileGuard.WriteNewText(file,".txt",res.Output);
+                    return file;
+                }
+            }else if(manager=="npm"&&tool!=null){
+                var res=Invoke(tool,token,query:["list","--global","--depth=0","--json"]);
+                if(res.ExitCode==0&&!res.TimedOut&&!string.IsNullOrWhiteSpace(res.Output)){
+                    string file=Path.Combine(dir,$"npm-global-{stamp}.json");
+                    FileGuard.WriteNewText(file,".json",res.Output);
+                    return file;
+                }
+            }
+        }catch(Exception ex){Debug.WriteLine("SavePreUpdateSnapshot: "+ex.GetType().Name);}
+        return null;
+    }
+
+    internal static string RunPipCheck(Tool tool,Package row,CancellationToken token){
+        if(tool?.Name!="pip")return null;
+        try{
+            var res=Invoke(tool,token,row:null,query:["check"]);
+            if(res.TimedOut||res.ExitCode==0)return null;
+            string clean=SupportDiagnostics.MaskPaths(WinGet.Escape.Replace((res.Output+"\n"+res.Error).Trim(),""));
+            return clean.Length>260?clean[..260]+"…":clean;
+        }catch(Exception ex){Debug.WriteLine("RunPipCheck: "+ex.GetType().Name);return null;}
+    }
+
     // Up to six local managers are polled at once: enough to hide slow network-bound
     // checks behind fast ones without flooding the machine with child processes.
     internal const int MaxParallelScans=6;
@@ -622,9 +832,23 @@ internal static class UpdateSources {
                 var tool=probe.Tool;
                 bool cargoOnDemand=tool.Name=="Cargo"&&tool.Variant=="on-demand";
                 Report report;
-                try{report=Parse(tool.Name,Invoke(tool,ct),cargoOnDemand) with {Reason=probe.Reason};}
-                catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException or FormatException or ArgumentException or OverflowException){
-                    report=new(tool.Name,[],"Failed",probe.Reason);
+                var sw=Stopwatch.StartNew();
+                try{
+                    if(tool.Name=="pip"){
+                        report=ScanPipAllEnvs(tool,ct) with {Reason=probe.Reason};
+                    }else{
+                        var raw=Invoke(tool,ct);
+                        sw.Stop();
+                        string safeErr=string.IsNullOrWhiteSpace(raw.Error)?null:SupportDiagnostics.MaskPaths(WinGet.Escape.Replace(raw.Error.Trim(),""));
+                        if(safeErr is {Length:>220})safeErr=safeErr[..220]+"…";
+                        report=Parse(tool.Name,raw,cargoOnDemand) with {
+                            Reason=probe.Reason,ElapsedMs=sw.ElapsedMilliseconds,ExitCode=raw.ExitCode,
+                            TimedOut=raw.TimedOut,Truncated=raw.Truncated,SafeError=safeErr
+                        };
+                    }
+                }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException or FormatException or ArgumentException or OverflowException){
+                    sw.Stop();
+                    report=new(tool.Name,[],"Failed",probe.Reason,sw.ElapsedMilliseconds,-1,false,false,e.GetType().Name);
                 }
                 publish(report);
                 return ValueTask.CompletedTask;

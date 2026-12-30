@@ -18,8 +18,9 @@ using Microsoft.Win32.SafeHandles;
 namespace CleanupStudio {
     internal sealed class Package {
         public string Name, Id, Installed, Available, Source, Scope;
+        public string Environment, RiskTag;
         internal string Manager="WinGet";
-        internal string Key=>Manager+"|"+Source+"|"+Id;
+        internal string Key=>string.IsNullOrEmpty(Environment)?Manager+"|"+Source+"|"+Id:Manager+"|"+Source+"|"+Environment+"|"+Id;
         public bool Pinned, PinsUnknown;
     }
     internal sealed class PinnedPackage {

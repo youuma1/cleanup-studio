@@ -25,6 +25,78 @@ internal sealed record BundleEntry(string Manager,string Source,string Id,string
 
 internal static class UpdateAdvisor {
     static readonly Regex NumericVersion=new(@"\A[vV=]?([0-9]+(?:\.[0-9]+){1,3})\z",RegexOptions.CultureInvariant);
+    static readonly Regex Pep440Regex=new(
+        @"\A[vV=]?(?:(?<epoch>\d+)!)?(?<rel>\d+(?:\.\d+)*)(?:[-_.]?(?<preType>a|alpha|b|beta|c|rc)[-_.]?(?<preNum>\d*))?(?:[-_.]?post[-_.]?(?<postNum>\d+))?(?:[-_.]?dev[-_.]?(?<devNum>\d+))?(?:\+[A-Za-z0-9._-]+)?\z",
+        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+
+    internal readonly record struct Pep440Version(int Epoch,int[] Release,int PreStage,int PreNum,int PostNum,int DevNum):IComparable<Pep440Version>{
+        public int CompareTo(Pep440Version other){
+            int c=Epoch.CompareTo(other.Epoch);
+            if(c!=0)return c;
+            int len=Math.Max(Release.Length,other.Release.Length);
+            for(int i=0;i<len;i++){
+                int a=i<Release.Length?Release[i]:0;
+                int b=i<other.Release.Length?other.Release[i]:0;
+                if(a!=b)return a.CompareTo(b);
+            }
+            c=PreStage.CompareTo(other.PreStage);
+            if(c!=0)return c;
+            c=PreNum.CompareTo(other.PreNum);
+            if(c!=0)return c;
+            c=PostNum.CompareTo(other.PostNum);
+            if(c!=0)return c;
+            return DevNum.CompareTo(other.DevNum);
+        }
+    }
+
+    internal static bool TryParsePep440(string raw,out Pep440Version parsed){
+        parsed=default;
+        if(!IsKnownVersion(raw))return false;
+        var m=Pep440Regex.Match(raw.Trim());
+        if(!m.Success)return false;
+        int epoch=0;
+        if(m.Groups["epoch"].Success&&!int.TryParse(m.Groups["epoch"].Value,NumberStyles.None,CultureInfo.InvariantCulture,out epoch))return false;
+        string[] segs=m.Groups["rel"].Value.Split('.');
+        if(segs.Length>6)return false;
+        var rel=new int[segs.Length];
+        for(int i=0;i<segs.Length;i++)
+            if(!int.TryParse(segs[i],NumberStyles.None,CultureInfo.InvariantCulture,out rel[i]))return false;
+        int preStage=4,preNum=0;
+        if(m.Groups["preType"].Success){
+            preStage=m.Groups["preType"].Value.ToLowerInvariant() switch{"a" or "alpha"=>1,"b" or "beta"=>2,_=>3};
+            if(m.Groups["preNum"].Length>0&&!int.TryParse(m.Groups["preNum"].Value,NumberStyles.None,CultureInfo.InvariantCulture,out preNum))return false;
+        }
+        int postNum=-1;
+        if(m.Groups["postNum"].Success){
+            if(!int.TryParse(m.Groups["postNum"].Value,NumberStyles.None,CultureInfo.InvariantCulture,out postNum))return false;
+            if(preStage==4)preStage=5;
+        }
+        int devNum=int.MaxValue;
+        if(m.Groups["devNum"].Success){
+            if(!int.TryParse(m.Groups["devNum"].Value,NumberStyles.None,CultureInfo.InvariantCulture,out devNum))return false;
+            if(preStage==4)preStage=0;
+        }
+        parsed=new Pep440Version(epoch,rel,preStage,preNum,postNum,devNum);
+        return true;
+    }
+
+    static bool IsCalVer(int[] rel)=>
+        rel.Length>=2 &&
+        ((rel[0] is >=2020 and <=2099 && rel[1] is >=1 and <=12) ||
+         (rel[0] is >=20 and <=99 && rel[1] is >=1 and <=12 && rel.Length==3 && rel[2] is >=1 and <=31));
+
+    static readonly string[] RiskyMlSdkPrefixes=[
+        "torch","ultralytics","protobuf","grpcio","opentelemetry","cupy","cuda","nvidia",
+        "tensorflow","jax","onnxruntime","transformers","spacy","scipy","numpy","triton","diffusers"
+    ];
+
+    internal static bool IsRiskyMlSdkPackage(string manager,string id){
+        if(manager!="pip"||string.IsNullOrWhiteSpace(id))return false;
+        string norm=Regex.Replace(id,"[-_.]+","-").ToLowerInvariant();
+        foreach(string prefix in RiskyMlSdkPrefixes)
+            if(norm==prefix||norm.StartsWith(prefix+"-",StringComparison.Ordinal))return true;
+        return false;
+    }
 
     static readonly HashSet<string> AmbiguousTokens=new(StringComparer.OrdinalIgnoreCase){
         "cli","app","pro","core","sdk","tool","tools","runtime","studio","code","server","client",
@@ -63,12 +135,29 @@ internal static class UpdateAdvisor {
 
     internal static string ClassifyVersion(string installed,string available,string manager="WinGet"){
         if(manager!="WinGet"&&string.IsNullOrWhiteSpace(available))return "manual";
+        bool pythonEco=manager is "pip" or "uv" or "pipx" or "conda";
         var a=ParseVersionParts(installed);
         var b=ParseVersionParts(available);
-        if(a==null||b==null||b.AsSpan().SequenceCompareTo(a)<=0)return "unknown";
-        if(a[0]!=b[0])return "major";
-        if(a[1]!=b[1])return "minor";
-        return "patch";
+        if(a!=null&&b!=null){
+            if(b.AsSpan().SequenceCompareTo(a)<=0)return "unknown";
+            if(pythonEco&&IsCalVer(a)&&IsCalVer(b))return "calver";
+            if(a[0]!=b[0])return "major";
+            if(a[1]!=b[1])return "minor";
+            return "patch";
+        }
+        if(pythonEco&&TryParsePep440(installed,out var pa)&&TryParsePep440(available,out var pb)){
+            if(pb.CompareTo(pa)<=0)return "unknown";
+            if(pa.Epoch!=pb.Epoch)return "major";
+            bool sameRelease=pa.Release.Length==pb.Release.Length&&pa.Release.AsSpan().SequenceEqual(pb.Release);
+            if(sameRelease&&pb.PostNum>pa.PostNum)return "post";
+            if(IsCalVer(pa.Release)&&IsCalVer(pb.Release))return "calver";
+            int a0=pa.Release.Length>0?pa.Release[0]:0,b0=pb.Release.Length>0?pb.Release[0]:0;
+            int a1=pa.Release.Length>1?pa.Release[1]:0,b1=pb.Release.Length>1?pb.Release[1]:0;
+            if(a0!=b0)return "major";
+            if(a1!=b1)return "minor";
+            return "patch";
+        }
+        return "unknown";
     }
 
     static bool IsDeduplicableManager(string manager)=>manager is
@@ -160,8 +249,9 @@ internal static class UpdateAdvisor {
 
     internal static int QueueRank(Package pkg){
         if(pkg==null)return 1;
+        if(pkg.Manager=="pip"&&string.Equals(pkg.Id,"pip",StringComparison.OrdinalIgnoreCase))return -1;
         string change=ClassifyVersion(pkg.Installed,pkg.Available,pkg.Manager);
-        return change switch { "patch" or "minor"=>0, "major"=>2, _=>1 };
+        return change switch { "patch" or "minor" or "post"=>0, "major"=>2, _=>1 };
     }
 
     internal static bool MayNeedAdmin(Package pkg){
