@@ -145,14 +145,20 @@ namespace CleanupStudio {
                 stats.Error(path,new IOException("Идентичность каталога изменилась."));
                 return false;
             }
-            ReadDirectoryRaw(path,lease,stats,cancel,includeCloud,sharedBuffer,nameBuffer,(ref ScanFileView view)=>{
-                if(view.Directory)Interlocked.Increment(ref stats.Directories);
-                else {
-                    Interlocked.Increment(ref stats.Files);
-                    Interlocked.Add(ref stats.Bytes,view.LocalBytes);
-                }
-                onItem(ref view);
-            });
+            try {
+                ReadDirectoryRaw(path,lease,stats,cancel,includeCloud,sharedBuffer,nameBuffer,(ref ScanFileView view)=>{
+                    if(view.Directory)Interlocked.Increment(ref stats.Directories);
+                    else {
+                        Interlocked.Increment(ref stats.Files);
+                        Interlocked.Add(ref stats.Bytes,view.LocalBytes);
+                    }
+                    onItem(ref view);
+                });
+            } catch {
+                lease.Dispose();
+                lease=null;
+                throw;
+            }
             return true;
         }
         internal static void WalkSubtreeDirect(string path,FileGuard.FileKey expectedId,bool hasIdentity,

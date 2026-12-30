@@ -547,6 +547,7 @@ namespace CleanupStudio {
             internal readonly long[] CatFiles=new long[CategoryCount];
             internal readonly List<ScanEntry> CloudFiles=new();
             internal readonly Dictionary<string,(long Bytes,long Files)> OtherExts=new(StringComparer.OrdinalIgnoreCase);
+            internal readonly Dictionary<FileGuard.FileKey,long> SeenIds=new();
 
             internal WorkerAccum(int topLimit,int staleLimit,int recentWindows) {
                 TopHeap=new TopFileHeap(topLimit);
@@ -642,18 +643,20 @@ namespace CleanupStudio {
             var otherExts=new Dictionary<string,(long Bytes,long Files)>(StringComparer.OrdinalIgnoreCase);
             var catHeaps=new TopFileHeap[CategoryCount];
             for(int c=0;c<CategoryCount;c++)catHeaps[c]=new TopFileHeap(DefaultCategoryTopFilesLimit);
-            var seenFileIds=new System.Collections.Concurrent.ConcurrentDictionary<FileGuard.FileKey,byte>();
+            var seenFileIds=new Dictionary<FileGuard.FileKey,long>();
 
             void RecordFile(ref ScanFileView view,DiskNode node,TopFileHeap tHeap,TopFileHeap sHeap,
                 TopFileHeap[] rHeaps,TopFileHeap[] cHeaps,long[] cBytes,long[] cFiles,
-                List<ScanEntry> clouds,Dictionary<string,(long Bytes,long Files)> otherMap,LivePreviewTop3 preview) {
+                List<ScanEntry> clouds,Dictionary<string,(long Bytes,long Files)> otherMap,LivePreviewTop3 preview,
+                Dictionary<FileGuard.FileKey,long> idMap) {
                 // Cloud placeholders contribute their logical length without opening the content.
                 if(view.CloudOnly)Interlocked.Add(ref stats.Bytes,view.LogicalBytes-view.LocalBytes);
-                else if(view.Id.Valid && view.LocalBytes>0 && seenFileIds.Count<2_000_000 && !seenFileIds.TryAdd(view.Id,0)) {
-                    // Hardlink pointing to an already-counted NTFS file identity: do not double-count physical bytes.
-                    Interlocked.Increment(ref stats.HardlinkDuplicates);
+                else if(view.Id.Valid && view.LocalBytes>0 && idMap.Count<2_000_000) {
                     long phys=(view.Attributes&0xA00u)!=0 && view.AllocatedBytes<view.LocalBytes ? view.AllocatedBytes : view.LocalBytes;
-                    Interlocked.Add(ref stats.HardlinkSavedBytes,phys);
+                    if(!idMap.TryAdd(view.Id,phys)) {
+                        Interlocked.Increment(ref stats.HardlinkDuplicates);
+                        Interlocked.Add(ref stats.HardlinkSavedBytes,phys);
+                    }
                 }
                 int catIdx=ClassifyCategoryIndex(view.Name);
                 node.AddFile(catIdx,view.LogicalBytes);
@@ -730,7 +733,7 @@ namespace CleanupStudio {
                                     frontier.Enqueue(new SubtreeWork(dirPath,child,view.Id,view.Id.Valid,null,1));
                                 }
                             } else {
-                                RecordFile(ref view,rootNode,topHeap,staleHeap,recent,catHeaps,catBytes,catFiles,cloudFiles,otherExts,livePreview);
+                                RecordFile(ref view,rootNode,topHeap,staleHeap,recent,catHeaps,catBytes,catFiles,cloudFiles,otherExts,livePreview,seenFileIds);
                             }
                         })) {
                         if(frontier.Count>0) {
@@ -759,7 +762,7 @@ namespace CleanupStudio {
                                                 childAdded++;
                                             }
                                         } else {
-                                            RecordFile(ref view,item.Node,topHeap,staleHeap,recent,catHeaps,catBytes,catFiles,cloudFiles,otherExts,livePreview);
+                                            RecordFile(ref view,item.Node,topHeap,staleHeap,recent,catHeaps,catBytes,catFiles,cloudFiles,otherExts,livePreview,seenFileIds);
                                         }
                                     });
                                 if(opened) {
@@ -802,7 +805,7 @@ namespace CleanupStudio {
                             },
                             (ref ScanFileView view)=>{
                                 ReportParallelProgress();
-                                RecordFile(ref view,curNode,topHeap,staleHeap,recent,catHeaps,catBytes,catFiles,cloudFiles,otherExts,livePreview);
+                                RecordFile(ref view,curNode,topHeap,staleHeap,recent,catHeaps,catBytes,catFiles,cloudFiles,otherExts,livePreview,seenFileIds);
                             });
                     } else if(workList.Count>1) {
                         ArrayPool<char>.Shared.Return(rootNames);rootNames=null;
@@ -838,7 +841,7 @@ namespace CleanupStudio {
                                         (ref ScanFileView view)=>{
                                             ReportParallelProgress();
                                             RecordFile(ref view,curNode,accum.TopHeap,accum.StaleHeap,accum.Recent,
-                                                accum.CatHeaps,accum.CatBytes,accum.CatFiles,accum.CloudFiles,accum.OtherExts,livePreview);
+                                                accum.CatHeaps,accum.CatBytes,accum.CatFiles,accum.CloudFiles,accum.OtherExts,livePreview,accum.SeenIds);
                                         });
                                 }
                             } finally {
@@ -861,6 +864,13 @@ namespace CleanupStudio {
                             staleHeap.MergeFrom(a.StaleHeap);
                             for(int r=0;r<cutoffs.Length;r++)recent[r].MergeFrom(a.Recent[r]);
                             if(a.CloudFiles.Count>0)cloudFiles.AddRange(a.CloudFiles);
+                            foreach(var (fid,fphys) in a.SeenIds) {
+                                if(seenFileIds.Count>=2_000_000)break;
+                                if(!seenFileIds.TryAdd(fid,fphys)) {
+                                    stats.HardlinkDuplicates++;
+                                    stats.HardlinkSavedBytes+=fphys;
+                                }
+                            }
                             foreach(var (ext,(eb,ef)) in a.OtherExts) {
                                 if(otherExts.TryGetValue(ext,out var cur))otherExts[ext]=(cur.Bytes+eb,cur.Files+ef);
                                 else if(ext.Length==0 || otherExts.Count<MaxTrackedOtherExtensions)otherExts[ext]=(eb,ef);
@@ -904,7 +914,7 @@ namespace CleanupStudio {
                     currentNode.Children.Add(child);
                 },(ref ScanFileView view)=>{
                     ReportProgress();
-                    RecordFile(ref view,currentNode,topHeap,staleHeap,recent,catHeaps,catBytes,catFiles,cloudFiles,otherExts,null);
+                    RecordFile(ref view,currentNode,topHeap,staleHeap,recent,catHeaps,catBytes,catFiles,cloudFiles,otherExts,null,seenFileIds);
                 });
                 if(cloudFiles.Count>1)cloudFiles.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Path,b.Path));
             }

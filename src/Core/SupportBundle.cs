@@ -40,7 +40,7 @@ internal static class SupportBundle {
 
     internal static string ScrubSecrets(string text,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
         if(string.IsNullOrEmpty(text))return "";
-        string scrubbed=SecretPattern.Replace(text,"<redacted>");
+        string scrubbed=SecretPattern.Replace(text,"[REDACTED]");
         return SupportDiagnostics.MaskPaths(scrubbed,env,userName,machineName,maskTokens:true);
     }
 
