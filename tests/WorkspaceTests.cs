@@ -50,6 +50,10 @@ internal static class WorkspaceTests {
         var hash=Shell.VerifiedCopy(fileInfo,dest,300000,default,[]);
         check(File.Exists(src)&&Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(dest,Path.GetFileName(src)))))==hash,"Stream copy verified without removing source");
         reject(()=>Shell.VerifiedCopy(fileInfo,dest,300000,default,[]),"Existing model never overwritten");
+        var shard=Path.Combine(root,"part-01.gguf");
+        File.WriteAllBytes(shard,[1,2,3]);
+        reject(()=>Shell.VerifiedSet([FileGuard.Capture(shard),fileInfo],dest,500000,default,[],null),"Shard collision aborts group");
+        check(Directory.GetFiles(dest).Length==1&&File.Exists(shard),"Already published shard rolled back on collision");
         var inventory=Shell.CheckEnvironment(new(2,["Vendor.Tool"],[],[],[new("*.tmp",31,true)],[[],[],[],[]],["dev"]));
         reject(()=>Shell.CheckEnvironment(inventory with {Packages=[@"C:\User\private"]}),"Environment rejects paths");
         reject(()=>Shell.CheckEnvironment(inventory with {Rules=[new("*.*",1,true)]}),"Environment rejects unsafe broad masks");

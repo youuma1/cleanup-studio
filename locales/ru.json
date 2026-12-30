@@ -1044,5 +1044,6 @@
   "Subfolder depth": "Глубина вложенности",
   "Save install script (.ps1)": "Сохранить скрипт установки (.ps1)",
   "Clean start": "Чистый старт",
-  "Last commit": "Последний коммит"
+  "Last commit": "Последний коммит",
+  "Copy only. All source files stay in place.": "Только копирование. Все исходные файлы останутся на месте."
 }

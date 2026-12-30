@@ -1044,5 +1044,6 @@
   "Subfolder depth": "子文件夹深度",
   "Save install script (.ps1)": "保存安装脚本 (.ps1)",
   "Clean start": "干净启动",
-  "Last commit": "最近提交"
+  "Last commit": "最近提交",
+  "Copy only. All source files stay in place.": "仅复制，保留所有源文件。"
 }

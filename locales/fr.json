@@ -1044,5 +1044,6 @@
   "Subfolder depth": "Profondeur des dossiers",
   "Save install script (.ps1)": "Enregistrer le script (.ps1)",
   "Clean start": "Démarrage propre",
-  "Last commit": "Dernier commit"
+  "Last commit": "Dernier commit",
+  "Copy only. All source files stay in place.": "Copie seule. Tous les originaux sont conservés."
 }

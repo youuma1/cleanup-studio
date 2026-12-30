@@ -276,9 +276,10 @@
    }finally{busy=''}
  }
 
+ let copy=$state<{done:number,total:number,speed:number,eta:number,verify:boolean}>()
  async function transfer(r:Row){
   if(!scan||busy||privacy)return
-  busy='transfer';message=t('Verifying SHA-256…')
+  copy=undefined;busy='transfer';message=t('Verifying SHA-256…')
   try{
    const result=await call<{moved:boolean}>('ai.transfer',{scanId:scan.scanId,id:r.id})
    if(result.moved){scan=undefined;selected=[];await badge()}
@@ -308,10 +309,13 @@
      if(m?.phase)livePhase=m.phase
      if(typeof m?.item==='string')liveStageItem=m.item
    }
+   const onCopy=(e:Event)=>{if(busy==='transfer')copy=(e as CustomEvent).detail}
+   events.addEventListener('ai.copy',onCopy)
    events.addEventListener('ai.batch',onBatch)
    events.addEventListener('meter',onMeter)
    if(!deferScan)void run('ai.scan')
    return ()=>{
+     events.removeEventListener('ai.copy',onCopy)
      events.removeEventListener('ai.batch',onBatch)
      events.removeEventListener('meter',onMeter)
    }
@@ -326,7 +330,12 @@
  </div>
 </div>
 
-{#if message}<p role="status" class="msg">{message}{#if retryable} <button type="button" class="retry-btn" disabled={!!busy||disabled} onclick={retryLast}>{t('Retry')}</button>{/if}</p>{/if}
+ {#if busy==='transfer'}
+  <div role="status">{#if copy}<progress value={copy.done} max={copy.total}></progress> {copy.verify?t('Verifying SHA-256…'):t('Copy')} · {size(copy.speed)} / {t(' seconds')} · {copy.eta}{t(' seconds')}{/if}
+   <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
+  </div>
+ {/if}
+{#if message&&busy!=='transfer'}<p role="status" class="msg">{message}{#if retryable} <button type="button" class="retry-btn" disabled={!!busy||disabled} onclick={retryLast}>{t('Retry')}</button>{/if}</p>{/if}
 
 {#if outcome&&!outcome.declined}
  <article class="result" role="status">
