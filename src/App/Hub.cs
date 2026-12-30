@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 namespace CleanupStudio;
 internal sealed partial class Shell {
-    internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Preview, Move, Toggle, Pin, Skip, Unpin, Remove }
+    internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Preview, Footprint, Move, Toggle, Pin, Skip, Unpin, Remove }
     internal sealed record HubPlan(Guid Id,long ExpiresAtMs,HubAction Action,object[] Rows){
         internal bool IsExpired(long nowMs)=>ExpiresAtMs<=nowMs;
         internal static bool TryParseAction(string raw,out HubAction action){
@@ -15,6 +15,7 @@ internal sealed partial class Shell {
                 case "update":action=HubAction.Update;return true;
                 case "uninstall":action=HubAction.Uninstall;return true;
                 case "preview":action=HubAction.Preview;return true;
+                case "footprint":action=HubAction.Footprint;return true;
                 case "move":action=HubAction.Move;return true;
                 case "toggle":action=HubAction.Toggle;return true;
                 case "pin":action=HubAction.Pin;return true;
@@ -34,6 +35,7 @@ internal sealed partial class Shell {
                 (rows.Length==1||rows.All(r=>r is Package {PinsUnknown:false} pkg && (pkg.Manager=="WinGet"||!string.IsNullOrEmpty(pkg.Available)))),
             HubAction.Uninstall=>rows.Length==1&&rows[0] is InstalledAppEntry,
             HubAction.Preview=>rows.Length==1&&rows[0] is InstalledAppEntry,
+            HubAction.Footprint=>rows.Length==1&&rows[0] is InstalledAppEntry,
             HubAction.Move=>rows.All(r=>r is ScanEntry or DeadShortcutEntry or Remnant),
             HubAction.Toggle=>rows.Length==1&&rows[0] is StartupItem {CanToggle:true,IsCritical:false},
             HubAction.Pin=>rows.Length==1&&rows[0] is Package,
@@ -46,6 +48,7 @@ internal sealed partial class Shell {
 
     static readonly JsonSerializerOptions IndentedJson=new(){WriteIndented=true};
     Dictionary<Guid,object> hubItems=new();
+    readonly Dictionary<string,InstalledAppsManager.AppFootprint> footprintCache=new(StringComparer.OrdinalIgnoreCase);
     UpdateQueueGate activeGate;
     readonly Dictionary<string,string> lastSourceErrors=new(StringComparer.OrdinalIgnoreCase);
     readonly TweakHistoryStore tweaks=new(Workflow.Local);
@@ -195,9 +198,10 @@ internal sealed partial class Shell {
     internal static object WinGetListing(Dictionary<Guid,object> items,PackageScan scan,
         IReadOnlyDictionary<string,UpdateIgnoreRule> ignores=null,IReadOnlySet<string> running=null){
         string state=scan.Failed?"error":scan.Packages.Count>0?"updates":"current";
+        long freeBytes=CleanupCore.TryReadSystemFreeSpace(out var f)?f:-1L;
         // Status includes CLI stderr. Only send it on failure, in a field covered by PrivacyPolicy.
         return new {worker=AddRow(items,"export"),state,detail=scan.Failed?scan.Status:null,partial=scan.Partial,
-            checkedAt=DateTime.UtcNow,
+            checkedAt=DateTime.UtcNow,systemFreeBytes=freeBytes,
             rows=scan.Packages.Select(x=>PackageRow(x,AddRow(items,x),ignores,null,running)).ToArray()};
     }
     // Keep source identifiers and fixed status codes separate from private package names and error text.
@@ -286,7 +290,8 @@ internal sealed partial class Shell {
             b.Entries.Select(e=>PackageRow(e.Pkg,e.Id,ignores,duplicates,running)).ToArray())).ToArray();
         var batches=packageBatches.Concat(systemBatches).ToArray();
         hubItems=items;
-        return new {worker,checkedAt=DateTime.UtcNow,duplicates,running=running.ToArray(),batches,missing,rebootRequired=systemReboot};
+        long freeBytes=CleanupCore.TryReadSystemFreeSpace(out var sysFree)?sysFree:-1L;
+        return new {worker,checkedAt=DateTime.UtcNow,systemFreeBytes=freeBytes,duplicates,running=running.ToArray(),batches,missing,rebootRequired=systemReboot};
     }
     async Task<object> Hub(Request req,CancellationToken token){
         var p=req.Data;
@@ -347,6 +352,18 @@ internal sealed partial class Shell {
                 }).ToArray()
             };
         }
+        if(action==HubAction.Footprint){
+            var app=(InstalledAppEntry)rows.Single();
+            string cacheKey=$"{app.Scope}|{app.RegistryKeyName}|{app.InstallLocation}";
+            if(!footprintCache.TryGetValue(cacheKey,out var fp)){
+                fp=await Task.Run(()=>{
+                    var rules=new Exclusions(Workflow.Local,home);
+                    return InstalledAppsManager.EstimateFootprint(app,rules.Matches,token);
+                },token);
+                footprintCache[cacheKey]=fp;
+            }
+            return new {bytes=fp.TotalBytes,installBytes=fp.InstallBytes,appDataBytes=fp.AppDataBytes,files=fp.Files,truncated=fp.Truncated};
+        }
         if(action==HubAction.Copy){
             CopyTextToClipboard(UpdateSources.CommandPreview((Package)rows.Single(),includeUnknown));
             return new {copied=true};
@@ -354,22 +371,13 @@ internal sealed partial class Shell {
         if(prefs.Privacy&&action is HubAction.Export or HubAction.Import)throw new InvalidOperationException();
         if(action==HubAction.Export&&rows.All(r=>r is InstalledAppEntry)){
             var apps=rows.Cast<InstalledAppEntry>().ToArray();
-            using var dialog=new SaveFileDialog{Filter="JSON|*.json",FileName="CleanupStudio-apps.json",DereferenceLinks=false};
+            using var dialog=new SaveFileDialog{Filter="JSON|*.json|CSV|*.csv|HTML|*.html",FileName="CleanupStudio-apps.json",DereferenceLinks=false};
             if(dialog.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
-            string json=JsonSerializer.Serialize(new {
-                schemaVersion=1,
-                generatedUtc=DateTime.UtcNow.ToString("O"),
-                count=apps.Length,
-                apps=apps.Select(a=>new {
-                    name=a.DisplayName,
-                    publisher=a.Publisher,
-                    version=a.DisplayVersion,
-                    scope=a.Scope,
-                    installDate=a.InstallDateFormatted,
-                    estimatedBytes=a.EstimatedSizeBytes
-                }).ToArray()
-            },IndentedJson);
-            await Task.Run(()=>FileGuard.WriteNewText(dialog.FileName,".json",json),token);
+            string ext=Path.GetExtension(dialog.FileName)?.ToLowerInvariant();
+            string fmt=ext is ".csv" or ".html"?ext[1..]:"json";
+            string targetExt="."+fmt;
+            string content=InstalledAppsManager.FormatInventory(apps,fmt);
+            await Task.Run(()=>FileGuard.WriteNewText(dialog.FileName,targetExt,content),token);
             return true;
         }
         if(action==HubAction.Export&&rows.Single() is "export" or "bundle"){

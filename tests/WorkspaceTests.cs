@@ -412,5 +412,28 @@ Build Cache     48        0         4.25GiB   4.25GiB
         var heavyStartup=new StartupItem{Name="ElectronApp",Source=StartupSource.HkcuRun,Command="C:\\app\\electron.exe",ResolvedPath=fakeDll,Enabled=true,FileExists=true};
         check(StartupManager.ComputeImpactHeuristic(heavyStartup)=="high",
             "Startup impact heuristic flags heavy runtime launchers honestly");
+        // Phase 1.5: App footprint estimator, expanded MSI/WinGet diagnostics, JSON/CSV/HTML inventory export
+        var fpInstall=Directory.CreateDirectory(Path.Combine(root,"fp-app-install")).FullName;
+        var fpData=Directory.CreateDirectory(Path.Combine(root,"fp-app-data")).FullName;
+        File.WriteAllBytes(Path.Combine(fpInstall,"app.exe"),new byte[4096]);
+        File.WriteAllBytes(Path.Combine(fpData,"cache.dat"),new byte[2048]);
+        var fpEntry=new InstalledAppEntry{DisplayName="=FormulaApp",Publisher="Acme, Inc.",DisplayVersion="2.1.0",Scope="HKCU",InstallDate="20261201",InstallLocation=fpInstall,EstimatedSizeBytes=6144};
+        var fp=InstalledAppsManager.EstimateFootprint(fpEntry,_=>false,default,[fpData]);
+        check(fp.InstallBytes==4096&&fp.AppDataBytes==2048&&fp.TotalBytes==6144&&fp.Files==2&&!fp.Truncated,
+            "On-demand app footprint sums InstallLocation and AppData read-only");
+        var csvInv=InstalledAppsManager.FormatInventory([fpEntry],"csv");
+        var htmlInv=InstalledAppsManager.FormatInventory([fpEntry],"html");
+        check(csvInv.Contains("'=FormulaApp")&&csvInv.Contains("\"Acme, Inc.\""),
+            "CSV inventory neutralizes formula injection and quotes commas");
+        check(htmlInv.Contains("default-src 'none'")&&!htmlInv.Contains(fpInstall),
+            "HTML inventory uses strict CSP and omits private install paths");
+        var samplePkg=new Package{Manager="WinGet",Source="winget",Id="Test.App",Name="Test",Installed="1.0",Available="2.0"};
+        check(UpdateAdvisor.ClassifyError(samplePkg,PackageUpdateState.Failed,1603,"").ReasonCode=="msiFatal"&&
+              UpdateAdvisor.ClassifyError(samplePkg,PackageUpdateState.Failed,1618,"").ReasonCode=="appRunning"&&
+              UpdateAdvisor.ClassifyError(samplePkg,PackageUpdateState.Failed,1625,"").ReasonCode=="policyBlocked"&&
+              UpdateAdvisor.ClassifyError(samplePkg,PackageUpdateState.Failed,1638,"").ReasonCode=="alreadyInstalled"&&
+              UpdateAdvisor.ClassifyError(samplePkg,PackageUpdateState.Failed,unchecked((int)0x8A150044),"").ReasonCode=="installerFailed"&&
+              UpdateAdvisor.ClassifyError(samplePkg,PackageUpdateState.Failed,unchecked((int)0x8A150011),"").ReasonCode=="sourceUnavailable",
+            "Expanded MSI and WinGet diagnostic catalog maps error codes accurately");
     }
 }

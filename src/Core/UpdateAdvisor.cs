@@ -282,6 +282,18 @@ internal static class UpdateAdvisor {
             return new("dependencyConflict",false,false,safeDetail);
         if(code is WinGet.RebootRequiredToFinish or WinGet.RebootRequiredForInstall or WinGet.RebootInitiated or WinGet.ErrorSuccessRebootRequired or 1641)
             return new("rebootRequired",false,false,safeDetail);
+        if(code==1625)
+            return new("policyBlocked",false,true,safeDetail);
+        if(code==1638)
+            return new("alreadyInstalled",false,false,safeDetail);
+        if(code==1223)
+            return new("cancelled",true,false,safeDetail);
+        if(code==1603)
+            return new("msiFatal",true,MayNeedAdmin(pkg),safeDetail);
+        if(code==unchecked((int)0x8A150044))
+            return new("installerFailed",true,MayNeedAdmin(pkg),safeDetail);
+        if(code==unchecked((int)0x8A150011))
+            return new("sourceUnavailable",true,false,safeDetail);
 
         return new("failed",true,MayNeedAdmin(pkg),safeDetail);
     }

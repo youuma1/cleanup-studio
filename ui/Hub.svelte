@@ -9,8 +9,8 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean}
- type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
+ type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean}}
+ type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,systemFreeBytes?:number,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,manager?:string,fromVersion?:string,toVersion?:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
  type BundleRow={manager:string,source:string,id:string,name:string,installed:string,available:string,command:string}
  import {t} from './locale.svelte'
@@ -288,7 +288,7 @@
   events.addEventListener('source.plan',onPlan)
   events.addEventListener('source.ready',onBatch)
   try{
-   const response=await call<{worker:string,checkedAt?:string,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[],rebootRequired?:boolean}>('hub.list',{tab:'center',unknown,sources:targets})
+   const response=await call<{worker:string,checkedAt?:string,systemFreeBytes?:number,duplicates?:Record<string,string>,running?:string[],batches:Batch[],missing?:MissingSource[],rebootRequired?:boolean}>('hub.list',{tab:'center',unknown,sources:targets})
    const next=response.batches
    batches=targets?[...batches.filter(b=>!targets.includes(b.manager)),...next]:next
    if(source){
@@ -300,7 +300,7 @@
    rows=batches.flatMap(b=>b.rows)
    applyCenterMeta(response.duplicates,response.running)
    if(!targets)checkedAt=response.checkedAt?Date.parse(response.checkedAt):Date.now()
-   data={worker:response.worker,rows:[],state:actionable.length?'updates':'current',rebootRequired:response.rebootRequired}
+   data={worker:response.worker,rows:[],state:actionable.length?'updates':'current',rebootRequired:response.rebootRequired,systemFreeBytes:response.systemFreeBytes}
   }catch(e){
    if(!targets){rows=[];batches=[];missing=[]}
    throw e
@@ -350,12 +350,30 @@
  function hexCode(code?:number){
   return code===undefined||code===null?'':'0x'+(code>>>0).toString(16)
  }
+ const isSecurityOrRuntime=(x:Row)=>/defender|security|runtime|vc\+\+|redist|webview2|\.net|dotnet|java|python|node|git|openssl|chrome|edge|firefox|7-zip|7zip/i.test(x.name+' '+(x.idText??'')+' '+(x.kind??''))
+ function selectPolicy(policy:'safe'|'security'){
+  if(policy==='safe'){
+   wingetFilter='safe'
+   picked=safeVisible.map(x=>x.id)
+  }else{
+   wingetFilter='all'
+   picked=unpinnedVisible.filter(isSecurityOrRuntime).map(x=>x.id)
+  }
+ }
+ const lowSystemSpace=$derived(data?.systemFreeBytes!=null&&data.systemFreeBytes>=0&&data.systemFreeBytes<2*1024*1024*1024)
  function reasonLabel(reason?:string,state?:string){
   const labels:Record<string,string>={
    failed:"Update failed without a clear reason",
    cancelled:"Update cancelled before completion",
    timedOut:"Update timed out before finishing",
-   rebootRequired:"Restart Windows to finish the update"
+   rebootRequired:"Restart Windows to finish the update",
+   msiFatal:"Windows Installer reported a fatal error (1603)",
+   installerBusy:"Another installation is already in progress (1618)",
+   policyBlocked:"Blocked by system installation policy (1625)",
+   alreadyInstalled:"Another version of this product is already installed (1638)",
+   installerFailed:"Installer exited with an error",
+   sourceUnavailable:"Package source is temporarily unavailable",
+   rateLimited:"Package source rate limit reached"
   }
   if(reason&&labels[reason])return t(labels[reason])
   if(reason&&!['ok','alreadyCurrent'].includes(reason))return t(reason)
@@ -369,6 +387,13 @@
    network:"Check your internet connection, proxy or DNS settings, then retry.",
    dependencyConflict:"Resolve the dependency conflict with the manager's own tools, then retry.",
    versionUnchanged:"Restart the app or clear the manager cache, then check for updates again.",
+   msiFatal:"Close the app, verify free disk space, or run the vendor installer directly.",
+   installerBusy:"Wait for the other installer to finish, then press Retry.",
+   policyBlocked:"This machine restricts software installation by policy.",
+   alreadyInstalled:"Uninstall the older variant first, or skip this version.",
+   installerFailed:"Open Details for the installer exit code, or skip this version.",
+   sourceUnavailable:"Retry in a few minutes or refresh sources.",
+   rateLimited:"Wait a few minutes before retrying this source.",
    failed:"Open Details for the manager output, or copy diagnostics when reporting the issue.",
    timedOut:"Retry when the system is less busy, or update from the app itself.",
    cancelled:"Check the installed version before retrying.",
@@ -412,6 +437,10 @@
    if(action==='update'){current=undefined;results=result.results??[]}
    if(action==='show'){details=mask(result.details);return}
    if(action==='preview'){leftoverPreview=result;return}
+   if(action==='footprint'){
+    patchRow(ids[0],{bytes:result.bytes??0,footprintDetail:{installBytes:result.installBytes??0,appDataBytes:result.appDataBytes??0,files:result.files??0,truncated:!!result.truncated}})
+    return
+   }
    if(action==='copy'){note=t('Copied');return}
    if(action==='import'){bundlePreview=result?.entries??[];note=t('Package bundle')+' · '+bundlePreview.length;return}
    if(action==='skip'){patchRow(ids[0],{pinned:true,localPin:true,ignoredVersion:result?.skipped??null,on:true});note=t('Skipped');return}
@@ -528,6 +557,11 @@
   {#if confirmRunning.length}
    <p class="wg-warn" role="alert">{t('Close running apps before updating')} {confirmRunning.map(x=>mask(x.name)).join(', ')}</p>
   {/if}
+  {#if lowSystemSpace&&data?.systemFreeBytes!=null}
+   <p class="wg-warn" role="alert">{t('Low free space on system drive ({0}). Free space before batch updates.',size(data.systemFreeBytes))}</p>
+  {:else if data?.systemFreeBytes!=null&&data.systemFreeBytes>0}
+   <p><small>{t('Free space')}: {size(data.systemFreeBytes)}</small></p>
+  {/if}
   {#if confirmRows.some(x=>x.kind==='driver')}<p class="wg-warn" role="alert">{t('Driver updates can affect system stability. Install only when you know this device needs it.')}</p>{/if}
   {#if confirmRows.some(x=>x.system&&x.requiresAdmin)}<p class="wg-warn">{t('Windows will ask for administrator approval. One UAC prompt will appear.')}</p>{/if}
   {#each confirmRows as x}
@@ -611,6 +645,10 @@
    {#if data?.state!=='missing'&&data?.state!=='error'}
     <div class="wg-controls" inert={!!busy}>
      {#if !manual&&!selection.length}<button disabled={!visible.length||wingetFilter!=='pinned'&&!unpinnedVisible.length} onclick={()=>picked=(wingetFilter==='pinned'?visible.filter(eligible):unpinnedVisible).map(x=>x.id)}>{t('Select all')}</button>{/if}
+     {#if !manual&&unpinnedVisible.length}
+      <button type="button" disabled={!safeVisible.length} onclick={()=>selectPolicy('safe')}>{t('Patch + minor')}</button>
+      <button type="button" onclick={()=>selectPolicy('security')}>{t('Security & runtimes')}</button>
+     {/if}
      <input class="field" data-search aria-label={t('Search')} type={privacy?'password':'search'} placeholder={t('Search')} bind:value={query} oninput={()=>picked=[]}/>
      {#if extended}
       <select class="manager-filter" aria-label={t('Source')} value={source||(manual?'manual':'')} onchange={e=>{
@@ -881,8 +919,9 @@
     {#if x.confidence}<small>{#if tab==='left'&&x.kind}<span class="pill-badge" style:--tone={x.kind==='folder'?'var(--c-sky)':'var(--c-amber)'}>{x.kind==='shortcut'?t('Dead shortcut'):x.kind==='apppath'?t('App Paths'):x.kind==='run'?t('Startup Run'):t('Folder')}</span> · {/if}{t('Confidence')} · {t(x.confidence)}</small>{/if}
     {#if x.files!=null}<p>{t('Items')} · {x.files} {x.days!=null?' · '+x.days+t(' days'):''}</p>{/if}
    </div>
-   {#if x.bytes!=null}<span>{x.bytes<0||(tab==='apps'&&!x.bytes)?'—':size(x.bytes)}</span>{/if}
+   {#if x.bytes!=null}<span>{x.bytes<0||(tab==='apps'&&!x.bytes)?'—':size(x.bytes)}{#if tab==='apps'&&x.footprintDetail}<small class="fp-sub"> ({size(x.footprintDetail.installBytes)} + {size(x.footprintDetail.appDataBytes)}{x.footprintDetail.truncated?'+':''})</small>{/if}</span>{/if}
    {#if tab==='apps'}
+    <button class="row-btn" disabled={!!busy} onclick={()=>act('footprint',[x.id])} title={t('Measure disk footprint')}>{t('Measure size')}</button>
     <button class="row-btn" disabled={!!busy} onclick={()=>act('preview',[x.id])} title={t('Preview leftovers')}><Info/>{t('Preview leftovers')}</button>
     {#if x.blocked}
      <button class="row-btn" onclick={()=>run(async()=>{await call('readiness.open',{key:'apps'})})} title={t('Settings')}><ExternalLink/>{t('Settings')}</button>
@@ -1066,6 +1105,7 @@
  .sys-readonly-group .wg-list{margin:8px 0 0;background:transparent}
  [data-startup-filters]{flex-wrap:wrap}
  .startup-meta-pills{display:flex;flex-wrap:wrap;gap:5px;margin:3px 0}
+ .fp-sub{display:block;font-size:11px;color:var(--muted)}
  .hide-ms{font-size:13px;color:var(--muted);gap:6px;white-space:nowrap}
  .startup-detail summary{cursor:pointer;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
  .startup-detail p{white-space:normal;overflow-wrap:anywhere;user-select:text}
