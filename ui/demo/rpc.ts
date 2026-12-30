@@ -271,7 +271,26 @@ async function dispatch(method:string,p:Params){
   return prefs.privacy?[]:[...demoBookmarks]
  }
  case 'filters.move':return {moved:1}
- case 'filters.preview':return {plan:'demo',limited:false,count:1,bytes:4096,skipped:0,examples:['sample.tmp']}
+ case 'filters.preview':{
+  const mask=filters.find(f=>f.id===p.id)?.mask??''
+  function matches(name:string,glob:string){
+   let positions=new Set([0])
+   for(const c of glob.toLowerCase()){
+    const next=new Set<number>()
+    for(const i of positions){
+     if(c==='*'){for(let j=i;j<=name.length;j++)next.add(j)}
+     else if(i<name.length&&(c==='?'||c===name[i]))next.add(i+1)
+    }
+    positions=next
+   }
+   return positions.has(name.length)
+  }
+  const [include,...exclude]=mask.split(';')
+  const candidates=['sample.tmp','keep.tmp','sample.log','keep.log'].filter(n=>matches(n,include))
+  const excludedExamples=candidates.filter(n=>exclude.some(x=>matches(n,x.slice(1))))
+  const examples=candidates.filter(n=>!excludedExamples.includes(n))
+  return {plan:'demo',limited:false,count:examples.length,bytes:4096*examples.length,skipped:0,examples,excludedExamples,excludedCount:excludedExamples.length}
+ }
  case 'filters.list':return filters
  case 'filters.remove':return filters=filters.filter(f=>f.id!==p.id)
  case 'filters.save':return filters=[...filters.filter(f=>f.id!==p.id),{id:p.id||crypto.randomUUID(),path:'C:\\Sandbox',name:p.name!,mask:p.mask!,depth:p.depth??0,days:p.days!,enabled:p.enabled!}]

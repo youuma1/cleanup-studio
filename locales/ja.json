@@ -1162,5 +1162,6 @@
   "Apps & system": "アプリとシステム",
   "CLI tools": "CLI ツール",
   "Libraries & extensions": "ライブラリと拡張機能",
-  "WinGet hint": "WinGet 候補"
+  "WinGet hint": "WinGet 候補",
+  "Excluded by rule": "ルールで除外"
 }

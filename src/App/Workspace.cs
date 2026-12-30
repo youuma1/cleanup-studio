@@ -16,11 +16,18 @@ internal sealed partial class Shell {
         using var lease=FileGuard.HoldDirectory(path);
     }
     internal static void ValidateFilter(Filter f){
+        if(f.Mask is not {Length:>0 and <=64}||SupportDiagnostics.DisplayLine(f.Mask)!=f.Mask||
+           SupportDiagnostics.DisplayLine(f.Name)!=f.Name)throw new FormatException();
+        var patterns=f.Mask.Split(';');
+        if(patterns.Length>9||patterns[0].StartsWith('!')||patterns.Skip(1).Any(x=>!x.StartsWith('!'))||
+           patterns.Any(x=>x.TrimStart('!') is "" or "." or ".."||x!=x.Trim()||x.StartsWith("! ")))throw new FormatException();
         if(f.Depth is <0 or >8||f.Name is not {Length:>0 and <=48}||string.IsNullOrWhiteSpace(f.Name)||f.Name.Any(char.IsControl)||
-            f.Mask is not {Length:>0 and <=64}||f.Mask.Any(c=>char.IsControl(c)||"\\/:\"<>|".Contains(c))||
+            f.Mask.Any(c=>char.IsControl(c)||"\\/:\"<>|".Contains(c))||
             f.Mask is "." or ".."||f.Days is <1 or >36500)throw new FormatException();
     }
     internal record FilterPlan(Filter Rule, ScanEntry[] Items,long Skipped,bool Limited){
+        internal int ExcludedCount {get;init;}
+        internal string[] ExcludedExamples {get;init;}=[];
         internal int Count=>Items.Length;
         internal long Bytes=>Items.Sum(x=>x.Length);
     }
@@ -33,6 +40,10 @@ internal sealed partial class Shell {
             if(!snapshot.Complete)throw new IOException();
             roots=snapshot.Roots;
         }
+        var masks=f.Mask.Split(';');
+        var exceptions=masks.Skip(1).Select(x=>x[1..]).ToArray();
+        int excludedCount=0;
+        var excludedExamples=new List<string>();
         var items=new List<ScanEntry>();
         int skipped=0,visited=0;
         var cutoff=now.AddDays(-f.Days);
@@ -51,7 +62,12 @@ internal sealed partial class Shell {
                         if(depth<f.Depth&&!Walk(file.FullName,depth+1))return false;
                         continue;
                     }
-                    if(!FileSystemName.MatchesSimpleExpression(f.Mask,file.Name,true)||file.LastWriteTimeUtc>=cutoff)continue;
+                    if(!FileSystemName.MatchesSimpleExpression(masks[0],file.Name,true)||file.LastWriteTimeUtc>=cutoff)continue;
+                    if(Array.Exists(exceptions,x=>FileSystemName.MatchesSimpleExpression(x,file.Name,true))){
+                        excludedCount++;
+                        if(excludedExamples.Count<25)excludedExamples.Add(Path.GetRelativePath(f.Path,file.FullName));
+                        continue;
+                    }
                     ProtectedPaths.EnsureFileAllowed(file.FullName,roots);
                     var entry=FileGuard.Capture(file.FullName);
                     using var verified=FileGuard.OpenVerifiedRead(entry,true);
@@ -63,7 +79,7 @@ internal sealed partial class Shell {
             return true;
         }
         bool complete=Walk(f.Path,0);
-        return new(f,items.ToArray(),skipped,!complete);
+        return new(f,items.ToArray(),skipped,!complete){ExcludedCount=excludedCount,ExcludedExamples=excludedExamples.ToArray()};
     }
     internal static int MoveFilter(FilterPlan plan,QuarantineStore store,Func<string,bool> excluded,CancellationToken token,string[] roots=null){
         if(plan.Limited||!plan.Rule.Enabled||plan.Count is <1 or >500)throw new InvalidOperationException();
@@ -116,6 +132,7 @@ internal sealed partial class Shell {
                         var plan=Guid.NewGuid();
                         filterPlan=(plan,result,Environment.TickCount64+300000);
                         return new {plan,count=result.Count,bytes=result.Bytes,skipped=result.Skipped,limited=result.Limited,
+                            excludedCount=result.ExcludedCount,excludedExamples=result.ExcludedExamples,
                             examples=result.Items.Select(x=>Path.GetRelativePath(old.Path,x.Path)).ToArray()};
                     }
                     if(req.Method=="filters.remove"){

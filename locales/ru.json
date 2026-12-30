@@ -1162,5 +1162,6 @@
   "Apps & system": "Программы и система",
   "CLI tools": "CLI-инструменты",
   "Libraries & extensions": "Библиотеки и расширения",
-  "WinGet hint": "Подсказка WinGet"
+  "WinGet hint": "Подсказка WinGet",
+  "Excluded by rule": "Исключено правилом"
 }

@@ -5,7 +5,7 @@
  type Rule={id:string,name:string,path:string,depth:number,days:number,mask:string,enabled:boolean}
  const fresh=()=>({id:'',name:'',days:30,depth:0,mask:'*.tmp',enabled:true})
  let form=$state(fresh()),rows=$state<Rule[]>([]),error=$state('')
- let result=$state<{plan:string,limited:boolean,count:number,bytes:number,skipped:number,examples:string[]}>()
+ let result=$state<{plan:string,limited:boolean,count:number,bytes:number,skipped:number,excludedCount:number,excludedExamples:string[],examples:string[]}>()
  let offset=$state(0)
  async function move(){
   if(!result||busy)return
@@ -34,7 +34,7 @@
  {/each}</div>
  <form onsubmit={e=>{e.preventDefault();void run('save')}}>
   <label>{t('Name')}<input required maxlength="48" bind:value={form.name}/></label>
-  <label>{t('Mask')}<input required maxlength="64" bind:value={form.mask}/></label>
+  <label>{t('Mask')}<input required maxlength="64" bind:value={form.mask}/><small>{t('Excluded by rule')} · {'*.log;!keep*.log'}</small></label>
   <label>{t('Older than (days)')}<input type="number" min="1" max="36500" required bind:value={form.days}/></label>
   <label>{t('Subfolder depth')}<input type="number" min="0" max="8" required bind:value={form.depth}/></label>
   <label><input type="checkbox" bind:checked={form.enabled}/>{t('Enabled')}</label>
@@ -48,6 +48,12 @@
    <button disabled={!!busy} onclick={()=>run('remove',r.id)}>{t('Remove')}</button></div>
  {/each}
  {#if result}<p role="status">{t('Files')} {result.count} · {size(result.bytes)} · {t('Skipped')} {result.skipped}</p>
+  {#if result.excludedCount}
+   <details class="excluded"><summary>{t('Excluded by rule')} · {result.excludedCount}</summary>
+    {#each result.excludedExamples as path}<p>{path}</p>{/each}
+    {#if result.excludedCount>result.excludedExamples.length}…{/if}
+   </details>
+  {/if}
   {#each result.examples.slice(offset,offset+25) as path}<p>{path}</p>{/each}
   <div>
    {#if result.count>25}

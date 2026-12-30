@@ -234,6 +234,11 @@ Build Cache     48        0         4.25GiB   4.25GiB
             File.WriteAllBytes(file,[1,2]);
             File.SetLastWriteTimeUtc(file,now.AddDays(name=="recent.tmp"?-1:-31));
         }
+        var filtered=Shell.PreviewFilter(f with {Mask="*.*;!OLD.tmp;!important*"},now,default,[]);
+        check(filtered.Count==1&&filtered.ExcludedCount==1&&filtered.ExcludedExamples.Single()=="old.TMP"&&
+            filtered.Items.Single().Path.EndsWith("keep.txt"),"Negated masks never enter the quarantine plan");
+        foreach(string bad in new[]{"!*.tmp","*;!","*;*.log","*;!../a","*;!  ","*;!\u202ek"})
+            reject(()=>Shell.ValidateFilter(f with {Mask=bad}),"Reject malformed or misleading rule exclusion");
         var preview=Shell.PreviewFilter(f,now,default,[]);
         check(preview.Count==1&&preview.Bytes==2&&Directory.GetFiles(dir).Length==3,"Dry run checks age and mask without deletion");
         reject(()=>Shell.ValidateFilter(f with {Depth=9}),"Depth capped at eight");

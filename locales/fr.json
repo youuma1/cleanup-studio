@@ -1162,5 +1162,6 @@
   "Apps & system": "Apps et système",
   "CLI tools": "Outils CLI",
   "Libraries & extensions": "Bibliothèques et extensions",
-  "WinGet hint": "Suggestion WinGet"
+  "WinGet hint": "Suggestion WinGet",
+  "Excluded by rule": "Exclus par la règle"
 }
