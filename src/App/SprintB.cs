@@ -74,7 +74,7 @@ internal sealed partial class Shell {
                 id=x.Id,
                 platform=x.Platform,
                 kind=x.Kind,
-                format=x.Format,
+                format=x.Format,componentFolder=x.ComponentFolder,
                 label=prefs.Privacy?(x.Kind=="model"?L.T("Model"):L.T("File"))+" "+PrivacyPolicy.Ordinal(index):x.DisplayLabel(false),
                 transferable=!prefs.Privacy&&Transferable(x),
                 relocatable=!prefs.Privacy&&Relocatable(x),

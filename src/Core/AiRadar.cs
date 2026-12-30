@@ -19,6 +19,7 @@ internal sealed class AiRadarOptions {
     internal string AppData {get;set;}
     internal string PortableComfyModels {get;set;}
     internal string OllamaModelsEnv {get;set;}
+    internal string TransformersCache,DiffusersCache,TorchHome;
     internal string HfHomeEnv {get;set;}
     internal string HfHubCacheEnv {get;set;}
     internal string LlamaCacheEnv {get;set;}
@@ -44,6 +45,7 @@ internal sealed class AiRadarItem {
     internal string Kind {get;set;}
     internal string Format {get;set;}
     internal string Name {get;set;}
+    internal string ComponentFolder;
     internal string Path {get;set;}
     internal long SizeBytes {get;set;}
     internal long UniqueBytes {get;set;}
@@ -214,6 +216,9 @@ internal static partial class AiRadar {
             AppData=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             PortableComfyModels=Path.Combine(Path.GetPathRoot(Environment.SystemDirectory),"AI","ComfyUI_windows_portable","ComfyUI","models"),
             OllamaModelsEnv=Environment.GetEnvironmentVariable("OLLAMA_MODELS"),
+            TransformersCache=Environment.GetEnvironmentVariable("TRANSFORMERS_CACHE"),
+            DiffusersCache=Environment.GetEnvironmentVariable("DIFFUSERS_CACHE"),
+            TorchHome=Environment.GetEnvironmentVariable("TORCH_HOME"),
             HfHomeEnv=Environment.GetEnvironmentVariable("HF_HOME"),
             HfHubCacheEnv=Environment.GetEnvironmentVariable("HF_HUB_CACHE")??Environment.GetEnvironmentVariable("HUGGINGFACE_HUB_CACHE"),
             LlamaCacheEnv=Environment.GetEnvironmentVariable("LLAMA_CACHE"),
@@ -591,9 +596,20 @@ internal static partial class AiRadar {
             .Select(root=>Path.Combine(root,"output"))
             .Select(path=>{try{return Path.TrimEndingDirectorySeparator(FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(path)));}catch{return null;}})
             .Where(path=>!string.IsNullOrEmpty(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        // Legacy weights outside the Hub cannot prove ownership of shared files.
+        AddWeightRoot(options.TransformersCache,"Transformers",ModelExtensions,"Environment");
+        AddWeightRoot(options.DiffusersCache,"Diffusers",ModelExtensions,"Environment");
+        if(!string.IsNullOrWhiteSpace(options.TorchHome))
+            AddWeightRoot(Path.Combine(options.TorchHome,"hub"),"PyTorch Hub",ModelExtensions,"Environment");
+        if(options.IncludeDefaultCaches&&!string.IsNullOrWhiteSpace(options.UserProfile)){
+            foreach(string family in new[]{"Transformers","Diffusers"})
+                AddWeightRoot(Path.Combine(options.UserProfile,".cache","huggingface",family.ToLowerInvariant()),family,ModelExtensions);
+        }
         foreach(var (path,platform,extensions) in namedWeightRoots){
             ReportStage("scan",platform);
-            ScanWeightDirectory(path,platform,extensions,options.MinModelBytes,result,seenPaths,token,skipComfyOutput:true,protectedComfyOutputs:protectedComfyOutputs);
+            ScanWeightDirectory(path,platform,extensions,options.MinModelBytes,result,seenPaths,token,
+                skipComfyOutput:true,protectedComfyOutputs:protectedComfyOutputs,
+                inventoryOnly:platform is "Transformers" or "Diffusers" or "PyTorch Hub");
             NotifyFound();
         }
         foreach(var comfyRoot in comfyRoots){

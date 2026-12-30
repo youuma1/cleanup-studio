@@ -659,6 +659,14 @@ internal static partial class AiRadar {
         return false;
     }
 
+    static string ComfyComponent(string root,string path){
+        foreach(var part in Path.GetRelativePath(root,path).Split(Path.DirectorySeparatorChar)){
+            string key=part.ToLowerInvariant();
+            if(key is "checkpoints" or "loras" or "vae" or "controlnet" or "clip" or "embeddings" or "unet" or "diffusion_models" or "text_encoders")return key;
+        }
+        return null;
+    }
+
     static void ScanWeightDirectory(string root,string platform,HashSet<string> allowedExtensions,long minBytes,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token,bool skipComfyOutput=false,string[] protectedComfyOutputs=null,bool inventoryOnly=false){
         if(!FileGuard.SafeDirectory(root)){result.Skipped++;return;}
         var totals=new ScanTotals();
@@ -744,6 +752,7 @@ internal static partial class AiRadar {
                 if(logicalBytes<minBytes)return;
                 result.Items.Add(new AiRadarItem{
                     Platform=platform,
+                    ComponentFolder=platform=="ComfyUI"?ComfyComponent(root,primary.Path):null,
                     Kind=isComponent?"component":"model",
                     InventoryOnly=inventoryOnly||forceReadOnly,
                     Format=format,

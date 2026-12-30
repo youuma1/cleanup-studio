@@ -72,7 +72,7 @@ function radar(){
  const sharedIds=orbitIds.filter(id=>!removed.has(id))
  const rows=active.map(r=>{
    const duplicateGroup=pairs.find(pair=>pair.includes(r.id))?.[0]??null
-   return {...r,hasMmproj:r.id==='model0',transferable:r.platform==='LM Studio'&&!r.cloudOnly,relocatable:r.platform==='Hugging Face'&&!r.cloudOnly,duplicateGroup,crossEcosystem:!!duplicateGroup}
+   return {...r,componentFolder:r.platform==='ComfyUI'?r.path.split('\\').at(-2):undefined,hasMmproj:r.id==='model0',transferable:r.platform==='LM Studio'&&!r.cloudOnly,relocatable:r.platform==='Hugging Face'&&!r.cloudOnly,duplicateGroup,crossEcosystem:!!duplicateGroup}
  })
  const blobGraph=sharedIds.length?[{k:'b0',b:20*GB,saved:sharedIds.length>1?20*GB*(sharedIds.length-1):0,kind:'shared-blob',ext:0,m:sharedIds}]:[]
  const duplicateBytes=rows.reduce((total,row)=>total+(row.duplicateGroup===row.id?row.bytes:0),0)

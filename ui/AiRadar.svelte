@@ -13,8 +13,8 @@
  type Relocation={id:string,name:string,platform:string,sourcePath:string,targetPath:string,files:number,bytes:number,stage:string,utc:string,intact:boolean}
  type GgufMeta={arch:string,quant:string,paramsLabel:string,ctx:number,layers:number,kvPer1k:number}
  type Hardware={ramBytes:number,vramBytes:number,gpuCount:number,gpuName:string}
- type StreamRow={id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label:string,bytes:number,logicalBytes?:number,cloudOnly?:boolean}
- type Row={transferable?:boolean,relocatable?:boolean,hasMmproj?:boolean,inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
+ type StreamRow={id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,componentFolder?:string,label:string,bytes:number,logicalBytes?:number,cloudOnly?:boolean}
+ type Row={componentFolder?:string,transferable?:boolean,relocatable?:boolean,hasMmproj?:boolean,inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
  type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,hardware?:Hardware|null,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[],blobSummary?:BlobSummary|null,ollamaAudit?:OllamaAudit|null,relocations?:Relocation[]}
@@ -112,7 +112,7 @@
    let rows=scan?.rows??[]
    if(platformFilter)rows=rows.filter(r=>r.platform===platformFilter)
    const matches=searchMatcher(term)
-   if(term.trim())rows=rows.filter(r=>matches((r.label??r.name)+' '+r.platform+' '+r.format))
+   if(term.trim())rows=rows.filter(r=>matches((r.label??r.name)+' '+r.platform+' '+r.format+' '+(r.componentFolder??'')))
    if(filter==='all')return rows
    if(filter==='dup')return rows.filter(r=>!!r.duplicateGroup)
    return rows.filter(r=>r.kind===filter)
@@ -435,6 +435,7 @@
       <div class="live-meta">
        <strong>{r.label}</strong>
        <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
+       {#if r.componentFolder}<span class="tag">{r.componentFolder}</span>{/if}
        <span class="tag muted">{r.format}</span>
       </div>
       <b>{size(r.cloudOnly?(r.logicalBytes??r.bytes):r.bytes)}</b>

@@ -117,9 +117,11 @@ internal static class SprintThreeTests {
             File.WriteAllBytes(path,new byte[length]);
             return path;
         }
-        foreach(var folder in new[]{"checkpoints","loras","vae","controlnet"})
+        foreach(var folder in new[]{"checkpoints","loras","vae","controlnet","clip","embeddings"})
             Write($@"Documents\ComfyUI\models\{folder}\{folder}.safetensors");
         Write(@".cache\torch\hub\checkpoints\model.pt");
+        Write(@".cache\huggingface\transformers\example.safetensors");
+        Write(@".cache\huggingface\diffusers\example.safetensors");
         const int length=512*1024;
         var original=Write(@"custom\a.gguf",length);
         Write(@"custom\b.gguf",length);
@@ -140,7 +142,10 @@ internal static class SprintThreeTests {
             UserProfile=home,LocalAppData=local,AppData=roaming,MinModelBytes=1,IncludeDefaultCaches=true,
             CustomFolders=[Path.GetDirectoryName(original)],ActiveProcessProvider=()=>[]
         },default);
-        check(scan.Items.Count(i=>i.Platform=="ComfyUI"&&i.Kind=="model")==4,"ComfyUI Desktop four model folders");
+        check(scan.Items.Where(i=>i.Platform=="ComfyUI"&&i.Kind=="model"&&i.ComponentFolder!=null).Select(x=>x.ComponentFolder).Distinct().Count()==6,
+            "ComfyUI exposes six distinct component folders");
+        check(scan.Items.Count(i=>i.Platform is "Transformers" or "Diffusers"&&i.InventoryOnly&&!i.Reviewable&&!i.CanDirectDelete)==2,
+            "Legacy model caches are inventory only");
         check(scan.Items.Any(i=>i.Platform=="PyTorch"&&i.SizeBytes==4096),"TorchHub detected");
         check(!scan.Items.Any(i=>i.Name=="limit.bin")&&scan.Items.Any(i=>i.Name=="large.bin"),
             "BIN files must exceed 100 MiB");
