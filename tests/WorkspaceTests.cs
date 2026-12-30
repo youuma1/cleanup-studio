@@ -147,6 +147,24 @@ internal static class WorkspaceTests {
         var legacy=System.Text.Json.JsonSerializer.Serialize(inventory).Replace("\"SchemaVersion\":2","\"Schema\":1",StringComparison.Ordinal);
         using(var input=new MemoryStream(System.Text.Encoding.UTF8.GetBytes(legacy)))
             check(Shell.ReadProfile(input,Rpc.Options).SchemaVersion==2,"Legacy profile migrates to schema 2");
+        // Migration 2.0: in-app queue pause/resume, cancel, retryable failures & report
+        using(var queueGate=new UpdateQueueGate()){
+            var queueCts=new System.Threading.CancellationTokenSource();
+            int steps=0;
+            var qTask=Shell.RunMigrationQueueAsync(["Vendor.A","Vendor.B","Vendor.C"],(id,ct)=>{
+                steps++;
+                if(id=="Vendor.A"){queueGate.Pause();return System.Threading.Tasks.Task.FromResult(new Shell.MigrationItemResult(id,"Completed","ok",false));}
+                if(id=="Vendor.B"){queueCts.Cancel();return System.Threading.Tasks.Task.FromResult(new Shell.MigrationItemResult(id,"Failed","network",true,"timeout"));}
+                return System.Threading.Tasks.Task.FromResult(new Shell.MigrationItemResult(id,"Completed","ok",false));
+            },null,ct=>{
+                if(queueGate.Paused)queueGate.Resume();
+                queueGate.Wait(ct);
+            },queueCts.Token);
+            var qReport=qTask.GetAwaiter().GetResult();
+            check(qReport.Total==3&&qReport.Installed==1&&qReport.Failed==1&&qReport.Cancelled==1&&steps==2&&
+                qReport.Results[1].Retryable&&qReport.Results[2].Status=="Cancelled",
+                "Migration queue supports pause/resume, cancellation and retryable failure reporting");
+        }
         var dir=Directory.CreateDirectory(Path.Combine(root,"rules-demo")).FullName;
         var f=new Shell.Filter("demo",dir,"*.tmp",30,true);
         var now=DateTime.UtcNow;

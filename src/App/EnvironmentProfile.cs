@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Text.Json.Serialization;
 namespace CleanupStudio;
@@ -6,6 +7,9 @@ internal sealed partial class Shell {
     internal record PortableRule(string Mask,int Days,bool Enabled,int Depth=0);
     internal record EnvironmentData(int SchemaVersion,string[] Packages,PackagePolicy[] Pins,PackagePolicy[] Skips,
         PortableRule[] Rules,string[][] Selections,string[] Profiles);
+    internal record MigrationItemResult(string Id,string Status,string Reason,bool Retryable,string Detail=null);
+    internal record MigrationQueueReport(int Total,int Installed,int Failed,int Cancelled,MigrationItemResult[] Results);
+
     internal static bool Profiles(string[] ids)=>ids is {Length:<=6}&&ids.Distinct().Count()==ids.Length&&
         ids.All(x=>x is "clean" or "dev" or "gaming" or "privacy" or "minimal" or "battery");
     static bool Atom(string s)=>s is {Length:>0 and <=128}&&s.All(c=>char.IsAsciiLetterOrDigit(c)||"._-+".Contains(c));
@@ -29,6 +33,47 @@ internal sealed partial class Shell {
         return installed?"Installed":"Missing locally";
     }
     string[] migrationCandidates=[];
+    string[] migrationAllIds=[];
+
+    internal static async Task<MigrationQueueReport> RunMigrationQueueAsync(
+        string[] ids,
+        Func<string,CancellationToken,Task<MigrationItemResult>> installer,
+        Action<int,int,string,string> onProgress,
+        Action<CancellationToken> wait,
+        CancellationToken token){
+        if(ids is not {Length:>0 and <=100}||ids.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=ids.Length||
+            ids.Any(x=>!Atom(x)||!WinGet.IsValidPackageId(x)))throw new FormatException();
+        var results=new List<MigrationItemResult>(ids.Length);
+        int installed=0,failed=0,cancelled=0;
+        for(int i=0;i<ids.Length;i++){
+            string id=ids[i];
+            if(token.IsCancellationRequested){
+                results.Add(new(id,"Cancelled","cancelled",true));
+                cancelled++;
+                continue;
+            }
+            try{
+                wait?.Invoke(token);
+            }catch(OperationCanceledException){
+                results.Add(new(id,"Cancelled","cancelled",true));
+                cancelled++;
+                continue;
+            }
+            onProgress?.Invoke(i+1,ids.Length,id,"installing");
+            try{
+                var outcome=await installer(id,token);
+                results.Add(outcome);
+                if(outcome.Status is "Completed" or "RebootRequired")installed++;
+                else if(outcome.Status=="Cancelled")cancelled++;
+                else failed++;
+            }catch(OperationCanceledException){
+                results.Add(new(id,"Cancelled","cancelled",true));
+                cancelled++;
+            }
+        }
+        return new(ids.Length,installed,failed,cancelled,results.ToArray());
+    }
+
     internal static EnvironmentData ReadProfile(Stream stream,JsonSerializerOptions options){
         var json=System.Text.Json.Nodes.JsonNode.Parse(stream,documentOptions:new(){MaxDepth=5,AllowDuplicateProperties=false})?.AsObject()??throw new FormatException();
         if(json.ContainsKey("Schema")){
@@ -64,9 +109,62 @@ internal sealed partial class Shell {
         FileGuard.WriteNewText(save.FileName,".ps1",script);
         return true;
     }
+
+    async Task<object> CheckMigrationAvailability(Request req,CancellationToken token){
+        if(prefs.Privacy)throw new InvalidOperationException();
+        var ids=req.Data.GetProperty("ids").Deserialize<string[]>(Rpc.Options);
+        if(ids is not {Length:>0 and <=50}||ids.Any(id=>!migrationAllIds.Contains(id,StringComparer.OrdinalIgnoreCase)))
+            throw new InvalidOperationException();
+        var rows=new List<object>(ids.Length);
+        for(int i=0;i<ids.Length;i++){
+            token.ThrowIfCancellationRequested();
+            string id=ids[i];
+            Notify("env.queue",new{step=i+1,total=ids.Length,id,stage="checking",percent=(int?)null},req.Id);
+            var info=await WinGet.ShowPackageAsync(id,token);
+            rows.Add(new {id,available=info.Success,version=info.Version,publisher=info.Publisher});
+        }
+        return new {checkedItems=rows.ToArray()};
+    }
+
+    async Task<object> InstallMigrationQueue(Request req,CancellationToken token){
+        if(prefs.Privacy)throw new InvalidOperationException();
+        var ids=req.Data.GetProperty("ids").Deserialize<string[]>(Rpc.Options);
+        if(ids is not {Length:>0 and <=100}||ids.Any(id=>!migrationCandidates.Contains(id,StringComparer.OrdinalIgnoreCase)))
+            throw new InvalidOperationException();
+        if(!Ask($"{L.T("Install selected packages")} ({ids.Length})\n{string.Join("\n",ids.Take(12))}{(ids.Length>12?"\n…":"")}"))
+            throw new OperationCanceledException();
+        using var gate=new UpdateQueueGate();
+        activeGate=gate;
+        try{
+            var report=await RunMigrationQueueAsync(ids,async (id,ct)=>{
+                var res=await WinGet.InstallPackageAsync(id,ct,live=>{
+                    if(live!=null&&operations.Active(req.Id))
+                        Notify("env.queue",new{step=Array.IndexOf(ids,id)+1,total=ids.Length,id,stage=live.Stage??"installing",percent=live.Percent},req.Id);
+                });
+                return new MigrationItemResult(id,res.Status,res.Reason,res.Retryable,res.Detail);
+            },(step,total,id,stage)=>{
+                if(operations.Active(req.Id))Notify("env.queue",new{step,total,id,stage,percent=(int?)null},req.Id);
+            },gate.Wait,token);
+            var session=Guid.NewGuid().ToString();
+            try{
+                await Task.Run(()=>WinGet.AppendHistory(report.Results.Where(r=>r.Status!="Cancelled").Select(r=>new WinGetHistoryEntry{
+                    Utc=DateTime.UtcNow.ToString("O"),SessionId=session,Id=r.Id,Name=r.Id,
+                    FromVersion="—",ToVersion="latest",Manager="WinGet",Source="winget",
+                    Success=r.Status is "Completed" or "RebootRequired",Message=r.Reason
+                })),CancellationToken.None);
+            }catch{}
+            auditLog.Append("migration",report.Installed,0,report.Failed==0&&report.Cancelled==0?"ok":"partial",false,"install");
+            return new {
+                total=report.Total,installed=report.Installed,failed=report.Failed,cancelled=report.Cancelled,
+                results=report.Results.Select(r=>new{id=r.Id,status=r.Status,reason=r.Reason,retryable=r.Retryable,detail=r.Detail}).ToArray()
+            };
+        }finally{activeGate=null;}
+    }
+
     async Task<object> EnvironmentProfile(Request req,CancellationToken token){
         if(prefs.Privacy)throw new InvalidOperationException();
         migrationCandidates=[];
+        migrationAllIds=[];
         bool export=req.Method=="env.export";
         using FileDialog dialog=export?new SaveFileDialog{FileName="Cleanup-environment.json",CreatePrompt=false}:new OpenFileDialog();
         dialog.Filter="JSON|*.json";
@@ -99,8 +197,15 @@ internal sealed partial class Shell {
             FileGuard.WriteNewText(dialog.FileName,".json",JsonSerializer.Serialize(data,options));
         }
         var installed=packages.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var items=data.Packages.Select(id=>new{id,status=PackageState(id,installed.Contains(id),pins,data.Pins)}).ToArray();
-        if(!export)migrationCandidates=items.Where(x=>x.status=="Missing locally").Select(x=>x.id).ToArray();
+        var items=data.Packages.Select(id=>{
+            var localPin=pins.FirstOrDefault(x=>x.Id.Equals(id,StringComparison.OrdinalIgnoreCase))?.Version;
+            var profilePin=data.Pins.FirstOrDefault(x=>x.Id.Equals(id,StringComparison.OrdinalIgnoreCase))?.Version;
+            return new{id,status=PackageState(id,installed.Contains(id),pins,data.Pins),localPin,profilePin};
+        }).ToArray();
+        if(!export){
+            migrationCandidates=items.Where(x=>x.status=="Missing locally").Select(x=>x.id).ToArray();
+            migrationAllIds=items.Select(x=>x.id).ToArray();
+        }
         return new {items,
             profiles=data.Profiles,rules=data.Rules.Select(x=>new{mask=x.Mask,days=x.Days,depth=x.Depth}),sets=data.Selections.Count(x=>x.Length>0),
             pins=data.Pins.Select(x=>x.Id+" "+x.Version),skips=data.Skips.Select(x=>x.Manager+" "+x.Id+" "+x.Version)};

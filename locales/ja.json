@@ -1058,5 +1058,8 @@
   "Relocated models": "移動済みモデル",
   "Dead shortcut": "リンク切れショートカット",
   "App Paths": "App Paths",
-  "Startup Run": "スタートアップ Run"
+  "Startup Run": "スタートアップ Run",
+  "Install selected packages": "選択したパッケージをインストール",
+  "Check online": "オンラインで確認",
+  "Migration report": "移行レポート"
 }

@@ -23,6 +23,8 @@ internal sealed partial class Shell {
         switch(req.Method){
             case "settings":return Settings();
             case "env.script":return SaveMigrationScript(req);
+            case "env.check":return await CheckMigrationAvailability(req,token);
+            case "env.install":return await InstallMigrationQueue(req,token);
             case "env.export" or "env.preview":return await EnvironmentProfile(req,token);
             case "ai.transfer":return await Transfer(req,token);
             case "ai.relocate":return await Relocate(req,token);

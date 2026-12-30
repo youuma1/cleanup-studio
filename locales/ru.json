@@ -1058,5 +1058,8 @@
   "Relocated models": "Перенесённые модели",
   "Dead shortcut": "Битый ярлык",
   "App Paths": "App Paths",
-  "Startup Run": "Автозапуск Run"
+  "Startup Run": "Автозапуск Run",
+  "Install selected packages": "Установить выбранные пакеты",
+  "Check online": "Проверить онлайн",
+  "Migration report": "Отчёт переноса"
 }

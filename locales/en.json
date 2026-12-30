@@ -1058,5 +1058,8 @@
   "Relocated models": "Relocated models",
   "Dead shortcut": "Dead shortcut",
   "App Paths": "App Paths",
-  "Startup Run": "Startup Run"
+  "Startup Run": "Startup Run",
+  "Install selected packages": "Install selected packages",
+  "Check online": "Check online",
+  "Migration report": "Migration report"
 }

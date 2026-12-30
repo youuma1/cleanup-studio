@@ -1058,5 +1058,8 @@
   "Relocated models": "Přesunuté modely",
   "Dead shortcut": "Neplatný zástupce",
   "App Paths": "App Paths",
-  "Startup Run": "Spuštění Run"
+  "Startup Run": "Spuštění Run",
+  "Install selected packages": "Nainstalovat vybrané balíčky",
+  "Check online": "Ověřit online",
+  "Migration report": "Zpráva o migraci"
 }

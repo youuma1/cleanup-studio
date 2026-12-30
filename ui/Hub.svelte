@@ -1,5 +1,6 @@
 <script lang="ts">
  import BootHistory from './BootHistory.svelte'
+ import Environment from './Environment.svelte'
  import {confirmationKeys} from './confirmation'
  import {searchMatcher} from './command-search'
  import Illustration from './Illustration.svelte'
@@ -521,6 +522,7 @@
   <div class="confirm-actions"><button value="no">{t('Cancel')}</button><button class="active" value="yes">{tab==='history'?t('Undo'):t('Update')}</button></div>
  </form>
 </dialog>
+{#if tab==='winget'&&!privacy}<article class="env-card"><Environment bind:busy/></article>{/if}
 {#if tab==='winget'&&extended}
  <div class="sources" aria-live="polite">
   {#if !loading&&source}<button type="button" data-refresh-source disabled={!!busy} onclick={()=>refreshSources([source])}><RefreshCw/>{t('Refresh source')}</button>{/if}

@@ -1058,5 +1058,8 @@
   "Relocated models": "已迁移模型",
   "Dead shortcut": "无效快捷方式",
   "App Paths": "App Paths",
-  "Startup Run": "启动项 Run"
+  "Startup Run": "启动项 Run",
+  "Install selected packages": "安装所选软件包",
+  "Check online": "在线检查",
+  "Migration report": "迁移报告"
 }

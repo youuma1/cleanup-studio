@@ -1058,5 +1058,8 @@
   "Relocated models": "Verschobene Modelle",
   "Dead shortcut": "Defekte Verknüpfung",
   "App Paths": "App Paths",
-  "Startup Run": "Autostart Run"
+  "Startup Run": "Autostart Run",
+  "Install selected packages": "Ausgewählte Pakete installieren",
+  "Check online": "Online prüfen",
+  "Migration report": "Migrationsbericht"
 }

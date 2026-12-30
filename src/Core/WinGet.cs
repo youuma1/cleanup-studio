@@ -621,6 +621,38 @@ namespace CleanupStudio {
             },token);
         }
 
+        internal static Task<(bool Success,string Status,string Reason,bool Retryable,string Detail)> InstallPackageAsync(
+            string id,CancellationToken token,Action<UpdateLiveProgress> onLive=null) {
+            if(!Identifier(id))throw new ArgumentException("Некорректный идентификатор пакета WinGet.");
+            return Task.Run(()=>{
+                var output=Execute(["install","--id",id,"--exact","--source","winget","--accept-package-agreements","--accept-source-agreements","--disable-interactivity"],token,false,onLive);
+                if(output.TimedOut)return (false,"TimedOut","timedOut",true,(string)null);
+                if(output.ExitCode==0)return (true,"Completed","ok",false,(string)null);
+                if(output.ExitCode is RebootRequiredToFinish or ErrorSuccessRebootRequired)
+                    return (true,"RebootRequired","rebootRequired",false,(string)null);
+                string combined=(output.Error??"")+"\n"+(output.Output??"");
+                string reason=ClassifyFailure(output.ExitCode,combined,out bool retryable);
+                string detail=string.IsNullOrWhiteSpace(output.Error)?null:SanitizeDetail(output.Error);
+                return (false,"Failed",reason,retryable,detail);
+            },token);
+        }
+
+        static string ClassifyFailure(int code,string text,out bool retryable) {
+            string low=(text??"").ToLowerInvariant();
+            if(code==unchecked((int)0x8A150044)||low.Contains("hash")) { retryable=false; return "hashMismatch"; }
+            if(low.Contains("network")||low.Contains("internet")||low.Contains("0x80072")) { retryable=true; return "network"; }
+            if(low.Contains("running")||low.Contains("in use")) { retryable=true; return "appRunning"; }
+            if(low.Contains("admin")||low.Contains("elevation")||code==1223) { retryable=false; return "adminRequired"; }
+            retryable=true;
+            return "failed";
+        }
+
+        static string SanitizeDetail(string raw) {
+            string clean=Escape.Replace(raw??"","").Trim();
+            clean=Regex.Replace(clean,@"[A-Za-z]:\\[^\r\n\s""]+","[path]");
+            return clean.Length>200?clean[..200]+"…":clean;
+        }
+
         internal static Task<string> ExportPackagesAsync(string outputPath,CancellationToken token) {
             if(String.IsNullOrWhiteSpace(outputPath) || !FileGuard.IsAbsoluteDrivePath(outputPath))
                 throw new ArgumentException("Ожидался локальный путь к JSON-файлу экспорта.");

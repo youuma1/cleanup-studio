@@ -1058,5 +1058,8 @@
   "Relocated models": "Modelos realocados",
   "Dead shortcut": "Atalho quebrado",
   "App Paths": "App Paths",
-  "Startup Run": "Inicialização Run"
+  "Startup Run": "Inicialização Run",
+  "Install selected packages": "Instalar pacotes selecionados",
+  "Check online": "Verificar online",
+  "Migration report": "Relatório de migração"
 }
