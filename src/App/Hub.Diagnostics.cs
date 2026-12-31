@@ -11,7 +11,7 @@ using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 
 internal sealed partial class Shell {
-    async Task<(bool Handled,object Result)> TryHandleHubDiagnostics(RpcRequest req,JsonElement p,CancellationToken token){
+    async Task<(bool Handled,object Result)> TryHandleHubDiagnostics(Rpc.Request req,JsonElement p,CancellationToken token){
         switch(req.Method){
             case "hub.platform":
                 return (true,await Task.Run(()=>PlatformHealth.Read(token),token));
