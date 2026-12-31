@@ -1223,5 +1223,7 @@
   "Apply validated settings backup?": "应用已验证的设置备份？",
   "No changes": "无变更",
   "Network & hosts": "网络与 hosts",
-  "Proxy override": "代理覆盖"
+  "Proxy override": "代理覆盖",
+  "Compare support bundles": "比较支持包",
+  "Sources changed": "已变更来源"
 }

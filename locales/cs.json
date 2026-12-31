@@ -1223,5 +1223,7 @@
   "Apply validated settings backup?": "Použít ověřenou zálohu nastavení?",
   "No changes": "Beze změn",
   "Network & hosts": "Síť a hosts",
-  "Proxy override": "Přepsání proxy"
+  "Proxy override": "Přepsání proxy",
+  "Compare support bundles": "Porovnat balíčky podpory",
+  "Sources changed": "Změněné zdroje"
 }

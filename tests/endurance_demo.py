@@ -138,6 +138,8 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='Security & Transparency',exact=True).click()
     page.locator('[data-support-bundle]').click()
     expect(page.get_by_text('summary.txt')).to_be_visible()
+    page.locator('[data-bundle-diff]').click()
+    expect(page.locator('[data-bundle-diff-results]')).to_contain_text('WinGet')
     page.locator('header nav').get_by_role('button',name='Dev Space',exact=True).click()
     page.locator('[data-venv-scan]').click()
     expect(page.locator('[data-venv-results]')).to_contain_text('3.12.7')

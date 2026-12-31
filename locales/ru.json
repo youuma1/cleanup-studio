@@ -1223,5 +1223,7 @@
   "Apply validated settings backup?": "Применить проверенный бэкап настроек?",
   "No changes": "Без изменений",
   "Network & hosts": "Сеть и hosts",
-  "Proxy override": "Прокси-переопределение"
+  "Proxy override": "Прокси-переопределение",
+  "Compare support bundles": "Сравнить Support Bundle",
+  "Sources changed": "Изменено источников"
 }

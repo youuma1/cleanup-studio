@@ -165,6 +165,15 @@
      bundleMsg=save===undefined?t('Preview unavailable'):t('Export failed.')
    }finally{busy=''}
  }
+ type BundleDiff={schemaVersion:number,summaryChanged:boolean,changes:{section:string,key:string,before:string,after:string}[],sourceChanges?:{section:string,key:string,before:string,after:string}[],auditCountDelta?:number}
+ let bundleDiff=$state.raw<BundleDiff|null>(null)
+ async function compareBundles(){
+   if(busy)return
+   busy='trust.bundleDiff';bundleDiff=null;bundleMsg=''
+   try{bundleDiff=await call<BundleDiff>('trust.bundleDiff')}
+   catch{bundleMsg=t('Preview unavailable')}
+   finally{busy=''}
+ }
 
  $effect(()=>{
    void privacy
@@ -210,8 +219,17 @@
     <button disabled={!!busy} onclick={()=>exportDiagnostics(false)}>{t('Copy diagnostics')}</button>
     <button disabled={!!busy} onclick={()=>exportDiagnostics(true)}>{t('Save TXT')}</button>
     <button data-support-bundle disabled={!!busy} onclick={()=>bundleFiles.length?exportBundle(true):exportBundle()}>{bundleFiles.length?t('Save'):t('Create support bundle')}</button>
+    <button data-bundle-diff disabled={!!busy} onclick={compareBundles}>{t('Compare support bundles')}</button>
    </div>
   </div>
+  {#if bundleDiff}
+   <div role="status" data-bundle-diff-results style="margin-top:8px">
+    <p>{t('Compare support bundles')}: {bundleDiff.changes.length} · {t('Sources changed')}: {bundleDiff.sourceChanges?.length??0}</p>
+    {#each [...bundleDiff.changes,...(bundleDiff.sourceChanges??[])].slice(0,12) as c}
+     <div class="s-row no-border" style="padding:2px 0"><b>{c.section} · {c.key}</b><span>{c.before} → {c.after}</span></div>
+    {/each}
+   </div>
+  {/if}
   <p>{t('Version, OS, mode and source statuses only. No paths, usernames or apps.')}</p>
   {#if bundleFiles.length}
    <label><input type="checkbox" disabled={!!busy} bind:checked={includeEvents}/>{t('Include system event counts for 30 days')}</label>

@@ -228,7 +228,7 @@ internal static class Rpc {
             case "watch.enable":case "watch.remove":case "preset.import":case "preset.export":case "settings":case "games":case "rules.drop":case "games.add":
             case "dev.venvScan":case "settings.backup.preview":
             case "ai.scan":case "ai.folders.add":case "disk.drives":case "disk.snapshots":case "disk.current":case "disk.forecast":case "dev.inspect":
-            case "trust.status":case "updates.check":case "updates.open":case "updates.install":case "updates.copy":case "updates.auto":
+            case "trust.status":case "trust.bundleDiff":case "updates.check":case "updates.open":case "updates.install":case "updates.copy":case "updates.auto":
                 Require(count==0);break;
             case "settings.backup.export":Require(count==1);p.GetProperty("privacy").GetBoolean();break;
             case "settings.backup.apply":Require(count==1&&p.GetProperty("token").GetGuid()!=Guid.Empty);break;

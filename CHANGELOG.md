@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Sprint 13 quarantine & benchmark verification, SupportBundleDiff 2.0, Network/Wrapper hardening & monolith split:**
+  - Hardened `PathAndVenvInspector.QuarantineUnlinkedEnv` for read-only files (`allowReadOnly: true`), `>= 260` extended-length paths, Cyrillic/spaces, junction refusal (`incomplete-scan`), partial-failure reporting and single-`GroupId` restore; clarified `StorageBench` (`Disk100kZeroByteFlat` vs cold/warm `Disk100kNonZero`).
+  - Upgraded `SupportBundleDiff` 2.0 to diff `sources.json` and aggregated `recent-audit.json` counts (zero free text) and wired read-only *Compare support bundles* (`trust.bundleDiff`) into Trust Center.
+  - Strengthened `NetworkDiagnostics` (duplicate hosts, sibling `hosts.ics`, IPv6 zone ID, PAC scheme-only flag without URL/query leaks), `StartupManager.InspectWrapperScriptTarget` (opaque `-EncodedCommand`/`-enc` warning without decoding, UNC skip, `WorkingDirectory` relative scripts), added read-only `PackageConfigAudit` (Scoop buckets/cache, Chocolatey sources with API-key redaction), and split diagnostics handlers out of `Hub.cs` into `Hub.Diagnostics.cs`.
 - **Sprint 12 safe actions, anti-false-positive hardening & read-only network/bundle diagnostics:**
   - Added optional quarantine for unlinked Python `.venv`/`conda` environments (`PathAndVenvInspector.QuarantineUnlinkedEnv` with active-process, protected-path and TOCTOU guards) and SHA-256 round-trip verified UTF-16 `.reg` backups before removing confirmed dead `HKCU\Software\Classes` entries (`LeftoverScanner.RemoveDeadAssociationWithBackup`).
   - Hardened Startup duplicate detection to separate exact duplicates from same-EXE-different-arguments entries (`--tray` vs `--background`), hardened ARP uninstaller auditing so `MsiExec.exe`, `rundll32.exe` and `ms-settings:` are never flagged as broken, and added wrapper script missing-target detection (`powershell.exe`/`wscript.exe`/`cscript.exe`/`cmd.exe`).

@@ -409,41 +409,8 @@ internal sealed partial class Shell {
             },token);
             return updated.Select(r=>TrackedRepoRow(r,false)).ToArray();
         }
-        if(req.Method=="hub.platform")return await Task.Run(()=>PlatformHealth.Read(token),token);
-        if(req.Method=="hub.deadAssociations")return await Task.Run(()=>LeftoverScanner.ScanDeadAssociations().Select(d=>new JObj{
-            ["kind"]=d.Kind,["name"]=d.Name,["subKey"]=d.SubKey,
-            ["targetPath"]=prefs.Privacy?SupportBundle.ScrubSecrets(d.TargetPath):SupportDiagnostics.DisplayLine(d.TargetPath)
-        }).ToArray(),token);
-        if(req.Method=="hub.savings")return await Task.Run(()=>AuditLogStore.SummarizeSavings(new AuditLogStore(Workflow.Local).Load(false)),token);
-        if(req.Method=="hub.networkDiag")return await Task.Run(()=>NetworkDiagnostics.Inspect(),token);
-        if(req.Method=="hub.pathAudit")return await Task.Run(()=>PathAndVenvInspector.AnalyzePath(privacy:prefs.Privacy),token);
-        if(req.Method=="hub.healthSnapshots")return await Task.Run(()=>HealthSnapshotDiff.Load(root),token);
-        if(req.Method=="hub.healthSnapshotSave"){
-            string label=p.TryGetProperty("label",out var lv)&&lv.ValueKind==JsonValueKind.String?lv.GetString():"";
-            return await Task.Run(()=>{
-                var h=SystemHealth.Inspect(token,includeDiskMeasure:false);
-                long freeBytes=CleanupCore.TryReadSystemFreeSpace(out var fb)?fb:0;
-                long totalBytes=0;
-                try{var di=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)??@"C:\");if(di.IsReady)totalBytes=di.TotalSize;}catch{}
-                var snap=new HealthSnapshotDiff.HealthSnapshot(
-                    HealthSnapshotDiff.CurrentSchemaVersion,"","",label,freeBytes,totalBytes,
-                    h.Reboot.AnyPending,h.Defender.Status,h.SecureBoot,h.PowerPlan,"Unavailable","Unavailable",
-                    h.PowerBattery?.FastStartup,h.PowerBattery?.WearPercent,h.PowerBattery?.HiberfilBytes,h.PowerBattery?.PagefileBytes,
-                    0,new Dictionary<string,string>(),null,null,null,0,0,0,new Dictionary<string,string>());
-                return HealthSnapshotDiff.Save(root,snap);
-            },token);
-        }
-        if(req.Method=="hub.healthSnapshotDiff"){
-            string aId=p.GetProperty("a").GetString(),bId=p.GetProperty("b").GetString();
-            return await Task.Run(()=>{
-                var snaps=HealthSnapshotDiff.Load(root);
-                var before=snaps.FirstOrDefault(s=>string.Equals(s.Id,aId,StringComparison.OrdinalIgnoreCase))
-                    ??throw new InvalidOperationException("Snapshot not found.");
-                var after=snaps.FirstOrDefault(s=>string.Equals(s.Id,bId,StringComparison.OrdinalIgnoreCase))
-                    ??throw new InvalidOperationException("Snapshot not found.");
-                return HealthSnapshotDiff.Compare(before,after);
-            },token);
-        }
+        var diagResult=await TryHandleHubDiagnostics(req,p,token);
+        if(diagResult.Handled)return diagResult.Result;
         if(req.Method=="hub.managed"){
             var id=p.GetProperty("id").GetGuid();
             if(prefs.Privacy||!hubItems.TryGetValue(id,out var item)||item is not Package pkg||

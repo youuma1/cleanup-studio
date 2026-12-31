@@ -1223,5 +1223,7 @@
   "Apply validated settings backup?": "Appliquer la sauvegarde validée ?",
   "No changes": "Aucun changement",
   "Network & hosts": "Réseau et hosts",
-  "Proxy override": "Proxy personnalisé"
+  "Proxy override": "Proxy personnalisé",
+  "Compare support bundles": "Comparer les packs de support",
+  "Sources changed": "Sources modifiées"
 }
