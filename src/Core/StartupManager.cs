@@ -452,7 +452,9 @@ namespace CleanupStudio {
             return false;
         }
 
-        internal StartupItem[] LoadAll() {
+        internal StartupItem[] LoadAll()=>LoadAll(true);
+
+        internal StartupItem[] LoadAll(bool enrich) {
             var items=new List<StartupItem>();
             for(int i=0;i<configs.Length;i++) {
                 var cfg=configs[i];
@@ -470,9 +472,11 @@ namespace CleanupStudio {
                 }
             }
 
-            PopulatePublishers(items);
-            MarkDuplicateTargets(items);
-            for(int i=0;i<items.Count;i++)items[i].ImpactHeuristic=ComputeImpactHeuristic(items[i]);
+            if(enrich){
+                PopulatePublishers(items);
+                MarkDuplicateTargets(items);
+                for(int i=0;i<items.Count;i++)items[i].ImpactHeuristic=ComputeImpactHeuristic(items[i]);
+            }
 
             return items
                 .OrderBy(item=>item.Name,StringComparer.CurrentCultureIgnoreCase)

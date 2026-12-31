@@ -1234,5 +1234,17 @@
   "High confidence": "Alta confiança",
   "Manual review": "Revisão manual",
   "Remove with .reg backup": "Remover com backup .reg",
-  "Local package configuration": "Configuração local de pacotes"
+  "Local package configuration": "Configuração local de pacotes",
+  "Unpackaged": "Sem MSIX",
+  "Valid": "Válido",
+  "Corrupt": "Corrompido",
+  "Disk snapshots": "Instantâneos de disco",
+  "Cleanup Studio health": "Estado do Cleanup Studio",
+  "Reset stale caches": "Limpar caches obsoletos",
+  "Reset stale caches?": "Limpar caches obsoletos?",
+  "Checks app data locally. Quarantine size comes from its manifest.": "Verifica dados locais. O tamanho da quarentena vem do manifesto.",
+  "Stale cache": "Cache obsoleto",
+  "Matches the baseline": "Igual à referência",
+  "Baseline not pinned": "Referência não fixada",
+  "In the cloud": "Na nuvem"
 }

@@ -226,6 +226,7 @@ const settings={hidePhotos:false,watch:'',last:null,ttl:30,threshold:10,accent:f
 let lastDiff:ReturnType<typeof compare>|undefined
 let vaultRows:Array<Item>=[]
 const boots=[new Date(Date.now()-86400000).toISOString(),new Date().toISOString()]
+let selfCache=true
 let previewCount=0
 let filters:{depth:number,id:string,name:string,mask:string,path:string,days:number,enabled:boolean}[]=[]
 const tracked=new Map<string,{repo:string,installedTag?:string}>()
@@ -243,6 +244,10 @@ async function dispatch(method:string,p:Params){
  }
  case 'boot.save':boots.push(new Date().toISOString());if(boots.length>12)boots.splice(boots[0].startsWith('!')?1:0,1);return [...boots]
  case 'boot.list':return [...boots]
+ case 'boot.drift':return boots.some(d=>d.startsWith('!'))||location.search.includes('drift')
+   ?{status:'ready',added:2,removed:0,changed:1}:{status:'missing',added:0,removed:0,changed:0}
+ case 'boot.driftDiff':return [{name:'Example Sync',source:'HkcuRun',change:'Changed',before:false,after:true},
+   {name:'Example Updater',source:'ScheduledTask',change:'New',before:null,after:true}]
  case 'boot.compare':{
   const before=boots.indexOf(p.a!)===0,after=boots.indexOf(p.b!)===0
   return before===after?[]:[{name:'Example Sync',source:'HkcuRun',change:'Changed',before,after},
@@ -604,12 +609,19 @@ async function dispatch(method:string,p:Params){
  case 'hub.deadAssociations':return [{id:'demo-association',kind:'url-protocol',name:'oldapp-proto',subKey:'Software\\Classes\\oldapp-proto\\shell\\open\\command',targetPath:'C:\\Tools\\OldApp\\oldapp.exe',eligible:true,command:'"C:\\Tools\\OldApp\\oldapp.exe" "%1"'}]
  case 'hub.deadAssociations.remove':return {removed:1,skipped:0}
  case 'hub.packageConfig':return [
-  {manager:'WinGet',detected:true,sources:['winget (+)','msstore (−)'],cacheBytes:0,secretsRedacted:true,settings:['source.autoUpdateIntervalInMinutes = 15'],sourcesAvailable:true},
+  {manager:'WinGet',detected:true,sources:[],cacheBytes:0,secretsRedacted:true,settings:['source.autoUpdateIntervalInMinutes = 15'],sourcesAvailable:false,installMode:'packaged'},
   {manager:'Chocolatey',detected:true,sources:['chocolatey'],cacheBytes:8*MB,secretsRedacted:true,settings:[],sourcesAvailable:true},
   {manager:'Scoop',detected:true,sources:['main','extras'],cacheBytes:12*MB,secretsRedacted:false,settings:[],sourcesAvailable:true}]
  case 'hub.savings':return {totalBytes:28*GB,last30DaysBytes:6*GB,totalActions:14,last30DaysActions:3}
  case 'hub.networkDiag':return {hosts:{exists:true,sizeBytes:1024,activeEntries:2,duplicateHosts:0,commentLines:18,anomalyCount:0,truncated:false,hostsIcsExists:false},proxy:{envProxySet:false,envProxyVars:[],winInetEnabled:false,winInetAutoConfig:false,winInetAutoConfigScheme:'',credentialsDetected:false},dnsGuidance:'Read-only status. Inspect or flush DNS only manually via ipconfig /displaydns or ipconfig /flushdns.'}
  case 'trust.bundleDiff':return {schemaVersion:1,summaryChanged:true,changes:[{section:'settings-redacted.json',key:'theme',before:'Dark',after:'Light'}],sourceChanges:[{section:'sources.json',key:'WinGet',before:'Found',after:'TimedOut'}],auditCountDelta:2}
+ case 'trust.selfCheck':return [
+  {key:'settings',state:'valid',bytes:4096,count:14,resettable:false},
+  {key:'health',state:'valid',bytes:8120,count:3,resettable:false},
+  {key:'disk',state:'valid',bytes:81600,count:6,resettable:false},
+  {key:'vault',state:'valid',bytes:410*MB,count:12,resettable:false},
+  {key:'duplicates',state:selfCache?'corrupt':'missing',bytes:selfCache?4096:0,count:0,resettable:selfCache}]
+ case 'trust.resetCaches':{const cleared=Number(selfCache);selfCache=false;return cleared}
  case 'dev.venvScan':return {items:[
   {id:'demo-linked',kind:'venv',name:'demo-ml\\.venv',path:'C:\\Projects\\demo-ml\\.venv',pythonVersion:'3.12.7',sizeBytes:420*MB,fileCount:1840,linkedProject:true,blocked:'linked-project',longPath:false},
   {id:'demo-orphan',kind:'venv',name:'demo-archived\\.venv',path:'C:\\Projects\\demo-archived\\.venv',pythonVersion:'3.11.9',sizeBytes:170*MB,fileCount:852,linkedProject:false,blocked:'',longPath:true}],totalBytes:590*MB,skipped:0}

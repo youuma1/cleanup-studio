@@ -16,6 +16,7 @@ export const library={games,gpu:3*GB,skipped:0,folders:[],
  }))}
 
 type Node={id:string,name:string,alias:string,bytes:number,delta:number,folder:boolean,files:number,directories?:number,
+ storageFlags?:number,physical?:number,cloudBytes?:number,
  date:string,fresh:boolean,code:string,children?:Node[]}
 const nodes=new Map<string,Node>()
 function node(name:string,gb:number,code:string,age:number,children?:Node[]):Node{
@@ -77,6 +78,14 @@ function scan(tree:Node,removed:Set<string>){
      row.files=row.children.reduce((s,x)=>s+x.files,0)
      row.directories=row.children.reduce((s,x)=>s+(x.folder?1+(x.directories??0):0),0)
      row.delta=row.children.reduce((s,x)=>s+x.delta,0)
+     row.storageFlags=row.children.reduce((flags,c)=>flags|(c.storageFlags??0),0)
+     row.physical=row.children.reduce((s,c)=>s+(c.physical??c.bytes),0)
+     row.cloudBytes=row.children.reduce((s,c)=>s+(c.cloudBytes??0),0)
+   }else if(n.name==='Atlas-copy.gguf'||n.name==='Snapshot.tar'||n.name==='Panoramas.psb'){
+     row.storageFlags=n.name==='Atlas-copy.gguf'?1:n.name==='Panoramas.psb'?2:4
+     row.physical=row.storageFlags===4?Math.round(row.bytes*.48):0
+     row.cloudBytes=row.storageFlags===2?row.bytes:0
+     files.push({...row,kind:classify(n),locked:row.storageFlags===2})
    }else files.push({...row,kind:classify(n),locked:n.name.endsWith('.blob')||parents.some(x=>x.name==='Windows')})
    return row
  }

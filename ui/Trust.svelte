@@ -23,6 +23,23 @@
  let includeEvents=$state(false)
  let diagMsg=$state(''),preview=$state(''),bundleFiles=$state<string[]>([]),bundleMsg=$state('')
  let checking=$state(false)
+ type SelfRow={key:string,state:string,bytes:number,count:number,resettable:boolean}
+ let selfRows=$state.raw<SelfRow[]|null>(null),selfNote=$state('')
+ const selfLabels:Record<string,string>={settings:'Settings',rules:'Custom cleanup rules',startup:'Startup snapshots',health:'Health snapshots',
+  tweaks:'Tweaks',registry:'Undo Center',relocations:'Relocated models',updates:'Updates',duplicates:'Duplicates',vault:'Quarantine',disk:'Disk snapshots'}
+ function selfState(state:string){
+  return t(state==='valid'?'Valid':state==='missing'?'Missing':state==='corrupt'?'Corrupt':'Unavailable')
+ }
+ async function selfCheck(reset=false){
+  if(busy)return
+  busy='trust.selfCheck';selfNote=''
+  try{
+   const count=reset?await call<number>('trust.resetCaches'):null
+   selfRows=await call<SelfRow[]>('trust.selfCheck')
+   if(count!==null)selfNote=t('Removed')+' · '+count
+  }catch(e){selfNote=t(e===-32800?'Cancelled':'Operation unavailable or failed')}
+  finally{busy=''}
+ }
 
  const neverTouches=$derived([t('Personal documents, photos, videos, and Desktop (Documents, Pictures, Desktop)'),t('Source code, Git repositories, datasets (datasets--*), configs, .env, SSH keys, browser passwords & cookies'),t('Windows system directories (C:\\Windows, Program Files, System Volume Information)'),t('Junctions, symlinks, OneDrive cloud placeholders, hardlinks, and alternate data streams (ADS)'),t('Shared Ollama blobs still referenced by another installed model'),t('Anything matching your Exclusions list')])
 
@@ -211,6 +228,22 @@
   <p>{t('No telemetry. Startup checks are off by default.')}</p>
  </article>
 
+ <article class="card" data-self-check>
+  <div class="row-between">
+   <strong><Activity/>{t('Cleanup Studio health')}</strong>
+   <div class="bar">
+    <button disabled={!!busy} onclick={()=>selfCheck()}>{t('Check')}</button>
+    <button disabled={!!busy||!selfRows?.some(r=>r.resettable)} onclick={()=>selfCheck(true)}>{t('Reset stale caches')}</button>
+   </div>
+  </div>
+  <p>{t('Checks app data locally. Quarantine size comes from its manifest.')}</p>
+  {#each selfRows??[] as row (row.key)}
+   <div class="bundle-change"><b>{t(selfLabels[row.key]??row.key)}</b>
+    <span>{selfState(row.state)} · {row.count} · {size(row.bytes)}{row.resettable?' · '+t('Stale cache'):''}</span>
+   </div>
+  {/each}
+  {#if selfNote}<p role="status">{selfNote}</p>{/if}
+ </article>
  <article class="card" data-support-diagnostics>
   <div class="row-between">
    <strong><FileOutput/>{t('Anonymized diagnostics')}</strong>

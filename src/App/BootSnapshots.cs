@@ -22,15 +22,30 @@ internal sealed partial class Shell {
             yield return new(Digest(new{service=name}),name,"Service",Digest(new{command,start,delay=k.GetValue("DelayedAutoStart")}),start==2);
         }
     }
-    internal static object[] BootDiff(BootEntry[] first,BootEntry[] second){
+    internal sealed record BootChange(string name,string source,bool? before,bool? after,string change);
+    internal static BootChange[] BootDiff(BootEntry[] first,BootEntry[] second){
         var a=first.ToDictionary(x=>x.Key);
         var b=second.ToDictionary(x=>x.Key);
         return a.Keys.Union(b.Keys).Order(StringComparer.Ordinal).Select(key=>{
             a.TryGetValue(key,out var before);b.TryGetValue(key,out var after);
             var row=after??before;
-            return new {name=row.Name,source=row.Source,before=before?.Enabled,after=after?.Enabled,
-                change=before==null?"New":after==null?"Removed":before!=after?"Changed":null};
-        }).Where(x=>x.change!=null).Cast<object>().ToArray();
+            return new BootChange(row.Name,row.Source,before?.Enabled,after?.Enabled,
+                before==null?"New":after==null?"Removed":before!=after?"Changed":null);
+        }).Where(x=>x.change!=null).ToArray();
+    }
+
+    internal static object BootDriftBadge(BootEntry[] baseline,BootEntry[] current){
+        if(baseline==null)return new Dictionary<string,object>{["status"]="missing",["added"]=0,["removed"]=0,["changed"]=0};
+        var changes=BootDiff(baseline,current);
+        return new Dictionary<string,object>{["status"]="ready",["added"]=changes.Count(c=>c.change=="New"),
+            ["removed"]=changes.Count(c=>c.change=="Removed"),["changed"]=changes.Count(c=>c.change=="Changed")};
+    }
+
+    static BootEntry[] ReadBoot(CancellationToken token){
+        var rows=new StartupManager().LoadAll(enrich:false).Select(BootRow).Concat(Services(token)).Concat(ExplorerCommands()).ToArray();
+        token.ThrowIfCancellationRequested();
+        if(rows.Length==0||rows.Select(x=>x.Key).Distinct().Count()!=rows.Length)throw new InvalidDataException();
+        return rows;
     }
     internal static void Rotate(Dictionary<string,BootEntry[]> log,string pin=null){
         if(pin!=null){
@@ -60,14 +75,17 @@ internal sealed partial class Shell {
         return Task.Run<object>(()=>{
             var store=new HistoryFile<BootEntry[]>(AppSettings.AppDataDirectory(Workflow.Local),"startup-snapshots.json");
             var log=store.Load();
+            if(req.Method is "boot.drift" or "boot.driftDiff"){
+                var baseline=log.FirstOrDefault(e=>e.Key.StartsWith('!')).Value;
+                var current=baseline==null?[]:ReadBoot(token);
+                return req.Method=="boot.drift"?BootDriftBadge(baseline,current):baseline==null?[]:BootDiff(baseline,current);
+            }
             if(req.Method=="boot.compare")return BootDiff(log[req.Data.GetProperty("a").GetString()],log[req.Data.GetProperty("b").GetString()]);
             if(req.Method=="boot.pin"){
                 Rotate(log,req.Data.GetProperty("date").GetString());store.Save(log);
             }
             if(req.Method=="boot.save"){
-                var rows=new StartupManager().LoadAll().Select(BootRow).Concat(Services(token)).Concat(ExplorerCommands()).ToArray();
-                token.ThrowIfCancellationRequested();
-                if(rows.Length==0||rows.Select(x=>x.Key).Distinct().Count()!=rows.Length)throw new InvalidDataException();
+                var rows=ReadBoot(token);
                 log.Add(DateTime.UtcNow.ToString("O"),rows);
                 Rotate(log);
                 store.Save(log);

@@ -1234,5 +1234,17 @@
   "High confidence": "Высокая уверенность",
   "Manual review": "Ручная проверка",
   "Remove with .reg backup": "Удалить с .reg-бэкапом",
-  "Local package configuration": "Локальные настройки менеджеров"
+  "Local package configuration": "Локальные настройки менеджеров",
+  "Unpackaged": "Без MSIX",
+  "Valid": "Исправно",
+  "Corrupt": "Повреждено",
+  "Disk snapshots": "Снимки дисков",
+  "Cleanup Studio health": "Состояние Cleanup Studio",
+  "Reset stale caches": "Сбросить устаревшие кэши",
+  "Reset stale caches?": "Сбросить устаревшие кэши?",
+  "Checks app data locally. Quarantine size comes from its manifest.": "Проверка локальных данных. Размер корзины взят из её манифеста.",
+  "Stale cache": "Устаревший кэш",
+  "Matches the baseline": "Совпадает с базовым снимком",
+  "Baseline not pinned": "Базовый снимок не закреплён",
+  "In the cloud": "В облаке"
 }

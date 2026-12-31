@@ -102,6 +102,20 @@ internal sealed partial class Shell {
 
     async Task<(bool Handled,object Result)> TryHandleHubDiagnostics(Request req,JsonElement p,CancellationToken token){
         switch(req.Method){
+            case "trust.selfCheck":{
+                string data=AppSettings.AppDataDirectory(Workflow.Local);
+                string settings=AppSettings.SettingsJsonFile(root);
+                return (true,await Task.Run(()=>SelfDiagnostics.Inspect(data,DateTime.UtcNow,token,
+                    File.Exists(settings)?settings:null,root),token));
+            }
+            case "trust.resetCaches":{
+                string data=AppSettings.AppDataDirectory(Workflow.Local);
+                var preview=await Task.Run(()=>SelfDiagnostics.PreviewReset(data,DateTime.UtcNow),token);
+                if(preview.Length==0)return (true,0);
+                if(!Ask(L.T("Reset stale caches?")+"\n"+preview.Length+" · "+Engine.Size(preview.Sum(e=>e.Length))))
+                    throw new OperationCanceledException();
+                return (true,await Task.Run(()=>SelfDiagnostics.Reset(data,preview,token),token));
+            }
             case "hub.platform":
                 return (true,await Task.Run(()=>PlatformHealth.Read(token),token));
             case "hub.deadAssociations":

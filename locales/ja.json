@@ -1234,5 +1234,17 @@
   "High confidence": "確度が高い",
   "Manual review": "手動確認",
   "Remove with .reg backup": ".reg にバックアップして削除",
-  "Local package configuration": "ローカルのパッケージ設定"
+  "Local package configuration": "ローカルのパッケージ設定",
+  "Unpackaged": "MSIX なし",
+  "Valid": "正常",
+  "Corrupt": "破損",
+  "Disk snapshots": "ディスクのスナップショット",
+  "Cleanup Studio health": "Cleanup Studio の状態",
+  "Reset stale caches": "古いキャッシュを削除",
+  "Reset stale caches?": "古いキャッシュを削除しますか？",
+  "Checks app data locally. Quarantine size comes from its manifest.": "ローカルのアプリデータを確認します。隔離領域のサイズはマニフェストに基づきます。",
+  "Stale cache": "古いキャッシュ",
+  "Matches the baseline": "基準と一致",
+  "Baseline not pinned": "基準が固定されていません",
+  "In the cloud": "クラウド上"
 }

@@ -1,4 +1,6 @@
 <script lang="ts">
+ import StartupDrift from './StartupDrift.svelte'
+ let startupFromDashboard=$state<'history'|'compare'|''>('')
  import {formatSize} from './format'
  import {searchCommands,searchMatcher} from './command-search'
  import {diskProgress,quantity} from './progress'
@@ -109,7 +111,7 @@
   if(['taskmgr','msinfo32','resmon'].includes(key))return call('utility',{name:key}).catch(()=>toast(t('Unavailable')))
   if(key==='scan'){space='';home=true;return run()}
   if(key==='rule'){space='';home=false;return}
-  if(key==='snapshot'){space='startup';return}
+  if(key==='snapshot'){startupFromDashboard='';space='startup';return}
   if(key==='model'){space='ai';return}
   if(key==='backup'){space='undo';return}
   if(key==='cleanprofile'){const i=Number(value);if(Number.isFinite(i))await save({profile:i});space='';home=false;return run()}
@@ -435,7 +437,7 @@
   <button title={t('Apps')} aria-label={t('Apps')} disabled={!!busy||prefs.probe} class={{ 'parent-active':['apps','startup','unlock'].includes(space), active: space==='apps' }} aria-current={space==='apps'?'page':undefined} onclick={()=>space='apps'}><PanelsTopLeft/><span>{t('Apps')}</span></button>
   {#if ['apps','startup','unlock'].includes(space)}
    <div class="subnav">
-  <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class={{ active: space==='startup' }} aria-current={space==='startup'?'page':undefined} onclick={()=>space='startup'}><Rocket/><span>{t('Startup')}</span></button>
+  <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class={{ active: space==='startup' }} aria-current={space==='startup'?'page':undefined} onclick={()=>{startupFromDashboard='';space='startup'}}><Rocket/><span>{t('Startup')}</span></button>
   <button title={t('Unlocker')} aria-label={t('Unlocker')} disabled={!!busy||prefs.probe} class={{active:space==='unlock'}} aria-current={space==='unlock'?'page':undefined} onclick={()=>space='unlock'}><LockOpen/><span>{t('Unlocker')}</span></button>
    </div>
   {/if}
@@ -552,7 +554,7 @@
  {:else if space==='settings'}
  <Settings bind:this={settings} {prefs} {save} {apply} {t} {themes} {report} {size} initialTab={settingsTab} onReplayWelcome={replayWelcome} bind:busy/>
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
-  {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} {size} bind:busy {badge} onUndo={()=>space='undo'}/>{/key}
+  {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} {size} bind:busy {badge} {startupFromDashboard} onUndo={()=>space='undo'}/>{/key}
  {:else if ['vault','dup','unlock'].includes(space)}
   {#key space}<Tools bind:this={tools} mode={space} lang={prefs.lang} privacy={prefs.privacy} {size} bind:busy bind:count {badge} onNavigate={next=>{space=next;home=false}}/>{/key}
  {:else if space}
@@ -637,6 +639,7 @@
   <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><span class="sc-icon"><Copy/></span><span class="sc-text"><strong>{t('Duplicates')}</strong><small>{t('Exact SHA-256 copy finder')}</small></span></button>
  </div>
  {#if !prefs.probe}<SpacePlan bind:this={actions} {size} disabled={!!busy} open={route=>{if(route==='cleanup'){space='';home=false}else space=route}}/>{/if}
+ {#if revealed&&!prefs.probe&&!prefs.privacy}<StartupDrift disabled={!!busy} open={compare=>{startupFromDashboard=compare?'compare':'history';space='startup'}}/>{/if}
  {#if !prefs.probe}<Workflows bind:this={workflows} privacy={prefs.privacy} disabled={prefs.probe} {size} bind:busy onOpenCleanup={async p=>{profile=p;space='';home=false;await run()}} onNavigate={route=>{if(route==='cleanup'){space='';home=false}else space=route}}/>{/if}
  <details class="diagnostics"><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
  <div class="overview">

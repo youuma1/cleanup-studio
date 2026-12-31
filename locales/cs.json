@@ -1234,5 +1234,17 @@
   "High confidence": "Vysoká spolehlivost",
   "Manual review": "Ruční kontrola",
   "Remove with .reg backup": "Odebrat se zálohou .reg",
-  "Local package configuration": "Místní nastavení balíčků"
+  "Local package configuration": "Místní nastavení balíčků",
+  "Unpackaged": "Bez MSIX",
+  "Valid": "Platné",
+  "Corrupt": "Poškozené",
+  "Disk snapshots": "Snímky disku",
+  "Cleanup Studio health": "Stav Cleanup Studio",
+  "Reset stale caches": "Vymazat zastaralé mezipaměti",
+  "Reset stale caches?": "Vymazat zastaralé mezipaměti?",
+  "Checks app data locally. Quarantine size comes from its manifest.": "Kontroluje místní data. Velikost karantény vychází z manifestu.",
+  "Stale cache": "Zastaralá mezipaměť",
+  "Matches the baseline": "Shoduje se s referencí",
+  "Baseline not pinned": "Referenční snímek není připnutý",
+  "In the cloud": "V cloudu"
 }

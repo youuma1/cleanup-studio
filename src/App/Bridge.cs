@@ -223,7 +223,7 @@ internal sealed partial class Shell {
                     if(!probe)AppSettings.Save(root,updated);
                     prefs=updated;L.Use(prefs.Language);
                     if(!probe&&tray!=null)ConfigureTray();Theme();result=Preferences();break;
-                case "palette.index" or "disk.bookmarks" or "disk.bookmarks.add" or "disk.bookmarks.remove" or "boot.pin" or "boot.list" or "boot.save" or "boot.compare" or "ai.transfer" or "ai.relocate" or "ai.rollback" or "ai.planStore" or "env.script" or "env.check" or "env.install" or "env.export" or "env.preview" or "filters.move" or "filters.list" or "filters.save" or "filters.remove" or "filters.preview" or "watch.enable" or "watch.remove" or "preset.import" or "preset.export" or "dev.venvScan" or "dev.venvMove" or "dev.venvRestore" or "settings.backup.export" or "settings.backup.preview" or "settings.backup.apply" or "settings" or "settings.save" or "rules.edit" or "rules.drop" or "rules.recover" or "rules.reset" or "games" or "games.add" or "games.remove" or "games.open" or "games.move" or "readiness.open" or "report" or "utility" or "share" when !probe:
+                case "palette.index" or "disk.bookmarks" or "disk.bookmarks.add" or "disk.bookmarks.remove" or "boot.pin" or "boot.list" or "boot.save" or "boot.compare" or "boot.drift" or "boot.driftDiff" or "ai.transfer" or "ai.relocate" or "ai.rollback" or "ai.planStore" or "env.script" or "env.check" or "env.install" or "env.export" or "env.preview" or "filters.move" or "filters.list" or "filters.save" or "filters.remove" or "filters.preview" or "watch.enable" or "watch.remove" or "preset.import" or "preset.export" or "dev.venvScan" or "dev.venvMove" or "dev.venvRestore" or "settings.backup.export" or "settings.backup.preview" or "settings.backup.apply" or "settings" or "settings.save" or "rules.edit" or "rules.drop" or "rules.recover" or "rules.reset" or "games" or "games.add" or "games.remove" or "games.open" or "games.move" or "readiness.open" or "report" or "utility" or "share" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=await Extra(req,e,cancel.Token);}
@@ -233,7 +233,7 @@ internal sealed partial class Shell {
                     result=await Task.Run(()=>DriveSummary.ReadyWithSnapshots(prefs.Privacy,snapshotLocal).ToArray());break;
                 case "disk.forecast" when !probe:
                     result=await Task.Run(HandleForecast);break;
-                case "trust.bundleDiff" when !probe:
+                case "trust.bundleDiff" or "trust.selfCheck" or "trust.resetCaches" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=(await TryHandleHubDiagnostics(req,p,cancel.Token)).Result;}

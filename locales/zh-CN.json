@@ -1234,5 +1234,17 @@
   "High confidence": "高置信度",
   "Manual review": "手动检查",
   "Remove with .reg backup": "备份为 .reg 后移除",
-  "Local package configuration": "本地包管理配置"
+  "Local package configuration": "本地包管理配置",
+  "Unpackaged": "非 MSIX",
+  "Valid": "有效",
+  "Corrupt": "已损坏",
+  "Disk snapshots": "磁盘快照",
+  "Cleanup Studio health": "Cleanup Studio 状态",
+  "Reset stale caches": "清除过期缓存",
+  "Reset stale caches?": "清除过期缓存？",
+  "Checks app data locally. Quarantine size comes from its manifest.": "检查本地应用数据。隔离区大小来自清单。",
+  "Stale cache": "过期缓存",
+  "Matches the baseline": "与基准一致",
+  "Baseline not pinned": "未固定基准",
+  "In the cloud": "在云端"
 }

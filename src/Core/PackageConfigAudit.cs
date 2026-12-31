@@ -18,6 +18,7 @@ internal static class PackageConfigAudit {
         [property: JsonPropertyName("secretsRedacted")] bool SecretsRedacted){
         [JsonPropertyName("settings")] public string[] Settings {get;init;}=[];
         [JsonPropertyName("sourcesAvailable")] public bool SourcesAvailable {get;init;}=true;
+        [JsonPropertyName("installMode")] public string InstallMode {get;init;}="unavailable";
     }
 
     static string ReadLocal(string path){
@@ -34,32 +35,38 @@ internal static class PackageConfigAudit {
         var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var common=Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         var profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var packaged=Path.Combine(local,@"Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState");
-        var unpackaged=Path.Combine(local,@"Microsoft\WinGet\Settings");
         var choco=Environment.GetEnvironmentVariable("ChocolateyInstall");
         var scoop=Environment.GetEnvironmentVariable("SCOOP");
         if(!FileGuard.IsAbsoluteDrivePath(choco))choco=Path.Combine(common,"chocolatey");
         if(!FileGuard.IsAbsoluteDrivePath(scoop))scoop=Path.Combine(profile,"scoop");
-        string settings=ReadLocal(Path.Combine(packaged,"settings.json"));
-        string sources="";
-        if(settings==""){
-            var state=Path.Combine(unpackaged,"defaultState");
-            settings=ReadLocal(Path.Combine(state,"settings.json"));
-            if(settings=="")settings=ReadLocal(Path.Combine(unpackaged,"settings.json"));
-            sources=ReadLocal(Path.Combine(state,"user_sources"));
-        }
         ManagerConfigSummary winget;
         try{
             using var policy=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Policies\Microsoft\Windows\AppInstaller",false);
-            winget=ParseWinGet(settings,sources,name=>policy?.GetValue(name));
+            winget=InspectWinGet(local,name=>policy?.GetValue(name));
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Security.SecurityException){
-            winget=ParseWinGet(settings,sources);
+            winget=InspectWinGet(local);
         }
         return [
             winget,
             ParseChocolateyConfig(ReadLocal(Path.Combine(choco,@"config\chocolatey.config")),CacheBytes(Path.Combine(choco,"cache"))),
             InspectScoop(scoop,privacy)
         ];
+    }
+
+    internal static ManagerConfigSummary InspectWinGet(string local,Func<string,object> policy=null){
+        if(!FileGuard.IsAbsoluteDrivePath(local))
+            return ParseWinGet("","",policy);
+        string packaged=Path.Combine(local,@"Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState");
+        string settings=ReadLocal(Path.Combine(packaged,"settings.json"));
+        if(settings.Length!=0)return ParseWinGet(settings,"",policy) with {InstallMode="packaged"};
+        string unpackaged=Path.Combine(local,@"Microsoft\WinGet\Settings");
+        string state=Path.Combine(unpackaged,"defaultState");
+        settings=ReadLocal(Path.Combine(state,"settings.json"));
+        if(settings.Length==0)settings=ReadLocal(Path.Combine(unpackaged,"settings.json"));
+        string sources=ReadLocal(Path.Combine(state,"user_sources"));
+        return ParseWinGet(settings,sources,policy) with {
+            InstallMode=settings.Length!=0||sources.Length!=0?"unpackaged":"unavailable"
+        };
     }
 
     internal static ManagerConfigSummary ParseWinGet(string json,string localSources,Func<string,object> policy=null){

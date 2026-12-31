@@ -9,11 +9,11 @@
  import Tweaks from './Tweaks.svelte'
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
- let {mode,privacy,size,busy=$bindable(),badge,onUndo=()=>{}}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>,onUndo?:()=>void}=$props()
+ let {mode,privacy,size,busy=$bindable(),badge,onUndo=()=>{},startupFromDashboard=''}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>,onUndo?:()=>void,startupFromDashboard?:'history'|'compare'|''}=$props()
  type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,duplicateTarget?:boolean,missingLocation?:boolean,brokenUninstall?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean},depRisk?:{level:string,reason:string,suggestedCheck:string}|null}
  type DeadAssociation={id:string,kind:string,name:string,subKey:string,targetPath:string,eligible:boolean,command:string}
  type AssociationRemoval={removed:number,skipped:number}
- type ManagerConfig={manager:string,detected:boolean,sources:string[],cacheBytes:number,secretsRedacted:boolean,settings:string[],sourcesAvailable:boolean}
+ type ManagerConfig={manager:string,detected:boolean,sources:string[],cacheBytes:number,secretsRedacted:boolean,settings:string[],sourcesAvailable:boolean,installMode:string}
  type SavingsSummary={totalBytes:number,last30DaysBytes:number,totalActions:number,last30DaysActions:number}
  type NetworkReport={hosts:{exists:boolean,sizeBytes:number,activeEntries:number,duplicateHosts:number,commentLines:number,anomalyCount:number,truncated:boolean,hostsIcsExists:boolean},proxy:{envProxySet:boolean,envProxyVars:string[],winInetEnabled:boolean,winInetAutoConfig:boolean,winInetAutoConfigScheme:string,credentialsDetected:boolean},dnsGuidance:string}
  type PlatformReport={tpm:string,bitLocker:string,driversStatus:string,drivers:{kind:string,publisher:string,date:string}[],eventsStatus:string,events:{shutdowns:number,bugchecks:number,critical:number}|null}
@@ -741,7 +741,7 @@
     <button class="row-btn" disabled={!!busy} onclick={loadConfigs}>{t('Check')}</button>
     {#each configs??[] as config (config.manager)}
      <div class="source-diag-card">
-      <b>{config.manager}</b>
+      <b>{config.manager}{#if config.manager==='WinGet'} · {config.installMode==='packaged'?'MSIX':config.installMode==='unpackaged'?t('Unpackaged'):t('Unavailable')}{/if}</b>
       {#if !config.detected}<small>{t('Unavailable')}</small>{/if}
       {#if config.detected&&config.sourcesAvailable&&config.sources.length}<small>{config.sources.join(' · ')}</small>{/if}
       {#if config.detected&&!config.sourcesAvailable}<small>{t('Unavailable sources')}</small>{/if}
@@ -1095,7 +1095,7 @@
    <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem} onchange={()=>{filter='all';picked=[]}}/>{t('Show Windows system packages')} ({protectedCount})</label>
    <p>{t('Only safe packages can be removed. Reinstall via Store or WinGet.')}</p>{/if}
  {/if}
- {#if tab==='startup'&&!privacy}<BootHistory bind:busy/>{/if}
+ {#if tab==='startup'&&!privacy}<BootHistory bind:busy initial={startupFromDashboard}/>{/if}
  {#if tab==='startup'}<p>{t('Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.')}</p>{/if}
  {#if note}<article role="status">{note}</article>{/if}
  {#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}

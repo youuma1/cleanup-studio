@@ -1,7 +1,14 @@
 <script lang="ts">
  import {call} from './rpc'
  import {t} from './locale.svelte'
- let {busy=$bindable()}:{busy:string}=$props()
+ let {busy=$bindable(),initial=''}:{busy:string,initial?:'history'|'compare'|''}=$props()
+ let opened=$state(false),initialized=$state(false)
+ $effect(()=>{
+  if(initial&&!initialized&&!busy){
+   initialized=true;opened=true
+   void load(initial==='compare'?'driftDiff':'list')
+  }
+ })
  type Delta={name:string,source:string,change:string,before:boolean|null,after:boolean|null}
  let offset=$state(0)
  let dates=$state<string[]>([]),a=$state(''),b=$state(''),rows=$state<Delta[]>(),error=$state('')
@@ -10,16 +17,18 @@
   busy='boot';offset=0;error='';rows=undefined
   try{
    if(action==='compare')rows=await call('boot.compare',{a,b})
-   else{dates=await call('boot.'+action,action==='pin'?{date:a}:{});a=dates.find(d=>d.startsWith('!'))??dates.at(-2)??'';b=dates.at(-1)??''}
+   else if(action==='driftDiff')rows=await call('boot.driftDiff')
+   else{dates=await call('boot.'+action,action==='pin'?{date:a}:{});a=dates.find(d=>d.startsWith('!'))??dates.at(-2)??dates[0]??'';b=dates.at(-1)??''}
   }catch{error=t('Operation unavailable or failed')}finally{busy=''}
  }
  const describe=(v:boolean|null)=>v===null?'—':t(v?'Enabled':'Disabled')
 </script>
-<details ontoggle={e=>{if(e.currentTarget.open)void load('list')}}>
+<details open={opened} data-boot-history ontoggle={e=>{opened=e.currentTarget.open;if(opened&&!initialized)void load('list')}}>
  <summary>{t('Startup snapshots')} · {t('Read only')}</summary>
  <div class="bar">
   <button disabled={!!busy} onclick={()=>load('save')}>{t('Save')} · {dates.length}/12</button>
-  {#if dates.length>1}
+  {#if initial==='compare'&&!dates.length}<button disabled={!!busy} onclick={()=>load('list')}>{t('Startup snapshots')}</button>{/if}
+  {#if dates.length}
    {#each ['A','B'] as id,i}
     <label>{id}<select value={i?b:a} disabled={!!busy} onchange={e=>{rows=undefined;if(i)b=e.currentTarget.value;else a=e.currentTarget.value}}>
      {#each dates as d}<option value={d}>{d.startsWith('!')?t('Clean start')+' · ':''}{new Date(d.replace('!','')).toLocaleString(document.documentElement.lang)}</option>{/each}

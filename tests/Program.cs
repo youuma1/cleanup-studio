@@ -263,6 +263,7 @@ SprintElevenTests.Run(sandbox,Check,Reject);
 SprintTwelveTests.Run(sandbox,Check,Reject);
 SprintThirteenTests.Run(sandbox,Check,Reject);
 SprintFourteenTests.Run(sandbox,Check,Reject);
+SprintFifteenTests.Run(sandbox,Check,Reject);
 {
     string tree=Path.Combine(sandbox,"category-storage");
     string mixed=Path.Combine(tree,"mixed"),single=Path.Combine(tree,"single");

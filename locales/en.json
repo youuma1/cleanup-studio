@@ -1234,5 +1234,17 @@
   "High confidence": "High confidence",
   "Manual review": "Manual review",
   "Remove with .reg backup": "Remove with .reg backup",
-  "Local package configuration": "Local package configuration"
+  "Local package configuration": "Local package configuration",
+  "Unpackaged": "Unpackaged",
+  "Valid": "Valid",
+  "Corrupt": "Corrupt",
+  "Disk snapshots": "Disk snapshots",
+  "Cleanup Studio health": "Cleanup Studio health",
+  "Reset stale caches": "Reset stale caches",
+  "Reset stale caches?": "Reset stale caches?",
+  "Checks app data locally. Quarantine size comes from its manifest.": "Checks app data locally. Quarantine size comes from its manifest.",
+  "Stale cache": "Stale cache",
+  "Matches the baseline": "Matches the baseline",
+  "Baseline not pinned": "Baseline not pinned",
+  "In the cloud": "In the cloud"
 }
