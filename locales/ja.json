@@ -1207,5 +1207,18 @@
   "Save snapshot": "スナップショットを保存",
   "Dependency caution": "依存関係の注意",
   "Missing": "欠落",
-  "No battery": "バッテリーなし"
+  "No battery": "バッテリーなし",
+  "Settings backup": "設定バックアップ",
+  "Export settings (JSON)": "設定をエクスポート (JSON)",
+  "Import settings": "設定をインポート",
+  "Apply backup": "バックアップを適用",
+  "Dead file associations": "無効なファイル関連付け",
+  "Freed via Cleanup Studio": "Cleanup Studio で解放済み",
+  "Duplicate target": "重複ターゲット",
+  "Missing folder": "フォルダなし",
+  "Broken uninstaller": "破損したアンインストーラー",
+  "Scan Python .venv": "Python .venv をスキャン",
+  "System prompt": "システムプロンプト",
+  "Choose project folder": "プロジェクトフォルダを選択",
+  "Apply validated settings backup?": "検証済みの設定バックアップを適用しますか？"
 }

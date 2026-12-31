@@ -35,6 +35,13 @@
  let refreshKey=$state(0)
  import {untrack} from 'svelte'
  let devTab=$state<'projects'|'inspector'>(untrack(()=>focus?'inspector':'projects'))
+ type VenvScanResult={items:{kind:string,name:string,path:string,projectPath:string,pythonVersion:string,sizeBytes:number,fileCount:number,lastModifiedUtc:string,linkedProject:boolean}[],totalBytes:number,skipped:number}
+ let venvResult=$state.raw<VenvScanResult|null>(null)
+ async function scanVenvs(){
+  busy='dev'
+  try{venvResult=await call<VenvScanResult>('dev.venvScan')}
+  finally{busy=''}
+ }
  import {t} from './locale.svelte'
  const categories:Record<string,string>=$derived({video:t('Video'),images:t('Images'),audio:t('Audio'),archives:t('Archives'),installers:t('Images and installers'),documents:t('Documents'),code:t('Code and builds'),other:t('Other')})
  const title=(r:Row)=>r.category?categories[r.code??r.name]??r.code??r.name:privacy?r.alias??'••••':r.name
@@ -244,7 +251,16 @@
   <div class="segmented" role="group" aria-label={t('Dev Space')}>
    <button aria-pressed={devTab==='projects'} class={{ active: devTab==='projects' }} disabled={!!busy} onclick={()=>devTab='projects'}>{t('Project artifacts')}</button>
    <button aria-pressed={devTab==='inspector'} class={{ active: devTab==='inspector' }} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
+   <button data-venv-scan disabled={!!busy} onclick={scanVenvs}>{t('Scan Python .venv')}</button>
   </div>
+  {#if venvResult}
+   <div role="status" data-venv-results style="margin-top:8px">
+    <p>{t('Scan Python .venv')}: {venvResult.items.length} · {size(venvResult.totalBytes)}</p>
+    {#each venvResult.items as v}
+     <div class="entry"><b>{v.name} ({v.kind}{#if v.pythonVersion}{' '+v.pythonVersion}{/if})</b><span>{size(v.sizeBytes)}</span></div>
+    {/each}
+   </div>
+  {/if}
  {/if}
  {#if !busy&&(!dev||devTab==='projects')}
   <div class="heading-actions">

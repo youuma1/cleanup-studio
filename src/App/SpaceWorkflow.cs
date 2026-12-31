@@ -203,7 +203,8 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
                         ["grown"]=report.Grown.Select(MapEntry).ToArray(),
                         ["shrunk"]=(report.Shrunk??[]).Select(MapEntry).ToArray(),
                         ["newFolders"]=report.NewFolders.Select(MapEntry).ToArray(),
-                        ["removedFolders"]=report.RemovedFolders.Select(MapEntry).ToArray()
+                        ["removedFolders"]=report.RemovedFolders.Select(MapEntry).ToArray(),
+                        ["trends"]=StorageChanges.ComputeGrowthTrends(report)
                     };
                 }
                 case "dev.scan":{

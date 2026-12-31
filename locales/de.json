@@ -1207,5 +1207,18 @@
   "Save snapshot": "Schnappschuss speichern",
   "Dependency caution": "Abhängigkeitshinweis",
   "Missing": "Fehlend",
-  "No battery": "Kein Akku"
+  "No battery": "Kein Akku",
+  "Settings backup": "Einstellungs-Backup",
+  "Export settings (JSON)": "Einstellungen exportieren (JSON)",
+  "Import settings": "Einstellungen importieren",
+  "Apply backup": "Backup anwenden",
+  "Dead file associations": "Defekte Dateizuordnungen",
+  "Freed via Cleanup Studio": "Freigegeben mit Cleanup Studio",
+  "Duplicate target": "Doppeltes Ziel",
+  "Missing folder": "Fehlender Ordner",
+  "Broken uninstaller": "Defekter Deinstaller",
+  "Scan Python .venv": "Python .venv scannen",
+  "System prompt": "System-Prompt",
+  "Choose project folder": "Projektordner wählen",
+  "Apply validated settings backup?": "Geprüftes Einstellungs-Backup anwenden?"
 }

@@ -1207,5 +1207,18 @@
   "Save snapshot": "Сохранить снимок",
   "Dependency caution": "Риск зависимостей",
   "Missing": "Отсутствуют",
-  "No battery": "Без батареи"
+  "No battery": "Без батареи",
+  "Settings backup": "Бэкап настроек",
+  "Export settings (JSON)": "Экспорт настроек (JSON)",
+  "Import settings": "Импорт настроек",
+  "Apply backup": "Применить бэкап",
+  "Dead file associations": "Битые ассоциации файлов",
+  "Freed via Cleanup Studio": "Освобождено через Cleanup Studio",
+  "Duplicate target": "Дубль цели",
+  "Missing folder": "Нет папки",
+  "Broken uninstaller": "Битый деинсталлятор",
+  "Scan Python .venv": "Сканировать Python .venv",
+  "System prompt": "Системный промпт",
+  "Choose project folder": "Выберите папку проектов",
+  "Apply validated settings backup?": "Применить проверенный бэкап настроек?"
 }

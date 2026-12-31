@@ -16,6 +16,27 @@
  $effect(()=>{tab=initialTab})
  $effect(()=>{if(prefs.privacy)redact=true})
  let s=$state<Settings>(),message=$state(''),path=$state(''),index=$state(-1),kind=$state('Directory'),redact=$state(true)
+ type BackupPreview={token:string,privacyExport:boolean,diff:{field:string,before:string,after:string}[]}
+ let backupPreview=$state<BackupPreview|null>(null)
+ async function exportBackup(){
+  busy='settings';message=''
+  try{await call('settings.backup.export',{privacy:redact||prefs.privacy});message=t('Completed')}
+  catch{message=t('Cancelled or invalid settings')}
+  finally{busy=''}
+ }
+ async function previewBackup(){
+  busy='settings';message='';backupPreview=null
+  try{backupPreview=await call<BackupPreview>('settings.backup.preview')}
+  catch{message=t('Cancelled or invalid settings')}
+  finally{busy=''}
+ }
+ async function applyBackup(){
+  if(!backupPreview)return
+  busy='settings';message=''
+  try{const next=await call('settings.backup.apply',{token:backupPreview.token});apply(next);backupPreview=null;message=t('Completed')}
+  catch{message=t('Cancelled or invalid settings')}
+  finally{busy=''}
+ }
  let pendingSave=false
  const kindLabel=(value:string)=>value==='Directory'?t('Folder'):value==='File'?t('File'):t('Mask')
  const themeSwatches:Record<string,{bg:string,side:string,card:string,accent:string}>={
@@ -144,6 +165,25 @@
    <button disabled={!!busy||s.recovery} onclick={()=>edit('preset.import')}>{t('Import preset')}</button>
   </div>
  </div>
+ <div class="s-row" data-settings-backup>
+  <strong>{t('Settings backup')}</strong>
+  <div class="presets">
+   <button data-backup-export disabled={!!busy||s.recovery} onclick={exportBackup}>{t('Export settings (JSON)')}</button>
+   <button data-backup-import disabled={!!busy||s.recovery} onclick={previewBackup}>{t('Import settings')}</button>
+  </div>
+ </div>
+ {#if backupPreview}
+  <div class="s-row" role="status" data-backup-diff style="flex-direction:column;align-items:stretch;gap:6px">
+   {#each backupPreview.diff as row}
+    <div class="s-row no-border" style="padding:2px 0"><b>{row.field}</b><span>{row.before} → {row.after}</span></div>
+   {:else}
+    <p>{t('No changes')}</p>
+   {/each}
+   {#if backupPreview.diff.length}
+    <div class="presets"><button class="primary" data-backup-apply disabled={!!busy} onclick={applyBackup}>{t('Apply backup')}</button><button disabled={!!busy} onclick={()=>backupPreview=null}>{t('Cancel')}</button></div>
+   {/if}
+  </div>
+ {/if}
 </article>
 {#if !prefs.privacy}<article class="settings-group"><Environment bind:busy/></article>{/if}
 <article class="settings-group">

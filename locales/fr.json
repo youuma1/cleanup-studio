@@ -1207,5 +1207,18 @@
   "Save snapshot": "Enregistrer l’instantané",
   "Dependency caution": "Prudence dépendances",
   "Missing": "Manquants",
-  "No battery": "Aucune batterie"
+  "No battery": "Aucune batterie",
+  "Settings backup": "Sauvegarde des paramètres",
+  "Export settings (JSON)": "Exporter les paramètres (JSON)",
+  "Import settings": "Importer les paramètres",
+  "Apply backup": "Appliquer la sauvegarde",
+  "Dead file associations": "Associations de fichiers cassées",
+  "Freed via Cleanup Studio": "Libéré via Cleanup Studio",
+  "Duplicate target": "Cible en double",
+  "Missing folder": "Dossier manquant",
+  "Broken uninstaller": "Désinstalleur cassé",
+  "Scan Python .venv": "Analyser Python .venv",
+  "System prompt": "Prompt système",
+  "Choose project folder": "Choisir le dossier de projets",
+  "Apply validated settings backup?": "Appliquer la sauvegarde validée ?"
 }

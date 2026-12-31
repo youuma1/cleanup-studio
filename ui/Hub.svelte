@@ -10,7 +10,9 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean},depRisk?:{level:string,reason:string,suggestedCheck:string}|null}
+ type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,duplicateTarget?:boolean,missingLocation?:boolean,brokenUninstall?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean},depRisk?:{level:string,reason:string,suggestedCheck:string}|null}
+ type DeadAssociation={kind:string,name:string,subKey:string,targetPath:string}
+ type SavingsSummary={totalBytes:number,last30DaysBytes:number,totalActions:number,last30DaysActions:number}
  type PlatformReport={tpm:string,bitLocker:string,driversStatus:string,drivers:{kind:string,publisher:string,date:string}[],eventsStatus:string,events:{shutdowns:number,bugchecks:number,critical:number}|null}
  type PathAuditReport={totalEntries:number,duplicateCount:number,missingCount:number,shadowedCount:number,entries:{index:number,scope:string,path:string,exists:boolean,duplicate:boolean,windowsAppsTrap:boolean}[],shadows:{binary:string,winner:string,shadowed:string[],windowsAppsTrap:boolean}[]}
  type HealthSnapshot={schemaVersion:number,id:string,capturedAtUtc:string,label:string,freeBytes:number,totalBytes:number,pendingReboot:boolean,defenderStatus:string,secureBoot:string,powerPlan:string}
@@ -19,11 +21,19 @@
  let pathAudit=$state.raw<PathAuditReport>()
  let healthSnaps=$state.raw<HealthSnapshot[]>([])
  let healthDiff=$state.raw<HealthDiffResult>()
+ let deadAssocs=$state.raw<DeadAssociation[]|null>(null)
+ let savings=$state.raw<SavingsSummary|null>(null)
  function checkPlatform(){
   return run(async()=>{platform=undefined;platform=await call<PlatformReport>('hub.platform')})
  }
  function checkPathAudit(){
   return run(async()=>{pathAudit=await call<PathAuditReport>('hub.pathAudit')})
+ }
+ function checkDeadAssociations(){
+  return run(async()=>{deadAssocs=await call<DeadAssociation[]>('hub.deadAssociations')})
+ }
+ function loadSavings(){
+  return run(async()=>{savings=await call<SavingsSummary>('hub.savings')})
  }
  function saveHealthSnapshot(){
   return run(async()=>{
@@ -907,7 +917,22 @@
      <button data-platform disabled={!!busy} onclick={checkPlatform}>{t('Check')} · {t('TPM')} / {t('BitLocker')} / {t('Drivers')} / {t('System events')}</button>
      <button data-path-audit disabled={!!busy} onclick={checkPathAudit}>{t('PATH audit')}</button>
      <button data-health-snap disabled={!!busy} onclick={saveHealthSnapshot}>{t('Save snapshot')}</button>
+     <button data-dead-assoc disabled={!!busy} onclick={checkDeadAssociations}>{t('Dead file associations')}</button>
+     <button data-savings-btn disabled={!!busy} onclick={loadSavings}>{t('Freed via Cleanup Studio')}</button>
     </div>
+    {#if savings}
+     <div role="status" data-savings-summary>
+      <div class="entry"><b>{t('Freed via Cleanup Studio')}</b><span>{t('30 days')}: {size(savings.last30DaysBytes)} ({savings.last30DaysActions}) · {size(savings.totalBytes)} ({savings.totalActions})</span></div>
+     </div>
+    {/if}
+    {#if deadAssocs!==null}
+     <div role="status" data-dead-assoc-results>
+      <div class="entry"><b>{t('Dead file associations')}</b><span>{deadAssocs.length}</span></div>
+      {#each deadAssocs.slice(0,12) as da}
+       <div class="entry"><b>{da.kind} · {da.name}</b><span>{mask(da.targetPath)}</span></div>
+      {/each}
+     </div>
+    {/if}
     {#if pathAudit}
      <div role="status" data-path-audit-results>
       <div class="entry">
@@ -1071,6 +1096,7 @@
        {#if x.system}<span class="pill-badge" style:--tone={x.kind==='driver'?'var(--c-amber)':x.kind==='windows'?'var(--c-sky)':'var(--c-violet)'}>{systemKindLabel(x.kind??'')}</span>{:else if ch==='major'}<span class="pill-badge warn">{t('Major')}</span>{:else if ch==='minor'||ch==='patch'||ch==='calver'||ch==='post'}<span class="pill-badge">{changeLabel(ch)}</span>{/if}
        {#if x.env}<span class="pill-badge">{x.env}</span>{/if}
        {#if x.riskTag==='ml-sdk'}<span class="pill-badge warn" title={t('Heavy ML/SDK packages selected. A pre-update snapshot will be saved automatically.')}>{t('ML/SDK')}</span>{/if}
+       {#if x.depRisk}<button type="button" class="pill-badge warn" data-dep-risk title={x.depRisk.reason+' ('+x.depRisk.suggestedCheck+')'} onclick={runPipCheck}>{t('Dependency caution')}</button>{/if}
        {#if x.system&&x.severity}<span class="pill-badge warn">{t(x.severity)}</span>{/if}
        {#if x.rebootRequired}<span class="pill-badge warn">{t('May restart')}</span>{/if}
        {#if x.duplicateOf}<span class="pill-badge">{t('Duplicate of {0}',x.duplicateOf)}</span>{/if}
@@ -1268,6 +1294,9 @@
      {:else if x.sig==='unsigned'}<span class="pill-badge warn">{t('Unsigned')}</span>
      {:else if x.sig==='invalid'}<span class="pill-badge" style:--tone="var(--c-coral)">{t('Invalid signature')}</span>{/if}
      {#if x.broken}<span class="badge warn">{labels.broken}</span>{/if}
+     {#if x.duplicateTarget}<span class="badge warn">{t('Duplicate target')}</span>{/if}
+     {#if x.missingLocation}<span class="badge warn">{t('Missing folder')}</span>{/if}
+     {#if x.brokenUninstall}<span class="badge warn">{t('Broken uninstaller')}</span>{/if}
      {#if x.critical}<span class="badge critical">{t('Critical')}</span>{:else if x.admin&&x.canToggle!==false}<span class="badge uac">HKLM · UAC</span>{/if}
      {#if x.canToggle===false}
       <span class="badge">{t('Read only')}</span>

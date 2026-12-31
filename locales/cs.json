@@ -1207,5 +1207,18 @@
   "Save snapshot": "Uložit snímek",
   "Dependency caution": "Upozornění na závislosti",
   "Missing": "Chybějící",
-  "No battery": "Bez baterie"
+  "No battery": "Bez baterie",
+  "Settings backup": "Záloha nastavení",
+  "Export settings (JSON)": "Exportovat nastavení (JSON)",
+  "Import settings": "Importovat nastavení",
+  "Apply backup": "Použít zálohu",
+  "Dead file associations": "Poškozené asociace souborů",
+  "Freed via Cleanup Studio": "Uvolněno přes Cleanup Studio",
+  "Duplicate target": "Duplicitní cíl",
+  "Missing folder": "Chybějící složka",
+  "Broken uninstaller": "Poškozený odinstalátor",
+  "Scan Python .venv": "Skenovat Python .venv",
+  "System prompt": "Systémový prompt",
+  "Choose project folder": "Vybrat složku projektů",
+  "Apply validated settings backup?": "Použít ověřenou zálohu nastavení?"
 }

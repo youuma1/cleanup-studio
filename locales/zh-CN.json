@@ -1207,5 +1207,18 @@
   "Save snapshot": "保存快照",
   "Dependency caution": "依赖兼容性提示",
   "Missing": "缺失",
-  "No battery": "无电池"
+  "No battery": "无电池",
+  "Settings backup": "设置备份",
+  "Export settings (JSON)": "导出设置 (JSON)",
+  "Import settings": "导入设置",
+  "Apply backup": "应用备份",
+  "Dead file associations": "失效的文件关联",
+  "Freed via Cleanup Studio": "通过 Cleanup Studio 释放",
+  "Duplicate target": "重复目标",
+  "Missing folder": "缺少文件夹",
+  "Broken uninstaller": "损坏的卸载程序",
+  "Scan Python .venv": "扫描 Python .venv",
+  "System prompt": "系统提示词",
+  "Choose project folder": "选择项目文件夹",
+  "Apply validated settings backup?": "应用已验证的设置备份？"
 }

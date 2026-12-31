@@ -14,7 +14,8 @@
  type GgufMeta={arch:string,quant:string,paramsLabel:string,ctx:number,layers:number,kvPer1k:number}
  type Hardware={ramBytes:number,vramBytes:number,gpuCount:number,gpuName:string}
  type StreamRow={id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,componentFolder?:string,label:string,bytes:number,logicalBytes?:number,cloudOnly?:boolean}
- type Row={componentFolder?:string,transferable?:boolean,relocatable?:boolean,hasMmproj?:boolean,inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
+ type ModelfileMeta={numCtx:number|null,temperature:number|null,stop:string[],hasSystemPrompt:boolean,systemPromptLength:number,contextComparison:string}
+ type Row={componentFolder?:string,transferable?:boolean,relocatable?:boolean,hasMmproj?:boolean,inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null,modelfile?:ModelfileMeta|null}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
  type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,hardware?:Hardware|null,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[],blobSummary?:BlobSummary|null,ollamaAudit?:OllamaAudit|null,relocations?:Relocation[]}
@@ -699,6 +700,11 @@
        {#if r.gguf?.ctx&&ctxK*1024>r.gguf.ctx}<span class="tag warn-tag">{t('Context')} {'>'} {r.gguf.ctx}</span>{/if}{/if}
        {#if r.format==='ollama-orphan'}<span class="tag warn-tag">{t('Orphan blob')}</span>{/if}
        <span class="tag muted">{r.format}</span>
+       {#if r.modelfile}
+        {#if r.modelfile.numCtx!=null}<span class="tag muted" data-modelfile-ctx>ctx {r.modelfile.numCtx}{#if r.modelfile.contextComparison!=='unknown'} ({r.modelfile.contextComparison}){/if}</span>{/if}
+        {#if r.modelfile.temperature!=null}<span class="tag muted">temp {r.modelfile.temperature}</span>{/if}
+        {#if r.modelfile.hasSystemPrompt}<span class="tag muted">{t('System prompt')}: {r.modelfile.systemPromptLength}</span>{/if}
+       {/if}
        {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
        {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
        {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
