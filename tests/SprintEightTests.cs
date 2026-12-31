@@ -336,6 +336,14 @@ internal static class SprintEightTests {
                 check((sparse.Root.StorageFlags&4)!=0&&sparse.Root.TotalPhysical<sparse.Root.TotalBytes,
                     "Disk X-Ray sparse marker reports allocated instead of logical size");
             }
+            string siblings=Path.Combine(hlDir,"siblings");
+            string left=Path.Combine(siblings,"left","original.bin");
+            string right=Path.Combine(Directory.CreateDirectory(Path.Combine(siblings,"right")).FullName,"alias.bin");
+            WriteFile(left,new byte[8192]);
+            check(CreateHardLink(right,left,IntPtr.Zero),"Disk X-Ray cross-branch hardlink fixture created");
+            var split=DiskAnalyzer.AnalyzeInternal(siblings,default,null,null,null,0,20,20,1,0,0,0,null,null,false,true);
+            check(split.Root.TotalPhysical==8192&&split.Root.Children.All(n=>(n.StorageFlags&1)!=0),
+                "Disk X-Ray parallel merge marks both hardlink branches and counts one allocation");
         }finally{
             try{File.SetAttributes(cloudFile,FileAttributes.Normal);}catch{}
         }
