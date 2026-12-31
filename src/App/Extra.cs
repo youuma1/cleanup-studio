@@ -1,10 +1,27 @@
 using System.Threading;
 using System.Diagnostics;
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 internal sealed partial class Shell {
     GameLibrary library;
     Exclusions editor;
+    Guid pendingBackupToken;
+    SettingsBackup.Payload pendingBackupPayload;
     readonly HistoryFile<string> diskBookmarks=new(AppSettings.AppDataDirectory(Workflow.Local),"disk-bookmarks.json");
+
+    SettingsBackup.Payload BuildSettingsBackupPayload(){
+        var rules=filters.Load().Values.Select(r=>new SettingsBackup.PortableRule(r.Name,r.Mask,r.Path,r.Days,r.Depth,r.Enabled)).ToArray();
+        var marks=diskBookmarks.Load().Values.ToArray();
+        var pins=updateIgnores.Load().Where(r=>string.IsNullOrEmpty(r.Version)).Select(r=>r.Id).ToArray();
+        var skipped=updateIgnores.Load().Where(r=>!string.IsNullOrEmpty(r.Version)).GroupBy(r=>r.Id,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().Version,StringComparer.OrdinalIgnoreCase);
+        var gh=UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local).Select(r=>r.Repo).ToArray();
+        return new SettingsBackup.Payload(
+            SettingsBackup.CurrentSchemaVersion,"",false,
+            prefs.ThemeMode??"System",prefs.Language??"auto",false,prefs.Privacy,
+            prefs.CleanupProfile??"Basic",prefs.Selections??[[],[],[],[]],
+            prefs.QuarantineTtlDays,prefs.LowDiskThresholdPercent,prefs.MinimizeToTray,prefs.CheckUpdatesOnStartup,
+            rules,marks,pins,skipped,gh);
+    }
 
     internal static object FormatBookmarks(System.Collections.Generic.Dictionary<string,string> map,bool privacy){
         if(privacy)return Array.Empty<object>();
@@ -88,6 +105,58 @@ internal sealed partial class Shell {
             case "ai.planStore":return await PlanStoreReloc(req,token);
             case "boot.pin" or "boot.list" or "boot.save" or "boot.compare":return await Boot(req,token);
             case "filters.move" or "filters.list" or "filters.save" or "filters.remove" or "filters.preview":return await Workspace(req,token);
+            case "dev.venvScan":{
+                using var pick=new FolderBrowserDialog{UseDescriptionForTitle=true,Description=L.T("Choose project folder")};
+                if(pick.ShowDialog(this)!=DialogResult.OK||string.IsNullOrWhiteSpace(pick.SelectedPath))
+                    return new PathAndVenvInspector.PythonEnvScanResult([],0,0);
+                return await Task.Run(()=>PathAndVenvInspector.ScanPythonEnvs([pick.SelectedPath],token,prefs.Privacy),token);
+            }
+            case "settings.backup.export":{
+                bool privExport=p.GetProperty("privacy").GetBoolean()||prefs.Privacy;
+                var payload=BuildSettingsBackupPayload();
+                using var save=new SaveFileDialog{FileName="cleanup-studio-settings.json",Filter="JSON|*.json",CreatePrompt=false,DereferenceLinks=false};
+                if(save.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
+                string backupJson=SettingsBackup.Serialize(payload,privExport);
+                using var existing=AppSettings.OpenExisting(save.FileName);
+                AppSettings.WriteText(save.FileName,backupJson,new System.Text.UTF8Encoding(false),existing,settings:false);
+                return new JObj{["saved"]=true,["privacy"]=privExport};
+            }
+            case "settings.backup.preview":{
+                using var open=new OpenFileDialog{Filter="JSON|*.json",DereferenceLinks=false};
+                if(open.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
+                string raw;
+                using(var opened=FileGuard.OpenRegularRead(open.FileName)){
+                    if(opened.Stream.Length is <=0 or >SettingsBackup.MaxBackupBytes)throw new InvalidDataException("Backup file exceeds size limit.");
+                    using var sr=new StreamReader(opened.Stream);
+                    raw=sr.ReadToEnd();
+                }
+                var incoming=SettingsBackup.ParseAndValidate(raw);
+                var current=BuildSettingsBackupPayload();
+                var diff=SettingsBackup.BuildDiff(current,incoming);
+                pendingBackupToken=Guid.NewGuid();
+                pendingBackupPayload=incoming;
+                return new JObj{["token"]=pendingBackupToken,["privacyExport"]=incoming.PrivacyExport,["diff"]=diff};
+            }
+            case "settings.backup.apply":{
+                Guid tok=p.GetProperty("token").GetGuid();
+                if(pendingBackupPayload==null||pendingBackupToken==Guid.Empty||tok!=pendingBackupToken)
+                    throw new InvalidOperationException("No validated settings backup pending.");
+                if(!Ask(L.T("Apply validated settings backup?")))throw new OperationCanceledException();
+                var inc=pendingBackupPayload;
+                pendingBackupPayload=null;pendingBackupToken=Guid.Empty;
+                updated=AppSettings.Normalize(prefs);
+                updated.ThemeMode=inc.Theme;
+                updated.Language=inc.Language;
+                updated.Privacy=inc.Privacy;
+                updated.CleanupProfile=inc.CleanupProfile;
+                updated.QuarantineTtlDays=inc.QuarantineTtlDays;
+                updated.LowDiskThresholdPercent=inc.LowDiskThresholdPercent;
+                updated.MinimizeToTray=inc.MinimizeToTray;
+                updated.CheckUpdatesOnStartup=inc.CheckUpdatesOnStartup;
+                AppSettings.Save(root,updated);
+                prefs=updated;L.Use(prefs.Language);Theme();ConfigureTray();
+                return Preferences();
+            }
             case "preset.export":
                 if(editor==null||!Ask(L.T("Export saved appearance and profile masks (*.ext)? Check extensions for private information. Paths are omitted.")))throw new OperationCanceledException();
                 using(var save=new SaveFileDialog{FileName="Cleanup-preset.json",Filter="JSON|*.json",CreatePrompt=false,DereferenceLinks=false}){

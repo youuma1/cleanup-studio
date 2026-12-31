@@ -175,6 +175,24 @@ namespace CleanupStudio {
             };
         }
 
+        internal static (bool MissingLocation,bool BrokenUninstall) AuditEntryHealth(
+            InstalledAppEntry entry,
+            Func<string,bool> dirExists=null,
+            Func<string,bool> fileExists=null) {
+            if(entry==null)return (false,false);
+            dirExists??=Directory.Exists;
+            fileExists??=File.Exists;
+            bool missingLoc=!string.IsNullOrWhiteSpace(entry.InstallLocation)&&
+                FileGuard.IsAbsoluteDrivePath(entry.InstallLocation)&&
+                !dirExists(entry.InstallLocation);
+            bool brokenUninst=false;
+            string rawUninst=!string.IsNullOrWhiteSpace(entry.UninstallString)?entry.UninstallString:entry.QuietUninstallString;
+            if(!string.IsNullOrWhiteSpace(rawUninst)&&LeftoverScanner.TryExtractCommandExecutable(rawUninst,out var exePath)) {
+                brokenUninst=!fileExists(exePath);
+            }
+            return (missingLoc,brokenUninst);
+        }
+
         static string ReadString(RegistryKey key,string name) {
             object val=key.GetValue(name);
             return val as string ?? "";

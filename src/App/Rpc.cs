@@ -129,7 +129,7 @@ internal static class Rpc {
                 }else Require(count==2);
                 break;
             }
-            case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
+            case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.deadAssociations":case "hub.savings":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
             case "hub.healthSnapshotSave":
                 Require(count==0||(count==1&&p.TryGetProperty("label",out var hl)&&hl.GetString()?.Length is <=80));break;
             case "hub.healthSnapshotDiff":
@@ -226,9 +226,12 @@ internal static class Rpc {
             case "disk.changes":
                 Require(count==0||(count==1&&p.GetProperty("mode").GetString() is "last" or "7d" or "30d"));break;
             case "watch.enable":case "watch.remove":case "preset.import":case "preset.export":case "settings":case "games":case "rules.drop":case "games.add":
+            case "dev.venvScan":case "settings.backup.preview":
             case "ai.scan":case "ai.folders.add":case "disk.drives":case "disk.snapshots":case "disk.current":case "disk.forecast":case "dev.inspect":
             case "trust.status":case "updates.check":case "updates.open":case "updates.install":case "updates.copy":case "updates.auto":
                 Require(count==0);break;
+            case "settings.backup.export":Require(count==1);p.GetProperty("privacy").GetBoolean();break;
+            case "settings.backup.apply":Require(count==1&&p.GetProperty("token").GetGuid()!=Guid.Empty);break;
             case "settings.save":
                 Require((count==7||count==8&&p.TryGetProperty("hidePhotos",out var hide)&&hide.ValueKind is JsonValueKind.True or JsonValueKind.False)&&p.GetProperty("ttl").GetInt32() is >=0 and <=365&&p.GetProperty("threshold").GetInt32() is >=1 and <=90&&
                     p.GetProperty("schedule").GetString() is "Off" or "Daily" or "Weekly"&&Cli.Profile(p.GetProperty("profile").GetString())&&

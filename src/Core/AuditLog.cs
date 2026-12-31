@@ -19,7 +19,34 @@ public sealed class AuditEntry {
     public string Detail {get;set;}
 }
 
+public sealed record SavingsSummary(
+    [property: System.Text.Json.Serialization.JsonPropertyName("totalBytes")] long TotalBytes,
+    [property: System.Text.Json.Serialization.JsonPropertyName("last30DaysBytes")] long Last30DaysBytes,
+    [property: System.Text.Json.Serialization.JsonPropertyName("totalActions")] int TotalActions,
+    [property: System.Text.Json.Serialization.JsonPropertyName("last30DaysActions")] int Last30DaysActions);
+
 internal sealed class AuditLogStore {
+    internal static SavingsSummary SummarizeSavings(IEnumerable<AuditEntry> entries,DateTime? nowUtc=null){
+        if(entries==null)return new SavingsSummary(0,0,0,0);
+        DateTime cutoff=(nowUtc??DateTime.UtcNow).AddDays(-30);
+        long total=0,last30=0;
+        int totalCnt=0,last30Cnt=0;
+        foreach(var e in entries){
+            if(e==null||e.Bytes<=0)continue;
+            if(string.Equals(e.Status,"Failed",StringComparison.OrdinalIgnoreCase)||
+               string.Equals(e.Status,"Cancelled",StringComparison.OrdinalIgnoreCase))continue;
+            if(e.Kind!=null&&(e.Kind.Contains("restore",StringComparison.OrdinalIgnoreCase)||
+               e.Kind.Contains("undo",StringComparison.OrdinalIgnoreCase)||
+               e.Kind.Contains("rollback",StringComparison.OrdinalIgnoreCase)))continue;
+            total+=e.Bytes;
+            totalCnt++;
+            if(DateTime.TryParseExact(e.Utc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var dt)&&dt>=cutoff){
+                last30+=e.Bytes;
+                last30Cnt++;
+            }
+        }
+        return new SavingsSummary(total,last30,totalCnt,last30Cnt);
+    }
     const int MaxEntries=500;
     const int MaxBytes=512*1024;
     static readonly Encoding Utf8=new UTF8Encoding(false,true);

@@ -39,6 +39,7 @@ namespace CleanupStudio {
         internal string PermissionRisk {get;set;}="";
         internal bool Enabled {get;set;}
         internal bool FileExists {get;set;}
+        internal bool DuplicateTarget {get;set;}
         internal bool RequiresAdmin {get;set;}
         internal bool IsCritical {get;set;}
         internal bool IsUserTask {get;set;}
@@ -469,12 +470,34 @@ namespace CleanupStudio {
             }
 
             PopulatePublishers(items);
+            MarkDuplicateTargets(items);
             for(int i=0;i<items.Count;i++)items[i].ImpactHeuristic=ComputeImpactHeuristic(items[i]);
 
             return items
                 .OrderBy(item=>item.Name,StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(item=>item.Source)
                 .ToArray();
+        }
+
+        internal static void MarkDuplicateTargets(IList<StartupItem> items) {
+            if(items==null||items.Count<2)return;
+            var counts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            for(int i=0;i<items.Count;i++) {
+                string key=NormalizeStartupTarget(items[i]);
+                if(key.Length==0)continue;
+                counts[key]=counts.TryGetValue(key,out int n)?n+1:1;
+            }
+            for(int i=0;i<items.Count;i++) {
+                string key=NormalizeStartupTarget(items[i]);
+                items[i].DuplicateTarget=key.Length>0&&counts.TryGetValue(key,out int n)&&n>1;
+            }
+        }
+
+        static string NormalizeStartupTarget(StartupItem item) {
+            if(item==null)return "";
+            string p=!string.IsNullOrWhiteSpace(item.ResolvedPath)?item.ResolvedPath:item.ExecutablePath;
+            if(string.IsNullOrWhiteSpace(p)||!FileGuard.IsAbsoluteDrivePath(p))return "";
+            return FileGuard.StripExtendedPrefix(p).Trim().TrimEnd('\\');
         }
 
         static void PopulatePublishers(List<StartupItem> items) {

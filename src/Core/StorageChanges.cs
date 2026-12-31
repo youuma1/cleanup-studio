@@ -36,7 +36,30 @@ internal sealed record StorageChangeReport(
     StorageChangeEntry[] Shrunk=null
 );
 
+internal sealed record FolderGrowthTrend(
+    [property: System.Text.Json.Serialization.JsonPropertyName("path")] string Path,
+    [property: System.Text.Json.Serialization.JsonPropertyName("name")] string Name,
+    [property: System.Text.Json.Serialization.JsonPropertyName("deltaBytes")] long DeltaBytes,
+    [property: System.Text.Json.Serialization.JsonPropertyName("bytesPerWeek")] long BytesPerWeek,
+    [property: System.Text.Json.Serialization.JsonPropertyName("spanDays")] double SpanDays,
+    [property: System.Text.Json.Serialization.JsonPropertyName("shortSpan")] bool ShortSpan);
+
 internal static class StorageChanges {
+    internal static FolderGrowthTrend[] ComputeGrowthTrends(StorageChangeReport report,int limit=10){
+        if(report==null||report.Grown==null||report.Grown.Length==0||!report.LatestUtc.HasValue||!report.BaselineUtc.HasValue)
+            return [];
+        double spanDays=Math.Max(0.0,(report.LatestUtc.Value-report.BaselineUtc.Value).TotalDays);
+        bool shortSpan=spanDays<3.0;
+        double effectiveDays=Math.Max(0.25,spanDays);
+        var list=new List<FolderGrowthTrend>();
+        foreach(var g in report.Grown.OrderByDescending(x=>x.DeltaBytes)){
+            if(g.DeltaBytes<=0)continue;
+            long perWeek=(long)Math.Min(long.MaxValue,Math.Round(g.DeltaBytes*(7.0/effectiveDays)));
+            list.Add(new FolderGrowthTrend(g.Path,g.Name,g.DeltaBytes,perWeek,Math.Round(spanDays,2),shortSpan));
+            if(list.Count>=Math.Max(1,limit))break;
+        }
+        return list.ToArray();
+    }
     const int MaxHistoryBytes=6*1024*1024;
     const int MaxSnapshotBytes=2*1024*1024;
     const int MaxEntriesPerGroup=25;

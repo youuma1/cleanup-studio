@@ -110,9 +110,11 @@ internal sealed partial class Shell {
             "apps"=>InstalledAppsManager.LoadAll(token).Select(x=>{
                 bool canLaunch=InstalledAppsManager.CanLaunchUninstall(x,out var blockReason);
                 var hint=UpdateProviderCatalog.MatchLocalAppToWinGet(x);
+                var appHealth=InstalledAppsManager.AuditEntryHealth(x);
                 return new JObj{["id"]=AddRow(items,x),["name"]=x.DisplayName,["scope"]=x.Scope,
                     ["info"]=x.Publisher+" · "+x.DisplayVersion+" · "+x.Scope,["date"]=x.InstallDateFormatted,["sort"]=x.InstallDate,
                     ["bytes"]=x.EstimatedSizeBytes,["blocked"]=!canLaunch,
+                    ["missingLocation"]=appHealth.MissingLocation,["brokenUninstall"]=appHealth.BrokenUninstall,
                     ["wingetHint"]=hint!=null?new JObj{["id"]=hint.WinGetId,["confidence"]=hint.Confidence}:null,
                     ["reason"]=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
             }).ToArray(),
@@ -121,7 +123,7 @@ internal sealed partial class Shell {
                 ["info"]=string.IsNullOrWhiteSpace(x.Publisher)?x.Source.ToString()+" · "+x.Command:x.Source.ToString()+" · "+x.Publisher+" · "+x.Command,
                 ["source"]=x.Source.ToString(),["sig"]=x.SignatureStatus,["impact"]=x.ImpactHeuristic,["permTags"]=x.PermissionTags,["permRisk"]=x.PermissionRisk,
                 ["canToggle"]=x.CanToggle,["isMicrosoft"]=x.IsMicrosoft,["readOnly"]=!x.CanToggle,
-                ["on"]=x.Enabled,["broken"]=!x.FileExists,["admin"]=x.RequiresAdmin,["critical"]=x.IsCritical}).ToArray(),
+                ["on"]=x.Enabled,["broken"]=!x.FileExists,["duplicateTarget"]=x.DuplicateTarget,["admin"]=x.RequiresAdmin,["critical"]=x.IsCritical}).ToArray(),
             "appx"=>(await StoreApp.Query(token)).Select(x=>new JObj{["id"]=AddRow(items,x),["name"]=x.Name,["info"]=x.Family,["risk"]=x.Risk}).ToArray(),
             "storage"=>new JObj{
                 ["rows"]=Array.Empty<object>(),
@@ -408,6 +410,11 @@ internal sealed partial class Shell {
             return updated.Select(r=>TrackedRepoRow(r,false)).ToArray();
         }
         if(req.Method=="hub.platform")return await Task.Run(()=>PlatformHealth.Read(token),token);
+        if(req.Method=="hub.deadAssociations")return await Task.Run(()=>LeftoverScanner.ScanDeadAssociations().Select(d=>new JObj{
+            ["kind"]=d.Kind,["name"]=d.Name,["subKey"]=d.SubKey,
+            ["targetPath"]=prefs.Privacy?SupportBundle.ScrubSecrets(d.TargetPath):SupportDiagnostics.DisplayLine(d.TargetPath)
+        }).ToArray(),token);
+        if(req.Method=="hub.savings")return await Task.Run(()=>AuditLogStore.SummarizeSavings(new AuditLogStore(Workflow.Local).Load(false)),token);
         if(req.Method=="hub.pathAudit")return await Task.Run(()=>PathAndVenvInspector.AnalyzePath(privacy:prefs.Privacy),token);
         if(req.Method=="hub.healthSnapshots")return await Task.Run(()=>HealthSnapshotDiff.Load(root),token);
         if(req.Method=="hub.healthSnapshotSave"){
