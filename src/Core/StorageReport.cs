@@ -13,7 +13,7 @@ internal static class StorageReport {
 
     internal static string RenderSlice(IEnumerable<SliceRow> rows,bool csv,bool privacy){
         var list=(rows??[]).Take(5000).Select((r,i)=>new SliceRow(
-            privacy?$"Item #{i+1}":SupportDiagnostics.MaskPaths(SupportDiagnostics.DisplayLine(r.Name)),
+            privacy?$"Item #{i+1}":SupportBundle.ScrubSecrets(SupportDiagnostics.DisplayLine(r.Name)),
             SupportDiagnostics.DisplayLine(r.Kind??""),
             Math.Max(0,r.LogicalBytes),
             r.PhysicalBytes is long p&&p>=0?p:null,

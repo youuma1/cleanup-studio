@@ -142,13 +142,13 @@ internal static class Cli {
                     sources=reps.Select(r=>new {
                         name=r.Name,tier=UpdateProviderCatalog.TierFor(r.Name),
                         state=r.Error??"ok",count=r.Rows.Length,elapsedMs=r.ElapsedMs,exitCode=r.ExitCode,
-                        timedOut=r.TimedOut,truncated=r.Truncated,environments=r.Environments??Array.Empty<string>(),
+                        timedOut=r.TimedOut,truncated=r.Truncated,environments=privacy?[]:r.Environments??Array.Empty<string>(),
                         error=privacy?null:r.SafeError
                     }).ToArray(),
                     packages=pkgs.Select((x,i)=>new {
                         manager=x.Manager,source=x.Source,tier=UpdateProviderCatalog.TierFor(x.Manager),
                         id=privacy?$"pkg-{i+1}":x.Id,name=privacy?$"Package #{i+1}":x.Name,
-                        installed=x.Installed,available=x.Available,env=x.Environment,riskTag=x.RiskTag,
+                        installed=x.Installed,available=x.Available,env=privacy?null:x.Environment,riskTag=x.RiskTag,
                         change=UpdateAdvisor.ClassifyVersion(x.Installed,x.Available,x.Manager)
                     }).ToArray()
                 },outputPath,redact:privacy);
@@ -168,7 +168,7 @@ internal static class Cli {
                 var wslDistros=inputs?.WslListProvider!=null?UpdateProviderCatalog.ParseWslListVerbose(inputs.WslListProvider()):Array.Empty<UpdateProviderCatalog.WslDistroInfo>();
                 var rows=new List<object>{
                     new {name="WinGet",tier="app",found=hasWinGet,reason=hasWinGet?(string)null:"NotInstalled",
-                        maskedPath=hasWinGet&&WinGet.PathToExe!=null?SupportDiagnostics.MaskPaths(WinGet.PathToExe,env):null,
+                        maskedPath=inputs==null&&hasWinGet&&WinGet.PathToExe!=null?SupportDiagnostics.MaskPaths(WinGet.PathToExe,env):null,
                         environments=Array.Empty<string>()}
                 };
                 foreach(var pr in probes){

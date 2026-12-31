@@ -103,9 +103,15 @@ internal static class SprintEightTests {
             new AuditEntry{Utc="2026-12-31T00:00:00Z",Kind="cleanup",Count=3,Bytes=4096,Status="ok",Reversible=true,
                 Detail=$"Cleaned C:\\Users\\{secretUser}\\Temp with ghp_1234567890abcdef123456 Bearer secret.jwt.token api_key=topsecret on {secretHost}"}
         };
-        string[] canaries=["fixture@unit.invalid","hf_abcdef1234567890","S-1-5-21-111-222-333-444","sk-abcdef1234567890","Bearer secret.jwt.token"];
+        string[] canaries=[@"C:\Users\Имя\Личное", @"\\SecretHost\share", "https://example.invalid/?sig=canary123", "ghp_abcdef1234567890","fixture@unit.invalid","hf_abcdef1234567890","S-1-5-21-111-222-333-444","sk-abcdef1234567890","Bearer secret.jwt.token"];
         foreach(string value in canaries)
             check(!SupportBundle.ScrubSecrets(value,sbEnv,secretUser,secretHost).Contains(value),"Support export rejects synthetic identity");
+        foreach(bool csv in new[]{true,false}){
+            string slice=StorageReport.RenderSlice(canaries.Select(v=>new StorageReport.SliceRow(v,"File",2,1,null)),csv,false);
+            if(!csv)slice=string.Join("|",JsonSerializer.Deserialize<JsonElement>(slice).GetProperty("rows").EnumerateArray().Select(r=>r.GetProperty("name").GetString()));
+            check(!canaries.Any(v=>slice.Contains(v,StringComparison.Ordinal))&&!slice.Contains("SecretHost")&&!slice.Contains("Имя")&&!slice.Contains("canary123"),
+                "Disk slice excludes synthetic secrets "+(csv?"CSV":"JSON"));
+        }
         var files=new[]{"Editor-1.2-x64.exe","Editor-3.1.zip","Editor-1.0-arm64.exe","Editor-beta-1.2.exe","Editor-1.0-2.0.exe"}
             .Select(n=>new SweeperItem{Name=n,Extension=Path.GetExtension(n),Category=n.EndsWith(".zip")?"archive":"installer"}).ToArray();
         DownloadsSweeper.MatchInstalled(files,[new InstalledAppEntry{DisplayName="Editor (64-bit)",DisplayVersion="1.2.0"}]);
