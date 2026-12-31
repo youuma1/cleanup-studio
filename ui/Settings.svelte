@@ -167,7 +167,7 @@
  </div>
  <div class="s-row" data-settings-backup>
   <strong>{t('Settings backup')}</strong>
-  <div class="presets">
+  <div class="inline-controls">
    <button data-backup-export disabled={!!busy||s.recovery} onclick={exportBackup}>{t('Export settings (JSON)')}</button>
    <button data-backup-import disabled={!!busy||s.recovery} onclick={previewBackup}>{t('Import settings')}</button>
   </div>
@@ -180,7 +180,7 @@
     <p>{t('No changes')}</p>
    {/each}
    {#if backupPreview.diff.length}
-    <div class="presets"><button class="primary" data-backup-apply disabled={!!busy} onclick={applyBackup}>{t('Apply backup')}</button><button disabled={!!busy} onclick={()=>backupPreview=null}>{t('Cancel')}</button></div>
+    <div class="inline-controls"><button class="primary" data-backup-apply disabled={!!busy} onclick={applyBackup}>{t('Apply backup')}</button><button disabled={!!busy} onclick={()=>backupPreview=null}>{t('Cancel')}</button></div>
    {/if}
   </div>
  {/if}
