@@ -244,6 +244,9 @@ async function dispatch(method:string,p:Params){
  }
  case 'boot.save':boots.push(new Date().toISOString());if(boots.length>12)boots.splice(boots[0].startsWith('!')?1:0,1);return [...boots]
  case 'boot.list':return [...boots]
+ case 'boot.timeline':return [...boots].sort((a,b)=>a.replace('!','').localeCompare(b.replace('!',''))).map((date,i)=>({date:date.replace('!',''),pinned:date.startsWith('!'),added:i?1:0,removed:0,changed:i?1:0}))
+ case 'boot.export':return true
+ case 'hub.shellNew':return [{extension:'.example',kind:'NullFile'}]
  case 'boot.drift':return boots.some(d=>d.startsWith('!'))||location.search.includes('drift')
    ?{status:'ready',added:2,removed:0,changed:1}:{status:'missing',added:0,removed:0,changed:0}
  case 'boot.driftDiff':return [{name:'Example Sync',source:'HkcuRun',change:'Changed',before:false,after:true},
@@ -270,7 +273,7 @@ async function dispatch(method:string,p:Params){
   return {total:ids.length,installed:results.length,failed:0,cancelled:0,results}
  }
  case 'env.export':simulated(prefs.dict['Demo only. No file was saved.']);return {items:[{id:'Git.Git',status:'Installed'}],profiles:p.profiles,sets:1,rules:filters.map(({mask,days})=>({mask,days})),pins:[],skips:[]}
- case 'env.preview':return {items:[{id:'Git.Git',status:'Installed'},{id:'Microsoft.PowerToys',status:'Missing locally'},{id:'Example.Editor',status:'Conflict',localPin:'1.9',profilePin:'2.0'}],profiles:['dev'],sets:1,rules:[{mask:'*.tmp',days:30}],pins:['Example.Editor 2.0'],skips:[]}
+ case 'env.preview':return {items:[{id:'Git.Git',status:'Installed'},{id:'Microsoft.PowerToys',status:'Missing locally'},{id:'Example.Editor',status:'Conflict',localPin:'1.9',profilePin:'2.0'}],differences:[{id:'Git.Git',before:'2.49',after:'2.50'},{id:'Example.NewTool',before:null,after:'1.0'}],profiles:['dev'],sets:1,rules:[{mask:'*.tmp',days:30}],pins:['Example.Editor 2.0'],skips:[]}
  case 'palette.index':return prefs.privacy?{rules:[],snapshots:[],models:[],backups:[]}:{rules:filters.map(f=>f.name),snapshots:[...boots],models:models.filter(available).map(m=>m.name),backups:['reg:sample01','HuggingFace · demo/phi-4-mini']}
  case 'disk.bookmarks':return prefs.privacy?[]:[...demoBookmarks]
  case 'disk.bookmarks.add':{

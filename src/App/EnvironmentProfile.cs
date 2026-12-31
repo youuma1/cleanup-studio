@@ -6,7 +6,8 @@ internal sealed partial class Shell {
     internal record PackagePolicy(string Id,string Version,string Manager);
     internal record PortableRule(string Mask,int Days,bool Enabled,int Depth=0);
     internal record EnvironmentData(int SchemaVersion,string[] Packages,PackagePolicy[] Pins,PackagePolicy[] Skips,
-        PortableRule[] Rules,string[][] Selections,string[] Profiles);
+        PortableRule[] Rules,string[][] Selections,string[] Profiles,Dictionary<string,string> Versions=null);
+    internal sealed record MigrationDifference(string id,string before,string after);
     internal record MigrationItemResult(string Id,string Status,string Reason,bool Retryable,string Detail=null);
     internal record MigrationQueueReport(int Total,int Installed,int Failed,int Cancelled,MigrationItemResult[] Results);
 
@@ -18,6 +19,8 @@ internal sealed partial class Shell {
     internal static EnvironmentData CheckEnvironment(EnvironmentData data){
         if(data is not {SchemaVersion:2,Packages.Length:<=5000,Pins.Length:<=5000,Skips.Length:<=5000,Rules.Length:<=32,Selections.Length:4}||
             !Profiles(data.Profiles)||!data.Packages.All(x=>Atom(x)&&WinGet.IsValidPackageId(x))||
+            data.Versions!=null&&(data.Versions.Count>5000||data.Versions.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=data.Versions.Count||
+                data.Versions.Any(x=>!Atom(x.Value)||!data.Packages.Contains(x.Key,StringComparer.OrdinalIgnoreCase)))||
             data.Packages.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=data.Packages.Length||
             !data.Pins.Concat(data.Skips).All(PackagePolicyOk)||data.Rules.Any(r=>r==null||!MaskOk(r.Mask)||r.Depth is <0 or >8||r.Days is <1 or >36500)||
             !Enumerable.Range(0,4).All(i=>AppSettings.ValidSelection(data.Selections[i],i)))throw new FormatException();
@@ -26,6 +29,26 @@ internal sealed partial class Shell {
     internal static string[] PackageIds(JsonElement root)=>root.GetProperty("Sources").EnumerateArray()
         .SelectMany(s=>s.GetProperty("Packages").EnumerateArray()).Select(p=>p.GetProperty("PackageIdentifier").GetString())
         .Where(x=>Atom(x)&&WinGet.IsValidPackageId(x)).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
+    internal static Dictionary<string,string> PackageVersions(JsonElement root)=>root.GetProperty("Sources").EnumerateArray()
+        .SelectMany(s=>s.GetProperty("Packages").EnumerateArray())
+        .Where(p=>p.TryGetProperty("Version",out var version)&&version.ValueKind==JsonValueKind.String)
+        .Select(p=>(Id:p.GetProperty("PackageIdentifier").GetString(),Version:p.GetProperty("Version").GetString()))
+        .Where(x=>Atom(x.Id)&&WinGet.IsValidPackageId(x.Id)&&Atom(x.Version)).GroupBy(x=>x.Id,StringComparer.OrdinalIgnoreCase)
+        .Where(g=>g.Select(x=>x.Version).Distinct(StringComparer.OrdinalIgnoreCase).Count()==1)
+        .ToDictionary(g=>g.Key,g=>g.First().Version,StringComparer.OrdinalIgnoreCase);
+
+    internal static MigrationDifference[] MigrationDiff(EnvironmentData saved,string[] installed,Dictionary<string,string> versions){
+        var known=saved.Packages.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var prior=new Dictionary<string,string>(saved.Versions??new(),StringComparer.OrdinalIgnoreCase);
+        var diff=new List<MigrationDifference>();
+        foreach(string id in installed){
+            versions.TryGetValue(id,out var current);
+            if(!known.Contains(id))diff.Add(new(id,null,current));
+            else if(current!=null&&prior.TryGetValue(id,out var before)&&!string.Equals(before,current,StringComparison.OrdinalIgnoreCase))
+                diff.Add(new(id,before,current));
+        }
+        return diff.ToArray();
+    }
     internal static string PackageState(string id,bool installed,PackagePolicy[] pins,PackagePolicy[] desired){
         bool Matches(PackagePolicy x)=>x.Id.Equals(id,StringComparison.OrdinalIgnoreCase);
         var wanted=desired.FirstOrDefault(Matches);
@@ -178,13 +201,15 @@ internal sealed partial class Shell {
             data=ReadProfile(input.Stream,options);
         }
         var temp=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".json");
-        if(await WinGet.ExportPackagesAsync(temp,token)!=null)throw new IOException();
+        if(await WinGet.ExportPackagesAsync(temp,token,includeVersions:true)!=null)throw new IOException();
         string[] packages;
+        Dictionary<string,string> versions;
         try{
             using var file=FileGuard.OpenRegularRead(temp);
             if(file.Stream.Length>16777216)throw new FormatException();
             using var doc=JsonDocument.Parse(file.Stream);
             packages=PackageIds(doc.RootElement);
+            versions=PackageVersions(doc.RootElement);
         }finally{FileGuard.RemoveFileSafe(temp);}
         var list=await WinGet.ListPinnedAsync(token);
         if(!list.Supported||list.Incomplete)throw new IOException();
@@ -193,7 +218,7 @@ internal sealed partial class Shell {
             var skips=updateIgnores.Load().Select(x=>new PackagePolicy(x.Id,x.Version??"",x.Manager)).ToArray();
             var rules=filters.Load().Values.Where(x=>MaskOk(x.Mask)).Select(x=>new PortableRule(x.Mask,x.Days,x.Enabled,x.Depth)).ToArray();
             data=CheckEnvironment(new(2,packages,pins,skips.Where(PackagePolicyOk).ToArray(),rules,prefs.Selections,
-                req.Data.GetProperty("profiles").Deserialize<string[]>(options)));
+                req.Data.GetProperty("profiles").Deserialize<string[]>(options),versions));
             FileGuard.WriteNewText(dialog.FileName,".json",JsonSerializer.Serialize(data,options));
         }
         var installed=packages.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -206,8 +231,9 @@ internal sealed partial class Shell {
             migrationCandidates=items.Where(x=>x.status=="Missing locally").Select(x=>x.id).ToArray();
             migrationAllIds=items.Select(x=>x.id).ToArray();
         }
-        return new {items,
-            profiles=data.Profiles,rules=data.Rules.Select(x=>new{mask=x.Mask,days=x.Days,depth=x.Depth}),sets=data.Selections.Count(x=>x.Length>0),
-            pins=data.Pins.Select(x=>x.Id+" "+x.Version),skips=data.Skips.Select(x=>x.Manager+" "+x.Id+" "+x.Version)};
+        return new Dictionary<string,object>{["items"]=items,["differences"]=MigrationDiff(data,packages,versions),
+            ["profiles"]=data.Profiles,["rules"]=data.Rules.Select(x=>new Dictionary<string,object>{["mask"]=x.Mask,["days"]=x.Days,["depth"]=x.Depth}),
+            ["sets"]=data.Selections.Count(x=>x.Length>0),["pins"]=data.Pins.Select(x=>x.Id+" "+x.Version),
+            ["skips"]=data.Skips.Select(x=>x.Manager+" "+x.Id+" "+x.Version)};
     }
 }

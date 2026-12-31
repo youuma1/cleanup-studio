@@ -38,9 +38,38 @@ namespace CleanupStudio {
     }
 
     internal sealed record DeadShortcutEntry(ScanEntry Shortcut,string TargetPath);
+    internal sealed record ShellNewRow(string extension,string kind);
+
         internal sealed record DeadAssociationEntry(string Kind,string Name,string SubKey,string TargetPath,string Command=null);
 
     internal static class LeftoverScanner {
+        internal static ShellNewRow ClassifyShellNew(string extension,string[] values){
+            if(extension is not {Length:>1 and <=17}||extension[0]!='.'||!extension.AsSpan(1).ToString().All(char.IsAsciiLetterOrDigit)||
+                extension.ToLowerInvariant() is ".txt" or ".lnk" or ".url" or ".library-ms" or ".contact" or ".zip")return null;
+            string kind=values.Contains("NullFile",StringComparer.OrdinalIgnoreCase)?"NullFile":
+                values.Contains("FileName",StringComparer.OrdinalIgnoreCase)?"FileName":
+                values.Contains("Command",StringComparer.OrdinalIgnoreCase)?"Command":
+                values.Contains("Data",StringComparer.OrdinalIgnoreCase)?"Data":null;
+            return kind==null?null:new(extension,kind);
+        }
+
+        internal static ShellNewRow[] InspectShellNew(CancellationToken token){
+            var rows=new List<ShellNewRow>();
+            using var user=Registry.CurrentUser.OpenSubKey(@"Software\Classes");
+            using var system=Registry.LocalMachine.OpenSubKey(@"Software\Classes");
+            foreach(var name in (user?.GetSubKeyNames()??[]).Where(x=>x.StartsWith('.')).Take(2048)){
+                token.ThrowIfCancellationRequested();
+                if(ClassifyShellNew(name,["NullFile"])==null)continue;
+                using var builtIn=system?.OpenSubKey(name+@"\ShellNew");
+                if(builtIn!=null)continue;
+                using var item=user.OpenSubKey(name+@"\ShellNew");
+                var row=ClassifyShellNew(name,item?.GetValueNames()??[]);
+                if(row!=null)rows.Add(row);
+                if(rows.Count>=128)break;
+            }
+            return rows.ToArray();
+        }
+
         static readonly string[] Protected={
             "adobe","google","apple","claude","anthropic","openai","amneziavpn","amneziavpn.org",
             "unrealengine","jetbrains","valve","discord","telegram","steam","epic games","mozilla",

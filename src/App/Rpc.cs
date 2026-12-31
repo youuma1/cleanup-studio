@@ -129,7 +129,7 @@ internal static class Rpc {
                 }else Require(count==2);
                 break;
             }
-            case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.deadAssociations":case "hub.packageConfig":case "hub.savings":case "hub.networkDiag":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
+            case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.deadAssociations":case "hub.packageConfig":case "hub.shellNew":case "hub.savings":case "hub.networkDiag":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
             case "hub.healthSnapshotSave":
                 Require(count==0||(count==1&&p.TryGetProperty("label",out var hl)&&hl.GetString()?.Length is <=80));break;
             case "hub.healthSnapshotDiff":
@@ -244,7 +244,11 @@ internal static class Rpc {
                     TimeOnly.TryParseExact(p.GetProperty("time").GetString(),"HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _));
                 p.GetProperty("tray").GetBoolean();p.GetProperty("accent").GetBoolean();break;
             case "boot.pin":Require(count==1&&p.GetProperty("date").GetString() is {Length:>0 and <50});break;
-            case "boot.list":case "boot.save":case "boot.drift":case "boot.driftDiff":Require(count==0);break;
+            case "boot.list":case "boot.save":case "boot.drift":case "boot.driftDiff":case "boot.timeline":Require(count==0);break;
+            case "boot.export":
+                Require(count==3&&p.GetProperty("a").GetString() is {Length:>0 and <50}&&
+                    p.GetProperty("b").GetString() is {Length:>0 and <50}&&p.GetProperty("a").GetString()!=p.GetProperty("b").GetString());
+                _=p.GetProperty("markdown").GetBoolean();break;
             case "boot.compare":Require(count==2&&p.GetProperty("a").GetString()!=p.GetProperty("b").GetString());break;
             case "env.script":Require(count==1&&p.GetProperty("ids").GetArrayLength() is >0 and <=500);break;
             case "env.check":Require(count==1&&p.GetProperty("ids").GetArrayLength() is >0 and <=50);break;

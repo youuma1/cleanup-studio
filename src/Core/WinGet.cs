@@ -814,7 +814,7 @@ namespace CleanupStudio {
             return clean.Length>200?clean[..200]+"…":clean;
         }
 
-        internal static Task<string> ExportPackagesAsync(string outputPath,CancellationToken token) {
+        internal static Task<string> ExportPackagesAsync(string outputPath,CancellationToken token,bool includeVersions=false) {
             if(String.IsNullOrWhiteSpace(outputPath) || !FileGuard.IsAbsoluteDrivePath(outputPath))
                 throw new ArgumentException("Ожидался локальный путь к JSON-файлу экспорта.");
             string fullPath=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(outputPath));
@@ -831,7 +831,10 @@ namespace CleanupStudio {
                 }
                 string staging=Path.Combine(Path.GetTempPath(),"cs-winget-"+Guid.NewGuid().ToString("N")+".json");
                 try {
-                    var output=Execute(["export","-o",staging,"--accept-source-agreements","--disable-interactivity"],token,true);
+                    string[] arguments=includeVersions
+                        ?["export","-o",staging,"--accept-source-agreements","--disable-interactivity","--include-versions"]
+                        :["export","-o",staging,"--accept-source-agreements","--disable-interactivity"];
+                    var output=Execute(arguments,token,true);
                     if(output.TimedOut)return "Превышено время ожидания при экспорте списка ПО.";
                     if(output.ExitCode!=0)return "Не удалось экспортировать список ПО (код 0x"+output.ExitCode.ToString("X8",CultureInfo.InvariantCulture)+")."+Diagnostic(output.Error);
                     using(var input=FileGuard.OpenRegularRead(staging))

@@ -102,6 +102,8 @@ internal sealed partial class Shell {
 
     async Task<(bool Handled,object Result)> TryHandleHubDiagnostics(Request req,JsonElement p,CancellationToken token){
         switch(req.Method){
+            case "hub.shellNew":
+                return (true,prefs.Privacy?Array.Empty<ShellNewRow>():await Task.Run(()=>LeftoverScanner.InspectShellNew(token),token));
             case "trust.selfCheck":{
                 string data=AppSettings.AppDataDirectory(Workflow.Local);
                 string settings=AppSettings.SettingsJsonFile(root);

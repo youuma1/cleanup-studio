@@ -10,16 +10,28 @@
   }
  })
  type Delta={name:string,source:string,change:string,before:boolean|null,after:boolean|null}
+ type Timeline={date:string,pinned:boolean,added:number,removed:number,changed:number}
+ let timeline=$state<Timeline[]>([]),exported=$state(false)
  let offset=$state(0)
  let dates=$state<string[]>([]),a=$state(''),b=$state(''),rows=$state<Delta[]>(),error=$state('')
  async function load(action:string){
   if(busy)return
-  busy='boot';offset=0;error='';rows=undefined
+  busy='boot';offset=0;error='';rows=undefined;exported=false
   try{
    if(action==='compare')rows=await call('boot.compare',{a,b})
    else if(action==='driftDiff')rows=await call('boot.driftDiff')
-   else{dates=await call('boot.'+action,action==='pin'?{date:a}:{});a=dates.find(d=>d.startsWith('!'))??dates.at(-2)??dates[0]??'';b=dates.at(-1)??''}
+   else{
+    dates=await call('boot.'+action,action==='pin'?{date:a}:{})
+    a=dates.find(d=>d.startsWith('!'))??dates.at(-2)??dates[0]??'';b=dates.at(-1)??''
+   }
+   timeline=await call<Timeline[]>('boot.timeline')
   }catch{error=t('Operation unavailable or failed')}finally{busy=''}
+ }
+ async function exportDiff(markdown:boolean){
+  if(busy||!a||!b||a===b)return
+  busy='boot';error='';exported=false
+  try{exported=await call<boolean>('boot.export',{a,b,markdown})}
+  catch{error=t('Operation unavailable or failed')}finally{busy=''}
  }
  const describe=(v:boolean|null)=>v===null?'—':t(v?'Enabled':'Disabled')
 </script>
@@ -36,8 +48,19 @@
    {/each}
    <button disabled={!!busy||a.startsWith('!')} onclick={()=>load('pin')}>{t('Clean start')} ← {t('Save')}</button>
    <button disabled={a===b||!!busy} onclick={()=>load('compare')}>{t('Compare')}</button>
+   <button disabled={a===b||!!busy} onclick={()=>exportDiff(false)}>{t('Export report')} · {'JSON'}</button>
+   <button disabled={a===b||!!busy} onclick={()=>exportDiff(true)}>{t('Export report')} · {'Markdown'}</button>
   {/if}
  </div>
+ {#if exported}<p role="status">{t('Saved')}</p>{/if}
+ {#if timeline.length}
+  <ol data-boot-timeline>
+   {#each timeline as row,i (row.date)}
+    <li>{new Date(row.date).toLocaleString(document.documentElement.lang)}{row.pinned?' · '+t('Clean start'):''}
+     {#if i>0} · {t('New')} {row.added} · {t('Removed')} {row.removed} · {t('Changed')} {row.changed}{/if}</li>
+   {/each}
+  </ol>
+ {/if}
  {#if rows}<p>{t('Changed')} · {rows.length}</p>
    {#if offset}<button onclick={()=>offset-=40}>{t('Previous page')}</button>{/if}
   {#if offset+40<rows.length}<button onclick={()=>offset+=40}>{t('Next page')}</button>{/if}

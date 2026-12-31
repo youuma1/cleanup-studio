@@ -91,7 +91,12 @@ internal sealed partial class Shell {
                 ["days"]=Math.Max(0,(int)(DateTime.UtcNow-x.LastWriteUtc).TotalDays)});
         }
         if(app==null){
-            foreach(var sc in LeftoverScanner.ScanDeadShortcuts(rules.Matches,token)){
+            string sendTo=Environment.GetFolderPath(Environment.SpecialFolder.SendTo);
+            var normal=LeftoverScanner.ScanDeadShortcuts(rules.Matches,token);
+            var sendRows=LeftoverScanner.ScanDeadShortcuts(path=>rules.Matches(path)||
+                !string.Equals(FileGuard.StripExtendedPrefix(Path.GetDirectoryName(path)),sendTo,StringComparison.OrdinalIgnoreCase),
+                token,[sendTo],targetExistsOverride:path=>!AssociationTargetMissing(path));
+            foreach(var sc in normal.Concat(sendRows)){
                 list.Add(new JObj{["id"]=AddRow(items,sc),["name"]=sc.Shortcut.Path,["kind"]="shortcut",["info"]="→ "+sc.TargetPath,["confidence"]="high",
                     ["bytes"]=sc.Shortcut.SizeBytes,["files"]=1,["days"]=Math.Max(0,(int)(DateTime.UtcNow-sc.Shortcut.LastWriteUtc).TotalDays)});
             }
@@ -814,7 +819,7 @@ internal sealed partial class Shell {
                         var vault=QuarantineStore.Default();
                         foreach(var sc in shortcuts){
                             token.ThrowIfCancellationRequested();
-                            if(rules.Matches(sc.Shortcut.Path))continue;
+                            if(rules.Matches(sc.Shortcut.Path)||!AssociationTargetMissing(sc.TargetPath))continue;
                             try{
                                 vault.QuarantineFile(sc.Shortcut,null,QuarantineKind.Leftover,token);
                                 done++;

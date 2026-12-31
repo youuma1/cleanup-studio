@@ -14,6 +14,8 @@
  type DeadAssociation={id:string,kind:string,name:string,subKey:string,targetPath:string,eligible:boolean,command:string}
  type AssociationRemoval={removed:number,skipped:number}
  type ManagerConfig={manager:string,detected:boolean,sources:string[],cacheBytes:number,secretsRedacted:boolean,settings:string[],sourcesAvailable:boolean,installMode:string}
+ type ShellNewRow={extension:string,kind:string}
+ let shellNew=$state<ShellNewRow[]|null>(null)
  type SavingsSummary={totalBytes:number,last30DaysBytes:number,totalActions:number,last30DaysActions:number}
  type NetworkReport={hosts:{exists:boolean,sizeBytes:number,activeEntries:number,duplicateHosts:number,commentLines:number,anomalyCount:number,truncated:boolean,hostsIcsExists:boolean},proxy:{envProxySet:boolean,envProxyVars:string[],winInetEnabled:boolean,winInetAutoConfig:boolean,winInetAutoConfigScheme:string,credentialsDetected:boolean},dnsGuidance:string}
  type PlatformReport={tpm:string,bitLocker:string,driversStatus:string,drivers:{kind:string,publisher:string,date:string}[],eventsStatus:string,events:{shutdowns:number,bugchecks:number,critical:number}|null}
@@ -1096,6 +1098,15 @@
    <p>{t('Only safe packages can be removed. Reinstall via Store or WinGet.')}</p>{/if}
  {/if}
  {#if tab==='startup'&&!privacy}<BootHistory bind:busy initial={startupFromDashboard}/>{/if}
+ {#if (tab==='startup'||tab==='left')&&!privacy}
+  <details data-shell-new>
+   <summary>{'ShellNew'} · {t('Read only')}</summary>
+   <button disabled={!!busy} onclick={()=>run(async()=>{shellNew=await call<ShellNewRow[]>('hub.shellNew')})}>{t('Check')}</button>
+   {#if shellNew}<p role="status">{shellNew.length}</p>
+    {#each shellNew as row}<p>{row.extension} · {row.kind}</p>{/each}
+   {/if}
+  </details>
+ {/if}
  {#if tab==='startup'}<p>{t('Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.')}</p>{/if}
  {#if note}<article role="status">{note}</article>{/if}
  {#if refreshError}<p role="alert">{t('Operation unavailable. Check access and scan again.')}</p>{/if}

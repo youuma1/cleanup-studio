@@ -103,7 +103,7 @@ internal sealed partial class Shell {
             case "ai.relocate":return await Relocate(req,token);
             case "ai.rollback":return await RollbackReloc(req,token);
             case "ai.planStore":return await PlanStoreReloc(req,token);
-            case "boot.pin" or "boot.list" or "boot.save" or "boot.compare" or "boot.drift" or "boot.driftDiff":return await Boot(req,token);
+            case "boot.pin" or "boot.list" or "boot.save" or "boot.compare" or "boot.drift" or "boot.driftDiff" or "boot.timeline" or "boot.export":return await Boot(req,token);
             case "filters.move" or "filters.list" or "filters.save" or "filters.remove" or "filters.preview":return await Workspace(req,token);
             case "dev.venvScan":return await ScanVenvActions(token);
             case "dev.venvMove":return await MoveVenvActions(p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).ToArray(),token);

@@ -5,7 +5,8 @@
  let {busy=$bindable()}:{busy:string}=$props()
  const labels:Record<string,string>={clean:'Clean & Safe',dev:'Developer',gaming:'Gaming & Speed',privacy:'Fewer recommendations',minimal:'Minimalism',battery:'Laptop & Battery'}
  type EnvItem={id:string,status:string,localPin?:string|null,profilePin?:string|null}
- type Summary={items:EnvItem[],profiles:string[],rules:{mask:string,days:number,depth?:number}[],sets:number,pins:string[],skips:string[]}
+ type MigrationDifference={id:string,before:string|null,after:string|null}
+ type Summary={items:EnvItem[],differences?:MigrationDifference[],profiles:string[],rules:{mask:string,days:number,depth?:number}[],sets:number,pins:string[],skips:string[]}
  type AvailInfo={id:string,available:boolean,version?:string|null,publisher?:string|null}
  type QueueProgress={step:number,total:number,id:string,stage:string,percent?:number|null}
  type QueueResult={id:string,status:string,reason:string,retryable:boolean,detail?:string|null}
@@ -93,6 +94,15 @@
   <button disabled={!!busy} onclick={()=>run(true)}>{t('Export preset')}</button>
   <button disabled={!!busy} onclick={()=>run(false)}>{t('Import preset')} · {t('Preview')}</button>
  </div>
+ {#if result?.differences?.length}
+  <details data-migration-diff>
+   <summary>{t('New')} {result.differences.filter(d=>d.before===null).length} · {t('Changed')} {result.differences.filter(d=>d.before!==null).length}</summary>
+   {#each result.differences.slice(0,limit) as d (d.id)}
+    <p>{d.id} · {d.before===null?t('New')+(d.after?' · '+d.after:''):d.before+' → '+(d.after??'—')}</p>
+   {/each}
+   {#if result.differences.length>limit}<button onclick={()=>limit+=40}>{t('Next page')}</button>{/if}
+  </details>
+ {/if}
  {#if queueProgress&&busy==='environment'}
   <div class="queue-bar" role="status" aria-live="polite">
    <span>{queueProgress.step}/{queueProgress.total} · <b>{queueProgress.id}</b> · {queuePaused?t('Paused'):queueProgress.stage==='checking'?t('Checking…'):t('Installing')}{#if queueProgress.percent!=null} ({queueProgress.percent}%){/if}</span>

@@ -7,6 +7,29 @@ internal static class WorkspaceTests {
         var boot=new Shell.BootEntry("1","Demo","HkcuRun","ABC",true);
         check(Shell.BootDiff([boot],[boot]).Length==0&&Shell.BootDiff([boot],[boot with {Digest="D"}]).Length==1&&
             Shell.BootDiff([boot],[boot with {Key="2"}]).Length==2,"Startup snapshot addition, removal and command change");
+        const string canary="=C:\\Users\\Private\\a|https://example.test/?token=hidden\u202e";
+        var first="2027-01-01T10:00:00.0000000Z";
+        var second="2027-01-01T11:00:00.0000000Z";
+        var changes=Shell.BootDiff([boot],[boot with {Key="2",Name=canary}]);
+        var chronological=Shell.BootTimeline(new(){[second]=[boot with {Key="2"}],["!"+first]=[boot]});
+        RpcContractTests.Verify("BootHistory","Timeline",chronological[1]);
+        check(chronological[0].pinned&&chronological[1] is {added:1,removed:1,changed:0},"Startup timeline orders pinned snapshots chronologically");
+        foreach(bool markdown in new[]{false,true}){
+            var report=Shell.ExportBootDiff(changes,markdown);
+            check(!report.Contains("Private")&&!report.Contains("token=")&&!report.Contains('\u202e')&&report.Contains("New")&&report.Contains("Removed"),
+                "Startup diff export omits names, paths, bidi and formula inputs");
+        }
+        var extension=LeftoverScanner.ClassifyShellNew(".demo",["Command"]);
+        RpcContractTests.Verify("Hub","ShellNewRow",extension);
+        check(LeftoverScanner.ClassifyShellNew(".lnk",["Command"])==null&&LeftoverScanner.ClassifyShellNew(".bad\u202E",["Command"])==null,
+            "ShellNew inspection excludes built-in and bidi extension names");
+        var profile=new Shell.EnvironmentData(2,["Git.Git"],[],[],[],[[],[],[],[]],[],new(){["Git.Git"]="2.49"});
+        var difference=Shell.MigrationDiff(profile,["Git.Git","Example.NewTool"],new(){["Git.Git"]="2.50"});
+        RpcContractTests.Verify("Environment","MigrationDifference",difference[0]);
+        check(difference[0] is {id:"Git.Git",before:"2.49",after:"2.50"}&&difference[1] is {id:"Example.NewTool",before:null},
+            "Migration profile distinguishes new packages from changed versions");
+        check(Shell.MigrationDiff(profile with {Versions=null},["Git.Git"],new(){["Git.Git"]="2.50"}).Length==0,
+            "Legacy migration profiles do not invent version changes");
         check(ProjectGit.Describe(new(){Output=" M file"},new(){Output=""})=="dirty-local"&&
             ProjectGit.Describe(new(){TimedOut=true},new())=="unknown","Git warnings never report timeout as clean");
         check(ProjectGit.PassiveConfig(new(){Output="core.bare\0remote.origin.url\0"})&&

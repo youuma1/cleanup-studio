@@ -23,6 +23,33 @@ internal sealed partial class Shell {
         }
     }
     internal sealed record BootChange(string name,string source,bool? before,bool? after,string change);
+    internal sealed record BootTimelineRow(string date,bool pinned,int added,int removed,int changed);
+
+    internal static BootTimelineRow[] BootTimeline(Dictionary<string,BootEntry[]> log){
+        BootEntry[] previous=null;
+        var rows=new List<BootTimelineRow>();
+        foreach(var pair in log.OrderBy(x=>x.Key.TrimStart('!'),StringComparer.Ordinal)){
+            string date=pair.Key.TrimStart('!');
+            if(!DateTime.TryParseExact(date,"O",System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind,out _))continue;
+            var diff=previous==null?[]:BootDiff(previous,pair.Value);
+            rows.Add(new(date,pair.Key.StartsWith('!'),diff.Count(r=>r.change=="New"),
+                diff.Count(r=>r.change=="Removed"),diff.Count(r=>r.change=="Changed")));
+            previous=pair.Value;
+        }
+        return rows.ToArray();
+    }
+
+    internal static string ExportBootDiff(BootChange[] changes,bool markdown){
+        // Per-entry aliases are stable within this export. Names may contain paths or credentials.
+        var safe=changes.Select((r,i)=>new Dictionary<string,object>{
+            ["item"]=i+1,["change"]=r.change switch {"New"=>"New","Removed"=>"Removed",_=>"Changed"},
+            ["before"]=r.before,["after"]=r.after
+        }).ToArray();
+        if(!markdown)return JsonSerializer.Serialize(safe);
+        return "# Startup snapshot comparison\n\n| Item | Change | Before | After |\n| --- | --- | --- | --- |\n"+
+            string.Join("\n",safe.Select(r=>$"| {r["item"]} | {r["change"]} | {r["before"]??"—"} | {r["after"]??"—"} |"))+"\n";
+    }
     internal static BootChange[] BootDiff(BootEntry[] first,BootEntry[] second){
         var a=first.ToDictionary(x=>x.Key);
         var b=second.ToDictionary(x=>x.Key);
@@ -70,11 +97,26 @@ internal sealed partial class Shell {
             }
         }
     }
-    Task<object> Boot(Request req,CancellationToken token){
+    async Task<object> Boot(Request req,CancellationToken token){
         if(prefs.Privacy)throw new InvalidOperationException();
-        return Task.Run<object>(()=>{
-            var store=new HistoryFile<BootEntry[]>(AppSettings.AppDataDirectory(Workflow.Local),"startup-snapshots.json");
+        var store=new HistoryFile<BootEntry[]>(AppSettings.AppDataDirectory(Workflow.Local),"startup-snapshots.json");
+        if(req.Method=="boot.export"){
+            bool markdown=req.Data.GetProperty("markdown").GetBoolean();
+            string ext=markdown?".md":".json";
+            string text=await Task.Run(()=>{
+                var saved=store.Load();
+                return ExportBootDiff(BootDiff(saved[req.Data.GetProperty("a").GetString()],
+                    saved[req.Data.GetProperty("b").GetString()]),markdown);
+            },token);
+            using var dialog=new SaveFileDialog{FileName="startup-diff"+ext,Filter="*"+ext+"|*"+ext,DereferenceLinks=false};
+            if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
+            token.ThrowIfCancellationRequested();
+            FileGuard.WriteNewText(dialog.FileName,ext,text);
+            return true;
+        }
+        return await Task.Run<object>(()=>{
             var log=store.Load();
+            if(req.Method=="boot.timeline")return BootTimeline(log);
             if(req.Method is "boot.drift" or "boot.driftDiff"){
                 var baseline=log.FirstOrDefault(e=>e.Key.StartsWith('!')).Value;
                 var current=baseline==null?[]:ReadBoot(token);
