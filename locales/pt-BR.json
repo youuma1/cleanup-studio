@@ -1184,5 +1184,8 @@
   "Healthy": "Saudável",
   "Outdated": "Desatualizado",
   "Download": "Baixar",
-  "Installed externally": "Instalação externa"
+  "Installed externally": "Instalação externa",
+  "Same or newer version installed": "Versão igual ou mais recente instalada",
+  "Older version installed": "Versão anterior instalada",
+  "No confident match": "Sem correspondência confiável"
 }

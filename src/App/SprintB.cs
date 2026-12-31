@@ -421,11 +421,16 @@ internal sealed partial class Shell {
                 ClearSweeperScan();
                 int minDays=p.GetProperty("minDays").GetInt32();
                 int minMb=p.GetProperty("minMb").GetInt32();
+                string picked=p.TryGetProperty("pick",out var pick)&&pick.GetBoolean()?PickRoot()??throw new OperationCanceledException():null;
                 long minBytes=(long)minMb*1024L*1024L;
                 var scan=await Task.Run(()=>{
                     var rules=new Exclusions(Workflow.Local,home);
-                    string folder=DiagnosticsService.DownloadsFolder();
-                    return DownloadsSweeper.Scan(folder,minDays,minBytes,rules.State==ExclusionStorageState.Ready?rules.Matches:null,token);
+                    string folder=picked??DiagnosticsService.DownloadsFolder();
+                    if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
+                    if(picked!=null)ValidateFolder(picked);
+                    var result=DownloadsSweeper.Scan(folder,minDays,minBytes,rules.Matches,token);
+                    if(!prefs.Privacy&&result.Items.Count>0)DownloadsSweeper.MatchInstalled(result.Items,InstalledAppsManager.LoadAll(token));
+                    return result;
                 },token);
                 token.ThrowIfCancellationRequested();
                 sweeperItems.Clear();
@@ -443,7 +448,7 @@ internal sealed partial class Shell {
                     ["rows"]=scan.Items.Select(x=>new JObj{
                         ["id"]=x.Id,
                         ["name"]=prefs.Privacy?"••••"+x.Extension:x.Name,
-                        ["ext"]=x.Extension,
+                        ["ext"]=x.Extension,["match"]=prefs.Privacy?null:x.Match,
                         ["category"]=x.Category,
                         ["bytes"]=x.SizeBytes,
                         ["ageDays"]=x.AgeDays,
@@ -470,6 +475,8 @@ internal sealed partial class Shell {
                 sweeperPlanId=Guid.Empty;
                 sweeperSelected=[];
                 long estBytes=chosen.Sum(x=>x.SizeBytes);
+                if(!Ask($"{L.T("Move to Quarantine")} · {chosen.Length} · {estBytes:N0} B\n{L.T("Quarantined · space is freed after permanent deletion")}"))
+                    return new {declined=true};
                 if(Environment.TickCount64>=sweeperPlanExpiry)throw new InvalidOperationException();
                 sweeperScanId=Guid.Empty;
                 var sw=Stopwatch.StartNew();

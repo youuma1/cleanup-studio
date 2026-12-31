@@ -1184,5 +1184,8 @@
   "Healthy": "В норме",
   "Outdated": "Устарело",
   "Download": "Скачать",
-  "Installed externally": "Установлено извне"
+  "Installed externally": "Установлено извне",
+  "Same or newer version installed": "Установлена эта версия или новее",
+  "Older version installed": "Установлена более старая версия",
+  "No confident match": "Нет уверенного совпадения"
 }

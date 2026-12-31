@@ -1184,5 +1184,8 @@
   "Healthy": "正常",
   "Outdated": "已过期",
   "Download": "下载",
-  "Installed externally": "外部安装"
+  "Installed externally": "外部安装",
+  "Same or newer version installed": "已安装相同或更新版本",
+  "Older version installed": "已安装较旧版本",
+  "No confident match": "无法可靠匹配"
 }

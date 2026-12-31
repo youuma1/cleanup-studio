@@ -192,7 +192,7 @@ internal static class Rpc {
             case "ai.folders.remove":
                 Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
             case "sweeper.scan":
-                Require(count==2&&p.GetProperty("minDays").GetInt32() is >=0 and <=3650&&p.GetProperty("minMb").GetInt32() is >=1 and <=102400);break;
+                Require((count==2||count==3&&p.GetProperty("pick").GetBoolean())&&p.GetProperty("minDays").GetInt32() is >=0 and <=3650&&p.GetProperty("minMb").GetInt32() is >=1 and <=102400);break;
             case "dev.git":Require(count==2&&p.GetProperty("scanId").GetGuid()!=Guid.Empty&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "dev.prepare":
                 if(count==4)p.GetProperty("direct").GetBoolean();
