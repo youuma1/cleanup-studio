@@ -39,7 +39,7 @@ internal static class SprintTwelveTests {
         // 2. Verified UTF-16 .reg backup + SHA-256 roundtrip for dead HKCU\Software\Classes (strictly mocked)
         {
             string bdir=Path.Combine(work,"reg-backups");
-            var entry=new LeftoverScanner.DeadAssociationEntry("url-protocol","oldapp-proto",@"Software\Classes\oldapp-proto",@"C:\Tools\OldApp\oldapp.exe");
+            var entry=new DeadAssociationEntry("url-protocol","oldapp-proto",@"Software\Classes\oldapp-proto",@"C:\Tools\OldApp\oldapp.exe");
             bool deleted=false;
             var resStale=LeftoverScanner.RemoveDeadAssociationWithBackup(entry,bdir,_=>(true,"\"C:\\Tools\\Other\\other.exe\" \"%1\"",true),_=>deleted=true);
             check(!resStale.Removed&&resStale.Reason=="stale-changed"&&!deleted,
@@ -50,7 +50,7 @@ internal static class SprintTwelveTests {
                   LeftoverScanner.VerifyAssociationRegBackup(File.ReadAllText(resOk.BackupPath,System.Text.Encoding.Unicode),entry.SubKey,resOk.Sha256),
                 "Sprint12: dead association removal writes SHA-256 verified UTF-16 .reg backup before delete");
 
-            var prot=new LeftoverScanner.DeadAssociationEntry("open-with","AppX123",@"Software\Classes\AppX123",@"C:\Tools\x.exe");
+            var prot=new DeadAssociationEntry("open-with","AppX123",@"Software\Classes\AppX123",@"C:\Tools\x.exe");
             var resProt=LeftoverScanner.RemoveDeadAssociationWithBackup(prot,bdir,_=>(true,"\"C:\\Tools\\x.exe\"",false),_=>{});
             check(!resProt.Removed&&resProt.Reason=="protected-key",
                 "Sprint12: dead association removal refuses AppX / protected keys");
