@@ -1198,5 +1198,14 @@
   "Include system event counts for 30 days": "Přidat počty systémových událostí za 30 dní",
   "TPM": "TPM",
   "BitLocker": "BitLocker",
-  "BSOD": "BSOD"
+  "BSOD": "BSOD",
+  "Battery & power": "Baterie a napájení",
+  "Fast Startup": "Rychlé spuštění",
+  "PATH audit": "Audit PATH",
+  "Shadowed binaries": "Zastíněné binárky",
+  "Health snapshots": "Snímky stavu",
+  "Save snapshot": "Uložit snímek",
+  "Dependency caution": "Upozornění na závislosti",
+  "Missing": "Chybějící",
+  "No battery": "Bez baterie"
 }

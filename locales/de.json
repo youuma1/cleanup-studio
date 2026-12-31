@@ -1198,5 +1198,14 @@
   "Include system event counts for 30 days": "Anzahl der Systemereignisse der letzten 30 Tage einschließen",
   "TPM": "TPM",
   "BitLocker": "BitLocker",
-  "BSOD": "BSOD"
+  "BSOD": "BSOD",
+  "Battery & power": "Akku & Energie",
+  "Fast Startup": "Schnellstart",
+  "PATH audit": "PATH-Prüfung",
+  "Shadowed binaries": "Verdeckte Binärdateien",
+  "Health snapshots": "Zustandsschnappschüsse",
+  "Save snapshot": "Schnappschuss speichern",
+  "Dependency caution": "Abhängigkeitshinweis",
+  "Missing": "Fehlend",
+  "No battery": "Kein Akku"
 }

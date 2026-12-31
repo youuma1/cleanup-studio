@@ -1198,5 +1198,14 @@
   "Include system event counts for 30 days": "Include system event counts for 30 days",
   "TPM": "TPM",
   "BitLocker": "BitLocker",
-  "BSOD": "BSOD"
+  "BSOD": "BSOD",
+  "Battery & power": "Battery & power",
+  "Fast Startup": "Fast Startup",
+  "PATH audit": "PATH audit",
+  "Shadowed binaries": "Shadowed binaries",
+  "Health snapshots": "Health snapshots",
+  "Save snapshot": "Save snapshot",
+  "Dependency caution": "Dependency caution",
+  "Missing": "Missing",
+  "No battery": "No battery"
 }

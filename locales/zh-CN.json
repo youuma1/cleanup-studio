@@ -1198,5 +1198,14 @@
   "Include system event counts for 30 days": "包含近 30 天的系统事件计数",
   "TPM": "TPM",
   "BitLocker": "BitLocker",
-  "BSOD": "BSOD"
+  "BSOD": "BSOD",
+  "Battery & power": "电池与电源",
+  "Fast Startup": "快速启动",
+  "PATH audit": "PATH 审计",
+  "Shadowed binaries": "被遮蔽的可执行文件",
+  "Health snapshots": "健康快照",
+  "Save snapshot": "保存快照",
+  "Dependency caution": "依赖兼容性提示",
+  "Missing": "缺失",
+  "No battery": "无电池"
 }

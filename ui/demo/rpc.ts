@@ -597,6 +597,10 @@ async function dispatch(method:string,p:Params){
  case 'hub.pipCheck':return {ok:true,warning:null}
  case 'hub.github.download':simulated(prefs.dict['Demo only. No file was saved.']);return {ok:true,sha256Verified:true,revealId:'demo-dl'}
  case 'hub.platform':return {tpm:'Enabled',bitLocker:'Enabled',driversStatus:'Available',drivers:[{kind:'DISPLAY',publisher:'Demo Graphics',date:'2026-09-10'}],eventsStatus:'Available',events:{shutdowns:1,bugchecks:0,critical:1}}
+ case 'hub.pathAudit':return {totalEntries:14,duplicateCount:1,missingCount:1,shadowedCount:1,entries:[{index:1,scope:'system',path:'C:\\Windows\\System32',exists:true,duplicate:false,windowsAppsTrap:false}],shadows:[{binary:'python.exe',winner:'C:\\Users\\Demo\\AppData\\Local\\Microsoft\\WindowsApps\\python.exe',shadowed:['C:\\Python312\\python.exe'],windowsAppsTrap:true}]}
+ case 'hub.healthSnapshots':return [{schemaVersion:1,id:'snap-demo-1',capturedAtUtc:'2026-12-24T10:00:00Z',label:'Last week',freeBytes:92*GB,totalBytes:512*GB,pendingReboot:false,defenderStatus:'Healthy',secureBoot:'Enabled',powerPlan:'Balanced'}]
+ case 'hub.healthSnapshotSave':return [{schemaVersion:1,id:'snap-demo-2',capturedAtUtc:'2026-12-31T10:00:00Z',label:'Now',freeBytes:96*GB,totalBytes:512*GB,pendingReboot:false,defenderStatus:'Healthy',secureBoot:'Enabled',powerPlan:'Balanced'},{schemaVersion:1,id:'snap-demo-1',capturedAtUtc:'2026-12-24T10:00:00Z',label:'Last week',freeBytes:92*GB,totalBytes:512*GB,pendingReboot:false,defenderStatus:'Healthy',secureBoot:'Enabled',powerPlan:'Balanced'}]
+ case 'hub.healthSnapshotDiff':return {beforeId:'snap-demo-1',afterId:'snap-demo-2',freeBytesDelta:4*GB,flagChanges:[]}
  case 'hub.managed':simulated();return {before:'1.0',after:'1.1'}
  case 'hub.reveal':simulated();return true
  case 'hub.list':{
@@ -604,6 +608,7 @@ async function dispatch(method:string,p:Params){
    if(p.tab==='storage')return {
      ...system,worker:'',rows:[],
      health:{secureBoot:'Enabled',powerPlan:'Balanced',
+       powerBattery:{batteryStatus:'No battery',wearPercent:null,designCapacityMwh:null,fullChargeCapacityMwh:null,cycleCount:null,hiberfilBytes:6*GB,pagefileBytes:4*GB,fastStartup:true,guidance:'Read-only status. Adjust hibernation or pagefile only manually via powercfg /h or System Properties.'},
        elevated:false,
        reboot:{cbsPending:false,windowsUpdatePending:false,pendingFileRenames:0,anyPending:false},
        defender:{status:'Healthy',signatureVersion:'1.423.180.0',ageDays:0,realTimeEnabled:true},

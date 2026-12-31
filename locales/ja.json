@@ -1198,5 +1198,14 @@
   "Include system event counts for 30 days": "過去30日間のシステム イベント件数を含める",
   "TPM": "TPM",
   "BitLocker": "BitLocker",
-  "BSOD": "BSOD"
+  "BSOD": "BSOD",
+  "Battery & power": "バッテリーと電源",
+  "Fast Startup": "高速スタートアップ",
+  "PATH audit": "PATH 監査",
+  "Shadowed binaries": "シャドウ化された実行ファイル",
+  "Health snapshots": "ヘルススナップショット",
+  "Save snapshot": "スナップショットを保存",
+  "Dependency caution": "依存関係の注意",
+  "Missing": "欠落",
+  "No battery": "バッテリーなし"
 }

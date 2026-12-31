@@ -10,13 +10,29 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
- type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean}}
+ type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean},depRisk?:{level:string,reason:string,suggestedCheck:string}|null}
  type PlatformReport={tpm:string,bitLocker:string,driversStatus:string,drivers:{kind:string,publisher:string,date:string}[],eventsStatus:string,events:{shutdowns:number,bugchecks:number,critical:number}|null}
+ type PathAuditReport={totalEntries:number,duplicateCount:number,missingCount:number,shadowedCount:number,entries:{index:number,scope:string,path:string,exists:boolean,duplicate:boolean,windowsAppsTrap:boolean}[],shadows:{binary:string,winner:string,shadowed:string[],windowsAppsTrap:boolean}[]}
+ type HealthSnapshot={schemaVersion:number,id:string,capturedAtUtc:string,label:string,freeBytes:number,totalBytes:number,pendingReboot:boolean,defenderStatus:string,secureBoot:string,powerPlan:string}
+ type HealthDiffResult={beforeId:string,afterId:string,freeBytesDelta:number,flagChanges:{field:string,before:string,after:string}[]}
  let platform=$state.raw<PlatformReport>()
+ let pathAudit=$state.raw<PathAuditReport>()
+ let healthSnaps=$state.raw<HealthSnapshot[]>([])
+ let healthDiff=$state.raw<HealthDiffResult>()
  function checkPlatform(){
   return run(async()=>{platform=undefined;platform=await call<PlatformReport>('hub.platform')})
  }
- type HealthReport={secureBoot:string,powerPlan:string,elevated:boolean,reboot:{cbsPending:boolean,windowsUpdatePending:boolean,pendingFileRenames:number,anyPending:boolean},defender:{status:string,signatureVersion:string,ageDays:number|null,realTimeEnabled:boolean|null},drives:{device:string,mediaType:string,status:string,wearPercent:number|null,tempC:number|null,note:string|null}[],stores:{name:string,status:string,bytes:number|null,guidance:string}[]}
+ function checkPathAudit(){
+  return run(async()=>{pathAudit=await call<PathAuditReport>('hub.pathAudit')})
+ }
+ function saveHealthSnapshot(){
+  return run(async()=>{
+   healthSnaps=await call<HealthSnapshot[]>('hub.healthSnapshotSave')
+   if(healthSnaps.length>=2)healthDiff=await call<HealthDiffResult>('hub.healthSnapshotDiff',{a:healthSnaps[1].id,b:healthSnaps[0].id})
+  })
+ }
+ type PowerBatteryInfo={batteryStatus:string,wearPercent:number|null,designCapacityMwh:number|null,fullChargeCapacityMwh:number|null,cycleCount:number|null,hiberfilBytes:number|null,pagefileBytes:number|null,fastStartup:boolean|null,guidance:string}
+ type HealthReport={secureBoot:string,powerPlan:string,elevated:boolean,reboot:{cbsPending:boolean,windowsUpdatePending:boolean,pendingFileRenames:number,anyPending:boolean},defender:{status:string,signatureVersion:string,ageDays:number|null,realTimeEnabled:boolean|null},drives:{device:string,mediaType:string,status:string,wearPercent:number|null,tempC:number|null,note:string|null}[],stores:{name:string,status:string,bytes:number|null,guidance:string}[],powerBattery?:PowerBatteryInfo|null}
  type BrowserProfile={browser:string,profile:string,running:boolean,bytes:number,files:number,caches:string[],protectedData:string[]}
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,systemFreeBytes?:number,indexStale?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[],health?:HealthReport,browsers?:BrowserProfile[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,manager?:string,fromVersion?:string,toVersion?:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
@@ -871,11 +887,47 @@
      <b>{t('Secure Boot')}</b><span>{t(data.health.secureBoot)}</span>
     </div>
     <div class="entry"><b>{t('Power plan')}</b><span>{t(data.health.powerPlan)}</span></div>
+    {#if data.health.powerBattery}
+     <div class="entry" data-power-battery>
+      <div class="text">
+       <b>{t('Battery & power')}</b>
+       <p>
+        {t('Fast Startup')}: {data.health.powerBattery.fastStartup==null?t('Unavailable'):t(data.health.powerBattery.fastStartup?'Enabled':'Disabled')}
+        {#if data.health.powerBattery.hiberfilBytes!=null}{' · hiberfil.sys '+size(data.health.powerBattery.hiberfilBytes)}{/if}
+        {#if data.health.powerBattery.pagefileBytes!=null}{' · pagefile.sys '+size(data.health.powerBattery.pagefileBytes)}{/if}
+       </p>
+      </div>
+      <span>{t(data.health.powerBattery.batteryStatus)}{#if data.health.powerBattery.wearPercent!=null}{' · '+data.health.powerBattery.wearPercent+'%'}{/if}</span>
+     </div>
+    {/if}
     <div class="entry">
      <div class="text"><b>{t('Defender signatures')}</b>{#if data.health.defender.signatureVersion}<p>{data.health.defender.signatureVersion}</p>{/if}</div>
      <span>{t(data.health.defender.status)}{#if data.health.defender.ageDays!=null}{' · '+data.health.defender.ageDays+t(' days')}{/if}</span>
     </div>
-    <button data-platform disabled={!!busy} onclick={checkPlatform}>{t('Check')} · {t('TPM')} / {t('BitLocker')} / {t('Drivers')} / {t('System events')}</button>
+    <div class="bar" style="padding:0;flex-wrap:wrap;gap:6px">
+     <button data-platform disabled={!!busy} onclick={checkPlatform}>{t('Check')} · {t('TPM')} / {t('BitLocker')} / {t('Drivers')} / {t('System events')}</button>
+     <button data-path-audit disabled={!!busy} onclick={checkPathAudit}>{t('PATH audit')}</button>
+     <button data-health-snap disabled={!!busy} onclick={saveHealthSnapshot}>{t('Save snapshot')}</button>
+    </div>
+    {#if pathAudit}
+     <div role="status" data-path-audit-results>
+      <div class="entry">
+       <b>{t('PATH audit')}</b>
+       <span>{pathAudit.totalEntries} · {t('Duplicates')} {pathAudit.duplicateCount} · {t('Missing')} {pathAudit.missingCount} · {t('Shadowed binaries')} {pathAudit.shadowedCount}</span>
+      </div>
+      {#each pathAudit.shadows as sh}
+       <div class="entry"><b>{sh.binary}</b><span>{mask(sh.winner)}</span></div>
+      {/each}
+     </div>
+    {/if}
+    {#if healthSnaps.length}
+     <div role="status" data-health-snapshots>
+      <div class="entry">
+       <b>{t('Health snapshots')}</b>
+       <span>{healthSnaps.length}{#if healthDiff}{' · '+(healthDiff.freeBytesDelta>=0?'+':'-')+size(Math.abs(healthDiff.freeBytesDelta))}{/if}</span>
+      </div>
+     </div>
+    {/if}
     {#if platform}
      <div role="status" data-platform-results>
       <div class="entry"><b>{t('TPM')}</b><span>{t(platform.tpm)}</span></div>
