@@ -7,6 +7,7 @@ using System.Text.Json;
 using CleanupStudio;
 
 int passed=0;
+if(args is ["--assembly-footprint",var assembly]){AssemblyFootprint.Report(assembly);return;}
 if(args is ["--update-inventory"]){
     UpdateSources.Scan(report=>Console.WriteLine($"{report.Name}: {report.Rows.Length} ({report.Error??"OK"})"),default).GetAwaiter().GetResult();
     return;
