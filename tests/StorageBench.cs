@@ -18,6 +18,12 @@ internal static class StorageBench {
             Measure("Disk100kZeroByteFlat",()=>DiskAnalyzer.Analyze(root.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files,100_000);
         }finally{root.Delete(true);}
 
+        var small=Directory.CreateTempSubdirectory("CleanupDisk50-");
+        try{
+            for(int i=1;i<=50;i++)File.WriteAllBytes(Path.Combine(small.FullName,i+".dat"),[1]);
+            Measure("Disk50",()=>DiskAnalyzer.Analyze(small.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files,50);
+        }finally{small.Delete(true);}
+
         var nested=Directory.CreateTempSubdirectory("CleanupDisk100k-");
         try{
             for(int d=0;d<200;d++){
@@ -128,8 +134,8 @@ internal static class StorageBench {
         if(run()!=expected)throw new InvalidDataException(name);
         GC.Collect();GC.WaitForPendingFinalizers();
         int handles=process.HandleCount,collections=GC.CollectionCount(0);
-        double[] times=new double[5];
-        long[] bytes=new long[5];
+        double[] times=new double[7];
+        long[] bytes=new long[7];
         for(int i=0;i<times.Length;i++){
             long start=GC.GetTotalAllocatedBytes(true),ticks=Stopwatch.GetTimestamp();
             if(run()!=expected)throw new InvalidDataException(name);
@@ -138,6 +144,6 @@ internal static class StorageBench {
         }
         Array.Sort(times);Array.Sort(bytes);
         process.Refresh();
-        Console.WriteLine($"{name} n={expected} min_ms={times[0]:F2} median_ms={times[2]:F2} p95_ms={times[^1]:F2} alloc={bytes[2]} gen0={GC.CollectionCount(0)-collections} handles={handles}->{process.HandleCount} process_peak={process.PeakWorkingSet64}");
+        Console.WriteLine($"{name} n={expected} min_ms={times[0]:F2} median_ms={times[times.Length/2]:F2} p95_ms={times[^1]:F2} alloc={bytes[bytes.Length/2]} gen0={GC.CollectionCount(0)-collections} handles={handles}->{process.HandleCount} process_peak={process.PeakWorkingSet64}");
     }
 }
