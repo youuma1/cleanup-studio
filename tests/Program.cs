@@ -255,6 +255,7 @@ RpcConcurrencyTests.Run();
 AiDependencyTests.Run(sandbox,Check);
 ForecastTests.Run(sandbox);
 WorkspaceTests.Run(sandbox,Check,Reject);
+SprintSeventeenTests.Run(Check,Reject);
 FuzzAndBoundaryTests.Run(sandbox,Check);
 UpdateCenterProTests.Run(sandbox,Check,Reject);
 SprintEightTests.Run(sandbox,Check,Reject);
