@@ -406,6 +406,18 @@ internal sealed partial class Shell {
             },token);
             return updated.Select(r=>TrackedRepoRow(r,false)).ToArray();
         }
+        if(req.Method=="hub.managed"){
+            var id=p.GetProperty("id").GetGuid();
+            if(prefs.Privacy||!hubItems.TryGetValue(id,out var item)||item is not Package pkg||
+                pkg.Manager is not ("Go" or "Poetry" or "vcpkg")||pkg.Pinned)throw new InvalidOperationException();
+            var tool=await Task.Run(()=>UpdateSources.Detect().Single(t=>t.Name==pkg.Manager),token);
+            var preview=await Task.Run(()=>UpdateSources.ManagedTool(tool,pkg,token),token);
+            string prompt=preview.Command+"\n"+preview.Version+
+                (pkg.Manager=="vcpkg"?"\n"+L.T("Rebuilding ports may take a long time."):"");
+            if(!Ask(prompt+"\n"+L.T("Update")+"?"))throw new OperationCanceledException();
+            var after=await Task.Run(()=>UpdateSources.ManagedTool(tool,pkg,token,preview.Command+"\n"+preview.Version),token);
+            return new JObj{["before"]=preview.Version,["after"]=after.Version};
+        }
         if(req.Method=="hub.pipCheck"){
             var warning=await Task.Run(()=>{
                 var pipTool=UpdateSources.Probe().FirstOrDefault(x=>x.Name=="pip")?.Tool;

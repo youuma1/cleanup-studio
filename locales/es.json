@@ -1191,5 +1191,6 @@
   "Space action plan": "Plan para liberar espacio",
   "Overlap": "Coincidencias",
   "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Últimos análisis sin archivos compartidos o sin verificar. No se ha liberado espacio.",
-  "Secure Boot": "Arranque seguro"
+  "Secure Boot": "Arranque seguro",
+  "Rebuilding ports may take a long time.": "Recompilar los puertos puede llevar mucho tiempo."
 }

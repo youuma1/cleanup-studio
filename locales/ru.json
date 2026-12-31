@@ -1191,5 +1191,6 @@
   "Space action plan": "План освобождения места",
   "Overlap": "Пересечения",
   "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "По последним сканам, без общих и непроверенных файлов. Место ещё не освобождено.",
-  "Secure Boot": "Безопасная загрузка"
+  "Secure Boot": "Безопасная загрузка",
+  "Rebuilding ports may take a long time.": "Пересборка портов может занять много времени."
 }

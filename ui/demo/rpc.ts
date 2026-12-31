@@ -596,6 +596,7 @@ async function dispatch(method:string,p:Params){
  case 'hub.refreshIndexes':simulated(prefs.dict['Demo only. No file was saved.']);return {ok:false}
  case 'hub.pipCheck':return {ok:true,warning:null}
  case 'hub.github.download':simulated(prefs.dict['Demo only. No file was saved.']);return {ok:true,sha256Verified:true,revealId:'demo-dl'}
+ case 'hub.managed':simulated();return {before:'1.0',after:'1.1'}
  case 'hub.reveal':simulated();return true
  case 'hub.list':{
    if(p.tab==='undo')return undoEntries.filter(available)

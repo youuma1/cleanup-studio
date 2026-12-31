@@ -135,7 +135,7 @@ internal static class Rpc {
                     UpdateProviderCatalog.IsValidGitHubRepo(p.GetProperty("repo").GetString()));break;
             case "hub.github.remove":case "hub.github.download":
                 Require(count==1&&UpdateProviderCatalog.IsValidGitHubRepo(p.GetProperty("repo").GetString()));break;
-            case "hub.reveal":
+            case "hub.managed":case "hub.reveal":
                 Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "hub.prepare":
                 Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "preview" or "footprint" or "pin" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");

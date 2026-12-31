@@ -1191,5 +1191,6 @@
   "Space action plan": "空间释放计划",
   "Overlap": "重叠",
   "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "仅统计最近扫描，排除共享和未验证的文件。尚未释放空间。",
-  "Secure Boot": "安全启动"
+  "Secure Boot": "安全启动",
+  "Rebuilding ports may take a long time.": "重新生成端口可能需要很长时间。"
 }

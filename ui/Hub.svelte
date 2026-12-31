@@ -406,6 +406,13 @@
   if(!id)return
   return run(async()=>{await call('hub.reveal',{id})})
  }
+ function managedTool(x:Row){
+  return run(async()=>{
+   current={name:x.name,key:x.key,step:1,total:1,stage:'checking'}
+   const r=await call<{before:string,after:string}>('hub.managed',{id:x.id})
+   note=x.manager+' · '+r.before+' → '+r.after
+  })
+ }
  function runPipCheck(){
   return run(async()=>{
    const res=await call<{ok:boolean,warning?:string|null}>('hub.pipCheck')
@@ -1018,7 +1025,9 @@
        {#if current.total>1&&busy==='hub'}<button type="button" onclick={togglePause}>{paused?t('Resume'):t('Pause')}</button>{/if}
        <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
       {:else if x.system||inventoryOnly(x)}
-       {#if x.system&&x.canInstall}
+       {#if !privacy&&['Go','Poetry','vcpkg'].includes(x.manager??'')}
+        <button disabled={!!busy||!!x.pinned||!!x.cached} onclick={()=>managedTool(x)}>{t('Update')} · {x.manager==='Poetry'?'Poetry':x.manager}</button>
+       {:else if x.system&&x.canInstall}
         <button type="button" disabled={!!busy} class="primary active wg-update" onclick={()=>act('update',[x.id],true)}><Download/>{x.kind==='windows'||x.kind==='driver'?t('Install'):t('Update')}</button>
        {:else}
         <span class="wg-readonly">{t('Read only')}</span>

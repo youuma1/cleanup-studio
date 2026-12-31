@@ -1191,5 +1191,6 @@
   "Space action plan": "Plán uvolnění místa",
   "Overlap": "Překryvy",
   "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Poslední kontroly bez sdílených a neověřených souborů. Místo zatím nebylo uvolněno.",
-  "Secure Boot": "Zabezpečené spouštění"
+  "Secure Boot": "Zabezpečené spouštění",
+  "Rebuilding ports may take a long time.": "Nové sestavení portů může trvat dlouho."
 }

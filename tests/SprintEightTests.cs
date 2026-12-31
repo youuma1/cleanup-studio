@@ -208,6 +208,36 @@ internal static class SprintEightTests {
                 "DownloadGitHubAssetAsync blocks HTTP, loopback and third-party redirect hosts");
         }
 
+        foreach(string manager in new[]{"Go","Poetry","vcpkg"}){
+            string id=manager=="vcpkg"?"zlib:x64-windows":"demo";
+            var tool=new UpdateSources.Tool(manager,Path.Combine(root,manager+".exe"),[],ExtraPath:root);
+            var row=new Package{Manager=manager,Id=id};
+            int writes=0;
+            WinGetOutput Mock(System.Diagnostics.ProcessStartInfo psi,TimeSpan timeout,CancellationToken cancel){
+                if(psi.UseShellExecute||psi.FileName!=tool.Exe||psi.Arguments.Length>0)throw new InvalidOperationException();
+                string[] args=psi.ArgumentList.ToArray();
+                if(args[0] is "install" or "self" or "upgrade"){
+                    string[] expected=manager switch{
+                        "Go"=>["install","github.com/org/demo@latest"],
+                        "Poetry"=>["self","update"],_=>["upgrade",id,"--no-dry-run"]};
+                    if(!args.SequenceEqual(expected)||timeout.TotalMinutes!=15)throw new InvalidDataException();
+                    writes++;
+                    return new WinGetOutput();
+                }
+                string v=writes==0?"1.0":"1.1";
+                return new WinGetOutput{Output=manager switch{
+                    "Go"=>$"\tpath\tgithub.com/org/demo\n\tmod\tgithub.com/org/demo\tv{v}\th1:foo\n",
+                    "Poetry"=>$"Poetry (version {v})",_=>$"{id}  {v}  fixture"}};
+            }
+            var preview=UpdateSources.ManagedTool(tool,row,default,runner:Mock);
+            reject(()=>UpdateSources.ManagedTool(tool,row,default,"stale",Mock),"Reject stale confirmation "+manager);
+            check(writes==0,"Preview has no mutations "+manager);
+            var result=UpdateSources.ManagedTool(tool,row,default,preview.Command+"\n"+preview.Version,Mock);
+            check(writes==1&&result.Version.EndsWith("1.1"),"Single confirmed command and rescan "+manager);
+            row.Pinned=true;
+            reject(()=>UpdateSources.ManagedTool(tool,row,default,runner:Mock),"Reject pinned "+manager);
+        }
+
         // 5. Extended rollback recipes (uv/pipx/Bun/Deno), Go/Poetry/vcpkg validation & new RPC contracts
         check(UpdateSources.RollbackRecipe(new WinGetHistoryEntry{Manager="uv",Id="ruff",FromVersion="0.8.0",ToVersion="0.9.0",Success=true})=="uv tool install ruff==0.8.0"&&
               UpdateSources.RollbackRecipe(new WinGetHistoryEntry{Manager="pipx",Id="black",FromVersion="24.8.0",ToVersion="24.10.0",Success=true})=="pipx install black==24.8.0"&&
