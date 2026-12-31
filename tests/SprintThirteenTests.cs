@@ -81,7 +81,11 @@ internal static class SprintThirteenTests {
                 envReader:_=>null,
                 winInetReader:k=>k=="AutoConfigURL"?"https://pac.corp.test/proxy.pac?token=PAC_SECRET_99":null);
             string netJson=JsonSerializer.Serialize(rep);
-            RpcContractTests.Verify("Hub","NetworkReport",rep);
+            var contractRep=NetworkDiagnostics.Inspect(
+                hostsPathOverride:hFile,
+                envReader:n=>n=="HTTP_PROXY"?"http://proxy.invalid:8080":null,
+                winInetReader:k=>k=="AutoConfigURL"?"https://pac.corp.test/proxy.pac":null);
+            RpcContractTests.Verify("Hub","NetworkReport",contractRep);
             check(rep.Hosts.ActiveEntries==4&&rep.Hosts.DuplicateHosts==1&&rep.Hosts.HostsIcsExists&&
                   rep.Proxy.WinInetAutoConfig&&rep.Proxy.WinInetAutoConfigScheme=="https"&&rep.Proxy.CredentialsDetected&&
                   !netJson.Contains("PAC_SECRET_99",StringComparison.Ordinal)&&!netJson.Contains("pac.corp.test",StringComparison.Ordinal),
