@@ -552,7 +552,7 @@
  {:else if space==='settings'}
  <Settings bind:this={settings} {prefs} {save} {apply} {t} {themes} {report} {size} initialTab={settingsTab} onReplayWelcome={replayWelcome} bind:busy/>
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
-  {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} {size} bind:busy {badge}/>{/key}
+  {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} {size} bind:busy {badge} onUndo={()=>space='undo'}/>{/key}
  {:else if ['vault','dup','unlock'].includes(space)}
   {#key space}<Tools bind:this={tools} mode={space} lang={prefs.lang} privacy={prefs.privacy} {size} bind:busy bind:count {badge} onNavigate={next=>{space=next;home=false}}/>{/key}
  {:else if space}

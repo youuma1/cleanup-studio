@@ -1225,5 +1225,14 @@
   "Network & hosts": "ネットワークと hosts",
   "Proxy override": "プロキシ設定",
   "Compare support bundles": "サポートバンドルを比較",
-  "Sources changed": "変更されたソース"
+  "Sources changed": "変更されたソース",
+  "Restored successfully": "復元しました",
+  "Linked to a project": "プロジェクトに紐付け済み",
+  "Python is running or could not be checked": "Python が実行中、または確認できません",
+  "Scan incomplete: blocked paths or junctions": "スキャン未完了：アクセス不可のパスまたはジャンクション",
+  "Long path supported": "長いパスに対応",
+  "High confidence": "確度が高い",
+  "Manual review": "手動確認",
+  "Remove with .reg backup": ".reg にバックアップして削除",
+  "Local package configuration": "ローカルのパッケージ設定"
 }

@@ -601,11 +601,20 @@ async function dispatch(method:string,p:Params){
  case 'hub.healthSnapshots':return [{schemaVersion:1,id:'snap-demo-1',capturedAtUtc:'2026-12-24T10:00:00Z',label:'Last week',freeBytes:92*GB,totalBytes:512*GB,pendingReboot:false,defenderStatus:'Healthy',secureBoot:'Enabled',powerPlan:'Balanced'}]
  case 'hub.healthSnapshotSave':return [{schemaVersion:1,id:'snap-demo-2',capturedAtUtc:'2026-12-31T10:00:00Z',label:'Now',freeBytes:96*GB,totalBytes:512*GB,pendingReboot:false,defenderStatus:'Healthy',secureBoot:'Enabled',powerPlan:'Balanced'},{schemaVersion:1,id:'snap-demo-1',capturedAtUtc:'2026-12-24T10:00:00Z',label:'Last week',freeBytes:92*GB,totalBytes:512*GB,pendingReboot:false,defenderStatus:'Healthy',secureBoot:'Enabled',powerPlan:'Balanced'}]
  case 'hub.healthSnapshotDiff':return {beforeId:'snap-demo-1',afterId:'snap-demo-2',freeBytesDelta:4*GB,flagChanges:[]}
- case 'hub.deadAssociations':return [{kind:'url-protocol',name:'oldapp-proto',subKey:'Software\\Classes\\oldapp-proto',targetPath:'C:\\Tools\\OldApp\\oldapp.exe'}]
+ case 'hub.deadAssociations':return [{id:'demo-association',kind:'url-protocol',name:'oldapp-proto',subKey:'Software\\Classes\\oldapp-proto\\shell\\open\\command',targetPath:'C:\\Tools\\OldApp\\oldapp.exe',eligible:true,command:'"C:\\Tools\\OldApp\\oldapp.exe" "%1"'}]
+ case 'hub.deadAssociations.remove':return {removed:1,skipped:0}
+ case 'hub.packageConfig':return [
+  {manager:'WinGet',detected:true,sources:['winget (+)','msstore (−)'],cacheBytes:0,secretsRedacted:true,settings:['source.autoUpdateIntervalInMinutes = 15'],sourcesAvailable:true},
+  {manager:'Chocolatey',detected:true,sources:['chocolatey'],cacheBytes:8*MB,secretsRedacted:true,settings:[],sourcesAvailable:true},
+  {manager:'Scoop',detected:true,sources:['main','extras'],cacheBytes:12*MB,secretsRedacted:false,settings:[],sourcesAvailable:true}]
  case 'hub.savings':return {totalBytes:28*GB,last30DaysBytes:6*GB,totalActions:14,last30DaysActions:3}
  case 'hub.networkDiag':return {hosts:{exists:true,sizeBytes:1024,activeEntries:2,duplicateHosts:0,commentLines:18,anomalyCount:0,truncated:false,hostsIcsExists:false},proxy:{envProxySet:false,envProxyVars:[],winInetEnabled:false,winInetAutoConfig:false,winInetAutoConfigScheme:'',credentialsDetected:false},dnsGuidance:'Read-only status. Inspect or flush DNS only manually via ipconfig /displaydns or ipconfig /flushdns.'}
  case 'trust.bundleDiff':return {schemaVersion:1,summaryChanged:true,changes:[{section:'settings-redacted.json',key:'theme',before:'Dark',after:'Light'}],sourceChanges:[{section:'sources.json',key:'WinGet',before:'Found',after:'TimedOut'}],auditCountDelta:2}
- case 'dev.venvScan':return {items:[{kind:'venv',name:'demo-ml\\.venv',path:'C:\\Projects\\demo-ml\\.venv',projectPath:'C:\\Projects\\demo-ml',pythonVersion:'3.12.7',sizeBytes:420*MB,fileCount:1840,lastModifiedUtc:'2026-11-15T10:00:00Z',linkedProject:true}],totalBytes:420*MB,skipped:0}
+ case 'dev.venvScan':return {items:[
+  {id:'demo-linked',kind:'venv',name:'demo-ml\\.venv',path:'C:\\Projects\\demo-ml\\.venv',pythonVersion:'3.12.7',sizeBytes:420*MB,fileCount:1840,linkedProject:true,blocked:'linked-project',longPath:false},
+  {id:'demo-orphan',kind:'venv',name:'demo-archived\\.venv',path:'C:\\Projects\\demo-archived\\.venv',pythonVersion:'3.11.9',sizeBytes:170*MB,fileCount:852,linkedProject:false,blocked:'',longPath:true}],totalBytes:590*MB,skipped:0}
+ case 'dev.venvMove':return [{id:'demo-orphan',moved:false,reason:'partial-failure',bytes:8*MB,files:12,groupId:'demo-venv-group'}]
+ case 'dev.venvRestore':return true
  case 'settings.backup.export':simulated(prefs.dict['Demo only. No file was saved.']);return {saved:true,privacy:!!p.privacy}
  case 'settings.backup.preview':return {token:'11111111-2222-3333-4444-555555555555',privacyExport:true,diff:[{field:'theme',before:'Dark',after:'Light'},{field:'quarantineTtlDays',before:'30',after:'14'}]}
  case 'settings.backup.apply':simulated();return prefs

@@ -129,7 +129,7 @@ internal static class Rpc {
                 }else Require(count==2);
                 break;
             }
-            case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.deadAssociations":case "hub.savings":case "hub.networkDiag":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
+            case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.deadAssociations":case "hub.packageConfig":case "hub.savings":case "hub.networkDiag":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
             case "hub.healthSnapshotSave":
                 Require(count==0||(count==1&&p.TryGetProperty("label",out var hl)&&hl.GetString()?.Length is <=80));break;
             case "hub.healthSnapshotDiff":
@@ -225,6 +225,12 @@ internal static class Rpc {
                 Require(count==0||(count==1&&p.GetProperty("folder").GetString() is "downloads" or "documents" or "pictures"));break;
             case "disk.changes":
                 Require(count==0||(count==1&&p.GetProperty("mode").GetString() is "last" or "7d" or "30d"));break;
+            case "dev.venvMove":case "hub.deadAssociations.remove":
+                var envIds=p.GetProperty("ids");
+                Require(count==1&&envIds.GetArrayLength() is >0 and <=16&&envIds.EnumerateArray().Select(i=>i.GetGuid()).Distinct().Count()==envIds.GetArrayLength()&&
+                    envIds.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
+            case "dev.venvRestore":
+                Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "watch.enable":case "watch.remove":case "preset.import":case "preset.export":case "settings":case "games":case "rules.drop":case "games.add":
             case "dev.venvScan":case "settings.backup.preview":
             case "ai.scan":case "ai.folders.add":case "disk.drives":case "disk.snapshots":case "disk.current":case "disk.forecast":case "dev.inspect":

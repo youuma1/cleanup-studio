@@ -132,6 +132,15 @@ internal sealed partial class Shell {
         var key=lines[2][prefix.Length..^1];
         var valLine=lines[3];
 
+        const string associationSuffix=@"\shell\open\command";
+        if(key.EndsWith(associationSuffix,StringComparison.OrdinalIgnoreCase)&&
+           LeftoverScanner.IsAssociationCommandKey(key[..^associationSuffix.Length])){
+            if(!valLine.StartsWith("@=\"",StringComparison.Ordinal)||!valLine.EndsWith('"')||
+                !TryUnescapeReg(valLine[3..^1],out var command)||!LeftoverScanner.IsSafeAssociationCommand(command,out _))
+                throw new FormatException();
+            return new Remnant(key,command,"","association");
+        }
+
         // Case 1: App Paths default value: @="C:\\..."
         if(key.StartsWith(AppPathsKeyPrefix,StringComparison.Ordinal)){
             if(!valLine.StartsWith("@=\"",StringComparison.Ordinal)||!valLine.EndsWith('"')||valLine.Length<=4)throw new FormatException();
@@ -182,7 +191,7 @@ internal sealed partial class Shell {
         using var key=r.Kind=="apppath"
             ?Registry.CurrentUser.CreateSubKey(r.Key,true)
             :Registry.CurrentUser.OpenSubKey(r.Key,true);
-        if(key==null||ReadReg(row.Key,backup)!=r)return "conflict";
+        if(key==null||ReadReg(row.Key,backup)!=r||r.Kind=="association"&&(key.SubKeyCount!=0||key.ValueCount!=0))return "conflict";
         if(r.Kind=="install"){
             if(key.ValueCount!=0||key.SubKeyCount!=0)return "conflict";
         }else{

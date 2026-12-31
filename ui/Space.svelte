@@ -35,12 +35,39 @@
  let refreshKey=$state(0)
  import {untrack} from 'svelte'
  let devTab=$state<'projects'|'inspector'>(untrack(()=>focus?'inspector':'projects'))
- type VenvScanResult={items:{kind:string,name:string,path:string,projectPath:string,pythonVersion:string,sizeBytes:number,fileCount:number,lastModifiedUtc:string,linkedProject:boolean}[],totalBytes:number,skipped:number}
+ type VenvScanResult={items:{id:string,kind:string,name:string,path:string,pythonVersion:string,sizeBytes:number,fileCount:number,linkedProject:boolean,blocked:string,longPath:boolean}[],totalBytes:number,skipped:number}
+ type VenvMove={id:string,moved:boolean,reason:string,bytes:number,files:number,groupId:string}
  let venvResult=$state.raw<VenvScanResult|null>(null)
- async function scanVenvs(){
-  busy='dev'
-  try{venvResult=await call<VenvScanResult>('dev.venvScan')}
-  finally{busy=''}
+ let venvIds=$state<string[]>([]),venvMoves=$state.raw<VenvMove[]>([])
+ function scanVenvs(){
+  return run(async()=>{
+   venvIds=[]
+   venvResult=await call<VenvScanResult>('dev.venvScan')
+  })
+ }
+ function moveVenvs(){
+  return run(async()=>{
+   const results=await call<VenvMove[]>('dev.venvMove',{ids:$state.snapshot(venvIds)})
+   venvMoves=[...venvMoves.filter(m=>m.reason==='partial-failure'),...results]
+   if(venvResult)venvResult={...venvResult,items:venvResult.items.filter(v=>!venvIds.includes(v.id))}
+   venvIds=[]
+   await badge()
+  })
+ }
+ function restoreVenv(groupId:string){
+  return run(async()=>{
+   if(!await call<boolean>('dev.venvRestore',{id:groupId}))throw new Error(t('Quarantine failed. Rescan and try again.'))
+   venvMoves=venvMoves.filter(m=>m.groupId!==groupId)
+   message=t('Restored successfully')
+   await badge()
+  })
+ }
+ function venvReason(reason:string){
+  if(reason==='linked-project')return t('Linked to a project')
+  if(reason==='python-running')return t('Python is running or could not be checked')
+  if(reason==='incomplete-scan')return t('Scan incomplete: blocked paths or junctions')
+  if(reason==='private')return t('Privacy Mode')
+  return t('Quarantine failed. Rescan and try again.')
  }
  import {t} from './locale.svelte'
  const categories:Record<string,string>=$derived({video:t('Video'),images:t('Images'),audio:t('Audio'),archives:t('Archives'),installers:t('Images and installers'),documents:t('Documents'),code:t('Code and builds'),other:t('Other')})
@@ -254,13 +281,27 @@
    <button data-venv-scan disabled={!!busy} onclick={scanVenvs}>{t('Scan Python .venv')}</button>
   </div>
   {#if venvResult}
-   <div role="status" data-venv-results style="margin-top:8px">
+   <div data-venv-results class="venv-results">
     <p>{t('Scan Python .venv')}: {venvResult.items.length} · {size(venvResult.totalBytes)}</p>
-    {#each venvResult.items as v}
-     <div class="entry"><b>{v.name} ({v.kind}{#if v.pythonVersion}{' '+v.pythonVersion}{/if})</b><span>{size(v.sizeBytes)}</span></div>
+    {#each venvResult.items as v (v.id)}
+     <label class="venv-row">
+      <input type="checkbox" bind:group={venvIds} value={v.id} disabled={disabled||!!busy||privacy||v.linkedProject||!!v.blocked||venvIds.length>=16&&!venvIds.includes(v.id)}/>
+      <span><b>{v.name} · {v.kind} {v.pythonVersion}</b><small>{privacy?'••••':v.path}</small>
+       <small>{v.blocked?venvReason(v.blocked):v.longPath?t('Long path supported'):''}</small></span>
+      <span>{size(v.sizeBytes)}</span>
+     </label>
     {/each}
+    <button data-venv-move disabled={disabled||!!busy||privacy||!venvIds.length} onclick={moveVenvs}>{t('Move to Quarantine')} · {venvIds.length}</button>
    </div>
   {/if}
+  {#each venvMoves as move (move.id)}
+   <div class="venv-results" data-venv-outcome>
+    <p role="status">{move.moved?t('Quarantined'):move.reason==='partial-failure'?t('Partial cleanup'):venvReason(move.reason)} · {move.files} · {size(move.bytes)}</p>
+    {#if move.reason==='partial-failure'&&move.groupId}
+     <button data-venv-restore disabled={disabled||!!busy||privacy} onclick={()=>restoreVenv(move.groupId)}>{t('Restore')}</button>
+    {/if}
+   </div>
+  {/each}
  {/if}
  {#if !busy&&(!dev||devTab==='projects')}
   <div class="heading-actions">
@@ -663,6 +704,9 @@
  {offset+1}–{Math.min(count,offset+50)} / {count}<button aria-label={t("Next page")} disabled={!!busy||offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
 {/if}
 <style>
+ .venv-results{min-width:0;margin-block:8px;overflow-wrap:anywhere}
+ .venv-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:8px;padding:6px 0}
+ .venv-row small{display:block}
  .export{border:1px solid var(--hairline);background:var(--panel);border-radius:14px;padding:8px 14px;margin-top:8px}
  .breakdown,.disk-extra{text-align:left;margin:8px 0;padding:8px 14px;border:1px solid var(--hairline);background:var(--panel);border-radius:14px;line-height:1.5;overflow-wrap:anywhere}
  .toolbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}

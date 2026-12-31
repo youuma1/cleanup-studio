@@ -9,9 +9,11 @@
  import Tweaks from './Tweaks.svelte'
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
- let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
+ let {mode,privacy,size,busy=$bindable(),badge,onUndo=()=>{}}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>,onUndo?:()=>void}=$props()
  type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,duplicateTarget?:boolean,missingLocation?:boolean,brokenUninstall?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean},depRisk?:{level:string,reason:string,suggestedCheck:string}|null}
- type DeadAssociation={kind:string,name:string,subKey:string,targetPath:string}
+ type DeadAssociation={id:string,kind:string,name:string,subKey:string,targetPath:string,eligible:boolean,command:string}
+ type AssociationRemoval={removed:number,skipped:number}
+ type ManagerConfig={manager:string,detected:boolean,sources:string[],cacheBytes:number,secretsRedacted:boolean,settings:string[],sourcesAvailable:boolean}
  type SavingsSummary={totalBytes:number,last30DaysBytes:number,totalActions:number,last30DaysActions:number}
  type NetworkReport={hosts:{exists:boolean,sizeBytes:number,activeEntries:number,duplicateHosts:number,commentLines:number,anomalyCount:number,truncated:boolean,hostsIcsExists:boolean},proxy:{envProxySet:boolean,envProxyVars:string[],winInetEnabled:boolean,winInetAutoConfig:boolean,winInetAutoConfigScheme:string,credentialsDetected:boolean},dnsGuidance:string}
  type PlatformReport={tpm:string,bitLocker:string,driversStatus:string,drivers:{kind:string,publisher:string,date:string}[],eventsStatus:string,events:{shutdowns:number,bugchecks:number,critical:number}|null}
@@ -23,6 +25,8 @@
  let healthSnaps=$state.raw<HealthSnapshot[]>([])
  let healthDiff=$state.raw<HealthDiffResult>()
  let deadAssocs=$state.raw<DeadAssociation[]|null>(null)
+ let associationIds=$state<string[]>([]),associationRemoval=$state<AssociationRemoval>()
+ let configs=$state.raw<ManagerConfig[]|null>(null)
  let savings=$state.raw<SavingsSummary|null>(null)
  let netDiag=$state.raw<NetworkReport|null>(null)
  function checkNetworkDiag(){
@@ -35,7 +39,17 @@
   return run(async()=>{pathAudit=await call<PathAuditReport>('hub.pathAudit')})
  }
  function checkDeadAssociations(){
-  return run(async()=>{deadAssocs=await call<DeadAssociation[]>('hub.deadAssociations')})
+  return run(async()=>{associationIds=[];deadAssocs=await call<DeadAssociation[]>('hub.deadAssociations')})
+ }
+ function removeAssociations(){
+  return run(async()=>{
+   associationRemoval=await call<AssociationRemoval>('hub.deadAssociations.remove',{ids:$state.snapshot(associationIds)})
+   deadAssocs=deadAssocs?.filter(x=>!associationIds.includes(x.id))??null
+   associationIds=[]
+  })
+ }
+ function loadConfigs(){
+  return run(async()=>{configs=await call<ManagerConfig[]>('hub.packageConfig')})
  }
  function loadSavings(){
   return run(async()=>{savings=await call<SavingsSummary>('hub.savings')})
@@ -721,6 +735,22 @@
  </form>
 </dialog>
 {#if tab==='winget'&&!privacy}<article class="env-card"><Environment bind:busy/></article>{/if}
+{#if tab==='winget'}
+   <details class="source-diag" data-package-config>
+    <summary>{t('Source diagnostics')} · {t('Local package configuration')}</summary>
+    <button class="row-btn" disabled={!!busy} onclick={loadConfigs}>{t('Check')}</button>
+    {#each configs??[] as config (config.manager)}
+     <div class="source-diag-card">
+      <b>{config.manager}</b>
+      {#if !config.detected}<small>{t('Unavailable')}</small>{/if}
+      {#if config.detected&&config.sourcesAvailable&&config.sources.length}<small>{config.sources.join(' · ')}</small>{/if}
+      {#if config.detected&&!config.sourcesAvailable}<small>{t('Unavailable sources')}</small>{/if}
+      {#if config.cacheBytes>0}<small>{t('Cache')} · {size(config.cacheBytes)}</small>{/if}
+      {#each config.settings as flag}<small>{flag}</small>{/each}
+     </div>
+    {/each}
+   </details>
+{/if}
 {#if tab==='winget'&&extended}
  <div class="sources" aria-live="polite">
   {#if !loading&&source}<button type="button" data-refresh-source disabled={!!busy} onclick={()=>refreshSources([source])}><RefreshCw/>{t('Refresh source')}</button>{/if}
@@ -734,7 +764,7 @@
  {#if manual}<p class="wg-warn">{t('No version comparison. The manager checks when you update.')}</p>{/if}
  {#if selectedReason}<p class="wg-warn" role="status">{reasonLabel(selectedReason)}</p>{/if}
  {#if data?.rebootRequired&&!manual}<p class="wg-warn" role="status">{t('Windows restart is pending. Save your work before installing more updates.')}</p>{/if}
- {#if !loading&&batches.length}
+ {#if !loading}
   <details class="source-diag" data-active-source-diag>
    <summary>{t('Source diagnostics')} · {batches.length}{#if data?.indexStale} · {t('Refresh indexes')}{/if}</summary>
    <div class="source-diag-bar">
@@ -936,12 +966,21 @@
       <div class="entry"><b>{t('Freed via Cleanup Studio')}</b><span>{t('30 days')}: {size(savings.last30DaysBytes)} ({savings.last30DaysActions}) · {size(savings.totalBytes)} ({savings.totalActions})</span></div>
      </div>
     {/if}
-    {#if deadAssocs!==null}
-     <div role="status" data-dead-assoc-results>
+    {#if deadAssocs!==null&&!privacy}
+     <div data-dead-assoc-results>
       <div class="entry"><b>{t('Dead file associations')}</b><span>{deadAssocs.length}</span></div>
-      {#each deadAssocs.slice(0,12) as da}
-       <div class="entry"><b>{da.kind} · {da.name}</b><span>{mask(da.targetPath)}</span></div>
+      {#each deadAssocs as da (da.id)}
+       <label class="association-row">
+        <input type="checkbox" value={da.id} bind:group={associationIds} disabled={!da.eligible||!!busy||associationIds.length>=16&&!associationIds.includes(da.id)}/>
+        <span><b>{da.name} · {da.eligible?t('High confidence'):t('Manual review')}</b>
+         <small>{da.subKey}</small><small>{da.command||da.targetPath}</small></span>
+       </label>
       {/each}
+      <button data-association-remove disabled={!!busy||!associationIds.length} onclick={removeAssociations}>{t('Remove with .reg backup')} · {associationIds.length}</button>
+      {#if associationRemoval}
+       <p role="status">{t('Removed')}: {associationRemoval.removed} · {t('Skipped')}: {associationRemoval.skipped}</p>
+       {#if associationRemoval.removed>0}<button disabled={!!busy} onclick={onUndo}>{t('Undo Center')}</button>{/if}
+      {/if}
      </div>
     {/if}
     {#if pathAudit}
@@ -1363,6 +1402,8 @@
 {/if}
 </fieldset>
 <style>
+ .association-row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:8px;padding:6px 0}
+ .association-row small{display:block;overflow-wrap:anywhere}
  .sources{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 12px}
  .sources button,.scope{min-height:34px;background:var(--panel);border:1px solid var(--hairline);font-size:13px;border-radius:12px}
  .sources:not(:has(button)){display:none}

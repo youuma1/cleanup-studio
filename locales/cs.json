@@ -1225,5 +1225,14 @@
   "Network & hosts": "Síť a hosts",
   "Proxy override": "Přepsání proxy",
   "Compare support bundles": "Porovnat balíčky podpory",
-  "Sources changed": "Změněné zdroje"
+  "Sources changed": "Změněné zdroje",
+  "Restored successfully": "Obnoveno",
+  "Linked to a project": "Propojeno s projektem",
+  "Python is running or could not be checked": "Python běží nebo jej nelze ověřit",
+  "Scan incomplete: blocked paths or junctions": "Neúplné skenování: blokované cesty nebo spojení",
+  "Long path supported": "Dlouhé cesty jsou podporovány",
+  "High confidence": "Vysoká spolehlivost",
+  "Manual review": "Ruční kontrola",
+  "Remove with .reg backup": "Odebrat se zálohou .reg",
+  "Local package configuration": "Místní nastavení balíčků"
 }

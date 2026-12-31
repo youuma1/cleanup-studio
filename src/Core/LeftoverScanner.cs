@@ -38,7 +38,7 @@ namespace CleanupStudio {
     }
 
     internal sealed record DeadShortcutEntry(ScanEntry Shortcut,string TargetPath);
-    internal sealed record DeadAssociationEntry(string Kind,string Name,string SubKey,string TargetPath);
+        internal sealed record DeadAssociationEntry(string Kind,string Name,string SubKey,string TargetPath,string Command=null);
 
     internal static class LeftoverScanner {
         static readonly string[] Protected={
@@ -715,7 +715,7 @@ namespace CleanupStudio {
                     if(sub==null)continue;
                     bool isUrl=sub.GetValue("URL Protocol")!=null;
                     using var cmdKey=sub.OpenSubKey(@"shell\open\command",false);
-                    string cmd=cmdKey?.GetValue(null) as string;
+                    string cmd=cmdKey?.GetValue(null,null,RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
                     if(string.IsNullOrWhiteSpace(cmd))continue;
                     string kind=isUrl?"url-protocol":name.StartsWith('.')?"file-extension":"open-with";
                     yield return (kind,name,@"Software\Classes\"+name,cmd);
@@ -731,7 +731,7 @@ namespace CleanupStudio {
                 if(IsProtectedTargetPath(exePath))continue;
                 if(existsFn(exePath))continue;
                 if(!seen.Add(item.SubKey))continue;
-                results.Add(new DeadAssociationEntry(item.Kind,SupportDiagnostics.DisplayLine(item.Name),item.SubKey,exePath));
+                results.Add(new DeadAssociationEntry(item.Kind,SupportDiagnostics.DisplayLine(item.Name),item.SubKey,exePath,item.Command));
                 if(results.Count>=256)break;
             }
             return results.OrderBy(x=>x.SubKey,StringComparer.OrdinalIgnoreCase).ToArray();
@@ -739,21 +739,35 @@ namespace CleanupStudio {
 
         internal sealed record AssociationRemovalOutcome(bool Removed,string Reason,string BackupPath,string Sha256);
 
+        internal static bool IsAssociationCommandKey(string key){
+            const string prefix=@"Software\Classes\";
+            if(key==null||!key.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))return false;
+            string name=key[prefix.Length..];
+            // Extension mappings, GUIDs and system associations are intentionally read-only.
+            return System.Text.RegularExpressions.Regex.IsMatch(name,@"\A[\p{L}\d][\p{L}\d_.-]{2,95}\z")
+                &&!name.StartsWith("AppX",StringComparison.OrdinalIgnoreCase)
+                &&!name.StartsWith("ms-",StringComparison.OrdinalIgnoreCase)
+                &&!IsProtected(name);
+        }
+
+        internal static bool IsSafeAssociationCommand(string command,out string exe){
+            exe=null;
+            return command is {Length:>0 and <=2048}&&!command.Any(c=>char.IsControl(c)||char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format)
+                &&TryExtractCommandExecutable(command,out exe)&&!IsProtectedTargetPath(exe);
+        }
+
         internal static string BuildAssociationRegBackup(string subKey,string defaultCommand,bool isUrlProtocol) {
             string Esc(string s)=>(s??"").Replace("\\","\\\\").Replace("\"","\\\"");
             var sb=new System.Text.StringBuilder(256);
             sb.Append("Windows Registry Editor Version 5.00\r\n\r\n");
-            sb.Append("[HKEY_CURRENT_USER\\").Append(subKey).Append("]\r\n");
-            if(isUrlProtocol)sb.Append("\"URL Protocol\"=\"\"\r\n");
-            sb.Append("\r\n[HKEY_CURRENT_USER\\").Append(subKey).Append("\\shell\\open\\command]\r\n");
-            sb.Append("@=\"").Append(Esc(defaultCommand)).Append("\"\r\n");
+            sb.Append("[HKEY_CURRENT_USER\\").Append(subKey).Append("\\shell\\open\\command]\r\n");
+            sb.Append("@=\"").Append(Esc(defaultCommand)).Append("\"\r\n\r\n");
             return sb.ToString();
         }
 
         internal static bool VerifyAssociationRegBackup(string content,string subKey,string expectedSha256) {
             if(string.IsNullOrWhiteSpace(content)||string.IsNullOrWhiteSpace(subKey)||string.IsNullOrWhiteSpace(expectedSha256))return false;
             if(!content.StartsWith("Windows Registry Editor Version 5.00",StringComparison.Ordinal))return false;
-            if(!content.Contains("[HKEY_CURRENT_USER\\"+subKey+"]",StringComparison.OrdinalIgnoreCase))return false;
             if(!content.Contains("[HKEY_CURRENT_USER\\"+subKey+"\\shell\\open\\command]",StringComparison.OrdinalIgnoreCase))return false;
             byte[] utf16=System.Text.Encoding.Unicode.GetBytes(content);
             string actual=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(utf16));
@@ -764,29 +778,35 @@ namespace CleanupStudio {
             DeadAssociationEntry entry,
             string backupDir,
             Func<string,(bool Exists,string Command,bool IsUrl)> readCurrentState,
-            Action<string> deleteKeyAction) {
+            Action<string> deleteKeyAction,
+            Action<string,string> recordBackup=null,
+            Func<string,bool> targetStillMissing=null) {
             if(entry==null||string.IsNullOrWhiteSpace(entry.SubKey)||string.IsNullOrWhiteSpace(backupDir)||readCurrentState==null||deleteKeyAction==null)
                 return new(false,"invalid-input",null,null);
-            if(!entry.SubKey.StartsWith(@"Software\Classes\",StringComparison.OrdinalIgnoreCase)||
-               entry.Name.StartsWith("AppX",StringComparison.OrdinalIgnoreCase)||
-               entry.Name.StartsWith("ms-",StringComparison.OrdinalIgnoreCase)||
-               IsProtected(entry.Name))
+            if(!IsAssociationCommandKey(entry.SubKey)||IsProtected(entry.Name))
                 return new(false,"protected-key",null,null);
             var cur=readCurrentState(entry.SubKey);
             if(!cur.Exists||string.IsNullOrWhiteSpace(cur.Command))return new(false,"stale-missing",null,null);
-            if(!TryExtractCommandExecutable(cur.Command,out var curExe)||!string.Equals(curExe,entry.TargetPath,StringComparison.OrdinalIgnoreCase))
+            if(!IsSafeAssociationCommand(cur.Command,out var curExe)||!string.Equals(curExe,entry.TargetPath,StringComparison.OrdinalIgnoreCase)||
+                entry.Command!=null&&cur.Command!=entry.Command||targetStillMissing?.Invoke(curExe)==false)
                 return new(false,"stale-changed",null,null);
 
             string regText=BuildAssociationRegBackup(entry.SubKey,cur.Command,cur.IsUrl);
-            byte[] utf16=System.Text.Encoding.Unicode.GetBytes(regText);
-            string sha=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(utf16));
+            byte[] utf16=System.Text.Encoding.Unicode.GetBytes("\uFEFF"+regText);
+            string sha=Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(utf16.AsSpan(2)));
             FileGuard.CreateSettingsDirectory(backupDir);
-            string backupPath=Path.Combine(backupDir,"assoc-"+Guid.NewGuid().ToString("N")[..12]+".reg");
-            File.WriteAllText(backupPath,regText,new System.Text.UnicodeEncoding(false,true));
-            string roundTrip=File.ReadAllText(backupPath,System.Text.Encoding.Unicode);
-            if(!VerifyAssociationRegBackup(roundTrip,entry.SubKey,sha))
+            string backupPath=Path.Combine(backupDir,"restore-"+Guid.NewGuid().ToString("N")+".reg");
+            FileGuard.WriteNewExport(backupPath,".reg",s=>s.Write(utf16));
+            using var backup=FileGuard.OpenRegularRead(backupPath);
+            var actual=new byte[utf16.Length];
+            backup.Stream.ReadExactly(actual);
+            if(backup.Stream.Length!=actual.Length||!actual.AsSpan().SequenceEqual(utf16)||
+                !VerifyAssociationRegBackup(System.Text.Encoding.Unicode.GetString(actual.AsSpan(2)),entry.SubKey,sha))
                 return new(false,"backup-verify-failed",backupPath,sha);
 
+            recordBackup?.Invoke(backupPath,Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(actual)));
+            if(readCurrentState(entry.SubKey)!=cur||targetStillMissing?.Invoke(curExe)==false)
+                return new(false,"stale-changed",backupPath,sha);
             deleteKeyAction(entry.SubKey);
             return new(true,"ok",backupPath,sha);
         }

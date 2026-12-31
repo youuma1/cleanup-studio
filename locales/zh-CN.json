@@ -1225,5 +1225,14 @@
   "Network & hosts": "网络与 hosts",
   "Proxy override": "代理覆盖",
   "Compare support bundles": "比较支持包",
-  "Sources changed": "已变更来源"
+  "Sources changed": "已变更来源",
+  "Restored successfully": "已恢复",
+  "Linked to a project": "已关联项目",
+  "Python is running or could not be checked": "Python 正在运行或无法检查",
+  "Scan incomplete: blocked paths or junctions": "扫描未完成：路径受限或存在联接",
+  "Long path supported": "支持长路径",
+  "High confidence": "高置信度",
+  "Manual review": "手动检查",
+  "Remove with .reg backup": "备份为 .reg 后移除",
+  "Local package configuration": "本地包管理配置"
 }

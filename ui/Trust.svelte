@@ -223,10 +223,10 @@
    </div>
   </div>
   {#if bundleDiff}
-   <div role="status" data-bundle-diff-results style="margin-top:8px">
+   <div role="status" data-bundle-diff-results class="bundle-diff">
     <p>{t('Compare support bundles')}: {bundleDiff.changes.length} · {t('Sources changed')}: {bundleDiff.sourceChanges?.length??0}</p>
     {#each [...bundleDiff.changes,...(bundleDiff.sourceChanges??[])].slice(0,12) as c}
-     <div class="s-row no-border" style="padding:2px 0"><b>{c.section} · {c.key}</b><span>{c.before} → {c.after}</span></div>
+     <div class="bundle-change"><b>{c.section} · {c.key}</b><span>{c.before} → {c.after}</span></div>
     {/each}
    </div>
   {/if}
@@ -335,6 +335,8 @@
 {/if}
 
 <style>
+ .bundle-diff{margin-block:8px;overflow-wrap:anywhere}
+ .bundle-change{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;padding-block:4px}
  .card{margin-bottom:16px}
  .row-between,.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
  .bar{justify-content:flex-start;margin-top:8px}

@@ -6,20 +6,110 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using JObj = System.Collections.Generic.Dictionary<string, object>;
 
 namespace CleanupStudio;
 
 internal sealed partial class Shell {
+    const string AssociationCommandSuffix=@"\shell\open\command";
+    readonly Dictionary<Guid,DeadAssociationEntry> associationCandidates=new();
+
+    internal static object AssociationRow(Guid id,DeadAssociationEntry d,bool eligible)=>new JObj{
+        ["id"]=id,["kind"]=d.Kind,["name"]=SupportDiagnostics.DisplayLine(d.Name),
+        ["subKey"]=eligible?d.SubKey+AssociationCommandSuffix:SupportBundle.ScrubSecrets(d.SubKey),
+        ["targetPath"]=SupportBundle.ScrubSecrets(d.TargetPath),["eligible"]=eligible,
+        ["command"]=eligible?d.Command:""
+    };
+
+    static (bool Exists,string Command,bool IsUrl) ReadAssociationCommand(string subKey){
+        using var key=Registry.CurrentUser.OpenSubKey(subKey+AssociationCommandSuffix,false);
+        return ReadAssociationCommand(key);
+    }
+
+    static (bool Exists,string Command,bool IsUrl) ReadAssociationCommand(RegistryKey key){
+        if(key==null||key.ValueCount!=1||key.SubKeyCount!=0||
+            key.GetValue(null,null,RegistryValueOptions.DoNotExpandEnvironmentNames) is not string command||
+            key.GetValueKind("")!=RegistryValueKind.String)return default;
+        return (true,command,false);
+    }
+
+    static bool AssociationTargetMissing(string exe){
+        try{
+            var drive=new DriveInfo(Path.GetPathRoot(exe));
+            if(!drive.IsReady||drive.DriveType!=DriveType.Fixed)return false;
+            string path=exe;
+            while(path!=null){
+                try{
+                    var attrs=File.GetAttributes(FileGuard.NativePath(path));
+                    return path!=exe&&(attrs&FileAttributes.Directory)!=0&&FileGuard.SafeDirectory(path);
+                }catch(FileNotFoundException){}
+                catch(DirectoryNotFoundException){}
+                path=Path.GetDirectoryName(path);
+            }
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception){}
+        return false;
+    }
+
+    async Task<object> ScanAssociationActions(CancellationToken token){
+        associationCandidates.Clear();
+        if(prefs.Privacy)return Array.Empty<object>();
+        var candidates=await Task.Run(()=>LeftoverScanner.ScanDeadAssociations(targetExistsOverride:p=>!AssociationTargetMissing(p)).Select(d=>{
+            token.ThrowIfCancellationRequested();
+            bool eligible=LeftoverScanner.IsAssociationCommandKey(d.SubKey)&&
+                LeftoverScanner.IsSafeAssociationCommand(d.Command,out var exe)&&!HasProtectedPublisherOrSegment(d.SubKey)&&
+                !HasProtectedPublisherOrSegment(exe)&&AssociationTargetMissing(exe)&&
+                !SupportBundle.ContainsSecret(d.Command)&&ReadAssociationCommand(d.SubKey).Command==d.Command;
+            return (Entry:d,Eligible:eligible);
+        }).ToArray(),token);
+        return candidates.Select(row=>{
+            var (d,eligible)=row;
+            var id=Guid.NewGuid();
+            if(eligible)associationCandidates[id]=d;
+            return AssociationRow(id,d,eligible);
+        }).ToArray();
+    }
+
+    async Task<object> RemoveAssociationActions(Guid[] ids,CancellationToken token){
+        if(prefs.Privacy)throw new InvalidOperationException();
+        var pending=ids.Select(id=>associationCandidates.GetValueOrDefault(id)??throw new InvalidOperationException()).ToArray();
+        if(!Ask(L.T("Back up and remove only this registry value?")+"\n"+string.Join("\n\n",pending.Select(d=>
+            "HKCU\\"+d.SubKey+AssociationCommandSuffix+"\n"+d.Command+" → ∅"))))throw new OperationCanceledException();
+        foreach(var id in ids)associationCandidates.Remove(id);
+        return await Task.Run(()=>{
+            int removed=0;
+            foreach(var d in pending){
+                if(token.IsCancellationRequested)break;
+                string path=d.SubKey+AssociationCommandSuffix;
+                using var key=Registry.CurrentUser.OpenSubKey(path,true);
+                var result=LeftoverScanner.RemoveDeadAssociationWithBackup(d,AppSettings.AppDataDirectory(Workflow.Local),
+                    _=>ReadAssociationCommand(key),_=>{
+                        if(ReadAssociationCommand(key).Command!=d.Command||!AssociationTargetMissing(d.TargetPath))throw new IOException();
+                        key.DeleteValue("",true);
+                    },(file,sha)=>{
+                        string id=Path.GetFileNameWithoutExtension(file)["restore-".Length..];
+                        var backup=new RegBackup(DateTime.UtcNow,sha);
+                        if(ReadReg(id,backup)!=new Remnant(path,d.Command,"","association"))throw new FormatException();
+                        var log=regHistory.Load();
+                        log.Add(id,backup);
+                        regHistory.Save(log);
+                    },AssociationTargetMissing);
+                if(result.Removed)removed++;
+            }
+            return new JObj{["removed"]=removed,["skipped"]=pending.Length-removed};
+        });
+    }
+
     async Task<(bool Handled,object Result)> TryHandleHubDiagnostics(Request req,JsonElement p,CancellationToken token){
         switch(req.Method){
             case "hub.platform":
                 return (true,await Task.Run(()=>PlatformHealth.Read(token),token));
             case "hub.deadAssociations":
-                return (true,await Task.Run(()=>LeftoverScanner.ScanDeadAssociations().Select(d=>new JObj{
-                    ["kind"]=d.Kind,["name"]=d.Name,["subKey"]=d.SubKey,
-                    ["targetPath"]=prefs.Privacy?SupportBundle.ScrubSecrets(d.TargetPath):SupportDiagnostics.DisplayLine(d.TargetPath)
-                }).ToArray(),token));
+                return (true,await ScanAssociationActions(token));
+            case "hub.deadAssociations.remove":
+                return (true,await RemoveAssociationActions(p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).ToArray(),token));
+            case "hub.packageConfig":
+                return (true,await Task.Run(()=>PackageConfigAudit.InspectLocal(prefs.Privacy),token));
             case "hub.savings":
                 return (true,await Task.Run(()=>AuditLogStore.SummarizeSavings(new AuditLogStore(Workflow.Local).Load(false)),token));
             case "hub.networkDiag":

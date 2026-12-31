@@ -1225,5 +1225,14 @@
   "Network & hosts": "Red y hosts",
   "Proxy override": "Anulación de proxy",
   "Compare support bundles": "Comparar paquetes de soporte",
-  "Sources changed": "Fuentes cambiadas"
+  "Sources changed": "Fuentes cambiadas",
+  "Restored successfully": "Restaurado correctamente",
+  "Linked to a project": "Vinculado a un proyecto",
+  "Python is running or could not be checked": "Python está en ejecución o no se pudo comprobar",
+  "Scan incomplete: blocked paths or junctions": "Análisis incompleto: rutas bloqueadas o uniones",
+  "Long path supported": "Se admiten rutas largas",
+  "High confidence": "Confianza alta",
+  "Manual review": "Revisión manual",
+  "Remove with .reg backup": "Quitar con copia .reg",
+  "Local package configuration": "Configuración local de paquetes"
 }

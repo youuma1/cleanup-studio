@@ -44,7 +44,11 @@ internal static class PathAndVenvInspector {
         [property: JsonPropertyName("sizeBytes")] long SizeBytes,
         [property: JsonPropertyName("fileCount")] int FileCount,
         [property: JsonPropertyName("lastModifiedUtc")] string LastModifiedUtc,
-        [property: JsonPropertyName("linkedProject")] bool LinkedProject);
+        [property: JsonPropertyName("linkedProject")] bool LinkedProject,
+        [property: JsonPropertyName("blocked")] string Blocked="",
+        [property: JsonPropertyName("longPath")] bool LongPath=false){
+        [JsonIgnore] internal string FullPath {get;init;}
+    }
 
     internal sealed record PythonEnvScanResult(
         [property: JsonPropertyName("items")] PythonEnvItem[] Items,
@@ -183,7 +187,9 @@ internal static class PathAndVenvInspector {
                     }
                     long bytes=0;int files=0;DateTime latest=DateTime.MinValue;
                     var totals=new ScanTotals();
-                    foreach(var entry in FastScanner.Walk(sub,totals,token,false,false,DateTime.MinValue,false)){
+                    bool longPath=sub.Length>=260;
+                    foreach(var entry in FastScanner.Walk(sub,totals,token,false,false,DateTime.MinValue,true)){
+                        longPath|=entry.Path.Length>=260;
                         if(entry.Directory)continue;
                         bytes+=entry.Length;
                         files++;
@@ -203,7 +209,9 @@ internal static class PathAndVenvInspector {
                         bytes,
                         files,
                         (latest==DateTime.MinValue?Directory.GetLastWriteTimeUtc(sub):latest).ToString("O",CultureInfo.InvariantCulture),
-                        linked));
+                        linked,
+                        linked?"linked-project":totals.Errors!=0||totals.Skipped!=0?"incomplete-scan":"",
+                        longPath){FullPath=sub});
                     continue; // Do not recurse inside a detected env
                 }
 
@@ -231,7 +239,8 @@ internal static class PathAndVenvInspector {
         string envPath,
         QuarantineStore store,
         CancellationToken token=default,
-        Func<string,bool> isPythonRunningUnder=null){
+        Func<string,bool> isPythonRunningUnder=null,
+        PythonEnvItem expected=null){
         if(string.IsNullOrWhiteSpace(envPath)||store==null)return new(false,"invalid-input",0,0);
         if(!FileGuard.IsAbsoluteDrivePath(envPath)||QuarantineStore.IsSystemRestoreTarget(envPath)||!FileGuard.SafeDirectory(envPath))
             return new(false,"protected-or-unsafe",0,0);
@@ -253,6 +262,10 @@ internal static class PathAndVenvInspector {
             else entries.Add(entry);
         }
         if(totals.Errors>0||totals.Skipped>0)return new(false,"incomplete-scan",0,0);
+        if(entries.Count==0)return new(false,"stale-selection",0,0);
+        if(expected!=null&&(entries.Count!=expected.FileCount||entries.Sum(f=>f.Length)!=expected.SizeBytes||
+            entries.Select(f=>f.Written).DefaultIfEmpty(Directory.GetLastWriteTimeUtc(FileGuard.NativePath(envPath))).Max().ToString("O",CultureInfo.InvariantCulture)!=expected.LastModifiedUtc))
+            return new(false,"stale-selection",0,0);
         long movedBytes=0;int movedFiles=0;
         string groupId=Guid.NewGuid().ToString("N");
         try{
@@ -262,11 +275,20 @@ internal static class PathAndVenvInspector {
                 movedBytes+=f.Length;
                 movedFiles++;
             }
-        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
-            return new(false,"partial-failure",movedBytes,movedFiles,groupId);
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or OperationCanceledException){
+            // A transfer can publish a recovery entry before reporting failure.
+            if(movedFiles!=0||store.ListEntries().Any(e=>e.GroupId==groupId))
+                return new(false,"partial-failure",movedBytes,movedFiles,groupId);
+            if(ex is OperationCanceledException)throw;
+            return new(false,"move-failed",0,0);
         }
         try{
-            foreach(var d in dirs.OrderByDescending(x=>x.Length)){
+            var parents=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var entry in entries){
+                for(string parent=Path.GetDirectoryName(entry.Path);parent!=null&&parents.Add(parent)&&
+                    !string.Equals(parent,envPath,StringComparison.OrdinalIgnoreCase);parent=Path.GetDirectoryName(parent)){}
+            }
+            foreach(var d in dirs.Where(parents.Contains).OrderByDescending(x=>x.Length)){
                 string nd=FileGuard.NativePath(d);
                 if(Directory.Exists(nd)&&!Directory.EnumerateFileSystemEntries(nd).Any())FileGuard.RemoveEmptyDirectorySafe(d);
             }

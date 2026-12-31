@@ -105,12 +105,9 @@ internal sealed partial class Shell {
             case "ai.planStore":return await PlanStoreReloc(req,token);
             case "boot.pin" or "boot.list" or "boot.save" or "boot.compare":return await Boot(req,token);
             case "filters.move" or "filters.list" or "filters.save" or "filters.remove" or "filters.preview":return await Workspace(req,token);
-            case "dev.venvScan":{
-                using var pick=new FolderBrowserDialog{UseDescriptionForTitle=true,Description=L.T("Choose project folder")};
-                if(pick.ShowDialog(this)!=DialogResult.OK||string.IsNullOrWhiteSpace(pick.SelectedPath))
-                    return new PathAndVenvInspector.PythonEnvScanResult([],0,0);
-                return await Task.Run(()=>PathAndVenvInspector.ScanPythonEnvs([pick.SelectedPath],token,prefs.Privacy),token);
-            }
+            case "dev.venvScan":return await ScanVenvActions(token);
+            case "dev.venvMove":return await MoveVenvActions(p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).ToArray(),token);
+            case "dev.venvRestore":return await RestoreVenvGroup(p.GetProperty("id").GetGuid(),token);
             case "settings.backup.export":{
                 bool privExport=p.GetProperty("privacy").GetBoolean()||prefs.Privacy;
                 var payload=BuildSettingsBackupPayload();

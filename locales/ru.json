@@ -1225,5 +1225,14 @@
   "Network & hosts": "Сеть и hosts",
   "Proxy override": "Прокси-переопределение",
   "Compare support bundles": "Сравнить Support Bundle",
-  "Sources changed": "Изменено источников"
+  "Sources changed": "Изменено источников",
+  "Restored successfully": "Восстановлено",
+  "Linked to a project": "Связано с проектом",
+  "Python is running or could not be checked": "Python запущен или его не удалось проверить",
+  "Scan incomplete: blocked paths or junctions": "Сканирование неполное: недоступные пути или junction",
+  "Long path supported": "Длинные пути поддерживаются",
+  "High confidence": "Высокая уверенность",
+  "Manual review": "Ручная проверка",
+  "Remove with .reg backup": "Удалить с .reg-бэкапом",
+  "Local package configuration": "Локальные настройки менеджеров"
 }

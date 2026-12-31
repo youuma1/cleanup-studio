@@ -1225,5 +1225,14 @@
   "Network & hosts": "Rede e hosts",
   "Proxy override": "Proxy configurado",
   "Compare support bundles": "Comparar pacotes de suporte",
-  "Sources changed": "Fontes alteradas"
+  "Sources changed": "Fontes alteradas",
+  "Restored successfully": "Restaurado com sucesso",
+  "Linked to a project": "Vinculado a um projeto",
+  "Python is running or could not be checked": "O Python está em execução ou não pôde ser verificado",
+  "Scan incomplete: blocked paths or junctions": "Análise incompleta: caminhos bloqueados ou junções",
+  "Long path supported": "Caminhos longos compatíveis",
+  "High confidence": "Alta confiança",
+  "Manual review": "Revisão manual",
+  "Remove with .reg backup": "Remover com backup .reg",
+  "Local package configuration": "Configuração local de pacotes"
 }

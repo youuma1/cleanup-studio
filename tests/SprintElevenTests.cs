@@ -78,12 +78,15 @@ internal static class SprintElevenTests {
             File.WriteAllText(Path.Combine(venv,"pyvenv.cfg"),"version = 3.12.8\n");
             File.WriteAllBytes(Path.Combine(venv,"a.bin"),new byte[128]);
             var venvRes=PathAndVenvInspector.ScanPythonEnvs([work],default,privacy:true);
-            RpcContractTests.Verify("Space","VenvScanResult",venvRes);
+            RpcContractTests.Verify("Space","VenvScanResult",new{
+                totalBytes=venvRes.TotalBytes,skipped=venvRes.Skipped,
+                items=venvRes.Items.Select(item=>Shell.VenvScanRow(Guid.NewGuid(),item,"private",true)).ToArray()
+            });
 
             var mf=OllamaModelfile.ParseParamsJson("{\"num_ctx\":8192,\"temperature\":0.6,\"stop\":[\"<|end|>\"]}",42,32768);
             RpcContractTests.Verify("AiRadar","ModelfileMeta",mf);
 
-            var da=new Dictionary<string,object>{["kind"]="url-protocol",["name"]="test-proto",["subKey"]=@"Software\Classes\test-proto",["targetPath"]=@"C:\Tools\x.exe"};
+            var da=Shell.AssociationRow(Guid.NewGuid(),new("url-protocol","test-proto",@"Software\Classes\test-proto",@"C:\Tools\x.exe"),false);
             RpcContractTests.Verify("Hub","DeadAssociation",da);
 
             check(Rpc.Parse(Rpc.Page,"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"hub.deadAssociations\",\"params\":{}}").Method=="hub.deadAssociations"&&
