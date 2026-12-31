@@ -1220,5 +1220,6 @@
   "Scan Python .venv": "扫描 Python .venv",
   "System prompt": "系统提示词",
   "Choose project folder": "选择项目文件夹",
-  "Apply validated settings backup?": "应用已验证的设置备份？"
+  "Apply validated settings backup?": "应用已验证的设置备份？",
+  "No changes": "无变更"
 }

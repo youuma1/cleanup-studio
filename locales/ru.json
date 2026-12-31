@@ -1220,5 +1220,6 @@
   "Scan Python .venv": "Сканировать Python .venv",
   "System prompt": "Системный промпт",
   "Choose project folder": "Выберите папку проектов",
-  "Apply validated settings backup?": "Применить проверенный бэкап настроек?"
+  "Apply validated settings backup?": "Применить проверенный бэкап настроек?",
+  "No changes": "Без изменений"
 }

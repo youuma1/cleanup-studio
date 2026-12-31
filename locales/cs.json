@@ -1220,5 +1220,6 @@
   "Scan Python .venv": "Skenovat Python .venv",
   "System prompt": "Systémový prompt",
   "Choose project folder": "Vybrat složku projektů",
-  "Apply validated settings backup?": "Použít ověřenou zálohu nastavení?"
+  "Apply validated settings backup?": "Použít ověřenou zálohu nastavení?",
+  "No changes": "Beze změn"
 }

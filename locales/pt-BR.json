@@ -1220,5 +1220,6 @@
   "Scan Python .venv": "Escanear Python .venv",
   "System prompt": "Prompt do sistema",
   "Choose project folder": "Escolher pasta de projetos",
-  "Apply validated settings backup?": "Aplicar backup de configurações validado?"
+  "Apply validated settings backup?": "Aplicar backup de configurações validado?",
+  "No changes": "Sem alterações"
 }
