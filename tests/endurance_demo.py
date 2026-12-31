@@ -79,7 +79,7 @@ with sync_playwright() as pw:
         last = viewport.locator('.wg-card').last
         expect(last).to_contain_text('Fixture.599')
         expect(last).to_be_in_viewport()
-    # Sprint 8 checks: welcome onboarding, ? shortcuts focus return, System Health, Browser Profiles & Support Bundle
+    # Sprint 8 + Sprint 10 checks: welcome onboarding, ? shortcuts focus return, System Health, Battery/Power, PATH audit, Health snapshots, Browser Profiles & Support Bundle
     page.set_viewport_size(dict(width=1280,height=800))
     page.emulate_media(forced_colors='none')
     page.goto(demo)
@@ -98,8 +98,33 @@ with sync_playwright() as pw:
     page.locator('header nav').get_by_role('button',name='Cleanup',exact=True).click()
     page.get_by_role('button',name='System reserves',exact=True).click()
     expect(page.locator('[data-system-health]')).to_be_visible()
+    expect(page.locator('[data-power-battery]')).to_be_visible()
     page.locator('[data-platform]').click()
     expect(page.locator('[data-platform-results]')).to_contain_text('BSOD 0')
+    page.locator('[data-path-audit]').click()
+    expect(page.locator('[data-path-audit-results]')).to_contain_text('python.exe')
+    page.locator('[data-health-snap]').click()
+    expect(page.locator('[data-health-snapshots]')).to_be_visible()
+    health_card = page.locator('[data-system-health]')
+    for theme in ['Dark','Light','Midnight','Graphite','AMOLED','High Contrast']:
+        page.emulate_media(forced_colors='active' if theme=='High Contrast' else 'none')
+        page.evaluate('t=>document.documentElement.dataset.theme=t',theme)
+        mratios = health_card.evaluate(r"""root=>{
+          const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+          const rgb=s=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=s;ctx.fillRect(0,0,1,1);const c=ctx.getImageData(0,0,1,1).data;return [c[0],c[1],c[2],c[3]/255]}
+          const lum=c=>c.slice(0,3).reduce((sum,v,i)=>{v/=255;return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)},0)
+          return [...root.querySelectorAll('p,span,button,summary,.pill-badge')].filter(e=>e.offsetParent&&e.innerText.trim()).map(e=>{
+            let bg=[255,255,255],layers=[]
+            for(let n=e;n;n=n.parentElement)layers.unshift(rgb(getComputedStyle(n).backgroundColor))
+            for(const layer of layers)bg=bg.map((v,i)=>v+(layer[i]-v)*(layer[3]??1))
+            const a=lum(bg),b=lum(rgb(getComputedStyle(e).color))
+            return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)
+          })
+        }""")
+        print('HealthMuted',theme,round(min(mratios),3))
+        assert min(mratios)>=4.5, ('HealthMuted',theme,mratios)
+    page.emulate_media(forced_colors='none')
+    page.evaluate("document.documentElement.dataset.theme='Dark'")
     expect(page.locator('[data-browser-profiles]')).to_be_visible()
     page.locator('[data-settings]').click()
     page.get_by_role('button',name='Security & Transparency',exact=True).click()

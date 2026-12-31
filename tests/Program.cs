@@ -244,6 +244,7 @@ WorkspaceTests.Run(sandbox,Check,Reject);
 FuzzAndBoundaryTests.Run(sandbox,Check);
 UpdateCenterProTests.Run(sandbox,Check,Reject);
 SprintEightTests.Run(sandbox,Check,Reject);
+SprintTenTests.Run(sandbox,Check,Reject);
 {
     string tree=Path.Combine(sandbox,"category-storage");
     string mixed=Path.Combine(tree,"mixed"),single=Path.Combine(tree,"single");
@@ -309,6 +310,7 @@ if(args is ["--fixtures-only"]){
     EdgeCaseFuzzTests.RunIsolated(sandbox,Check,Reject);
     SprintThreeTests.TestStorageChanges(sandbox,Check);
     SprintThreeTests.TestAiRadarTwo(sandbox,Check,Reject);
+    RegressionTests.Run(sandbox,Check,Reject);
     SystemUpdatesTests.Run(Check,includeCom:false);
     SelfUpdateTests.Run(sandbox,Check,Reject);
     CheckRenderer();
