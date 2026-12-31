@@ -701,8 +701,8 @@
        {#if r.format==='ollama-orphan'}<span class="tag warn-tag">{t('Orphan blob')}</span>{/if}
        <span class="tag muted">{r.format}</span>
        {#if r.modelfile}
-        {#if r.modelfile.numCtx!=null}<span class="tag muted" data-modelfile-ctx>ctx {r.modelfile.numCtx}{#if r.modelfile.contextComparison!=='unknown'} ({r.modelfile.contextComparison}){/if}</span>{/if}
-        {#if r.modelfile.temperature!=null}<span class="tag muted">temp {r.modelfile.temperature}</span>{/if}
+        {#if r.modelfile.numCtx!=null}<span class="tag muted" data-modelfile-ctx>{'num_ctx '+r.modelfile.numCtx+(r.modelfile.contextComparison!=='unknown'?' ('+r.modelfile.contextComparison+')':'')}</span>{/if}
+        {#if r.modelfile.temperature!=null}<span class="tag muted">{'temp '+r.modelfile.temperature}</span>{/if}
         {#if r.modelfile.hasSystemPrompt}<span class="tag muted">{t('System prompt')}: {r.modelfile.systemPromptLength}</span>{/if}
        {/if}
        {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
