@@ -119,6 +119,6 @@ internal static class StorageBench {
         }
         Array.Sort(times);Array.Sort(bytes);
         process.Refresh();
-        Console.WriteLine($"{name} n={expected} median_ms={times[2]:F2} alloc={bytes[2]} gen0={GC.CollectionCount(0)-collections} handles={handles}->{process.HandleCount} process_peak={process.PeakWorkingSet64}");
+        Console.WriteLine($"{name} n={expected} min_ms={times[0]:F2} median_ms={times[2]:F2} p95_ms={times[^1]:F2} alloc={bytes[2]} gen0={GC.CollectionCount(0)-collections} handles={handles}->{process.HandleCount} process_peak={process.PeakWorkingSet64}");
     }
 }

@@ -86,6 +86,7 @@ internal sealed class AiRadarItem {
     internal bool Busy {get;set;}
     internal bool Partial {get;set;}
     internal GgufInfo Gguf {get;set;}
+    internal bool GgufChecked;
     internal bool HasMmproj=>Blocks!=null&&Blocks.Any(b=>System.IO.Path.GetFileName(b.Path).Contains("mmproj",StringComparison.OrdinalIgnoreCase));
     internal string DisplayLabel(bool privacy)=>privacy&&(Kind is "model" or "incomplete")?"••••":Name;
 }
@@ -722,11 +723,19 @@ internal static partial class AiRadar {
     static void ReadGgufMetadata(List<AiRadarItem> items,CancellationToken token,Action<AiScanProgress> onProgress=null){
         FileGuard.DirectoryLease parent=null;
         string directory=null;
-        int total=0;
+        int total=0,alreadyChecked=0;
         foreach(var item in items){
             string path=item.PrimaryWeightPath;
-            if(item.Kind=="model"&&!item.CloudOnly&&!string.IsNullOrEmpty(path)&&
-               (item.Format is "gguf" or "ollama"||path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase)))total++;
+            if(item.Kind=="model"&&!item.CloudOnly&&item.SizeBytes>=GgufHeader.HeaderSize&&!string.IsNullOrEmpty(path)&&
+               (item.Format is "gguf" or "ollama"||path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase))){
+                if(item.GgufChecked)alreadyChecked++;
+                else total++;
+            }
+        }
+        if(total==0){
+            if(alreadyChecked>0&&onProgress!=null)
+                onProgress(new("metadata","",alreadyChecked,0,0,alreadyChecked,alreadyChecked));
+            return;
         }
         int done=0;
         long lastTick=0;
@@ -734,7 +743,7 @@ internal static partial class AiRadar {
             foreach(var item in items){
                 token.ThrowIfCancellationRequested();
                 string path=item.PrimaryWeightPath;
-                if(item.Kind!="model"||item.CloudOnly||string.IsNullOrEmpty(path)||
+                if(item.GgufChecked||item.Kind!="model"||item.CloudOnly||item.SizeBytes<GgufHeader.HeaderSize||string.IsNullOrEmpty(path)||
                    (item.Format is not ("gguf" or "ollama")&&!path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase)))continue;
                 done++;
                 if(onProgress!=null){

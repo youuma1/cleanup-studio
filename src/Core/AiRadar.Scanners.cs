@@ -671,13 +671,23 @@ internal static partial class AiRadar {
         if(!FileGuard.SafeDirectory(root)){result.Skipped++;return;}
         var totals=new ScanTotals();
         var byDir=new Dictionary<string,List<ScanEntry>>(StringComparer.OrdinalIgnoreCase);
+        string lastDir=null;
+        List<ScanEntry> lastList=null;
         foreach(var item in FastScanner.Walk(root,totals,token,false,false,DateTime.MinValue,false,includeCloud:true)){
             token.ThrowIfCancellationRequested();
             if(item.Directory)continue;
             if((skipComfyOutput||protectedComfyOutputs!=null)&&IsProtectedComfyOutput(item.Path,protectedComfyOutputs))continue;
-            string dir=Path.GetDirectoryName(item.Path)??root;
-            if(!byDir.TryGetValue(dir,out var list))byDir[dir]=list=new List<ScanEntry>();
-            list.Add(item);
+            int sep=item.Path.LastIndexOf('\\');
+            ReadOnlySpan<char> dirSpan=sep>0?(sep==2?item.Path.AsSpan(0,3):item.Path.AsSpan(0,sep)):root.AsSpan();
+            if(lastDir!=null&&dirSpan.Equals(lastDir.AsSpan(),StringComparison.OrdinalIgnoreCase)){
+                lastList.Add(item);
+            }else{
+                string dir=sep>0?(sep==2?item.Path.Substring(0,3):item.Path.Substring(0,sep)):root;
+                if(!byDir.TryGetValue(dir,out var list))byDir[dir]=list=new List<ScanEntry>();
+                list.Add(item);
+                lastDir=dir;
+                lastList=list;
+            }
         }
         foreach(var (_,files) in byDir){
             token.ThrowIfCancellationRequested();
@@ -693,7 +703,6 @@ internal static partial class AiRadar {
                     if(item.LogicalBytes>=minBytes)partialDownloads.Add(item);
                     continue;
                 }
-                string ext=Path.GetExtension(item.Name);
                 if(IsProjectorFile(item.Name)&&allowedExtensions.Contains(".gguf")){
                     projectors.Add(item);
                     continue;
@@ -709,21 +718,37 @@ internal static partial class AiRadar {
                     grp.Shards.Add((idx,item));
                     continue;
                 }
-                if(ext.Equals(".onnx",StringComparison.OrdinalIgnoreCase)&&allowedExtensions.Contains(".onnx")){
+                if(item.Name.EndsWith(".onnx",StringComparison.OrdinalIgnoreCase)&&allowedExtensions.Contains(".onnx")){
                     onnxFiles.Add(item);
                     continue;
                 }
                 if(IsOnnxDataFile(item.Name)||item.Name.EndsWith(".index.json",StringComparison.OrdinalIgnoreCase))
                     continue;
                 string format=null;
-                if(allowedExtensions.Contains(ext)){
-                    if(ext.Equals(".bin",StringComparison.OrdinalIgnoreCase)){
-                        if(item.LogicalBytes>100L*1024*1024)format="bin";
-                        else if(item.LogicalBytes>=minBytes&&!item.CloudOnly)format=TryDetectWeightMagic(item.Path);
-                    }else if(item.LogicalBytes>=minBytes){
-                        format=ext.TrimStart('.').ToLowerInvariant();
+                ReadOnlySpan<char> extSpan=Path.GetExtension(item.Name.AsSpan());
+                if(!extSpan.IsEmpty){
+                    string knownFormat=extSpan.Equals(".gguf",StringComparison.OrdinalIgnoreCase)?"gguf":
+                        extSpan.Equals(".safetensors",StringComparison.OrdinalIgnoreCase)?"safetensors":
+                        extSpan.Equals(".bin",StringComparison.OrdinalIgnoreCase)?"bin":
+                        extSpan.Equals(".pt",StringComparison.OrdinalIgnoreCase)?"pt":
+                        extSpan.Equals(".pth",StringComparison.OrdinalIgnoreCase)?"pth":
+                        extSpan.Equals(".ckpt",StringComparison.OrdinalIgnoreCase)?"ckpt":
+                        extSpan.Equals(".basalt",StringComparison.OrdinalIgnoreCase)?"basalt":
+                        extSpan.Equals(".litertlm",StringComparison.OrdinalIgnoreCase)?"litertlm":
+                        extSpan.Equals(".task",StringComparison.OrdinalIgnoreCase)?"task":null;
+                    if(knownFormat!=null&&allowedExtensions.Contains("."+knownFormat)){
+                        if(knownFormat=="bin"){
+                            if(item.LogicalBytes>100L*1024*1024)format="bin";
+                            else if(item.LogicalBytes>=minBytes&&!item.CloudOnly)format=TryDetectWeightMagic(item.Path);
+                        }else if(item.LogicalBytes>=minBytes){
+                            format=knownFormat;
+                        }
+                    }else if(knownFormat==null){
+                        string ext=extSpan.ToString();
+                        if(allowedExtensions.Contains(ext)&&item.LogicalBytes>=minBytes)
+                            format=ext.TrimStart('.').ToLowerInvariant();
                     }
-                }else if(string.IsNullOrEmpty(ext)&&item.LogicalBytes>=minBytes&&!item.CloudOnly){
+                }else if(item.LogicalBytes>=minBytes&&!item.CloudOnly){
                     format=TryDetectWeightMagic(item.Path);
                 }
                 if(format!=null)standalone.Add((item,format));
