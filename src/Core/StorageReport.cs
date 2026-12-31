@@ -21,7 +21,9 @@ internal static class StorageReport {
         if(!csv){
             return JsonSerializer.Serialize(new Dictionary<string,object>{
                 ["schemaVersion"]=1,["mode"]="disk-slice",["privacy"]=privacy,["count"]=list.Length,
-                ["rows"]=list.Select(r=>new{name=r.Name,kind=r.Kind,logicalBytes=r.LogicalBytes,physicalBytes=r.PhysicalBytes,modifiedUtc=r.ModifiedUtc?.ToString("O")})
+                ["rows"]=list.Select(r=>new Dictionary<string,object>{
+                    ["name"]=r.Name,["kind"]=r.Kind,["logicalBytes"]=r.LogicalBytes,["physicalBytes"]=r.PhysicalBytes,["modifiedUtc"]=r.ModifiedUtc?.ToString("O")
+                })
             },PrettyJson);
         }
         var sb=new StringBuilder(list.Length*64+64);

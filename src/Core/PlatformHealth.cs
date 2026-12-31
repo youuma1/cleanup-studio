@@ -58,7 +58,7 @@ internal static class PlatformHealth {
 
     internal static Report Read(CancellationToken token,bool eventsOnly=false){
         var psi=WinGet.StartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
-            ["-NoLogo","-NoProfile","-NonInteractive","-Command",eventsOnly?"$eventsOnly=$true;"+Query:Query]);
+            ["-NoLogo","-NoProfile","-NonInteractive","-Command",eventsOnly?string.Concat("$eventsOnly=$true;",Query):Query]);
         var output=WinGet.Capture(psi,TimeSpan.FromSeconds(35),token);
         token.ThrowIfCancellationRequested();
         return Parse(output);

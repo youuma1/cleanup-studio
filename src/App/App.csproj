@@ -13,6 +13,7 @@
     <InternalsVisibleTo Include="CoreAndBridge.Tests" />
     <ProjectReference Include="../Core/Core.csproj" />
     <EmbeddedResource Include="../../ui/bundle/index.html" LogicalName="ui/index.html" />
+    <EmbeddedResource Include="PortableSwap.ps1" LogicalName="PortableSwap.ps1" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />

@@ -166,11 +166,11 @@ internal sealed class AuditLogStore {
     internal string Export(bool privacy,bool json){
         var entries=Load(privacy);
         if(json){
-            return JsonSerializer.Serialize(new{
-                generatedUtc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture),
-                privacy,
-                count=entries.Length,
-                entries
+            return JsonSerializer.Serialize(new Dictionary<string,object>{
+                ["generatedUtc"]=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture),
+                ["privacy"]=privacy,
+                ["count"]=entries.Length,
+                ["entries"]=entries
             },ExportJsonOptions);
         }
         var sb=new StringBuilder();

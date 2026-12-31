@@ -274,7 +274,7 @@ namespace CleanupStudio {
         }
         void SaveCurrentRules(IEnumerable<ExclusionRule> input,bool forceRecover=false) {
             var compiled=Build(input);
-            var data=Utf8.GetBytes(LegacyJson.Serialize(compiled.Rules.Select(r=>new {r.Path,Kind=r.Kind.ToString()}).ToArray()));
+            var data=Utf8.GetBytes(LegacyJson.Serialize(compiled.Rules.Select(r=>new Dictionary<string,string>{["Path"]=r.Path,["Kind"]=r.Kind.ToString()}).ToArray()));
             if(data.Length>MaxBytes)throw new IOException("Список исключений превышает 128 КиБ UTF-8.");
             var parent=Path.GetDirectoryName(folder);
             using(FileGuard.HoldDirectory(parent)) {

@@ -23,12 +23,28 @@ internal static class AssemblyFootprint {
                     int rva=metadata.GetMethodDefinition(method).RelativeVirtualAddress;
                     if(rva!=0)il+=pe.GetMethodBody(rva).GetILReader().Length;
                 }
-                return (Name:metadata.GetString(type.Name),Methods:methods.Count,Fields:type.GetFields().Count,Il:il);
+                var parent=type.GetDeclaringType();
+                return (Name:metadata.GetString(type.Name),Owner:parent.IsNil?"":metadata.GetString(metadata.GetTypeDefinition(parent).Name),
+                    Methods:methods.Count,Fields:type.GetFields().Count,Il:il);
             }).ToArray();
             Console.WriteLine($"{assembly} raw={stream.Length} metadata={pe.GetMetadata().Length} #US={metadata.GetHeapSize(HeapIndex.UserString)} IL={types.Sum(t=>t.Il)} types={types.Length} methods={metadata.MethodDefinitions.Count} anonymous={types.Count(t=>t.Name.StartsWith("<>f__AnonymousType",StringComparison.Ordinal))}");
             foreach(var section in pe.PEHeaders.SectionHeaders)Console.WriteLine($"{section.Name} raw={section.SizeOfRawData}");
             foreach(var type in types.OrderByDescending(t=>t.Il).Take(15))
-                Console.WriteLine($"{type.Name} IL={type.Il} methods={type.Methods} fields={type.Fields}");
+                Console.WriteLine($"{(type.Owner==""?"":type.Owner+".")}{type.Name} IL={type.Il} methods={type.Methods} fields={type.Fields}");
+            var strings=pe.GetMetadata().GetReader(metadata.GetHeapMetadataOffset(HeapIndex.UserString),metadata.GetHeapSize(HeapIndex.UserString));
+            strings.ReadByte(); // Reserved empty string.
+            var literals=new System.Collections.Generic.List<(string Text,int Bytes)>();
+            while(strings.RemainingBytes>0){
+                int length=strings.ReadCompressedInteger();
+                if(length==0)continue;
+                if(length>strings.RemainingBytes||(length&1)==0)throw new BadImageFormatException("Invalid #US entry.");
+                string value=strings.ReadUTF16(length-1);
+                strings.ReadByte(); // Special-character marker.
+                literals.Add((value,length));
+            }
+            Console.WriteLine($"#US entries={literals.Count} duplicateValues={literals.Count-literals.Select(x=>x.Text).Distinct().Count()}");
+            foreach(var literal in literals.OrderByDescending(x=>x.Bytes).Take(12))
+                Console.WriteLine($"#US {literal.Bytes} bytes {System.Text.Json.JsonSerializer.Serialize(literal.Text[..Math.Min(literal.Text.Length,76)])}");
         }finally{
             temp.Delete(true);
         }

@@ -392,6 +392,12 @@ internal static class UpdateAdvisor {
     const int MaxBundleBytes=512*1024;
     const int MaxBundleItems=500;
 
+    readonly struct BundleIdentity(string managerId,string sourceId,string packageId) {
+        public string manager=>managerId;
+        public string source=>sourceId;
+        public string id=>packageId;
+    }
+
     internal static string ExportBundleJson(IEnumerable<Package> packages){
         // A transfer list needs identifiers, not display names or free-form CLI output.
         var list=(packages??[])
@@ -400,7 +406,7 @@ internal static class UpdateAdvisor {
                     throw new InvalidDataException();
                 string source=p.Manager=="WinGet"?p.Source:p.Manager;
                 if(p.Manager=="WinGet"&&!WinGet.IsValidPackageId(source))throw new InvalidDataException();
-                return new {manager=p.Manager,source,id=p.Id};
+                return new BundleIdentity(p.Manager,source,p.Id);
             })
             .DistinctBy(p=>p.manager+"|"+p.source+"|"+p.id,StringComparer.OrdinalIgnoreCase)
             .Take(MaxBundleItems+1)
@@ -408,11 +414,11 @@ internal static class UpdateAdvisor {
             .ThenBy(p=>p.id,StringComparer.OrdinalIgnoreCase)
             .ToArray();
         if(list.Length>MaxBundleItems)throw new InvalidDataException();
-        string json=JsonSerializer.Serialize(new{
-            schemaVersion=1,
-            exportedUtc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture),
-            count=list.Length,
-            packages=list
+        string json=JsonSerializer.Serialize(new Dictionary<string,object>{
+            ["schemaVersion"]=1,
+            ["exportedUtc"]=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture),
+            ["count"]=list.Length,
+            ["packages"]=list
         },BundleJson);
         if(Encoding.UTF8.GetByteCount(json)>MaxBundleBytes)throw new InvalidDataException();
         return json;

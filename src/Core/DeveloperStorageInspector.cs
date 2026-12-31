@@ -139,6 +139,19 @@ internal static class DeveloperStorageInspector {
     }
 
     internal static async Task<DeveloperStorageResult> Inspect(DeveloperStorageOptions options,CancellationToken token){
+        var result=InspectLocal(options,token,out var dockerTask);
+        if(dockerTask!=null){
+            result.DockerSummary=await dockerTask;
+            result.DockerRows=ParseDockerDf(result.DockerSummary);
+        }
+        result.Items.Sort((a,b)=>{
+            int cmp=b.SizeBytes.CompareTo(a.SizeBytes);
+            return cmp!=0?cmp:StringComparer.OrdinalIgnoreCase.Compare(a.Path,b.Path);
+        });
+        return result;
+    }
+
+    static DeveloperStorageResult InspectLocal(DeveloperStorageOptions options,CancellationToken token,out Task<string> dockerTask){
         token.ThrowIfCancellationRequested();
         var result=new DeveloperStorageResult();
         var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -244,7 +257,7 @@ internal static class DeveloperStorageInspector {
             );
         }
 
-        Task<string> dockerTask=options.RunDockerDf?QueryDockerDf(options.ProgramFiles,token):null;
+        dockerTask=options.RunDockerDf?QueryDockerDf(options.ProgramFiles,token):null;
 
         // 2. Rebuildable Developer, Engine, and Shader Caches (never saves/projects/mods, never .vhdx)
         var cacheTargets=new List<CacheTarget>(48);
@@ -474,15 +487,6 @@ internal static class DeveloperStorageInspector {
             }
         }
 
-        if(dockerTask!=null){
-            result.DockerSummary=await dockerTask;
-            result.DockerRows=ParseDockerDf(result.DockerSummary);
-        }
-
-        result.Items.Sort((a,b)=>{
-            int cmp=b.SizeBytes.CompareTo(a.SizeBytes);
-            return cmp!=0?cmp:StringComparer.OrdinalIgnoreCase.Compare(a.Path,b.Path);
-        });
         return result;
     }
 

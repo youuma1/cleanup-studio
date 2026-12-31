@@ -534,17 +534,17 @@ namespace CleanupStudio {
                 sb.Append("</tbody></table></body></html>");
                 return sb.ToString();
             }
-            return System.Text.Json.JsonSerializer.Serialize(new {
-                schemaVersion=1,
-                generatedUtc=DateTime.UtcNow.ToString("O"),
-                count=apps.Length,
-                apps=apps.Select(a=>new {
-                    name=a.DisplayName,
-                    publisher=a.Publisher,
-                    version=a.DisplayVersion,
-                    scope=a.Scope,
-                    installDate=a.InstallDateFormatted,
-                    estimatedBytes=Math.Max(0,a.EstimatedSizeBytes)
+            return System.Text.Json.JsonSerializer.Serialize(new Dictionary<string,object>{
+                ["schemaVersion"]=1,
+                ["generatedUtc"]=DateTime.UtcNow.ToString("O"),
+                ["count"]=apps.Length,
+                ["apps"]=apps.Select(a=>new Dictionary<string,object>{
+                    ["name"]=a.DisplayName,
+                    ["publisher"]=a.Publisher,
+                    ["version"]=a.DisplayVersion,
+                    ["scope"]=a.Scope,
+                    ["installDate"]=a.InstallDateFormatted,
+                    ["estimatedBytes"]=Math.Max(0,a.EstimatedSizeBytes)
                 }).ToArray()
             },InventoryJson);
         }

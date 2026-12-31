@@ -38,8 +38,8 @@ internal sealed partial class TweakHistoryStore {
                 var current=now?[i];
                 var before=op!=null?Display(op.Entries[i].Before):old!=null?
                     old.Before?.Json??(old.MissingLevels>0?"missingKey":"missingValue"):current==null?null:Display(current);
-                return new {path=@"HKCU\"+t.SubKey+@"\"+(string.IsNullOrEmpty(t.ValueName)?"(Default)":t.ValueName),kind=t.ValueKind==Microsoft.Win32.RegistryValueKind.String?"REG_SZ":"REG_DWORD",
-                    now=current==null?null:Display(current),next=undo?before:current==null?null:PreviewValue(t,current),before};
+                return new Dictionary<string,object>{["path"]=@"HKCU\"+t.SubKey+@"\"+(string.IsNullOrEmpty(t.ValueName)?"(Default)":t.ValueName),["kind"]=t.ValueKind==Microsoft.Win32.RegistryValueKind.String?"REG_SZ":"REG_DWORD",
+                    ["now"]=current==null?null:Display(current),["next"]=undo?before:current==null?null:PreviewValue(t,current),["before"]=before};
             }).ToArray();
         };
     }

@@ -408,6 +408,6 @@ internal sealed class GameLibrary(CancellationToken token=default){
         Detect();
         long gpu=0;
         foreach(var cache in GpuCaches)Read(()=>gpu+=Shader("GPU",cache));
-        return new {games=Games,findings=Findings,gpu,skipped,folders};
+        return new Dictionary<string,object>{["games"]=Games,["findings"]=Findings,["gpu"]=gpu,["skipped"]=skipped,["folders"]=folders};
     }
 }
