@@ -30,12 +30,13 @@ internal static class SprintThirteenTests {
             check(moved.Moved&&moved.Files==3&&moved.Bytes>=768&&!string.IsNullOrEmpty(moved.GroupId)&&!Directory.Exists(FileGuard.NativePath(envRoot)),
                 "Sprint13: deep .venv quarantine handles Read-Only, Cyrillic/spaces and >=260 long paths cleanly");
 
-            // Verify idempotent restore of the entire GroupId
+            // Verify 1-click atomic restore of the entire GroupId
             var entries=store.ListEntries(out _).Where(e=>e.GroupId==moved.GroupId).ToArray();
             check(entries.Length==3,"Sprint13: all 3 deep .venv files recorded under single GroupId in QuarantineStore");
-            foreach(var e in entries)store.RestoreEntry(e.Id,default);
-            check(File.Exists(pyCfg)&&File.Exists(pyExe)&&File.Exists(FileGuard.NativePath(roFile)),
-                "Sprint13: restoring GroupId brings back nested .venv files including >=260 long path");
+            store.RestoreEntry(entries[0].Id,default);
+            check(File.Exists(pyCfg)&&File.Exists(pyExe)&&File.Exists(FileGuard.NativePath(roFile))&&
+                  store.ListEntries(out _).All(e=>e.GroupId!=moved.GroupId),
+                "Sprint13: single RestoreEntry restores entire .venv GroupId including >=260 long path");
             File.SetAttributes(FileGuard.NativePath(roFile),FileAttributes.Normal);
 
             // Junction inside .venv must refuse with incomplete-scan (reparse skipped)
