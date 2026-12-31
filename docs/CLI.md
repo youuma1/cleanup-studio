@@ -4,6 +4,9 @@ Cleanup Studio provides a non-UI, read-only and automation command-line interfac
 
 ## Read-Only Commands (Zero Mutations)
 
+`--self-check [--json] [--privacy] [--silent]` checks local Cleanup Studio data.
+It outputs only status, counts and byte totals. It exits with 0 for a readable or missing store, 2 for invalid arguments, 3 if a file is corrupt, and 4 if data is unavailable for inspection. `--silent` suppresses the report.
+
 The desktop app can save a category selection for each cleanup profile. These selections apply only when restored in the review screen. They never alter CLI scans, scheduled reports or deletion permissions.
 
 The local preview keeps custom folder rules, startup comparisons, verified model copies and environment imports in the desktop UI. No CLI command executes those rules or installs packages from an environment profile. The profile includes WinGet identifiers and supported masks such as `*.tmp`. It omits custom rule names and paths. Review package IDs before sharing.

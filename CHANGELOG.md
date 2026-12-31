@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Workspace review:** compare installed WinGet versions against saved migration profiles, inspect user ShellNew metadata and dead SendTo shortcuts, and prefer keeping duplicate files in a specified folder.
+- **Startup and diagnostics:** chronological snapshot changes, path-free JSON and Markdown exports and read-only `--self-check`.
+- **Validation:** isolated 60-cycle renderer soak and a single capacity reservation when merging Disk X-Ray identity tables.
+
 - **Local diagnostics:** Security & Transparency checks the app's settings, histories, snapshots and quarantine manifest. After confirmation it can reset obsolete update and duplicate caches. The WinGet audit labels MSIX and standalone settings separately.
 - **Dashboard and Disk X-Ray:** compare the pinned Clean start snapshot with current startup entries. Disk rows and treemap tiles show hardlink, cloud and sparse/compression markers with logical and local byte totals.
 - **Validation and footprint:** run native WebView2 checks in a fresh test process. Reduced PE metadata and duplicated script text, and separated AI Radar discovery from scanning.

@@ -61,7 +61,7 @@ with sync_playwright() as pw:
 
         def capture(name, focus=None):
             if lang != 'en' or '--screenshots' not in sys.argv or name not in (
-                'dashboard','disk-treemap','update-sources','self-diagnostics'
+                'duplicates','startup-diff','environment-preview','self-diagnostics'
             ):
                 return
             page.emulate_media(forced_colors='none')
@@ -131,6 +131,13 @@ with sync_playwright() as pw:
         sweep('[data-package-config]')
         capture('update-sources', '[data-package-config]')
 
+        env = page.locator('.env-card details').first
+        env.locator('summary').first.click()
+        env.get_by_role('button', name=labels['Import preset'], exact=False).click()
+        page.locator('[data-migration-diff] summary').click()
+        sweep('[data-migration-diff]')
+        capture('environment-preview', '[data-migration-diff]')
+
         page.locator('[data-settings]').click()
         click('Security & Transparency')
         page.locator('[data-bundle-diff]').click()
@@ -156,6 +163,16 @@ with sync_playwright() as pw:
         drift.get_by_role('button',name=labels['Compare'],exact=True).click()
         expect(page.locator('[data-boot-history]')).to_contain_text('Example Sync')
 
+        sweep('[data-boot-history]')
+        capture('startup-diff', '[data-boot-timeline]')
+
+        click('Startup')
+        shell = page.locator('[data-shell-new]')
+        shell.locator('summary').click()
+        shell.get_by_role('button', name=labels['Check'], exact=True).click()
+        expect(shell).to_contain_text('.example')
+        sweep('[data-shell-new]')
+
         click('Disk Space')
         click('X-Ray')
         marker=page.locator('[data-storage-marker]')
@@ -176,8 +193,14 @@ with sync_playwright() as pw:
         page.locator('.breadcrumbs .crumb').first.focus()
         page.keyboard.press('Alt+ArrowRight')
         expect(page.locator('.breadcrumbs .crumb').last).to_contain_text('Models')
+        click('Cleanup')
+        click('Duplicates')
+        click('Choose folder')
+        expect(page.get_by_text(labels['Folder'], exact=True).last).to_be_visible()
+        sweep('.dup-dock')
+        capture('duplicates', '.dup-dock')
         page.close()
-        print('PASS Sprint 14–15 panels', lang, flush=True)
+        print('PASS Sprint 14–16 panels', lang, flush=True)
     print('Minimum contrast by theme', {key: round(value, 3) for key, value in stats.items()})
     print('PASS', len(LANGS)*len(THEMES)*len(SIZES)*len(SCALES), 'browser configurations per panel group')
     browser.close()
