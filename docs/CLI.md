@@ -96,9 +96,13 @@ With `--updates-json --privacy`, package environment labels are omitted and sour
 & '.\Cleanup Studio.exe' --support-diff bundle-before.zip bundle-after.zip --json --silent
 ```
 
-- `--support-diff <a.zip> <b.zip>` compares two anonymized Support Bundle archives read-only (with zip-slip and entry-size guards) and reports changed settings and System Health fields. Add `--json` for structured output.
+- `--support-diff <a.zip> <b.zip>` compares two anonymized Support Bundle archives read-only. Differences cover settings, System Health, source status and timing, and the change in the audit entry count. The comparison rejects unexpected archive paths and oversized entries. Add `--json` for structured output. The same comparison is available in Security & Transparency.
 - `--path-audit-json` inspects User and System `PATH` entries read-only, reporting duplicates, missing directories and shadowed developer binaries (including the `WindowsApps\python.exe` alias trap). Add `--privacy` to mask user paths and secrets.
 - `--venv-scan-json <dir>` scans a project tree read-only for Python `.venv`/`venv`/`conda-meta` environments (size, `pyvenv.cfg` version, project linkage) with `--privacy` path masking.
+
+Dev Space handles confirmed environment quarantine and grouped recovery. System reserves handles dead association review and command-value backup. The CLI commands above are read-only.
+
+In Updates → Source diagnostics → Local package configuration, an on-demand check displays selected WinGet JSON settings and policy flags, locally readable WinGet source overrides, Scoop buckets and cache, and a redacted Chocolatey summary. Packaged WinGet source state may be unavailable to the file inspector. Support Bundle excludes raw manager configuration and source URLs.
 - `--settings-validate <file.json>` validates a versioned Cleanup Studio settings backup (`schemaVersion: 1`) and exits `0` when clean or `2` on schema errors or secret-shaped values.
 - `--diagnose-sources` inventories supported tools and Python environments. Python environments and WSL distributions use ordinal labels in JSON. Text output gives environment counts. Omit `--json` for text. A detected executable does not guarantee that its server is reachable.
 - `--updates-json` checks WinGet and detected package managers. It can contact package indexes, accept WinGet source agreements and refresh manager caches. It does not install updates. Windows Update and the opt-in GitHub tracker are outside this command.

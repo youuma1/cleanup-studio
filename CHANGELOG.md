@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Dev Space and recovery:** select unlinked Python environments after inspecting their path and size. The app rechecks the selection and process state before quarantine. An interrupted group can be restored from its result card.
+- **System diagnostics:** review high-confidence dead HKCU associations and remove the confirmed command value after a verified .reg backup. Undo Center restores the value. Source diagnostics shows local WinGet, Scoop and Chocolatey configuration without querying remote feeds.
+- **Validation:** added copied-assembly PE/IL metadata inspection, a 30-cycle WebView2 soak option with LOH reporting, and isolated configuration, registry backup and recovery RPC cases.
+
 - **Sprint 13 quarantine & benchmark verification, SupportBundleDiff 2.0, Network/Wrapper hardening & monolith split:**
   - Hardened `PathAndVenvInspector.QuarantineUnlinkedEnv` for read-only files (`allowReadOnly: true`), `>= 260` extended-length paths, Cyrillic/spaces, junction refusal (`incomplete-scan`), partial-failure reporting and single-`GroupId` restore; clarified `StorageBench` (`Disk100kZeroByteFlat` vs cold/warm `Disk100kNonZero`).
   - Upgraded `SupportBundleDiff` 2.0 to diff `sources.json` and aggregated `recent-audit.json` counts (zero free text) and wired read-only *Compare support bundles* (`trust.bundleDiff`) into Trust Center.

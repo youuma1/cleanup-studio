@@ -1,0 +1,140 @@
+"""Check the S14 panels with synthetic demo data and browser DPI emulation."""
+import json
+import sys
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DEMO = (ROOT / 'docs/demo/index.html').as_uri()
+LANGS = ('en', 'ru', 'de', 'es', 'fr', 'zh-CN', 'ja', 'pt-BR', 'cs')
+THEMES = ('Dark', 'Light', 'Midnight', 'Graphite', 'AMOLED', 'High Contrast')
+SIZES = ((910, 512), (1280, 800), (1920, 1080), (3840, 2160))
+SCALES = (1, 1.25, 1.5, 1.75, 2, 2.25, 2.5)
+
+MEASURE = """selector=>{
+  const targets=[...document.querySelectorAll(selector)];
+  const context=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+  const rgb=color=>{
+    context.clearRect(0,0,1,1);
+    context.fillStyle=color;
+    context.fillRect(0,0,1,1);
+    return [...context.getImageData(0,0,1,1).data];
+  };
+  const lum=c=>c.slice(0,3).reduce((sum,v,i)=>{
+    v/=255;
+    return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
+  },0);
+  const visible=e=>e.getClientRects().length&&!e.closest('[inert]');
+  const overflow=targets.flatMap(e=>[e,...e.querySelectorAll('button,summary,small')])
+    .filter(e=>visible(e)&&e.scrollWidth>e.clientWidth+3).map(e=>e.innerText.slice(0,60));
+  if(document.documentElement.scrollWidth>innerWidth+2)overflow.push('document');
+  let minimum=Infinity, worst='';
+  for(const root of targets){
+    for(const node of root.querySelectorAll('small, p, summary, .entry b, button:not(:disabled)')){
+      if(!visible(node)||!node.textContent.trim())continue;
+      let bg=[255,255,255], layers=[];
+      for(let n=node;n;n=n.parentElement)layers.unshift(rgb(getComputedStyle(n).backgroundColor));
+      for(const layer of layers)bg=bg.map((c,i)=>c+(layer[i]-c)*layer[3]/255);
+      const a=lum(bg),b=lum(rgb(getComputedStyle(node).color));
+      const ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+      if(ratio<minimum){minimum=ratio;worst=node.textContent.trim().slice(0,60);}
+    }
+  }
+  return {overflow,minimum,worst};
+}"""
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel='msedge', headless=True)
+    stats = {theme: float('inf') for theme in THEMES}
+    for lang in LANGS:
+        labels = json.loads((ROOT / 'locales' / f'{lang}.json').read_text('utf8'))
+        page = browser.new_page(viewport=dict(width=1280, height=800), reduced_motion='reduce')
+        session = page.context.new_cdp_session(page)
+        page.goto(DEMO)
+        page.locator('[data-settings]').click()
+        page.locator('.lang-select').select_option(lang)
+
+        def click(label):
+            page.get_by_role('button', name=labels[label], exact=True).first.click()
+
+        def capture(name, focus=None):
+            if lang != 'en' or '--screenshots' not in sys.argv:
+                return
+            page.emulate_media(forced_colors='none')
+            page.evaluate("document.documentElement.dataset.theme='Dark'")
+            session.send('Emulation.clearDeviceMetricsOverride')
+            page.set_viewport_size(dict(width=1440, height=1000))
+            if focus:
+                page.locator(focus).evaluate("e=>e.scrollIntoView({block:'center'})")
+            page.screenshot(path=ROOT / 'docs/screenshots' / (name + '.png'), animations='disabled')
+
+        def sweep(selector):
+            expect(page.locator(selector).first).to_be_visible()
+            for theme in THEMES:
+                page.emulate_media(forced_colors='active' if theme == 'High Contrast' else 'none')
+                page.evaluate('t=>document.documentElement.dataset.theme=t', theme)
+                for width, height in SIZES:
+                    for scale in SCALES:
+                        session.send('Emulation.setDeviceMetricsOverride', {
+                            'width': width, 'height': height, 'deviceScaleFactor': scale, 'mobile': False,
+                        })
+                        result = page.evaluate(MEASURE, selector)
+                        context = (lang, theme, width, height, scale, selector)
+                        assert not result['overflow'], (context, result['overflow'])
+                        if result['minimum'] is not None:
+                            stats[theme] = min(stats[theme], result['minimum'])
+                            assert result['minimum'] >= 4.5, (context, result)
+            session.send('Emulation.clearDeviceMetricsOverride')
+            page.emulate_media(forced_colors='none')
+            page.set_viewport_size(dict(width=1280, height=800))
+
+        click('Dev Space')
+        page.locator('[data-venv-scan]').click()
+        choose = page.locator('[data-venv-results] input')
+        expect(choose.first).to_be_disabled()
+        expect(choose.last).not_to_be_checked()
+        expect(page.locator('[data-venv-move]')).to_be_disabled()
+        choose.last.focus()
+        page.keyboard.press('Space')
+        expect(choose.last).to_be_checked()
+        sweep('[data-venv-results]')
+        capture('dev-git', '[data-venv-results]')
+        page.locator('[data-venv-move]').click()
+        sweep('[data-venv-outcome]')
+        page.locator('[data-venv-restore]').click()
+        expect(page.locator('[data-venv-outcome]')).to_have_count(0)
+
+        click('Cleanup')
+        click('System reserves')
+        page.locator('[data-network-diag]').click()
+        page.locator('[data-dead-assoc]').click()
+        remove = page.locator('[data-association-remove]')
+        expect(remove).to_be_disabled()
+        page.locator('[data-dead-assoc-results] input').first.check()
+        sweep('[data-network-results], [data-dead-assoc-results]')
+        capture('system-readiness', '[data-network-results]')
+        remove.click()
+        page.locator('[data-dead-assoc-results]').get_by_role('button', name=labels['Undo Center']).click()
+
+        click('Apps')
+        click('Updates')
+        capture('updates')
+        config = page.locator('[data-package-config]')
+        config.locator('summary').click()
+        config.get_by_role('button', name=labels['Check'], exact=True).click()
+        expect(config).to_contain_text('Chocolatey')
+        sweep('[data-package-config]')
+        capture('update-sources', '[data-package-config]')
+
+        page.locator('[data-settings]').click()
+        click('Security & Transparency')
+        page.locator('[data-bundle-diff]').click()
+        sweep('[data-bundle-diff-results]')
+        capture('trust-diff', '[data-bundle-diff-results]')
+        page.close()
+        print('PASS Sprint 14 panels', lang, flush=True)
+    print('Minimum contrast by theme', {key: round(value, 3) for key, value in stats.items()})
+    print('PASS', len(LANGS)*len(THEMES)*len(SIZES)*len(SCALES), 'browser configurations per panel group')
+    browser.close()
