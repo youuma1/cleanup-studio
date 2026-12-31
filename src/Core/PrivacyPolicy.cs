@@ -29,7 +29,7 @@ internal static class PrivacyPolicy {
             throw new ArgumentException("Invalid card metrics.",nameof(input));
         var values=parts.EnumerateArray().Select(x=>x.GetInt64()).ToArray();
         if(values.Any(x=>x<0))throw new ArgumentException("Negative card value.",nameof(input));
-        return new {mode,bytes,count,seconds,parts=values};
+        return new Dictionary<string,object>{["mode"]=mode,["bytes"]=bytes,["count"]=count,["seconds"]=seconds,["parts"]=values};
     }
 
     internal static string Alias(string path,int index,bool directory=false){

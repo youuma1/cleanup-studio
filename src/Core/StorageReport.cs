@@ -41,12 +41,12 @@ internal static class StorageReport {
         // Only fixed section names and numbers survive private export.
         var rows=new List<object>();
         void Add(string section,string label,long bytes,long? allocated=null){
-            rows.Add(new {section,label=mask?"••••":label,bytes,allocated});
+            rows.Add(new Dictionary<string,object>{["section"]=section,["label"]=mask?"••••":label,["bytes"]=bytes,["allocated"]=allocated});
         }
         foreach(var d in drives)Add("Drive (used / total)",d.Letter+": "+d.Name,d.Used,d.Total);
-        if(disk!=null)rows.Add(new {section="X-Ray",label=mask?"••••":disk.RootPath,bytes=disk.Root.TotalBytes,
-            breakdown=disk.Totals.Breakdown,
-            note="Volume usage can include inaccessible system files, System Volume Information, pagefile.sys, hiberfil.sys and shadow copies. Logical sizes can differ from allocation."});
+        if(disk!=null)rows.Add(new Dictionary<string,object>{["section"]="X-Ray",["label"]=mask?"••••":disk.RootPath,["bytes"]=disk.Root.TotalBytes,
+            ["breakdown"]=disk.Totals.Breakdown,
+            ["note"]="Volume usage can include inaccessible system files, System Volume Information, pagefile.sys, hiberfil.sys and shadow copies. Logical sizes can differ from allocation."});
         if(diff!=null){
             Add("Snapshot Δ","",diff.Delta);
             foreach(var x in diff.Changes.Take(100))Add("Folder Δ",x.Path,x.Delta);

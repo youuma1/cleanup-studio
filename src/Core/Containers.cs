@@ -31,9 +31,13 @@ internal static class Containers {
             docker="unavailable";
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(6000);
-            using var p=new Process {StartInfo=new(exe,@"--host npipe:////./pipe/docker_engine system df"){
+            using var p=new Process {StartInfo=new(exe){
                 WorkingDirectory=Path.GetDirectoryName(exe),UseShellExecute=false,CreateNoWindow=true,
                 RedirectStandardOutput=true,RedirectStandardError=true}};
+            p.StartInfo.ArgumentList.Add("--host");
+            p.StartInfo.ArgumentList.Add("npipe:////./pipe/docker_engine");
+            p.StartInfo.ArgumentList.Add("system");
+            p.StartInfo.ArgumentList.Add("df");
             p.StartInfo.Environment.Clear();
             p.StartInfo.Environment["SystemRoot"]=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             try {
@@ -47,6 +51,6 @@ internal static class Containers {
             }catch(OperationCanceledException){if(!p.HasExited)p.Kill();token.ThrowIfCancellationRequested();}
             catch(Exception e) when(e is IOException or System.ComponentModel.Win32Exception){ System.Diagnostics.Debug.WriteLine(e.GetType().Name); }
         }
-        return new {disks=disks.Values,docker};
+        return new Dictionary<string,object>{["disks"]=disks.Values,["docker"]=docker};
     }
 }

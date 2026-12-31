@@ -132,7 +132,9 @@ internal static class TweakCatalog {
         foreach(var id in ids)Active(id);
         return ids;
     }
-    internal static string Export(string[] ids)=>JsonSerializer.Serialize(new {schema=1,catalog=1,ids=Validate(ids)});
+    internal static string Export(string[] ids)=>JsonSerializer.Serialize(new System.Collections.Generic.Dictionary<string,object>{
+        ["schema"]=1,["catalog"]=1,["ids"]=Validate(ids)
+    });
     internal static string[] Import(string json){
         if(json==null||Encoding.UTF8.GetByteCount(json)>32768)throw new InvalidDataException();
         using var doc=JsonDocument.Parse(json,new(){MaxDepth=2,AllowDuplicateProperties=false});

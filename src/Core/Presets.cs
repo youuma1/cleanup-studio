@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -20,7 +21,9 @@ internal sealed partial class Exclusions {
         if(State!=ExclusionStorageState.Ready)throw new IOException();
         var masks=TypedRules.Where(r=>r.Kind==ExclusionKind.Mask&&r.Path.StartsWith(profile,StringComparison.OrdinalIgnoreCase))
             .Select(r=>r.Path[profile.Length..]).Where(PortableMask).ToArray();
-        var data=JsonSerializer.SerializeToUtf8Bytes(new {version=1,theme=prefs.ThemeMode,language=prefs.Language??"auto",hidePhotos=prefs.HidePhotos,masks});
+        var data=JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string,object>{
+            ["version"]=1,["theme"]=prefs.ThemeMode,["language"]=prefs.Language??"auto",["hidePhotos"]=prefs.HidePhotos,["masks"]=masks
+        });
         if(data.Length>PresetLimit)throw new InvalidDataException();
         FileGuard.WriteNewExport(path,".json",stream=>stream.Write(data));
     }
