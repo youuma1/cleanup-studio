@@ -254,7 +254,7 @@ internal static class PathAndVenvInspector {
         string groupId=Guid.NewGuid().ToString("N");
         foreach(var f in entries){
             token.ThrowIfCancellationRequested();
-            store.QuarantineFile(f,QuarantineKind.DiskAnalyzer,groupId,token);
+            store.QuarantineFile(f,expectedHash:null,kind:QuarantineKind.DiskAnalyzer,cancel:token,groupId:groupId);
             movedBytes+=f.Length;
             movedFiles++;
         }
