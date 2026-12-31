@@ -54,7 +54,8 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
         ["total"]=source.Count,["rows"]=source.Skip(offset).Take(50).Select(map).ToArray()
     };
     object Node(DiskNode n)=>new JObj{["id"]=Register(n),["alias"]=Label(n.FullPath),["name"]=n.Name,["bytes"]=n.TotalBytes,["files"]=n.FileCount,
-        ["directories"]=n.DirectoryCount,["delta"]=n.DeltaBytes,["fresh"]=n.IsNew,["self"]=n.SelfBytes,["folder"]=true};
+        ["directories"]=n.DirectoryCount,["delta"]=n.DeltaBytes,["fresh"]=n.IsNew,["self"]=n.SelfBytes,["folder"]=true,
+        ["storageFlags"]=n.StorageFlags,["physical"]=n.TotalPhysical,["cloudBytes"]=n.TotalCloud};
     ProtectedPaths.ProtectedRootsSnapshot protectedSnapshot;
     internal ScanEntry Capture(Guid id){
         var location=Location(id);
@@ -74,8 +75,15 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     object FileRow(DiskFileItem f)=>new JObj{["kind"]=LargestFiles.Kind(f.FullPath),
         ["locked"]=f.Scanned is not {HasIdentity:true}||QuarantineStore.IsSystemRestoreTarget(f.FullPath)||ProtectedPaths.IsVirtualDiskPath(f.FullPath)||
         !(protectedSnapshot?.Complete??true)||ProtectedPaths.IsInProtectedVirtualDiskRoot(f.FullPath,protectedSnapshot?.Roots),["id"]=Register(f),["alias"]=Label(f.FullPath,false),["name"]=f.Name,["bytes"]=f.SizeBytes,
-        ["physical"]=f.PhysicalBytes>=0&&f.PhysicalBytes<f.SizeBytes?(long?)f.PhysicalBytes:null,["date"]=f.LastWriteUtc};
-    object Branch(DiskNode n,int offset)=>new JObj{["node"]=Node(n),["trail"]=Trail(n),["map"]=n.Treemap(48).Select(x=>x.Node!=null?Node(x.Node):new JObj{["id"]=x.kind,["bytes"]=x.bytes,["name"]=x.kind}).ToArray(),["page"]=Page(n.Children,offset,Node)};
+        ["physical"]=f.PhysicalBytes>=0&&f.PhysicalBytes<f.SizeBytes?(long?)f.PhysicalBytes:null,["date"]=f.LastWriteUtc,
+        ["storageFlags"]=(f.Scanned?.IsSparseOrCompressed==true?4:0)|
+            (f.Scanned!=null&&disk?.HardlinkIds?.Contains(f.Scanned.Id)==true?1:0)};
+    object Branch(DiskNode n,int offset)=>new JObj{["node"]=Node(n),["trail"]=Trail(n),["map"]=n.Treemap(48).Select(x=>x.Node!=null?Node(x.Node):new JObj{
+        ["id"]=x.kind,["bytes"]=x.bytes,["name"]=x.kind,
+        ["storageFlags"]=x.kind=="self"?n.SelfStorageFlags:n.Children.Skip(48).Aggregate(0,(flags,c)=>flags|c.StorageFlags),
+        ["physical"]=x.kind=="self"?n.SelfPhysical:n.Children.Skip(48).Sum(c=>c.TotalPhysical),
+        ["cloudBytes"]=x.kind=="self"?n.SelfCloud:n.Children.Skip(48).Sum(c=>c.TotalCloud)
+    }).ToArray(),["page"]=Page(n.Children,offset,Node)};
     object DevPage(int offset)=>Page(dev.Items,offset,a=>new JObj{["id"]=a.Id,["name"]=Path.GetFileName(Path.GetDirectoryName(a.Path)),
         ["needsGit"]=a.NeedsGit,["modified"]=a.Modified,["path"]=a.Path,["kind"]=a.Kind,["restore"]=a.Restore,["bytes"]=a.Bytes,["eligible"]=a.Recoverable,["partial"]=a.Partial,
         ["days"]=Math.Max(0,(int)(DateTime.UtcNow-a.Activity).TotalDays)});

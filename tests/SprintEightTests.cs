@@ -325,6 +325,17 @@ internal static class SprintEightTests {
             check(linked1&&linked2&&diskScan.Totals.HardlinkDuplicates==2&&diskScan.Totals.HardlinkSavedBytes==16384&&
                   diskScan.Totals.CloudOnly>=1&&diskScan.CloudFiles.Any(c=>c.Path.EndsWith("cloud-placeholder.dat",StringComparison.OrdinalIgnoreCase)),
                 "Disk X-Ray deduplicates NTFS hardlinks without double-counting physical bytes and isolates Offline placeholders");
+            check((diskScan.Root.StorageFlags&3)==3&&diskScan.HardlinkIds.Count==1,
+                "Disk X-Ray exposes hardlink and offline markers for the branch");
+            check(diskScan.Root.TotalPhysical==8192+diskScan.Totals.CloudPhysical&&
+                diskScan.Root.TotalCloud==diskScan.Totals.CloudLogical-diskScan.Totals.CloudPhysical,
+                "Disk X-Ray branch physical and cloud metadata preserve deduplication");
+            string sparseDir=Directory.CreateDirectory(Path.Combine(hlDir,"sparse")).FullName;
+            if(SparseTestHelper.TryCreateSparseGguf(Path.Combine(sparseDir,"sparse.gguf"),4*1024*1024)){
+                var sparse=DiskAnalyzer.Analyze(sparseDir,default,null,null,null,0,20,20,2);
+                check((sparse.Root.StorageFlags&4)!=0&&sparse.Root.TotalPhysical<sparse.Root.TotalBytes,
+                    "Disk X-Ray sparse marker reports allocated instead of logical size");
+            }
         }finally{
             try{File.SetAttributes(cloudFile,FileAttributes.Normal);}catch{}
         }

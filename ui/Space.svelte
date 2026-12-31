@@ -10,9 +10,10 @@
  import VirtualList from './VirtualList.svelte'
  import {call,perform} from './rpc'
  import {buildFilterMatcher,parseFilterQuery} from './filter-query'
+ import {markers,usageLabel} from './storage-markers'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
  type ExtStat={ext:string,bytes:number,files:number}
- type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,files?:number,directories?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,extensions?:ExtStat[]|null,ru?:string}
+ type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,storageFlags?:number,cloudBytes?:number,files?:number,directories?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,extensions?:ExtStat[]|null,ru?:string}
  type Artifact=Row & {modified?:string,git?:string,needsGit?:boolean,safe?:boolean,commit?:string,kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
  type Page<T>={total:number,rows:T[]}
  let map=$state<Row[]>([])
@@ -195,7 +196,8 @@
    query=hasSuffix?'':ext;kind='';minSize=0;minAgeDays=0
    extension=hasSuffix?ext:''
  }
- let tiles=$derived(tab===0&&!offset?map:tab===4?page.rows.map(r=>({...r,bytes:r.delta??0})):
+ let tiles=$derived(tab===0&&!offset&&!treeQuery.trim()?map:tab===4?page.rows.map(r=>({...r,bytes:r.delta??0})):
+   tab===0&&treeQuery.trim()?rows:
    tab===0||tab===5||tab===1&&!category?page.rows:[])
  let hasMap=$derived(tiles.some(r=>r.bytes>0))
  let current=$derived(trail.at(-1)),choice=$derived(rows.find(r=>r.id===selected))
@@ -510,14 +512,15 @@
  <div class={['xray-grid', { split: !!choice }]}>
  {#snippet rowEntry(r:Row,compact:boolean)}
   <div class={['entry', { chosen: selected===r.id, compact }]}>
-   <button class="item" aria-pressed={selected===r.id} title={title(r)} id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
+   <button class="item" aria-pressed={selected===r.id} title={r.storageFlags?title(r)+' · '+usageLabel(r,size):title(r)} id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
     {#if r.category||tab===4}
      <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={Math.max(0,Math.min(100,100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk?.branch.node.bytes)||1)))+'%'}/></svg>
     {/if}
     {#if r.date}<time>{new Date(r.date).toLocaleDateString(document.documentElement.lang)}</time>{/if}
     {#if r.fresh}<em class="delta-pill fresh">{t('New')}</em>{:else if r.delta}<em class={['delta-pill', { up: r.delta>0, down: r.delta<0 }]}>{signed(r.delta)}</em>{/if}
-    <b>{size(r.bytes)}{#if r.physical!=null&&r.physical<r.bytes} ({t('On disk')} {size(r.physical)}){/if}</b>
+    <b>{size(r.bytes)}{#if !r.folder&&r.physical!=null&&r.physical<r.bytes} ({t('On disk')} {size(r.physical)}){/if}</b>
+    {#if r.storageFlags}<small class="storage-marker" data-storage-marker>{markers(r.storageFlags)}</small>{/if}
    </button>
    {#if !compact&&selected===r.id&&tab>=2&&tab!==4&&!privacy&&!r.locked}
     <div class="file-actions">
@@ -704,6 +707,7 @@
  {offset+1}–{Math.min(count,offset+50)} / {count}<button aria-label={t("Next page")} disabled={!!busy||offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
 {/if}
 <style>
+ .storage-marker{grid-column:1/-1;color:var(--text);overflow-wrap:anywhere;white-space:normal;text-align:start}
  .venv-results{min-width:0;margin-block:8px;overflow-wrap:anywhere}
  .venv-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:8px;padding:6px 0}
  .venv-row small{display:block}
