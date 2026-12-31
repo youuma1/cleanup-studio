@@ -25,11 +25,13 @@ internal static class WorkspaceTests {
         var edgeExt=Directory.CreateDirectory(Path.Combine(root,"edge-ud","Profile 1","Extensions","edgeext999","2.0")).FullName;
         File.WriteAllText(Path.Combine(edgeExt,"manifest.json"),"""{"name":"Edge Helper","version":"2.0"}""");
         var ffProf=Directory.CreateDirectory(Path.Combine(root,"ff-profiles","default-release")).FullName;
-        File.WriteAllText(Path.Combine(ffProf,"extensions.json"),"""{"addons":[{"id":"uBlock@raymondhill.net","type":"extension","active":true,"version":"1.60","location":"app-profile","defaultLocale":{"name":"uBlock Origin"}},{"id":"builtin@mozilla.org","type":"extension","active":true,"version":"1.0","location":"app-builtin","defaultLocale":{"name":"BuiltIn"}}]}""");
+        File.WriteAllText(Path.Combine(ffProf,"extensions.json"),"""{"addons":[{"type":3},{"type":"extension","id":"fixture","defaultLocale":{"name":"Fallback"},"locales":[{"locales":["en","ru","fr","de","cs","ja","zh","pt","es"],"name":"Localized"}],"userPermissions":{"origins":["<all_urls>"],"permissions":["clipboardRead"]},"foreignInstall":true,"signedState":0},{"id":"uBlock@raymondhill.net","type":"extension","active":true,"version":"1.60","location":"app-profile","defaultLocale":{"name":"uBlock Origin"}},{"id":"builtin@mozilla.org","type":"extension","active":true,"version":"1.0","location":"app-builtin","defaultLocale":{"name":"BuiltIn"}}]}""");
         var browserExts=StartupManager.ScanBrowserExtensions(Path.Combine(root,"chrome-ud"),Path.Combine(root,"edge-ud"),Path.Combine(root,"ff-profiles"));
-        check(browserExts.Length==3&&browserExts.All(x=>x.Source==StartupSource.BrowserExtension&&!x.CanToggle)&&
+        check(browserExts.Length==4&&browserExts.All(x=>x.Source==StartupSource.BrowserExtension&&!x.CanToggle)&&
             browserExts.Any(x=>x.Name=="Safe Reader"&&x.Publisher=="Chrome")&&
             browserExts.Any(x=>x.Name=="Edge Helper"&&x.Publisher=="Edge")&&
+            browserExts.Any(x=>x.Name=="Localized"&&x.PermissionTags.Contains("all-sites")&&x.PermissionTags.Contains("clipboard")&&
+                x.PermissionTags.Contains("sideloaded")&&x.SignatureStatus=="unsigned"&&!x.CanToggle)&&
             browserExts.Any(x=>x.Name=="uBlock Origin"&&x.Publisher=="Firefox"),
             "Read-only browser extension scanner resolves Chrome/Edge/Firefox metadata and skips built-ins");
         var userTaskXml=Path.Combine(root,"user-task.xml");

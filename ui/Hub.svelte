@@ -148,6 +148,7 @@
  const wing=$derived(['winget','pins','history'].includes(tab))
  let showSystem=$state(false),hideMicrosoft=$state(false),groupByPublisher=$state(false)
  function permLabel(tag:string){
+  if(tag==='sideloaded')return t('Installed externally')
   if(tag==='all-sites')return t('Access to all websites')
   if(tag==='native')return t('Native messaging / debugger')
   if(tag==='tabs-history')return t('Tabs and browsing history')

@@ -161,6 +161,7 @@ namespace CleanupStudio {
                         set.Add("downloads");
                 }
             }
+            InspectArray("origins");
             InspectArray("permissions");
             InspectArray("host_permissions");
             InspectArray("optional_permissions");
@@ -259,7 +260,7 @@ namespace CleanupStudio {
                         foreach(var addon in addons.EnumerateArray()) {
                             if(found>=MaxPerBrowser)return;
                             if(addon.ValueKind!=JsonValueKind.Object)continue;
-                            if(!addon.TryGetProperty("type",out var tp) || tp.GetString()!="extension")continue;
+                            if(!addon.TryGetProperty("type",out var tp) || tp.ValueKind!=JsonValueKind.String || tp.GetString()!="extension")continue;
                             string loc=addon.TryGetProperty("location",out var l) && l.ValueKind==JsonValueKind.String ? l.GetString() : "";
                             if(loc is "app-builtin" or "app-system-defaults")continue;
                             string id=addon.TryGetProperty("id",out var idProp) && idProp.ValueKind==JsonValueKind.String ? idProp.GetString() : "";
@@ -270,7 +271,24 @@ namespace CleanupStudio {
                                dl.TryGetProperty("name",out var nm) && nm.ValueKind==JsonValueKind.String && !String.IsNullOrWhiteSpace(nm.GetString())) {
                                 name=nm.GetString().Trim();
                             }
+                            if(addon.TryGetProperty("locales",out var locales)&&locales.ValueKind==JsonValueKind.Array){
+                                foreach(var translation in locales.EnumerateArray()){
+                                    if(translation.ValueKind!=JsonValueKind.Object||!translation.TryGetProperty("locales",out var codes)||
+                                       codes.ValueKind!=JsonValueKind.Array||!translation.TryGetProperty("name",out var title)||
+                                       title.ValueKind!=JsonValueKind.String||string.IsNullOrWhiteSpace(title.GetString()))continue;
+                                    if(codes.EnumerateArray().Any(c=>c.ValueKind==JsonValueKind.String&&
+                                        string.Equals(c.GetString()?.Split('-')[0],L.Code.Split('-')[0],StringComparison.OrdinalIgnoreCase))){
+                                        name=title.GetString();break;
+                                    }
+                                }
+                            }
                             if(String.IsNullOrWhiteSpace(name))continue;
+                            name=SupportDiagnostics.DisplayLine(name);
+                            ClassifyExtensionPermissions(addon.TryGetProperty("userPermissions",out var grants)&&grants.ValueKind==JsonValueKind.Object?grants:addon,
+                                out var tags,out var risk);
+                            bool foreign=addon.TryGetProperty("foreignInstall",out var side)&&side.ValueKind==JsonValueKind.True;
+                            bool unsigned=addon.TryGetProperty("signedState",out var state)&&state.ValueKind==JsonValueKind.Number&&
+                                state.TryGetInt32(out int signed)&&signed is -1 or 0;
                             target.Add(new StartupItem {
                                 Name=name,
                                 ApprovedValueName=id,
@@ -280,7 +298,9 @@ namespace CleanupStudio {
                                 ExecutablePath="",
                                 ResolvedPath="",
                                 Publisher="Firefox",
-                                SignatureStatus="unchecked",
+                                PermissionTags=foreign?[..tags,"sideloaded"]:tags,
+                                PermissionRisk=foreign||unsigned?"high":risk,
+                                SignatureStatus=unsigned?"unsigned":"unchecked",
                                 Enabled=active,
                                 FileExists=true,
                                 RequiresAdmin=false,
