@@ -1190,5 +1190,6 @@
   "No confident match": "Bez spolehlivé shody",
   "Space action plan": "Plán uvolnění místa",
   "Overlap": "Překryvy",
-  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Poslední kontroly bez sdílených a neověřených souborů. Místo zatím nebylo uvolněno."
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Poslední kontroly bez sdílených a neověřených souborů. Místo zatím nebylo uvolněno.",
+  "Secure Boot": "Zabezpečené spouštění"
 }

@@ -98,7 +98,7 @@ internal static class Cli {
                 var diag=SupportDiagnostics.Collect(
                     Program.BuildVersion,inputs?.Distribution??DetectDistribution(),AppSettings.IsPortable,
                     env:inputs?.ProbeEnv,winGetAvailable:inputs?.WinGetAvailable);
-                var health=SystemHealth.Inspect(default,includeDiskMeasure:false);
+                var health=SystemHealth.Inspect(default,includeDiskMeasure:false,reader:inputs==null?null:(_,_)=>null);
                 var recentAudit=new AuditLogStore(local).Load(privacy:false);
                 int rulesCount=new HistoryFile<Shell.Filter>(AppSettings.AppDataDirectory(local),"cleanup-filters.json").Load().Count;
                 SupportBundle.WriteZip(Path.GetFullPath(bundlePath),new SupportBundle.Inputs(

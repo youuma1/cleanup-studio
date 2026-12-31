@@ -11,7 +11,7 @@
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
  type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean}}
- type HealthReport={elevated:boolean,reboot:{cbsPending:boolean,windowsUpdatePending:boolean,pendingFileRenames:number,anyPending:boolean},defender:{status:string,signatureVersion:string,ageDays:number|null,realTimeEnabled:boolean|null},drives:{device:string,mediaType:string,status:string,wearPercent:number|null,tempC:number|null,note:string|null}[],stores:{name:string,status:string,bytes:number|null,guidance:string}[]}
+ type HealthReport={secureBoot:string,powerPlan:string,elevated:boolean,reboot:{cbsPending:boolean,windowsUpdatePending:boolean,pendingFileRenames:number,anyPending:boolean},defender:{status:string,signatureVersion:string,ageDays:number|null,realTimeEnabled:boolean|null},drives:{device:string,mediaType:string,status:string,wearPercent:number|null,tempC:number|null,note:string|null}[],stores:{name:string,status:string,bytes:number|null,guidance:string}[]}
  type BrowserProfile={browser:string,profile:string,running:boolean,bytes:number,files:number,caches:string[],protectedData:string[]}
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,systemFreeBytes?:number,indexStale?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[],health?:HealthReport,browsers?:BrowserProfile[]}
  type UpdateResult={stillOffered?:boolean,id?:string,key?:string,name:string,manager?:string,fromVersion?:string,toVersion?:string,state:string,code?:number,reason?:string,retryable?:boolean,detail?:string|null,success?:boolean}
@@ -855,6 +855,10 @@
      <strong>{t('System health')}</strong>
      <span class={['pill-badge',{warn:data.health.reboot.anyPending}]}>{data.health.reboot.anyPending?t('Pending reboot'):t('No reboot pending')}</span>
     </div>
+    <div class="entry">
+     <b>{t('Secure Boot')}</b><span>{t(data.health.secureBoot)}</span>
+    </div>
+    <div class="entry"><b>{t('Power plan')}</b><span>{t(data.health.powerPlan)}</span></div>
     <div class="entry">
      <div class="text"><b>{t('Defender signatures')}</b>{#if data.health.defender.signatureVersion}<p>{data.health.defender.signatureVersion}</p>{/if}</div>
      <span>{t(data.health.defender.status)}{#if data.health.defender.ageDays!=null}{' · '+data.health.defender.ageDays+t(' days')}{/if}</span>

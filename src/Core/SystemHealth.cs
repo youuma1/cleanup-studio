@@ -39,39 +39,26 @@ internal static class SystemHealth {
         [property: JsonPropertyName("reboot")] PendingRebootInfo Reboot,
         [property: JsonPropertyName("defender")] DefenderHealthInfo Defender,
         [property: JsonPropertyName("drives")] DriveHealthInfo[] Drives,
-        [property: JsonPropertyName("stores")] StoreInfo[] Stores);
+        [property: JsonPropertyName("stores")] StoreInfo[] Stores,
+        [property: JsonPropertyName("secureBoot")] string SecureBoot,
+        [property: JsonPropertyName("powerPlan")] string PowerPlan);
 
     internal static PendingRebootInfo ReadPendingReboot(Func<string,string,object> regReader=null){
-        object ReadVal(string subKey,string name){
-            if(regReader!=null)return regReader(subKey,name);
-            try{
-                using var view=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,RegistryView.Registry64);
-                using var k=view.OpenSubKey(subKey,false);
-                if(k==null)return null;
-                return name==null?true:k.GetValue(name);
-            }catch{return null;}
-        }
-        bool cbs=ReadVal(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending",null)!=null;
-        bool wu=ReadVal(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired",null)!=null;
+        regReader??=ReadValue;
+        bool cbs=regReader(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending",null)!=null;
+        bool wu=regReader(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired",null)!=null;
         int renames=0;
-        var raw=ReadVal(@"SYSTEM\CurrentControlSet\Control\Session Manager","PendingFileRenameOperations");
+        var raw=regReader(@"SYSTEM\CurrentControlSet\Control\Session Manager","PendingFileRenameOperations");
         if(raw is string[] arr)renames=arr.Count(s=>!string.IsNullOrWhiteSpace(s));
         return new PendingRebootInfo(cbs,wu,renames);
     }
 
     internal static DefenderHealthInfo ReadDefender(DateTime? nowUtc=null,Func<string,string,object> regReader=null){
-        object ReadVal(string subKey,string name){
-            if(regReader!=null)return regReader(subKey,name);
-            try{
-                using var view=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,RegistryView.Registry64);
-                using var k=view.OpenSubKey(subKey,false);
-                return k?.GetValue(name);
-            }catch{return null;}
-        }
-        string sigVer=ReadVal(@"SOFTWARE\Microsoft\Windows Defender\Signature Updates","AVSignatureVersion") as string
-            ??ReadVal(@"SOFTWARE\Microsoft\Windows Defender\Signature Updates","ASSignatureVersion") as string;
+        regReader??=ReadValue;
+        string sigVer=regReader(@"SOFTWARE\Microsoft\Windows Defender\Signature Updates","AVSignatureVersion") as string
+            ??regReader(@"SOFTWARE\Microsoft\Windows Defender\Signature Updates","ASSignatureVersion") as string;
         int? ageDays=null;
-        var updatedObj=ReadVal(@"SOFTWARE\Microsoft\Windows Defender\Signature Updates","SignaturesLastUpdated");
+        var updatedObj=regReader(@"SOFTWARE\Microsoft\Windows Defender\Signature Updates","SignaturesLastUpdated");
         if(updatedObj is byte[] bytes&&bytes.Length==8){
             long ft=BitConverter.ToInt64(bytes,0);
             if(ft>0&&ft<=2650467743999999999L){
@@ -82,7 +69,7 @@ internal static class SystemHealth {
             }
         }
         bool? rtEnabled=null;
-        var disableRt=ReadVal(@"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection","DisableRealtimeMonitoring");
+        var disableRt=regReader(@"SOFTWARE\Microsoft\Windows Defender\Real-Time Protection","DisableRealtimeMonitoring");
         if(disableRt is int d)rtEnabled=d==0;
         string status=string.IsNullOrWhiteSpace(sigVer)?"Unavailable":
             rtEnabled==false?"Disabled":
@@ -125,14 +112,31 @@ internal static class SystemHealth {
         return list.ToArray();
     }
 
-    internal static Report Inspect(CancellationToken token,bool includeDiskMeasure=true){
-        bool elevated=SystemStorageAnalyzer.IsElevated();
-        var reboot=ReadPendingReboot();
-        var defender=ReadDefender();
-        var drives=ReadDriveHealth();
+    static object ReadValue(string subKey,string name){
+        try{
+            using var view=RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,RegistryView.Registry64);
+            using var key=view.OpenSubKey(subKey,false);
+            if(key==null)return null;
+            return name==null?true:key.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Security.SecurityException){return null;}
+    }
+
+    internal static Report Inspect(CancellationToken token,bool includeDiskMeasure=true,Func<string,string,object> reader=null){
+        bool fixture=reader!=null;
+        reader??=ReadValue;
+        bool elevated=!fixture&&SystemStorageAnalyzer.IsElevated();
+        var reboot=ReadPendingReboot(reader);
+        var defender=ReadDefender(regReader:reader);
+        var drives=fixture?Array.Empty<DriveHealthInfo>():ReadDriveHealth();
+        string boot=reader(@"SYSTEM\CurrentControlSet\Control\SecureBoot\State","UEFISecureBootEnabled") switch{
+            1=>"Enabled",0=>"Disabled",_=>"Unavailable"};
+        string power=(reader(@"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes","ActivePowerScheme") as string)?.ToLowerInvariant() switch{
+            "381b4222-f694-41f0-9685-ff5bb260df2e"=>"Balanced",
+            "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"=>"High performance",
+            "a1841308-3541-4fab-bc81-f71556f20b4a"=>"Power saver",_=>"Unknown"};
         var stores=new List<StoreInfo>();
         string win=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        if(includeDiskMeasure&&!string.IsNullOrEmpty(win)){
+        if(!fixture&&includeDiskMeasure&&!string.IsNullOrEmpty(win)){
             var swDist=SystemStorageAnalyzer.Measure(Path.Combine(win,@"SoftwareDistribution\Download"),"SoftwareDistribution","Windows Update download cache",true,token);
             stores.Add(new StoreInfo("SoftwareDistribution",swDist.status,swDist.bytes,"Managed by Windows Update service."));
             var doCache=SystemStorageAnalyzer.Measure(Path.Combine(win,@"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache"),"Delivery Optimization","Peer update cache",true,token);
@@ -142,6 +146,6 @@ internal static class SystemHealth {
             "Manual check only: Dism /Online /Cleanup-Image /AnalyzeComponentStore (never run automatically)."));
         stores.Add(new StoreInfo("System Restore",elevated?"Available":"Requires administrator",null,
             "Managed via Windows System Protection (vssadmin list shadowstorage)."));
-        return new Report(elevated,reboot,defender,drives,stores.ToArray());
+        return new Report(elevated,reboot,defender,drives,stores.ToArray(),boot,power);
     }
 }

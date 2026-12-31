@@ -1190,5 +1190,6 @@
   "No confident match": "无法可靠匹配",
   "Space action plan": "空间释放计划",
   "Overlap": "重叠",
-  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "仅统计最近扫描，排除共享和未验证的文件。尚未释放空间。"
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "仅统计最近扫描，排除共享和未验证的文件。尚未释放空间。",
+  "Secure Boot": "安全启动"
 }

@@ -1190,5 +1190,6 @@
   "No confident match": "No confident match",
   "Space action plan": "Space action plan",
   "Overlap": "Overlap",
-  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Latest scans only. Shared and unverified files are excluded. Nothing has been freed."
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.",
+  "Secure Boot": "Secure Boot"
 }

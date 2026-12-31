@@ -1190,5 +1190,6 @@
   "No confident match": "Keine eindeutige Zuordnung",
   "Space action plan": "Speicherplatz freigeben",
   "Overlap": "Überschneidungen",
-  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Letzte Scans ohne gemeinsame und ungeprüfte Dateien. Noch kein Speicher freigegeben."
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Letzte Scans ohne gemeinsame und ungeprüfte Dateien. Noch kein Speicher freigegeben.",
+  "Secure Boot": "Sicherer Start"
 }

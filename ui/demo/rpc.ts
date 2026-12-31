@@ -93,7 +93,7 @@ const caches=([
 ] as const).map(([id,name,group],i)=>({
  name:String(name),id:String(id),group,files:id==='bin'?[]:[String(name)],direct:id!=='user-temp-files',count:245*(i+1),enabled:true,selected:id!=='bin',status:'Ready',bytes:id==='bin'?GB/2:GB*(3-i)
 }))
-const downloads=['Setup.exe','Studio.msi','Tools.exe'].map((name,i)=>({name,id:'download'+i,ext:name.slice(-4),
+const downloads=['Setup.exe','Studio.msi','Tools.exe'].map((name,i)=>({name,match:['current','older',''][i],id:'download'+i,ext:name.slice(-4),
  category:'installer',ageDays:38+i,date:ago(38+i),bytes:(i+1)*GB}))
 const projects=['node_modules','target','bin'].map((name,i)=>({name,id:'dev'+i,kind:name,path:'C:\\Build\\'+name,
  restore:['npm ci','cargo build','dotnet build'][i],bytes:(3+i)*GB,eligible:GB,days:50,partial:false}))
@@ -601,7 +601,7 @@ async function dispatch(method:string,p:Params){
    if(p.tab==='undo')return undoEntries.filter(available)
    if(p.tab==='storage')return {
      ...system,worker:'',rows:[],
-     health:{
+     health:{secureBoot:'Enabled',powerPlan:'Balanced',
        elevated:false,
        reboot:{cbsPending:false,windowsUpdatePending:false,pendingFileRenames:0,anyPending:false},
        defender:{status:'Healthy',signatureVersion:'1.423.180.0',ageDays:0,realTimeEnabled:true},

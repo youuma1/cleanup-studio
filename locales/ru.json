@@ -1190,5 +1190,6 @@
   "No confident match": "Нет уверенного совпадения",
   "Space action plan": "План освобождения места",
   "Overlap": "Пересечения",
-  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "По последним сканам, без общих и непроверенных файлов. Место ещё не освобождено."
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "По последним сканам, без общих и непроверенных файлов. Место ещё не освобождено.",
+  "Secure Boot": "Безопасная загрузка"
 }

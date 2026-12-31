@@ -55,7 +55,10 @@ internal static class SprintEightTests {
         check(smart.Length==3&&smart[0].WearPercent==7&&smart[0].TempC==41&&
               smart[1].Status=="Warning"&&smart[2].WearPercent==null&&smart[2].TempC==null,
             "SystemHealth.ParseSmartSummary parses valid metrics and ignores out-of-range values");
-        var liveHealth=SystemHealth.Inspect(default,includeDiskMeasure:false);
+        var liveHealth=SystemHealth.Inspect(default,false,(_,key)=>key switch{
+            "UEFISecureBootEnabled"=>1,"ActivePowerScheme"=>"381b4222-f694-41f0-9685-ff5bb260df2e",_=>null});
+        check(liveHealth.SecureBoot=="Enabled"&&liveHealth.PowerPlan=="Balanced"&&SystemHealth.Inspect(default,false,(_,_)=>null).SecureBoot=="Unavailable",
+            "Missing platform evidence is not a disabled Secure Boot flag");
         string healthWire=JsonSerializer.Serialize(liveHealth);
         check(liveHealth.Stores.Any(s=>s.Name=="WinSxS"&&s.Guidance.Contains("AnalyzeComponentStore",StringComparison.Ordinal))&&
               healthWire.Contains("\"reboot\"",StringComparison.Ordinal)&&
