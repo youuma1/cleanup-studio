@@ -159,6 +159,7 @@ internal static class Live {
         Exception failure=null;
         bool complete=false;
         var thread=new Thread(()=>{
+            System.Diagnostics.Process browserProcess=null;
             try{
                 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
@@ -173,6 +174,10 @@ internal static class Live {
                         using var process=System.Diagnostics.Process.GetCurrentProcess();
                         var window=shell.Handle;
                         var current=web;
+                        if(!string.Equals(Path.GetFullPath(current.Environment.UserDataFolder),Path.Combine(profile,"WebView"),StringComparison.OrdinalIgnoreCase))
+                            throw new Exception("Renderer profile must be isolated");
+                        browserProcess=System.Diagnostics.Process.GetProcessById((int)current.BrowserProcessId);
+                        _=browserProcess.SafeHandle;
                         GC.Collect();GC.WaitForPendingFinalizers();
                         process.Refresh();
                         int startHandles=process.HandleCount;
@@ -228,6 +233,17 @@ internal static class Live {
                 Application.Run();
                 if(shell.Handle!=0)throw new Exception("Test window survived shutdown");
             }catch(Exception ex){failure=ex;complete=false;}
+            finally{
+                if(browserProcess!=null){
+                    try{
+                        if(!browserProcess.WaitForExit(30000)&&failure==null){
+                            failure=new TimeoutException("Isolated WebView2 browser did not exit after renderer soak.");
+                            complete=false;
+                        }
+                    }catch(Exception ex){failure??=ex;complete=false;}
+                    finally{browserProcess.Dispose();}
+                }
+            }
         }){IsBackground=true};
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
