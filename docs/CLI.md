@@ -65,6 +65,10 @@ Options:
 
 Use an existing folder on a local fixed drive. Report, scan JSON and preset exports write to an exclusive temporary file in that folder, flush it, then rename it without replacing an existing file. A competing writer keeps its file. A process crash can leave a temporary file containing report data. Use a private folder and choose `--privacy` before sharing. Dates, byte totals and row counts remain visible.
 
+### Local development build (unreleased)
+
+With `--updates-json --privacy`, package environment labels are omitted and source environment lists are empty. The CLI support bundle excludes system event counts. In the desktop app you can opt in to sharing counts for the last 30 days when saving a bundle. No event messages or dumps are included. Managed updates for Go, Poetry and vcpkg require interactive confirmation in the app.
+
 ### Support diagnostics & Support Bundle (`--support-diagnostics`, `--support-bundle`)
 
 ```powershell

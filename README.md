@@ -99,6 +99,8 @@ After a scan, [save the checked categories](docs/screenshots/cleanup-selection.p
 
 ## What Cleanup Studio does
 
+**Local preview, unreleased.** Open the [space action plan](docs/screenshots/space-plan.png) after running scans. It counts identified files once across sources and leaves hard links and cloud-only files out of the estimate. [Installer matches](docs/screenshots/installers.png) are hints only. [Platform checks](docs/screenshots/system-readiness.png) run on request.
+
 | Module | Highlights |
 | --- | --- |
 | **Disk X-Ray & Forecast** | SSD/NVMe-aware parallel directory walk (sequential on HDD/USB), HiDPI Treemap & Sunburst, logical vs. physical (`PhysicalBytes`) sparse/compressed sizes, OneDrive cloud-placeholder protection, real file/folder counts on `StorageSpectrum`, top-12 extension chips inside `Other`, largest-files filters (type/size/extension/age), **“Find duplicates here”** pivot, **“Where did my space go?”** snapshot diffs (tracking both grown and shrunken folders), and outlier-resistant **Theil-Sen** Storage Forecast. |

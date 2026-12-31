@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added a read-only space plan that combines recent file selections by identity. Unidentified files, hard links and cloud placeholders are excluded from the estimate.
+- Smart Downloads accepts a chosen folder and compares installer versions without selecting files. Firefox extension inventory now reports more permissions and external installs.
+- System health shows Secure Boot and power settings. Optional checks read TPM, BitLocker protection, driver providers and dates, and aggregate event counts. Only an explicit desktop opt-in shares counts in a support bundle.
+- Added individually confirmed Go, Poetry self-update and vcpkg commands with version rechecks. Redacted environment labels in private update exports and removed free-form audit details from support bundles.
+- Added isolated RPC, storage and privacy checks and browser contrast tests for the space plan.
+
 - **Sprint 8 flagship maturity, diagnostics & size diet:**
   - **System Health & Browser Profile Inspector (read-only):** added a read-only System Health card in System Storage (`Pending Reboot` across CBS / Windows Update / `PendingFileRenameOperations`, Microsoft Defender real-time & signature age, drive SMART/health with honest `Requires administrator` fallback under `asInvoker`, `SoftwareDistribution` / `Delivery Optimization` / `WinSxS` / `System Restore` status and manual guidance without auto-running `DISM`/`SFC`); added per-profile read-only breakdown for Chrome, Edge, Brave, Vivaldi, Opera/Opera GX and Firefox caches (`Cache`, `Code Cache`, `GPUCache`, `DawnCache`, `ShaderCache`, `Service Worker\CacheStorage` / `cache2`) with explicit **Protected data** badges (cookies, passwords, history, bookmarks, extensions never opened) and live running-browser detection.
   - **Anonymized Support Bundle:** added UI preview + `.zip` export in Trust Center (`trust.bundle`) and `--support-bundle <file.zip> [--silent]` in the CLI (`summary.txt`, `sources.json`, `settings-redacted.json`, `recent-audit.json`, `system-health.json`) with deterministic timestamps and hard redaction of user paths, usernames, hostnames and secrets (`[REDACTED]`).
