@@ -100,6 +100,9 @@ internal static class SprintEightTests {
             new AuditEntry{Utc="2026-12-31T00:00:00Z",Kind="cleanup",Count=3,Bytes=4096,Status="ok",Reversible=true,
                 Detail=$"Cleaned C:\\Users\\{secretUser}\\Temp with ghp_1234567890abcdef123456 Bearer secret.jwt.token api_key=topsecret on {secretHost}"}
         };
+        string[] canaries=["fixture@unit.invalid","hf_abcdef1234567890","S-1-5-21-111-222-333-444","sk-abcdef1234567890","Bearer secret.jwt.token"];
+        foreach(string value in canaries)
+            check(!SupportBundle.ScrubSecrets(value,sbEnv,secretUser,secretHost).Contains(value),"Support export rejects synthetic identity");
         var bundleInputs=new SupportBundle.Inputs("2.4.0","Lite",true,new AppSettings.SettingsData{ThemeMode="Dark",Language="ru"},
             diag,liveHealth,audit,4,2,sbEnv,secretUser,secretHost);
         string zipPath=Path.Combine(root,"support-bundle.zip");
