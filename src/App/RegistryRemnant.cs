@@ -141,6 +141,12 @@ internal sealed partial class Shell {
             return new Remnant(key,command,"","association");
         }
 
+        if(key.StartsWith(LeftoverScanner.ShellNewPrefix,StringComparison.Ordinal)&&key.EndsWith(LeftoverScanner.ShellNewSuffix,StringComparison.Ordinal)){
+            var ext=key[LeftoverScanner.ShellNewPrefix.Length..^LeftoverScanner.ShellNewSuffix.Length];
+            if(valLine!="\"NullFile\"=\"\""||!LeftoverScanner.ShellNewValueAllowed(ext,false,1,0,true))throw new FormatException();
+            return new Remnant(key,"","NullFile","shellnew");
+        }
+
         // Case 1: App Paths default value: @="C:\\..."
         if(key.StartsWith(AppPathsKeyPrefix,StringComparison.Ordinal)){
             if(!valLine.StartsWith("@=\"",StringComparison.Ordinal)||!valLine.EndsWith('"')||valLine.Length<=4)throw new FormatException();
@@ -192,6 +198,10 @@ internal sealed partial class Shell {
             ?Registry.CurrentUser.CreateSubKey(r.Key,true)
             :Registry.CurrentUser.OpenSubKey(r.Key,true);
         if(key==null||ReadReg(row.Key,backup)!=r||r.Kind=="association"&&(key.SubKeyCount!=0||key.ValueCount!=0))return "conflict";
+        if(r.Kind=="shellnew"){
+            var ext=r.Key[LeftoverScanner.ShellNewPrefix.Length..^LeftoverScanner.ShellNewSuffix.Length];
+            if(key.ValueCount!=0||key.SubKeyCount!=0||LeftoverScanner.ShellNewMachineRegistered(ext))return "conflict";
+        }
         if(r.Kind=="install"){
             if(key.ValueCount!=0||key.SubKeyCount!=0)return "conflict";
         }else{
@@ -232,8 +242,12 @@ internal sealed partial class Shell {
         token.ThrowIfCancellationRequested();
         FileGuard.ValidateSettingsDirectory(folder);
         using var key=Registry.CurrentUser.OpenSubKey(r.Key,true);
-        if(!Matches(key,r))return false;
-        BackupValue(r,path,()=>Matches(key,r),()=>key.DeleteValue(r.ValueName,true),sha=>{
+        bool StillMatches()=>r.Kind=="shellnew"
+            ?LeftoverScanner.ShellNewValueAllowed(key,r.Key[LeftoverScanner.ShellNewPrefix.Length..^LeftoverScanner.ShellNewSuffix.Length],
+                LeftoverScanner.ShellNewMachineRegistered(r.Key[LeftoverScanner.ShellNewPrefix.Length..^LeftoverScanner.ShellNewSuffix.Length]))
+            :Matches(key,r);
+        if(!StillMatches())return false;
+        BackupValue(r,path,StillMatches,()=>key.DeleteValue(r.ValueName,true),sha=>{
             var log=regHistory.Load();
             log.Add(id,new(DateTime.UtcNow,sha));
             regHistory.Save(log);

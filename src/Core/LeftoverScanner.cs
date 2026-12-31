@@ -38,7 +38,7 @@ namespace CleanupStudio {
     }
 
     internal sealed record DeadShortcutEntry(ScanEntry Shortcut,string TargetPath);
-    internal sealed record ShellNewRow(string extension,string kind);
+    internal sealed record ShellNewRow(string extension,string kind,bool canDisable=false,string signature=null,string publisher=null);
 
         internal sealed record DeadAssociationEntry(string Kind,string Name,string SubKey,string TargetPath,string Command=null);
 
@@ -53,6 +53,23 @@ namespace CleanupStudio {
             return kind==null?null:new(extension,kind);
         }
 
+        internal const string ShellNewPrefix=@"Software\Classes\";
+        internal const string ShellNewSuffix=@"\ShellNew";
+        internal static bool ShellNewValueAllowed(string extension,bool machineRegistered,int values,int subkeys,bool emptyString)=>
+            !machineRegistered&&values==1&&subkeys==0&&emptyString&&
+            ClassifyShellNew(extension,["NullFile"])!=null&&
+            extension.ToLowerInvariant() is not (".rtf" or ".bmp" or ".contact" or ".folder" or ".searchconnector" or ".website" or ".zip" or ".cab" or ".theme" or ".reg" or ".msc" or ".exe" or ".com" or ".bat" or ".cmd" or ".ps1");
+
+        internal static bool ShellNewValueAllowed(RegistryKey key,string extension,bool machineRegistered)=>
+            key!=null&&ShellNewValueAllowed(extension,machineRegistered,key.ValueCount,key.SubKeyCount,
+                key.GetValue("NullFile",null,RegistryValueOptions.DoNotExpandEnvironmentNames) is "" &&
+                key.GetValueKind("NullFile")==RegistryValueKind.String);
+
+        internal static bool ShellNewMachineRegistered(string extension){
+            using var key=Registry.LocalMachine.OpenSubKey(ShellNewPrefix+extension);
+            return key!=null;
+        }
+
         internal static ShellNewRow[] InspectShellNew(CancellationToken token){
             var rows=new List<ShellNewRow>();
             using var user=Registry.CurrentUser.OpenSubKey(@"Software\Classes");
@@ -64,8 +81,34 @@ namespace CleanupStudio {
                 if(builtIn!=null)continue;
                 using var item=user.OpenSubKey(name+@"\ShellNew");
                 var row=ClassifyShellNew(name,item?.GetValueNames()??[]);
-                if(row!=null)rows.Add(row);
+                if(row!=null){
+                    var sig=row.kind=="Command"&&item.GetValue("Command",null,RegistryValueOptions.DoNotExpandEnvironmentNames) is string command&&
+                        TryExtractCommandExecutable(command,out var executable)?ShellTargetSignatures.Inspect(executable,token):default;
+                    rows.Add(row with {canDisable=ShellNewValueAllowed(item,name,ShellNewMachineRegistered(name)),signature=sig.Status,publisher=sig.Publisher});
+                }
                 if(rows.Count>=128)break;
+            }
+            return rows.ToArray();
+        }
+
+        internal sealed record SendToRow(string name,string signature,string publisher);
+        internal static SendToRow[] InspectSendTo(string root,CancellationToken token){
+            if(string.IsNullOrEmpty(root)||!FileGuard.IsAbsoluteDrivePath(root)||!IsFixedReadyDrive(root)||!FileGuard.SafeDirectory(root))return [];
+            var rows=new List<SendToRow>();
+            foreach(var path in Directory.EnumerateFiles(FileGuard.NativePath(root),"*.lnk").Take(128)){
+                token.ThrowIfCancellationRequested();
+                string name=SupportDiagnostics.DisplayLine(Path.GetFileName(path));
+                try{
+                    using var opened=FileGuard.OpenRegularRead(path);
+                    if(opened.Stream.Length is <76 or >262144)continue;
+                    var data=new byte[opened.Stream.Length];
+                    opened.Stream.ReadExactly(data);
+                    if(!TryResolveLocalShortcutTarget(data,out var target))continue;
+                    var signature=ShellTargetSignatures.Inspect(target,token);
+                    rows.Add(new(name,signature.Status,signature.Publisher));
+                }catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception){
+                    rows.Add(new(name,"Unknown",null));
+                }
             }
             return rows.ToArray();
         }

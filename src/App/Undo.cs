@@ -43,7 +43,7 @@ internal sealed partial class Shell {
             foreach(var pair in regHistory.Load()){
                 try{
                     var r=ReadReg(pair.Key,pair.Value);
-                    rows.Add(new("reg",pair.Key,Path.GetFileName(r.Key),pair.Value.Utc));
+                    rows.Add(new("reg",pair.Key,Path.GetFileName(r.Kind=="shellnew"?Path.GetDirectoryName(r.Key):r.Key),pair.Value.Utc));
                 }catch(Exception e) when(e is IOException or FormatException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){continue;}
             }
             foreach(var pair in aiRelocationLog.Load()){
