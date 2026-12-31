@@ -3,6 +3,16 @@ using System.Threading;
 using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 internal sealed partial class Shell {
+    internal static JObj BrowserRow(BrowserProfileInspector.ProfileInfo b,int i,bool privacy)=>new JObj{
+            ["browser"]=b.Browser,
+            ["profile"]=privacy?$"Profile #{i+1}":b.ProfileName,
+            ["running"]=b.Running,
+            ["bytes"]=b.CleanableCacheBytes,
+            ["files"]=b.CacheFiles,
+            ["caches"]=b.CacheFoldersFound,
+            ["protectedData"]=b.ProtectedDataPresent
+        };
+
     internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Preview, Footprint, Move, Toggle, Pin, Skip, Unpin, Remove }
     internal sealed record HubPlan(Guid Id,long ExpiresAtMs,HubAction Action,object[] Rows){
         internal bool IsExpired(long nowMs)=>ExpiresAtMs<=nowMs;
@@ -118,15 +128,7 @@ internal sealed partial class Shell {
                 ["storage"]=SystemStorageAnalyzer.Explain(token),
                 ["readiness"]=Readiness.Check(),
                 ["health"]=SystemHealth.Inspect(token),
-                ["browsers"]=BrowserProfileInspector.InspectDefault(token).Select((b,i)=>new JObj{
-                    ["browser"]=b.Browser,
-                    ["profile"]=prefs.Privacy?$"Profile #{i+1}":b.ProfileName,
-                    ["running"]=b.Running,
-                    ["bytes"]=b.CleanableCacheBytes,
-                    ["files"]=b.CacheFiles,
-                    ["caches"]=b.CacheFoldersFound,
-                    ["protectedData"]=b.ProtectedDataPresent
-                }).ToArray()
+                ["browsers"]=BrowserProfileInspector.InspectDefault(token).Select((b,i)=>BrowserRow(b,i,prefs.Privacy)).ToArray()
             },
             "pins"=>await ListPins(items,token),
             "history"=>WinGet.ReadHistory().OrderByDescending(x=>x.Utc).Select(x=>{

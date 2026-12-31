@@ -114,6 +114,12 @@ internal static class SprintEightTests {
         File.WriteAllBytes(uniquePath,[1,2,3]);
         var file1=FileGuard.Capture(uniquePath);
         var planJson=JsonSerializer.SerializeToElement(Shell.SummarizeSpace(("cleanup",new[]{file1}),("dev",new[]{file1,new ScanEntry{Length=1024}})));
+        RpcContractTests.Verify("Hub","HealthReport",liveHealth with {
+            Drives=[new("C:","SSD","Unknown",null,37,null)]
+        });
+        RpcContractTests.Verify("Hub","BrowserProfile",Shell.BrowserRow(chP,0,true));
+        RpcContractTests.Verify("SpacePlan","Row",planJson.GetProperty("rows")[0]);
+        check(true,"Serialized RPC rows match the actual nested UI declarations");
         var second=planJson.GetProperty("rows")[1];
         check(planJson.GetProperty("total").GetInt64()==3&&second.GetProperty("overlap").GetInt32()==1&&
             second.GetProperty("unknown").GetInt32()==1&&!planJson.ToString().Contains("canary-file"),"Space plan JSON counts each identity once and omits private names");
