@@ -21,7 +21,9 @@ internal static class SupportBundleDiff {
     internal sealed record DiffReport(
         [property: JsonPropertyName("schemaVersion")] int SchemaVersion,
         [property: JsonPropertyName("summaryChanged")] bool SummaryChanged,
-        [property: JsonPropertyName("changes")] FieldDiff[] Changes);
+        [property: JsonPropertyName("changes")] FieldDiff[] Changes,
+        [property: JsonPropertyName("sourceChanges")] FieldDiff[] SourceChanges=null,
+        [property: JsonPropertyName("auditCountDelta")] int AuditCountDelta=0);
 
     static Dictionary<string,string> ReadSafeBundleEntries(string zipPath){
         if(string.IsNullOrWhiteSpace(zipPath)||!File.Exists(zipPath))
@@ -76,6 +78,32 @@ internal static class SupportBundleDiff {
         return dict;
     }
 
+    static Dictionary<string,string> ParseSourcesMap(string json){
+        var map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        if(string.IsNullOrWhiteSpace(json))return map;
+        try{
+            using var doc=JsonDocument.Parse(json,new JsonDocumentOptions{MaxDepth=8});
+            if(!doc.RootElement.TryGetProperty("sources",out var arr)||arr.ValueKind!=JsonValueKind.Array)return map;
+            foreach(var el in arr.EnumerateArray()){
+                if(el.ValueKind!=JsonValueKind.Object)continue;
+                string name=el.TryGetProperty("name",out var nv)&&nv.ValueKind==JsonValueKind.String?nv.GetString()??"":"";
+                if(string.IsNullOrWhiteSpace(name))continue;
+                string status=el.TryGetProperty("status",out var sv)&&sv.ValueKind==JsonValueKind.String?sv.GetString()??"":"";
+                string reason=el.TryGetProperty("reason",out var rv)&&rv.ValueKind==JsonValueKind.String?rv.GetString()??"":"";
+                map[SupportDiagnostics.DisplayLine(name)]=SupportBundle.ScrubSecrets(string.IsNullOrEmpty(reason)?status:status+" ("+reason+")");
+            }
+        }catch{}
+        return map;
+    }
+
+    static int CountAuditEntries(string json){
+        if(string.IsNullOrWhiteSpace(json))return 0;
+        try{
+            using var doc=JsonDocument.Parse(json,new JsonDocumentOptions{MaxDepth=6});
+            return doc.RootElement.ValueKind==JsonValueKind.Array?doc.RootElement.GetArrayLength():0;
+        }catch{return 0;}
+    }
+
     internal static DiffReport Compare(string bundleAPath,string bundleBPath){
         var a=ReadSafeBundleEntries(bundleAPath);
         var b=ReadSafeBundleEntries(bundleBPath);
@@ -96,6 +124,22 @@ internal static class SupportBundleDiff {
                     changes.Add(new FieldDiff(section,key,va??"",vb??""));
             }
         }
-        return new DiffReport(1,summaryChanged,changes.ToArray());
+
+        a.TryGetValue("sources.json",out string srcA);
+        b.TryGetValue("sources.json",out string srcB);
+        var sa=ParseSourcesMap(srcA);
+        var sb=ParseSourcesMap(srcB);
+        var sourceChanges=new List<FieldDiff>();
+        foreach(string key in sa.Keys.Union(sb.Keys,StringComparer.OrdinalIgnoreCase).OrderBy(k=>k,StringComparer.OrdinalIgnoreCase)){
+            sa.TryGetValue(key,out string va);
+            sb.TryGetValue(key,out string vb);
+            if(!string.Equals(va??"",vb??"",StringComparison.Ordinal))
+                sourceChanges.Add(new FieldDiff("sources.json",key,va??"",vb??""));
+        }
+
+        a.TryGetValue("recent-audit.json",out string audA);
+        b.TryGetValue("recent-audit.json",out string audB);
+        int auditDelta=CountAuditEntries(audB)-CountAuditEntries(audA);
+        return new DiffReport(1,summaryChanged,changes.ToArray(),sourceChanges.ToArray(),auditDelta);
     }
 }

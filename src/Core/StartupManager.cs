@@ -531,8 +531,10 @@ namespace CleanupStudio {
         };
         static readonly string[] ScriptExtensions=[".ps1",".vbs",".js",".bat",".cmd"];
 
-        internal static (bool HasScriptArg,bool ScriptMissing,string ScriptPath) InspectWrapperScriptTarget(string command,Func<string,bool> fileExists=null) {
-            if(string.IsNullOrWhiteSpace(command))return (false,false,"");
+        internal sealed record WrapperScriptAudit(bool HasScriptArg,bool ScriptMissing,string ScriptPath,bool IsOpaqueEncoded=false,bool IsUncSkipped=false);
+
+        internal static WrapperScriptAudit InspectWrapperScriptTarget(string command,Func<string,bool> fileExists=null,string workingDirectory=null) {
+            if(string.IsNullOrWhiteSpace(command))return new(false,false,"");
             fileExists??=File.Exists;
             string s=command.Trim();
             if(s.Contains('%',StringComparison.Ordinal)){try{s=Environment.ExpandEnvironmentVariables(s);}catch{}}
@@ -544,23 +546,51 @@ namespace CleanupStudio {
                 int sp=s.IndexOf(' ');
                 exeName=Path.GetFileName(sp>0?s.Substring(0,sp):s);
             }
-            if(!ScriptWrappers.Contains(exeName))return (false,false,"");
+            if(!ScriptWrappers.Contains(exeName))return new(false,false,"");
+
+            // Flag opaque -EncodedCommand / -enc without ever decoding or executing payload
+            if(exeName.StartsWith("powershell",StringComparison.OrdinalIgnoreCase)||exeName.StartsWith("pwsh",StringComparison.OrdinalIgnoreCase)){
+                var tokens=s.Split([' ','\t'],StringSplitOptions.RemoveEmptyEntries);
+                foreach(string tok in tokens){
+                    if(tok.Equals("-EncodedCommand",StringComparison.OrdinalIgnoreCase)||
+                       tok.Equals("-enc",StringComparison.OrdinalIgnoreCase)||
+                       tok.Equals("-ec",StringComparison.OrdinalIgnoreCase)||
+                       tok.Equals("/EncodedCommand",StringComparison.OrdinalIgnoreCase))
+                        return new(true,false,"",IsOpaqueEncoded:true);
+                }
+            }
+
+            // Detect UNC script path without issuing a network probe
+            if(s.Contains(@"\\",StringComparison.Ordinal)){
+                foreach(string ext in ScriptExtensions){
+                    int idx=s.IndexOf(ext,StringComparison.OrdinalIgnoreCase);
+                    if(idx>0&&s.LastIndexOf(@"\\",idx,StringComparison.Ordinal)>=0)
+                        return new(true,false,"",IsUncSkipped:true);
+                }
+            }
+
             // Look for an explicit local script path (.ps1/.vbs/.js/.bat/.cmd) in arguments
             foreach(string ext in ScriptExtensions){
                 int idx=s.IndexOf(ext,StringComparison.OrdinalIgnoreCase);
                 if(idx<=0)continue;
-                int start=idx;
-                while(start>0&&s[start-1]!='"'&&!(s[start-1]==' '&&start>=3&&s[start+1]==':'))start--;
-                // Find drive letter pattern X:\ backwards
                 int colon=s.LastIndexOf(":\\",idx,StringComparison.Ordinal);
-                if(colon<=0)continue;
-                int pathStart=colon-1;
-                if(!char.IsLetter(s[pathStart]))continue;
-                string candidate=s.Substring(pathStart,idx+ext.Length-pathStart).Trim('"','\'');
-                if(!FileGuard.IsAbsoluteDrivePath(candidate))continue;
-                return (true,!fileExists(candidate),candidate);
+                if(colon>0&&char.IsLetter(s[colon-1])){
+                    string candidate=s.Substring(colon-1,idx+ext.Length-(colon-1)).Trim('"','\'');
+                    if(!FileGuard.IsAbsoluteDrivePath(candidate))continue;
+                    return new(true,!fileExists(candidate),candidate);
+                }
+                // Relative script path combined with WorkingDirectory
+                if(!string.IsNullOrWhiteSpace(workingDirectory)&&FileGuard.IsAbsoluteDrivePath(workingDirectory)){
+                    int start=idx;
+                    while(start>0&&s[start-1]!=' '&&s[start-1]!='"'&&s[start-1]!='\'')start--;
+                    string rel=s.Substring(start,idx+ext.Length-start).Trim('"','\'');
+                    if(!string.IsNullOrWhiteSpace(rel)&&!rel.Contains("..",StringComparison.Ordinal)){
+                        string combined=Path.Combine(workingDirectory,rel);
+                        return new(true,!fileExists(combined),combined);
+                    }
+                }
             }
-            return (false,false,"");
+            return new(false,false,"");
         }
 
         static string NormalizeStartupTarget(StartupItem item) {

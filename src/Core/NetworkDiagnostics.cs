@@ -15,15 +15,18 @@ internal static class NetworkDiagnostics {
         [property: JsonPropertyName("exists")] bool Exists,
         [property: JsonPropertyName("sizeBytes")] long SizeBytes,
         [property: JsonPropertyName("activeEntries")] int ActiveEntries,
+        [property: JsonPropertyName("duplicateHosts")] int DuplicateHosts,
         [property: JsonPropertyName("commentLines")] int CommentLines,
         [property: JsonPropertyName("anomalyCount")] int AnomalyCount,
-        [property: JsonPropertyName("truncated")] bool Truncated);
+        [property: JsonPropertyName("truncated")] bool Truncated,
+        [property: JsonPropertyName("hostsIcsExists")] bool HostsIcsExists=false);
 
     internal sealed record ProxySummary(
         [property: JsonPropertyName("envProxySet")] bool EnvProxySet,
         [property: JsonPropertyName("envProxyVars")] string[] EnvProxyVars,
         [property: JsonPropertyName("winInetEnabled")] bool WinInetEnabled,
         [property: JsonPropertyName("winInetAutoConfig")] bool WinInetAutoConfig,
+        [property: JsonPropertyName("winInetAutoConfigScheme")] string WinInetAutoConfigScheme,
         [property: JsonPropertyName("credentialsDetected")] bool CredentialsDetected);
 
     internal sealed record NetworkReport(
@@ -31,10 +34,11 @@ internal static class NetworkDiagnostics {
         [property: JsonPropertyName("proxy")] ProxySummary Proxy,
         [property: JsonPropertyName("dnsGuidance")] string DnsGuidance);
 
-    internal static HostsSummary ParseHosts(string content,long sizeBytes,bool truncated=false){
-        if(content==null)return new HostsSummary(false,0,0,0,0,false);
+    internal static HostsSummary ParseHosts(string content,long sizeBytes,bool truncated=false,bool hostsIcsExists=false){
+        if(content==null)return new HostsSummary(false,0,0,0,0,0,false,hostsIcsExists);
         string clean=content.TrimStart('\uFEFF');
-        int active=0,comments=0,anomalies=0,lines=0;
+        int active=0,dups=0,comments=0,anomalies=0,lines=0;
+        var seenHosts=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         using var sr=new StringReader(clean);
         while(sr.ReadLine() is string raw){
             lines++;
@@ -58,9 +62,20 @@ internal static class NetworkDiagnostics {
                 if(h.Length>253||h.IndexOfAny(['/','\\',':','?','@'])>=0){hostOk=false;break;}
             }
             if(!hostOk){anomalies++;continue;}
-            active+=(parts.Length-1);
+            for(int i=1;i<parts.Length;i++){
+                active++;
+                if(!seenHosts.Add(parts[i]))dups++;
+            }
         }
-        return new HostsSummary(true,sizeBytes,active,comments,anomalies,truncated);
+        return new HostsSummary(true,sizeBytes,active,dups,comments,anomalies,truncated,hostsIcsExists);
+    }
+
+    static string DetectPacScheme(string pac){
+        if(string.IsNullOrWhiteSpace(pac))return "";
+        string t=pac.Trim();
+        if(t.StartsWith("https://",StringComparison.OrdinalIgnoreCase))return "https";
+        if(t.StartsWith("http://",StringComparison.OrdinalIgnoreCase))return "http";
+        return "other";
     }
 
     static readonly string[] ProxyEnvNames=["HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","NO_PROXY"];
@@ -76,10 +91,12 @@ internal static class NetworkDiagnostics {
             if(SupportBundle.ContainsSecret(val)||val.Contains('@'))creds=true;
         }
         bool winInetEnabled=false,winInetAuto=false;
+        string pacScheme="";
         if(winInetReader!=null){
             winInetEnabled=winInetReader("ProxyEnable") is int pe&&pe!=0;
             string pac=winInetReader("AutoConfigURL") as string;
             winInetAuto=!string.IsNullOrWhiteSpace(pac);
+            pacScheme=DetectPacScheme(pac);
             string srv=winInetReader("ProxyServer") as string;
             if(!string.IsNullOrEmpty(srv)&&(SupportBundle.ContainsSecret(srv)||srv.Contains('@')))creds=true;
             if(!string.IsNullOrEmpty(pac)&&(SupportBundle.ContainsSecret(pac)||pac.Contains('@')))creds=true;
@@ -90,17 +107,23 @@ internal static class NetworkDiagnostics {
                     winInetEnabled=k.GetValue("ProxyEnable") is int pe&&pe!=0;
                     string pac=k.GetValue("AutoConfigURL") as string;
                     winInetAuto=!string.IsNullOrWhiteSpace(pac);
+                    pacScheme=DetectPacScheme(pac);
                     string srv=k.GetValue("ProxyServer") as string;
                     if(!string.IsNullOrEmpty(srv)&&(SupportBundle.ContainsSecret(srv)||srv.Contains('@')))creds=true;
                     if(!string.IsNullOrEmpty(pac)&&(SupportBundle.ContainsSecret(pac)||pac.Contains('@')))creds=true;
                 }
             }catch{}
         }
-        return new ProxySummary(setVars.Count>0,setVars.ToArray(),winInetEnabled,winInetAuto,creds);
+        return new ProxySummary(setVars.Count>0,setVars.ToArray(),winInetEnabled,winInetAuto,pacScheme,creds);
     }
 
     internal static NetworkReport Inspect(string hostsPathOverride=null,Func<string,string> envReader=null,Func<string,object> winInetReader=null){
         string hostsPath=hostsPathOverride??Path.Combine(Environment.SystemDirectory,"drivers","etc","hosts");
+        bool icsExists=false;
+        try{
+            string dir=Path.GetDirectoryName(hostsPath);
+            if(!string.IsNullOrEmpty(dir))icsExists=File.Exists(Path.Combine(dir,"hosts.ics"));
+        }catch{}
         HostsSummary hosts;
         try{
             if(File.Exists(hostsPath)){
@@ -111,12 +134,12 @@ internal static class NetworkDiagnostics {
                 int toRead=(int)Math.Min(size,MaxHostsBytes);
                 byte[] buf=new byte[toRead];
                 int got=fs.ReadAtLeast(buf,toRead,false);
-                hosts=ParseHosts(System.Text.Encoding.UTF8.GetString(buf,0,got),size,trunc);
+                hosts=ParseHosts(System.Text.Encoding.UTF8.GetString(buf,0,got),size,trunc,icsExists);
             }else{
-                hosts=new HostsSummary(false,0,0,0,0,false);
+                hosts=new HostsSummary(false,0,0,0,0,0,false,icsExists);
             }
         }catch{
-            hosts=new HostsSummary(false,0,0,0,0,false);
+            hosts=new HostsSummary(false,0,0,0,0,0,false,icsExists);
         }
         var proxy=InspectProxy(envReader,winInetReader);
         return new NetworkReport(hosts,proxy,"Read-only status. Inspect or flush DNS only manually via ipconfig /displaydns or ipconfig /flushdns.");
