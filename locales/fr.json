@@ -1247,5 +1247,11 @@
   "Matches the baseline": "Identique à la référence",
   "Baseline not pinned": "Aucune référence épinglée",
   "In the cloud": "Dans le nuage",
-  "Keep in folder": "Conserver dans le dossier"
+  "Keep in folder": "Conserver dans le dossier",
+  "Export audit script": "Exporter le script d’audit",
+  "Optional reason": "Motif facultatif",
+  "Review reminder": "Rappel de vérification",
+  "Review reminder due": "Vérification à faire",
+  "days": "jours",
+  "Disable": "Désactiver"
 }

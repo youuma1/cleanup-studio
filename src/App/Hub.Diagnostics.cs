@@ -102,8 +102,26 @@ internal sealed partial class Shell {
 
     async Task<(bool Handled,object Result)> TryHandleHubDiagnostics(Request req,JsonElement p,CancellationToken token){
         switch(req.Method){
+            case "hub.shellNew.disable":{
+                if(prefs.Privacy)throw new InvalidOperationException();
+                string ext=p.GetProperty("extension").GetString();
+                if(!LeftoverScanner.ShellNewValueAllowed(ext,false,1,0,true))throw new InvalidOperationException();
+                string key=LeftoverScanner.ShellNewPrefix+ext+LeftoverScanner.ShellNewSuffix;
+                if(!Ask($"{L.T("Disable")} · {".reg"}\nHKCU\\{key} · NullFile"))throw new OperationCanceledException();
+                return (true,await Task.Run(()=>BackupAndRemoveHkcuRemnant(new Remnant(key,"","NullFile","shellnew"),token),token));
+            }
+            case "hub.sendTo":
+                return (true,prefs.Privacy?Array.Empty<LeftoverScanner.SendToRow>():await Task.Run(()=>LeftoverScanner.InspectSendTo(
+                    Environment.GetFolderPath(Environment.SpecialFolder.SendTo),token),token));
             case "hub.shellNew":
                 return (true,prefs.Privacy?Array.Empty<ShellNewRow>():await Task.Run(()=>LeftoverScanner.InspectShellNew(token),token));
+            case "trust.auditScript":{
+                using var dialog=new SaveFileDialog{FileName="CleanupStudio-Audit.ps1",Filter="PowerShell|*.ps1",DereferenceLinks=false};
+                if(dialog.ShowDialog(this)!=DialogResult.OK)return (true,false);
+                token.ThrowIfCancellationRequested();
+                FileGuard.WriteNewText(dialog.FileName,".ps1",MaintenanceAudit.Script);
+                return (true,true);
+            }
             case "trust.selfCheck":{
                 string data=AppSettings.AppDataDirectory(Workflow.Local);
                 string settings=AppSettings.SettingsJsonFile(root);

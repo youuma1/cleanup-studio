@@ -1247,5 +1247,11 @@
   "Matches the baseline": "Entspricht dem Basissnapshot",
   "Baseline not pinned": "Keine Basisaufnahme angeheftet",
   "In the cloud": "In der Cloud",
-  "Keep in folder": "Im Ordner behalten"
+  "Keep in folder": "Im Ordner behalten",
+  "Export audit script": "Prüfskript exportieren",
+  "Optional reason": "Optionale Begründung",
+  "Review reminder": "Prüferinnerung",
+  "Review reminder due": "Prüfung fällig",
+  "days": "Tage",
+  "Disable": "Deaktivieren"
 }

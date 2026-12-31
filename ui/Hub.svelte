@@ -10,11 +10,13 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge,onUndo=()=>{},startupFromDashboard=''}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>,onUndo?:()=>void,startupFromDashboard?:'history'|'compare'|''}=$props()
- type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,duplicateTarget?:boolean,missingLocation?:boolean,brokenUninstall?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean},depRisk?:{level:string,reason:string,suggestedCheck:string}|null}
+ type Row={policyReason?:string|null,reviewOn?:string|null,reviewDue?:boolean,confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,duplicateTarget?:boolean,missingLocation?:boolean,brokenUninstall?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean},depRisk?:{level:string,reason:string,suggestedCheck:string}|null}
  type DeadAssociation={id:string,kind:string,name:string,subKey:string,targetPath:string,eligible:boolean,command:string}
  type AssociationRemoval={removed:number,skipped:number}
  type ManagerConfig={manager:string,detected:boolean,sources:string[],cacheBytes:number,secretsRedacted:boolean,settings:string[],sourcesAvailable:boolean,installMode:string}
- type ShellNewRow={extension:string,kind:string}
+ type ShellNewRow={extension:string,kind:string,canDisable:boolean,signature:string|null,publisher:string|null}
+ type SendToRow={name:string,signature:string,publisher:string|null}
+ let sendTo=$state<SendToRow[]|null>(null),shellNewUndo=$state(false)
  let shellNew=$state<ShellNewRow[]|null>(null)
  type SavingsSummary={totalBytes:number,last30DaysBytes:number,totalActions:number,last30DaysActions:number}
  type NetworkReport={hosts:{exists:boolean,sizeBytes:number,activeEntries:number,duplicateHosts:number,commentLines:number,anomalyCount:number,truncated:boolean,hostsIcsExists:boolean},proxy:{envProxySet:boolean,envProxyVars:string[],winInetEnabled:boolean,winInetAutoConfig:boolean,winInetAutoConfigScheme:string,credentialsDetected:boolean},dnsGuidance:string}
@@ -572,7 +574,14 @@
   if(batches.length)batches=batches.map(b=>({...b,rows:b.rows.map(r=>r.id===id?{...r,...patch}:r)}))
   picked=picked.filter(x=>x!==id)
  }
- async function act(action:string,ids=selection.map(x=>x.id),single=false){
+ function setUpdatePolicy(event:MouseEvent,action:'pin'|'skip',id:string){
+  const menu=(event.currentTarget as HTMLElement).closest('details')
+  const reason=menu?.querySelector<HTMLInputElement>('[data-update-policy] input')?.value??''
+  const reviewDays=Number(menu?.querySelector<HTMLSelectElement>('[data-update-policy] select')?.value??0)
+  menu?.removeAttribute('open')
+  void act(action,[id],false,{reason,reviewDays})
+ }
+ async function act(action:string,ids=selection.map(x=>x.id),single=false,policy?:{reason:string,reviewDays:number}){
   if(!ids.length||ids.some(id=>id.startsWith('cached:')))return
   if(busy||confirmation?.open)return
   if(action==='update'){
@@ -593,7 +602,7 @@
   const updatedManagers=action==='update'?[...new Set(confirmRows.map(r=>r.manager||(r.system?r.source:'WinGet')).filter((m):m is string=>!!m))]:[]
   return run(async()=>{
    const plan=await call<{planId:string}>('hub.prepare',{action,ids})
-   const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:{})})
+   const result=await call<any>('hub.execute',{planId:plan.planId,...(action==='update'?{confirmed:true}:policy?{reason:privacy?'':policy.reason,reviewDays:policy.reviewDays}:{})})
    if(action==='update'){current=undefined;results=result.results??[];snapshotSaved=!!result.snapshotSaved;pipCheckWarning=result.pipCheckWarning??''}
    if(action==='show'){details=mask(result.details);return}
    if(action==='preview'){leftoverPreview=result;return}
@@ -1097,14 +1106,21 @@
    <label><input class="switch" type="checkbox" role="switch" aria-checked={showSystem} bind:checked={showSystem} onchange={()=>{filter='all';picked=[]}}/>{t('Show Windows system packages')} ({protectedCount})</label>
    <p>{t('Only safe packages can be removed. Reinstall via Store or WinGet.')}</p>{/if}
  {/if}
- {#if tab==='startup'&&!privacy}<BootHistory bind:busy initial={startupFromDashboard}/>{/if}
+ {#if tab==='startup'}<BootHistory bind:busy initial={startupFromDashboard} {privacy}/>{/if}
  {#if (tab==='startup'||tab==='left')&&!privacy}
   <details data-shell-new>
-   <summary>{'ShellNew'} · {t('Read only')}</summary>
-   <button disabled={!!busy} onclick={()=>run(async()=>{shellNew=await call<ShellNewRow[]>('hub.shellNew')})}>{t('Check')}</button>
+   <summary>{'ShellNew / SendTo'}</summary>
+   <button disabled={!!busy} onclick={()=>run(async()=>{shellNew=await call<ShellNewRow[]>('hub.shellNew');sendTo=await call<SendToRow[]>('hub.sendTo')})}>{t('Check')}</button>
    {#if shellNew}<p role="status">{shellNew.length}</p>
-    {#each shellNew as row}<p>{row.extension} · {row.kind}</p>{/each}
+    {#each shellNew as row}<p>{row.extension} · {row.kind}{#if row.signature} · {t(row.signature)} {row.publisher??''}{/if}
+     {#if row.canDisable}<button disabled={!!busy} onclick={()=>run(async()=>{
+      if(await call<boolean>('hub.shellNew.disable',{extension:row.extension})){
+       shellNewUndo=true;shellNew=await call<ShellNewRow[]>('hub.shellNew')
+      }
+     })}>{t('Disable')}</button>{/if}</p>{/each}
+    {#if shellNewUndo}<button onclick={onUndo}>{t('Undo Center')}</button>{/if}
    {/if}
+   {#each sendTo??[] as row}<p>{row.name} · {t(row.signature)} {row.publisher??''}</p>{/each}
   </details>
  {/if}
  {#if tab==='startup'}<p>{t('Digital signatures are checked offline (no network). Scheduled tasks and RunOnce entries are read-only.')}</p>{/if}
@@ -1165,6 +1181,7 @@
        {#if x.running}<span class="pill-badge warn">{t('Running now')}</span>{/if}
        {#if x.mayNeedAdmin}<span class="pill-badge">UAC</span>{/if}
        {#if x.readOnly}<span class="pill-badge">{t('Read only')}</span>{/if}
+       {#if x.reviewDue}<span class="pill-badge">{t('Review reminder due')}</span>{/if}
        {#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.ignoredVersion}<span class="pill-badge">{t('Skipped {0}',x.ignoredVersion)}</span>{:else if x.pinned}<span class="pill-badge">{t('Pinned')}</span>{/if}
       </div>
       {#if x.system}
@@ -1203,9 +1220,15 @@
          {#if x.localPin}
           <button disabled={!!busy||!!x.cached} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('unpin',[x.id])}}><PinOff/>{t('Unpin')}</button>
          {:else}
-          <button disabled={!!busy||!!x.pinned||!!x.cached} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('pin',[x.id])}}>{x.pinned?t('Pinned'):t('Pin')}</button>
+          {#if !x.pinned&&!x.cached}
+           <div data-update-policy class="policy-fields">
+           {#if !privacy}<label>{t('Optional reason')} <input maxlength="120"/></label>{/if}
+           <label>{t('Review reminder')} <select><option value={0}>{t('Off')}</option>{#each [14,30,90] as days}<option value={days}>{days} {t('days')}</option>{/each}</select></label>
+           </div>
+          {/if}
+          <button disabled={!!busy||!!x.pinned||!!x.cached} onclick={e=>setUpdatePolicy(e,'pin',x.id)}>{x.pinned?t('Pinned'):t('Pin')}</button>
           {#if !manual&&known(x.available)}
-           <button disabled={!!busy||!!x.pinned||!!x.cached} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('skip',[x.id])}}>{t('Skip version')}</button>
+           <button disabled={!!busy||!!x.pinned||!!x.cached} onclick={e=>setUpdatePolicy(e,'skip',x.id)}>{t('Skip version')}</button>
           {/if}
          {/if}
          <button disabled={!!busy||!!x.cached||!!(x.pinned&&!x.localPin&&x.manager&&x.manager!=='WinGet')} onclick={e=>{(e.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');void act('copy',[x.id])}}><FileOutput/>{t('Copy command')}</button>
@@ -1345,7 +1368,7 @@
     {:else}
      <button class="row-btn danger-subtle" onclick={()=>act('uninstall',[x.id])}><Trash2/>{t('Uninstall')}</button>
     {/if}
-   {:else if tab==='pins'}<button class="row-btn" onclick={()=>act('unpin',[x.id])}><PinOff/>{t('Unpin')}</button>
+   {:else if tab==='pins'}{#if x.policyReason||x.reviewOn}<small>{x.policyReason??''} {x.reviewOn??''} {x.reviewDue?t('Review reminder due'):''}</small>{/if}<button class="row-btn" onclick={()=>act('unpin',[x.id])}><PinOff/>{t('Unpin')}</button>
    {:else if tab==='history'}{x.on?t('Success'):t('Failed')}
     {#if x.reversible}<button disabled={!!busy} onclick={()=>act('update',[x.id])}>{t('Undo')} · {x.available}</button>{/if}
     {#if !privacy&&x.rollbackCmd}<button type="button" class="row-btn" disabled={!!busy} title={x.rollbackCmd} onclick={()=>copyText(x.rollbackCmd!)}><FileOutput/>{t('Copy command')}</button>{/if}
@@ -1500,6 +1523,7 @@
  .wg-list{display:flex;flex-direction:column;gap:0;margin:12px 0;border-radius:16px;background:var(--panel)}
  .wg-card{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border:0;border-radius:0;background:none}
  .wg-card+.wg-card{border-top:1px solid var(--hairline)}
+.policy-fields{display:grid;gap:4px;padding:.3rem;min-width:0}.policy-fields label{display:grid;gap:2px}.policy-fields input,.policy-fields select{width:100%;min-width:0}
  .wg-card.pinned,.wg-card.dup{border-color:var(--hairline)}
  .wg-card.dup .wg-title b{opacity:.82}
  .pill-badge.warn{color:var(--c-amber);border-color:color-mix(in srgb,var(--c-amber) 45%,transparent);background:color-mix(in srgb,var(--c-amber) 14%,transparent)}

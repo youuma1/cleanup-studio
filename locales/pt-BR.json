@@ -1247,5 +1247,11 @@
   "Matches the baseline": "Igual à referência",
   "Baseline not pinned": "Referência não fixada",
   "In the cloud": "Na nuvem",
-  "Keep in folder": "Manter na pasta"
+  "Keep in folder": "Manter na pasta",
+  "Export audit script": "Exportar script de auditoria",
+  "Optional reason": "Motivo opcional",
+  "Review reminder": "Lembrete de revisão",
+  "Review reminder due": "Revisão pendente",
+  "days": "dias",
+  "Disable": "Desativar"
 }

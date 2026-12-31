@@ -245,8 +245,10 @@ async function dispatch(method:string,p:Params){
  case 'boot.save':boots.push(new Date().toISOString());if(boots.length>12)boots.splice(boots[0].startsWith('!')?1:0,1);return [...boots]
  case 'boot.list':return [...boots]
  case 'boot.timeline':return [...boots].sort((a,b)=>a.replace('!','').localeCompare(b.replace('!',''))).map((date,i)=>({date:date.replace('!',''),pinned:date.startsWith('!'),added:i?1:0,removed:0,changed:i?1:0}))
- case 'boot.export':return true
- case 'hub.shellNew':return [{extension:'.example',kind:'NullFile'}]
+ case 'boot.exportCurrent':case 'boot.export':return true
+ case 'hub.sendTo':return [{name:'Example Writer.lnk',signature:'Signed',publisher:'Example Software'}]
+ case 'hub.shellNew.disable':return true
+ case 'hub.shellNew':return [{extension:'.example',kind:'NullFile',canDisable:true,signature:null,publisher:null}]
  case 'boot.drift':return boots.some(d=>d.startsWith('!'))||location.search.includes('drift')
    ?{status:'ready',added:2,removed:0,changed:1}:{status:'missing',added:0,removed:0,changed:0}
  case 'boot.driftDiff':return [{name:'Example Sync',source:'HkcuRun',change:'Changed',before:false,after:true},
@@ -618,6 +620,7 @@ async function dispatch(method:string,p:Params){
  case 'hub.savings':return {totalBytes:28*GB,last30DaysBytes:6*GB,totalActions:14,last30DaysActions:3}
  case 'hub.networkDiag':return {hosts:{exists:true,sizeBytes:1024,activeEntries:2,duplicateHosts:0,commentLines:18,anomalyCount:0,truncated:false,hostsIcsExists:false},proxy:{envProxySet:false,envProxyVars:[],winInetEnabled:false,winInetAutoConfig:false,winInetAutoConfigScheme:'',credentialsDetected:false},dnsGuidance:'Read-only status. Inspect or flush DNS only manually via ipconfig /displaydns or ipconfig /flushdns.'}
  case 'trust.bundleDiff':return {schemaVersion:1,summaryChanged:true,changes:[{section:'settings-redacted.json',key:'theme',before:'Dark',after:'Light'}],sourceChanges:[{section:'sources.json',key:'WinGet',before:'Found',after:'TimedOut'}],auditCountDelta:2}
+ case 'trust.auditScript':return true
  case 'trust.selfCheck':return [
   {key:'settings',state:'valid',bytes:4096,count:14,resettable:false},
   {key:'health',state:'valid',bytes:8120,count:3,resettable:false},

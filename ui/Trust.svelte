@@ -30,6 +30,12 @@
  function selfState(state:string){
   return t(state==='valid'?'Valid':state==='missing'?'Missing':state==='corrupt'?'Corrupt':'Unavailable')
  }
+ async function exportAuditScript(){
+  if(busy)return
+  busy='trust.auditScript';selfNote=''
+  try{if(await call<boolean>('trust.auditScript'))selfNote=t('Saved')}
+  catch{selfNote=t('Operation unavailable or failed')}finally{busy=''}
+ }
  async function selfCheck(reset=false){
   if(busy)return
   busy='trust.selfCheck';selfNote=''
@@ -233,6 +239,7 @@
    <strong><Activity/>{t('Cleanup Studio health')}</strong>
    <div class="bar">
     <button disabled={!!busy} onclick={()=>selfCheck()}>{t('Check')}</button>
+    <button disabled={!!busy} onclick={exportAuditScript}>{t('Export audit script')}</button>
     <button disabled={!!busy||!selfRows?.some(r=>r.resettable)} onclick={()=>selfCheck(true)}>{t('Reset stale caches')}</button>
    </div>
   </div>

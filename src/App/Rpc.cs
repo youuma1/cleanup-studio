@@ -129,7 +129,8 @@ internal static class Rpc {
                 }else Require(count==2);
                 break;
             }
-            case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.deadAssociations":case "hub.packageConfig":case "hub.shellNew":case "hub.savings":case "hub.networkDiag":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
+            case "hub.shellNew.disable":Require(count==1&&LeftoverScanner.ShellNewValueAllowed(p.GetProperty("extension").GetString(),false,1,0,true));break;
+            case "hub.sendTo":case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.deadAssociations":case "hub.packageConfig":case "hub.shellNew":case "hub.savings":case "hub.networkDiag":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
             case "hub.healthSnapshotSave":
                 Require(count==0||(count==1&&p.TryGetProperty("label",out var hl)&&hl.GetString()?.Length is <=80));break;
             case "hub.healthSnapshotDiff":
@@ -155,6 +156,10 @@ internal static class Rpc {
                 }else Require(count==2&&p.GetProperty("action").GetString() is "restore" or "folder" or "purge" or "purge14" or "purge30" or "disk" or "file" or "close" or "show");
                 var list=p.GetProperty("ids");
                 Require(list.GetArrayLength() is >0 and <=10000&&list.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
+            case "hub.execute" when count==3:
+                Require(p.GetProperty("planId").GetGuid()!=Guid.Empty&&
+                    UpdateIgnoreStore.ValidReason(p.GetProperty("reason").GetString())&&
+                    p.GetProperty("reviewDays").GetInt32() is 0 or 14 or 30 or 90);break;
             case "hub.execute":
                 Require((count==1||count==2&&p.GetProperty("confirmed").GetBoolean())&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
             case "tweaks.execute":
@@ -234,7 +239,7 @@ internal static class Rpc {
             case "watch.enable":case "watch.remove":case "preset.import":case "preset.export":case "settings":case "games":case "rules.drop":case "games.add":
             case "dev.venvScan":case "settings.backup.preview":
             case "ai.scan":case "ai.folders.add":case "disk.drives":case "disk.snapshots":case "disk.current":case "disk.forecast":case "dev.inspect":
-            case "trust.status":case "trust.bundleDiff":case "trust.selfCheck":case "trust.resetCaches":case "updates.check":case "updates.open":case "updates.install":case "updates.copy":case "updates.auto":
+            case "trust.auditScript":case "trust.status":case "trust.bundleDiff":case "trust.selfCheck":case "trust.resetCaches":case "updates.check":case "updates.open":case "updates.install":case "updates.copy":case "updates.auto":
                 Require(count==0);break;
             case "settings.backup.export":Require(count==1);p.GetProperty("privacy").GetBoolean();break;
             case "settings.backup.apply":Require(count==1&&p.GetProperty("token").GetGuid()!=Guid.Empty);break;
@@ -245,6 +250,7 @@ internal static class Rpc {
                 p.GetProperty("tray").GetBoolean();p.GetProperty("accent").GetBoolean();break;
             case "boot.pin":Require(count==1&&p.GetProperty("date").GetString() is {Length:>0 and <50});break;
             case "boot.list":case "boot.save":case "boot.drift":case "boot.driftDiff":case "boot.timeline":Require(count==0);break;
+            case "boot.exportCurrent":Require(count==1);_=p.GetProperty("markdown").GetBoolean();break;
             case "boot.export":
                 Require(count==3&&p.GetProperty("a").GetString() is {Length:>0 and <50}&&
                     p.GetProperty("b").GetString() is {Length:>0 and <50}&&p.GetProperty("a").GetString()!=p.GetProperty("b").GetString());

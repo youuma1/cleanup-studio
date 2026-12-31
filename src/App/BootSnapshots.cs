@@ -98,13 +98,17 @@ internal sealed partial class Shell {
         }
     }
     async Task<object> Boot(Request req,CancellationToken token){
-        if(prefs.Privacy)throw new InvalidOperationException();
+        if(prefs.Privacy&&req.Method!="boot.exportCurrent")throw new InvalidOperationException();
         var store=new HistoryFile<BootEntry[]>(AppSettings.AppDataDirectory(Workflow.Local),"startup-snapshots.json");
-        if(req.Method=="boot.export"){
+        if(req.Method is "boot.export" or "boot.exportCurrent"){
             bool markdown=req.Data.GetProperty("markdown").GetBoolean();
             string ext=markdown?".md":".json";
             string text=await Task.Run(()=>{
                 var saved=store.Load();
+                if(req.Method=="boot.exportCurrent"){
+                    var baseline=saved.FirstOrDefault(e=>e.Key.StartsWith('!')).Value??throw new InvalidOperationException();
+                    return ExportBootDiff(BootDiff(baseline,ReadBoot(token)),markdown);
+                }
                 return ExportBootDiff(BootDiff(saved[req.Data.GetProperty("a").GetString()],
                     saved[req.Data.GetProperty("b").GetString()]),markdown);
             },token);

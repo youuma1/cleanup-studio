@@ -1247,5 +1247,11 @@
   "Matches the baseline": "Shoduje se s referencí",
   "Baseline not pinned": "Referenční snímek není připnutý",
   "In the cloud": "V cloudu",
-  "Keep in folder": "Ponechat ve složce"
+  "Keep in folder": "Ponechat ve složce",
+  "Export audit script": "Exportovat skript auditu",
+  "Optional reason": "Volitelný důvod",
+  "Review reminder": "Připomenutí kontroly",
+  "Review reminder due": "Čas na kontrolu",
+  "days": "dní",
+  "Disable": "Zakázat"
 }

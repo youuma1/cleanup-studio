@@ -1247,5 +1247,11 @@
   "Matches the baseline": "与基准一致",
   "Baseline not pinned": "未固定基准",
   "In the cloud": "在云端",
-  "Keep in folder": "保留在文件夹中"
+  "Keep in folder": "保留在文件夹中",
+  "Export audit script": "导出审核脚本",
+  "Optional reason": "原因（可选）",
+  "Review reminder": "复查提醒",
+  "Review reminder due": "复查到期",
+  "days": "天",
+  "Disable": "禁用"
 }

@@ -1247,5 +1247,11 @@
   "Matches the baseline": "基準と一致",
   "Baseline not pinned": "基準が固定されていません",
   "In the cloud": "クラウド上",
-  "Keep in folder": "フォルダー内を保持"
+  "Keep in folder": "フォルダー内を保持",
+  "Export audit script": "監査スクリプトをエクスポート",
+  "Optional reason": "理由（任意）",
+  "Review reminder": "見直しの通知",
+  "Review reminder due": "見直しの時期です",
+  "days": "日",
+  "Disable": "無効にする"
 }

@@ -1247,5 +1247,11 @@
   "Matches the baseline": "Matches the baseline",
   "Baseline not pinned": "Baseline not pinned",
   "In the cloud": "In the cloud",
-  "Keep in folder": "Keep in folder"
+  "Keep in folder": "Keep in folder",
+  "Export audit script": "Export audit script",
+  "Optional reason": "Optional reason",
+  "Review reminder": "Review reminder",
+  "Review reminder due": "Review reminder due",
+  "days": "days",
+  "Disable": "Disable"
 }

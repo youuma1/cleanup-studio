@@ -1247,5 +1247,11 @@
   "Matches the baseline": "Совпадает с базовым снимком",
   "Baseline not pinned": "Базовый снимок не закреплён",
   "In the cloud": "В облаке",
-  "Keep in folder": "Оставить в папке"
+  "Keep in folder": "Оставить в папке",
+  "Export audit script": "Экспорт скрипта аудита",
+  "Optional reason": "Причина (необязательно)",
+  "Review reminder": "Напоминание о проверке",
+  "Review reminder due": "Пора перепроверить",
+  "days": "дн.",
+  "Disable": "Отключить"
 }
