@@ -109,6 +109,8 @@ with sync_playwright() as pw:
     expect(page.locator('[data-dead-assoc-results]')).to_contain_text('oldapp-proto')
     page.locator('[data-savings-btn]').click()
     expect(page.locator('[data-savings-summary]')).to_be_visible()
+    page.locator('[data-network-diag]').click()
+    expect(page.locator('[data-network-results]')).to_be_visible()
     health_card = page.locator('[data-system-health]')
     for theme in ['Dark','Light','Midnight','Graphite','AMOLED','High Contrast']:
         page.emulate_media(forced_colors='active' if theme=='High Contrast' else 'none')

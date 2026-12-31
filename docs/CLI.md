@@ -93,8 +93,10 @@ With `--updates-json --privacy`, package environment labels are omitted and sour
 & '.\Cleanup Studio.exe' --path-audit-json --privacy --output path-audit.json --silent
 & '.\Cleanup Studio.exe' --venv-scan-json C:\Projects --privacy --output venvs.json --silent
 & '.\Cleanup Studio.exe' --settings-validate cleanup-studio-settings.json --json --silent
+& '.\Cleanup Studio.exe' --support-diff bundle-before.zip bundle-after.zip --json --silent
 ```
 
+- `--support-diff <a.zip> <b.zip>` compares two anonymized Support Bundle archives read-only (with zip-slip and entry-size guards) and reports changed settings and System Health fields. Add `--json` for structured output.
 - `--path-audit-json` inspects User and System `PATH` entries read-only, reporting duplicates, missing directories and shadowed developer binaries (including the `WindowsApps\python.exe` alias trap). Add `--privacy` to mask user paths and secrets.
 - `--venv-scan-json <dir>` scans a project tree read-only for Python `.venv`/`venv`/`conda-meta` environments (size, `pyvenv.cfg` version, project linkage) with `--privacy` path masking.
 - `--settings-validate <file.json>` validates a versioned Cleanup Studio settings backup (`schemaVersion: 1`) and exits `0` when clean or `2` on schema errors or secret-shaped values.

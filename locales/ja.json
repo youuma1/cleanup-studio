@@ -1221,5 +1221,7 @@
   "System prompt": "システムプロンプト",
   "Choose project folder": "プロジェクトフォルダを選択",
   "Apply validated settings backup?": "検証済みの設定バックアップを適用しますか？",
-  "No changes": "変更なし"
+  "No changes": "変更なし",
+  "Network & hosts": "ネットワークと hosts",
+  "Proxy override": "プロキシ設定"
 }

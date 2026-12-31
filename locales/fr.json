@@ -1221,5 +1221,7 @@
   "System prompt": "Prompt système",
   "Choose project folder": "Choisir le dossier de projets",
   "Apply validated settings backup?": "Appliquer la sauvegarde validée ?",
-  "No changes": "Aucun changement"
+  "No changes": "Aucun changement",
+  "Network & hosts": "Réseau et hosts",
+  "Proxy override": "Proxy personnalisé"
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Sprint 12 safe actions, anti-false-positive hardening & read-only network/bundle diagnostics:**
+  - Added optional quarantine for unlinked Python `.venv`/`conda` environments (`PathAndVenvInspector.QuarantineUnlinkedEnv` with active-process, protected-path and TOCTOU guards) and SHA-256 round-trip verified UTF-16 `.reg` backups before removing confirmed dead `HKCU\Software\Classes` entries (`LeftoverScanner.RemoveDeadAssociationWithBackup`).
+  - Hardened Startup duplicate detection to separate exact duplicates from same-EXE-different-arguments entries (`--tray` vs `--background`), hardened ARP uninstaller auditing so `MsiExec.exe`, `rundll32.exe` and `ms-settings:` are never flagged as broken, and added wrapper script missing-target detection (`powershell.exe`/`wscript.exe`/`cscript.exe`/`cmd.exe`).
+  - Added read-only Network, Proxy & `hosts` diagnostics (`hub.networkDiag`, zero network probes, never exposes proxy credentials/URLs or runs `ipconfig /flushdns`), `--support-diff <a.zip> <b.zip>` for comparing two anonymized Support Bundles with zip-slip/size guards, and a unified tabular CLI contract matrix (`SprintTwelveTests`).
 - **Sprint 11 UI completeness, growth trends, savings summary, startup/ARP audits & CLI parity:**
   - Wired `.venv`/`conda` scanning into Dev Space (`dev.venvScan`), Settings JSON backup/import with before → after diff preview into Settings (`settings.backup.*`), dead `HKCU\Software\Classes` associations (`hub.deadAssociations`) and local space-saved totals (`hub.savings`, 30d & all-time from local audit log, zero telemetry) into System Health, Ollama `Modelfile` parameter pills into AI Radar, and ML/SDK `depRisk` caution badges into Update Center Pro.
   - Added Disk X-Ray folder growth trends (`bytesPerWeek` with `<3d` short-span caveat), Startup duplicate-target detection across `Run`/`Startup`/Tasks, read-only ARP `Missing folder` / `Broken uninstaller` audit badges, and CLI parity flags `--venv-scan-json <dir>` and `--settings-validate <file.json>`.

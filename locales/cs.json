@@ -1221,5 +1221,7 @@
   "System prompt": "Systémový prompt",
   "Choose project folder": "Vybrat složku projektů",
   "Apply validated settings backup?": "Použít ověřenou zálohu nastavení?",
-  "No changes": "Beze změn"
+  "No changes": "Beze změn",
+  "Network & hosts": "Síť a hosts",
+  "Proxy override": "Přepsání proxy"
 }

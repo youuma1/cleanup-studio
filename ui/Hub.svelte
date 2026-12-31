@@ -13,6 +13,7 @@
  type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,duplicateTarget?:boolean,missingLocation?:boolean,brokenUninstall?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean},depRisk?:{level:string,reason:string,suggestedCheck:string}|null}
  type DeadAssociation={kind:string,name:string,subKey:string,targetPath:string}
  type SavingsSummary={totalBytes:number,last30DaysBytes:number,totalActions:number,last30DaysActions:number}
+ type NetworkReport={hosts:{exists:boolean,sizeBytes:number,activeEntries:number,commentLines:number,anomalyCount:number,truncated:boolean},proxy:{envProxySet:boolean,envProxyVars:string[],winInetEnabled:boolean,winInetAutoConfig:boolean,credentialsDetected:boolean},dnsGuidance:string}
  type PlatformReport={tpm:string,bitLocker:string,driversStatus:string,drivers:{kind:string,publisher:string,date:string}[],eventsStatus:string,events:{shutdowns:number,bugchecks:number,critical:number}|null}
  type PathAuditReport={totalEntries:number,duplicateCount:number,missingCount:number,shadowedCount:number,entries:{index:number,scope:string,path:string,exists:boolean,duplicate:boolean,windowsAppsTrap:boolean}[],shadows:{binary:string,winner:string,shadowed:string[],windowsAppsTrap:boolean}[]}
  type HealthSnapshot={schemaVersion:number,id:string,capturedAtUtc:string,label:string,freeBytes:number,totalBytes:number,pendingReboot:boolean,defenderStatus:string,secureBoot:string,powerPlan:string}
@@ -23,6 +24,10 @@
  let healthDiff=$state.raw<HealthDiffResult>()
  let deadAssocs=$state.raw<DeadAssociation[]|null>(null)
  let savings=$state.raw<SavingsSummary|null>(null)
+ let netDiag=$state.raw<NetworkReport|null>(null)
+ function checkNetworkDiag(){
+  return run(async()=>{netDiag=await call<NetworkReport>('hub.networkDiag')})
+ }
  function checkPlatform(){
   return run(async()=>{platform=undefined;platform=await call<PlatformReport>('hub.platform')})
  }
@@ -919,7 +924,13 @@
      <button data-health-snap disabled={!!busy} onclick={saveHealthSnapshot}>{t('Save snapshot')}</button>
      <button data-dead-assoc disabled={!!busy} onclick={checkDeadAssociations}>{t('Dead file associations')}</button>
      <button data-savings-btn disabled={!!busy} onclick={loadSavings}>{t('Freed via Cleanup Studio')}</button>
+     <button data-network-diag disabled={!!busy} onclick={checkNetworkDiag}>{t('Network & hosts')}</button>
     </div>
+    {#if netDiag}
+     <div role="status" data-network-results>
+      <div class="entry"><b>{t('Network & hosts')}</b><span>{netDiag.hosts.activeEntries} · {t('Proxy override')}: {netDiag.proxy.envProxySet||netDiag.proxy.winInetEnabled?t('Enabled'):t('Disabled')}</span></div>
+     </div>
+    {/if}
     {#if savings}
      <div role="status" data-savings-summary>
       <div class="entry"><b>{t('Freed via Cleanup Studio')}</b><span>{t('30 days')}: {size(savings.last30DaysBytes)} ({savings.last30DaysActions}) · {size(savings.totalBytes)} ({savings.totalActions})</span></div>

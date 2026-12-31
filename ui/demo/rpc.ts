@@ -603,6 +603,7 @@ async function dispatch(method:string,p:Params){
  case 'hub.healthSnapshotDiff':return {beforeId:'snap-demo-1',afterId:'snap-demo-2',freeBytesDelta:4*GB,flagChanges:[]}
  case 'hub.deadAssociations':return [{kind:'url-protocol',name:'oldapp-proto',subKey:'Software\\Classes\\oldapp-proto',targetPath:'C:\\Tools\\OldApp\\oldapp.exe'}]
  case 'hub.savings':return {totalBytes:28*GB,last30DaysBytes:6*GB,totalActions:14,last30DaysActions:3}
+ case 'hub.networkDiag':return {hosts:{exists:true,sizeBytes:1024,activeEntries:2,commentLines:18,anomalyCount:0,truncated:false},proxy:{envProxySet:false,envProxyVars:[],winInetEnabled:false,winInetAutoConfig:false,credentialsDetected:false},dnsGuidance:'Read-only status. Inspect or flush DNS only manually via ipconfig /displaydns or ipconfig /flushdns.'}
  case 'dev.venvScan':return {items:[{kind:'venv',name:'demo-ml\\.venv',path:'C:\\Projects\\demo-ml\\.venv',projectPath:'C:\\Projects\\demo-ml',pythonVersion:'3.12.7',sizeBytes:420*MB,fileCount:1840,lastModifiedUtc:'2026-11-15T10:00:00Z',linkedProject:true}],totalBytes:420*MB,skipped:0}
  case 'settings.backup.export':simulated(prefs.dict['Demo only. No file was saved.']);return {saved:true,privacy:!!p.privacy}
  case 'settings.backup.preview':return {token:'11111111-2222-3333-4444-555555555555',privacyExport:true,diff:[{field:'theme',before:'Dark',after:'Light'},{field:'quarantineTtlDays',before:'30',after:'14'}]}
