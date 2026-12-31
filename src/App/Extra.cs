@@ -23,13 +23,11 @@ internal sealed partial class Shell {
             rules,marks,pins,skipped,gh);
     }
 
+    sealed record BookmarkRow(string id,string name,string path);
     internal static object FormatBookmarks(System.Collections.Generic.Dictionary<string,string> map,bool privacy){
         if(privacy)return Array.Empty<object>();
-        return map.Select(kv=>new {
-            id=kv.Key,
-            name=Path.GetFileName(kv.Value.TrimEnd('\\')) is {Length:>0} n?n:kv.Value,
-            path=kv.Value
-        }).OrderBy(x=>x.name,StringComparer.OrdinalIgnoreCase).ToArray();
+        return map.Select(kv=>new BookmarkRow(kv.Key,
+            Path.GetFileName(kv.Value.TrimEnd('\\')) is {Length:>0} n?n:kv.Value,kv.Value)).OrderBy(x=>x.name,StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     string ResolveBookmark(string id){
@@ -63,7 +61,7 @@ internal sealed partial class Shell {
     }
 
     object PaletteIndex(){
-        if(prefs.Privacy)return new {rules=Array.Empty<string>(),snapshots=Array.Empty<string>(),models=Array.Empty<string>(),backups=Array.Empty<string>()};
+        if(prefs.Privacy)return new JObj {["rules"]=Array.Empty<string>(),["snapshots"]=Array.Empty<string>(),["models"]=Array.Empty<string>(),["backups"]=Array.Empty<string>()};
         var ruleNames=filters.Load().Values.Select(f=>f.Name).Where(s=>!string.IsNullOrWhiteSpace(s)).Take(32).ToArray();
         var snapStore=new HistoryFile<BootEntry[]>(AppSettings.AppDataDirectory(Workflow.Local),"startup-snapshots.json");
         var snapshots=snapStore.Load().Keys.Order(StringComparer.Ordinal).TakeLast(12).ToArray();
@@ -73,7 +71,7 @@ internal sealed partial class Shell {
         var backups=regHistory.Load().Keys.Select(id=>"reg:"+id[..8])
             .Concat(aiRelocationLog.Load().Values.Select(r=>r.Platform+" · "+r.Name))
             .Take(24).ToArray();
-        return new {rules=ruleNames,snapshots,models,backups};
+        return new JObj {["rules"]=ruleNames,["snapshots"]=snapshots,["models"]=models,["backups"]=backups};
     }
     static string Accent(){
         try{return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\DWM","ColorizationColor",0xff5588) is int color?"#"+((color&0xffffff).ToString("X6",System.Globalization.CultureInfo.InvariantCulture)):"#4488ff";}
@@ -81,10 +79,10 @@ internal sealed partial class Shell {
     }
     object Settings(){
         editor=new Exclusions(Workflow.Local,home);
-        return new {hidePhotos=prefs.HidePhotos,watch=TaskSchedulerClient.Watch(),last=TaskSchedulerClient.LastSample(),ttl=prefs.QuarantineTtlDays,threshold=prefs.LowDiskThresholdPercent,accent=prefs.UseSystemAccent,tray=prefs.MinimizeToTray,
-            profile=prefs.ScheduleProfile??"Basic",time=prefs.ScheduleTime??"09:00",schedule=prefs.Schedule??"Off",portable=AppSettings.IsPortable,
-            recovery=editor.State!=ExclusionStorageState.Ready,recoveryToken=editor.State==ExclusionStorageState.Recovery?editor.RecoveryToken:null,
-            rules=editor.TypedRules.Select(x=>new {kind=x.Kind.ToString(),path=x.Path})};
+        return new JObj {["hidePhotos"]=prefs.HidePhotos,["watch"]=TaskSchedulerClient.Watch(),["last"]=TaskSchedulerClient.LastSample(),["ttl"]=prefs.QuarantineTtlDays,["threshold"]=prefs.LowDiskThresholdPercent,["accent"]=prefs.UseSystemAccent,["tray"]=prefs.MinimizeToTray,
+            ["profile"]=prefs.ScheduleProfile??"Basic",["time"]=prefs.ScheduleTime??"09:00",["schedule"]=prefs.Schedule??"Off",["portable"]=AppSettings.IsPortable,
+            ["recovery"]=editor.State!=ExclusionStorageState.Ready,["recoveryToken"]=editor.State==ExclusionStorageState.Recovery?editor.RecoveryToken:null,
+            ["rules"]=editor.TypedRules.Select(x=>new JObj {["kind"]=x.Kind.ToString(),["path"]=x.Path})};
     }
     async Task<object> Extra(Request req,CoreWebView2WebMessageReceivedEventArgs e,CancellationToken token){
         var p=req.Data;

@@ -1,3 +1,4 @@
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 using System.Collections.Generic;
 using System.Threading;
 using System.Security.Cryptography;
@@ -55,7 +56,7 @@ internal sealed partial class Shell {
             if(DateTime.TryParse(entry.Utc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc))
                 rows.Add(new("history",entry.Id,$"{entry.Kind} · {entry.Status} · {entry.Count}",utc));
         }
-        return rows.OrderByDescending(x=>x.Utc).Select(x=>new {id=AddRow(target,x),kind=x.Kind,name=x.Name,utc=x.Utc,enabled=x.Startup?.Enabled,conflict=x.Conflict}).ToArray();
+        return rows.OrderByDescending(x=>x.Utc).Select(x=>new JObj {["id"]=AddRow(target,x),["kind"]=x.Kind,["name"]=x.Name,["utc"]=x.Utc,["enabled"]=x.Startup?.Enabled,["conflict"]=x.Conflict}).ToArray();
     }
     internal static async Task<string> ToggleCore(StartupItem item,DateTime? undo,Func<StartupItem[]> loadAll,
         Func<StartupItem,Task> applyChange,HistoryFile<Previous> history){
@@ -129,17 +130,17 @@ internal sealed partial class Shell {
         throw new InvalidOperationException();
     }
     async Task<object> Rollback(UndoRow row,CancellationToken token){
-        if(row.Kind=="reg")return new {status=RestoreReg(row,token)};
+        if(row.Kind=="reg")return new JObj {["status"]=RestoreReg(row,token)};
         if(row.Kind=="reloc"){
             string statusReloc=await Task.Run(()=>RollbackRelocation(row.Key,aiRelocationLog,token),token);
             if(statusReloc=="ok")ClearAiScan();
             auditLog.Append("undo",1,0,statusReloc,statusReloc=="ok","reloc");
-            return new {status=statusReloc};
+            return new JObj {["status"]=statusReloc};
         }
         if(row.Kind=="startup"){
             string s=await Toggle(row.Startup,row.Utc,token);
             auditLog.Append("undo",1,0,s,true,"startup");
-            return new {status=s};
+            return new JObj {["status"]=s};
         }
         string status=await Task.Run(()=>{
             string outcome="ok";
@@ -149,6 +150,6 @@ internal sealed partial class Shell {
             return outcome;
         },token);
         auditLog.Append("undo",1,0,status,true,row.Kind);
-        return new {status};
+        return new JObj {["status"]=status};
     }
 }

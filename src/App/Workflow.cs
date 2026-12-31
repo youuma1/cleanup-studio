@@ -1,3 +1,4 @@
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 using System;
 using System.IO;
 using System.Linq;
@@ -72,7 +73,7 @@ internal sealed class Workflow:IDisposable {
                 var rules=new Exclusions(local,profile);
                 preview=rules.State!=ExclusionStorageState.Ready;
                 return engine.Scan(preview ? _=>false : rules.Matches,cts.Token,retainedCategories:CleanupCatalog.Rules.Select(r=>r.Name).ToHashSet(),profileFilter:effectiveFilter,progress:progress,
-                    onStep:meter==null?null:(done,total,bytes,id)=>meter.Report(new {phase="cleanup",files=done,totalFiles=total,bytes,item=id}));
+                    onStep:meter==null?null:(done,total,bytes,id)=>meter.Report(new JObj {["phase"]="cleanup",["files"]=done,["totalFiles"]=total,["bytes"]=bytes,["item"]=id}));
             },cts.Token);
             await Task.WhenAll(binTask,scanTask);
             bin=await binTask;
@@ -80,10 +81,10 @@ internal sealed class Workflow:IDisposable {
             cts.Token.ThrowIfCancellationRequested();
             scanId=preview?Guid.Empty:Guid.NewGuid();
             expiry=now()+300000;
-            return new {preview,scanId,profile=(int)(profileFilter??CleanupProfile.All), rows=plans.Select(p=>new {
-                direct=Cache(p.Id),id=p.Id,group=Array.IndexOf(CleanupGroups.Ordered,p.Group),profile=(int)p.Profile,files=p.Items.Take(50).Select(x=>x.Path).ToArray(),bytes=p.Bytes,count=p.Items.Length,selected=!preview && p.Recommended && Eligible(p),
-                enabled=!preview && Eligible(p),status=p.Busy?"busy":p.Limited || p.Errors>0 || p.SkippedRoots.Length>0?"partial":"ok"
-            }).Cast<object>().Append(new {direct=true,id="bin",group=5,profile=0,files=Array.Empty<string>(),bytes=bin.Bytes,count=bin.Count,selected=false,enabled=!preview&&bin.Count>0&&bin.Errors.Count==0,status=bin.Errors.Count>0?"partial":"ok"}).ToArray()};
+            return new JObj {["preview"]=preview,["scanId"]=scanId,["profile"]=(int)(profileFilter??CleanupProfile.All), ["rows"]=plans.Select(p=>new JObj {
+                ["direct"]=Cache(p.Id),["id"]=p.Id,["group"]=Array.IndexOf(CleanupGroups.Ordered,p.Group),["profile"]=(int)p.Profile,["files"]=p.Items.Take(50).Select(x=>x.Path).ToArray(),["bytes"]=p.Bytes,["count"]=p.Items.Length,["selected"]=!preview && p.Recommended && Eligible(p),
+                ["enabled"]=!preview && Eligible(p),["status"]=p.Busy?"busy":p.Limited || p.Errors>0 || p.SkippedRoots.Length>0?"partial":"ok"
+            }).Cast<object>().Append(new JObj {["direct"]=true,["id"]="bin",["group"]=5,["profile"]=0,["files"]=Array.Empty<string>(),["bytes"]=bin.Bytes,["count"]=bin.Count,["selected"]=false,["enabled"]=!preview&&bin.Count>0&&bin.Errors.Count==0,["status"]=bin.Errors.Count>0?"partial":"ok"}).ToArray()};
         } finally {
             if(Interlocked.CompareExchange(ref operation,null,cts)==cts)cts.Dispose();
             Busy=false;
@@ -110,7 +111,7 @@ internal sealed class Workflow:IDisposable {
         Direct=direct;
         emptyBin=include;prepared=chosen;
         ticket=Guid.NewGuid();
-        return new {planId=ticket};
+        return new JObj {["planId"]=ticket};
     }
 
     internal async Task<object> Execute(Guid id,Func<int,long,bool> confirm,Action<string> progress) {
@@ -128,7 +129,7 @@ internal sealed class Workflow:IDisposable {
                 bin=fresh;
             }
             long totalCount=chosen.Sum(p=>(long)p.Items.Length)+(emptyBin?bin.Count:0L);
-            if(!confirm((int)Math.Min(totalCount,int.MaxValue),chosen.Sum(p=>p.Bytes)+(emptyBin?bin.Bytes:0)))return new {declined=true};
+            if(!confirm((int)Math.Min(totalCount,int.MaxValue),chosen.Sum(p=>p.Bytes)+(emptyBin?bin.Bytes:0)))return new JObj {["declined"]=true};
             scanId=Guid.Empty;
             plans=[];
             if(now()>=expiry)throw new InvalidOperationException();
@@ -159,10 +160,10 @@ internal sealed class Workflow:IDisposable {
             int skippedCleanup=result.Categories.Sum(c=>c.Skipped);
             if(emptyBin&&!binCompleted)skippedCleanup+=(int)Math.Min(bin.Count,int.MaxValue);
             new AuditLogStore(local).Append("cleanup",chosen.Length+(emptyBin?1:0),totalBytes,outcomeStr.ToLowerInvariant(),!Direct,$"{chosen.Length} categories");
-            return new {groups=result.Categories.Select(c=>new {group=Array.IndexOf(CleanupGroups.Ordered,chosen.FirstOrDefault(x=>x.Name==c.Category)?.Group),bytes=c.Bytes}).Append(new {group=5,bytes=binCompleted?bin.Bytes:0L}),bytes=totalBytes,seconds=clock.Elapsed.TotalSeconds,
-                quarantined=!Direct,delta=measured&&CleanupCore.TryReadSystemFreeSpace(out var after)?(long?)(after-before):null,
-                outcome=outcomeStr,failed=result.Categories.Sum(c=>c.Failed)+(emptied?.Errors.Count??0),
-                skipped=skippedCleanup};
+            return new JObj {["groups"]=result.Categories.Select(c=>new JObj {["group"]=Array.IndexOf(CleanupGroups.Ordered,chosen.FirstOrDefault(x=>x.Name==c.Category)?.Group),["bytes"]=c.Bytes}).Append(new JObj {["group"]=5,["bytes"]=binCompleted?bin.Bytes:0L}),["bytes"]=totalBytes,["seconds"]=clock.Elapsed.TotalSeconds,
+                ["quarantined"]=!Direct,["delta"]=measured&&CleanupCore.TryReadSystemFreeSpace(out var after)?(long?)(after-before):null,
+                ["outcome"]=outcomeStr,["failed"]=result.Categories.Sum(c=>c.Failed)+(emptied?.Errors.Count??0),
+                ["skipped"]=skippedCleanup};
         } finally {
             if(Interlocked.CompareExchange(ref operation,null,cts)==cts)cts.Dispose();
             Busy=false;

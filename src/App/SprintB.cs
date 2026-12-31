@@ -478,7 +478,7 @@ internal sealed partial class Shell {
                 sweeperSelected=[];
                 long estBytes=chosen.Sum(x=>x.SizeBytes);
                 if(!Ask($"{L.T("Move to Quarantine")} · {chosen.Length} · {estBytes:N0} B\n{L.T("Quarantined · space is freed after permanent deletion")}"))
-                    return new {declined=true};
+                    return new JObj {["declined"]=true};
                 if(Environment.TickCount64>=sweeperPlanExpiry)throw new InvalidOperationException();
                 sweeperScanId=Guid.Empty;
                 var sw=Stopwatch.StartNew();

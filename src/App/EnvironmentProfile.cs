@@ -1,3 +1,4 @@
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 using System.Collections.Generic;
 using System.Threading;
 using System.Text.Json.Serialization;
@@ -7,6 +8,7 @@ internal sealed partial class Shell {
     internal record PortableRule(string Mask,int Days,bool Enabled,int Depth=0);
     internal record EnvironmentData(int SchemaVersion,string[] Packages,PackagePolicy[] Pins,PackagePolicy[] Skips,
         PortableRule[] Rules,string[][] Selections,string[] Profiles,Dictionary<string,string> Versions=null);
+    sealed record MigrationItem(string id,string status,string localPin,string profilePin);
     internal sealed record MigrationDifference(string id,string before,string after);
     internal record MigrationItemResult(string Id,string Status,string Reason,bool Retryable,string Detail=null);
     internal record MigrationQueueReport(int Total,int Installed,int Failed,int Cancelled,MigrationItemResult[] Results);
@@ -142,11 +144,11 @@ internal sealed partial class Shell {
         for(int i=0;i<ids.Length;i++){
             token.ThrowIfCancellationRequested();
             string id=ids[i];
-            Notify("env.queue",new{step=i+1,total=ids.Length,id,stage="checking",percent=(int?)null},req.Id);
+            Notify("env.queue",new JObj{["step"]=i+1,["total"]=ids.Length,["id"]=id,["stage"]="checking",["percent"]=(int?)null},req.Id);
             var info=await WinGet.ShowPackageAsync(id,token);
-            rows.Add(new {id,available=info.Success,version=info.Version,publisher=info.Publisher});
+            rows.Add(new JObj {["id"]=id,["available"]=info.Success,["version"]=info.Version,["publisher"]=info.Publisher});
         }
-        return new {checkedItems=rows.ToArray()};
+        return new JObj {["checkedItems"]=rows.ToArray()};
     }
 
     async Task<object> InstallMigrationQueue(Request req,CancellationToken token){
@@ -162,11 +164,11 @@ internal sealed partial class Shell {
             var report=await RunMigrationQueueAsync(ids,async (id,ct)=>{
                 var res=await WinGet.InstallPackageAsync(id,ct,live=>{
                     if(live!=null&&operations.Active(req.Id))
-                        Notify("env.queue",new{step=Array.IndexOf(ids,id)+1,total=ids.Length,id,stage=live.Stage??"installing",percent=live.Percent},req.Id);
+                        Notify("env.queue",new JObj{["step"]=Array.IndexOf(ids,id)+1,["total"]=ids.Length,["id"]=id,["stage"]=live.Stage??"installing",["percent"]=live.Percent},req.Id);
                 });
                 return new MigrationItemResult(id,res.Status,res.Reason,res.Retryable,res.Detail);
             },(step,total,id,stage)=>{
-                if(operations.Active(req.Id))Notify("env.queue",new{step,total,id,stage,percent=(int?)null},req.Id);
+                if(operations.Active(req.Id))Notify("env.queue",new JObj{["step"]=step,["total"]=total,["id"]=id,["stage"]=stage,["percent"]=(int?)null},req.Id);
             },gate.Wait,token);
             var session=Guid.NewGuid().ToString();
             try{
@@ -177,9 +179,9 @@ internal sealed partial class Shell {
                 })),CancellationToken.None);
             }catch(Exception ex){System.Diagnostics.Debug.WriteLine("AppendHistory: "+ex.GetType().Name);}
             auditLog.Append("migration",report.Installed,0,report.Failed==0&&report.Cancelled==0?"ok":"partial",false,"install");
-            return new {
-                total=report.Total,installed=report.Installed,failed=report.Failed,cancelled=report.Cancelled,
-                results=report.Results.Select(r=>new{id=r.Id,status=r.Status,reason=r.Reason,retryable=r.Retryable,detail=r.Detail}).ToArray()
+            return new JObj {
+                ["total"]=report.Total,["installed"]=report.Installed,["failed"]=report.Failed,["cancelled"]=report.Cancelled,
+                ["results"]=report.Results.Select(r=>new JObj{["id"]=r.Id,["status"]=r.Status,["reason"]=r.Reason,["retryable"]=r.Retryable,["detail"]=r.Detail}).ToArray()
             };
         }finally{activeGate=null;}
     }
@@ -225,7 +227,7 @@ internal sealed partial class Shell {
         var items=data.Packages.Select(id=>{
             var localPin=pins.FirstOrDefault(x=>x.Id.Equals(id,StringComparison.OrdinalIgnoreCase))?.Version;
             var profilePin=data.Pins.FirstOrDefault(x=>x.Id.Equals(id,StringComparison.OrdinalIgnoreCase))?.Version;
-            return new{id,status=PackageState(id,installed.Contains(id),pins,data.Pins),localPin,profilePin};
+            return new MigrationItem(id,PackageState(id,installed.Contains(id),pins,data.Pins),localPin,profilePin);
         }).ToArray();
         if(!export){
             migrationCandidates=items.Where(x=>x.status=="Missing locally").Select(x=>x.id).ToArray();

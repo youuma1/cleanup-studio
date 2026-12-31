@@ -1,3 +1,4 @@
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 using System.Threading;
 using System.Collections.Generic;
 using System.Security.Cryptography;
@@ -119,7 +120,7 @@ internal sealed partial class Shell {
                     if(now-last>=180){
                         last=now;
                         double speed=Math.Max(1d,done*1000d/Math.Max(1L,now-start));
-                        progress?.Report(new {done,total=totalBytes*2,speed,eta=Math.Ceiling((totalBytes*2-done)/speed),verify=target==null});
+                        progress?.Report(new JObj {["done"]=done,["total"]=totalBytes*2,["speed"]=speed,["eta"]=Math.Ceiling((totalBytes*2-done)/speed),["verify"]=target==null});
                     }
                 }
                 return Convert.ToBase64String(hash.GetHashAndReset());
@@ -303,7 +304,7 @@ internal sealed partial class Shell {
                         if(now-last>=180){
                             last=now;
                             double speed=done*1000d/(now-start);
-                            progress?.Report(new {done,total=total*2,speed,eta=Math.Ceiling((total*2-done)/speed),verify=target==null});
+                            progress?.Report(new JObj {["done"]=done,["total"]=total*2,["speed"]=speed,["eta"]=Math.Ceiling((total*2-done)/speed),["verify"]=target==null});
                         }
                     }
                     return Convert.ToBase64String(hash.GetHashAndReset());
@@ -353,7 +354,7 @@ internal sealed partial class Shell {
             ClearAiScan();
             auditLog.Append("ai",1,x.SizeBytes,"ok",true,"transfer");
         }
-        return new {moved};
+        return new JObj {["moved"]=moved};
     }
 
     async Task<object> Relocate(Request req,CancellationToken token){
@@ -370,7 +371,7 @@ internal sealed partial class Shell {
         var (relocId,entry)=await Task.Run(()=>RelocateDirectory(x.Path,folder,x.Platform,x.Name,free,junction,aiRelocationLog,token,null,meter),token);
         if(junction)ClearAiScan();
         auditLog.Append("ai",entry.FileCount,junction?entry.TotalBytes:0,"ok",junction,junction?"junction":"copy-dir");
-        return new {id=relocId,junction,files=entry.FileCount,bytes=entry.TotalBytes,sha256=entry.ManifestSha256};
+        return new JObj {["id"]=relocId,["junction"]=junction,["files"]=entry.FileCount,["bytes"]=entry.TotalBytes,["sha256"]=entry.ManifestSha256};
     }
 
     internal record StorageRelocationPlan(
@@ -413,11 +414,11 @@ internal sealed partial class Shell {
         var free=new DriveInfo(Path.GetPathRoot(targetParent)).AvailableFreeSpace;
         bool busy=AiRadar.IsPlatformBusy(store=="ollama"?"Ollama":"HuggingFace",lastAi.ActiveProcesses);
         var plan=await Task.Run(()=>PlanStorageRelocation(store=="ollama"?"Ollama":"HuggingFace",rootPath,targetParent,free,busy,token),token);
-        return new {
-            platform=plan.Platform,sourceRoot=plan.SourceRoot,targetPath=plan.TargetPath,
-            envVar=plan.EnvVarName,envCommand=plan.EnvCommand,files=plan.Files,
-            totalBytes=plan.TotalBytes,freeBytes=plan.FreeBytes,enoughSpace=plan.EnoughSpace,
-            junctionSupported=plan.JunctionSupported,busy=plan.Busy
+        return new JObj {
+            ["platform"]=plan.Platform,["sourceRoot"]=plan.SourceRoot,["targetPath"]=plan.TargetPath,
+            ["envVar"]=plan.EnvVarName,["envCommand"]=plan.EnvCommand,["files"]=plan.Files,
+            ["totalBytes"]=plan.TotalBytes,["freeBytes"]=plan.FreeBytes,["enoughSpace"]=plan.EnoughSpace,
+            ["junctionSupported"]=plan.JunctionSupported,["busy"]=plan.Busy
         };
     }
 
@@ -425,13 +426,13 @@ internal sealed partial class Shell {
         if(prefs.Privacy)throw new InvalidOperationException();
         string id=req.Data.GetProperty("id").GetString();
         var log=aiRelocationLog.Load();
-        if(!log.TryGetValue(id,out var entry))return new {status="missing"};
+        if(!log.TryGetValue(id,out var entry))return new JObj {["status"]="missing"};
         if(!Ask($"{L.T("Rollback relocation")} · {entry.Name}\n{entry.TargetPath}\n→ {entry.SourcePath}\n{L.T("Restores verified files and removes the directory junction.")}"))
             throw new OperationCanceledException();
         var meter=new Progress<object>(v=>Notify("ai.copy",v,req.Id));
         string status=await Task.Run(()=>RollbackRelocation(id,aiRelocationLog,token,null,meter),token);
         if(status=="ok")ClearAiScan();
         auditLog.Append("undo",entry.FileCount,0,status,status=="ok","reloc");
-        return new {status};
+        return new JObj {["status"]=status};
     }
 }

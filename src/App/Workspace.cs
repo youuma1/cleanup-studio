@@ -1,3 +1,4 @@
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 using System.IO.Enumeration;
 using System.Collections.Generic;
 using System.Threading;
@@ -116,7 +117,7 @@ internal sealed partial class Shell {
                 if(rules.State!=ExclusionStorageState.Ready)throw new IOException();
                 var moved=await Task.Run(()=>MoveFilter(batch,QuarantineStore.Default(),x=>rules.Matches(x),token),token);
                 auditLog.Append("cleanup",moved,0,moved==batch.Count?"ok":"partial",moved>0,"filters");
-                return new {moved};
+                return new JObj {["moved"]=moved};
             }
             case "filters.list":case "filters.save":case "filters.remove":case "filters.preview":{
                 filterPlan=null;
@@ -131,9 +132,9 @@ internal sealed partial class Shell {
                         if(prefs.Privacy)throw new OperationCanceledException();
                         var plan=Guid.NewGuid();
                         filterPlan=(plan,result,Environment.TickCount64+300000);
-                        return new {plan,count=result.Count,bytes=result.Bytes,skipped=result.Skipped,limited=result.Limited,
-                            excludedCount=result.ExcludedCount,excludedExamples=result.ExcludedExamples,
-                            examples=result.Items.Select(x=>Path.GetRelativePath(old.Path,x.Path)).ToArray()};
+                        return new JObj {["plan"]=plan,["count"]=result.Count,["bytes"]=result.Bytes,["skipped"]=result.Skipped,["limited"]=result.Limited,
+                            ["excludedCount"]=result.ExcludedCount,["excludedExamples"]=result.ExcludedExamples,
+                            ["examples"]=result.Items.Select(x=>Path.GetRelativePath(old.Path,x.Path)).ToArray()};
                     }
                     if(req.Method=="filters.remove"){
                         if(old==null||!Ask(L.T("Remove")+" · "+old.Name))throw new OperationCanceledException();
@@ -149,7 +150,7 @@ internal sealed partial class Shell {
                     }
                     filters.Save(rows);
                 }
-                return rows.Select(x=>new {id=x.Key,name=x.Value.Name,path=x.Value.Path,mask=x.Value.Mask,depth=x.Value.Depth,days=x.Value.Days,enabled=x.Value.Enabled}).ToArray();
+                return rows.Select(x=>new JObj {["id"]=x.Key,["name"]=x.Value.Name,["path"]=x.Value.Path,["mask"]=x.Value.Mask,["depth"]=x.Value.Depth,["days"]=x.Value.Days,["enabled"]=x.Value.Enabled}).ToArray();
             }
             default:throw new FormatException();
         }
