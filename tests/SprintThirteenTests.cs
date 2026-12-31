@@ -33,7 +33,7 @@ internal static class SprintThirteenTests {
             // Verify idempotent restore of the entire GroupId
             var entries=store.ListEntries(out _).Where(e=>e.GroupId==moved.GroupId).ToArray();
             check(entries.Length==3,"Sprint13: all 3 deep .venv files recorded under single GroupId in QuarantineStore");
-            foreach(var e in entries)store.Restore(e.Id,default);
+            foreach(var e in entries)store.RestoreEntry(e.Id,default);
             check(File.Exists(pyCfg)&&File.Exists(pyExe)&&File.Exists(FileGuard.NativePath(roFile)),
                 "Sprint13: restoring GroupId brings back nested .venv files including >=260 long path");
             File.SetAttributes(FileGuard.NativePath(roFile),FileAttributes.Normal);
@@ -44,11 +44,11 @@ internal static class SprintThirteenTests {
             string outside=Directory.CreateDirectory(Path.Combine(work,"outside-target")).FullName;
             File.WriteAllText(Path.Combine(outside,"secret.txt"),"keep");
             string jLink=Path.Combine(jEnv,"link-out");
-            FileGuard.CreateDirectoryJunction(jLink,outside);
+            FileGuard.CreateJunction(jLink,outside);
             var jRes=PathAndVenvInspector.QuarantineUnlinkedEnv(jEnv,store,isPythonRunningUnder:_=>false);
             check(!jRes.Moved&&jRes.Reason=="incomplete-scan"&&File.Exists(Path.Combine(outside,"secret.txt")),
                 "Sprint13: .venv quarantine refuses when a junction/reparse exists inside env and preserves target");
-            FileGuard.RemoveDirectoryJunction(jLink);
+            FileGuard.DeleteJunction(jLink);
         }
 
         // 2. SupportBundleDiff 2.0 (sources.json + recent-audit.json count delta)
