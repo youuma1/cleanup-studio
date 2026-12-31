@@ -32,9 +32,10 @@ internal static class ShellTargetSignatures {
             string native=FileGuard.NativePath(path);
             return Cache.Get(path,file.Stream.Length,File.GetLastWriteTimeUtc(native),()=>{
                 token.ThrowIfCancellationRequested();
-                string status=AuthenticodeVerifier.VerifyOffline(path);
+                string status=AuthenticodeVerifier.VerifyOffline(path,out bool embeddedVerified);
                 token.ThrowIfCancellationRequested();
                 if(status!="signed")return new(status=="unsigned"?"Unsigned":"Unknown",null);
+                if(!embeddedVerified)return new("Signed",null);
                 string publisher=null;
                 try{
                     // CertificateLoader accepts certificate files, not signed PE containers.
@@ -42,7 +43,7 @@ internal static class ShellTargetSignatures {
                     using var cert=X509Certificate.CreateFromSignedFile(native);
 #pragma warning restore SYSLIB0057
                     publisher=SupportDiagnostics.DisplayLine(cert.Subject);
-                }catch(CryptographicException){ /* Catalog-verified files may have no embedded certificate. */ }
+                }catch(CryptographicException){ /* Verification can succeed even when the certificate subject is unavailable. */ }
                 return new("Signed",publisher);
             });
         }catch(Exception e) when(e is FileNotFoundException or DirectoryNotFoundException or Win32Exception {NativeErrorCode:2 or 3}){

@@ -91,7 +91,10 @@ internal static class AuthenticodeVerifier {
     /// Verifies Authenticode signature (embedded or Windows Catalog) strictly offline.
     /// Returns "signed", "unsigned", "invalid", or "unchecked".
     /// </summary>
-    internal static string VerifyOffline(string path) {
+    internal static string VerifyOffline(string path)=>VerifyOffline(path,out _);
+
+    internal static string VerifyOffline(string path,out bool embeddedVerified) {
+        embeddedVerified=false;
         if(string.IsNullOrWhiteSpace(path))return "unchecked";
         string ext = Path.GetExtension(path);
         if(!ext.Equals(".exe",StringComparison.OrdinalIgnoreCase) &&
@@ -104,7 +107,7 @@ internal static class AuthenticodeVerifier {
 
         string target = path.Length>=248 && FileGuard.IsAbsoluteDrivePath(path) ? FileGuard.NativePath(path) : path;
         int embedded = VerifyEmbedded(target);
-        if(embedded==0)return "signed";
+        if(embedded==0){embeddedVerified=true;return "signed";}
         if(embedded is TrustENoSignature or TrustESubjectFormUnknown or TrustEProviderUnknown) {
             int cat = VerifyCatalog(target);
             if(cat==0)return "signed";
