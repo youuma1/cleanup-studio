@@ -15,8 +15,27 @@ internal static class StorageBench {
                 string dir=root.CreateSubdirectory(d.ToString()).FullName;
                 for(int i=0;i<1000;i++)File.Create(Path.Combine(dir,i+".log")).Dispose();
             }
-            Measure("Disk100k",()=>DiskAnalyzer.Analyze(root.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files,100_000);
+            Measure("Disk100kZeroByteFlat",()=>DiskAnalyzer.Analyze(root.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files,100_000);
         }finally{root.Delete(true);}
+
+        var nested=Directory.CreateTempSubdirectory("CleanupDisk100k-");
+        try{
+            for(int d=0;d<200;d++){
+                string dir=Directory.CreateDirectory(Path.Combine(nested.FullName,"lvl"+(d%5),"sub"+(d%10),d.ToString())).FullName;
+                for(int i=1;i<=500;i++){
+                    using var f=File.Open(Path.Combine(dir,i+".dat"),FileMode.CreateNew);
+                    f.SetLength(d*500+i);
+                }
+            }
+            long coldTicks=Stopwatch.GetTimestamp();
+            long coldAllocStart=GC.GetTotalAllocatedBytes(true);
+            long coldFiles=DiskAnalyzer.Analyze(nested.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files;
+            double coldMs=Stopwatch.GetElapsedTime(coldTicks).TotalMilliseconds;
+            long coldAlloc=GC.GetTotalAllocatedBytes(true)-coldAllocStart;
+            if(coldFiles!=100_000)throw new InvalidDataException("Disk100kNonZero cold");
+            Console.WriteLine($"Disk100kNonZeroCold n=100000 cold_ms={coldMs:F2} alloc={coldAlloc}");
+            Measure("Disk100kNonZeroWarm",()=>DiskAnalyzer.Analyze(nested.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files,100_000);
+        }finally{nested.Delete(true);}
     }
 
     internal static void Run(){

@@ -224,7 +224,8 @@ internal static class PathAndVenvInspector {
         [property: JsonPropertyName("moved")] bool Moved,
         [property: JsonPropertyName("reason")] string Reason,
         [property: JsonPropertyName("bytes")] long Bytes,
-        [property: JsonPropertyName("files")] int Files);
+        [property: JsonPropertyName("files")] int Files,
+        [property: JsonPropertyName("groupId")] string GroupId="");
 
     internal static VenvQuarantineOutcome QuarantineUnlinkedEnv(
         string envPath,
@@ -234,8 +235,8 @@ internal static class PathAndVenvInspector {
         if(string.IsNullOrWhiteSpace(envPath)||store==null)return new(false,"invalid-input",0,0);
         if(!FileGuard.IsAbsoluteDrivePath(envPath)||QuarantineStore.IsSystemRestoreTarget(envPath)||!FileGuard.SafeDirectory(envPath))
             return new(false,"protected-or-unsafe",0,0);
-        bool isVenv=File.Exists(Path.Combine(envPath,"pyvenv.cfg"));
-        bool isConda=!isVenv&&Directory.Exists(Path.Combine(envPath,"conda-meta"));
+        bool isVenv=File.Exists(FileGuard.NativePath(Path.Combine(envPath,"pyvenv.cfg")));
+        bool isConda=!isVenv&&Directory.Exists(FileGuard.NativePath(Path.Combine(envPath,"conda-meta")));
         if(!isVenv&&!isConda)return new(false,"stale-not-env",0,0);
         string parentDir=Path.GetDirectoryName(envPath.TrimEnd('\\'));
         if(!string.IsNullOrEmpty(parentDir)&&ProjectMarkers.Any(m=>File.Exists(Path.Combine(parentDir,m))||Directory.Exists(Path.Combine(parentDir,m))))
@@ -245,25 +246,34 @@ internal static class PathAndVenvInspector {
 
         var totals=new ScanTotals();
         var entries=new List<ScanEntry>();
-        foreach(var entry in FastScanner.Walk(envPath,totals,token,false,false,DateTime.MinValue,false)){
+        var dirs=new List<string>();
+        foreach(var entry in FastScanner.Walk(envPath,totals,token,false,false,DateTime.MinValue,includeDirectories:true)){
             token.ThrowIfCancellationRequested();
-            if(!entry.Directory)entries.Add(entry);
+            if(entry.Directory)dirs.Add(entry.Path);
+            else entries.Add(entry);
         }
         if(totals.Errors>0||totals.Skipped>0)return new(false,"incomplete-scan",0,0);
         long movedBytes=0;int movedFiles=0;
         string groupId=Guid.NewGuid().ToString("N");
-        foreach(var f in entries){
-            token.ThrowIfCancellationRequested();
-            store.QuarantineFile(f,expectedHash:null,kind:QuarantineKind.DiskAnalyzer,cancel:token,groupId:groupId);
-            movedBytes+=f.Length;
-            movedFiles++;
+        try{
+            foreach(var f in entries){
+                token.ThrowIfCancellationRequested();
+                store.QuarantineFile(f,expectedHash:null,kind:QuarantineKind.DiskAnalyzer,cancel:token,groupId:groupId,allowReadOnly:true);
+                movedBytes+=f.Length;
+                movedFiles++;
+            }
+        }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){
+            return new(false,"partial-failure",movedBytes,movedFiles,groupId);
         }
         try{
-            foreach(var d in Directory.GetDirectories(envPath,"*",SearchOption.AllDirectories).OrderByDescending(x=>x.Length))
-                if(Directory.Exists(d)&&!Directory.EnumerateFileSystemEntries(d).Any())FileGuard.RemoveEmptyDirectorySafe(d);
-            if(Directory.Exists(envPath)&&!Directory.EnumerateFileSystemEntries(envPath).Any())
+            foreach(var d in dirs.OrderByDescending(x=>x.Length)){
+                string nd=FileGuard.NativePath(d);
+                if(Directory.Exists(nd)&&!Directory.EnumerateFileSystemEntries(nd).Any())FileGuard.RemoveEmptyDirectorySafe(d);
+            }
+            string ne=FileGuard.NativePath(envPath);
+            if(Directory.Exists(ne)&&!Directory.EnumerateFileSystemEntries(ne).Any())
                 FileGuard.RemoveEmptyDirectorySafe(envPath);
         }catch{}
-        return new(true,"ok",movedBytes,movedFiles);
+        return new(true,"ok",movedBytes,movedFiles,groupId);
     }
 }
