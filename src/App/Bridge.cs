@@ -1,3 +1,4 @@
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 using System.Collections.Generic;
 
 namespace CleanupStudio;
@@ -169,11 +170,11 @@ internal sealed partial class Shell {
         "disk.getNode" or "disk.getCategories" or "disk.getLargest" or "disk.getStale" or "disk.getGrowth");
     void Notify(string method,object data,int operationId=0){
         if(operationId==0||operations.Active(operationId))
-            Send(new {jsonrpc="2.0",method,@params=data,operationId});
+            Send(new JObj {["jsonrpc"]="2.0",["method"]=method,["params"]=data,["operationId"]=operationId});
     }
     object initialPreferences;
-    object Preferences()=>new {selections=prefs.Selections,backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=L.Code,choice=prefs.Language??"auto",languages=L.Languages,dict=L.Dict,
-        accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakCatalog.All.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe,version=Program.BuildVersion};
+    object Preferences()=>new JObj {["selections"]=prefs.Selections,["backdrop"]=backdrop,["brand"]=Program.Brand,["dark"]=Dark,["profile"]=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),["theme"]=prefs.ThemeMode,["lang"]=L.Code,["choice"]=prefs.Language??"auto",["languages"]=L.Languages,["dict"]=L.Dict,
+        ["accent"]=prefs.UseSystemAccent?Accent():null,["tweaks"]=TweakCatalog.All.Select(x=>x.Id),["privacy"]=prefs.Privacy,["user"]=prefs.Privacy?null:Environment.UserName,["probe"]=probe,["version"]=Program.BuildVersion};
     bool Confirm(int count,long bytes)=>Ask(L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes));
 
     internal static int ErrorCode(Exception ex,bool parsed,int? requestId)=>!parsed?(requestId.HasValue?-32602:-32600):
@@ -212,7 +213,7 @@ internal sealed partial class Shell {
                 var f=System.Threading.Interlocked.Increment(ref files);
                 var b=System.Threading.Interlocked.Add(ref bytes,n);
                 long now=Environment.TickCount64;
-                if(now-last>=120){last=now;meter.Report(new {files=f,bytes=b});}
+                if(now-last>=120){last=now;meter.Report(new JObj {["files"]=f,["bytes"]=b});}
             };
             switch(req.Method){
                 case "init":mounted=Program.Age;result=initialPreferences??Preferences();initialPreferences=null;break;
@@ -271,16 +272,16 @@ internal sealed partial class Shell {
                     result=await Task.Run(()=>PreviewFolders
                         .ToDictionary(key=>key,key=>FolderPreview(KnownFolder(key))));break;
                 case "settings" when probe:
-                    result=new {watch="Unavailable",rules=Array.Empty<object>(),ttl=30,threshold=10,schedule="Off",time="09:00",profile="Basic"};break;
+                    result=new JObj {["watch"]="Unavailable",["rules"]=Array.Empty<object>(),["ttl"]=30,["threshold"]=10,["schedule"]="Off",["time"]="09:00",["profile"]="Basic"};break;
                 case "disk.analyze" when probe&&LiveDiskSlice!=null:result=LiveDiskSlice;break;
                 case "disk.analyze" when probe:{
-                    var page=new {total=0,rows=Array.Empty<object>()};
-                    var node=new {id="root",name="Test",bytes=123,files=1,self=123};
-                    result=new {breakdown=new ScanTotals().Breakdown,branch=new {node,map=new[]{node},page},categories=new[]{new {id="other",code="other",bytes=123}},recent=new[]{page,page,page},errors=0,skipped=0};break;
+                    var page=new JObj {["total"]=0,["rows"]=Array.Empty<object>()};
+                    var node=new JObj {["id"]="root",["name"]="Test",["bytes"]=123,["files"]=1,["self"]=123};
+                    result=new JObj {["breakdown"]=new ScanTotals().Breakdown,["branch"]=new JObj {["node"]=node,["map"]=new[]{node},["page"]=page},["categories"]=new[]{new JObj {["id"]="other",["code"]="other",["bytes"]=123}},["recent"]=new[]{page,page,page},["errors"]=0,["skipped"]=0};break;
                 }
                 case "games" when probe:
-                    result=new {games=Array.Empty<object>(),gpu=0,skipped=0,folders=Array.Empty<string>(),
-                        findings=new[]{new Finding("Steam","Unmatched folders",new string('a',180),123,false)}};
+                    result=new JObj {["games"]=Array.Empty<object>(),["gpu"]=0,["skipped"]=0,["folders"]=Array.Empty<string>(),
+                        ["findings"]=new[]{new Finding("Steam","Unmatched folders",new string('a',180),123,false)}};
                     break;
                 case "hub.cache" or "hub.github.list" when !probe:
                     result=await Hub(req,default);break;
@@ -339,12 +340,12 @@ internal sealed partial class Shell {
                     if(!operations.Active(req.Id))throw new OperationCanceledException();
                     if(space.Busy)throw new InvalidOperationException();
                     result=await workflow.Dispatch(req,(n,b)=>!workflow.Direct||Confirm(n,b),progress.Report,meter);break;
-                default:Send(new {jsonrpc="2.0",id=req.Id,error=new {code=-32601,message="Method not found"}});return;
+                default:Send(new JObj {["jsonrpc"]="2.0",["id"]=req.Id,["error"]=new JObj {["code"]=-32601,["message"]="Method not found"}});return;
             }
-            Send(new {jsonrpc="2.0",id=req.Id,result});
+            Send(new JObj {["jsonrpc"]="2.0",["id"]=req.Id,["result"]=result});
         }catch(Exception ex){
             int code=ErrorCode(ex,req!=null,requestId);
-            Send(new {jsonrpc="2.0",id=requestId,error=new {code,message=code==-32003?"Unexpected alternate data stream (ADS)":"Request rejected"}});
+            Send(new JObj {["jsonrpc"]="2.0",["id"]=requestId,["error"]=new JObj {["code"]=code,["message"]=code==-32003?"Unexpected alternate data stream (ADS)":"Request rejected"}});
         }finally{receiving--;operations.Finish(reserved);if(closing && !workflow.Busy && !space.Busy && !toolBusy && Handle!=0)DestroyHandle();}
     }
 }
