@@ -214,8 +214,9 @@ internal static class Live {
                             process.Refresh();
                             long mem=GC.GetTotalMemory(true);
                             long loh=GC.GetGCMemoryInfo().GenerationInfo[3].SizeAfterBytes;
-                            Console.WriteLine($"SOAK cycle={c} handles={process.HandleCount} ws={process.WorkingSet64} gc={mem} loh={loh}");
                             if(c==5){cycle5Handles=process.HandleCount;cycle5Gc=mem;cycle5Loh=loh;}
+                            if(c==5||c%15==0||c==cycles)
+                                Console.WriteLine($"SOAK cycle={c} handles={process.HandleCount} ws={process.WorkingSet64} gc={mem} loh={loh} gcDelta={mem-cycle5Gc}");
                         }
                         GC.Collect();GC.WaitForPendingFinalizers();
                         process.Refresh();

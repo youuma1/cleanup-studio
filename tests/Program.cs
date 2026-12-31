@@ -14,7 +14,7 @@ if(args is ["--renderer-live"] or ["--renderer-smoke"] or ["--renderer-soak"]){
     try{
         using var process=System.Diagnostics.Process.GetCurrentProcess();
         Console.WriteLine($"RENDERER isolated baseline handles={process.HandleCount}");
-        if(args[0]=="--renderer-soak")Live.SoakRenderer(isolated.FullName,30);
+        if(args[0]=="--renderer-soak")Live.SoakRenderer(isolated.FullName,60);
         else Live.Run(isolated.FullName,args[0]=="--renderer-smoke");
         process.Refresh();
         Console.WriteLine($"RENDERER isolated shutdown handles={process.HandleCount}");
