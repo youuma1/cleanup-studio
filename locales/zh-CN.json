@@ -1246,5 +1246,6 @@
   "Stale cache": "过期缓存",
   "Matches the baseline": "与基准一致",
   "Baseline not pinned": "未固定基准",
-  "In the cloud": "在云端"
+  "In the cloud": "在云端",
+  "Keep in folder": "保留在文件夹中"
 }

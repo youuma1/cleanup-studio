@@ -1246,5 +1246,6 @@
   "Stale cache": "Устаревший кэш",
   "Matches the baseline": "Совпадает с базовым снимком",
   "Baseline not pinned": "Базовый снимок не закреплён",
-  "In the cloud": "В облаке"
+  "In the cloud": "В облаке",
+  "Keep in folder": "Оставить в папке"
 }

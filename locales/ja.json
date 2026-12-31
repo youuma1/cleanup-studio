@@ -1246,5 +1246,6 @@
   "Stale cache": "古いキャッシュ",
   "Matches the baseline": "基準と一致",
   "Baseline not pinned": "基準が固定されていません",
-  "In the cloud": "クラウド上"
+  "In the cloud": "クラウド上",
+  "Keep in folder": "フォルダー内を保持"
 }

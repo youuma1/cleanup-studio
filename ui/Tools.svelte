@@ -269,13 +269,14 @@
   const ms=parseDuplicateTimestamp(r)
   return ms===null?t('Unknown'):dateTime.format(ms)
  }
+ let keeperFolder=$state('')
  function autoPick(strategy:DuplicateStrategy){
   if(!groups?.length)return
   if((strategy==='newest'||strategy==='oldest')&&!canPickByDate){
    feedback=t('Date')+': '+t('Unknown')
    return
   }
-  const res=selectDuplicatesByStrategy(groups,strategy)
+  const res=selectDuplicatesByStrategy(groups,strategy,keeperFolder)
   for(const g of groups){
    const keepId=res.keepers.get(g.hash)
    if(!keepId)continue
@@ -502,6 +503,10 @@
    <button type="button" onclick={()=>autoPick('shortest')}>{t('Keep shortest path')}</button>
    <button type="button" disabled={!canPickByDate} title={!canPickByDate?t('Date')+': '+t('Unknown'):undefined} onclick={()=>autoPick('newest')}>{t('Keep newest')}</button>
    <button type="button" disabled={!canPickByDate} title={!canPickByDate?t('Date')+': '+t('Unknown'):undefined} onclick={()=>autoPick('oldest')}>{t('Keep oldest')}</button>
+   {#if !privacy}
+    <label>{t('Folder')} <input bind:value={keeperFolder}/></label>
+    <button type="button" disabled={!keeperFolder.trim()} onclick={()=>autoPick('folder')}>{t('Keep in folder')}</button>
+   {/if}
    {#if hasEligibleDupGroups&&!canPickByDate}<small role="status">{t('Date')}: {t('Unknown')}</small>{/if}
    {#if ids.length}<button onclick={()=>ids=[]}>{t('Clear')}</button>{/if}
   </div>

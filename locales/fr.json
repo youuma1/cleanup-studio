@@ -1246,5 +1246,6 @@
   "Stale cache": "Cache obsolète",
   "Matches the baseline": "Identique à la référence",
   "Baseline not pinned": "Aucune référence épinglée",
-  "In the cloud": "Dans le nuage"
+  "In the cloud": "Dans le nuage",
+  "Keep in folder": "Conserver dans le dossier"
 }

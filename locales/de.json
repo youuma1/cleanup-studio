@@ -1246,5 +1246,6 @@
   "Stale cache": "Veralteter Cache",
   "Matches the baseline": "Entspricht dem Basissnapshot",
   "Baseline not pinned": "Keine Basisaufnahme angeheftet",
-  "In the cloud": "In der Cloud"
+  "In the cloud": "In der Cloud",
+  "Keep in folder": "Im Ordner behalten"
 }

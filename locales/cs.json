@@ -1246,5 +1246,6 @@
   "Stale cache": "Zastaralá mezipaměť",
   "Matches the baseline": "Shoduje se s referencí",
   "Baseline not pinned": "Referenční snímek není připnutý",
-  "In the cloud": "V cloudu"
+  "In the cloud": "V cloudu",
+  "Keep in folder": "Ponechat ve složce"
 }
