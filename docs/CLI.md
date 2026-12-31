@@ -7,6 +7,14 @@ Cleanup Studio provides a non-UI, read-only and automation command-line interfac
 `--self-check [--json] [--privacy] [--silent]` checks local Cleanup Studio data.
 It outputs only status, counts and byte totals. It exits with 0 for a readable or missing store, 2 for invalid arguments, 3 if a file is corrupt, and 4 if data is unavailable for inspection. `--silent` suppresses the report.
 
+In Security & Transparency, **Export audit script** saves a Windows PowerShell 5.1 script. Run it manually or use the following command and absolute paths in your own Windows Task Scheduler action. The script creates a dated report folder and invokes `--self-check --json --privacy`, `--updates-json --privacy`, and `--path-audit-json --privacy`. Update providers may query their configured sources. The script saves diagnostics and leaves task registration to you.
+
+```powershell
+powershell.exe -NoProfile -File "C:\Audit scripts\CleanupStudio-Audit.ps1" -Executable "C:\Tools\Cleanup Studio.exe" -OutputDirectory "C:\Audit reports"
+```
+
+Startup exports can compare two saved snapshots or compare Clean start with current entries. JSON and Markdown use numbered rows and omit commands, names and paths. PowerShell execution and registry restore remain separate desktop actions. Settings backups include update policy reasons and dates for review, with free-text reasons omitted in privacy exports. Applying appearance settings from a backup leaves package policy enforcement to the Update Center.
+
 The desktop app can save a category selection for each cleanup profile. These selections apply only when restored in the review screen. They never alter CLI scans, scheduled reports or deletion permissions.
 
 The local preview keeps custom folder rules, startup comparisons, verified model copies and environment imports in the desktop UI. No CLI command executes those rules or installs packages from an environment profile. The profile includes WinGet identifiers and supported masks such as `*.tmp`. It omits custom rule names and paths. Review package IDs before sharing.

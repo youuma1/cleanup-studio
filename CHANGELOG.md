@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Explorer and Startup:** review offline signature status for SendTo targets and ShellNew commands. Back up, disable and restore eligible per-user ShellNew `NullFile` entries. Export the difference between Clean start and current startup entries in JSON or Markdown.
+- **Update policies and audits:** add short reasons and 14-, 30- or 90-day review reminders to pins and skips. Settings backups export those policies. Security & Transparency exports a PowerShell 5.1 script for private diagnostic reports.
+
 - **Workspace review:** compare installed WinGet versions against saved migration profiles, inspect user ShellNew metadata and dead SendTo shortcuts, and prefer keeping duplicate files in a specified folder.
 - **Startup and diagnostics:** chronological snapshot changes, path-free JSON and Markdown exports and read-only `--self-check`.
 - **Validation:** isolated 60-cycle renderer soak and a single capacity reservation when merging Disk X-Ray identity tables.

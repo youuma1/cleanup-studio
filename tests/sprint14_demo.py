@@ -61,7 +61,7 @@ with sync_playwright() as pw:
 
         def capture(name, focus=None):
             if lang != 'en' or '--screenshots' not in sys.argv or name not in (
-                'duplicates','startup-diff','environment-preview','self-diagnostics'
+                'updates','startup-diff','self-diagnostics','shell-new'
             ):
                 return
             page.emulate_media(forced_colors='none')
@@ -123,6 +123,12 @@ with sync_playwright() as pw:
         click('Apps')
         click('Updates')
         capture('updates')
+        policy = page.locator('[data-update-policy]').first
+        policy.locator('xpath=ancestor::details').locator('summary').click()
+        policy.locator('input').fill('Compatibility')
+        policy.locator('select').select_option('30')
+        sweep('[data-update-policy]:not(details:not([open]) *)')
+        policy.locator('xpath=ancestor::details').locator('summary').click()
         config = page.locator('[data-package-config]')
         config.locator('summary').click()
         config.get_by_role('button', name=labels['Check'], exact=True).click()
@@ -151,6 +157,8 @@ with sync_playwright() as pw:
         expect(self_check).to_contain_text(labels['Corrupt'])
         sweep('[data-self-check]')
         capture('self-diagnostics','[data-self-check]')
+        self_check.get_by_role('button',name=labels['Export audit script']).click()
+        expect(self_check).to_contain_text(labels['Saved'])
         reset.click()
         expect(reset).to_be_disabled()
         expect(self_check).to_contain_text(labels['Quarantine'])
@@ -163,6 +171,9 @@ with sync_playwright() as pw:
         drift.get_by_role('button',name=labels['Compare'],exact=True).click()
         expect(page.locator('[data-boot-history]')).to_contain_text('Example Sync')
 
+        boot=page.locator('[data-boot-history]')
+        boot.get_by_role('button',name=labels['Export report']+' · JSON').click()
+        expect(boot).to_contain_text(labels['Saved'])
         sweep('[data-boot-history]')
         capture('startup-diff', '[data-boot-timeline]')
 
@@ -171,7 +182,11 @@ with sync_playwright() as pw:
         shell.locator('summary').click()
         shell.get_by_role('button', name=labels['Check'], exact=True).click()
         expect(shell).to_contain_text('.example')
+        expect(shell).to_contain_text('Example Writer.lnk')
         sweep('[data-shell-new]')
+        capture('shell-new','[data-shell-new]')
+        shell.get_by_role('button',name=labels['Disable'],exact=True).click()
+        expect(shell.get_by_role('button',name=labels['Undo Center'])).to_be_visible()
 
         click('Disk Space')
         click('X-Ray')
@@ -200,7 +215,7 @@ with sync_playwright() as pw:
         sweep('.dup-dock')
         capture('duplicates', '.dup-dock')
         page.close()
-        print('PASS Sprint 14–16 panels', lang, flush=True)
+        print('PASS Sprint 14–17 panels', lang, flush=True)
     print('Minimum contrast by theme', {key: round(value, 3) for key, value in stats.items()})
     print('PASS', len(LANGS)*len(THEMES)*len(SIZES)*len(SCALES), 'browser configurations per panel group')
     browser.close()

@@ -1257,7 +1257,7 @@ with sync_playwright() as pw:
     page.keyboard.press('Escape')
     sources.select_option('manual')
     expect(cards).to_have_count(3)
-    expect(cards.locator('input')).to_have_count(0)
+    expect(cards.locator('input[type=checkbox]')).to_have_count(0)
     expect(bulk).to_have_count(0)
     sources.select_option('npm')
     expect(cards).to_have_count(1)

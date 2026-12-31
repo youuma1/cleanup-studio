@@ -77,7 +77,7 @@ Prefer to explore first? **[Open the offline interactive browser demo](https://y
 
 [System Storage & Readiness](docs/screenshots/system-readiness.png) · [Aggregate Share Card (path-free PNG)](docs/screenshots/share-card.png)
 
-The local preview adds a startup snapshot timeline and path-free diff exports, WinGet version comparisons in migration profiles, and a read-only `--self-check` command.
+The local preview adds offline SendTo signature review, reversible ShellNew actions, update policy reminders, an audit-script export, and a startup snapshot timeline and path-free diff exports, WinGet version comparisons in migration profiles, and a read-only `--self-check` command.
 
 The local preview adds [Cleanup Studio health](docs/screenshots/self-diagnostics.png) for app data and obsolete caches, a Clean start comparison on the [dashboard](docs/screenshots/dashboard.png), and storage markers in the [treemap](docs/screenshots/disk-treemap.png). Source diagnostics identifies readable MSIX or standalone WinGet settings without starting WinGet.
 
