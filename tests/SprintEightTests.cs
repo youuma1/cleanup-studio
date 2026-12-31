@@ -112,6 +112,30 @@ internal static class SprintEightTests {
             check(!canaries.Any(v=>slice.Contains(v,StringComparison.Ordinal))&&!slice.Contains("SecretHost")&&!slice.Contains("Имя")&&!slice.Contains("canary123"),
                 "Disk slice excludes synthetic secrets "+(csv?"CSV":"JSON"));
         }
+        string toxic=string.Join(" ",canaries)+" "+secretUser+" "+secretHost;
+        void CanaryFree(string body,string channel){
+            string decoded=WebUtility.HtmlDecode(body);
+            check(!canaries.Append(secretUser).Append(secretHost).Any(v=>decoded.Contains(v,StringComparison.Ordinal))&&
+                !decoded.Contains("SecretHost")&&!decoded.Contains("canary123"),"No private canaries in "+channel);
+        }
+        var exportInputs=new Cli.Inputs(sbHome,sbLocal,Path.Combine(sbHome,"Roaming"),()=>new{},(_,_)=>"",sbEnv,true,"Lite",
+            AppsProvider:()=>[new InstalledAppEntry{DisplayName=toxic,Publisher=toxic,DisplayVersion=toxic,Scope="User"}],
+            UpdatesProvider:_=>([new Package{Manager="pip",Source="pip",Name=toxic,Id="demo",Installed=toxic,Available="1.2",Environment=toxic}],[]));
+        foreach(string format in new[]{"csv","html","json"}){
+            string file=Path.Combine(root,"private-apps."+format);
+            check(Cli.Run(["--apps-export","--privacy","--format",format,"--output",file,"--silent"],inputs:exportInputs)==0,"Private inventory "+format);
+            CanaryFree(File.ReadAllText(file),"inventory "+format);
+        }
+        string output=Path.Combine(root,"private-updates.json");
+        check(Cli.Run(["--updates-json","--privacy","--output",output,"--silent"],inputs:exportInputs)==0,"Private version fields");
+        CanaryFree(File.ReadAllText(output),"private updates");
+        var log=new AuditLogStore(Directory.CreateDirectory(Path.Combine(root,"audit-canary")).FullName);
+        log.Append("update-check",1,88,"failed",false,toxic);
+        CanaryFree(log.Export(true,true),"audit");
+        CanaryFree(ReportExporter.Render(true,false,[],new(){[toxic]=88},new(){["Quarantine"]=[new(toxic,toxic)]}),"HTML");
+        foreach(var value in canaries)
+            reject(()=>Shell.CheckEnvironment(new(2,["Vendor.Tool"],[new("Vendor.Tool",value,"winget")],[],[],[[],[],[],[]],[])),
+                "Migration rejects secret-shaped pins");
         var files=new[]{"Editor-1.2-x64.exe","Editor-3.1.zip","Editor-1.0-arm64.exe","Editor-beta-1.2.exe","Editor-1.0-2.0.exe"}
             .Select(n=>new SweeperItem{Name=n,Extension=Path.GetExtension(n),Category=n.EndsWith(".zip")?"archive":"installer"}).ToArray();
         DownloadsSweeper.MatchInstalled(files,[new InstalledAppEntry{DisplayName="Editor (64-bit)",DisplayVersion="1.2.0"}]);
@@ -143,6 +167,7 @@ internal static class SprintEightTests {
             }
         }
         string dump=allText.ToString();
+        CanaryFree(dump,"support bundle");
         var platformFixture=new PlatformHealth.Report("Enabled","Requires administrator","Available",
             [new("DISPLAY","Demo GPU","2026-12-01")],"Available",new(2,1,3));
         PlatformHealth.Report ParsePlatform(PlatformHealth.Report value)=>PlatformHealth.Parse(new WinGetOutput{Output=JsonSerializer.Serialize(value)});

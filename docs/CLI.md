@@ -92,7 +92,7 @@ With `--updates-json --privacy`, package environment labels are omitted and sour
 & '.\Cleanup Studio.exe' --updates-json --privacy --output updates.json --silent
 ```
 
-- `--diagnose-sources` inventories supported tools and Python environments. Omit `--json` for text. A detected executable does not guarantee that its server is reachable.
+- `--diagnose-sources` inventories supported tools and Python environments. Python environments and WSL distributions use ordinal labels in JSON. Text output gives environment counts. Omit `--json` for text. A detected executable does not guarantee that its server is reachable.
 - `--updates-json` checks WinGet and detected package managers. It can contact package indexes, accept WinGet source agreements and refresh manager caches. It does not install updates. Windows Update and the opt-in GitHub tracker are outside this command.
 - Add `--include-unknown` to include unknown installed versions in WinGet. Use `--privacy` to replace package names and IDs and omit source error text. Versions and manager names remain visible.
 - In schema version 1 inspect `sources` for failures, timeouts and truncated output before interpreting `packages`. A row without an available version is an inventory item. A successful export can contain partial results.

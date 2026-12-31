@@ -12,6 +12,8 @@ internal static class Instance {
 }
 internal static class Cli {
     static readonly JsonSerializerOptions ProfileJsonOpts=new(){PropertyNameCaseInsensitive=true};
+    static string PrivateVersion(string value)=>value is {Length:>0 and <=64}&&
+        System.Text.RegularExpressions.Regex.IsMatch(value,@"\A[vV]?[0-9]+(?:[.!][0-9]+)*(?:[-.]?(?:alpha|beta|rc|dev|post)[0-9]*)?\z")?value:null;
     internal static bool Profile(string s)=>s is "Basic" or "GamerMedia" or "Developer" or "All";
     internal static string DetectDistribution(){
         try{
@@ -148,7 +150,7 @@ internal static class Cli {
                     packages=pkgs.Select((x,i)=>new {
                         manager=x.Manager,source=x.Source,tier=UpdateProviderCatalog.TierFor(x.Manager),
                         id=privacy?$"pkg-{i+1}":x.Id,name=privacy?$"Package #{i+1}":x.Name,
-                        installed=x.Installed,available=x.Available,env=privacy?null:x.Environment,riskTag=x.RiskTag,
+                        installed=privacy?PrivateVersion(x.Installed):x.Installed,available=privacy?PrivateVersion(x.Available):x.Available,env=privacy?null:x.Environment,riskTag=x.RiskTag,
                         change=UpdateAdvisor.ClassifyVersion(x.Installed,x.Available,x.Manager)
                     }).ToArray()
                 },outputPath,redact:privacy);
@@ -172,12 +174,12 @@ internal static class Cli {
                         environments=Array.Empty<string>()}
                 };
                 foreach(var pr in probes){
-                    string[] envs=pr.Tool?.PythonEnvs?.Select(e=>e.Label).ToArray()??pr.Tool?.Nodes?.Select(n=>"Node · "+n.Manager).Distinct().ToArray()??[];
+                    string[] envs=pr.Tool?.PythonEnvs?.Select((_,i)=>"Python #"+(i+1)).ToArray()??pr.Tool?.Nodes?.Select(n=>"Node · "+n.Manager).Distinct().ToArray()??[];
                     rows.Add(new {
                         name=pr.Name,tier=UpdateProviderCatalog.TierFor(pr.Name),found=pr.Tool!=null,
                         reason=pr.Tool!=null?pr.Reason:(pr.Reason??"NotInstalled"),
                         location=pr.Location,
-                        maskedPath=pr.Tool!=null?SupportDiagnostics.MaskPaths(pr.Tool.Exe,env):null,
+                        maskedPath=pr.Tool!=null?SupportBundle.ScrubSecrets(pr.Tool.Exe,env):null,
                         environments=envs
                     });
                 }
@@ -189,7 +191,7 @@ internal static class Cli {
                         foundCount=1*(hasWinGet?1:0)+probes.Count(p=>p.Tool!=null),
                         totalSources=1+probes.Length,
                         indexStale=WinGet.IsIndexStale(local),
-                        wslDistros=wslDistros.Select(w=>new{name=w.Name,state=w.State,version=w.Version,isDefault=w.IsDefault}).ToArray(),
+                        wslDistros=wslDistros.Select((w,i)=>new{name="WSL #"+(i+1),state=w.State,version=w.Version,isDefault=w.IsDefault}).ToArray(),
                         sources=rows.ToArray()
                     },outputPath,redact:false);
                 }else{
@@ -198,10 +200,10 @@ internal static class Cli {
                     sb.AppendLine(CultureInfo.InvariantCulture,$"- WinGet [app]: {(hasWinGet?"found":"not_found")}");
                     foreach(var pr in probes){
                         string loc=pr.Tool!=null?SupportDiagnostics.MaskPaths(pr.Tool.Exe,env):"";
-                        string envs=pr.Tool?.PythonEnvs is {Length:>0}?" envs="+string.Join(", ",pr.Tool.PythonEnvs.Select(e=>e.Label)):"";
+                        string envs=pr.Tool?.PythonEnvs is {Length:>0}?" envs="+pr.Tool.PythonEnvs.Length:"";
                         sb.AppendLine(CultureInfo.InvariantCulture,$"- {pr.Name} [{UpdateProviderCatalog.TierFor(pr.Name)}]: {(pr.Tool!=null?"found":"not_found ["+(pr.Reason??"NotInstalled")+"]")}{(loc.Length>0?" ("+loc+")":"")}{envs}");
                     }
-                    WriteOutput(SupportDiagnostics.MaskPaths(sb.ToString().TrimEnd(),env,maskTokens:false),outputPath,".txt",silent);
+                    WriteOutput(SupportBundle.ScrubSecrets(sb.ToString().TrimEnd(),env),outputPath,".txt",silent);
                 }
                 return 0;
             }
@@ -221,7 +223,7 @@ internal static class Cli {
                 privacy|=forcePrivacy;
                 var apps=(inputs?.AppsProvider??(()=>InstalledAppsManager.LoadAll(default)))();
                 var sanitized=privacy?apps.Select((a,i)=>new InstalledAppEntry{
-                    DisplayName=$"App #{i+1}",Publisher="",DisplayVersion=a.DisplayVersion,
+                    DisplayName=$"App #{i+1}",Publisher="",DisplayVersion=PrivateVersion(a.DisplayVersion)??"",
                     Scope=a.Scope,InstallDate=a.InstallDate,EstimatedSizeBytes=a.EstimatedSizeBytes
                 }).ToArray():apps;
                 string content=InstalledAppsManager.FormatInventory(sanitized,format);

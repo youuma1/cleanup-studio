@@ -12,7 +12,7 @@ internal sealed partial class Shell {
 
     internal static bool Profiles(string[] ids)=>ids is {Length:<=6}&&ids.Distinct().Count()==ids.Length&&
         ids.All(x=>x is "clean" or "dev" or "gaming" or "privacy" or "minimal" or "battery");
-    static bool Atom(string s)=>s is {Length:>0 and <=128}&&s.All(c=>char.IsAsciiLetterOrDigit(c)||"._-+".Contains(c));
+    static bool Atom(string s)=>s is {Length:>0 and <=128}&&!SupportBundle.ContainsSecret(s)&&s.All(c=>char.IsAsciiLetterOrDigit(c)||"._-+".Contains(c));
     static bool PackagePolicyOk(PackagePolicy p)=>p!=null&&Atom(p.Id)&&Atom(p.Manager)&&(p.Version==""||p.Version=="*"||Atom(p.Version?.TrimEnd('*')));
     static bool MaskOk(string mask)=>mask is {Length:>=3 and <=14}&&mask.StartsWith("*.",StringComparison.Ordinal)&&mask[2..].All(char.IsAsciiLetterOrDigit);
     internal static EnvironmentData CheckEnvironment(EnvironmentData data){

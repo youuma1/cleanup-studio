@@ -342,7 +342,7 @@ internal static class UpdateCenterProTests {
                 [new Package{Manager="WinGet",Source="winget",Id="TashfeenAhmed.FreeLLMAPI",Name="FreeLLMAPI",Installed="0.16.91",Available="0.18.0"},
                  new Package{Manager="pip",Source="pip",Id="flatbuffers",Name="flatbuffers",Installed="25.12.19",Available="26.12.11",Environment="Python 3.11 SecretEnvCanary"}],
                 [new UpdateSources.Report("WinGet",[],null,null,95,0),new UpdateSources.Report("pip",[],null,null,210,0,false,false,null,["Python 3.11 SecretEnvCanary"])]),
-            WslListProvider:()=>"  NAME  STATE  VERSION\r\n* Ubuntu Running 2\r\n");
+            WslListProvider:()=>"  NAME  STATE  VERSION\r\n* SecretDistribution77 Running 2\r\n");
         check(Cli.Run(["--updates-json","--output",updOut,"--silent"],inputs:mockCliInputs)==0&&
               JsonDocument.Parse(File.ReadAllText(updOut)).RootElement.GetProperty("count").GetInt32()==2&&
               File.ReadAllText(updOut).Contains("TashfeenAhmed.FreeLLMAPI",StringComparison.Ordinal),
@@ -353,6 +353,7 @@ internal static class UpdateCenterProTests {
               File.ReadAllText(updOut).Contains("SecretEnvCanary",StringComparison.Ordinal),
             "Private CLI removes environment labels from both packages and sources");
         check(Cli.Run(["--diagnose-sources","--json","--output",diagOut,"--silent"],inputs:mockCliInputs)==0&&
+              !File.ReadAllText(diagOut).Contains("SecretDistribution77")&&
               JsonDocument.Parse(File.ReadAllText(diagOut)).RootElement.GetProperty("totalSources").GetInt32()==29&&
               JsonDocument.Parse(File.ReadAllText(diagOut)).RootElement.GetProperty("wslDistros").GetArrayLength()==1,
             "CLI --diagnose-sources --json reports all 29 sources and read-only WSL distros");

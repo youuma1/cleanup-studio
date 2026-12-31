@@ -40,6 +40,8 @@ internal static class SupportBundle {
         string UserName=null,
         string MachineName=null,PlatformHealth.Counts Events=null);
 
+    internal static bool ContainsSecret(string text)=>text!=null&&SecretPattern.IsMatch(text);
+
     internal static string ScrubSecrets(string text,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
         if(string.IsNullOrEmpty(text))return "";
         string scrubbed=SecretPattern.Replace(text,"[REDACTED]");
