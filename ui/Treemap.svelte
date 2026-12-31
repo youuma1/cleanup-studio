@@ -98,17 +98,20 @@
          for(let stripe=0;stripe<3;stripe++){ctx.moveTo(x+w-14+stripe*3,y+h-5);ctx.lineTo(x+w-10+stripe*3,y+h-12)}
          ctx.stroke()
        }
-       ctx.fillStyle=isCategory?'#081526':'#f7fbff'
+       const label=(text:string,yOffset:number,font:string)=>{
+         ctx.font=font
+         const area=Math.min(w-17,Math.max(12,ctx.measureText(text).width+8))
+         ctx.fillStyle='#111827'
+         ctx.beginPath();ctx.roundRect(x+6,y+yOffset-12,area,16,3);ctx.fill()
+         ctx.fillStyle='#fff'
+         ctx.fillText(text,x+10,y+yOffset,Math.max(1,area-8))
+       }
        if(w>46&&h>25){
-         ctx.font='600 13px "Segoe UI Variable Text", "Segoe UI", sans-serif'
-         ctx.fillText(item.name,x+10,y+21)
+         label(item.name,21,'600 13px "Segoe UI Variable Text", "Segoe UI", sans-serif')
        }
        if(w>76&&h>45){
-         ctx.font='500 12px "Segoe UI Variable Text", "Segoe UI", sans-serif'
-         ctx.globalAlpha=.88
-         const label=w>130?size(item.bytes)+' · '+(100*item.bytes/(total||1)).toFixed(1)+'%':size(item.bytes)
-         ctx.fillText(label,x+10,y+40)
-         ctx.globalAlpha=1
+         const text=w>130?size(item.bytes)+' · '+(100*item.bytes/(total||1)).toFixed(1)+'%':size(item.bytes)
+         label(text,40,'500 12px "Segoe UI Variable Text", "Segoe UI", sans-serif')
        }
        ctx.restore()
      }
@@ -121,7 +124,7 @@
 <canvas aria-hidden="true" bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height}
  onpointermove={e=>move(e.offsetX,e.offsetY)} onpointerleave={()=>move(-1,-1)}
  onclick={e=>click(e,choose)} ondblclick={e=>click(e,open)}></canvas>
-{#if hover}<span class="tooltip" style:transform={'translate3d('+Math.max(0,Math.min(pointer.x+10,width-305))+'px,'+Math.max(0,Math.min(pointer.y+10,height-65))+'px,0)'}>
+{#if hover}<span class="tooltip" style:transform={'translate3d('+Math.max(0,Math.min(pointer.x+10,width-305))+'px,'+Math.max(0,Math.min(pointer.y+10,height-(hover.storageFlags?120:65)))+'px,0)'}>
  {hover.name}<br/>{size(hover.bytes)} · {(100*hover.bytes/(total||1)).toFixed(1)}% · Δ {hover.delta==null?'—':(hover.delta>0?'+':hover.delta<0?'−':'')+size(Math.abs(hover.delta))}
  {#if hover.storageFlags}<br/>{markers(hover.storageFlags)}<br/>{usageLabel(hover,size)}{/if}
 </span>{/if}
