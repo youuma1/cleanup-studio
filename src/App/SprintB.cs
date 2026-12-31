@@ -417,6 +417,7 @@ internal sealed partial class Shell {
     async Task<object> HandleSweeper(Request req,CancellationToken token){
         var p=req.Data;
         switch(req.Method){
+            case "sweeper.plan":return SpacePlan();
             case "sweeper.scan":{
                 ClearSweeperScan();
                 int minDays=p.GetProperty("minDays").GetInt32();

@@ -1187,5 +1187,8 @@
   "Installed externally": "外部安装",
   "Same or newer version installed": "已安装相同或更新版本",
   "Older version installed": "已安装较旧版本",
-  "No confident match": "无法可靠匹配"
+  "No confident match": "无法可靠匹配",
+  "Space action plan": "空间释放计划",
+  "Overlap": "重叠",
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "仅统计最近扫描，排除共享和未验证的文件。尚未释放空间。"
 }

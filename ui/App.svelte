@@ -19,6 +19,8 @@
   space=focus?'dev':route
   if(route==='disk'&&trail?.length){await tick();explorer?.resume(trail)}
  }
+ import SpacePlan from './SpacePlan.svelte'
+ let actions=$state<SpacePlan>()
  import RuleEditor from './RuleEditor.svelte'
  import Workflows from './Workflows.svelte'
  import ForecastCard from './ForecastCard.svelte'
@@ -88,12 +90,17 @@
    for(const m of paletteData.models)names['model/'+m]=t('AI Radar')+' · '+m
    for(const b of paletteData.backups)names['backup/'+b]=t('Undo Center')+' · '+b
   }
+  names.actions=t('Space action plan')
+  names.health=t('System health')+' · '+t('Browser profiles')
+  names.sweeper=t('Smart Downloads')+' · '+t('Old installers')
   return searchCommands(names,query)
  })
  async function choose(id:string){
   dialog.close()
   if(!prefs||busy||!id)return
   const [key,value]=id.split('/')
+  if(key==='actions'){space='';home=true;await tick();actions?.show();return}
+  if(key==='health'){space='storage';return}
   if(key==='theme')return save({theme:value})
   if(key==='language')return save({lang:value??'auto'})
   if(key==='privacy')return save({privacy:!prefs.privacy})
@@ -629,6 +636,7 @@
   <button disabled={!!busy||prefs.probe} onclick={()=>{space='apps';void tick().then(()=>hub?.jump('tab','winget'))}}><span class="sc-icon"><PanelsTopLeft/></span><span class="sc-text"><strong>{t('Updates')}</strong><small>{t('20 package sources + system updates')}</small></span></button>
   <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><span class="sc-icon"><Copy/></span><span class="sc-text"><strong>{t('Duplicates')}</strong><small>{t('Exact SHA-256 copy finder')}</small></span></button>
  </div>
+ {#if !prefs.probe}<SpacePlan bind:this={actions} {size} disabled={!!busy} open={route=>{if(route==='cleanup'){space='';home=false}else space=route}}/>{/if}
  {#if !prefs.probe}<Workflows bind:this={workflows} privacy={prefs.privacy} disabled={prefs.probe} {size} bind:busy onOpenCleanup={async p=>{profile=p;space='';home=false;await run()}} onNavigate={route=>{if(route==='cleanup'){space='';home=false}else space=route}}/>{/if}
  <details class="diagnostics"><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
  <div class="overview">

@@ -107,6 +107,13 @@ internal static class SprintEightTests {
             .Select(n=>new SweeperItem{Name=n,Extension=Path.GetExtension(n),Category=n.EndsWith(".zip")?"archive":"installer"}).ToArray();
         DownloadsSweeper.MatchInstalled(files,[new InstalledAppEntry{DisplayName="Editor (64-bit)",DisplayVersion="1.2.0"}]);
         check(files[0].Match=="current"&&files[1].Match=="older"&&files.Skip(2).All(x=>x.Match==null),"Installer hints reject incompatible and ambiguous candidates");
+        string uniquePath=Path.Combine(root,"canary-file.tmp");
+        File.WriteAllBytes(uniquePath,[1,2,3]);
+        var file1=FileGuard.Capture(uniquePath);
+        var planJson=JsonSerializer.SerializeToElement(Shell.SummarizeSpace(("cleanup",new[]{file1}),("dev",new[]{file1,new ScanEntry{Length=1024}})));
+        var second=planJson.GetProperty("rows")[1];
+        check(planJson.GetProperty("total").GetInt64()==3&&second.GetProperty("overlap").GetInt32()==1&&
+            second.GetProperty("unknown").GetInt32()==1&&!planJson.ToString().Contains("canary-file"),"Space plan JSON counts each identity once and omits private names");
         var bundleInputs=new SupportBundle.Inputs("2.4.0","Lite",true,new AppSettings.SettingsData{ThemeMode="Dark",Language="ru"},
             diag,liveHealth,audit,4,2,sbEnv,secretUser,secretHost);
         string zipPath=Path.Combine(root,"support-bundle.zip");

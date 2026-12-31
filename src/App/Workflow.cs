@@ -29,6 +29,8 @@ internal sealed class Workflow:IDisposable {
     Guid scanId;
     CleanupPlan[] prepared=[];
     CleanupPlan[] plans=[];
+    internal IEnumerable<ScanEntry> Candidates=>!Busy&&now()<expiry
+        ?plans.Where(p=>p.Recommended&&Eligible(p)).SelectMany(p=>p.Items):[];
     Guid ticket;
     long expiry;
     internal bool Busy { get; private set; }

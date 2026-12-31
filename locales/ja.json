@@ -1187,5 +1187,8 @@
   "Installed externally": "外部からインストール",
   "Same or newer version installed": "同じか新しいバージョンをインストール済み",
   "Older version installed": "古いバージョンをインストール済み",
-  "No confident match": "一致を確認できません"
+  "No confident match": "一致を確認できません",
+  "Space action plan": "空き容量を増やすプラン",
+  "Overlap": "重複",
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "最新のスキャン結果。共有・未確認ファイルは対象外です。まだ容量は解放されていません。"
 }

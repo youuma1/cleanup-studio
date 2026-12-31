@@ -1187,5 +1187,8 @@
   "Installed externally": "Установлено извне",
   "Same or newer version installed": "Установлена эта версия или новее",
   "Older version installed": "Установлена более старая версия",
-  "No confident match": "Нет уверенного совпадения"
+  "No confident match": "Нет уверенного совпадения",
+  "Space action plan": "План освобождения места",
+  "Overlap": "Пересечения",
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "По последним сканам, без общих и непроверенных файлов. Место ещё не освобождено."
 }

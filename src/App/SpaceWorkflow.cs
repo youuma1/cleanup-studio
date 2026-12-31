@@ -11,6 +11,7 @@ internal sealed class SpaceWorkflow(string local,string profile,Func<long> clock
     internal DiskScanResult Disk=>disk;
     internal SnapshotDiff Diff {get;private set;}
     DevSpace dev;
+    internal IEnumerable<ScanEntry> Artifacts=>dev?.Items.SelectMany(a=>a.Files)??[];
     Guid scan,plan;
     long expiry,planExpiry;
     DevSpace.Artifact[] selected=[];

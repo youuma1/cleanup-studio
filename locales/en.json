@@ -1187,5 +1187,8 @@
   "Installed externally": "Installed externally",
   "Same or newer version installed": "Same or newer version installed",
   "Older version installed": "Older version installed",
-  "No confident match": "No confident match"
+  "No confident match": "No confident match",
+  "Space action plan": "Space action plan",
+  "Overlap": "Overlap",
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Latest scans only. Shared and unverified files are excluded. Nothing has been freed."
 }

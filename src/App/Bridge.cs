@@ -235,7 +235,7 @@ internal sealed partial class Shell {
                     result=await Task.Run(HandleForecast);break;
                 case "trust.status" when !probe:
                     result=await HandleTrustAndUpdates(req,default);break;
-                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "dev.inspect" or "dev.inspect.prepare" or "dev.inspect.execute" or "trust.export" or "trust.diagnostics" or "trust.bundle" or "updates.check" or "updates.open" or "updates.auto" or "updates.install" or "updates.copy" when !probe:
+                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.plan" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "dev.inspect" or "dev.inspect.prepare" or "dev.inspect.execute" or "trust.export" or "trust.diagnostics" or "trust.bundle" or "updates.check" or "updates.open" or "updates.auto" or "updates.install" or "updates.copy" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{

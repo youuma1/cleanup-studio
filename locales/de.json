@@ -1187,5 +1187,8 @@
   "Installed externally": "Extern installiert",
   "Same or newer version installed": "Gleiche oder neuere Version installiert",
   "Older version installed": "Ältere Version installiert",
-  "No confident match": "Keine eindeutige Zuordnung"
+  "No confident match": "Keine eindeutige Zuordnung",
+  "Space action plan": "Speicherplatz freigeben",
+  "Overlap": "Überschneidungen",
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Letzte Scans ohne gemeinsame und ungeprüfte Dateien. Noch kein Speicher freigegeben."
 }

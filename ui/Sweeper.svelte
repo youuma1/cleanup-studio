@@ -114,12 +114,12 @@
  <input class="field" type="search" aria-label={t('Search')} disabled={privacy||!!busy} placeholder={t('Search')} bind:value={query} oninput={()=>selected=[]}/>
  <select aria-label={t('Sort by')} bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest')}</option><option value="name">{t('Name')}</option></select>
  <label><input type="checkbox" role="switch" aria-checked={grouped} class="switch" disabled={privacy} bind:checked={grouped}/>{t('Group similar names')}</label>
- <select disabled={!!busy} bind:value={minDays} onchange={runScan} aria-label={t('Older than')}>
+ <select disabled={!!busy} bind:value={minDays} onchange={()=>runScan()} aria-label={t('Older than')}>
   <option value={30}>{t('Older than 30 days')}</option>
   <option value={60}>{t('Older than 60 days')}</option>
   <option value={90}>{t('Older than 90 days')}</option>
  </select>
- <select disabled={!!busy} bind:value={minMb} onchange={runScan} aria-label={t('Minimum size')}>
+ <select disabled={!!busy} bind:value={minMb} onchange={()=>runScan()} aria-label={t('Minimum size')}>
   <option value={50}>{t('≥ 50 MiB')}</option>
   <option value={200}>{t('≥ 200 MiB')}</option>
   <option value={500}>{t('≥ 500 MiB')}</option>

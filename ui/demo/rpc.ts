@@ -684,6 +684,10 @@ async function dispatch(method:string,p:Params){
    return {bytes,seconds:.4,failed:0,skipped:0,delta:cleanupDirect?bytes:0,quarantined:!cleanupDirect,
      groups:picked.map(({group,bytes})=>({group,bytes})),outcome:'Completed'}
  }
+ case 'sweeper.plan':{
+  const rows=['cleanup','dup','sweeper','dev','ai','disk'].map((route,i)=>({route,bytes:[2,1,3,7,9,5][i]*GB,count:[124,2,4,50,1,6][i],overlap:i===5?2:0,unknown:i===4?3:0}))
+  return {rows,total:sum(rows)}
+ }
  case 'sweeper.scan':return {scanId:'downloads',folder:'C:\\Downloads',totalBytes:sum(downloads.filter(available)),skipped:0,errors:0,rows:downloads.filter(available)}
  case 'sweeper.execute':{
    const r=move(downloads,plan,'Downloads')

@@ -1187,5 +1187,8 @@
   "Installed externally": "Externí instalace",
   "Same or newer version installed": "Nainstalována stejná nebo novější verze",
   "Older version installed": "Nainstalována starší verze",
-  "No confident match": "Bez spolehlivé shody"
+  "No confident match": "Bez spolehlivé shody",
+  "Space action plan": "Plán uvolnění místa",
+  "Overlap": "Překryvy",
+  "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Poslední kontroly bez sdílených a neověřených souborů. Místo zatím nebylo uvolněno."
 }
