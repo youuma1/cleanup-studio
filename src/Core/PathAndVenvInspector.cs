@@ -219,4 +219,51 @@ internal static class PathAndVenvInspector {
         found.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
         return new PythonEnvScanResult(found.ToArray(),found.Sum(x=>x.SizeBytes),skipped);
     }
+
+    internal sealed record VenvQuarantineOutcome(
+        [property: JsonPropertyName("moved")] bool Moved,
+        [property: JsonPropertyName("reason")] string Reason,
+        [property: JsonPropertyName("bytes")] long Bytes,
+        [property: JsonPropertyName("files")] int Files);
+
+    internal static VenvQuarantineOutcome QuarantineUnlinkedEnv(
+        string envPath,
+        QuarantineStore store,
+        CancellationToken token=default,
+        Func<string,bool> isPythonRunningUnder=null){
+        if(string.IsNullOrWhiteSpace(envPath)||store==null)return new(false,"invalid-input",0,0);
+        if(!FileGuard.IsAbsoluteDrivePath(envPath)||QuarantineStore.IsSystemRestoreTarget(envPath)||!FileGuard.SafeDirectory(envPath))
+            return new(false,"protected-or-unsafe",0,0);
+        bool isVenv=File.Exists(Path.Combine(envPath,"pyvenv.cfg"));
+        bool isConda=!isVenv&&Directory.Exists(Path.Combine(envPath,"conda-meta"));
+        if(!isVenv&&!isConda)return new(false,"stale-not-env",0,0);
+        string parentDir=Path.GetDirectoryName(envPath.TrimEnd('\\'));
+        if(!string.IsNullOrEmpty(parentDir)&&ProjectMarkers.Any(m=>File.Exists(Path.Combine(parentDir,m))||Directory.Exists(Path.Combine(parentDir,m))))
+            return new(false,"linked-project",0,0);
+        if(isPythonRunningUnder!=null&&isPythonRunningUnder(envPath))
+            return new(false,"python-running",0,0);
+
+        var totals=new ScanTotals();
+        var entries=new List<ScanEntry>();
+        foreach(var entry in FastScanner.Walk(envPath,totals,token,false,false,DateTime.MinValue,false)){
+            token.ThrowIfCancellationRequested();
+            if(!entry.Directory)entries.Add(entry);
+        }
+        if(totals.Errors>0||totals.Skipped>0)return new(false,"incomplete-scan",0,0);
+        long movedBytes=0;int movedFiles=0;
+        string groupId=Guid.NewGuid().ToString("N");
+        foreach(var f in entries){
+            token.ThrowIfCancellationRequested();
+            store.QuarantineFile(f,QuarantineKind.DiskAnalyzer,groupId,token);
+            movedBytes+=f.Length;
+            movedFiles++;
+        }
+        try{
+            foreach(var d in Directory.GetDirectories(envPath,"*",SearchOption.AllDirectories).OrderByDescending(x=>x.Length))
+                if(Directory.Exists(d)&&!Directory.EnumerateFileSystemEntries(d).Any())FileGuard.RemoveEmptyDirectorySafe(d);
+            if(Directory.Exists(envPath)&&!Directory.EnumerateFileSystemEntries(envPath).Any())
+                FileGuard.RemoveEmptyDirectorySafe(envPath);
+        }catch{}
+        return new(true,"ok",movedBytes,movedFiles);
+    }
 }

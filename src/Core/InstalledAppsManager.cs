@@ -187,8 +187,16 @@ namespace CleanupStudio {
                 !dirExists(entry.InstallLocation);
             bool brokenUninst=false;
             string rawUninst=!string.IsNullOrWhiteSpace(entry.UninstallString)?entry.UninstallString:entry.QuietUninstallString;
-            if(!string.IsNullOrWhiteSpace(rawUninst)&&LeftoverScanner.TryExtractCommandExecutable(rawUninst,out var exePath)) {
-                brokenUninst=!fileExists(exePath);
+            if(!string.IsNullOrWhiteSpace(rawUninst)) {
+                string trimmed=rawUninst.Trim();
+                // Never flag MSIExec, rundll32, Store/AppX or shell wrappers as broken uninstallers.
+                bool isSystemInstaller=
+                    trimmed.Contains("msiexec",StringComparison.OrdinalIgnoreCase)||
+                    trimmed.Contains("rundll32",StringComparison.OrdinalIgnoreCase)||
+                    trimmed.StartsWith("ms-settings:",StringComparison.OrdinalIgnoreCase);
+                if(!isSystemInstaller&&LeftoverScanner.TryExtractCommandExecutable(trimmed,out var exePath)) {
+                    brokenUninst=!fileExists(exePath);
+                }
             }
             return (missingLoc,brokenUninst);
         }

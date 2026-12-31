@@ -40,6 +40,7 @@ namespace CleanupStudio {
         internal bool Enabled {get;set;}
         internal bool FileExists {get;set;}
         internal bool DuplicateTarget {get;set;}
+        internal string DuplicateKind {get;set;}="";
         internal bool RequiresAdmin {get;set;}
         internal bool IsCritical {get;set;}
         internal bool IsUserTask {get;set;}
@@ -481,22 +482,58 @@ namespace CleanupStudio {
 
         internal static void MarkDuplicateTargets(IList<StartupItem> items) {
             if(items==null||items.Count<2)return;
-            var counts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            var exactCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            var exeCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            var keys=new (string Exe,string Exact)[items.Count];
             for(int i=0;i<items.Count;i++) {
-                string key=NormalizeStartupTarget(items[i]);
-                if(key.Length==0)continue;
-                counts[key]=counts.TryGetValue(key,out int n)?n+1:1;
+                string exe=NormalizeStartupTarget(items[i]);
+                string args=NormalizeStartupArgs(items[i]?.Command,exe);
+                string exact=exe.Length==0?"":exe+"|"+args;
+                keys[i]=(exe,exact);
+                if(exe.Length==0)continue;
+                exeCounts[exe]=exeCounts.TryGetValue(exe,out int ec)?ec+1:1;
+                exactCounts[exact]=exactCounts.TryGetValue(exact,out int xc)?xc+1:1;
             }
             for(int i=0;i<items.Count;i++) {
-                string key=NormalizeStartupTarget(items[i]);
-                items[i].DuplicateTarget=key.Length>0&&counts.TryGetValue(key,out int n)&&n>1;
+                var (exe,exact)=keys[i];
+                if(exe.Length==0){items[i].DuplicateTarget=false;items[i].DuplicateKind="";continue;}
+                bool isExact=exactCounts.TryGetValue(exact,out int xc)&&xc>1;
+                bool isSameExe=exeCounts.TryGetValue(exe,out int ec)&&ec>1;
+                items[i].DuplicateTarget=isExact;
+                items[i].DuplicateKind=isExact?"exact":isSameExe?"same-exe-diff-args":"";
             }
+        }
+
+        internal static string NormalizeStartupArgs(string command,string resolvedExe) {
+            if(string.IsNullOrWhiteSpace(command))return "";
+            string s=command.Trim();
+            if(s.Contains('%',StringComparison.Ordinal)){
+                try{s=Environment.ExpandEnvironmentVariables(s);}catch{}
+            }
+            string rest="";
+            if(s.StartsWith('"')) {
+                int end=s.IndexOf('"',1);
+                if(end>0&&end+1<s.Length)rest=s.Substring(end+1);
+            } else {
+                int exeIdx=s.IndexOf(".exe",StringComparison.OrdinalIgnoreCase);
+                if(exeIdx>0&&exeIdx+4<s.Length)rest=s.Substring(exeIdx+4);
+                else {
+                    int sp=s.IndexOf(' ');
+                    if(sp>0)rest=s.Substring(sp+1);
+                }
+            }
+            if(string.IsNullOrWhiteSpace(rest))return "";
+            return string.Join(' ',rest.Trim().Split([' ','\t'],StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
         }
 
         static string NormalizeStartupTarget(StartupItem item) {
             if(item==null)return "";
             string p=!string.IsNullOrWhiteSpace(item.ResolvedPath)?item.ResolvedPath:item.ExecutablePath;
-            if(string.IsNullOrWhiteSpace(p)||!FileGuard.IsAbsoluteDrivePath(p))return "";
+            if(string.IsNullOrWhiteSpace(p))return "";
+            if(p.Contains('%',StringComparison.Ordinal)){
+                try{p=Environment.ExpandEnvironmentVariables(p);}catch{}
+            }
+            if(!FileGuard.IsAbsoluteDrivePath(p))return "";
             return FileGuard.StripExtendedPrefix(p).Trim().TrimEnd('\\');
         }
 
