@@ -110,7 +110,8 @@ internal sealed partial class Shell {
                     ["ctx"]=x.Gguf.ContextLength,
                     ["layers"]=x.Gguf.BlockCount,
                     ["kvPer1k"]=x.Gguf.KvBytesPer1kFp16
-                }
+                },
+                ["modelfile"]=x.Modelfile
             }).ToArray(),
             ["ollamaAudit"]=scan.OllamaAudit==null?null:new JObj{
                 ["rootPath"]=prefs.Privacy?"••••":scan.OllamaAudit.RootPath,

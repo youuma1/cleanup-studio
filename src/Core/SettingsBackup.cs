@@ -60,7 +60,7 @@ internal static class SettingsBackup {
     static bool HasSecret(string s)=>!string.IsNullOrEmpty(s)&&SupportBundle.ContainsSecret(s);
 
     internal static Payload PrepareExport(Payload input,bool privacy){
-        if(input==null)throw new ArgumentNullException(nameof(input));
+        ArgumentNullException.ThrowIfNull(input);
         var rules=(input.CustomRules??[]).Take(64).Select(r=>new PortableRule(
             CleanValue(r.Name,80),
             CleanValue(r.Pattern,160),

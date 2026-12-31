@@ -129,7 +129,11 @@ internal static class Rpc {
                 }else Require(count==2);
                 break;
             }
-            case "hub.platform":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
+            case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
+            case "hub.healthSnapshotSave":
+                Require(count==0||(count==1&&p.TryGetProperty("label",out var hl)&&hl.GetString()?.Length is <=80));break;
+            case "hub.healthSnapshotDiff":
+                Require(count==2&&p.GetProperty("a").GetString() is {Length:>0 and <=64}&&p.GetProperty("b").GetString() is {Length:>0 and <=64});break;
             case "hub.github.add":
                 Require((count==1||(count==2&&p.TryGetProperty("installedTag",out var it)&&it.GetString()?.Length is <=64))&&
                     UpdateProviderCatalog.IsValidGitHubRepo(p.GetProperty("repo").GetString()));break;

@@ -170,7 +170,7 @@ internal sealed partial class Shell {
         return list.ToArray();
     }
     static object PackageRow(Package x,Guid id,IReadOnlyDictionary<string,UpdateIgnoreRule> ignores=null,
-        IReadOnlyDictionary<string,string> duplicates=null,IReadOnlySet<string> running=null){
+        IReadOnlyDictionary<string,string> duplicates=null,IReadOnlySet<string> running=null,IEnumerable<string> siblingNames=null){
         UpdateIgnoreRule rule=ignores!=null&&ignores.TryGetValue(x.Key,out var r)&&UpdateIgnoreStore.Matches(r,x)?r:null;
         bool localPin=rule!=null;
         bool pinned=x.Pinned||localPin;
@@ -185,6 +185,7 @@ internal sealed partial class Shell {
             ["mayNeedAdmin"]=UpdateAdvisor.MayNeedAdmin(x),
             ["duplicateOf"]=duplicates!=null&&duplicates.TryGetValue(x.Key,out var owner)?owner:null,
             ["running"]=running!=null&&running.Contains(x.Key),
+            ["depRisk"]=DependencyRisk.Assess(x.Source,x.Name,siblingNames),
             ["on"]=pinned
         };
     }
@@ -277,7 +278,7 @@ internal sealed partial class Shell {
                 var entries=report.Rows.Select(x=>(AddRow(items,x),x)).ToArray();
                 rawBatches.Add((report,entries,maskedPath));
                 var batch=new SourceBatch(report.Name,report.Error,report.Reason,
-                    entries.Select(e=>PackageRow(e.Item2,e.Item1,ignores)).ToArray(),
+                    entries.Select(e=>PackageRow(e.Item2,e.Item1,ignores,siblingNames:entries.Select(s=>s.Item2.Name))).ToArray(),
                     report.ElapsedMs,report.ExitCode,report.TimedOut,report.Truncated,
                     prefs.Privacy?null:report.SafeError,report.Environments,maskedPath,
                     UpdateProviderCatalog.TierFor(report.Name));
@@ -337,7 +338,7 @@ internal sealed partial class Shell {
         var running=UpdateAdvisor.FindRunningApps(allPackages).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var worker=AddRow(items,"bundle");
         var packageBatches=rawBatches.Select(b=>new SourceBatch(b.Report.Name,b.Report.Error,b.Report.Reason,
-            b.Entries.Select(e=>PackageRow(e.Pkg,e.Id,ignores,duplicates,running)).ToArray(),
+            b.Entries.Select(e=>PackageRow(e.Pkg,e.Id,ignores,duplicates,running,b.Entries.Select(s=>s.Pkg.Name))).ToArray(),
             b.Report.ElapsedMs,b.Report.ExitCode,b.Report.TimedOut,b.Report.Truncated,
             prefs.Privacy?null:b.Report.SafeError,b.Report.Environments,b.MaskedPath,
             UpdateProviderCatalog.TierFor(b.Report.Name))).ToArray();
@@ -407,6 +408,34 @@ internal sealed partial class Shell {
             return updated.Select(r=>TrackedRepoRow(r,false)).ToArray();
         }
         if(req.Method=="hub.platform")return await Task.Run(()=>PlatformHealth.Read(token),token);
+        if(req.Method=="hub.pathAudit")return await Task.Run(()=>PathAndVenvInspector.AnalyzePath(privacy:prefs.Privacy),token);
+        if(req.Method=="hub.healthSnapshots")return await Task.Run(()=>HealthSnapshotDiff.Load(root),token);
+        if(req.Method=="hub.healthSnapshotSave"){
+            string label=p.TryGetProperty("label",out var lv)&&lv.ValueKind==JsonValueKind.String?lv.GetString():"";
+            return await Task.Run(()=>{
+                var h=SystemHealth.Inspect(token,includeDiskMeasure:false);
+                long freeBytes=CleanupCore.TryReadSystemFreeSpace(out var fb)?fb:0;
+                long totalBytes=0;
+                try{var di=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)??@"C:\");if(di.IsReady)totalBytes=di.TotalSize;}catch{}
+                var snap=new HealthSnapshotDiff.HealthSnapshot(
+                    HealthSnapshotDiff.CurrentSchemaVersion,"","",label,freeBytes,totalBytes,
+                    h.Reboot.AnyPending,h.Defender.Status,h.SecureBoot,h.PowerPlan,"Unavailable","Unavailable",
+                    h.PowerBattery?.FastStartup,h.PowerBattery?.WearPercent,h.PowerBattery?.HiberfilBytes,h.PowerBattery?.PagefileBytes,
+                    0,new Dictionary<string,string>(),null,null,null,0,0,0,new Dictionary<string,string>());
+                return HealthSnapshotDiff.Save(root,snap);
+            },token);
+        }
+        if(req.Method=="hub.healthSnapshotDiff"){
+            string aId=p.GetProperty("a").GetString(),bId=p.GetProperty("b").GetString();
+            return await Task.Run(()=>{
+                var snaps=HealthSnapshotDiff.Load(root);
+                var before=snaps.FirstOrDefault(s=>string.Equals(s.Id,aId,StringComparison.OrdinalIgnoreCase))
+                    ??throw new InvalidOperationException("Snapshot not found.");
+                var after=snaps.FirstOrDefault(s=>string.Equals(s.Id,bId,StringComparison.OrdinalIgnoreCase))
+                    ??throw new InvalidOperationException("Snapshot not found.");
+                return HealthSnapshotDiff.Compare(before,after);
+            },token);
+        }
         if(req.Method=="hub.managed"){
             var id=p.GetProperty("id").GetGuid();
             if(prefs.Privacy||!hubItems.TryGetValue(id,out var item)||item is not Package pkg||
