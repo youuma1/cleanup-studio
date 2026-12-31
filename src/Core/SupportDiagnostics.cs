@@ -154,22 +154,12 @@ internal static class SupportDiagnostics {
     }
 
     internal static string FormatJson(Report report,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
-        string json=JsonSerializer.Serialize(new {
-            schemaVersion=1,
-            mode="support-diagnostics",
-            version=report.Version,
-            distribution=report.Distribution,
-            storageMode=report.StorageMode,
-            os=report.Os,
-            arch=report.Arch,
-            osArch=report.OsArch,
-            sources=report.Sources.Select(s=>new {
-                name=s.Name,
-                status=s.Status,
-                reason=s.Reason,
-                location=s.Location
-            }).ToArray()
-        });
+        string json=JsonSerializer.Serialize(new Dictionary<string,object>{
+            ["schemaVersion"]=1,["mode"]="support-diagnostics",["version"]=report.Version,
+            ["distribution"]=report.Distribution,["storageMode"]=report.StorageMode,
+            ["os"]=report.Os,["arch"]=report.Arch,["osArch"]=report.OsArch,
+            ["sources"]=report.Sources
+        },JsonSerializerOptions.Web);
         return MaskPaths(json,env,userName,machineName,maskTokens:false);
     }
 }
