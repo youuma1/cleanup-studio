@@ -46,10 +46,26 @@ internal static class Cli {
         Func<InstalledAppEntry[]> AppsProvider=null,Func<StartupItem[]> StartupProvider=null,
         Func<bool,(Package[] Packages,UpdateSources.Report[] Sources)> UpdatesProvider=null,
         Func<string> WslListProvider=null);
+    static int SelfCheck(string[] args,string local){
+        if(args.Any(a=>a is not ("--self-check" or "--json" or "--privacy" or "--silent"))||
+            args.Distinct(StringComparer.Ordinal).Count()!=args.Length)return 2;
+        var root=AppSettings.IsPortable?local:Path.Combine(local,"CleanupStudio.Next");
+        var settings=AppSettings.SettingsJsonFile(root);
+        var rows=SelfDiagnostics.Inspect(AppSettings.AppDataDirectory(local),DateTime.UtcNow,default,
+            File.Exists(settings)?settings:null,root);
+        // Both formats are aggregate-only, including when Privacy Mode is off.
+        if(!args.Contains("--silent")){
+            if(args.Contains("--json"))Console.WriteLine(JsonSerializer.Serialize(rows));
+            else foreach(var row in rows)Console.WriteLine(FormattableString.Invariant($"{row.Key}\t{row.State}\t{row.Count}\t{row.Bytes}"));
+        }
+        return rows.Any(r=>r.State=="corrupt")?3:rows.Any(r=>r.State=="unavailable")?4:0;
+    }
+
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
+        if(args.Contains("--self-check"))return SelfCheck(args,inputs?.Local??Workflow.Local);
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --updates-json [--include-unknown] [--privacy] [--output <file.json>] [--silent] | --diagnose-sources [--json] [--output <file>] [--silent] | --path-audit-json [--privacy] [--output <file.json>] [--silent] | --venv-scan-json <dir> [--privacy] [--output <file.json>] [--silent] | --settings-validate <file.json> [--json] [--silent] | --support-bundle <file.zip> [--silent] | --support-diff <a.zip> <b.zip> [--json] [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --updates-json [--include-unknown] [--privacy] [--output <file.json>] [--silent] | --diagnose-sources [--json] [--output <file>] [--silent] | --path-audit-json [--privacy] [--output <file.json>] [--silent] | --venv-scan-json <dir> [--privacy] [--output <file.json>] [--silent] | --settings-validate <file.json> [--json] [--silent] | --support-bundle <file.zip> [--silent] | --self-check [--json] [--privacy] [--silent] | --support-diff <a.zip> <b.zip> [--json] [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");

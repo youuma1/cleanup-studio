@@ -157,6 +157,13 @@ internal static class SprintTwelveTests {
             }
             check(allOk&&File.Exists(outPath),
                 "Sprint12: Tabular CLI contract matrix verifies exit codes 0/2 across read-only commands");
+            var safeLocal=Path.Combine(work,"self-check");
+            var input=new Cli.Inputs(work,safeLocal,work,null,null);
+            foreach(var (args,expected) in new (string[],int)[]{
+                (["--self-check","--json","--privacy","--silent"],0),
+                (["--self-check","--privacy","--privacy"],2),
+                (["--self-check","--clean-caches"],2)
+            })check(Cli.Run(args,inputs:input)==expected,"CLI self-check validates aggregate-only mode");
         }
 
         // 9. 200-iteration seeded fuzzing across new Sprint 12 parsers
