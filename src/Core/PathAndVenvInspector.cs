@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Serialization;
+using System.Threading;
+
+namespace CleanupStudio;
+
+internal static class PathAndVenvInspector {
+    internal static readonly string[] WatchedBinaries=[
+        "python.exe","pip.exe","node.exe","npm.cmd","git.exe","dotnet.exe","go.exe","cargo.exe","uv.exe"
+    ];
+
+    internal sealed record PathEntryInfo(
+        [property: JsonPropertyName("index")] int Index,
+        [property: JsonPropertyName("scope")] string Scope,
+        [property: JsonPropertyName("path")] string Path,
+        [property: JsonPropertyName("exists")] bool Exists,
+        [property: JsonPropertyName("duplicate")] bool Duplicate,
+        [property: JsonPropertyName("windowsAppsTrap")] bool WindowsAppsTrap);
+
+    internal sealed record ShadowedBinaryInfo(
+        [property: JsonPropertyName("binary")] string Binary,
+        [property: JsonPropertyName("winner")] string Winner,
+        [property: JsonPropertyName("shadowed")] string[] Shadowed,
+        [property: JsonPropertyName("windowsAppsTrap")] bool WindowsAppsTrap);
+
+    internal sealed record PathAuditReport(
+        [property: JsonPropertyName("totalEntries")] int TotalEntries,
+        [property: JsonPropertyName("duplicateCount")] int DuplicateCount,
+        [property: JsonPropertyName("missingCount")] int MissingCount,
+        [property: JsonPropertyName("shadowedCount")] int ShadowedCount,
+        [property: JsonPropertyName("entries")] PathEntryInfo[] Entries,
+        [property: JsonPropertyName("shadows")] ShadowedBinaryInfo[] Shadows);
+
+    internal sealed record PythonEnvItem(
+        [property: JsonPropertyName("kind")] string Kind,
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("path")] string Path,
+        [property: JsonPropertyName("projectPath")] string ProjectPath,
+        [property: JsonPropertyName("pythonVersion")] string PythonVersion,
+        [property: JsonPropertyName("sizeBytes")] long SizeBytes,
+        [property: JsonPropertyName("fileCount")] int FileCount,
+        [property: JsonPropertyName("lastModifiedUtc")] string LastModifiedUtc,
+        [property: JsonPropertyName("linkedProject")] bool LinkedProject);
+
+    internal sealed record PythonEnvScanResult(
+        [property: JsonPropertyName("items")] PythonEnvItem[] Items,
+        [property: JsonPropertyName("totalBytes")] long TotalBytes,
+        [property: JsonPropertyName("skipped")] int Skipped);
+
+    static string NormalizePathEntry(string raw){
+        if(string.IsNullOrWhiteSpace(raw))return "";
+        string s=raw.Trim().Trim('"');
+        if(s.Length==0)return "";
+        try{
+            if(s.Contains('%',StringComparison.Ordinal))s=Environment.ExpandEnvironmentVariables(s);
+        }catch{}
+        return s.TrimEnd('\\','/');
+    }
+
+    static bool IsWindowsApps(string dir)=>
+        !string.IsNullOrEmpty(dir)&&
+        dir.Replace('/','\\').Contains(@"\Microsoft\WindowsApps",StringComparison.OrdinalIgnoreCase);
+
+    internal static PathAuditReport AnalyzePath(
+        string userPath=null,
+        string systemPath=null,
+        bool privacy=false,
+        Func<string,bool> dirExists=null,
+        Func<string,string,bool> fileExists=null){
+        string rawSys=systemPath??Environment.GetEnvironmentVariable("PATH",EnvironmentVariableTarget.Machine)??"";
+        string rawUser=userPath??Environment.GetEnvironmentVariable("PATH",EnvironmentVariableTarget.User)??"";
+        dirExists??=Directory.Exists;
+        fileExists??=(dir,bin)=>{try{return File.Exists(Path.Combine(dir,bin));}catch{return false;}};
+
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var entries=new List<PathEntryInfo>();
+        var binaryHits=new Dictionary<string,List<string>>(StringComparer.OrdinalIgnoreCase);
+        int dupCount=0,missingCount=0,idx=0;
+
+        void Process(string raw,string scope){
+            if(string.IsNullOrWhiteSpace(raw))return;
+            foreach(string part in raw.Split(';',StringSplitOptions.RemoveEmptyEntries)){
+                string norm=NormalizePathEntry(part);
+                if(norm.Length==0)continue;
+                idx++;
+                bool dup=!seen.Add(norm);
+                bool exists=false;
+                try{exists=dirExists(norm);}catch{exists=false;}
+                bool trap=IsWindowsApps(norm);
+                if(dup)dupCount++;
+                if(!exists)missingCount++;
+                string display=privacy?SupportDiagnostics.MaskPaths(norm):SupportDiagnostics.DisplayLine(norm);
+                entries.Add(new PathEntryInfo(idx,scope,display,exists,dup,trap));
+                if(exists&&!dup){
+                    foreach(string bin in WatchedBinaries){
+                        if(fileExists(norm,bin)){
+                            if(!binaryHits.TryGetValue(bin,out var list))binaryHits[bin]=list=new List<string>();
+                            list.Add(Path.Combine(norm,bin));
+                        }
+                    }
+                }
+                if(entries.Count>=256)break;
+            }
+        }
+
+        // Windows resolves System PATH before User PATH
+        Process(rawSys,"system");
+        Process(rawUser,"user");
+
+        var shadows=new List<ShadowedBinaryInfo>();
+        foreach(var (bin,hits) in binaryHits){
+            if(hits.Count<2)continue;
+            bool trap=IsWindowsApps(Path.GetDirectoryName(hits[0])??"")&&
+                (bin.Equals("python.exe",StringComparison.OrdinalIgnoreCase)||bin.Equals("python3.exe",StringComparison.OrdinalIgnoreCase));
+            string winner=privacy?SupportDiagnostics.MaskPaths(hits[0]):SupportDiagnostics.DisplayLine(hits[0]);
+            var rest=hits.Skip(1).Select(h=>privacy?SupportDiagnostics.MaskPaths(h):SupportDiagnostics.DisplayLine(h)).ToArray();
+            shadows.Add(new ShadowedBinaryInfo(bin,winner,rest,trap));
+        }
+        shadows.Sort((a,b)=>string.CompareOrdinal(a.Binary,b.Binary));
+        return new PathAuditReport(entries.Count,dupCount,missingCount,shadows.Count,entries.ToArray(),shadows.ToArray());
+    }
+
+    static readonly HashSet<string> VenvDirNames=new(StringComparer.OrdinalIgnoreCase){".venv","venv","env",".env-py",".conda"};
+    static readonly HashSet<string> SkipDirNames=new(StringComparer.OrdinalIgnoreCase){
+        ".git","node_modules","target","bin","obj","__pycache__",".vs",".idea","dist","build","Windows","Program Files","Program Files (x86)"
+    };
+    static readonly string[] ProjectMarkers=["pyproject.toml","requirements.txt","setup.py","Pipfile","environment.yml","poetry.lock",".git"];
+
+    internal static string ParsePyVenvVersion(string content){
+        if(string.IsNullOrWhiteSpace(content))return "";
+        foreach(string line in content.Split(['\r','\n'],StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries)){
+            int eq=line.IndexOf('=');
+            if(eq<=0)continue;
+            string key=line.Substring(0,eq).Trim();
+            if(key.Equals("version",StringComparison.OrdinalIgnoreCase)||key.Equals("version_info",StringComparison.OrdinalIgnoreCase)){
+                string val=line.Substring(eq+1).Trim();
+                int sp=val.IndexOf(' ');
+                if(sp>0)val=val.Substring(0,sp);
+                if(val.Length is >0 and <=32)return SupportDiagnostics.DisplayLine(val);
+            }
+        }
+        return "";
+    }
+
+    internal static PythonEnvScanResult ScanPythonEnvs(string[] roots,CancellationToken token,bool privacy=false,int maxDepth=4){
+        if(roots==null||roots.Length==0)return new PythonEnvScanResult([],0,0);
+        var found=new List<PythonEnvItem>();
+        var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int skipped=0;
+
+        void Walk(string dir,int depth){
+            token.ThrowIfCancellationRequested();
+            if(depth>maxDepth||found.Count>=128)return;
+            if(!FileGuard.SafeDirectory(dir)){skipped++;return;}
+            string[] subs;
+            try{subs=Directory.GetDirectories(dir);}
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException){skipped++;return;}
+
+            foreach(string sub in subs){
+                token.ThrowIfCancellationRequested();
+                string name=Path.GetFileName(sub);
+                if(string.IsNullOrEmpty(name)||SkipDirNames.Contains(name))continue;
+                if(!FileGuard.SafeDirectory(sub)){skipped++;continue;}
+
+                bool isVenv=File.Exists(Path.Combine(sub,"pyvenv.cfg"));
+                bool isConda=!isVenv&&Directory.Exists(Path.Combine(sub,"conda-meta"));
+                if(isVenv||isConda){
+                    if(!seen.Add(sub))continue;
+                    string ver="";
+                    if(isVenv){
+                        try{
+                            string cfg=Path.Combine(sub,"pyvenv.cfg");
+                            using var opened=FileGuard.OpenRegularRead(cfg);
+                            if(opened.Stream.Length is >0 and <=16384){
+                                using var sr=new StreamReader(opened.Stream);
+                                ver=ParsePyVenvVersion(sr.ReadToEnd());
+                            }
+                        }catch{}
+                    }
+                    long bytes=0;int files=0;DateTime latest=DateTime.MinValue;
+                    var totals=new ScanTotals();
+                    foreach(var entry in FastScanner.Walk(sub,totals,token,false,false,DateTime.MinValue,false)){
+                        if(entry.Directory)continue;
+                        bytes+=entry.Length;
+                        files++;
+                        if(entry.Written>latest)latest=entry.Written;
+                    }
+                    skipped+=(int)Math.Min(int.MaxValue,totals.Skipped);
+                    bool linked=ProjectMarkers.Any(m=>File.Exists(Path.Combine(dir,m))||Directory.Exists(Path.Combine(dir,m)));
+                    string dispPath=privacy?SupportDiagnostics.MaskPaths(sub):SupportDiagnostics.DisplayLine(sub);
+                    string dispProj=privacy?SupportDiagnostics.MaskPaths(dir):SupportDiagnostics.DisplayLine(dir);
+                    string label=privacy?name:Path.GetFileName(dir)+"\\"+name;
+                    found.Add(new PythonEnvItem(
+                        isConda?"conda":"venv",
+                        SupportDiagnostics.DisplayLine(label),
+                        dispPath,
+                        dispProj,
+                        ver,
+                        bytes,
+                        files,
+                        (latest==DateTime.MinValue?Directory.GetLastWriteTimeUtc(sub):latest).ToString("O",CultureInfo.InvariantCulture),
+                        linked));
+                    continue; // Do not recurse inside a detected env
+                }
+
+                if(VenvDirNames.Contains(name))continue;
+                Walk(sub,depth+1);
+            }
+        }
+
+        foreach(string root in roots){
+            if(string.IsNullOrWhiteSpace(root)||!Directory.Exists(root))continue;
+            Walk(root,0);
+        }
+        found.Sort((a,b)=>b.SizeBytes.CompareTo(a.SizeBytes));
+        return new PythonEnvScanResult(found.ToArray(),found.Sum(x=>x.SizeBytes),skipped);
+    }
+}

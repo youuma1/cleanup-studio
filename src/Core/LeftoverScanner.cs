@@ -38,6 +38,7 @@ namespace CleanupStudio {
     }
 
     internal sealed record DeadShortcutEntry(ScanEntry Shortcut,string TargetPath);
+    internal sealed record DeadAssociationEntry(string Kind,string Name,string SubKey,string TargetPath);
 
     internal static class LeftoverScanner {
         static readonly string[] Protected={
@@ -663,6 +664,77 @@ namespace CleanupStudio {
                 }
             }
             return results.OrderBy(x=>x.Shortcut.Path,StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        static readonly HashSet<string> SystemShellHosts=new(StringComparer.OrdinalIgnoreCase){
+            "rundll32.exe","cmd.exe","powershell.exe","pwsh.exe","explorer.exe","mshta.exe","wscript.exe","cscript.exe","msiexec.exe","conhost.exe","svchost.exe"
+        };
+
+        internal static bool TryExtractCommandExecutable(string command,out string exePath) {
+            exePath=null;
+            if(string.IsNullOrWhiteSpace(command))return false;
+            string s=command.Trim();
+            if(s.StartsWith("\\\\",StringComparison.Ordinal)||s.Contains("://",StringComparison.Ordinal))return false;
+            string raw;
+            if(s[0]=='"') {
+                int end=s.IndexOf('"',1);
+                if(end<=1)return false;
+                raw=s.Substring(1,end-1);
+            } else {
+                int exeIdx=s.IndexOf(".exe",StringComparison.OrdinalIgnoreCase);
+                if(exeIdx<=0)return false;
+                raw=s.Substring(0,exeIdx+4);
+            }
+            if(raw.Contains('%',StringComparison.Ordinal)) {
+                try{raw=Environment.ExpandEnvironmentVariables(raw);}catch{return false;}
+            }
+            if(!FileGuard.IsAbsoluteDrivePath(raw))return false;
+            if(!raw.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))return false;
+            string fileName=Path.GetFileName(raw);
+            if(string.IsNullOrEmpty(fileName)||SystemShellHosts.Contains(fileName))return false;
+            exePath=raw;
+            return true;
+        }
+
+        internal static DeadAssociationEntry[] ScanDeadAssociations(
+            IEnumerable<(string Kind,string Name,string SubKey,string Command)> entriesOverride=null,
+            Func<string,bool> targetExistsOverride=null,
+            Func<string,bool> driveReadyOverride=null) {
+            var existsFn=targetExistsOverride??File.Exists;
+            var driveFn=driveReadyOverride??IsFixedReadyDrive;
+            var results=new List<DeadAssociationEntry>();
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            IEnumerable<(string Kind,string Name,string SubKey,string Command)> EnumerateHkcuClasses() {
+                using var classes=Registry.CurrentUser.OpenSubKey(@"Software\Classes",false);
+                if(classes==null)yield break;
+                foreach(string name in classes.GetSubKeyNames().Take(2048)) {
+                    if(string.IsNullOrWhiteSpace(name)||name.StartsWith("AppX",StringComparison.OrdinalIgnoreCase)||
+                       name.StartsWith("ms-",StringComparison.OrdinalIgnoreCase)||name.StartsWith("CLSID",StringComparison.OrdinalIgnoreCase))continue;
+                    using var sub=classes.OpenSubKey(name,false);
+                    if(sub==null)continue;
+                    bool isUrl=sub.GetValue("URL Protocol")!=null;
+                    using var cmdKey=sub.OpenSubKey(@"shell\open\command",false);
+                    string cmd=cmdKey?.GetValue(null) as string;
+                    if(string.IsNullOrWhiteSpace(cmd))continue;
+                    string kind=isUrl?"url-protocol":name.StartsWith('.')?"file-extension":"open-with";
+                    yield return (kind,name,@"Software\Classes\"+name,cmd);
+                }
+            }
+
+            foreach(var item in entriesOverride??EnumerateHkcuClasses()) {
+                if(string.IsNullOrWhiteSpace(item.Name)||string.IsNullOrWhiteSpace(item.SubKey))continue;
+                if(item.Name.StartsWith("AppX",StringComparison.OrdinalIgnoreCase)||item.Name.StartsWith("ms-",StringComparison.OrdinalIgnoreCase))continue;
+                if(IsProtected(item.Name))continue;
+                if(!TryExtractCommandExecutable(item.Command,out var exePath))continue;
+                if(!driveFn(exePath))continue;
+                if(IsProtectedTargetPath(exePath))continue;
+                if(existsFn(exePath))continue;
+                if(!seen.Add(item.SubKey))continue;
+                results.Add(new DeadAssociationEntry(item.Kind,SupportDiagnostics.DisplayLine(item.Name),item.SubKey,exePath));
+                if(results.Count>=256)break;
+            }
+            return results.OrderBy(x=>x.SubKey,StringComparer.OrdinalIgnoreCase).ToArray();
         }
     }
 }

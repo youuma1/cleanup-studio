@@ -34,6 +34,16 @@ internal static class SystemHealth {
         [property: JsonPropertyName("status")] string Status,
         [property: JsonPropertyName("bytes")] long? Bytes,
         [property: JsonPropertyName("guidance")] string Guidance);
+    internal sealed record PowerBatteryInfo(
+        [property: JsonPropertyName("batteryStatus")] string BatteryStatus,
+        [property: JsonPropertyName("wearPercent")] int? WearPercent,
+        [property: JsonPropertyName("designCapacityMwh")] int? DesignCapacityMwh,
+        [property: JsonPropertyName("fullChargeCapacityMwh")] int? FullChargeCapacityMwh,
+        [property: JsonPropertyName("cycleCount")] int? CycleCount,
+        [property: JsonPropertyName("hiberfilBytes")] long? HiberfilBytes,
+        [property: JsonPropertyName("pagefileBytes")] long? PagefileBytes,
+        [property: JsonPropertyName("fastStartup")] bool? FastStartup,
+        [property: JsonPropertyName("guidance")] string Guidance);
     internal sealed record Report(
         [property: JsonPropertyName("elevated")] bool Elevated,
         [property: JsonPropertyName("reboot")] PendingRebootInfo Reboot,
@@ -41,7 +51,8 @@ internal static class SystemHealth {
         [property: JsonPropertyName("drives")] DriveHealthInfo[] Drives,
         [property: JsonPropertyName("stores")] StoreInfo[] Stores,
         [property: JsonPropertyName("secureBoot")] string SecureBoot,
-        [property: JsonPropertyName("powerPlan")] string PowerPlan);
+        [property: JsonPropertyName("powerPlan")] string PowerPlan,
+        [property: JsonPropertyName("powerBattery")] PowerBatteryInfo PowerBattery=null);
 
     internal static PendingRebootInfo ReadPendingReboot(Func<string,string,object> regReader=null){
         regReader??=ReadValue;
@@ -121,7 +132,51 @@ internal static class SystemHealth {
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.Security.SecurityException){return null;}
     }
 
-    internal static Report Inspect(CancellationToken token,bool includeDiskMeasure=true,Func<string,string,object> reader=null){
+    // Format: "<Status>|<DesignMwh>|<FullChargeMwh>|<Cycles>"
+    internal static PowerBatteryInfo ParseBatterySummary(string raw,long? hiberfilBytes=null,long? pagefileBytes=null,bool? fastStartup=null){
+        string status="Unavailable";
+        int? design=null,full=null,cycles=null,wear=null;
+        if(!string.IsNullOrWhiteSpace(raw)){
+            var parts=raw.Trim().Split('|');
+            if(parts.Length>=1){
+                string s=SupportDiagnostics.DisplayLine(parts[0]).Trim();
+                if(s is "Available" or "No battery" or "Requires administrator" or "Unavailable")status=s;
+            }
+            if(parts.Length>=2&&int.TryParse(parts[1].Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out int d)&&d is >0 and <=500000)design=d;
+            if(parts.Length>=3&&int.TryParse(parts[2].Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out int f)&&f is >0 and <=500000)full=f;
+            if(parts.Length>=4&&int.TryParse(parts[3].Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out int c)&&c is >=0 and <=20000)cycles=c;
+            if(design is >0&&full is >0){
+                int pct=(int)Math.Round(100.0*(1.0-(double)full.Value/design.Value));
+                wear=Math.Clamp(pct,0,100);
+                status="Available";
+            }
+        }
+        return new PowerBatteryInfo(status,wear,design,full,cycles,hiberfilBytes,pagefileBytes,fastStartup,
+            "Read-only status. Adjust hibernation or pagefile only manually via powercfg /h or System Properties.");
+    }
+
+    static long? TryReadSystemFileSize(string path){
+        try{
+            if(string.IsNullOrEmpty(path))return null;
+            var fi=new FileInfo(path);
+            return fi.Exists?fi.Length:null;
+        }catch{return null;}
+    }
+
+    internal static PowerBatteryInfo ReadPowerBattery(Func<string,string,object> regReader=null,Func<string,long?> fileSizeReader=null,string batteryRaw=null){
+        regReader??=ReadValue;
+        bool fixture=fileSizeReader!=null||batteryRaw!=null;
+        fileSizeReader??=TryReadSystemFileSize;
+        var hb=regReader(@"SYSTEM\CurrentControlSet\Control\Session Manager\Power","HiberbootEnabled");
+        bool? fastStartup=hb is int hi?hi!=0:null;
+        string sysRoot=Path.GetPathRoot(Environment.SystemDirectory)??@"C:\";
+        long? hiber=fileSizeReader(Path.Combine(sysRoot,"hiberfil.sys"));
+        long? page=fileSizeReader(Path.Combine(sysRoot,"pagefile.sys"));
+        string raw=batteryRaw??(fixture?"Unavailable":"Unavailable");
+        return ParseBatterySummary(raw,hiber,page,fastStartup);
+    }
+
+    internal static Report Inspect(CancellationToken token,bool includeDiskMeasure=true,Func<string,string,object> reader=null,Func<string,long?> fileSizeReader=null,string batteryRaw=null){
         bool fixture=reader!=null;
         reader??=ReadValue;
         bool elevated=!fixture&&SystemStorageAnalyzer.IsElevated();
@@ -134,6 +189,7 @@ internal static class SystemHealth {
             "381b4222-f694-41f0-9685-ff5bb260df2e"=>"Balanced",
             "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"=>"High performance",
             "a1841308-3541-4fab-bc81-f71556f20b4a"=>"Power saver",_=>"Unknown"};
+        var powerBattery=ReadPowerBattery(reader,fixture?(fileSizeReader??(_=>null)):fileSizeReader,batteryRaw);
         var stores=new List<StoreInfo>();
         string win=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         if(!fixture&&includeDiskMeasure&&!string.IsNullOrEmpty(win)){
@@ -146,6 +202,6 @@ internal static class SystemHealth {
             "Manual check only: Dism /Online /Cleanup-Image /AnalyzeComponentStore (never run automatically)."));
         stores.Add(new StoreInfo("System Restore",elevated?"Available":"Requires administrator",null,
             "Managed via Windows System Protection (vssadmin list shadowstorage)."));
-        return new Report(elevated,reboot,defender,drives,stores.ToArray(),boot,power);
+        return new Report(elevated,reboot,defender,drives,stores.ToArray(),boot,power,powerBattery);
     }
 }
