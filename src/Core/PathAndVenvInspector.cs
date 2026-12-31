@@ -93,7 +93,7 @@ internal static class PathAndVenvInspector {
                 bool trap=IsWindowsApps(norm);
                 if(dup)dupCount++;
                 if(!exists)missingCount++;
-                string display=privacy?SupportDiagnostics.MaskPaths(norm):SupportDiagnostics.DisplayLine(norm);
+                string display=privacy?SupportBundle.ScrubSecrets(norm):SupportDiagnostics.DisplayLine(norm);
                 entries.Add(new PathEntryInfo(idx,scope,display,exists,dup,trap));
                 if(exists&&!dup){
                     foreach(string bin in WatchedBinaries){
@@ -116,8 +116,8 @@ internal static class PathAndVenvInspector {
             if(hits.Count<2)continue;
             bool trap=IsWindowsApps(Path.GetDirectoryName(hits[0])??"")&&
                 (bin.Equals("python.exe",StringComparison.OrdinalIgnoreCase)||bin.Equals("python3.exe",StringComparison.OrdinalIgnoreCase));
-            string winner=privacy?SupportDiagnostics.MaskPaths(hits[0]):SupportDiagnostics.DisplayLine(hits[0]);
-            var rest=hits.Skip(1).Select(h=>privacy?SupportDiagnostics.MaskPaths(h):SupportDiagnostics.DisplayLine(h)).ToArray();
+            string winner=privacy?SupportBundle.ScrubSecrets(hits[0]):SupportDiagnostics.DisplayLine(hits[0]);
+            var rest=hits.Skip(1).Select(h=>privacy?SupportBundle.ScrubSecrets(h):SupportDiagnostics.DisplayLine(h)).ToArray();
             shadows.Add(new ShadowedBinaryInfo(bin,winner,rest,trap));
         }
         shadows.Sort((a,b)=>string.CompareOrdinal(a.Binary,b.Binary));
@@ -191,8 +191,8 @@ internal static class PathAndVenvInspector {
                     }
                     skipped+=(int)Math.Min(int.MaxValue,totals.Skipped);
                     bool linked=ProjectMarkers.Any(m=>File.Exists(Path.Combine(dir,m))||Directory.Exists(Path.Combine(dir,m)));
-                    string dispPath=privacy?SupportDiagnostics.MaskPaths(sub):SupportDiagnostics.DisplayLine(sub);
-                    string dispProj=privacy?SupportDiagnostics.MaskPaths(dir):SupportDiagnostics.DisplayLine(dir);
+                    string dispPath=privacy?SupportBundle.ScrubSecrets(sub):SupportDiagnostics.DisplayLine(sub);
+                    string dispProj=privacy?SupportBundle.ScrubSecrets(dir):SupportDiagnostics.DisplayLine(dir);
                     string label=privacy?name:Path.GetFileName(dir)+"\\"+name;
                     found.Add(new PythonEnvItem(
                         isConda?"conda":"venv",

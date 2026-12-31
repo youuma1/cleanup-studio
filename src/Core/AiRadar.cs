@@ -86,6 +86,7 @@ internal sealed class AiRadarItem {
     internal bool Busy {get;set;}
     internal bool Partial {get;set;}
     internal GgufInfo Gguf {get;set;}
+    internal OllamaModelfile.ParamsInfo Modelfile {get;set;}
     internal bool GgufChecked;
     internal bool HasMmproj=>Blocks!=null&&Blocks.Any(b=>System.IO.Path.GetFileName(b.Path).Contains("mmproj",StringComparison.OrdinalIgnoreCase));
     internal string DisplayLabel(bool privacy)=>privacy&&(Kind is "model" or "incomplete")?"••••":Name;
@@ -762,6 +763,8 @@ internal static partial class AiRadar {
                     catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){}
                 }
                 if(parent!=null)item.Gguf=GgufHeader.TryRead(path,parent);
+                if(item.Format=="ollama"&&!string.IsNullOrEmpty(item.OllamaRoot)&&!string.IsNullOrEmpty(item.Path))
+                    item.Modelfile=OllamaModelfile.ReadFromManifest(item.Path,Path.Combine(item.OllamaRoot,"blobs"),item.Gguf?.ContextLength);
             }
         } finally {parent?.Dispose();}
     }

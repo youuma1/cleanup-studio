@@ -83,7 +83,7 @@ internal static class HealthSnapshotDiff {
         var drivers=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         if(snap.DriverDates!=null){
             foreach(var kv in snap.DriverDates.Take(64)){
-                string k=SupportDiagnostics.MaskPaths(SupportDiagnostics.DisplayLine(kv.Key??""));
+                string k=SupportBundle.ScrubSecrets(SupportDiagnostics.DisplayLine(kv.Key??""));
                 string v=SupportDiagnostics.DisplayLine(kv.Value??"");
                 if(k.Length is >0 and <=160&&v.Length<=32)drivers[k]=v;
             }
@@ -92,13 +92,13 @@ internal static class HealthSnapshotDiff {
         if(snap.Runtimes!=null){
             foreach(var kv in snap.Runtimes.Take(32)){
                 string k=SupportDiagnostics.DisplayLine(kv.Key??"");
-                string v=SupportDiagnostics.MaskPaths(SupportDiagnostics.DisplayLine(kv.Value??""));
+                string v=SupportBundle.ScrubSecrets(SupportDiagnostics.DisplayLine(kv.Value??""));
                 if(k.Length is >0 and <=64&&v.Length<=64)runtimes[k]=v;
             }
         }
         string id=string.IsNullOrWhiteSpace(snap.Id)?Guid.NewGuid().ToString("N")[..12]:SupportDiagnostics.DisplayLine(snap.Id);
         string utc=string.IsNullOrWhiteSpace(snap.CapturedAtUtc)?DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture):snap.CapturedAtUtc;
-        string lbl=SupportDiagnostics.MaskPaths(SupportDiagnostics.DisplayLine(snap.Label??""));
+        string lbl=SupportBundle.ScrubSecrets(SupportDiagnostics.DisplayLine(snap.Label??""));
         if(lbl.Length>80)lbl=lbl[..80];
         return snap with {
             SchemaVersion=CurrentSchemaVersion,

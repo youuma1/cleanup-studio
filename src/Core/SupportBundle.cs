@@ -15,7 +15,7 @@ internal static class SupportBundle {
     static readonly JsonSerializerOptions PrettyJson=new(){WriteIndented=true};
     static readonly Encoding Utf8NoBom=new UTF8Encoding(false);
     static readonly Regex SecretPattern=new(
-        @"(?i)\b(?:S-1-5-21-(?:\d+-){3}\d+|[\w.+-]+@[\w.-]+\.[\w-]+|hf_[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9._~+/=-]{8,}|(?:api[_-]?key|token|password|secret|cookie)\s*[:=]\s*[^\s,;""']+)",
+        @"(?i)(?:https?://[^\s/@:]+:[^\s/@]+@|[?&](?:sig|key|token|auth|access_token)=[^\s&""']+|\b(?:S-1-5-21-(?:\d+-){3}\d+|[\w.+-]+@[\w.-]+\.[\w-]+|hf_[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{12,}|github_pat_[A-Za-z0-9_]{12,}|sk-[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9._~+/=-]{8,}|(?:api[_-]?key|token|password|secret|cookie)\s*[:=]\s*[^\s,;""']+))",
         RegexOptions.CultureInvariant);
 
     internal static readonly string[] EntryNames=[
