@@ -19,6 +19,8 @@ public sealed class UpdateIgnoreRule {
     public string Name {get;set;}
     public string Version {get;set;}
     public string Utc {get;set;}
+    public string Reason {get;set;}
+    public DateOnly? ReviewOn {get;set;}
 }
 
 internal sealed record BundleEntry(string Manager,string Source,string Id,string Name,string Installed,string Available,string Command);
@@ -494,7 +496,14 @@ internal sealed class UpdateIgnoreStore {
         return !string.IsNullOrEmpty(pkg.Available)&&string.Equals(rule.Version,pkg.Available,StringComparison.OrdinalIgnoreCase);
     }
 
-    internal void Set(Package pkg,string version=null){
+    internal static bool ValidReason(string reason)=>reason==null||reason.Length<=120&&
+        reason.All(c=>!char.IsControl(c)&&CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.Format&&c is not ('\\' or '/' or '@'))&&
+        !SupportBundle.ContainsSecret(reason);
+
+    internal static bool ReviewDue(DateOnly? date,DateOnly today)=>date is { } day&&day<=today;
+
+    internal void Set(Package pkg,string version=null,string reason=null,int days=0){
+        if(!ValidReason(reason)||days is not (0 or 14 or 30 or 90))throw new InvalidDataException();
         if(pkg==null||!UpdateSources.IsKnownSource(pkg.Manager)||!UpdateSources.IsValidPackageId(pkg.Manager,pkg.Id))
             throw new InvalidOperationException();
         string cleanVer=string.IsNullOrWhiteSpace(version)?"":version.Trim();
@@ -507,6 +516,8 @@ internal sealed class UpdateIgnoreStore {
                 Id=pkg.Id,
                 Name=string.IsNullOrWhiteSpace(pkg.Name)?pkg.Id:pkg.Name,
                 Version=cleanVer,
+                Reason=string.IsNullOrWhiteSpace(reason)?null:reason.Trim(),
+                ReviewOn=days==0?null:DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days),
                 Utc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture)
             });
             if(list.Count>MaxRules)throw new InvalidDataException();

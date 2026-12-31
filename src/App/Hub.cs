@@ -172,6 +172,9 @@ internal sealed partial class Shell {
                 ["info"]=rule.Manager+" · "+rule.Id+(string.IsNullOrEmpty(rule.Version)?"":" · "+rule.Version),
                 ["manager"]=rule.Manager,
                 ["local"]=true,
+                ["policyReason"]=prefs.Privacy||!UpdateIgnoreStore.ValidReason(rule.Reason)?null:rule.Reason,
+                ["reviewOn"]=rule.ReviewOn,
+                ["reviewDue"]=UpdateIgnoreStore.ReviewDue(rule.ReviewOn,DateOnly.FromDateTime(DateTime.UtcNow)),
                 ["ignoredVersion"]=string.IsNullOrEmpty(rule.Version)?null:rule.Version
             });
         return list.ToArray();
@@ -188,6 +191,7 @@ internal sealed partial class Shell {
             ["env"]=x.Environment,["riskTag"]=x.RiskTag,["tier"]=UpdateProviderCatalog.TierFor(x.Manager),
             ["change"]=UpdateAdvisor.ClassifyVersion(x.Installed,x.Available,x.Manager),
             ["pinsUnknown"]=x.PinsUnknown,["pinned"]=pinned,["localPin"]=localPin,
+            ["reviewDue"]=UpdateIgnoreStore.ReviewDue(rule?.ReviewOn,DateOnly.FromDateTime(DateTime.UtcNow)),
             ["ignoredVersion"]=localPin&&!string.IsNullOrEmpty(rule.Version)?rule.Version:null,
             ["mayNeedAdmin"]=UpdateAdvisor.MayNeedAdmin(x),
             ["duplicateOf"]=duplicates!=null&&duplicates.TryGetValue(x.Key,out var owner)?owner:null,
@@ -579,13 +583,17 @@ internal sealed partial class Shell {
                 ["installed"]=x.Installed,["available"]=x.Available,["command"]=x.Command
             }).ToArray()};
         }
+        bool hasPolicy=p.TryGetProperty("reason",out var policyReason);
+        if(hasPolicy&&action is not (HubAction.Pin or HubAction.Skip))throw new InvalidOperationException();
+        string reason=hasPolicy&&!prefs.Privacy?policyReason.GetString():null;
+        int reviewDays=hasPolicy?p.GetProperty("reviewDays").GetInt32():0;
         if(action==HubAction.Skip){
             var pkg=(Package)rows.Single();
-            await Task.Run(()=>updateIgnores.Set(pkg,pkg.Available),token);
+            await Task.Run(()=>updateIgnores.Set(pkg,pkg.Available,reason,reviewDays),token);
             return new JObj{["skipped"]=pkg.Available};
         }
         if(action==HubAction.Pin&&rows.Single() is Package localPinPkg&&localPinPkg.Manager!="WinGet"){
-            await Task.Run(()=>updateIgnores.Set(localPinPkg,null),token);
+            await Task.Run(()=>updateIgnores.Set(localPinPkg,null,reason,reviewDays),token);
             return new JObj{["pinned"]=true};
         }
         if(action==HubAction.Unpin&&rows.Single() is UpdateIgnoreRule or Package){
@@ -838,7 +846,12 @@ internal sealed partial class Shell {
                     return new JObj{["done"]=done};
                 }
                 case HubAction.Remove:foreach(var app in rows.Cast<StoreApp>())await StoreApp.Query(token,app);break;
-                case HubAction.Pin:if(await WinGet.PinPackageAsync(((Package)rows.Single()).Id,token)!=null)throw new IOException();break;
+                case HubAction.Pin:{
+                    var pkg=(Package)rows.Single();
+                    if(await WinGet.PinPackageAsync(pkg.Id,token)!=null)throw new IOException();
+                    if(!string.IsNullOrWhiteSpace(reason)||reviewDays!=0)updateIgnores.Set(pkg,null,reason,reviewDays);
+                    break;
+                }
                 case HubAction.Unpin:if(await WinGet.UnpinPackageAsync(((PinnedPackage)rows.Single()).Id,token)!=null)throw new IOException();break;
                 default:throw new FormatException();
             }

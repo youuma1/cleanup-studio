@@ -20,6 +20,17 @@ internal static class SettingsBackup {
         [property: JsonPropertyName("maxDepth")] int MaxDepth,
         [property: JsonPropertyName("enabled")] bool Enabled);
 
+    internal sealed record UpdatePolicy(
+        [property:JsonPropertyName("manager")] string Manager,
+        [property:JsonPropertyName("id")] string Id,
+        [property:JsonPropertyName("version")] string Version,
+        [property:JsonPropertyName("reason")] string Reason,
+        [property:JsonPropertyName("reviewOn")] DateOnly? ReviewOn);
+
+    static bool ValidPolicy(UpdatePolicy policy)=>policy!=null&&
+        UpdateSources.IsKnownSource(policy.Manager)&&UpdateSources.IsValidPackageId(policy.Manager,policy.Id)&&
+        (policy.Version??"").Length<=96&&!HasSecret(policy.Version)&&UpdateIgnoreStore.ValidReason(policy.Reason);
+
     internal sealed record Payload(
         [property: JsonPropertyName("schemaVersion")] int SchemaVersion,
         [property: JsonPropertyName("exportedAtUtc")] string ExportedAtUtc,
@@ -38,7 +49,8 @@ internal static class SettingsBackup {
         [property: JsonPropertyName("diskBookmarks")] string[] DiskBookmarks,
         [property: JsonPropertyName("pinnedPackages")] string[] PinnedPackages,
         [property: JsonPropertyName("skippedVersions")] Dictionary<string,string> SkippedVersions,
-        [property: JsonPropertyName("githubReleases")] string[] GitHubReleases);
+        [property: JsonPropertyName("githubReleases")] string[] GitHubReleases,
+        [property:JsonPropertyName("updatePolicies")] UpdatePolicy[] UpdatePolicies=null);
 
     internal sealed record DiffRow(
         [property: JsonPropertyName("field")] string Field,
@@ -103,7 +115,8 @@ internal static class SettingsBackup {
             Math.Clamp(input.LowDiskThresholdPercent,5,50),
             input.MinimizeToTray,
             input.CheckUpdatesOnStartup,
-            rules,bookmarks,pins,skipped,gh);
+            rules,bookmarks,pins,skipped,gh,(input.UpdatePolicies??[]).Where(ValidPolicy).Take(256)
+                .Select(p=>privacy?p with {Reason=null}:p).ToArray());
     }
 
     internal static string Serialize(Payload input,bool privacy)=>
@@ -125,6 +138,8 @@ internal static class SettingsBackup {
         if((parsed.CustomRules?.Length??0)>64||(parsed.DiskBookmarks?.Length??0)>32||
            (parsed.PinnedPackages?.Length??0)>256||(parsed.GitHubReleases?.Length??0)>64)
             throw new InvalidDataException("Backup collection exceeds safety limits.");
+        if(parsed.UpdatePolicies is { } policies&&(policies.Length>256||!policies.All(ValidPolicy)))
+            throw new InvalidDataException("Invalid update policy.");
         return parsed;
     }
 
@@ -148,6 +163,7 @@ internal static class SettingsBackup {
         Add("diskBookmarks",(current.DiskBookmarks?.Length??0).ToString(CultureInfo.InvariantCulture),(incoming.DiskBookmarks?.Length??0).ToString(CultureInfo.InvariantCulture));
         Add("pinnedPackages",(current.PinnedPackages?.Length??0).ToString(CultureInfo.InvariantCulture),(incoming.PinnedPackages?.Length??0).ToString(CultureInfo.InvariantCulture));
         Add("skippedVersions",(current.SkippedVersions?.Count??0).ToString(CultureInfo.InvariantCulture),(incoming.SkippedVersions?.Count??0).ToString(CultureInfo.InvariantCulture));
+        Add("updatePolicies",(current.UpdatePolicies?.Length??0).ToString(CultureInfo.InvariantCulture),(incoming.UpdatePolicies?.Length??0).ToString(CultureInfo.InvariantCulture));
         Add("githubReleases",(current.GitHubReleases?.Length??0).ToString(CultureInfo.InvariantCulture),(incoming.GitHubReleases?.Length??0).ToString(CultureInfo.InvariantCulture));
         return rows.ToArray();
     }

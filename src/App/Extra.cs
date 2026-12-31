@@ -12,15 +12,16 @@ internal sealed partial class Shell {
     SettingsBackup.Payload BuildSettingsBackupPayload(){
         var rules=filters.Load().Values.Select(r=>new SettingsBackup.PortableRule(r.Name,r.Mask,r.Path,r.Days,r.Depth,r.Enabled)).ToArray();
         var marks=diskBookmarks.Load().Values.ToArray();
-        var pins=updateIgnores.Load().Where(r=>string.IsNullOrEmpty(r.Version)).Select(r=>r.Id).ToArray();
-        var skipped=updateIgnores.Load().Where(r=>!string.IsNullOrEmpty(r.Version)).GroupBy(r=>r.Id,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().Version,StringComparer.OrdinalIgnoreCase);
+        var policies=updateIgnores.Load();
+        var pins=policies.Where(r=>string.IsNullOrEmpty(r.Version)).Select(r=>r.Id).ToArray();
+        var skipped=policies.Where(r=>!string.IsNullOrEmpty(r.Version)).GroupBy(r=>r.Id,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().Version,StringComparer.OrdinalIgnoreCase);
         var gh=UpdateProviderCatalog.LoadTrackedRepos(Workflow.Local).Select(r=>r.Repo).ToArray();
         return new SettingsBackup.Payload(
             SettingsBackup.CurrentSchemaVersion,"",false,
             prefs.ThemeMode??"System",prefs.Language??"auto",false,prefs.Privacy,
             prefs.CleanupProfile??"Basic",prefs.Selections??[[],[],[],[]],
             prefs.QuarantineTtlDays,prefs.LowDiskThresholdPercent,prefs.MinimizeToTray,prefs.CheckUpdatesOnStartup,
-            rules,marks,pins,skipped,gh);
+            rules,marks,pins,skipped,gh,policies.Select(r=>new SettingsBackup.UpdatePolicy(r.Manager,r.Id,r.Version,r.Reason,r.ReviewOn)).ToArray());
     }
 
     sealed record BookmarkRow(string id,string name,string path);
