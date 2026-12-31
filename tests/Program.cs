@@ -8,6 +8,21 @@ using CleanupStudio;
 
 int passed=0;
 if(args is ["--assembly-footprint",var assembly]){AssemblyFootprint.Report(assembly);return;}
+if(args is ["--renderer-live"] or ["--renderer-smoke"] or ["--renderer-soak"]){
+    var isolated=Directory.CreateTempSubdirectory("CleanupRenderer-");
+    bool failed=true;
+    try{
+        using var process=System.Diagnostics.Process.GetCurrentProcess();
+        Console.WriteLine($"RENDERER isolated baseline handles={process.HandleCount}");
+        if(args[0]=="--renderer-soak")Live.SoakRenderer(isolated.FullName,30);
+        else Live.Run(isolated.FullName,args[0]=="--renderer-smoke");
+        process.Refresh();
+        Console.WriteLine($"RENDERER isolated shutdown handles={process.HandleCount}");
+        if(args[0]=="--renderer-live")Console.WriteLine("2 passed (isolated WebView2 checks)");
+        failed=false;
+    }finally{RemoveSandbox(isolated.FullName,failed);}
+    return;
+}
 if(args is ["--update-inventory"]){
     UpdateSources.Scan(report=>Console.WriteLine($"{report.Name}: {report.Rows.Length} ({report.Error??"OK"})"),default).GetAwaiter().GetResult();
     return;
@@ -217,8 +232,6 @@ foreach(var (filter,count) in new[]{(CleanupProfile.Basic,17),(CleanupProfile.Ga
 
 bool testFailed=false;
 try{
-if(args is ["--renderer-smoke"]){Live.Run(sandbox,true);return;}
-if(args is ["--renderer-soak"]){Live.SoakRenderer(sandbox,30);return;}
 {
     var folder=Directory.CreateDirectory(Path.Combine(sandbox,"file-identity")).FullName;
     Check(FileGuard.LegacyIdentity(50,7,1,2)==new FileGuard.FileKey(7,4294967298,0),"unsupported API preserves 64 bit ID");
@@ -865,7 +878,9 @@ Console.WriteLine($"{passed} passed");
 }catch{
     testFailed=true;
     throw;
-}finally{
+}finally{RemoveSandbox(sandbox,testFailed);}
+
+static void RemoveSandbox(string sandbox,bool testFailed){
     for(int attempt=0;Directory.Exists(sandbox);attempt++){
         try{Directory.Delete(sandbox,true);}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){
