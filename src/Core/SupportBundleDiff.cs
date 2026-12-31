@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace CleanupStudio;
+
+internal static class SupportBundleDiff {
+    const int MaxEntries=16;
+    const long MaxEntryBytes=512*1024;
+
+    internal sealed record FieldDiff(
+        [property: JsonPropertyName("section")] string Section,
+        [property: JsonPropertyName("key")] string Key,
+        [property: JsonPropertyName("before")] string Before,
+        [property: JsonPropertyName("after")] string After);
+
+    internal sealed record DiffReport(
+        [property: JsonPropertyName("schemaVersion")] int SchemaVersion,
+        [property: JsonPropertyName("summaryChanged")] bool SummaryChanged,
+        [property: JsonPropertyName("changes")] FieldDiff[] Changes);
+
+    static Dictionary<string,string> ReadSafeBundleEntries(string zipPath){
+        if(string.IsNullOrWhiteSpace(zipPath)||!File.Exists(zipPath))
+            throw new FileNotFoundException("Support bundle not found.",zipPath);
+        var map=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        using var opened=FileGuard.OpenRegularRead(zipPath);
+        using var archive=new ZipArchive(opened.Stream,ZipArchiveMode.Read,leaveOpen:false);
+        if(archive.Entries.Count>MaxEntries)throw new InvalidDataException("Support bundle has too many entries.");
+        foreach(var entry in archive.Entries){
+            string name=entry.FullName;
+            if(string.IsNullOrWhiteSpace(name)||name.Contains("..",StringComparison.Ordinal)||
+               name.Contains('/',StringComparison.Ordinal)||name.Contains('\\',StringComparison.Ordinal)||
+               Path.IsPathRooted(name))
+                throw new InvalidDataException("Unsafe entry path in support bundle: "+name);
+            if(entry.Length<0||entry.Length>MaxEntryBytes)
+                throw new InvalidDataException("Support bundle entry exceeds size limit: "+name);
+            using var s=entry.Open();
+            using var ms=new MemoryStream();
+            byte[] buf=new byte[8192];
+            long total=0;
+            int read;
+            while((read=s.Read(buf,0,buf.Length))>0){
+                total+=read;
+                if(total>MaxEntryBytes)throw new InvalidDataException("Support bundle entry decompressed size exceeded limit.");
+                ms.Write(buf,0,read);
+            }
+            map[name]=System.Text.Encoding.UTF8.GetString(ms.ToArray());
+        }
+        return map;
+    }
+
+    static Dictionary<string,string> FlattenJson(string json,string prefix=""){
+        var dict=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        if(string.IsNullOrWhiteSpace(json))return dict;
+        using var doc=JsonDocument.Parse(json,new JsonDocumentOptions{MaxDepth=8});
+        void Walk(JsonElement el,string path){
+            if(dict.Count>=256)return;
+            switch(el.ValueKind){
+                case JsonValueKind.Object:
+                    foreach(var prop in el.EnumerateObject())
+                        Walk(prop.Value,string.IsNullOrEmpty(path)?prop.Name:path+"."+prop.Name);
+                    break;
+                case JsonValueKind.Array:
+                    dict[path]="["+el.GetArrayLength()+"]";
+                    break;
+                default:
+                    dict[path]=SupportBundle.ScrubSecrets(el.ToString());
+                    break;
+            }
+        }
+        Walk(doc.RootElement,prefix);
+        return dict;
+    }
+
+    internal static DiffReport Compare(string bundleAPath,string bundleBPath){
+        var a=ReadSafeBundleEntries(bundleAPath);
+        var b=ReadSafeBundleEntries(bundleBPath);
+        a.TryGetValue("summary.txt",out string sumA);
+        b.TryGetValue("summary.txt",out string sumB);
+        bool summaryChanged=!string.Equals(sumA??"",sumB??"",StringComparison.Ordinal);
+
+        var changes=new List<FieldDiff>();
+        foreach(string section in new[]{"settings-redacted.json","system-health.json"}){
+            a.TryGetValue(section,out string ja);
+            b.TryGetValue(section,out string jb);
+            var fa=FlattenJson(ja);
+            var fb=FlattenJson(jb);
+            foreach(string key in fa.Keys.Union(fb.Keys,StringComparer.OrdinalIgnoreCase).OrderBy(k=>k,StringComparer.OrdinalIgnoreCase)){
+                fa.TryGetValue(key,out string va);
+                fb.TryGetValue(key,out string vb);
+                if(!string.Equals(va??"",vb??"",StringComparison.Ordinal))
+                    changes.Add(new FieldDiff(section,key,va??"",vb??""));
+            }
+        }
+        return new DiffReport(1,summaryChanged,changes.ToArray());
+    }
+}

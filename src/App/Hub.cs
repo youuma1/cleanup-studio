@@ -415,6 +415,7 @@ internal sealed partial class Shell {
             ["targetPath"]=prefs.Privacy?SupportBundle.ScrubSecrets(d.TargetPath):SupportDiagnostics.DisplayLine(d.TargetPath)
         }).ToArray(),token);
         if(req.Method=="hub.savings")return await Task.Run(()=>AuditLogStore.SummarizeSavings(new AuditLogStore(Workflow.Local).Load(false)),token);
+        if(req.Method=="hub.networkDiag")return await Task.Run(()=>NetworkDiagnostics.Inspect(),token);
         if(req.Method=="hub.pathAudit")return await Task.Run(()=>PathAndVenvInspector.AnalyzePath(privacy:prefs.Privacy),token);
         if(req.Method=="hub.healthSnapshots")return await Task.Run(()=>HealthSnapshotDiff.Load(root),token);
         if(req.Method=="hub.healthSnapshotSave"){

@@ -526,6 +526,43 @@ namespace CleanupStudio {
             return string.Join(' ',rest.Trim().Split([' ','\t'],StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
         }
 
+        static readonly HashSet<string> ScriptWrappers=new(StringComparer.OrdinalIgnoreCase){
+            "powershell.exe","pwsh.exe","wscript.exe","cscript.exe","cmd.exe"
+        };
+        static readonly string[] ScriptExtensions=[".ps1",".vbs",".js",".bat",".cmd"];
+
+        internal static (bool HasScriptArg,bool ScriptMissing,string ScriptPath) InspectWrapperScriptTarget(string command,Func<string,bool> fileExists=null) {
+            if(string.IsNullOrWhiteSpace(command))return (false,false,"");
+            fileExists??=File.Exists;
+            string s=command.Trim();
+            if(s.Contains('%',StringComparison.Ordinal)){try{s=Environment.ExpandEnvironmentVariables(s);}catch{}}
+            string exeName="";
+            if(s.StartsWith('"')){
+                int end=s.IndexOf('"',1);
+                if(end>1)exeName=Path.GetFileName(s.Substring(1,end-1));
+            }else{
+                int sp=s.IndexOf(' ');
+                exeName=Path.GetFileName(sp>0?s.Substring(0,sp):s);
+            }
+            if(!ScriptWrappers.Contains(exeName))return (false,false,"");
+            // Look for an explicit local script path (.ps1/.vbs/.js/.bat/.cmd) in arguments
+            foreach(string ext in ScriptExtensions){
+                int idx=s.IndexOf(ext,StringComparison.OrdinalIgnoreCase);
+                if(idx<=0)continue;
+                int start=idx;
+                while(start>0&&s[start-1]!='"'&&!(s[start-1]==' '&&start>=3&&s[start+1]==':'))start--;
+                // Find drive letter pattern X:\ backwards
+                int colon=s.LastIndexOf(":\\",idx,StringComparison.Ordinal);
+                if(colon<=0)continue;
+                int pathStart=colon-1;
+                if(!char.IsLetter(s[pathStart]))continue;
+                string candidate=s.Substring(pathStart,idx+ext.Length-pathStart).Trim('"','\'');
+                if(!FileGuard.IsAbsoluteDrivePath(candidate))continue;
+                return (true,!fileExists(candidate),candidate);
+            }
+            return (false,false,"");
+        }
+
         static string NormalizeStartupTarget(StartupItem item) {
             if(item==null)return "";
             string p=!string.IsNullOrWhiteSpace(item.ResolvedPath)?item.ResolvedPath:item.ExecutablePath;

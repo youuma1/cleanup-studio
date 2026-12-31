@@ -49,7 +49,7 @@ internal static class Cli {
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args is ["--help"]){
-            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --updates-json [--include-unknown] [--privacy] [--output <file.json>] [--silent] | --diagnose-sources [--json] [--output <file>] [--silent] | --path-audit-json [--privacy] [--output <file.json>] [--silent] | --venv-scan-json <dir> [--privacy] [--output <file.json>] [--silent] | --settings-validate <file.json> [--json] [--silent] | --support-bundle <file.zip> [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
+            Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --updates-json [--include-unknown] [--privacy] [--output <file.json>] [--silent] | --diagnose-sources [--json] [--output <file>] [--silent] | --path-audit-json [--privacy] [--output <file.json>] [--silent] | --venv-scan-json <dir> [--privacy] [--output <file.json>] [--silent] | --settings-validate <file.json> [--json] [--silent] | --support-bundle <file.zip> [--silent] | --support-diff <a.zip> <b.zip> [--json] [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
             return 0;
         }
         bool dry=args.Contains("--dry-run"),silent=args.Contains("--silent");
@@ -57,7 +57,7 @@ internal static class Cli {
         bool supportDiag=args.Contains("--support-diagnostics"),supportBundle=args.Contains("--support-bundle"),appsJson=args.Contains("--apps-json"),startupJson=args.Contains("--startup-json");
         bool devJson=args.Contains("--dev-json"),rulesJson=args.Contains("--rules-json");
         bool appsExport=args.Contains("--apps-export"),validateProfile=args.Contains("--validate-profile");
-        bool updatesJson=args.Contains("--updates-json"),diagnoseSources=args.Contains("--diagnose-sources"),pathAuditJson=args.Contains("--path-audit-json"),venvScanJson=args.Contains("--venv-scan-json"),settingsValidate=args.Contains("--settings-validate");
+        bool updatesJson=args.Contains("--updates-json"),diagnoseSources=args.Contains("--diagnose-sources"),pathAuditJson=args.Contains("--path-audit-json"),venvScanJson=args.Contains("--venv-scan-json"),settingsValidate=args.Contains("--settings-validate"),supportDiff=args.Contains("--support-diff");
         string profile="Basic";
         string format=null,outputPath=null;
         bool forcePrivacy=false;
@@ -155,6 +155,27 @@ internal static class Cli {
                     }).ToArray()
                 },outputPath,redact:privacy);
                 return 0;
+            }
+            if(supportDiff){
+                string fileA=null,fileB=null;bool asJson=false;
+                for(int i=0;i<args.Length;i++){
+                    if(args[i]=="--support-diff"){if(i+2>=args.Length)return 2;fileA=args[++i];fileB=args[++i];continue;}
+                    if(args[i]=="--silent")continue;
+                    if(args[i]=="--json"){asJson=true;continue;}
+                    return 2;
+                }
+                if(string.IsNullOrWhiteSpace(fileA)||string.IsNullOrWhiteSpace(fileB))return 2;
+                try{
+                    var diff=SupportBundleDiff.Compare(fileA,fileB);
+                    if(!silent){
+                        if(asJson)Print(diff,null,redact:false);
+                        else Console.WriteLine($"summaryChanged={diff.SummaryChanged} changes={diff.Changes.Length}");
+                    }
+                    return 0;
+                }catch(Exception ex) when(ex is IOException or InvalidDataException or JsonException){
+                    if(!silent)Console.WriteLine("INVALID");
+                    return 2;
+                }
             }
             if(venvScanJson){
                 string scanDir=null;
