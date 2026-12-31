@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Local diagnostics:** Security & Transparency checks the app's settings, histories, snapshots and quarantine manifest. After confirmation it can reset obsolete update and duplicate caches. The WinGet audit labels MSIX and standalone settings separately.
+- **Dashboard and Disk X-Ray:** compare the pinned Clean start snapshot with current startup entries. Disk rows and treemap tiles show hardlink, cloud and sparse/compression markers with logical and local byte totals.
+- **Validation and footprint:** run native WebView2 checks in a fresh test process. Reduced PE metadata and duplicated script text, and separated AI Radar discovery from scanning.
+
 - **Dev Space and recovery:** select unlinked Python environments after inspecting their path and size. The app rechecks the selection and process state before quarantine. An interrupted group can be restored from its result card.
 - **System diagnostics:** review high-confidence dead HKCU associations and remove the confirmed command value after a verified .reg backup. Undo Center restores the value. Source diagnostics shows local WinGet, Scoop and Chocolatey configuration without querying remote feeds.
 - **Validation:** added copied-assembly PE/IL metadata inspection, a 30-cycle WebView2 soak option with LOH reporting, and isolated configuration, registry backup and recovery RPC cases.

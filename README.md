@@ -77,6 +77,8 @@ Prefer to explore first? **[Open the offline interactive browser demo](https://y
 
 [System Storage & Readiness](docs/screenshots/system-readiness.png) · [Aggregate Share Card (path-free PNG)](docs/screenshots/share-card.png)
 
+The local preview adds [Cleanup Studio health](docs/screenshots/self-diagnostics.png) for app data and obsolete caches, a Clean start comparison on the [dashboard](docs/screenshots/dashboard.png), and storage markers in the [treemap](docs/screenshots/disk-treemap.png). Source diagnostics identifies readable MSIX or standalone WinGet settings without starting WinGet.
+
 In the local preview, [Dev Space](docs/screenshots/dev-git.png) can move selected unlinked Python environments into app quarantine and restore a partially moved group. System reserves previews dead user association commands and saves a verified registry backup before removing a command value. [Source diagnostics](docs/screenshots/update-sources.png) includes an offline configuration summary for WinGet, Chocolatey and Scoop. [Security & Transparency](docs/screenshots/trust-diff.png) compares two anonymized support archives.
 
 ---

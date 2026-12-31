@@ -1,4 +1,4 @@
-"""Check the S14 panels with synthetic demo data and browser DPI emulation."""
+"""Check recovery, app health and storage panels with synthetic demo data."""
 import json
 import sys
 from pathlib import Path
@@ -52,7 +52,7 @@ with sync_playwright() as pw:
         labels = json.loads((ROOT / 'locales' / f'{lang}.json').read_text('utf8'))
         page = browser.new_page(viewport=dict(width=1280, height=800), reduced_motion='reduce')
         session = page.context.new_cdp_session(page)
-        page.goto(DEMO)
+        page.goto(DEMO+'?drift')
         page.locator('[data-settings]').click()
         page.locator('.lang-select').select_option(lang)
 
@@ -60,7 +60,9 @@ with sync_playwright() as pw:
             page.get_by_role('button', name=labels[label], exact=True).first.click()
 
         def capture(name, focus=None):
-            if lang != 'en' or '--screenshots' not in sys.argv:
+            if lang != 'en' or '--screenshots' not in sys.argv or name not in (
+                'dashboard','disk-treemap','update-sources','self-diagnostics'
+            ):
                 return
             page.emulate_media(forced_colors='none')
             page.evaluate("document.documentElement.dataset.theme='Dark'")
@@ -125,6 +127,7 @@ with sync_playwright() as pw:
         config.locator('summary').click()
         config.get_by_role('button', name=labels['Check'], exact=True).click()
         expect(config).to_contain_text('Chocolatey')
+        expect(config).to_contain_text('MSIX')
         sweep('[data-package-config]')
         capture('update-sources', '[data-package-config]')
 
@@ -133,8 +136,48 @@ with sync_playwright() as pw:
         page.locator('[data-bundle-diff]').click()
         sweep('[data-bundle-diff-results]')
         capture('trust-diff', '[data-bundle-diff-results]')
+
+        self_check=page.locator('[data-self-check]')
+        reset=self_check.get_by_role('button',name=labels['Reset stale caches'],exact=True)
+        expect(reset).to_be_disabled()
+        self_check.get_by_role('button',name=labels['Check'],exact=True).click()
+        expect(self_check).to_contain_text(labels['Corrupt'])
+        sweep('[data-self-check]')
+        capture('self-diagnostics','[data-self-check]')
+        reset.click()
+        expect(reset).to_be_disabled()
+        expect(self_check).to_contain_text(labels['Quarantine'])
+
+        click('Dashboard')
+        drift=page.locator('[data-startup-drift]')
+        expect(drift).to_contain_text(labels['New']+' 2')
+        sweep('[data-startup-drift]')
+        capture('dashboard')
+        drift.get_by_role('button',name=labels['Compare'],exact=True).click()
+        expect(page.locator('[data-boot-history]')).to_contain_text('Example Sync')
+
+        click('Disk Space')
+        click('X-Ray')
+        marker=page.locator('[data-storage-marker]')
+        expect(marker.filter(has_text=labels['Hard links deduplicated']).first).to_be_visible()
+        expect(marker.filter(has_text=labels['Cloud-only']).first).to_be_visible()
+        expect(marker.filter(has_text=labels['Sparse / compressed']).first).to_be_visible()
+        sweep('[data-storage-marker]')
+        capture('disk-treemap')
+        models=page.locator('button.item').filter(has_text='Models').first
+        models.dblclick()
+        expect(page.locator('.breadcrumbs .crumb').last).to_contain_text('Models')
+        page.keyboard.press('Alt+ArrowLeft')
+        expect(page.locator('.breadcrumbs .crumb')).to_have_count(1)
+        page.locator('.tree-meta input').fill('Models >1gb')
+        expect(page.locator('button.item').filter(has_text='Models').first).to_be_visible()
+        expect(page.locator('button.item').filter(has_text='Backups')).to_have_count(0)
+        page.locator('.tree-meta input').fill('')
+        page.locator('.breadcrumbs .crumb').first.focus()
+        page.keyboard.press('Alt+ArrowRight')
+        expect(page.locator('.breadcrumbs .crumb').last).to_contain_text('Models')
         page.close()
-        print('PASS Sprint 14 panels', lang, flush=True)
+        print('PASS Sprint 14–15 panels', lang, flush=True)
     print('Minimum contrast by theme', {key: round(value, 3) for key, value in stats.items()})
     print('PASS', len(LANGS)*len(THEMES)*len(SIZES)*len(SCALES), 'browser configurations per panel group')
     browser.close()
