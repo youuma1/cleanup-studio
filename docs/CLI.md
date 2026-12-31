@@ -90,8 +90,10 @@ With `--updates-json --privacy`, package environment labels are omitted and sour
 ```powershell
 & '.\Cleanup Studio.exe' --diagnose-sources --json --output sources.json --silent
 & '.\Cleanup Studio.exe' --updates-json --privacy --output updates.json --silent
+& '.\Cleanup Studio.exe' --path-audit-json --privacy --output path-audit.json --silent
 ```
 
+- `--path-audit-json` inspects User and System `PATH` entries read-only, reporting duplicates, missing directories and shadowed developer binaries (including the `WindowsApps\python.exe` alias trap). Add `--privacy` to mask user paths and secrets.
 - `--diagnose-sources` inventories supported tools and Python environments. Python environments and WSL distributions use ordinal labels in JSON. Text output gives environment counts. Omit `--json` for text. A detected executable does not guarantee that its server is reachable.
 - `--updates-json` checks WinGet and detected package managers. It can contact package indexes, accept WinGet source agreements and refresh manager caches. It does not install updates. Windows Update and the opt-in GitHub tracker are outside this command.
 - Add `--include-unknown` to include unknown installed versions in WinGet. Use `--privacy` to replace package names and IDs and omit source error text. Versions and manager names remain visible.
