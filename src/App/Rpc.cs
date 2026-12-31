@@ -129,7 +129,7 @@ internal static class Rpc {
                 }else Require(count==2);
                 break;
             }
-            case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
+            case "hub.platform":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
             case "hub.github.add":
                 Require((count==1||(count==2&&p.TryGetProperty("installedTag",out var it)&&it.GetString()?.Length is <=64))&&
                     UpdateProviderCatalog.IsValidGitHubRepo(p.GetProperty("repo").GetString()));break;
@@ -247,6 +247,8 @@ internal static class Rpc {
                 Require(count==0||(count==1&&p.GetProperty("token").GetString() is {Length:>0 and <=128}));break;
             case "report":case "trust.export":
                 Require(count==2);p.GetProperty("privacy").GetBoolean();p.GetProperty("json").GetBoolean();break;
+            case "trust.bundle" when count==2:
+                Require(p.GetProperty("save").GetBoolean()&&p.GetProperty("events").GetBoolean());break;
             case "trust.diagnostics":case "trust.bundle":
                 Require(count==1);
                 if(p.TryGetProperty("preview",out var preview))Require(preview.GetBoolean());

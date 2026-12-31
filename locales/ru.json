@@ -1192,5 +1192,11 @@
   "Overlap": "Пересечения",
   "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "По последним сканам, без общих и непроверенных файлов. Место ещё не освобождено.",
   "Secure Boot": "Безопасная загрузка",
-  "Rebuilding ports may take a long time.": "Пересборка портов может занять много времени."
+  "Rebuilding ports may take a long time.": "Пересборка портов может занять много времени.",
+  "System events": "События системы",
+  "Unexpected shutdowns": "Нештатные выключения",
+  "Include system event counts for 30 days": "Включить количество системных событий за 30 дней",
+  "TPM": "TPM",
+  "BitLocker": "BitLocker",
+  "BSOD": "BSOD"
 }

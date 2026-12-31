@@ -1192,5 +1192,11 @@
   "Overlap": "Chevauchements",
   "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Dernières analyses, hors fichiers partagés et non vérifiés. Aucun espace libéré.",
   "Secure Boot": "Démarrage sécurisé",
-  "Rebuilding ports may take a long time.": "La recompilation des ports peut prendre du temps."
+  "Rebuilding ports may take a long time.": "La recompilation des ports peut prendre du temps.",
+  "System events": "Événements système",
+  "Unexpected shutdowns": "Arrêts inattendus",
+  "Include system event counts for 30 days": "Inclure le nombre d’événements système sur 30 jours",
+  "TPM": "TPM",
+  "BitLocker": "BitLocker",
+  "BSOD": "BSOD"
 }

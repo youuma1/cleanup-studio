@@ -11,6 +11,11 @@
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>}=$props()
  type Row={confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean}}
+ type PlatformReport={tpm:string,bitLocker:string,driversStatus:string,drivers:{kind:string,publisher:string,date:string}[],eventsStatus:string,events:{shutdowns:number,bugchecks:number,critical:number}|null}
+ let platform=$state.raw<PlatformReport>()
+ function checkPlatform(){
+  return run(async()=>{platform=undefined;platform=await call<PlatformReport>('hub.platform')})
+ }
  type HealthReport={secureBoot:string,powerPlan:string,elevated:boolean,reboot:{cbsPending:boolean,windowsUpdatePending:boolean,pendingFileRenames:number,anyPending:boolean},defender:{status:string,signatureVersion:string,ageDays:number|null,realTimeEnabled:boolean|null},drives:{device:string,mediaType:string,status:string,wearPercent:number|null,tempC:number|null,note:string|null}[],stores:{name:string,status:string,bytes:number|null,guidance:string}[]}
  type BrowserProfile={browser:string,profile:string,running:boolean,bytes:number,files:number,caches:string[],protectedData:string[]}
  type Listing={rows:Row[],worker:string,state?:string,detail?:string,partial?:boolean,checkedAt?:string,rebootRequired?:boolean,systemFreeBytes?:number,indexStale?:boolean,storage?:{label:string,hint:string,status:string,bytes:number|null,drive:string}[],readiness?:{label:string,key:string,status:string,count:number|null}[],health?:HealthReport,browsers?:BrowserProfile[]}
@@ -870,6 +875,24 @@
      <div class="text"><b>{t('Defender signatures')}</b>{#if data.health.defender.signatureVersion}<p>{data.health.defender.signatureVersion}</p>{/if}</div>
      <span>{t(data.health.defender.status)}{#if data.health.defender.ageDays!=null}{' · '+data.health.defender.ageDays+t(' days')}{/if}</span>
     </div>
+    <button data-platform disabled={!!busy} onclick={checkPlatform}>{t('Check')} · {t('TPM')} / {t('BitLocker')} / {t('Drivers')} / {t('System events')}</button>
+    {#if platform}
+     <div role="status" data-platform-results>
+      <div class="entry"><b>{t('TPM')}</b><span>{t(platform.tpm)}</span></div>
+      <div class="entry"><b>{t('BitLocker')}</b><span>{t(platform.bitLocker)}</span></div>
+      <div class="entry"><b>{t('System events')} · {t('30 days')}</b>
+       {#if platform.events}
+        <span>{t('Unexpected shutdowns')} {platform.events.shutdowns} · {t('BSOD')} {platform.events.bugchecks} · {t('Critical')} {platform.events.critical}</span>
+       {:else}<span>{t(platform.eventsStatus)}</span>{/if}
+      </div>
+      <details>
+       <summary>{t('Drivers')} · {platform.driversStatus==='Available'?platform.drivers.length:t(platform.driversStatus)}</summary>
+       {#each platform.drivers as d}
+        <div class="entry"><b>{d.kind}</b><span>{mask(d.publisher)} · {d.date}</span></div>
+       {/each}
+      </details>
+     </div>
+    {/if}
     {#each data.health.drives as dr}
      <div class="entry">
       <div class="text"><b>{dr.device+' · '+dr.mediaType}</b>{#if dr.note}<p>{dr.note}</p>{/if}</div>

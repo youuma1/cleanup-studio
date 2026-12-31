@@ -20,6 +20,7 @@
  let update=$state<UpdateInfo>()
  let updateError=$state('')
  let exportMsg=$state('')
+ let includeEvents=$state(false)
  let diagMsg=$state(''),preview=$state(''),bundleFiles=$state<string[]>([]),bundleMsg=$state('')
  let checking=$state(false)
 
@@ -157,7 +158,7 @@
      if(save===undefined){
        const res=await call<{files:string[]}>('trust.bundle',{preview:true})
        bundleFiles=res?.files??[]
-     }else if(await call<boolean>('trust.bundle',{save})){
+     }else if(await call<boolean>('trust.bundle',includeEvents?{save,events:true}:{save})){
        bundleMsg=t('Support bundle saved.')
      }
    }catch{
@@ -213,6 +214,7 @@
   </div>
   <p>{t('Version, OS, mode and source statuses only. No paths, usernames or apps.')}</p>
   {#if bundleFiles.length}
+   <label><input type="checkbox" disabled={!!busy} bind:checked={includeEvents}/>{t('Include system event counts for 30 days')}</label>
    <p role="status"><small>{t('Bundle contents')}{': '+bundleFiles.join(', ')}</small></p>
   {/if}
   {#if bundleMsg}<p role="status">{bundleMsg}</p>{/if}

@@ -38,7 +38,7 @@ internal static class SupportBundle {
         int SnapshotsCount,
         UpdateSources.ProbeEnv Env=null,
         string UserName=null,
-        string MachineName=null);
+        string MachineName=null,PlatformHealth.Counts Events=null);
 
     internal static string ScrubSecrets(string text,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
         if(string.IsNullOrEmpty(text))return "";
@@ -76,13 +76,15 @@ internal static class SupportBundle {
             ["detail"]=string.IsNullOrEmpty(a.Detail)?"":"[REDACTED]"
         }).ToArray();
 
-        var healthJson=JsonSerializer.Serialize(new JObj{
+        var healthFields=new JObj{
             ["elevated"]=input.Health.Elevated,
             ["reboot"]=input.Health.Reboot,
             ["defender"]=input.Health.Defender,
             ["drives"]=input.Health.Drives.Select(d=>new JObj{["MediaType"]=d.MediaType,["Status"]=d.Status,["WearPercent"]=d.WearPercent,["TempC"]=d.TempC}).ToArray(),
             ["stores"]=input.Health.Stores.Select(s=>new JObj{["Name"]=s.Name,["Status"]=s.Status,["Bytes"]=s.Bytes}).ToArray()
-        },PrettyJson);
+        };
+        if(input.Events!=null)healthFields["systemEvents30d"]=input.Events;
+        var healthJson=JsonSerializer.Serialize(healthFields,PrettyJson);
 
         return new Dictionary<string,string>(StringComparer.Ordinal){
             ["summary.txt"]=Clean(summary.ToString().TrimEnd()),

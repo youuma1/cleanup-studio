@@ -406,6 +406,7 @@ internal sealed partial class Shell {
             },token);
             return updated.Select(r=>TrackedRepoRow(r,false)).ToArray();
         }
+        if(req.Method=="hub.platform")return await Task.Run(()=>PlatformHealth.Read(token),token);
         if(req.Method=="hub.managed"){
             var id=p.GetProperty("id").GetGuid();
             if(prefs.Privacy||!hubItems.TryGetValue(id,out var item)||item is not Package pkg||

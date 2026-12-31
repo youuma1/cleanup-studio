@@ -1192,5 +1192,11 @@
   "Overlap": "Překryvy",
   "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Poslední kontroly bez sdílených a neověřených souborů. Místo zatím nebylo uvolněno.",
   "Secure Boot": "Zabezpečené spouštění",
-  "Rebuilding ports may take a long time.": "Nové sestavení portů může trvat dlouho."
+  "Rebuilding ports may take a long time.": "Nové sestavení portů může trvat dlouho.",
+  "System events": "Systémové události",
+  "Unexpected shutdowns": "Nečekaná vypnutí",
+  "Include system event counts for 30 days": "Přidat počty systémových událostí za 30 dní",
+  "TPM": "TPM",
+  "BitLocker": "BitLocker",
+  "BSOD": "BSOD"
 }

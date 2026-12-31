@@ -1192,5 +1192,11 @@
   "Overlap": "重叠",
   "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "仅统计最近扫描，排除共享和未验证的文件。尚未释放空间。",
   "Secure Boot": "安全启动",
-  "Rebuilding ports may take a long time.": "重新生成端口可能需要很长时间。"
+  "Rebuilding ports may take a long time.": "重新生成端口可能需要很长时间。",
+  "System events": "系统事件",
+  "Unexpected shutdowns": "意外关机",
+  "Include system event counts for 30 days": "包含近 30 天的系统事件计数",
+  "TPM": "TPM",
+  "BitLocker": "BitLocker",
+  "BSOD": "BSOD"
 }

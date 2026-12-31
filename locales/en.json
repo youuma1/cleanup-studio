@@ -1192,5 +1192,11 @@
   "Overlap": "Overlap",
   "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.",
   "Secure Boot": "Secure Boot",
-  "Rebuilding ports may take a long time.": "Rebuilding ports may take a long time."
+  "Rebuilding ports may take a long time.": "Rebuilding ports may take a long time.",
+  "System events": "System events",
+  "Unexpected shutdowns": "Unexpected shutdowns",
+  "Include system event counts for 30 days": "Include system event counts for 30 days",
+  "TPM": "TPM",
+  "BitLocker": "BitLocker",
+  "BSOD": "BSOD"
 }

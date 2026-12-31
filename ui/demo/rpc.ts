@@ -596,6 +596,7 @@ async function dispatch(method:string,p:Params){
  case 'hub.refreshIndexes':simulated(prefs.dict['Demo only. No file was saved.']);return {ok:false}
  case 'hub.pipCheck':return {ok:true,warning:null}
  case 'hub.github.download':simulated(prefs.dict['Demo only. No file was saved.']);return {ok:true,sha256Verified:true,revealId:'demo-dl'}
+ case 'hub.platform':return {tpm:'Enabled',bitLocker:'Enabled',driversStatus:'Available',drivers:[{kind:'DISPLAY',publisher:'Demo Graphics',date:'2026-09-10'}],eventsStatus:'Available',events:{shutdowns:1,bugchecks:0,critical:1}}
  case 'hub.managed':simulated();return {before:'1.0',after:'1.1'}
  case 'hub.reveal':simulated();return true
  case 'hub.list':{

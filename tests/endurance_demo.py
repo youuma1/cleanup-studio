@@ -98,6 +98,8 @@ with sync_playwright() as pw:
     page.locator('header nav').get_by_role('button',name='Cleanup',exact=True).click()
     page.get_by_role('button',name='System reserves',exact=True).click()
     expect(page.locator('[data-system-health]')).to_be_visible()
+    page.locator('[data-platform]').click()
+    expect(page.locator('[data-platform-results]')).to_contain_text('BSOD 0')
     expect(page.locator('[data-browser-profiles]')).to_be_visible()
     page.locator('[data-settings]').click()
     page.get_by_role('button',name='Security & Transparency',exact=True).click()

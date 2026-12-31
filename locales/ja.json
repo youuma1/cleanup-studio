@@ -1192,5 +1192,11 @@
   "Overlap": "重複",
   "Latest scans only. Shared and unverified files are excluded. Nothing has been freed.": "最新のスキャン結果。共有・未確認ファイルは対象外です。まだ容量は解放されていません。",
   "Secure Boot": "セキュア ブート",
-  "Rebuilding ports may take a long time.": "ポートの再ビルドには時間がかかる場合があります。"
+  "Rebuilding ports may take a long time.": "ポートの再ビルドには時間がかかる場合があります。",
+  "System events": "システム イベント",
+  "Unexpected shutdowns": "予期しない終了",
+  "Include system event counts for 30 days": "過去30日間のシステム イベント件数を含める",
+  "TPM": "TPM",
+  "BitLocker": "BitLocker",
+  "BSOD": "BSOD"
 }

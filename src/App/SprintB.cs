@@ -705,7 +705,7 @@ internal sealed partial class Shell {
                     var audit=auditLog.Load(privacy:false);
                     int rulesCount=filters.Load().Count;
                     var bundleInput=new SupportBundle.Inputs(Program.BuildVersion,Cli.DetectDistribution(),AppSettings.IsPortable,
-                        prefs,diag,health,audit,rulesCount,0);
+                        prefs,diag,health,audit,rulesCount,0,Events:p.TryGetProperty("events",out var opt)&&opt.GetBoolean()?PlatformHealth.Read(token,eventsOnly:true).events:null);
                     SupportBundle.WriteZip(destination,bundleInput);
                 },token);
                 return true;

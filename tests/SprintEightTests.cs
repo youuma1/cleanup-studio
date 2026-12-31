@@ -143,6 +143,15 @@ internal static class SprintEightTests {
             }
         }
         string dump=allText.ToString();
+        var platformFixture=new PlatformHealth.Report("Enabled","Requires administrator","Available",
+            [new("DISPLAY","Demo GPU","2026-12-01")],"Available",new(2,1,3));
+        PlatformHealth.Report ParsePlatform(PlatformHealth.Report value)=>PlatformHealth.Parse(new WinGetOutput{Output=JsonSerializer.Serialize(value)});
+        check(ParsePlatform(platformFixture).events.shutdowns==2&&
+            ParsePlatform(platformFixture with {eventsStatus="Unavailable",events=null}).events==null,"Platform event counts distinguish unavailable from zero");
+        reject(()=>ParsePlatform(platformFixture with {events=new(-1,0,1)}),"Reject invalid event counts");
+        reject(()=>ParsePlatform(platformFixture with {drivers=[new("NET","Demo","bad-date")]}),"Reject invalid driver date");
+        check(!dump.Contains("systemEvents30d")&&SupportBundle.BuildEntries(bundleInputs with {Events=platformFixture.events})["system-health.json"].Contains("systemEvents30d"),
+            "Support bundle only includes aggregate counts with consent");
         check(entryNames.SequenceEqual(SupportBundle.EntryNames)&&
               !dump.Contains(secretUser,StringComparison.OrdinalIgnoreCase)&&
               !dump.Contains(secretHost,StringComparison.OrdinalIgnoreCase)&&
