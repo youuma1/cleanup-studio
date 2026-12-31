@@ -181,7 +181,7 @@ internal static class SprintThreeTests {
         check(Inspect().Single(i=>i.Platform=="uv").ReadOnly&&File.Exists(files[0]),"Linked cache stays read-only");
     }
 
-    static void TestStorageChanges(string sandbox,Action<bool,string> check){
+    internal static void TestStorageChanges(string sandbox,Action<bool,string> check){
         var root=Directory.CreateDirectory(Path.Combine(sandbox,"changes-root")).FullName;
         var snapDir=Path.Combine(sandbox,"changes-snaps");
         FileGuard.CreateSettingsDirectory(snapDir);
@@ -630,7 +630,7 @@ internal static class SprintThreeTests {
             "CleanupCatalog rule IDs remain strictly unique");
     }
 
-    static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+    internal static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         var home=Directory.CreateDirectory(Path.Combine(sandbox,"ai2-home")).FullName;
         var local=Directory.CreateDirectory(Path.Combine(sandbox,"ai2-local")).FullName;
         var roaming=Directory.CreateDirectory(Path.Combine(sandbox,"ai2-roaming")).FullName;

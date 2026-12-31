@@ -20,6 +20,41 @@ with sync_playwright() as pw:
     page.keyboard.press('Alt+ArrowRight')
     expect(crumbs).to_have_count(2)
     assert crumbs.last.inner_text() == child
+    page.goto(demo + '?plan')
+    plan = page.locator('[data-space-plan]')
+    plan.locator('summary').click()
+    expect(plan.locator('button')).to_have_count(7)
+    for theme in ['Dark','Light','Midnight','Graphite','AMOLED','High Contrast']:
+        page.emulate_media(forced_colors='active' if theme=='High Contrast' else 'none')
+        page.evaluate('t=>document.documentElement.dataset.theme=t',theme)
+        ratios = plan.evaluate(r"""root=>{
+          const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+          const rgb=s=>{
+            ctx.clearRect(0,0,1,1)
+            ctx.fillStyle=s
+            ctx.fillRect(0,0,1,1)
+            const c=ctx.getImageData(0,0,1,1).data
+            return [c[0],c[1],c[2],c[3]/255]
+          }
+          const luminance=c=>c.slice(0,3).reduce((sum,v,i)=>{
+            v/=255
+            return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+          },0)
+          return [...root.querySelectorAll('summary,p,button span,small')].map(e=>{
+            let bg=[255,255,255], layers=[]
+            for(let n=e;n;n=n.parentElement)layers.unshift(rgb(getComputedStyle(n).backgroundColor))
+            for(const layer of layers)bg=bg.map((v,i)=>v+(layer[i]-v)*(layer[3]??1))
+            const a=luminance(bg), b=luminance(rgb(getComputedStyle(e).color))
+            return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)
+          })
+        }""")
+        print(theme,round(min(ratios),3))
+        assert min(ratios)>=4.5, (theme,ratios)
+    page.emulate_media(forced_colors='none')
+    page.evaluate("document.documentElement.dataset.theme='Dark'")
+    plan.locator('button').nth(2).click()
+    expect(page.get_by_text('Same or newer version installed',exact=True).first).to_be_visible()
+    expect(page.locator('.sweep-dock')).to_have_count(0)
     page.goto(demo + '?synthetic#stress-updates')
     nav = page.locator('header nav')
     sections = nav.locator('button[aria-label]').evaluate_all('xs=>xs.map(x=>x.getAttribute("aria-label"))')

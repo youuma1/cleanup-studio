@@ -306,6 +306,9 @@ if(args is ["--fixtures-only"]){
     AutomationTests.Run(sandbox,Check,Reject);
     UpdaterTests.Run(sandbox,Check,Reject);
     UpdateAdvisorTests.Run(sandbox,Check,Reject);
+    EdgeCaseFuzzTests.RunIsolated(sandbox,Check,Reject);
+    SprintThreeTests.TestStorageChanges(sandbox,Check);
+    SprintThreeTests.TestAiRadarTwo(sandbox,Check,Reject);
     SystemUpdatesTests.Run(Check,includeCom:false);
     SelfUpdateTests.Run(sandbox,Check,Reject);
     CheckRenderer();

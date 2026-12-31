@@ -9,11 +9,15 @@ using Microsoft.Win32;
 
 internal static class EdgeCaseFuzzTests {
     internal static void Run(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+        RunIsolated(sandbox,check,reject);
+        CheckStartupCommandEdgeCases(check);
+        CheckTweakAndLeftoverEdgeCases(sandbox,check,reject);
+    }
+
+    internal static void RunIsolated(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         FuzzRpcParse(check);
         CheckWindowsPathEdgeCases(sandbox,check,reject);
         CheckWinGetEdgeCases(check);
-        CheckStartupCommandEdgeCases(check);
-        CheckTweakAndLeftoverEdgeCases(sandbox,check,reject);
     }
 
     static bool IsExpectedRpcError(Exception ex)=>
