@@ -8,9 +8,26 @@ using System.Text;
 
 namespace CleanupStudio;
 
-internal sealed record DriveOverviewRow(string Letter,string Name,string Format,long Total,long Used,long Free,double Percent,DateTime? LastSnapshotUtc,int SnapshotCount);
+internal sealed class DriveOverviewRow(string letter,string name,string format,long total,long used,long free,double percent,DateTime? lastSnapshotUtc,int snapshotCount){
+    public string Letter=>letter;
+    public string Name=>name;
+    public string Format=>format;
+    public long Total=>total;
+    public long Used=>used;
+    public long Free=>free;
+    public double Percent=>percent;
+    public DateTime? LastSnapshotUtc=>lastSnapshotUtc;
+    public int SnapshotCount=>snapshotCount;
+}
 
-internal record DriveSummary(string Letter,string Name,string Format,long Total,long Used,long Free,double Percent) {
+internal sealed class DriveSummary(string letter,string name,string format,long total,long used,long free,double percent) {
+    public string Letter=>letter;
+    public string Name=>name;
+    public string Format=>format;
+    public long Total=>total;
+    public long Used=>used;
+    public long Free=>free;
+    public double Percent=>percent;
     internal static string NormalizeDriveRoot(string letterOrPath){
         if(string.IsNullOrWhiteSpace(letterOrPath))return "";
         string trimmed=letterOrPath.Trim();

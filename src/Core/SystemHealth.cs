@@ -11,39 +11,43 @@ using Microsoft.Win32;
 namespace CleanupStudio;
 
 internal static class SystemHealth {
-    internal sealed record PendingRebootInfo(
-        [property: JsonPropertyName("cbsPending")] bool CbsPending,
-        [property: JsonPropertyName("windowsUpdatePending")] bool WindowsUpdatePending,
-        [property: JsonPropertyName("pendingFileRenames")] int PendingFileRenames){
-        [JsonPropertyName("anyPending")] public bool AnyPending=>CbsPending||WindowsUpdatePending||PendingFileRenames>0;
+    internal sealed class PendingRebootInfo(bool cbsPending,bool windowsUpdatePending,int pendingFileRenames){
+        [JsonPropertyName("cbsPending")] public bool CbsPending=>cbsPending;
+        [JsonPropertyName("windowsUpdatePending")] public bool WindowsUpdatePending=>windowsUpdatePending;
+        [JsonPropertyName("pendingFileRenames")] public int PendingFileRenames=>pendingFileRenames;
+        [JsonPropertyName("anyPending")] public bool AnyPending=>cbsPending||windowsUpdatePending||pendingFileRenames>0;
     }
-    internal sealed record DefenderHealthInfo(
-        [property: JsonPropertyName("status")] string Status,
-        [property: JsonPropertyName("signatureVersion")] string SignatureVersion,
-        [property: JsonPropertyName("ageDays")] int? AgeDays,
-        [property: JsonPropertyName("realTimeEnabled")] bool? RealTimeEnabled);
-    internal sealed record DriveHealthInfo(
-        [property: JsonPropertyName("device")] string Device,
-        [property: JsonPropertyName("mediaType")] string MediaType,
-        [property: JsonPropertyName("status")] string Status,
-        [property: JsonPropertyName("wearPercent")] int? WearPercent,
-        [property: JsonPropertyName("tempC")] int? TempC,
-        [property: JsonPropertyName("note")] string Note);
-    internal sealed record StoreInfo(
-        [property: JsonPropertyName("name")] string Name,
-        [property: JsonPropertyName("status")] string Status,
-        [property: JsonPropertyName("bytes")] long? Bytes,
-        [property: JsonPropertyName("guidance")] string Guidance);
-    internal sealed record PowerBatteryInfo(
-        [property: JsonPropertyName("batteryStatus")] string BatteryStatus,
-        [property: JsonPropertyName("wearPercent")] int? WearPercent,
-        [property: JsonPropertyName("designCapacityMwh")] int? DesignCapacityMwh,
-        [property: JsonPropertyName("fullChargeCapacityMwh")] int? FullChargeCapacityMwh,
-        [property: JsonPropertyName("cycleCount")] int? CycleCount,
-        [property: JsonPropertyName("hiberfilBytes")] long? HiberfilBytes,
-        [property: JsonPropertyName("pagefileBytes")] long? PagefileBytes,
-        [property: JsonPropertyName("fastStartup")] bool? FastStartup,
-        [property: JsonPropertyName("guidance")] string Guidance);
+    internal sealed class DefenderHealthInfo(string status,string signatureVersion,int? ageDays,bool? realTimeEnabled){
+        [JsonPropertyName("status")] public string Status=>status;
+        [JsonPropertyName("signatureVersion")] public string SignatureVersion=>signatureVersion;
+        [JsonPropertyName("ageDays")] public int? AgeDays=>ageDays;
+        [JsonPropertyName("realTimeEnabled")] public bool? RealTimeEnabled=>realTimeEnabled;
+    }
+    internal sealed class DriveHealthInfo(string device,string mediaType,string status,int? wearPercent,int? tempC,string note){
+        [JsonPropertyName("device")] public string Device=>device;
+        [JsonPropertyName("mediaType")] public string MediaType=>mediaType;
+        [JsonPropertyName("status")] public string Status=>status;
+        [JsonPropertyName("wearPercent")] public int? WearPercent=>wearPercent;
+        [JsonPropertyName("tempC")] public int? TempC=>tempC;
+        [JsonPropertyName("note")] public string Note=>note;
+    }
+    internal sealed class StoreInfo(string name,string status,long? bytes,string guidance){
+        [JsonPropertyName("name")] public string Name=>name;
+        [JsonPropertyName("status")] public string Status=>status;
+        [JsonPropertyName("bytes")] public long? Bytes=>bytes;
+        [JsonPropertyName("guidance")] public string Guidance=>guidance;
+    }
+    internal sealed class PowerBatteryInfo(string batteryStatus,int? wearPercent,int? designCapacityMwh,int? fullChargeCapacityMwh,int? cycleCount,long? hiberfilBytes,long? pagefileBytes,bool? fastStartup,string guidance){
+        [JsonPropertyName("batteryStatus")] public string BatteryStatus=>batteryStatus;
+        [JsonPropertyName("wearPercent")] public int? WearPercent=>wearPercent;
+        [JsonPropertyName("designCapacityMwh")] public int? DesignCapacityMwh=>designCapacityMwh;
+        [JsonPropertyName("fullChargeCapacityMwh")] public int? FullChargeCapacityMwh=>fullChargeCapacityMwh;
+        [JsonPropertyName("cycleCount")] public int? CycleCount=>cycleCount;
+        [JsonPropertyName("hiberfilBytes")] public long? HiberfilBytes=>hiberfilBytes;
+        [JsonPropertyName("pagefileBytes")] public long? PagefileBytes=>pagefileBytes;
+        [JsonPropertyName("fastStartup")] public bool? FastStartup=>fastStartup;
+        [JsonPropertyName("guidance")] public string Guidance=>guidance;
+    }
     internal sealed record Report(
         [property: JsonPropertyName("elevated")] bool Elevated,
         [property: JsonPropertyName("reboot")] PendingRebootInfo Reboot,

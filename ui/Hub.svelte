@@ -1455,15 +1455,12 @@
  .wg-controls select{max-width:190px;min-width:0;flex:0 1 155px}
  @media(max-width:980px){.wg-controls select{flex-basis:135px}}
  .sources .issue{border-style:dashed}
- .source-diag{margin:0 0 12px;padding:8px 12px;background:var(--panel);border:1px solid var(--hairline);border-radius:12px;font-size:12.5px}
- .source-diag summary{cursor:pointer;color:var(--muted);font-weight:600}
  .source-diag-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 14px;margin-top:8px}
  .source-diag-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;overflow-wrap:anywhere}
  .source-diag-row b{font-size:12.5px;white-space:nowrap}
  .source-diag-row span{color:var(--muted);font-size:12px;text-align:right;overflow-wrap:anywhere}
  .source-diag-bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
  .active-diag-list{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
- .source-diag-card{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:10px;background:var(--surface-recessed);border:1px solid var(--hairline)}
  .source-diag-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
  .source-diag-head button{margin-left:auto;padding:4px 9px;font-size:11.5px}
  .diag-meta{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
@@ -1530,7 +1527,6 @@
  .wg-check:hover:not(:disabled){background:var(--hover)}
  .wg-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
  .wg-controls .field{flex:1 1 115px;min-width:0;width:auto}
- .wg-warn{margin:0;padding:8px 12px;border-radius:10px;background:var(--tint);color:var(--ink);font-size:12.5px}
  .wg-list{display:flex;flex-direction:column;gap:0;margin:12px 0;border-radius:16px;background:var(--panel)}
  .wg-card{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border:0;border-radius:0;background:none}
  .wg-card+.wg-card{border-top:1px solid var(--hairline)}

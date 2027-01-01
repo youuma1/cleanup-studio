@@ -10,15 +10,21 @@ using System.Text.RegularExpressions;
 namespace CleanupStudio;
 
 internal static class SupportDiagnostics {
-    internal sealed record SourceEntry(string Name,string Status,string Reason=null,string Location=null);
-    internal sealed record Report(
-        string Version,
-        string Os,
-        string Arch,
-        string OsArch,
-        string Distribution,
-        string StorageMode,
-        SourceEntry[] Sources);
+    internal sealed class SourceEntry(string name,string status,string reason=null,string location=null){
+        public string Name=>name;
+        public string Status=>status;
+        public string Reason=>reason;
+        public string Location=>location;
+    }
+    internal sealed class Report(string version,string os,string arch,string osArch,string distribution,string storageMode,SourceEntry[] sources){
+        public string Version=>version;
+        public string Os=>os;
+        public string Arch=>arch;
+        public string OsArch=>osArch;
+        public string Distribution=>distribution;
+        public string StorageMode=>storageMode;
+        public SourceEntry[] Sources=>sources;
+    }
 
     static readonly HashSet<string> AllowedSources=new(StringComparer.Ordinal){
         "WinGet","npm","Skills","uv","pip","Chocolatey",".NET","GitHub CLI","Scoop","PowerShell","PowerShell 7","VS Code","VS Code Insiders","Cursor","VSCodium","Windsurf","Cargo","rustup","pnpm","Yarn","pipx","conda","Poetry","Bun","Deno","Go","vcpkg","RubyGems","Composer","GitHub Releases"

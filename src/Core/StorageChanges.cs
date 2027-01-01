@@ -7,42 +7,18 @@ using System.Text.Json;
 
 namespace CleanupStudio;
 
-internal sealed record StorageChangeEntry(
-    string Path,
-    string Name,
-    long CurrentBytes,
-    long PreviousBytes,
-    long DeltaBytes,
-    string Kind
-);
+internal sealed record StorageChangeEntry(string Path,string Name,long CurrentBytes,long PreviousBytes,long DeltaBytes,string Kind);
 
-internal sealed record StorageChangeReport(
-    string Status,
-    string Mode,
-    string[] AvailableModes,
-    string RootPath,
-    DateTime? LatestUtc,
-    DateTime? BaselineUtc,
-    long LatestTotalBytes,
-    long BaselineTotalBytes,
-    long LogicalDeltaBytes,
-    long? VolumeFreeDeltaBytes,
-    long QuarantineBytes,
-    long? QuarantineCount,
-    long OtherDeltaBytes,
-    StorageChangeEntry[] Grown,
-    StorageChangeEntry[] NewFolders,
-    StorageChangeEntry[] RemovedFolders,
-    StorageChangeEntry[] Shrunk=null
-);
+internal sealed record StorageChangeReport(string Status,string Mode,string[] AvailableModes,string RootPath,DateTime? LatestUtc,DateTime? BaselineUtc,long LatestTotalBytes,long BaselineTotalBytes,long LogicalDeltaBytes,long? VolumeFreeDeltaBytes,long QuarantineBytes,long? QuarantineCount,long OtherDeltaBytes,StorageChangeEntry[] Grown,StorageChangeEntry[] NewFolders,StorageChangeEntry[] RemovedFolders,StorageChangeEntry[] Shrunk=null);
 
-internal sealed record FolderGrowthTrend(
-    [property: System.Text.Json.Serialization.JsonPropertyName("path")] string Path,
-    [property: System.Text.Json.Serialization.JsonPropertyName("name")] string Name,
-    [property: System.Text.Json.Serialization.JsonPropertyName("deltaBytes")] long DeltaBytes,
-    [property: System.Text.Json.Serialization.JsonPropertyName("bytesPerWeek")] long BytesPerWeek,
-    [property: System.Text.Json.Serialization.JsonPropertyName("spanDays")] double SpanDays,
-    [property: System.Text.Json.Serialization.JsonPropertyName("shortSpan")] bool ShortSpan);
+internal sealed class FolderGrowthTrend(string path,string name,long deltaBytes,long bytesPerWeek,double spanDays,bool shortSpan){
+    [System.Text.Json.Serialization.JsonPropertyName("path")] public string Path=>path;
+    [System.Text.Json.Serialization.JsonPropertyName("name")] public string Name=>name;
+    [System.Text.Json.Serialization.JsonPropertyName("deltaBytes")] public long DeltaBytes=>deltaBytes;
+    [System.Text.Json.Serialization.JsonPropertyName("bytesPerWeek")] public long BytesPerWeek=>bytesPerWeek;
+    [System.Text.Json.Serialization.JsonPropertyName("spanDays")] public double SpanDays=>spanDays;
+    [System.Text.Json.Serialization.JsonPropertyName("shortSpan")] public bool ShortSpan=>shortSpan;
+}
 
 internal static class StorageChanges {
     internal static FolderGrowthTrend[] ComputeGrowthTrends(StorageChangeReport report,int limit=10){

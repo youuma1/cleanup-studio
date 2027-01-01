@@ -55,7 +55,14 @@ internal sealed class DeveloperStorageItem {
     internal string DisplayLabel(bool privacy)=>privacy&&string.Equals(Category,"vhdx",StringComparison.OrdinalIgnoreCase)?"••••":Name;
 }
 
-internal sealed record DockerDfRow(string Type,string Total,string Active,string Size,string Reclaimable,long ReclaimableBytes);
+internal sealed class DockerDfRow(string type,string total,string active,string size,string reclaimable,long reclaimableBytes){
+    public string Type=>type;
+    public string Total=>total;
+    public string Active=>active;
+    public string Size=>size;
+    public string Reclaimable=>reclaimable;
+    public long ReclaimableBytes=>reclaimableBytes;
+}
 
 internal sealed class DeveloperStorageResult {
     internal List<DeveloperStorageItem> Items {get;}=[];

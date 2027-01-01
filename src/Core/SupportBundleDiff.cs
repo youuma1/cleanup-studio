@@ -12,18 +12,20 @@ internal static class SupportBundleDiff {
     const int MaxEntries=16;
     const long MaxEntryBytes=512*1024;
 
-    internal sealed record FieldDiff(
-        [property: JsonPropertyName("section")] string Section,
-        [property: JsonPropertyName("key")] string Key,
-        [property: JsonPropertyName("before")] string Before,
-        [property: JsonPropertyName("after")] string After);
+    internal sealed class FieldDiff(string section,string key,string before,string after){
+        [JsonPropertyName("section")] public string Section=>section;
+        [JsonPropertyName("key")] public string Key=>key;
+        [JsonPropertyName("before")] public string Before=>before;
+        [JsonPropertyName("after")] public string After=>after;
+    }
 
-    internal sealed record DiffReport(
-        [property: JsonPropertyName("schemaVersion")] int SchemaVersion,
-        [property: JsonPropertyName("summaryChanged")] bool SummaryChanged,
-        [property: JsonPropertyName("changes")] FieldDiff[] Changes,
-        [property: JsonPropertyName("sourceChanges")] FieldDiff[] SourceChanges=null,
-        [property: JsonPropertyName("auditCountDelta")] int AuditCountDelta=0);
+    internal sealed class DiffReport(int schemaVersion,bool summaryChanged,FieldDiff[] changes,FieldDiff[] sourceChanges=null,int auditCountDelta=0){
+        [JsonPropertyName("schemaVersion")] public int SchemaVersion=>schemaVersion;
+        [JsonPropertyName("summaryChanged")] public bool SummaryChanged=>summaryChanged;
+        [JsonPropertyName("changes")] public FieldDiff[] Changes=>changes;
+        [JsonPropertyName("sourceChanges")] public FieldDiff[] SourceChanges=>sourceChanges;
+        [JsonPropertyName("auditCountDelta")] public int AuditCountDelta=>auditCountDelta;
+    }
 
     static Dictionary<string,string> ReadSafeBundleEntries(string zipPath){
         if(string.IsNullOrWhiteSpace(zipPath)||!File.Exists(zipPath))

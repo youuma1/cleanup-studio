@@ -10,7 +10,12 @@ using System.Text.RegularExpressions;
 
 namespace CleanupStudio;
 
-internal sealed record ErrorDiagnosis(string ReasonCode,bool Retryable,bool NeedsAdmin,string SafeDetail);
+internal sealed class ErrorDiagnosis(string reasonCode,bool retryable,bool needsAdmin,string safeDetail){
+    public string ReasonCode=>reasonCode;
+    public bool Retryable=>retryable;
+    public bool NeedsAdmin=>needsAdmin;
+    public string SafeDetail=>safeDetail;
+}
 
 public sealed class UpdateIgnoreRule {
     public string Key {get;set;}
@@ -23,7 +28,15 @@ public sealed class UpdateIgnoreRule {
     public DateOnly? ReviewOn {get;set;}
 }
 
-internal sealed record BundleEntry(string Manager,string Source,string Id,string Name,string Installed,string Available,string Command);
+internal sealed class BundleEntry(string manager,string source,string id,string name,string installed,string available,string command){
+    public string Manager=>manager;
+    public string Source=>source;
+    public string Id=>id;
+    public string Name=>name;
+    public string Installed=>installed;
+    public string Available=>available;
+    public string Command=>command;
+}
 
 internal static class UpdateAdvisor {
     static readonly Regex NumericVersion=new(@"\A[vV=]?([0-9]+(?:\.[0-9]+){1,3})\z",RegexOptions.CultureInvariant);

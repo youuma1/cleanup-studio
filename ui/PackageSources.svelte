@@ -17,8 +17,3 @@
      </div>
     {/each}
    </details>
-<style>
- .source-diag{margin:0 0 12px;padding:8px 12px;background:var(--panel);border:1px solid var(--hairline);border-radius:12px;font-size:12.5px}
- .source-diag summary{cursor:pointer;color:var(--muted);font-weight:600}
- .source-diag-card{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:10px;background:var(--surface-recessed);border:1px solid var(--hairline)}
-</style>

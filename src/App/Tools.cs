@@ -4,9 +4,24 @@ using System.Threading;
 using System.Diagnostics;
 namespace CleanupStudio;
 internal sealed partial class Shell {
-    internal sealed record DuplicateRowDto(Guid id,string name,long bytes,bool keep,bool blocked,string lastWriteUtc,bool hasDate,
-        int links=1,bool hardLinked=false,string ext=null,string dimensions=null);
-    internal sealed record DuplicateGroupDto(string hash,DuplicateRowDto[] rows);
+    internal sealed class DuplicateRowDto(Guid id,string name,long bytes,bool keep,bool blocked,string lastWriteUtc,bool hasDate,
+        int links=1,bool hardLinked=false,string ext=null,string dimensions=null){
+        public Guid id {get;}=id;
+        public string name {get;}=name;
+        public long bytes {get;}=bytes;
+        public bool keep {get;}=keep;
+        public bool blocked {get;}=blocked;
+        public string lastWriteUtc {get;}=lastWriteUtc;
+        public bool hasDate {get;}=hasDate;
+        public int links {get;}=links;
+        public bool hardLinked {get;}=hardLinked;
+        public string ext {get;}=ext;
+        public string dimensions {get;}=dimensions;
+    }
+    internal sealed class DuplicateGroupDto(string hash,DuplicateRowDto[] rows){
+        public string hash {get;}=hash;
+        public DuplicateRowDto[] rows {get;}=rows;
+    }
     internal static DuplicateGroupDto[] FormatDuplicateGroups(
         IEnumerable<DuplicateSet> groups,
         IDictionary<Guid,(DuplicateSet group,ScanEntry file)> map){

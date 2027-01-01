@@ -3,13 +3,14 @@ using System.Runtime.InteropServices;
 
 namespace CleanupStudio;
 
-internal sealed record HardwareSnapshot(
-    long TotalRamBytes,
-    long AvailableRamBytes,
-    long MaxVramBytes,
-    long TotalVramBytes,
-    int GpuCount,
-    string PrimaryGpuName);
+internal sealed class HardwareSnapshot(long totalRamBytes,long availableRamBytes,long maxVramBytes,long totalVramBytes,int gpuCount,string primaryGpuName){
+    public long TotalRamBytes=>totalRamBytes;
+    public long AvailableRamBytes=>availableRamBytes;
+    public long MaxVramBytes=>maxVramBytes;
+    public long TotalVramBytes=>totalVramBytes;
+    public int GpuCount=>gpuCount;
+    public string PrimaryGpuName=>primaryGpuName;
+}
 
 internal static class HardwareCapacity {
     [StructLayout(LayoutKind.Sequential)]

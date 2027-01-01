@@ -54,13 +54,15 @@ internal static partial class UpdateSources {
             "Go"=>scan?["version"]:["version"],
             "vcpkg"=>scan?["list"]:["upgrade",id,"--no-dry-run"],
             "RubyGems"=>scan?["outdated"]:["update",id],
-            "PowerShell"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\WindowsPowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
+            "PowerShell"=>scan?[PowerShellModulesQuery("WindowsPowerShell")]:
                 ["$ErrorActionPreference='Stop'; $u=@{Name=$env:CLEANUP_MODULE;Confirm=$false}; if((Get-Command Update-Module).Parameters.ContainsKey('Scope')){$u.Scope='CurrentUser'}; Update-Module @u"],
-            "PowerShell 7"=>scan?["$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\PowerShell\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })"]:
+            "PowerShell 7"=>scan?[PowerShellModulesQuery("PowerShell")]:
                 ["$ErrorActionPreference='Stop'; Update-Module -Name $env:CLEANUP_MODULE -Scope CurrentUser -Confirm:$false"],
             _=>throw new InvalidOperationException()
         };
     }
+    static string PowerShellModulesQuery(string folder)=>
+        "$ErrorActionPreference='Stop'; $p=[Environment]::GetFolderPath('MyDocuments')+'\\"+folder+"\\Modules\\'; ConvertTo-Json -Compress -InputObject @(Get-InstalledModule | Where-Object { $_.InstalledLocation.StartsWith($p,[StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{name=$_.Name;version=$_.Version.ToString()} })";
 
     internal static TimeSpan PipScanTimeout(string[] sites,CancellationToken token){
         int packages=0;

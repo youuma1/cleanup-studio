@@ -11,28 +11,31 @@ internal static class NetworkDiagnostics {
     internal const int MaxHostsBytes=2*1024*1024;
     internal const int MaxHostsLines=10000;
 
-    internal sealed record HostsSummary(
-        [property: JsonPropertyName("exists")] bool Exists,
-        [property: JsonPropertyName("sizeBytes")] long SizeBytes,
-        [property: JsonPropertyName("activeEntries")] int ActiveEntries,
-        [property: JsonPropertyName("duplicateHosts")] int DuplicateHosts,
-        [property: JsonPropertyName("commentLines")] int CommentLines,
-        [property: JsonPropertyName("anomalyCount")] int AnomalyCount,
-        [property: JsonPropertyName("truncated")] bool Truncated,
-        [property: JsonPropertyName("hostsIcsExists")] bool HostsIcsExists=false);
+    internal sealed class HostsSummary(bool exists,long sizeBytes,int activeEntries,int duplicateHosts,int commentLines,int anomalyCount,bool truncated,bool hostsIcsExists=false){
+        [JsonPropertyName("exists")] public bool Exists=>exists;
+        [JsonPropertyName("sizeBytes")] public long SizeBytes=>sizeBytes;
+        [JsonPropertyName("activeEntries")] public int ActiveEntries=>activeEntries;
+        [JsonPropertyName("duplicateHosts")] public int DuplicateHosts=>duplicateHosts;
+        [JsonPropertyName("commentLines")] public int CommentLines=>commentLines;
+        [JsonPropertyName("anomalyCount")] public int AnomalyCount=>anomalyCount;
+        [JsonPropertyName("truncated")] public bool Truncated=>truncated;
+        [JsonPropertyName("hostsIcsExists")] public bool HostsIcsExists=>hostsIcsExists;
+    }
 
-    internal sealed record ProxySummary(
-        [property: JsonPropertyName("envProxySet")] bool EnvProxySet,
-        [property: JsonPropertyName("envProxyVars")] string[] EnvProxyVars,
-        [property: JsonPropertyName("winInetEnabled")] bool WinInetEnabled,
-        [property: JsonPropertyName("winInetAutoConfig")] bool WinInetAutoConfig,
-        [property: JsonPropertyName("winInetAutoConfigScheme")] string WinInetAutoConfigScheme,
-        [property: JsonPropertyName("credentialsDetected")] bool CredentialsDetected);
+    internal sealed class ProxySummary(bool envProxySet,string[] envProxyVars,bool winInetEnabled,bool winInetAutoConfig,string winInetAutoConfigScheme,bool credentialsDetected){
+        [JsonPropertyName("envProxySet")] public bool EnvProxySet=>envProxySet;
+        [JsonPropertyName("envProxyVars")] public string[] EnvProxyVars=>envProxyVars;
+        [JsonPropertyName("winInetEnabled")] public bool WinInetEnabled=>winInetEnabled;
+        [JsonPropertyName("winInetAutoConfig")] public bool WinInetAutoConfig=>winInetAutoConfig;
+        [JsonPropertyName("winInetAutoConfigScheme")] public string WinInetAutoConfigScheme=>winInetAutoConfigScheme;
+        [JsonPropertyName("credentialsDetected")] public bool CredentialsDetected=>credentialsDetected;
+    }
 
-    internal sealed record NetworkReport(
-        [property: JsonPropertyName("hosts")] HostsSummary Hosts,
-        [property: JsonPropertyName("proxy")] ProxySummary Proxy,
-        [property: JsonPropertyName("dnsGuidance")] string DnsGuidance);
+    internal sealed class NetworkReport(HostsSummary hosts,ProxySummary proxy,string dnsGuidance){
+        [JsonPropertyName("hosts")] public HostsSummary Hosts=>hosts;
+        [JsonPropertyName("proxy")] public ProxySummary Proxy=>proxy;
+        [JsonPropertyName("dnsGuidance")] public string DnsGuidance=>dnsGuidance;
+    }
 
     internal static HostsSummary ParseHosts(string content,long sizeBytes,bool truncated=false,bool hostsIcsExists=false){
         if(content==null)return new HostsSummary(false,0,0,0,0,0,false,hostsIcsExists);

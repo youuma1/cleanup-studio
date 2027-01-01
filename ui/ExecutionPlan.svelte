@@ -11,6 +11,3 @@
     <ol>{#each queuePreview.order as step}<li>{step.manager} · {step.name}</li>{/each}</ol>
     {#if queuePreview.snapshots.length}<p>{t('Snapshots')} · {queuePreview.snapshots.join(' · ')}</p>{/if}
    </section>
-<style>
- .wg-warn{margin:0;padding:8px 12px;border-radius:10px;background:var(--tint);color:var(--ink);font-size:12.5px}
-</style>

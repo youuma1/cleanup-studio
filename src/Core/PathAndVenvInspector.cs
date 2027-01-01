@@ -13,47 +13,51 @@ internal static class PathAndVenvInspector {
         "python.exe","pip.exe","node.exe","npm.cmd","git.exe","dotnet.exe","go.exe","cargo.exe","uv.exe"
     ];
 
-    internal sealed record PathEntryInfo(
-        [property: JsonPropertyName("index")] int Index,
-        [property: JsonPropertyName("scope")] string Scope,
-        [property: JsonPropertyName("path")] string Path,
-        [property: JsonPropertyName("exists")] bool Exists,
-        [property: JsonPropertyName("duplicate")] bool Duplicate,
-        [property: JsonPropertyName("windowsAppsTrap")] bool WindowsAppsTrap);
+    internal sealed class PathEntryInfo(int index,string scope,string path,bool exists,bool duplicate,bool windowsAppsTrap){
+        [JsonPropertyName("index")] public int Index=>index;
+        [JsonPropertyName("scope")] public string Scope=>scope;
+        [JsonPropertyName("path")] public string Path=>path;
+        [JsonPropertyName("exists")] public bool Exists=>exists;
+        [JsonPropertyName("duplicate")] public bool Duplicate=>duplicate;
+        [JsonPropertyName("windowsAppsTrap")] public bool WindowsAppsTrap=>windowsAppsTrap;
+    }
 
-    internal sealed record ShadowedBinaryInfo(
-        [property: JsonPropertyName("binary")] string Binary,
-        [property: JsonPropertyName("winner")] string Winner,
-        [property: JsonPropertyName("shadowed")] string[] Shadowed,
-        [property: JsonPropertyName("windowsAppsTrap")] bool WindowsAppsTrap);
+    internal sealed class ShadowedBinaryInfo(string binary,string winner,string[] shadowed,bool windowsAppsTrap){
+        [JsonPropertyName("binary")] public string Binary=>binary;
+        [JsonPropertyName("winner")] public string Winner=>winner;
+        [JsonPropertyName("shadowed")] public string[] Shadowed=>shadowed;
+        [JsonPropertyName("windowsAppsTrap")] public bool WindowsAppsTrap=>windowsAppsTrap;
+    }
 
-    internal sealed record PathAuditReport(
-        [property: JsonPropertyName("totalEntries")] int TotalEntries,
-        [property: JsonPropertyName("duplicateCount")] int DuplicateCount,
-        [property: JsonPropertyName("missingCount")] int MissingCount,
-        [property: JsonPropertyName("shadowedCount")] int ShadowedCount,
-        [property: JsonPropertyName("entries")] PathEntryInfo[] Entries,
-        [property: JsonPropertyName("shadows")] ShadowedBinaryInfo[] Shadows);
+    internal sealed class PathAuditReport(int totalEntries,int duplicateCount,int missingCount,int shadowedCount,PathEntryInfo[] entries,ShadowedBinaryInfo[] shadows){
+        [JsonPropertyName("totalEntries")] public int TotalEntries=>totalEntries;
+        [JsonPropertyName("duplicateCount")] public int DuplicateCount=>duplicateCount;
+        [JsonPropertyName("missingCount")] public int MissingCount=>missingCount;
+        [JsonPropertyName("shadowedCount")] public int ShadowedCount=>shadowedCount;
+        [JsonPropertyName("entries")] public PathEntryInfo[] Entries=>entries;
+        [JsonPropertyName("shadows")] public ShadowedBinaryInfo[] Shadows=>shadows;
+    }
 
-    internal sealed record PythonEnvItem(
-        [property: JsonPropertyName("kind")] string Kind,
-        [property: JsonPropertyName("name")] string Name,
-        [property: JsonPropertyName("path")] string Path,
-        [property: JsonPropertyName("projectPath")] string ProjectPath,
-        [property: JsonPropertyName("pythonVersion")] string PythonVersion,
-        [property: JsonPropertyName("sizeBytes")] long SizeBytes,
-        [property: JsonPropertyName("fileCount")] int FileCount,
-        [property: JsonPropertyName("lastModifiedUtc")] string LastModifiedUtc,
-        [property: JsonPropertyName("linkedProject")] bool LinkedProject,
-        [property: JsonPropertyName("blocked")] string Blocked="",
-        [property: JsonPropertyName("longPath")] bool LongPath=false){
+    internal sealed class PythonEnvItem(string kind,string name,string path,string projectPath,string pythonVersion,long sizeBytes,int fileCount,string lastModifiedUtc,bool linkedProject,string blocked="",bool longPath=false){
+        [JsonPropertyName("kind")] public string Kind=>kind;
+        [JsonPropertyName("name")] public string Name=>name;
+        [JsonPropertyName("path")] public string Path=>path;
+        [JsonPropertyName("projectPath")] public string ProjectPath=>projectPath;
+        [JsonPropertyName("pythonVersion")] public string PythonVersion=>pythonVersion;
+        [JsonPropertyName("sizeBytes")] public long SizeBytes=>sizeBytes;
+        [JsonPropertyName("fileCount")] public int FileCount=>fileCount;
+        [JsonPropertyName("lastModifiedUtc")] public string LastModifiedUtc=>lastModifiedUtc;
+        [JsonPropertyName("linkedProject")] public bool LinkedProject=>linkedProject;
+        [JsonPropertyName("blocked")] public string Blocked=>blocked;
+        [JsonPropertyName("longPath")] public bool LongPath=>longPath;
         [JsonIgnore] internal string FullPath {get;init;}
     }
 
-    internal sealed record PythonEnvScanResult(
-        [property: JsonPropertyName("items")] PythonEnvItem[] Items,
-        [property: JsonPropertyName("totalBytes")] long TotalBytes,
-        [property: JsonPropertyName("skipped")] int Skipped);
+    internal sealed class PythonEnvScanResult(PythonEnvItem[] items,long totalBytes,int skipped){
+        [JsonPropertyName("items")] public PythonEnvItem[] Items=>items;
+        [JsonPropertyName("totalBytes")] public long TotalBytes=>totalBytes;
+        [JsonPropertyName("skipped")] public int Skipped=>skipped;
+    }
 
     static string NormalizePathEntry(string raw){
         if(string.IsNullOrWhiteSpace(raw))return "";

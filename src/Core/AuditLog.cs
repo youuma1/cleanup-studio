@@ -21,11 +21,12 @@ public sealed class AuditEntry {
     public string[] UndoKeys {get;set;}
 }
 
-public sealed record SavingsSummary(
-    [property: System.Text.Json.Serialization.JsonPropertyName("totalBytes")] long TotalBytes,
-    [property: System.Text.Json.Serialization.JsonPropertyName("last30DaysBytes")] long Last30DaysBytes,
-    [property: System.Text.Json.Serialization.JsonPropertyName("totalActions")] int TotalActions,
-    [property: System.Text.Json.Serialization.JsonPropertyName("last30DaysActions")] int Last30DaysActions);
+public sealed class SavingsSummary(long totalBytes,long last30DaysBytes,int totalActions,int last30DaysActions){
+    [System.Text.Json.Serialization.JsonPropertyName("totalBytes")] public long TotalBytes=>totalBytes;
+    [System.Text.Json.Serialization.JsonPropertyName("last30DaysBytes")] public long Last30DaysBytes=>last30DaysBytes;
+    [System.Text.Json.Serialization.JsonPropertyName("totalActions")] public int TotalActions=>totalActions;
+    [System.Text.Json.Serialization.JsonPropertyName("last30DaysActions")] public int Last30DaysActions=>last30DaysActions;
+}
 
 internal sealed class AuditLogStore {
     internal static SavingsSummary SummarizeSavings(IEnumerable<AuditEntry> entries,DateTime? nowUtc=null){
