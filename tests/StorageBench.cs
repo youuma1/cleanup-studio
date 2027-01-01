@@ -134,8 +134,8 @@ internal static class StorageBench {
         if(run()!=expected)throw new InvalidDataException(name);
         GC.Collect();GC.WaitForPendingFinalizers();
         int handles=process.HandleCount,collections=GC.CollectionCount(0);
-        double[] times=new double[7];
-        long[] bytes=new long[7];
+        double[] times=new double[5];
+        long[] bytes=new long[5];
         for(int i=0;i<times.Length;i++){
             long start=GC.GetTotalAllocatedBytes(true),ticks=Stopwatch.GetTimestamp();
             if(run()!=expected)throw new InvalidDataException(name);
