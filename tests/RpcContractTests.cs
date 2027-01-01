@@ -1,4 +1,5 @@
 using System;
+using CleanupStudio;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -6,6 +7,93 @@ using System.Text.RegularExpressions;
 
 // Small closed subset of inline TS object declarations. Unknown constructs fail.
 internal static class RpcContractTests {
+    internal static void Inventory(Action<bool,string> check){
+        var app=Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\src\App");
+        var registered=Regex.Matches(File.ReadAllText(Path.Combine(app,"Bridge.cs")),"case ((?:\"[\\w.]+\"\\s*(?:or\\s+)?)+)")
+            .SelectMany(m=>Regex.Matches(m.Groups[1].Value,"\"([\\w.]+)\"")).Select(m=>m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var schemas=Regex.Matches(File.ReadAllText(Path.Combine(app,"Rpc.cs")),"case \"([\\w.]+)\"")
+            .Select(m=>m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        check(registered.Count>=162&&registered.SetEquals(schemas),"Every bridge handler has an explicit case-sensitive request contract");
+        foreach(string method in registered){
+            var fields=JsonSerializer.SerializeToElement(Parameters(method)).EnumerateObject().ToDictionary(x=>x.Name,x=>x.Value);
+            string Request(string name)=>JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method=name,@params=fields});
+            bool Accepts(string name){
+                try{return Rpc.Parse(Rpc.Page,Request(name)).Method==name;}
+                catch(Exception e) when(e is FormatException or InvalidOperationException or JsonException or System.Collections.Generic.KeyNotFoundException){return false;}
+            }
+            if(!Accepts(method)||Accepts(method.ToUpperInvariant()))throw new InvalidDataException("RPC method "+method);
+            foreach(string key in fields.Keys.ToArray()){
+                var value=fields[key];
+                fields.Remove(key);
+                fields.Add(key.ToUpperInvariant(),value);
+                if(Accepts(method))throw new InvalidDataException(method+"."+key);
+                fields.Remove(key.ToUpperInvariant());
+                fields.Add(key,value);
+            }
+            fields.Add("unexpected",JsonSerializer.SerializeToElement(false));
+            check(!Accepts(method),"RPC exact method and parameter casing: "+method);
+        }
+    }
+
+    // Requests only. No handler, OS operation or remote provider is invoked.
+    static object Parameters(string method){
+        Guid id=Guid.Parse("d2c773af-defe-4632-80f3-75746942bec7");
+        Guid[] ids=[id];
+        return method switch{
+            "cancel"=>new{operationId=1},
+            "disk.diff"=>new{a=id,b=Guid.NewGuid()},
+            "disk.saveSnapshot"=>new{name="sample"},
+            "disk.bookmarks.remove" or "ai.rollback" or "filters.remove" or "filters.preview"=>new{id=id.ToString("N")},
+            "disk.getNode"=>new{offset=0,id},
+            "disk.getLargest" or "disk.getGrowth" or "disk.getCategories" or "disk.getStale"=>new{offset=0},
+            "dev.page" or "vault.page"=>new{offset=0,scanId=id},
+            "disk.report"=>new{markdown=true,@private=true},
+            "disk.exportSlice" or "vault.inspect" or "dev.venvMove" or "hub.deadAssociations.remove"=>new{ids},
+            "shell.openApprovedLocation" or "shell.copyPath" or "disk.exclude" or "hub.managed" or "hub.reveal" or
+                "duplicates.preview" or "duplicates.fromDisk" or "games.move" or "games.open" or "dev.venvRestore"=>new{id},
+            "tweaks.prepare"=>new{action="apply",ids=new[]{"hidden"}},
+            "tweaks.export"=>new{ids=new[]{"hidden"}},
+            "tweaks.import"=>new{profile=TweakCatalog.Export(["hidden"])},
+            "hub.list"=>new{tab="pins",unknown=false},
+            "hub.shellNew.disable"=>new{extension=".example"},
+            "hub.healthSnapshotDiff" or "boot.compare"=>new{a="a",b="b"},
+            "hub.github.add" or "hub.github.remove" or "hub.github.download"=>new{repo="example/demo"},
+            "hub.prepare"=>new{action="review",ids},
+            "tools.prepare"=>new{action="restore",ids},
+            "hub.execute"=>new{planId=id,reason="",reviewDays=14},
+            "tweaks.execute"=>new{planId=id,confirmed=true},
+            "ai.execute" or "tools.execute" or "sweeper.execute" or "dev.inspect.execute" or "dev.execute" or "cleanup.execute"=>new{planId=id},
+            "ai.prepare" or "sweeper.prepare" or "dev.inspect.prepare"=>new{scanId=id,ids},
+            "ai.transfer" or "dev.git"=>new{scanId=id,id},
+            "ai.relocate"=>new{scanId=id,id,junction=true},
+            "ai.planStore"=>new{scanId=id,store="hf"},
+            "ai.folders.remove" or "games.remove"=>new{index=0},
+            "sweeper.scan"=>new{minDays=1,minMb=1},
+            "dev.prepare"=>new{scanId=id,ids,dryRun=true},
+            "cleanup.prepare"=>new{scanId=id,ids=new[]{"temp"}},
+            "readiness.open"=>new{key="mode"},
+            "settings.backup.export"=>new{privacy=true},
+            "settings.backup.apply"=>new{token=id},
+            "settings.save"=>new{ttl=30,threshold=10,schedule="Off",profile="Basic",time="12:00",tray=false,accent=false},
+            "boot.pin"=>new{date="2026-01-01"},
+            "boot.exportCurrent"=>new{markdown=false},
+            "boot.export"=>new{a="a",b="b",markdown=true},
+            "env.script" or "env.check" or "env.install"=>new{ids=new[]{"git"}},
+            "env.export"=>new{profiles=Array.Empty<string>()},
+            "filters.move"=>new{plan=id},
+            "filters.save"=>new{id="",name="sample",days=30,mask="*.tmp",depth=1,enabled=false},
+            "rules.edit"=>new{index=0,kind="Mask",path="*.tmp"},
+            "report" or "trust.export"=>new{privacy=true,json=true},
+            "trust.diagnostics" or "trust.bundle"=>new{preview=true},
+            "utility"=>new{name="taskmgr"},
+            "share.preview"=>new{mode="disk",bytes=1,count=1,seconds=1,parts=new int[8]},
+            "share.png"=>new{png="AQ==",save=false},
+            "share"=>new{text="sample"},
+            "preferences"=>new{privacy=true},
+            _=>new{} // Empty request, including service notifications and native file pickers.
+        };
+    }
+
     internal static void Verify(string screen,string type,object response,bool allowEmptyArrays=false){
         string path=Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\ui",screen+".svelte");
         string declaration=File.ReadLines(path).Select(s=>s.Trim()).Single(s=>s.StartsWith($"type {type}=",StringComparison.Ordinal));

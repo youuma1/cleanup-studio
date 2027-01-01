@@ -263,7 +263,10 @@ internal static class Rpc {
             case "env.preview":case "filters.list":Require(count==0);break;
             case "filters.remove":case "filters.preview":Require(count==1&&Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _));break;
             case "filters.move":Require(count==1&&p.GetProperty("plan").GetGuid()!=Guid.Empty);break;
-            case "filters.save":Require(count==6&&(p.GetProperty("id").GetString()==""||Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _)));break;
+            case "filters.save":
+                Require(count==6&&p.GetProperty("name").GetString()!=null&&p.GetProperty("mask").GetString()!=null&&
+                    p.GetProperty("days").TryGetInt32(out _)&&p.GetProperty("depth").TryGetInt32(out _)&&
+                    p.GetProperty("enabled").ValueKind is JsonValueKind.True or JsonValueKind.False&&(p.GetProperty("id").GetString()==""||Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _)));break;
             case "rules.edit":
                 Require(count==3&&p.GetProperty("index").GetInt32()>=-1&&p.GetProperty("kind").GetString() is "Directory" or "File" or "Mask" or "remove"&&p.GetProperty("path").GetString()!=null);break;
             case "rules.recover":case "rules.reset":
@@ -278,7 +281,9 @@ internal static class Rpc {
                 else p.GetProperty("save").GetBoolean();
                 break;
             case "utility":Require(count==1&&p.GetProperty("name").GetString() is "taskmgr" or "msinfo32" or "resmon");break;
-            case "share.preview":Require(count==5);break;
+            case "share.preview":
+                Require(count==5&&p.GetProperty("mode").ValueKind==JsonValueKind.String&&p.GetProperty("bytes").TryGetInt64(out _)&&
+                    p.GetProperty("count").TryGetInt64(out _)&&p.GetProperty("seconds").TryGetDouble(out _)&&p.GetProperty("parts").GetArrayLength()==8);break;
             case "share.png":
                 Require(count==2&&p.GetProperty("png").GetString() is {Length:>0 and <=2800000});
                 p.GetProperty("save").GetBoolean();break;
@@ -297,7 +302,11 @@ internal static class Rpc {
                     _=>false
                 }));
                 break;
-            default:Require(count==0);break;
+            case "documents":case "downloads":case "pictures":case "drop":case "duplicates.drop":
+            case "duplicates.pick":case "folders.preview":case "init":case "ready":case "queue.pause":
+            case "queue.resume":case "unlock.drop":case "unlock.refresh":case "vault":case "vault.count":
+                Require(count==0);break;
+            default:throw new FormatException();
         }
         return new(id,method,p);
     }
