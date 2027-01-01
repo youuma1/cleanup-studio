@@ -4,12 +4,15 @@ Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     $files=@(git ls-files -- '*.ps1')
     if($LASTEXITCODE){throw 'Cannot enumerate scripts'}
+    $blocked='\.ArgumentList\b|-EncodedCommand\b|\bAdd-Type\b|\bCreateProcessW\b'
+    $audit=Get-Content -LiteralPath 'src/App/MaintenanceAudit.cs' -Raw -Encoding UTF8
+    if($audit -match $blocked){throw 'Unsupported audit script construct'}
     foreach($file in $files){
         $tokens=$null
         $errors=$null
         $ast=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path -LiteralPath $file).Path,[ref]$tokens,[ref]$errors)
         if($errors.Count){throw "$file $errors"}
-        if($file -match '^(src/|scripts/)' -and (($tokens | Where-Object Kind -ne Comment | ForEach-Object Text) -join '') -match '\.ArgumentList\b|-EncodedCommand\b|\bAdd-Type\b|\bCreateProcessW\b'){
+        if($file -match '^(src/|scripts/)' -and (($tokens | Where-Object Kind -ne Comment | ForEach-Object Text) -join '') -match $blocked){
             throw "Unsupported helper construct in $file"
         }
     }
@@ -59,6 +62,8 @@ for p in files:
         require(all(k in s for k in ('[Setup]','[Files]','[Code]','AppVersion={#AppVersion}')),p)
         for mask in re.findall(r'Source: "{#RepoRoot}\\([^"]+)"',s):
             require(any(Path('.').glob(mask)),mask)
+    if name.startswith('packaging/'):
+        require(all(v==version for v in re.findall(r'releases/download/v(\d+\.\d+\.\d+)',s)),p)
     if name.startswith('README') or name=='docs/index.html':
         require(version in s and set(re.findall(r'CleanupStudio-([\d.]+)-Setup',s))=={version},p)
         require(all(v==version for v in re.findall(r'(?:releases/download/v|softwareVersion": ")(\d+\.\d+\.\d+)',s)),p)
@@ -75,6 +80,10 @@ for p in files:
             elif url.fragment and target.suffix=='.html':
                 require('id="'+url.fragment+'"' in read(target),(name,link))
             counts['links']+=1
+for name in ['README.md','README.ru.md','docs/index.html','docs/demo/index.html','installer/CleanupStudio.iss',
+             'ui/package.json','ui/package-lock.json','packaging/scoop/cleanup-studio.json']:
+    require(Path(name).is_file(),name)
+require(len(list(Path('packaging/winget').glob('*.yaml')))>=3,'missing WinGet manifests')
 require('$limit=1500000' in read('tests/Lite.ps1'),'Lite budget')
 print(version,counts)
 '@ | python -B -
