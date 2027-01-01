@@ -286,7 +286,7 @@ with sync_playwright() as pw:
         expect(page.locator('.release-box time')).to_be_visible()
         expect(button('Install and restart')).to_have_count(0)
         layout(page, path.stem+' update status')
-        for ext in ['JSON', 'TXT']:
+        for ext in ['JSON', 'CSV', 'HTML']:
             simulate_export(ext, 'Audit log exported.')
         print('PASS keyboard', path.stem)
         page.close()
