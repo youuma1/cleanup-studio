@@ -180,6 +180,7 @@ with sync_playwright() as pw:
         expect(self_check).to_contain_text(labels['Quarantine'])
 
         if lang == 'en':
+            expect(page.locator('[data-audit-capacity]')).to_contain_text('/ 500')
             history=page.locator('.audit-list')
             page.locator('[data-audit-retention] select').select_option('180')
             page.locator('[data-audit-retention] button').click()

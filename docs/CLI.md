@@ -8,16 +8,16 @@ The desktop keeps one JavaScript chunk to serve the embedded WebView2 UI. In Spr
 
 ## Local diagnostics
 
-The Audit Timeline can remove old completed entries after confirmation. It preserves rows linked to rollback and older rows whose reversibility is unknown. The audit capacity limit stops new writes when full instead of evicting records.
+The Audit Timeline displays read-only capacity (`count / limit`, `%`), warns at `>= 80%` and shows a pause banner at `100%` with a one-click jump to manual retention controls (90 / 180 days). It removes only confirmed old completed entries, preserves rollback-linked rows and keeps Undo Center unaffected even when audit logging is paused.
 
-The opt-in CatalogSigSmoke.ps1 script calls the installed executable with its offline trust verifier. It reports whether Windows can verify the system binary using its local trust cache. It also accepts a separately supplied MultiSignedFile. This smoke check stays outside fixture runs.
+The opt-in CatalogSigSmoke.ps1 script calls the installed executable with its offline trust verifier. It reports whether Windows can verify the system binary using its local trust cache, accepts a separately supplied `MultiSignedFile`, and counts embedded Authenticode signatures offline via the PE security directory. This smoke check stays outside fixture runs.
 
 ## Read-Only Commands (Zero Mutations)
 
 \`--audit-export --format csv|json|html [--privacy] [--output <file>] [--silent]\` exports the complete local Audit Timeline. The export always omits free text, identifiers and rollback links. HTML has a restrictive content security policy.
 
 `--self-check [--json] [--privacy] [--silent]` checks local Cleanup Studio data.
-It emits aggregate rows (`key`, `state`, `count`, `bytes`, `resettable`). States include `valid`, `missing`, `hash-mismatch`, `corrupt` and `unavailable`. The first detected fault per store determines its status. A missing optional store with zero entries is normal. Exit codes are 0 for success, 2 for invalid arguments, 3 for corruption, a digest mismatch or a missing indexed item, and 4 for inaccessible data. `--silent` suppresses the report.
+It emits aggregate rows (`key`, `state`, `count`, `bytes`, `resettable`). States include `valid`, `near-limit`, `paused`, `missing`, `hash-mismatch`, `corrupt` and `unavailable`. The first detected fault per store determines its status. A missing optional store with zero entries is normal. Exit codes are 0 for success, 2 for invalid arguments, 3 for corruption, a digest mismatch or a missing indexed item, and 4 for inaccessible data. `--silent` suppresses the report.
 
 Registry exports and scheduled-task XML are checked against SHA-256 values in their local journals. XML parsing prohibits DTDs and external resolution. Older XML files with a valid task document and no journal entry are reported as \`legacy-unhashed\`. Review the task manually before using its XML. A digest cannot detect simultaneous replacement of a file and its journal. Relocation checks inspect local directories and junction targets. Quarantine checks compare IDs, file types and file lengths without reading document contents. Only update and duplicate caches qualify for reset in the UI.
 

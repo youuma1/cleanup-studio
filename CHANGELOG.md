@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Show read-only Audit Timeline capacity (`count / limit`, `%`) in the header and SelfDiagnostics, with warning (`>= 80%`) and pause (`100%`) banners and one-click focus to manual retention controls while keeping Undo Center unaffected.
+- Expand strict outbound RPC response contracts in the test suite (`17 -> 92 / 165` structured methods) without increasing production DLL size; trim DTO record synthesis and shared Hub CSS to bring `Lite-x64.zip` below `1,400,000 B`.
+- Defer per-directory scanner collections in AI Radar (`-3.5 MB` allocations on the 20k fixture) and report offline embedded PE signature counts in opt-in `CatalogSigSmoke.ps1`.
+
 - Keep links to each quarantine group in the Audit Timeline. Manual retention controls protect rollback records.
 - Include saved Python environment roots in local settings backups. Privacy exports omit the paths.
 - Measure scan allocations with a consistent fixture path and use a 120-cycle WebView2 soak.

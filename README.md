@@ -77,7 +77,7 @@ Prefer to explore first? **[Open the offline interactive browser demo](https://y
 
 [System Storage & Readiness](docs/screenshots/system-readiness.png) · [Aggregate Share Card (path-free PNG)](docs/screenshots/share-card.png)
 
-The local Audit Timeline opens the linked Undo Center group and supports manually removing old completed entries. The timeline filters recent operations by section, status and date. Exports omit free-text details. Update Center previews batch order and planned snapshots, and Disk X-Ray has filter presets and arrow-key navigation.
+The local Audit Timeline opens the linked Undo Center group, shows read-only log capacity with `>= 80%` warning and `100%` pause banners (without affecting Undo Center), and supports manually removing old completed entries. The timeline filters recent operations by section, status and date. Exports omit free-text details. Update Center previews batch order and planned snapshots, and Disk X-Ray has filter presets and arrow-key navigation.
 
 In the local preview, **Security & Transparency → Cleanup Studio health** checks indexed registry and task backups, relocation links and quarantine metadata. The [read-only CLI check](docs/CLI.md) reports aggregate results. Resetting stale caches leaves rollback files intact.
 
