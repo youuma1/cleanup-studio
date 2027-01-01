@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 
 namespace CleanupStudio;
 internal sealed partial class Shell {
+    internal static object RuleWire(string id,Filter rule)=>new JObj{["id"]=id,["name"]=rule.Name,["path"]=rule.Path,["mask"]=rule.Mask,["depth"]=rule.Depth,["days"]=rule.Days,["enabled"]=rule.Enabled};
     internal record Filter(string Name,string Path,string Mask,int Days,bool Enabled,int Depth=0);
     readonly HistoryFile<Filter> filters=new(AppSettings.AppDataDirectory(Workflow.Local),"cleanup-filters.json");
     internal static void ValidateFolder(string path,string[] roots=null){
@@ -150,7 +151,7 @@ internal sealed partial class Shell {
                     }
                     filters.Save(rows);
                 }
-                return rows.Select(x=>new JObj {["id"]=x.Key,["name"]=x.Value.Name,["path"]=x.Value.Path,["mask"]=x.Value.Mask,["depth"]=x.Value.Depth,["days"]=x.Value.Days,["enabled"]=x.Value.Enabled}).ToArray();
+                return rows.Select(x=>RuleWire(x.Key,x.Value)).ToArray();
             }
             default:throw new FormatException();
         }

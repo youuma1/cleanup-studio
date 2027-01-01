@@ -10,6 +10,7 @@
  import {onMount} from 'svelte'
  import {call,events} from './rpc'
  let {mode,privacy,size,busy=$bindable(),badge,onUndo=()=>{},startupFromDashboard=''}:{mode:string,privacy:boolean,size:(n:number)=>string,busy:string,badge:()=>Promise<void>,onUndo?:()=>void,startupFromDashboard?:'history'|'compare'|''}=$props()
+ type StartupRow={id:string,name:string,publisher:string|null,info:string,source:string,sig:string|null,impact:string|null,permTags:string[]|null,permRisk:string|null,canToggle:boolean,isMicrosoft:boolean,readOnly:boolean,on:boolean,broken:boolean,duplicateTarget:boolean,admin:boolean,critical:boolean}
  type Row={policyReason?:string|null,reviewOn?:string|null,reviewDue?:boolean,confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,duplicateTarget?:boolean,missingLocation?:boolean,brokenUninstall?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean},depRisk?:{level:string,reason:string,suggestedCheck:string}|null}
  type DeadAssociation={id:string,kind:string,name:string,subKey:string,targetPath:string,eligible:boolean,command:string}
  type AssociationRemoval={removed:number,skipped:number}
@@ -322,7 +323,7 @@
   if(key==='winget')dueCount=await call<number>('hub.due')
   if(key==='winget'&&extended)return scanCenter()
   const result=await call<Row[]|Listing>('hub.list',{tab:key,unknown})
-  if(Array.isArray(result))rows=result
+  if(Array.isArray(result))rows=key==='startup'?result as (Row&StartupRow)[]:result
   else {
    data=result
    rows=key==='winget'?result.rows.filter(x=>!x.installed||x.installed.trim()!==x.available?.trim()):result.rows

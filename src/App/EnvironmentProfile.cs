@@ -179,12 +179,14 @@ internal sealed partial class Shell {
                 })),CancellationToken.None);
             }catch(Exception ex){System.Diagnostics.Debug.WriteLine("AppendHistory: "+ex.GetType().Name);}
             auditLog.Append("migration",report.Installed,0,report.Failed==0&&report.Cancelled==0?"ok":"partial",false,"install");
-            return new JObj {
+            return MigrationWire(report);
+        }finally{activeGate=null;}
+    }
+
+    internal static object MigrationWire(MigrationQueueReport report)=>new JObj {
                 ["total"]=report.Total,["installed"]=report.Installed,["failed"]=report.Failed,["cancelled"]=report.Cancelled,
                 ["results"]=report.Results.Select(r=>new JObj{["id"]=r.Id,["status"]=r.Status,["reason"]=r.Reason,["retryable"]=r.Retryable,["detail"]=r.Detail}).ToArray()
             };
-        }finally{activeGate=null;}
-    }
 
     async Task<object> EnvironmentProfile(Request req,CancellationToken token){
         if(prefs.Privacy)throw new InvalidOperationException();

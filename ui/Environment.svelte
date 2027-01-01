@@ -9,7 +9,7 @@
  type Summary={items:EnvItem[],differences?:MigrationDifference[],profiles:string[],rules:{mask:string,days:number,depth?:number}[],sets:number,pins:string[],skips:string[]}
  type AvailInfo={id:string,available:boolean,version?:string|null,publisher?:string|null}
  type QueueProgress={step:number,total:number,id:string,stage:string,percent?:number|null}
- type QueueResult={id:string,status:string,reason:string,retryable:boolean,detail?:string|null}
+ type QueueResult={id:string,status:string,reason:string,retryable:boolean,detail:string|null}
  type QueueReport={total:number,installed:number,failed:number,cancelled:number,results:QueueResult[]}
  let profiles=$state<string[]>([]),result=$state<Summary>(),message=$state(''),limit=$state(40)
  let selected=$state<string[]>([])

@@ -152,6 +152,8 @@ internal static class FuzzAndBoundaryTests {
             ["--unknown-flag"],
             ["--scan-json","--apps-json"],
             ["--apps-export","--format","xml"],
+            ["--audit-export","--format","xml"],
+            ["--audit-export","--output","x.csv"],
             ["--apps-export","--output","x.csv"],
             ["--validate-profile"],
             ["--validate-profile",Path.Combine(root,"nonexistent.json"),"--silent"],

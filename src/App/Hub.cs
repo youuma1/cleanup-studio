@@ -126,11 +126,7 @@ internal sealed partial class Shell {
                     ["reason"]=blockReason=="shell-wrapper"?"Blocked shell wrapper uninstall":null};
             }).ToArray(),
             "left"=>Leftovers(items,token),
-            "startup"=>new StartupManager().LoadAll().Select(x=>new JObj{["id"]=AddRow(items,x),["name"]=x.Name,["publisher"]=x.Publisher,
-                ["info"]=string.IsNullOrWhiteSpace(x.Publisher)?x.Source.ToString()+" · "+x.Command:x.Source.ToString()+" · "+x.Publisher+" · "+x.Command,
-                ["source"]=x.Source.ToString(),["sig"]=x.SignatureStatus,["impact"]=x.ImpactHeuristic,["permTags"]=x.PermissionTags,["permRisk"]=x.PermissionRisk,
-                ["canToggle"]=x.CanToggle,["isMicrosoft"]=x.IsMicrosoft,["readOnly"]=!x.CanToggle,
-                ["on"]=x.Enabled,["broken"]=!x.FileExists,["duplicateTarget"]=x.DuplicateTarget,["admin"]=x.RequiresAdmin,["critical"]=x.IsCritical}).ToArray(),
+            "startup"=>new StartupManager().LoadAll().Select(x=>StartupWire(AddRow(items,x),x)).ToArray(),
             "appx"=>(await StoreApp.Query(token)).Select(x=>new JObj{["id"]=AddRow(items,x),["name"]=x.Name,["info"]=x.Family,["risk"]=x.Risk}).ToArray(),
             "storage"=>new JObj{
                 ["rows"]=Array.Empty<object>(),
@@ -181,6 +177,23 @@ internal sealed partial class Shell {
             });
         return list.ToArray();
     }
+    internal static object StartupWire(Guid id,StartupItem x)=>new JObj{["id"]=id,["name"]=x.Name,["publisher"]=x.Publisher,
+                ["info"]=string.IsNullOrWhiteSpace(x.Publisher)?x.Source.ToString()+" · "+x.Command:x.Source.ToString()+" · "+x.Publisher+" · "+x.Command,
+                ["source"]=x.Source.ToString(),["sig"]=x.SignatureStatus,["impact"]=x.ImpactHeuristic,["permTags"]=x.PermissionTags,["permRisk"]=x.PermissionRisk,
+                ["canToggle"]=x.CanToggle,["isMicrosoft"]=x.IsMicrosoft,["readOnly"]=!x.CanToggle,
+                ["on"]=x.Enabled,["broken"]=!x.FileExists,["duplicateTarget"]=x.DuplicateTarget,["admin"]=x.RequiresAdmin,["critical"]=x.IsCritical};
+
+    internal static object QueueWire(IEnumerable<Package> packages,bool privacy,long freeBytes){
+        var queue=packages.OrderBy(UpdateAdvisor.QueueRank).ToArray();
+        var managers=queue.Select(x=>x.Manager).ToHashSet(StringComparer.Ordinal);
+        return new JObj{
+            ["order"]=queue.Select((x,i)=>new JObj{["manager"]=x.Manager,["name"]=privacy?PrivacyPolicy.Ordinal(i):SupportBundle.ScrubSecrets(SupportDiagnostics.MaskPaths(SupportDiagnostics.DisplayLine(x.Name??x.Id)))}).ToArray(),
+            ["snapshots"]=new[]{("pip","pip freeze"),("npm","npm ls -g --depth=0"),("WinGet","winget export")}.Where(k=>managers.Contains(k.Item1)).Select(k=>k.Item2).ToArray(),
+            ["commands"]=privacy?Array.Empty<string>():queue.Select(UpdateAdvisor.PreviewCommand).Where(x=>x!=null).ToArray(),
+            ["freeBytes"]=freeBytes
+        };
+    }
+
     internal static object PackageRow(Package x,Guid id,IReadOnlyDictionary<string,UpdateIgnoreRule> ignores=null,
         IReadOnlyDictionary<string,string> duplicates=null,IReadOnlySet<string> running=null,IEnumerable<string> siblingNames=null){
         UpdateIgnoreRule rule=ignores!=null&&ignores.TryGetValue(x.Key,out var r)&&UpdateIgnoreStore.Matches(r,x)?r:null;
@@ -497,16 +510,8 @@ internal sealed partial class Shell {
             var items=ids.Select(id=>hubItems[id]).ToArray();
             if(!HubPlan.TryParseAction(p.GetProperty("action").GetString(),out var parsedAction))throw new FormatException();
             if(!HubPlan.ValidRows(parsedAction,items))throw new InvalidOperationException();
-            if(p.TryGetProperty("preview",out _)){
-                var queue=items.OfType<Package>().OrderBy(UpdateAdvisor.QueueRank).ToArray();
-                var managers=queue.Select(x=>x.Manager).ToHashSet(StringComparer.Ordinal);
-                return new JObj{
-                    ["order"]=queue.Select((x,i)=>new JObj{["manager"]=x.Manager,["name"]=prefs.Privacy?PrivacyPolicy.Ordinal(i):SupportBundle.ScrubSecrets(SupportDiagnostics.MaskPaths(SupportDiagnostics.DisplayLine(x.Name??x.Id)))}).ToArray(),
-                    ["snapshots"]=new[]{("pip","pip freeze"),("npm","npm ls -g --depth=0"),("WinGet","winget export")}.Where(k=>managers.Contains(k.Item1)).Select(k=>k.Item2).ToArray(),
-                    ["commands"]=prefs.Privacy?Array.Empty<string>():queue.Select(UpdateAdvisor.PreviewCommand).Where(x=>x!=null).ToArray(),
-                    ["freeBytes"]=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)).AvailableFreeSpace
-                };
-            }
+            if(p.TryGetProperty("preview",out _))return QueueWire(items.OfType<Package>(),prefs.Privacy,
+                new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)).AvailableFreeSpace);
             hubPlan=new HubPlan(Guid.NewGuid(),Environment.TickCount64+60000,parsedAction,items);
             return new JObj{["planId"]=hubPlan.Id};
         }

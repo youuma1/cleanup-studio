@@ -40,6 +40,7 @@ internal static class RpcContractTests {
         Guid id=Guid.Parse("d2c773af-defe-4632-80f3-75746942bec7");
         Guid[] ids=[id];
         return method switch{
+            "trust.referenceRemove"=>new{kind="github",index=0,token=new string('A',64)},
             "cancel"=>new{operationId=1},
             "disk.diff"=>new{a=id,b=Guid.NewGuid()},
             "disk.saveSnapshot"=>new{name="sample"},
@@ -109,10 +110,19 @@ internal static class RpcContractTests {
     internal static void Verify(string screen,string type,object response,bool allowEmptyArrays=false){
         string path=Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\ui",screen+".svelte");
         string declaration=File.ReadLines(path).Select(s=>s.Trim()).Single(s=>s.StartsWith($"type {type}=",StringComparison.Ordinal));
-        MatchValue(JsonSerializer.SerializeToElement(response),declaration.Split('=',2)[1],type,allowEmptyArrays);
+        string shape=declaration.Split('=',2)[1];
+        if(screen=="Environment"&&type=="QueueReport"){
+            string result=File.ReadLines(path).Select(s=>s.Trim()).Single(s=>s.StartsWith("type QueueResult=",StringComparison.Ordinal));
+            shape=shape.Replace("QueueResult",result.Split('=',2)[1],StringComparison.Ordinal);
+        }
+        MatchValue(JsonSerializer.SerializeToElement(response),shape,type,allowEmptyArrays);
     }
 
     static void MatchValue(JsonElement value,string shape,string path,bool allowEmptyArrays){
+        if(shape.EndsWith("|null",StringComparison.Ordinal)&&shape[..^5].EndsWith("[]",StringComparison.Ordinal)){
+            if(value.ValueKind==JsonValueKind.Null)return;
+            shape=shape[..^5];
+        }
         if(shape.EndsWith("[]",StringComparison.Ordinal)){
             if(value.GetArrayLength()==0&&!allowEmptyArrays)throw new InvalidDataException($"Missing array fixture for {path}");
             foreach(var item in value.EnumerateArray())MatchValue(item,shape[..^2],path+"[]",allowEmptyArrays);
