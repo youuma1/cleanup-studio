@@ -1259,5 +1259,15 @@
   "{0} reminders due": "{0} reminders due",
   "Clear reminder": "Clear reminder",
   "Extend": "Extend",
-  "Remove restriction": "Remove restriction"
+  "Remove restriction": "Remove restriction",
+  "Execution plan": "Execution plan",
+  "Copy commands": "Copy commands",
+  "Caches and builds": "Caches and builds",
+  "Cloud-only / Hard links": "Cloud-only / Hard links",
+  "Remove stale bookmark?": "Remove stale bookmark?",
+  "Stale references": "Stale references",
+  "Legacy backup without checksum. Review manually before restoring.": "Legacy backup without checksum. Review manually before restoring.",
+  "Exceeds 4 KiB safety limit": "Exceeds 4 KiB safety limit",
+  "Bookmarks": "Bookmarks",
+  "Snapshots": "Snapshots"
 }

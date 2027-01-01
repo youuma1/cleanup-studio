@@ -1259,5 +1259,15 @@
   "{0} reminders due": "有 {0} 条提醒需要复查",
   "Clear reminder": "清除提醒",
   "Extend": "延期",
-  "Remove restriction": "解除限制"
+  "Remove restriction": "解除限制",
+  "Execution plan": "执行计划",
+  "Copy commands": "复制命令",
+  "Caches and builds": "缓存和构建产物",
+  "Cloud-only / Hard links": "云端文件和硬链接",
+  "Remove stale bookmark?": "删除不可用的书签？",
+  "Stale references": "不可用的引用",
+  "Legacy backup without checksum. Review manually before restoring.": "旧备份没有校验和。还原前请手动检查。",
+  "Exceeds 4 KiB safety limit": "超过 4 KiB 安全限制",
+  "Bookmarks": "书签",
+  "Snapshots": "快照"
 }

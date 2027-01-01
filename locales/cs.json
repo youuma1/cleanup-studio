@@ -1259,5 +1259,15 @@
   "{0} reminders due": "Připomínky ke kontrole: {0}",
   "Clear reminder": "Zrušit připomínku",
   "Extend": "Prodloužit",
-  "Remove restriction": "Zrušit omezení"
+  "Remove restriction": "Zrušit omezení",
+  "Execution plan": "Plán provedení",
+  "Copy commands": "Kopírovat příkazy",
+  "Caches and builds": "Mezipaměti a sestavení",
+  "Cloud-only / Hard links": "Cloudové soubory a pevné odkazy",
+  "Remove stale bookmark?": "Odstranit nedostupnou záložku?",
+  "Stale references": "Nedostupné odkazy",
+  "Legacy backup without checksum. Review manually before restoring.": "Stará záloha bez kontrolního součtu. Před obnovou ji ověřte.",
+  "Exceeds 4 KiB safety limit": "Překročen bezpečnostní limit 4 KiB",
+  "Bookmarks": "Záložky",
+  "Snapshots": "Snímky"
 }

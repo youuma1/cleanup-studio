@@ -1259,5 +1259,15 @@
   "{0} reminders due": "Пора перепроверить напоминания · {0}",
   "Clear reminder": "Сбросить напоминание",
   "Extend": "Продлить",
-  "Remove restriction": "Снять ограничение"
+  "Remove restriction": "Снять ограничение",
+  "Execution plan": "План выполнения",
+  "Copy commands": "Копировать команды",
+  "Caches and builds": "Кэши и сборки",
+  "Cloud-only / Hard links": "Облачные файлы и жёсткие ссылки",
+  "Remove stale bookmark?": "Удалить недоступную закладку?",
+  "Stale references": "Недоступные ссылки",
+  "Legacy backup without checksum. Review manually before restoring.": "Старая копия без контрольной суммы. Проверьте вручную перед восстановлением.",
+  "Exceeds 4 KiB safety limit": "Превышен лимит 4 КиБ",
+  "Bookmarks": "Закладки",
+  "Snapshots": "Снимки"
 }

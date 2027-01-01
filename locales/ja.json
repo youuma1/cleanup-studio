@@ -1259,5 +1259,15 @@
   "{0} reminders due": "要確認のリマインダー {0} 件",
   "Clear reminder": "リマインダーを解除",
   "Extend": "延長",
-  "Remove restriction": "制限を解除"
+  "Remove restriction": "制限を解除",
+  "Execution plan": "実行計画",
+  "Copy commands": "コマンドをコピー",
+  "Caches and builds": "キャッシュとビルド",
+  "Cloud-only / Hard links": "クラウドとハードリンク",
+  "Remove stale bookmark?": "利用できないブックマークを削除しますか？",
+  "Stale references": "利用できない参照",
+  "Legacy backup without checksum. Review manually before restoring.": "チェックサムのない旧バックアップです。復元前に手動で確認してください。",
+  "Exceeds 4 KiB safety limit": "安全上の上限 4 KiB を超えています",
+  "Bookmarks": "ブックマーク",
+  "Snapshots": "スナップショット"
 }

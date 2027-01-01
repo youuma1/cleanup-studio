@@ -1259,5 +1259,15 @@
   "{0} reminders due": "{0} fällige Erinnerungen",
   "Clear reminder": "Erinnerung löschen",
   "Extend": "Verlängern",
-  "Remove restriction": "Beschränkung aufheben"
+  "Remove restriction": "Beschränkung aufheben",
+  "Execution plan": "Ausführungsplan",
+  "Copy commands": "Befehle kopieren",
+  "Caches and builds": "Caches und Builds",
+  "Cloud-only / Hard links": "Cloud-Dateien und Hardlinks",
+  "Remove stale bookmark?": "Nicht verfügbares Lesezeichen entfernen?",
+  "Stale references": "Nicht verfügbare Verweise",
+  "Legacy backup without checksum. Review manually before restoring.": "Alte Sicherung ohne Prüfsumme. Vor der Wiederherstellung manuell prüfen.",
+  "Exceeds 4 KiB safety limit": "Sicherheitslimit von 4 KiB überschritten",
+  "Bookmarks": "Lesezeichen",
+  "Snapshots": "Momentaufnahmen"
 }
