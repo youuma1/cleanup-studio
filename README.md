@@ -77,6 +77,8 @@ Prefer to explore first? **[Open the offline interactive browser demo](https://y
 
 [System Storage & Readiness](docs/screenshots/system-readiness.png) · [Aggregate Share Card (path-free PNG)](docs/screenshots/share-card.png)
 
+The local Audit Timeline filters recent operations by section, status and date. Exports omit free-text details. Update Center previews batch order and planned snapshots, and Disk X-Ray has filter presets and arrow-key navigation.
+
 In the local preview, **Security & Transparency → Cleanup Studio health** checks indexed registry and task backups, relocation links and quarantine metadata. The [read-only CLI check](docs/CLI.md) reports aggregate results. Resetting stale caches leaves rollback files intact.
 
 **Startup** shows offline signature details for SendTo and ShellNew targets. Eligible single-value user templates (`NullFile`, simple `FileName`, binary `Data` and narrowly scoped `Command`) require confirmation and a verified UTF-16 backup. Restore them in Undo Center. **Updates** lists due pin and skip reminders. Clear a reminder, extend it by 14, 30 or 90 days, or remove the local restriction. Reminders never expire a rule automatically.

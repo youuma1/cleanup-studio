@@ -2,12 +2,18 @@
 
 Cleanup Studio provides a non-UI, read-only and automation command-line interface that runs without launching WebView2.
 
+## Local build notes
+
+Vite reports the desktop \`bundle/main.js\` above its default 500 kB threshold. In Sprint 19 the bundle is about 567 kB before packing. The single-file executable embeds the Brotli-compressed asset at about 136 kB, as measured by LiteLayout. The browser demo emits one offline HTML file.
+
 ## Read-Only Commands (Zero Mutations)
 
 `--self-check [--json] [--privacy] [--silent]` checks local Cleanup Studio data.
 It emits aggregate rows (`key`, `state`, `count`, `bytes`, `resettable`). States include `valid`, `missing`, `hash-mismatch`, `corrupt` and `unavailable`. The first detected fault per store determines its status. A missing optional store with zero entries is normal. Exit codes are 0 for success, 2 for invalid arguments, 3 for corruption, a digest mismatch or a missing indexed item, and 4 for inaccessible data. `--silent` suppresses the report.
 
-Registry exports and scheduled-task XML are checked against SHA-256 values in their local journals. XML parsing prohibits DTDs and external resolution. Older XML files without a journal entry have no reference digest and are outside this check. A digest cannot detect simultaneous replacement of a file and its journal. Relocation checks inspect local directories and junction targets. Quarantine checks compare IDs, file types and file lengths without reading document contents. Only update and duplicate caches qualify for reset in the UI.
+Registry exports and scheduled-task XML are checked against SHA-256 values in their local journals. XML parsing prohibits DTDs and external resolution. Older XML files with a valid task document and no journal entry are reported as \`legacy-unhashed\`. Review the task manually before using its XML. A digest cannot detect simultaneous replacement of a file and its journal. Relocation checks inspect local directories and junction targets. Quarantine checks compare IDs, file types and file lengths without reading document contents. Only update and duplicate caches qualify for reset in the UI.
+
+\`--sig-check <file> [--json]\` checks one absolute path on a fixed local drive with the offline Windows trust cache. It reports signature status and publisher when available. It returns 0 for a verified signature, 2 for invalid arguments and 3 when trust cannot be confirmed.
 
 In Security & Transparency, **Export audit script** saves a Windows PowerShell 5.1 script. Run it manually or use the following command and absolute paths in your own Windows Task Scheduler action. The script creates a dated report folder and invokes `--self-check --json --privacy`, `--updates-json --privacy`, and `--path-audit-json --privacy`. Update providers may query their configured sources. The script saves diagnostics and leaves task registration to you.
 

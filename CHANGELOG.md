@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Filter the local audit timeline and export the selected events as CSV, JSON or HTML without free-text fields.
+- Preview a batch update order, disk space and planned snapshots before confirming. Review Disk X-Ray with filter presets and keyboard navigation.
+- Distinguish legacy task XML without checksums, oversized ShellNew data and stale internal references. Add an opt-in offline signature check.
+
 - Verify indexed registry and task backups, model relocation junctions and quarantine metadata in app health and `--self-check`. Record task digests before applying a change.
 - Show offline Windows catalog signer details when available. Support confirmed backup and restore for eligible ShellNew file templates, binary data and commands.
 - Filter due update reminders and change review dates without reapplying package restrictions.
