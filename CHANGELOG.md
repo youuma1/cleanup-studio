@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Link newly recorded quarantine, registry and AI relocation events to their Undo Center entries.
+- Export the Audit Timeline from the CLI with the same restricted CSV, JSON and HTML fields.
+- Review malformed GitHub references and unavailable Python environment scan roots in diagnostics.
+
 - Filter the local audit timeline and export the selected events as CSV, JSON or HTML without free-text fields.
 - Preview a batch update order, disk space and planned snapshots before confirming. Review Disk X-Ray with filter presets and keyboard navigation.
 - Distinguish legacy task XML without checksums, oversized ShellNew data and stale internal references. Add an opt-in offline signature check.

@@ -77,7 +77,7 @@ Prefer to explore first? **[Open the offline interactive browser demo](https://y
 
 [System Storage & Readiness](docs/screenshots/system-readiness.png) · [Aggregate Share Card (path-free PNG)](docs/screenshots/share-card.png)
 
-The local Audit Timeline filters recent operations by section, status and date. Exports omit free-text details. Update Center previews batch order and planned snapshots, and Disk X-Ray has filter presets and arrow-key navigation.
+The local Audit Timeline can focus a linked Undo Center entry and export from the CLI. The timeline filters recent operations by section, status and date. Exports omit free-text details. Update Center previews batch order and planned snapshots, and Disk X-Ray has filter presets and arrow-key navigation.
 
 In the local preview, **Security & Transparency → Cleanup Studio health** checks indexed registry and task backups, relocation links and quarantine metadata. The [read-only CLI check](docs/CLI.md) reports aggregate results. Resetting stale caches leaves rollback files intact.
 

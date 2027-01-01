@@ -4,9 +4,11 @@ Cleanup Studio provides a non-UI, read-only and automation command-line interfac
 
 ## Local build notes
 
-Vite reports the desktop \`bundle/main.js\` above its default 500 kB threshold. In Sprint 19 the bundle is about 567 kB before packing. The single-file executable embeds the Brotli-compressed asset at about 136 kB, as measured by LiteLayout. The browser demo emits one offline HTML file.
+The desktop keeps one JavaScript chunk to serve the embedded WebView2 UI. In Sprint 20 it is about 568 kB before packing, and its Vite warning threshold is 580 kB. Set CLEANUP_BUNDLE_REPORT=1 at build time to list the largest modules before minification. Hub, App, Space and AI Radar account for the largest sections. The single-file executable embeds the Brotli-compressed asset, measured separately by LiteLayout. The browser demo emits one offline HTML file.
 
 ## Read-Only Commands (Zero Mutations)
+
+\`--audit-export --format csv|json|html [--privacy] [--output <file>] [--silent]\` exports the complete local Audit Timeline. The export always omits free text, identifiers and rollback links. HTML has a restrictive content security policy.
 
 `--self-check [--json] [--privacy] [--silent]` checks local Cleanup Studio data.
 It emits aggregate rows (`key`, `state`, `count`, `bytes`, `resettable`). States include `valid`, `missing`, `hash-mismatch`, `corrupt` and `unavailable`. The first detected fault per store determines its status. A missing optional store with zero entries is normal. Exit codes are 0 for success, 2 for invalid arguments, 3 for corruption, a digest mismatch or a missing indexed item, and 4 for inaccessible data. `--silent` suppresses the report.
