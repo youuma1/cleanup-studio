@@ -107,8 +107,10 @@ internal sealed partial class Shell {
                 string ext=p.GetProperty("extension").GetString();
                 if(!LeftoverScanner.ShellNewValueAllowed(ext,false,1,0,true))throw new InvalidOperationException();
                 string key=LeftoverScanner.ShellNewPrefix+ext+LeftoverScanner.ShellNewSuffix;
-                if(!Ask($"{L.T("Disable")} · {".reg"}\nHKCU\\{key} · NullFile"))throw new OperationCanceledException();
-                return (true,await Task.Run(()=>BackupAndRemoveHkcuRemnant(new Remnant(key,"","NullFile","shellnew"),token),token));
+                using var preview=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key);
+                if(LeftoverScanner.ReadShellValue(preview,ext) is not {} snapshot)return (true,false);
+                if(!Ask($"{L.T("Disable")} · {".reg"}\nHKCU\\{key} · {snapshot.Kind} · {L.T("High")}\n{snapshot.Value}"))throw new OperationCanceledException();
+                return (true,await Task.Run(()=>BackupAndRemoveHkcuRemnant(new Remnant(key,snapshot.Value,snapshot.Kind,"shellnew"),token),token));
             }
             case "hub.sendTo":
                 return (true,prefs.Privacy?Array.Empty<LeftoverScanner.SendToRow>():await Task.Run(()=>LeftoverScanner.InspectSendTo(

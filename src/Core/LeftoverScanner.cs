@@ -60,10 +60,24 @@ namespace CleanupStudio {
             ClassifyShellNew(extension,["NullFile"])!=null&&
             extension.ToLowerInvariant() is not (".rtf" or ".bmp" or ".contact" or ".folder" or ".searchconnector" or ".website" or ".zip" or ".cab" or ".theme" or ".reg" or ".msc" or ".exe" or ".com" or ".bat" or ".cmd" or ".ps1");
 
-        internal static bool ShellNewValueAllowed(RegistryKey key,string extension,bool machineRegistered)=>
-            key!=null&&ShellNewValueAllowed(extension,machineRegistered,key.ValueCount,key.SubKeyCount,
-                key.GetValue("NullFile",null,RegistryValueOptions.DoNotExpandEnvironmentNames) is "" &&
-                key.GetValueKind("NullFile")==RegistryValueKind.String);
+        internal static bool SafeShellValue(string kind,string value)=>kind switch{
+            "NullFile"=>value=="",
+            "Data"=>value is {Length:>0 and <=8192}&&value.Length%2==0&&value.All(char.IsAsciiHexDigit),
+            "FileName"=>value is {Length:>0 and <=255}&&value==value.Trim(' ','.')&&
+                value.All(c=>char.IsLetterOrDigit(c)||c is '.' or '_' or '-' or ' '),
+            "Command"=>IsSafeAssociationCommand(value,out var exe)&&FileGuard.IsAbsoluteDrivePath(exe)&&
+                exe.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)&&value=="\""+exe+"\" \"%1\"",
+            _=>false
+        };
+
+        internal static (string Kind,string Value)? ReadShellValue(RegistryKey key,string extension){
+            if(key==null||!ShellNewValueAllowed(extension,ShellNewMachineRegistered(extension),key.ValueCount,key.SubKeyCount,true)||
+                key.GetValueNames() is not [var kind])return null;
+            var raw=key.GetValue(kind,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+            string value=kind=="Data"&&raw is byte[] {Length:<=4096} bytes&&key.GetValueKind(kind)==RegistryValueKind.Binary
+                ?Convert.ToHexString(bytes):kind!="Data"&&key.GetValueKind(kind)==RegistryValueKind.String?raw as string:null;
+            return SafeShellValue(kind,value)?(kind,value):null;
+        }
 
         internal static bool ShellNewMachineRegistered(string extension){
             using var key=Registry.LocalMachine.OpenSubKey(ShellNewPrefix+extension);
@@ -84,7 +98,7 @@ namespace CleanupStudio {
                 if(row!=null){
                     var sig=row.kind=="Command"&&item.GetValue("Command",null,RegistryValueOptions.DoNotExpandEnvironmentNames) is string command&&
                         TryExtractCommandExecutable(command,out var executable)?ShellTargetSignatures.Inspect(executable,token):default;
-                    rows.Add(row with {canDisable=ShellNewValueAllowed(item,name,ShellNewMachineRegistered(name)),signature=sig.Status,publisher=sig.Publisher});
+                    rows.Add(row with {canDisable=ReadShellValue(item,name)!=null,signature=sig.Status,publisher=sig.Publisher});
                 }
                 if(rows.Count>=128)break;
             }

@@ -143,8 +143,16 @@ internal sealed partial class Shell {
 
         if(key.StartsWith(LeftoverScanner.ShellNewPrefix,StringComparison.Ordinal)&&key.EndsWith(LeftoverScanner.ShellNewSuffix,StringComparison.Ordinal)){
             var ext=key[LeftoverScanner.ShellNewPrefix.Length..^LeftoverScanner.ShellNewSuffix.Length];
-            if(valLine!="\"NullFile\"=\"\""||!LeftoverScanner.ShellNewValueAllowed(ext,false,1,0,true))throw new FormatException();
-            return new Remnant(key,"","NullFile","shellnew");
+            if(!LeftoverScanner.ShellNewValueAllowed(ext,false,1,0,true))throw new FormatException();
+            int split=valLine.IndexOf("\"=",StringComparison.Ordinal);
+            if(!valLine.StartsWith('"')||split<2)throw new FormatException();
+            string kind=valLine[1..split],encoded=valLine[(split+2)..],plain;
+            if(kind=="Data"){
+                if(!encoded.StartsWith("hex:",StringComparison.Ordinal)||encoded[4..].Split(',').Any(x=>x.Length!=2))throw new FormatException();
+                plain=encoded[4..].Replace(",","",StringComparison.Ordinal).ToUpperInvariant();
+            }else if(encoded.Length<2||encoded[0]!='"'||encoded[^1]!='"'||!TryUnescapeReg(encoded[1..^1],out plain))throw new FormatException();
+            if(!LeftoverScanner.SafeShellValue(kind,plain))throw new FormatException();
+            return new Remnant(key,plain,kind,"shellnew");
         }
 
         // Case 1: App Paths default value: @="C:\\..."
@@ -207,15 +215,23 @@ internal sealed partial class Shell {
         }else{
             if(key.GetValue(r.ValueName)!=null)return "conflict";
         }
-        key.SetValue(r.ValueName,r.Location,RegistryValueKind.String);
-        if(key.GetValue(r.ValueName,null,RegistryValueOptions.DoNotExpandEnvironmentNames) is not string restored||restored!=r.Location)throw new IOException();
+        if(r is {Kind:"shellnew",ValueName:"Data"}){
+            var bytes=Convert.FromHexString(r.Location);
+            key.SetValue(r.ValueName,bytes,RegistryValueKind.Binary);
+            if(key.GetValue(r.ValueName) is not byte[] saved||!bytes.SequenceEqual(saved))throw new IOException();
+        }else{
+            key.SetValue(r.ValueName,r.Location,RegistryValueKind.String);
+            if(key.GetValue(r.ValueName,null,RegistryValueOptions.DoNotExpandEnvironmentNames) is not string restored||restored!=r.Location)throw new IOException();
+        }
         log.Remove(row.Key);regHistory.Save(log);
         return "ok";
     }
 
     internal static void BackupValue(Remnant r,string path,Func<bool> matches,Action remove,Action<string> record=null){
         if(!matches())throw new InvalidOperationException();
-        string valLine=string.IsNullOrEmpty(r.ValueName)
+        string valLine=r is {Kind:"shellnew",ValueName:"Data"}
+            ?"\"Data\"=hex:"+string.Join(",",Convert.FromHexString(r.Location).Select(b=>b.ToString("x2",System.Globalization.CultureInfo.InvariantCulture)))
+            :string.IsNullOrEmpty(r.ValueName)
             ?"@=\""+EscapeReg(r.Location)+"\""
             :"\""+EscapeReg(r.ValueName)+"\"=\""+EscapeReg(r.Location)+"\"";
         var body="Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\"+r.Key+"]\r\n"+valLine+"\r\n\r\n";
@@ -243,8 +259,7 @@ internal sealed partial class Shell {
         FileGuard.ValidateSettingsDirectory(folder);
         using var key=Registry.CurrentUser.OpenSubKey(r.Key,true);
         bool StillMatches()=>r.Kind=="shellnew"
-            ?LeftoverScanner.ShellNewValueAllowed(key,r.Key[LeftoverScanner.ShellNewPrefix.Length..^LeftoverScanner.ShellNewSuffix.Length],
-                LeftoverScanner.ShellNewMachineRegistered(r.Key[LeftoverScanner.ShellNewPrefix.Length..^LeftoverScanner.ShellNewSuffix.Length]))
+            ?LeftoverScanner.ReadShellValue(key,r.Key[LeftoverScanner.ShellNewPrefix.Length..^LeftoverScanner.ShellNewSuffix.Length])==(r.ValueName,r.Location)
             :Matches(key,r);
         if(!StillMatches())return false;
         BackupValue(r,path,StillMatches,()=>key.DeleteValue(r.ValueName,true),sha=>{
