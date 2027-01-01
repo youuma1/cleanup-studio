@@ -255,12 +255,14 @@ internal static class Live {
         Exception failure=null;
         bool complete=false;
         var thread=new Thread(()=>{
+            System.Diagnostics.Process browserProcess=null;
             try{
                 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
                 var shell=new Shell(true,Path.Combine(sandbox,"live-data"));
                 shell.LiveTest=async web=>{
                     try{
+                        browserProcess=System.Diagnostics.Process.GetProcessById((int)web.BrowserProcessId);
                         if(!crashOnly){
                             shell.LiveDiskSlice=await MeasureSlice(sandbox);
                             await Verify(shell.Handle,web);
@@ -273,7 +275,9 @@ internal static class Live {
                 shell.Start();
                 Application.Run();
                 if(shell.Handle!=0)throw new Exception("Test window survived shutdown");
+                if(browserProcess!=null&&!browserProcess.WaitForExit(30000))throw new TimeoutException("Test WebView2 browser did not exit.");
             }catch(Exception ex){failure=ex;complete=false;}
+            finally{browserProcess?.Dispose();}
         }){IsBackground=true};
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
