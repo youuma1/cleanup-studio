@@ -49,7 +49,7 @@ MEASURE = """selector=>{
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel='msedge', headless=True)
     stats = {theme: float('inf') for theme in THEMES}
-    for lang in LANGS:
+    for lang in (('en',) if '--english-only' in sys.argv else LANGS):
         labels = json.loads((ROOT / 'locales' / f'{lang}.json').read_text('utf8'))
         page = browser.new_page(viewport=dict(width=1280, height=800), reduced_motion='reduce')
         session = page.context.new_cdp_session(page)
@@ -62,7 +62,7 @@ with sync_playwright() as pw:
 
         def capture(name, focus=None):
             if lang != 'en' or '--screenshots' not in sys.argv or name not in (
-                'updates','self-diagnostics','shell-new','disk-treemap','audit-timeline'
+                'updates','self-diagnostics','shell-new','disk-treemap','audit-timeline','system-readiness'
             ):
                 return
             page.emulate_media(forced_colors='none')
@@ -170,6 +170,7 @@ with sync_playwright() as pw:
         sweep('[data-self-check]')
         capture('self-diagnostics','[data-self-check]')
         sweep('[data-audit-timeline]')
+        sweep('[data-audit-retention]')
         capture('audit-timeline','[data-audit-timeline]')
         sweep('[data-stale-reference]')
         self_check.get_by_role('button',name=labels['Export audit script']).click()
@@ -179,12 +180,17 @@ with sync_playwright() as pw:
         expect(self_check).to_contain_text(labels['Quarantine'])
 
         if lang == 'en':
-            links=page.locator('.audit-list').get_by_role('button',name=labels['Undo Center'])
-            links.last.click()
+            history=page.locator('.audit-list')
+            page.locator('[data-audit-retention] select').select_option('180')
+            page.locator('[data-audit-retention] button').click()
+            expect(history.get_by_text('update-check',exact=True)).to_have_count(0)
+            history.locator('summary').click()
+            history.get_by_role('button',name=labels['Undo Center']+' #1',exact=True).click()
             expect(page.locator('[data-linked-undo]')).to_be_focused()
             page.locator('[data-settings]').click()
             click('Security & Transparency')
-            page.locator('.audit-list').get_by_role('button',name=labels['Undo Center']).first.click()
+            history.locator('summary').click()
+            history.get_by_role('button',name=labels['Undo Center']+' #2',exact=True).click()
             expect(page.get_by_text(labels['Entry was already removed or restored externally. List refreshed.'],exact=True)).to_be_visible()
         click('Dashboard')
         drift=page.locator('[data-startup-drift]')
@@ -246,7 +252,7 @@ with sync_playwright() as pw:
         sweep('.dup-dock')
         capture('duplicates', '.dup-dock')
         page.close()
-        print('PASS Sprint 14–19 panels', lang, flush=True)
+        print('PASS Sprint 14–21 panels', lang, flush=True)
     print('Minimum contrast by theme', {key: round(value, 3) for key, value in stats.items()})
     print('PASS', len(LANGS)*len(THEMES)*len(SIZES)*len(SCALES), 'browser configurations per panel group')
     browser.close()
