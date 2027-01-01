@@ -202,6 +202,12 @@ internal static class SelfDiagnostics {
             var row=Read(path,key,shape,collection,now,cancel);
             rows.Add(key=="tasks"?LegacyTasks(root,row,cancel):row);
         }
+        try{
+            var stale=StoredReferences.Inspect(root,"venv");
+            rows.Add(new("venv",stale.Length==0?"valid":"stale-reference",0,stale.Length,false));
+        }catch(Exception e) when(IsIo(e)||e is InvalidDataException or JsonException){
+            rows.Add(new("venv","unavailable",0,0,false));
+        }
         string directory=Path.Combine(root,"disk-snapshots");
         long bytes=0;
         int count=0;

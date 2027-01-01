@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Collections.Generic;
 using System.Threading;
 using JObj = System.Collections.Generic.Dictionary<string, object>;
@@ -46,7 +47,17 @@ internal sealed partial class Shell {
         using var pick=new FolderBrowserDialog{UseDescriptionForTitle=true,Description=L.T("Choose project folder")};
         if(pick.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
         string folder=pick.SelectedPath;
-        var result=await Task.Run(()=>PathAndVenvInspector.ScanPythonEnvs([folder],token),token);
+        var result=await Task.Run(()=>{
+            var scan=PathAndVenvInspector.ScanPythonEnvs([folder],token);
+            token.ThrowIfCancellationRequested();
+            if(!prefs.Privacy){
+                try{StoredReferences.RememberRoot(AppSettings.AppDataDirectory(Workflow.Local),folder);}
+                catch(Exception e) when(e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or System.ComponentModel.Win32Exception){
+                    System.Diagnostics.Debug.WriteLine(e.GetType().Name);
+                }
+            }
+            return scan;
+        },token);
         var rows=await Task.Run(()=>result.Items.Select(item=>{
             string blocked=prefs.Privacy?"private":item.Blocked;
             if(blocked==""&&PythonRunningUnder(item.FullPath))blocked="python-running";

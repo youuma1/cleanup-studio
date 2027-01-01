@@ -126,6 +126,20 @@ internal sealed partial class Shell {
                 FileGuard.WriteNewText(dialog.FileName,".ps1",MaintenanceAudit.Script);
                 return (true,true);
             }
+            case "trust.references":{
+                string data=AppSettings.AppDataDirectory(Workflow.Local);
+                return (true,await Task.Run(()=>StoredReferences.Inspect(data,"github").Concat(StoredReferences.Inspect(data,"venv")).ToArray(),token));
+            }
+            case "trust.referenceRemove":{
+                string data=AppSettings.AppDataDirectory(Workflow.Local);
+                string kind=p.GetProperty("kind").GetString();
+                int index=p.GetProperty("index").GetInt32();
+                string digest=p.GetProperty("token").GetString();
+                var row=await Task.Run(()=>StoredReferences.Inspect(data,kind).SingleOrDefault(x=>x.index==index&&x.token==digest&&x.removable),token);
+                if(row==null)return (true,false);
+                if(!Ask(L.T("Remove")+" · "+kind+" #"+(index+1)))throw new OperationCanceledException();
+                return (true,await Task.Run(()=>{token.ThrowIfCancellationRequested();return StoredReferences.Remove(data,row);},token));
+            }
             case "trust.selfCheck":{
                 string data=AppSettings.AppDataDirectory(Workflow.Local);
                 string settings=AppSettings.SettingsJsonFile(root);

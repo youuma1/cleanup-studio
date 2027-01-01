@@ -236,9 +236,14 @@ internal static class Rpc {
                     envIds.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "dev.venvRestore":
                 Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
+            case "trust.referenceRemove":
+                Require(count==3&&p.GetProperty("kind").GetString() is "github" or "venv"&&
+                    p.GetProperty("index").GetInt32() is >=0 and <1000&&
+                    p.GetProperty("token").GetString() is {Length:64} referenceToken&&referenceToken.All(char.IsAsciiHexDigit));break;
             case "watch.enable":case "watch.remove":case "preset.import":case "preset.export":case "settings":case "games":case "rules.drop":case "games.add":
             case "dev.venvScan":case "settings.backup.preview":
             case "ai.scan":case "ai.folders.add":case "disk.drives":case "disk.snapshots":case "disk.current":case "disk.forecast":case "dev.inspect":
+            case "trust.references":
             case "trust.auditScript":case "trust.status":case "trust.bundleDiff":case "trust.selfCheck":case "trust.resetCaches":case "updates.check":case "updates.open":case "updates.install":case "updates.copy":case "updates.auto":
                 Require(count==0);break;
             case "settings.backup.export":Require(count==1);p.GetProperty("privacy").GetBoolean();break;

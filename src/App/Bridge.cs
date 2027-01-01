@@ -234,7 +234,7 @@ internal sealed partial class Shell {
                     result=await Task.Run(()=>DriveSummary.ReadyWithSnapshots(prefs.Privacy,snapshotLocal).ToArray());break;
                 case "disk.forecast" when !probe:
                     result=await Task.Run(HandleForecast);break;
-                case "trust.auditScript" or "trust.bundleDiff" or "trust.selfCheck" or "trust.resetCaches" when !probe:
+                case "trust.auditScript" or "trust.bundleDiff" or "trust.selfCheck" or "trust.references" or "trust.referenceRemove" or "trust.resetCaches" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=(await TryHandleHubDiagnostics(req,p,cancel.Token)).Result;}

@@ -155,6 +155,7 @@ internal static class UpdateProviderCatalog {
     static void WriteCache(string local,string name,byte[] data,int limit){
         if(data.Length>limit)throw new IOException("Cache size limit");
         string dir=AppSettings.AppDataDirectory(local);
+        using var guard=FileGuard.LockSettings(dir);
         FileGuard.CreateSettingsDirectory(dir);
         using var lease=FileGuard.HoldDirectory(dir);
         string file=Path.Combine(dir,name),tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
