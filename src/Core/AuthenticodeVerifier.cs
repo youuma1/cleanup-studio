@@ -40,6 +40,7 @@ internal static class AuthenticodeVerifier {
         internal nint CalculatedFileHash;
         internal uint CalculatedFileHashSize;
         internal nint CatalogContext;
+        internal nint CatAdmin;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -91,9 +92,10 @@ internal static class AuthenticodeVerifier {
     /// Verifies Authenticode signature (embedded or Windows Catalog) strictly offline.
     /// Returns "signed", "unsigned", "invalid", or "unchecked".
     /// </summary>
-    internal static string VerifyOffline(string path)=>VerifyOffline(path,out _);
+    internal static string VerifyOffline(string path)=>VerifyOffline(path,out _,out _);
 
-    internal static string VerifyOffline(string path,out bool embeddedVerified) {
+    internal static string VerifyOffline(string path,out bool embeddedVerified,out string catalogPublisher) {
+        catalogPublisher=null;
         embeddedVerified=false;
         if(string.IsNullOrWhiteSpace(path))return "unchecked";
         string ext = Path.GetExtension(path);
@@ -109,7 +111,7 @@ internal static class AuthenticodeVerifier {
         int embedded = VerifyEmbedded(target);
         if(embedded==0){embeddedVerified=true;return "signed";}
         if(embedded is TrustENoSignature or TrustESubjectFormUnknown or TrustEProviderUnknown) {
-            int cat = VerifyCatalog(target);
+            int cat = VerifyCatalog(target,out catalogPublisher);
             if(cat==0)return "signed";
             if(cat==TrustENoSignature)return "unsigned";
             return "invalid";
@@ -146,14 +148,40 @@ internal static class AuthenticodeVerifier {
         } finally {
             if(data.StateData!=0) {
                 data.StateAction = WtdStateActionClose;
-                try { _ = WinVerifyTrust(0,ref action,ref data); } catch { /* ignore */ }
+                try { _ = WinVerifyTrust(0,ref action,ref data); } catch(Exception e){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
             }
             if(fileInfoPtr!=0)Marshal.FreeCoTaskMem(fileInfoPtr);
             if(pathPtr!=0)Marshal.FreeCoTaskMem(pathPtr);
         }
     }
 
-    static int VerifyCatalog(string target) {
+    [DllImport("wintrust.dll",ExactSpelling=true)]
+    static extern nint WTHelperProvDataFromStateData(nint state);
+    [DllImport("wintrust.dll",ExactSpelling=true)]
+    static extern nint WTHelperGetProvSignerFromChain(nint provider,uint index,bool counter,uint counterIndex);
+    [DllImport("wintrust.dll",ExactSpelling=true)]
+    static extern nint WTHelperGetProvCertFromChain(nint signer,uint index);
+    [DllImport("crypt32.dll",ExactSpelling=true,CharSet=CharSet.Unicode)]
+    static extern uint CertGetNameStringW(nint cert,uint type,uint flags,nint parameter,[Out] char[] buffer,uint size);
+
+    internal static string CatalogName(char[] buffer,uint count)=>
+        count>1&&count<=buffer.Length&&buffer[count-1]=='\0'&&Array.TrueForAll(buffer,c=>c=='\0'||!char.IsControl(c))&&
+        Array.IndexOf(buffer,'\0')==count-1?SupportDiagnostics.DisplayLine(new string(buffer,0,(int)count-1)):null;
+
+    static string Publisher(nint state){
+        var provider=state==0?0:WTHelperProvDataFromStateData(state);
+        var signer=provider==0?0:WTHelperGetProvSignerFromChain(provider,0,false,0);
+        var cert=signer==0?0:WTHelperGetProvCertFromChain(signer,0);
+        // CRYPT_PROVIDER_CERT starts with cbStruct followed by a pointer-aligned PCCERT_CONTEXT.
+        if(cert==0||Marshal.ReadInt32(cert)<2*IntPtr.Size)return null;
+        var context=Marshal.ReadIntPtr(cert,IntPtr.Size);
+        if(context==0)return null;
+        char[] buffer=new char[512];
+        return CatalogName(buffer,CertGetNameStringW(context,4,0,0,buffer,(uint)buffer.Length));
+    }
+
+    static int VerifyCatalog(string target,out string publisher) {
+        publisher=null;
         nint catAdmin = 0;
         nint catInfoHandle = 0;
         nint catPathPtr = 0, tagPtr = 0, memberPathPtr = 0, catInfoStructPtr = 0;
@@ -186,7 +214,7 @@ internal static class AuthenticodeVerifier {
                 CatalogFilePath = catPathPtr,
                 MemberTag = tagPtr,
                 MemberFilePath = memberPathPtr,
-                MemberFileHandle = handle.DangerousGetHandle()
+                MemberFileHandle = handle.DangerousGetHandle(),CatAdmin=catAdmin
             };
             catInfoStructPtr = Marshal.AllocCoTaskMem(Marshal.SizeOf<WinTrustCatalogInfo>());
             Marshal.StructureToPtr(wtc,catInfoStructPtr,false);
@@ -200,13 +228,19 @@ internal static class AuthenticodeVerifier {
                 StateAction = WtdStateActionVerify,
                 ProvFlags = WtdRevocationCheckNone | WtdCacheOnlyUrlRetrieval
             };
-            return WinVerifyTrust(0,ref action,ref data);
+            int status=WinVerifyTrust(0,ref action,ref data);
+            GC.KeepAlive(handle);
+            if(status==0){
+                try{publisher=Publisher(data.StateData);}
+                catch(EntryPointNotFoundException e){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
+            }
+            return status;
         } catch {
             return TrustENoSignature;
         } finally {
             if(data.StateData!=0) {
                 data.StateAction = WtdStateActionClose;
-                try { _ = WinVerifyTrust(0,ref action,ref data); } catch { /* ignore */ }
+                try { _ = WinVerifyTrust(0,ref action,ref data); } catch(Exception e){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
             }
             if(catInfoStructPtr!=0)Marshal.FreeCoTaskMem(catInfoStructPtr);
             if(memberPathPtr!=0)Marshal.FreeCoTaskMem(memberPathPtr);

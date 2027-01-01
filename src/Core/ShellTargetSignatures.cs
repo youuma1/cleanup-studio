@@ -32,10 +32,10 @@ internal static class ShellTargetSignatures {
             string native=FileGuard.NativePath(path);
             return Cache.Get(path,file.Stream.Length,File.GetLastWriteTimeUtc(native),()=>{
                 token.ThrowIfCancellationRequested();
-                string status=AuthenticodeVerifier.VerifyOffline(path,out bool embeddedVerified);
+                string status=AuthenticodeVerifier.VerifyOffline(path,out bool embeddedVerified,out string catalogPublisher);
                 token.ThrowIfCancellationRequested();
                 if(status!="signed")return new(status=="unsigned"?"Unsigned":"Unknown",null);
-                if(!embeddedVerified)return new("Signed",null);
+                if(!embeddedVerified)return new("Signed",catalogPublisher??L.T("Windows catalog signature (publisher unavailable offline)"));
                 string publisher=null;
                 try{
                     // CertificateLoader accepts certificate files, not signed PE containers.
