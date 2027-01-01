@@ -11,6 +11,11 @@ using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 
 internal sealed partial class Shell {
+    internal static object AuditRow(AuditEntry entry)=>new JObj{
+        ["id"]=entry.Id,["utc"]=entry.Utc,["kind"]=entry.Kind,["section"]=AuditLogStore.Section(entry.Kind),
+        ["count"]=entry.Count,["bytes"]=entry.Bytes,["status"]=entry.Status,["reversible"]=entry.Reversible,
+        ["detail"]=entry.Detail,["undoKey"]=AuditLogStore.SafeLink(entry.UndoKey)
+    };
     readonly AuditLogStore auditLog=new(Workflow.Local);
 
     // AI Radar state (opaque scanId + single-use planId)
@@ -642,9 +647,7 @@ internal sealed partial class Shell {
                     },
                     ["version"]=Program.BuildVersion,
                     ["repoSlug"]=ReleaseChecker.RepoSlug,["auto"]=prefs.CheckUpdatesOnStartup,["update"]=updateInfo,
-                    ["audit"]=entries.Select(x=>new JObj{
-                        ["id"]=x.Id,["utc"]=x.Utc,["kind"]=x.Kind,["section"]=AuditLogStore.Section(x.Kind),["count"]=x.Count,["bytes"]=x.Bytes,["status"]=x.Status,["reversible"]=x.Reversible,["detail"]=x.Detail
-                    }).ToArray()
+                    ["audit"]=entries.Select(AuditRow).ToArray()
                 };
             }
             case "trust.export":{

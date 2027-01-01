@@ -370,7 +370,7 @@ internal sealed partial class Shell {
         var meter=new Progress<object>(v=>Notify("ai.copy",v,req.Id));
         var (relocId,entry)=await Task.Run(()=>RelocateDirectory(x.Path,folder,x.Platform,x.Name,free,junction,aiRelocationLog,token,null,meter),token);
         if(junction)ClearAiScan();
-        auditLog.Append("ai",entry.FileCount,junction?entry.TotalBytes:0,"ok",junction,junction?"junction":"copy-dir");
+        auditLog.Append("ai",entry.FileCount,junction?entry.TotalBytes:0,"ok",junction,junction?"junction":"copy-dir",junction?AuditLogStore.Link("reloc",relocId):null);
         return new JObj {["id"]=relocId,["junction"]=junction,["files"]=entry.FileCount,["bytes"]=entry.TotalBytes,["sha256"]=entry.ManifestSha256};
     }
 

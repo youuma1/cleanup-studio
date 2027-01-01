@@ -17,6 +17,7 @@ public sealed class AuditEntry {
     public string Status {get;set;}
     public bool Reversible {get;set;}
     public string Detail {get;set;}
+    public string UndoKey {get;set;}
 }
 
 public sealed record SavingsSummary(
@@ -88,6 +89,7 @@ internal sealed class AuditLogStore {
         Bytes=e.Bytes,
         Status=PrivacyPolicy.Status(e.Status),
         Reversible=e.Reversible,
+        UndoKey=SafeLink(e.UndoKey),
         Detail=string.IsNullOrEmpty(e.Detail)?"":"••••"
     };
 
@@ -96,15 +98,19 @@ internal sealed class AuditLogStore {
         bool reversible,string detail):IDisposable {
         int count;
         long bytes;
-        string status;
+        string status,undoKey;
         internal QuarantineStore Track(QuarantineStore store){
-            store.OnMoved=entry=>Record(entry.SizeBytes);
+            store.OnMoved=entry=>{
+                Record(entry.SizeBytes);
+                var group=QuarantineStore.GroupKey(entry);
+                if(reversible&&undoKey==null)undoKey=Link("vault",group.Key);
+            };
             return store;
         }
         internal void Record(long size){count++;bytes+=size;}
         internal void Complete(bool partial=false)=>status=partial?"partial":"ok";
         internal void Finish(int completed,long size,string result){count=completed;bytes=size;status=result;}
-        public void Dispose()=>log.Append(kind,count,bytes,status??(token.IsCancellationRequested?"cancelled":count>0?"partial":"failed"),reversible,detail);
+        public void Dispose()=>log.Append(kind,count,bytes,status??(token.IsCancellationRequested?"cancelled":count>0?"partial":"failed"),reversible,detail,undoKey);
     }
 
     internal bool LastWriteFailed {get;private set;}
@@ -112,7 +118,11 @@ internal sealed class AuditLogStore {
     internal Operation Begin(string kind,System.Threading.CancellationToken token,bool reversible=true,string detail="")=>
         new(this,kind,token,reversible,detail);
 
-    internal void Append(string kind,int count,long bytes,string status,bool reversible,string detail=""){
+    internal static string SafeLink(string key)=>key is {Length:64}&&key.All(char.IsAsciiHexDigit)?key:null;
+    internal static string Link(string kind,string key)=>Convert.ToHexString(
+        System.Security.Cryptography.SHA256.HashData(Utf8.GetBytes(kind+"|"+key)));
+
+    internal void Append(string kind,int count,long bytes,string status,bool reversible,string detail="",string undoKey=null){
         if(string.IsNullOrWhiteSpace(kind))return;
         var entry=new AuditEntry{
             Id=Guid.NewGuid().ToString("N"),
@@ -122,6 +132,7 @@ internal sealed class AuditLogStore {
             Bytes=Math.Max(0,bytes),
             Status=string.IsNullOrWhiteSpace(status)?"ok":status,
             Reversible=reversible,
+            UndoKey=undoKey,
             Detail=SanitizeDetail(detail)
         };
         try{

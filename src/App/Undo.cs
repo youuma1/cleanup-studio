@@ -37,6 +37,14 @@ internal sealed partial class Shell {
         }
         return rows.OrderByDescending(x=>x.Utc).ToList();
     }
+    internal static string TimelineLink(UndoRow row)=>row.Kind=="history"?null:AuditLogStore.Link(row.Kind,
+        row.Members is {Length:>0}?QuarantineStore.GroupKey(row.Members[0]).Key:row.Key);
+
+    internal static object TimelineRow(Guid id,UndoRow row)=>new JObj {
+        ["id"]=id,["kind"]=row.Kind,["name"]=row.Name,["utc"]=row.Utc,["enabled"]=row.Startup?.Enabled,
+        ["conflict"]=row.Conflict,["undoKey"]=TimelineLink(row)
+    };
+
     object Timeline(Dictionary<Guid,object> target){
         var rows=BuildTimeline(new StartupManager().LoadAll(),startupLog.Load(),tweaks,QuarantineStore.Default());
         if(!prefs.Privacy){
@@ -56,7 +64,7 @@ internal sealed partial class Shell {
             if(DateTime.TryParse(entry.Utc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc))
                 rows.Add(new("history",entry.Id,$"{entry.Kind} · {entry.Status} · {entry.Count}",utc));
         }
-        return rows.OrderByDescending(x=>x.Utc).Select(x=>new JObj {["id"]=AddRow(target,x),["kind"]=x.Kind,["name"]=x.Name,["utc"]=x.Utc,["enabled"]=x.Startup?.Enabled,["conflict"]=x.Conflict}).ToArray();
+        return rows.OrderByDescending(x=>x.Utc).Select(x=>TimelineRow(AddRow(target,x),x)).ToArray();
     }
     internal static async Task<string> ToggleCore(StartupItem item,DateTime? undo,Func<StartupItem[]> loadAll,
         Func<StartupItem,Task> applyChange,HistoryFile<Previous> history){

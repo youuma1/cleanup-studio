@@ -267,6 +267,7 @@ internal sealed partial class Shell {
             log.Add(id,new(DateTime.UtcNow,sha));
             regHistory.Save(log);
         });
+        auditLog.Append(r.Kind=="shellnew"?"shellnew":"registry",1,0,"ok",true,undoKey:AuditLogStore.Link("reg",id));
         return true;
     }
 

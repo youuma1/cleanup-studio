@@ -406,6 +406,9 @@
  function line(data:number[]){
    return data.map((v,i)=>(i?'L':'M')+(300-5*(data.length-1-i))+' '+(63-.6*v)).join(' ')
  }
+ let auditUndoKey=$state<string|undefined>()
+ $effect(()=>{if(space!=='undo')auditUndoKey=undefined})
+
 </script>
 
 <svelte:window bind:innerWidth={viewport} onkeydown={hotkey} ondragenter={e=>{if(e.dataTransfer?.types?.includes('Files'))dragDepth++}} ondragleave={()=>{dragDepth=Math.max(0,dragDepth-1)}} ondragover={e=>e.preventDefault()} ondrop={drop}/>
@@ -544,7 +547,7 @@
  </article>
  {/if}
  {#if space==='undo'}
-  <Undo bind:busy {badge} privacy={prefs.privacy} onNavigate={next=>{space=next;home=false}}/>
+  <Undo target={auditUndoKey} bind:busy {badge} privacy={prefs.privacy} onNavigate={next=>{space=next;home=false}}/>
  {:else if space==='ai'}
   <AiRadar deferScan={previews.some(x=>x.kind==='model')} {badge} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='sweeper'}
@@ -552,7 +555,7 @@
  {:else if space==='games'}
  <Library bind:data={library} bind:query={gameQuery} bind:sort={gameSort} {badge} lang={prefs.lang} {t} {size} privacy={prefs.privacy} bind:busy/>
  {:else if space==='settings'}
- <Settings bind:this={settings} {prefs} {save} {apply} {t} {themes} {report} {size} initialTab={settingsTab} onReplayWelcome={replayWelcome} onUndo={()=>space='undo'} bind:busy/>
+ <Settings bind:this={settings} {prefs} {save} {apply} {t} {themes} {report} {size} initialTab={settingsTab} onReplayWelcome={replayWelcome} onUndo={key=>{auditUndoKey=key;space='undo'}} bind:busy/>
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
   {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} {size} bind:busy {badge} {startupFromDashboard} onUndo={()=>space='undo'}/>{/key}
  {:else if ['vault','dup','unlock'].includes(space)}

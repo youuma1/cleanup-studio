@@ -2,7 +2,7 @@
  import {ShieldCheck,ShieldAlert,Lock,RefreshCw,ExternalLink,FileOutput,Activity} from '@lucide/svelte'
  import {call,events} from './rpc'
 
- type AuditRow={id:string,utc:string,kind:string,section?:string,count:number,bytes:number,status:string,reversible:boolean,detail:string}
+ type AuditRow={id:string,utc:string,kind:string,section:string,count:number,bytes:number,status:string,reversible:boolean,detail:string,undoKey:string|null}
  type TrustStatus={
    runtime:{fileGuardAcl:boolean,resourceFilterInstalled:boolean,nonAdmin:boolean,mode:string}|null,
    auto:boolean,update?:UpdateInfo,
@@ -12,7 +12,7 @@
  }
  type UpdateInfo={checkedAt:string,versionOnly:boolean,bytes:number,install:boolean,command:string,currentVersion:string,latestVersion:string,updateAvailable:boolean,changelog:string,releaseUrl:string,publishedAt:string,mode?:string,scope?:string,arch?:string,flavor?:string,file?:string,needsAdmin?:boolean,hash?:string,unavailable?:string}
 
- let {privacy,size,onUndo=()=>{},busy=$bindable()}:{privacy:boolean,size:(n:number)=>string,onUndo?:()=>void,busy:string}=$props()
+ let {privacy,size,onUndo=()=>{},busy=$bindable()}:{privacy:boolean,size:(n:number)=>string,onUndo?:(key?:string)=>void,busy:string}=$props()
  import {t} from './locale.svelte'
 
  let status=$state<TrustStatus>()
@@ -24,9 +24,21 @@
  let diagMsg=$state(''),preview=$state(''),bundleFiles=$state<string[]>([]),bundleMsg=$state('')
  let checking=$state(false)
  type SelfRow={key:string,state:string,bytes:number,count:number,resettable:boolean}
+ type Reference={kind:string,index:number,state:string,token:string,removable:boolean}
+ let references=$state<Reference[]>([])
+ async function removeReference(reference:Reference){
+   if(busy)return
+   busy='trust.referenceRemove'
+   try{
+     if(await call<boolean>('trust.referenceRemove',{kind:reference.kind,index:reference.index,token:reference.token}))selfNote=t('Completed')
+     else selfNote=t('Check the current state and refresh with F5.')
+     references=await call<Reference[]>('trust.references')
+     selfRows=await call<SelfRow[]>('trust.selfCheck')
+   }catch{selfNote=t('Cancelled or invalid settings')}finally{busy=''}
+ }
  let selfRows=$state.raw<SelfRow[]|null>(null),selfNote=$state('')
  const selfLabels:Record<string,string>={settings:'Settings',rules:'Custom cleanup rules',startup:'Startup snapshots',health:'Health snapshots',
-  tweaks:'Tweaks',tasks:'Scheduled tasks',bookmarks:'Bookmarks',github:'GitHub Releases',registry:'Undo Center',relocations:'Relocated models',updates:'Updates',duplicates:'Duplicates',vault:'Quarantine',disk:'Disk snapshots'}
+  tweaks:'Tweaks',tasks:'Scheduled tasks',venv:'.venv',bookmarks:'Bookmarks',github:'GitHub Releases',registry:'Undo Center',relocations:'Relocated models',updates:'Updates',duplicates:'Duplicates',vault:'Quarantine',disk:'Disk snapshots'}
  function selfState(state:string){
   return t(state==='stale-reference'?'Stale references':state==='legacy-unhashed'?'Legacy backup without checksum. Review manually before restoring.':state==='hash-mismatch'?'Hash mismatch':state==='valid'?'Valid':state==='missing'?'Missing':state==='corrupt'?'Corrupt':'Unavailable')
  }
@@ -42,6 +54,7 @@
   try{
    const count=reset?await call<number>('trust.resetCaches'):null
    selfRows=await call<SelfRow[]>('trust.selfCheck')
+   references=await call<Reference[]>('trust.references')
    if(count!==null)selfNote=t('Removed')+' · '+count
   }catch(e){selfNote=t(e===-32800?'Cancelled':'Operation unavailable or failed')}
   finally{busy=''}
@@ -253,6 +266,12 @@
    </div>
   </div>
   <p>{t('Checks app data locally. Quarantine size comes from its manifest.')}</p>
+  {#each references as row (row.kind+row.index)}
+    <div class="self-row" data-stale-reference><b>{row.kind==='github'?'GitHub Releases':'.venv'} #{row.index+1}</b>
+      <span>{row.state==='duplicate'?t('Duplicate'):selfState(row.state)}</span>
+      {#if row.removable}<button disabled={!!busy} onclick={()=>removeReference(row)}>{t('Remove')}</button>{/if}
+    </div>
+  {/each}
   {#each selfRows??[] as row (row.key)}
    <div class="bundle-change"><b>{t(selfLabels[row.key]??row.key)}</b>
     <span>{selfState(row.state)} · {row.count} · {size(row.bytes)}{row.resettable?' · '+t('Stale cache'):''}</span>
@@ -371,7 +390,7 @@
      <small>{new Date(row.utc).toLocaleString(document.documentElement.lang)}</small>
      <span class="tag">{row.kind}</span>
      <span>{auditState(row)}</span>
-     {#if row.reversible}<button onclick={onUndo}>{t('Undo Center')}</button>{:else}<span>{t('Direct')}</span>{/if}
+     {#if row.reversible}<button onclick={()=>onUndo(row.undoKey??undefined)}>{t('Undo Center')}</button>{:else}<span>{t('Direct')}</span>{/if}
      <b>{row.bytes>0?size(row.bytes):row.count+' ×'}</b>
 
     </div>
