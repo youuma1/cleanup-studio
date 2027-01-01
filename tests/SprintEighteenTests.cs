@@ -64,6 +64,8 @@ internal static class SprintEighteenTests {
             check(State("vault")=="valid","Quarantine metadata matches payload");
             File.WriteAllBytes(Path.Combine(items.FullName,id),[]);
             check(State("vault")=="corrupt","Truncated quarantine payload");
+            Vault();
+            check(State("vault")=="corrupt","Unindexed quarantine payload");
             Vault(entry,entry);
             check(State("vault")=="corrupt","Duplicate quarantine id");
             entry.Id="../other";
@@ -72,6 +74,11 @@ internal static class SprintEighteenTests {
             check(SelfDiagnostics.PreviewReset(root,DateTime.UtcNow).Length==0,"No rollback journal can be reset");
             string json=JsonSerializer.Serialize(SelfDiagnostics.Inspect(root,DateTime.UtcNow,default));
             check(!json.Contains("S18-canary")&&!json.Contains(id)&&!json.Contains(root),"Self-check emits no private identifiers");
+            File.WriteAllText(FileAt("registry-undo.json"),"{");
+            check(State("registry")=="corrupt","Invalid registry journal");
+            Index("registry-undo.json",new string('A',64));
+            File.Delete(FileAt("restore-"+id+".reg"));
+            check(State("registry")=="missing","Missing registry copy");
             var rules=new UpdateIgnoreStore(root);
             var pkg=new Package{Manager="Scoop",Id="git",Name="git"};
             foreach(string version in new[]{"","2.1"}){

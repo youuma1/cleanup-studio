@@ -66,6 +66,7 @@ namespace CleanupStudio {
             "FileName"=>value is {Length:>0 and <=255}&&value==value.Trim(' ','.')&&
                 value.All(c=>char.IsLetterOrDigit(c)||c is '.' or '_' or '-' or ' '),
             "Command"=>IsSafeAssociationCommand(value,out var exe)&&FileGuard.IsAbsoluteDrivePath(exe)&&
+                !exe.Contains('%')&&!exe.Contains("..",StringComparison.Ordinal)&&!exe.AsSpan(2).Contains(':')&&
                 exe.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)&&value=="\""+exe+"\" \"%1\"",
             _=>false
         };

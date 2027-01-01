@@ -80,16 +80,22 @@ internal static class SelfDiagnostics {
         static bool Digest(string s)=>s is {Length:64}&&s.All(char.IsAsciiHexDigit);
         if(key=="vault"){
             var ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var items=Path.Combine(directory,"items");
+            if(root.GetArrayLength()==0&&!FileGuard.ExistsForRecovery(items))return "valid";
+            using var lease=FileGuard.HoldDirectory(items,reportPathErrors:true);
             foreach(var item in root.EnumerateArray()){
                 cancel.ThrowIfCancellationRequested();
                 string id=item.GetProperty("Id").GetString();
                 if(!QuarantineStore.IsSafeEntryId(id)||!ids.Add(id)||item.GetProperty("SizeBytes").GetInt64()<0||
                     item.GetProperty("FileCount").GetInt32()<0)return "corrupt";
-                string path=Path.Combine(directory,"items",id);
-                using var lease=FileGuard.HoldDirectory(Path.GetDirectoryName(path),reportPathErrors:true);
+                string path=Path.Combine(items,id);
                 var attr=File.GetAttributes(FileGuard.NativePath(path));
                 if((attr&FileAttributes.ReparsePoint)!=0||attr.HasFlag(FileAttributes.Directory)!=item.GetProperty("IsDirectory").GetBoolean())return "corrupt";
                 if(!attr.HasFlag(FileAttributes.Directory)&&new FileInfo(FileGuard.NativePath(path)).Length!=item.GetProperty("SizeBytes").GetInt64())return "corrupt";
+            }
+            foreach(string path in Directory.EnumerateFileSystemEntries(FileGuard.NativePath(items))){
+                cancel.ThrowIfCancellationRequested();
+                if(!ids.Contains(Path.GetFileName(path)))return "corrupt";
             }
             return "valid";
         }
