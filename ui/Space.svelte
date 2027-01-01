@@ -79,12 +79,14 @@
  let message=$state(''),disk=$state<Disk>(),trail=$state<Row[]>([]),tab=$state(0),offset=$state(0)
  let page=$state<Page<Row>>({total:0,rows:[]}),selected=$state(''),category=$state<Row>()
  type Drive={Letter:string,Name:string,Format:string,Used:number,Total:number,Free:number,Percent:number,LastSnapshotUtc?:string|null,SnapshotCount?:number}
- type Bookmark={id:string,name:string,path:string}
+ type Bookmark={id:string,name:string,path:string,stale?:boolean}
  type Shot={id:string,name:string,date:string,path:string,bytes:number}
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
  let drives=$state<Drive[]>([]),bookmarks=$state<Bookmark[]>([]),shots=$state<Shot[]>([]),shotsLoaded=$state(false),diff=$state<Diff>()
  let vlist=$state<{scrollToIndex:(i:number)=>void}>()
  let drivesFailed=$state(false),driveRetry=$state(0)
+ const diskPresets=[['>1gb','>1gb'],['>90d','>90d'],['Disk images','ext:iso ext:vhd ext:vhdx'],['Caches and builds','@build'],['Cloud-only / Hard links','@storage']]
+ function treePreset(value:string){treeQuery=treeQuery===value?'':value;selected=''}
  let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state(''),treeQuery=$state(''),minSize=$state(0),minAgeDays=$state(0),viewMode=$state<'treemap'|'sunburst'|'list'>('treemap')
  let sortBy=$state<'size'|'name'|'kind'|'date'>('size'),sortDir=$state<'asc'|'desc'>('desc')
  let fileKinds=$derived({video:t('Video'),model:t('AI models'),archive:t('Archives'),image:t('Disk images'),other:t('Other')})
@@ -100,6 +102,8 @@
  })
  let rows=$derived.by(()=>{
    if(tab===0&&treeQuery.trim()){
+     if(treeQuery==='@storage')return page.rows.filter(r=>((r.storageFlags??0)&3)!==0)
+     if(treeQuery==='@build')return page.rows.filter(r=>/^(?:\.cache|cache|node_modules|obj|bin|dist|build|target)$/i.test(r.name))
      const matches=buildFilterMatcher(treeQuery)
      return page.rows.filter(r=>matches(r,title(r)))
    }
@@ -173,8 +177,8 @@
  function addBookmark(currentFolder=false){run(async()=>{
    bookmarks=await call<Bookmark[]>('disk.bookmarks.add',currentFolder?{current:true}:{})
  })}
- function removeBookmark(id:string){run(async()=>{
-   bookmarks=await call<Bookmark[]>('disk.bookmarks.remove',{id})
+ function removeBookmark(id:string,stale=false){run(async()=>{
+   bookmarks=await call<Bookmark[]>('disk.bookmarks.remove',stale?{id,staleOnly:true}:{id})
  })}
  function snapshots(save=false){run(async()=>{
    shots=save?await call<Shot[]>('disk.saveSnapshot',{name:label.trim()}):await call<Shot[]>('disk.snapshots')
@@ -183,7 +187,11 @@
    if(save)label=''
  })}
  function up(event:KeyboardEvent){
-   if(event.key!=='Backspace'||event.defaultPrevented||busy||dev||!disk||tab!==0||trail.length<2)return
+   if(event.defaultPrevented||busy||dev||!disk||tab!==0)return
+   if(event.key==='Escape'&&(treeQuery||selected)){
+     treeQuery='';selected='';document.querySelector<HTMLElement>('.breadcrumbs .current')?.focus();return
+   }
+   if(event.key!=='Backspace'||!past.length&&trail.length<2)return
    if(event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable],[role=textbox]'))return
    event.preventDefault();back()
  }
@@ -349,7 +357,7 @@
   {#each bookmarks as bm (bm.id)}
    <span class="bm-chip">
     <button type="button" disabled={!!busy} title={bm.path} onclick={()=>scan(false,undefined,undefined,undefined,bm.id)}>{bm.name}</button>
-    <button type="button" class="dismiss" aria-label={t('Remove')+' · '+bm.name} disabled={!!busy} onclick={()=>removeBookmark(bm.id)}><X/></button>
+    <button type="button" class="dismiss" aria-label={t(bm.stale?'Remove stale bookmark?':'Remove')+' · '+bm.name} disabled={!!busy} onclick={()=>removeBookmark(bm.id,bm.stale)}><X/>{#if bm.stale}{t('Stale references')}{/if}</button>
    </span>
   {/each}
   <button type="button" disabled={!!busy||bookmarks.length>=16} onclick={()=>addBookmark(!!disk)}>+ {disk?t('Bookmark current'):t('Add folder')}</button>
@@ -414,6 +422,9 @@
    <button disabled={!future.length} title={t('Forward')+' (Alt+→)'} aria-label={t('Forward')} onclick={forward}><ChevronRight/></button>
    {#each trail as n,i}<button class={{ crumb: true, current: i===trail.length-1 }} onclick={()=>show(0,0,trail.slice(0,i+1))}>/ {title(n)}</button>{/each}
    <b>{size(current.bytes)}</b>
+  </div>
+  <div class="bar" data-tree-presets>
+   {#each diskPresets as [title,query]}<button aria-pressed={treeQuery===query} onclick={()=>treePreset(query)}>{t(title)}</button>{/each}
   </div>
   <div class="bar tree-meta">
    <p>{t('Direct files')} · {size(current.self??0)}</p>
@@ -512,7 +523,15 @@
  <div class={['xray-grid', { split: !!choice }]}>
  {#snippet rowEntry(r:Row,compact:boolean)}
   <div class={['entry', { chosen: selected===r.id, compact }]}>
-   <button class="item" aria-pressed={selected===r.id} title={r.storageFlags?title(r)+' · '+usageLabel(r,size):title(r)} id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
+   <button class="item" aria-pressed={selected===r.id} title={r.storageFlags?title(r)+' · '+usageLabel(r,size):title(r)} id={r.id} onfocus={()=>selected=r.id} onkeydown={e=>{
+    if(e.altKey||tab!==0)return
+    if(e.key==='Enter'&&(r.category||r.folder)){e.preventDefault();open(r);return}
+    const step=['ArrowDown','ArrowRight'].includes(e.key)?1:['ArrowUp','ArrowLeft'].includes(e.key)?-1:0
+    if(!step)return
+    e.preventDefault()
+    const buttons=Array.from(e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button.item')??[])
+    buttons[(buttons.indexOf(e.currentTarget)+step+buttons.length)%buttons.length]?.focus()
+   }} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
     {#if r.category||tab===4}
      <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={Math.max(0,Math.min(100,100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk?.branch.node.bytes)||1)))+'%'}/></svg>
@@ -707,6 +726,7 @@
  {offset+1}–{Math.min(count,offset+50)} / {count}<button aria-label={t("Next page")} disabled={!!busy||offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
 {/if}
 <style>
+ .item:focus-visible{outline:2px solid var(--text);outline-offset:2px}
  .storage-marker{grid-column:1/-1;color:var(--text);overflow-wrap:anywhere;white-space:normal;text-align:start}
  .venv-results{min-width:0;margin-block:8px;overflow-wrap:anywhere}
  .venv-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:8px;padding:6px 0}
