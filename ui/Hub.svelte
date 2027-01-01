@@ -1,4 +1,7 @@
 <script lang="ts">
+ import PackageSources from './PackageSources.svelte'
+ import ExecutionPlan from './ExecutionPlan.svelte'
+ import type {ManagerConfig,QueuePreview} from './hub-contracts'
  import BootHistory from './BootHistory.svelte'
  import Environment from './Environment.svelte'
  import VirtualList from './VirtualList.svelte'
@@ -14,7 +17,6 @@
  type Row={policyReason?:string|null,reviewOn?:string|null,reviewDue?:boolean,confidence?:string,pinsUnknown?:boolean,reversible?:boolean,rollbackCmd?:string|null,manager?:string,id:string,name:string,publisher?:string,label?:string,info?:string,date?:string,sort?:string,bytes:number,files:number,days:number,reason?:string,refresh?:string,blocked?:boolean,on?:boolean,admin?:boolean,broken?:boolean,duplicateTarget?:boolean,missingLocation?:boolean,brokenUninstall?:boolean,critical?:boolean,privacy?:boolean,saved?:boolean,conflict?:boolean,risk?:string,key?:string,error?:boolean,idText?:string,installed?:string,available?:string,source?:string,scope?:string,pinned?:boolean,local?:boolean,localPin?:boolean,ignoredVersion?:string|null,change?:string,mayNeedAdmin?:boolean,duplicateOf?:string|null,running?:boolean,system?:boolean,kind?:string,severity?:string,kb?:string,sizeBytes?:number,requiresAdmin?:boolean,rebootRequired?:boolean,canInstall?:boolean,readOnly?:boolean,detailCode?:string,sig?:string,impact?:string,permTags?:string[],permRisk?:string,canToggle?:boolean,isMicrosoft?:boolean,env?:string|null,riskTag?:string|null,tier?:string|null,cached?:boolean,wingetHint?:{id:string,confidence:string}|null,footprintDetail?:{installBytes:number,appDataBytes:number,files:number,truncated:boolean},depRisk?:{level:string,reason:string,suggestedCheck:string}|null}
  type DeadAssociation={id:string,kind:string,name:string,subKey:string,targetPath:string,eligible:boolean,command:string}
  type AssociationRemoval={removed:number,skipped:number}
- type ManagerConfig={manager:string,detected:boolean,sources:string[],cacheBytes:number,secretsRedacted:boolean,settings:string[],sourcesAvailable:boolean,installMode:string}
  type ShellNewRow={extension:string,kind:string,canDisable:boolean,signature:string|null,publisher:string|null,reason:string|null}
  type SendToRow={name:string,signature:string,publisher:string|null}
  let sendTo=$state<SendToRow[]|null>(null),shellNewUndo=$state(false)
@@ -586,7 +588,6 @@
   menu?.removeAttribute('open')
   void act(action,[id],false,{reason,reviewDays})
  }
- type QueuePreview={order:{manager:string,name:string}[],snapshots:string[],commands:string[],freeBytes:number}
  let queuePreview=$state<QueuePreview|null>(null)
  async function act(action:string,ids=selection.map(x=>x.id),single=false,policy?:{reason:string,reviewDays:number}){
   if(!ids.length||ids.some(id=>id.startsWith('cached:')))return
@@ -749,14 +750,7 @@
   {#if confirmRows.some(x=>x.kind==='driver')}<p class="wg-warn" role="alert">{t('Driver updates can affect system stability. Install only when you know this device needs it.')}</p>{/if}
   {#if confirmRows.some(x=>x.system&&x.requiresAdmin)}<p class="wg-warn">{t('Windows will ask for administrator approval. One UAC prompt will appear.')}</p>{/if}
   {#if queuePreview}
-   <section data-queue-preview>
-    <strong>{t('Execution plan')}</strong>
-    <p>{t('Free space')} · {size(queuePreview.freeBytes)}</p>
-    {#if queuePreview.commands?.length}<button type="button" onclick={()=>copyText(queuePreview?.commands.join('\n')??'')}>{t('Copy commands')}</button>{/if}
-    {#if confirmRows.some(row=>row.running)}<p class="wg-warn">{t('Running now')}</p>{/if}
-    <ol>{#each queuePreview.order as step}<li>{step.manager} · {step.name}</li>{/each}</ol>
-    {#if queuePreview.snapshots.length}<p>{t('Snapshots')} · {queuePreview.snapshots.join(' · ')}</p>{/if}
-   </section>
+   <ExecutionPlan {queuePreview} running={confirmRows.some(row=>row.running)} {size} {copyText}/>
   {/if}
   {#each confirmRows as x}
    {const ch=$derived(classifyChange(x))}
@@ -772,20 +766,7 @@
 </dialog>
 {#if tab==='winget'&&!privacy}<article class="env-card"><Environment bind:busy/></article>{/if}
 {#if tab==='winget'}
-   <details class="source-diag" data-package-config>
-    <summary>{t('Source diagnostics')} · {t('Local package configuration')}</summary>
-    <button class="row-btn" disabled={!!busy} onclick={loadConfigs}>{t('Check')}</button>
-    {#each configs??[] as config (config.manager)}
-     <div class="source-diag-card">
-      <b>{config.manager}{#if config.manager==='WinGet'} · {config.installMode==='packaged'?'MSIX':config.installMode==='unpackaged'?t('Unpackaged'):t('Unavailable')}{/if}</b>
-      {#if !config.detected}<small>{t('Unavailable')}</small>{/if}
-      {#if config.detected&&config.sourcesAvailable&&config.sources.length}<small>{config.sources.join(' · ')}</small>{/if}
-      {#if config.detected&&!config.sourcesAvailable}<small>{t('Unavailable sources')}</small>{/if}
-      {#if config.cacheBytes>0}<small>{t('Cache')} · {size(config.cacheBytes)}</small>{/if}
-      {#each config.settings as flag}<small>{flag}</small>{/each}
-     </div>
-    {/each}
-   </details>
+  <PackageSources {configs} {busy} {size} {loadConfigs}/>
 {/if}
 {#if tab==='winget'&&extended}
  <div class="sources" aria-live="polite">
