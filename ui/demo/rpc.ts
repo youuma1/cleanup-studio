@@ -250,7 +250,7 @@ async function dispatch(method:string,p:Params){
  case 'hub.sendTo':return [{name:'Example Writer.lnk',signature:'Signed',publisher:'Example Software'}]
  case 'hub.shellNew.disable':return true
  case 'hub.due':return reminders.size
- case 'hub.shellNew':return [...['Command','Data','FileName'].map((kind,i)=>({extension:'.sample'+i,kind,canDisable:true,signature:i?null:'Signed',publisher:i?null:'Example Software'})),{extension:'.example',kind:'NullFile',canDisable:true,signature:null,publisher:null}]
+ case 'hub.shellNew':return [{extension:'.large',kind:'Data',canDisable:false,signature:null,publisher:null,reason:'Exceeds 4 KiB safety limit'},...['Command','Data','FileName'].map((kind,i)=>({extension:'.sample'+i,kind,canDisable:true,signature:i?null:'Signed',publisher:i?null:'Example Software'})),{extension:'.example',kind:'NullFile',canDisable:true,signature:null,publisher:null}]
  case 'boot.drift':return boots.some(d=>d.startsWith('!'))||location.search.includes('drift')
    ?{status:'ready',added:2,removed:0,changed:1}:{status:'missing',added:0,removed:0,changed:0}
  case 'boot.driftDiff':return [{name:'Example Sync',source:'HkcuRun',change:'Changed',before:false,after:true},
@@ -470,6 +470,7 @@ async function dispatch(method:string,p:Params){
    return move(items,p.id?[p.id]:[],'Downloads').quarantined===1
  }
  case 'hub.prepare':
+   if(p.preview)return {order:(p.ids??[]).map((_,i)=>({manager:i?'WinGet':'pip',name:'Example '+(i+1)})),snapshots:['pip freeze','winget export'],commands:[],freeBytes:40*1024*MB}
    hubAction=p.action??'';plan=p.ids??[];return {planId:method}
  case 'hub.execute':{
    const action=hubAction,ids=plan
@@ -627,7 +628,7 @@ async function dispatch(method:string,p:Params){
  case 'trust.selfCheck':return [
   {key:'settings',state:'valid',bytes:4096,count:14,resettable:false},
   {key:'registry',state:'valid',bytes:1200,count:3,resettable:false},
-  {key:'tasks',state:'hash-mismatch',bytes:1024,count:1,resettable:false},
+  {key:'tasks',state:'legacy-unhashed',bytes:1024,count:1,resettable:false},
   {key:'relocations',state:'missing',bytes:800,count:1,resettable:false},
   {key:'health',state:'valid',bytes:8120,count:3,resettable:false},
   {key:'disk',state:'valid',bytes:81600,count:6,resettable:false},
@@ -802,7 +803,7 @@ async function dispatch(method:string,p:Params){
     return true
    })()
  }
- case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:auditEntries.map(e=>prefs.privacy?{...e,detail:'••••'}:e)}
+ case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:auditEntries.map(e=>({...e,section:['cleanup','ai','quarantine','startup','rules','updates','registry'].includes(e.kind)?e.kind:'other',detail:prefs.privacy?'••••':e.detail}))}
  default:return simulated()
  }
 }

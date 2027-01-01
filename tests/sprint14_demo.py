@@ -1,5 +1,6 @@
 """Check recovery, app health and storage panels with synthetic demo data."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -61,7 +62,7 @@ with sync_playwright() as pw:
 
         def capture(name, focus=None):
             if lang != 'en' or '--screenshots' not in sys.argv or name not in (
-                'updates','self-diagnostics','shell-new'
+                'updates','self-diagnostics','shell-new','disk-treemap','audit-timeline'
             ):
                 return
             page.emulate_media(forced_colors='none')
@@ -123,7 +124,11 @@ with sync_playwright() as pw:
         click('Apps')
         click('Updates')
         sweep('[data-due]')
+        page.locator('.wg-summary-actions').get_by_role('button',name=re.compile('^'+re.escape(labels['Update all']))).click()
+        expect(page.locator('[data-queue-preview]')).to_be_visible()
+        sweep('[data-queue-preview]')
         capture('updates')
+        page.locator('dialog[open]').get_by_role('button',name=labels['Cancel'],exact=True).click()
         page.locator('[data-due] button').click()
         expect(page.locator('[data-review]')).to_have_count(2)
         sweep('[data-review]')
@@ -164,6 +169,8 @@ with sync_playwright() as pw:
         expect(self_check).to_contain_text(labels['Corrupt'])
         sweep('[data-self-check]')
         capture('self-diagnostics','[data-self-check]')
+        sweep('[data-audit-timeline]')
+        capture('audit-timeline','[data-audit-timeline]')
         self_check.get_by_role('button',name=labels['Export audit script']).click()
         expect(self_check).to_contain_text(labels['Saved'])
         reset.click()
@@ -202,9 +209,17 @@ with sync_playwright() as pw:
         expect(marker.filter(has_text=labels['Cloud-only']).first).to_be_visible()
         expect(marker.filter(has_text=labels['Sparse / compressed']).first).to_be_visible()
         sweep('[data-storage-marker]')
+        sweep('[data-tree-presets]')
+        page.locator('[data-tree-presets] button').first.click()
+        page.keyboard.press('Escape')
         capture('disk-treemap')
         models=page.locator('button.item').filter(has_text='Models').first
-        models.dblclick()
+        models.focus()
+        page.keyboard.press('ArrowDown')
+        expect(models).not_to_be_focused()
+        page.keyboard.press('ArrowUp')
+        expect(models).to_be_focused()
+        page.keyboard.press('Enter')
         expect(page.locator('.breadcrumbs .crumb').last).to_contain_text('Models')
         page.keyboard.press('Alt+ArrowLeft')
         expect(page.locator('.breadcrumbs .crumb')).to_have_count(1)
@@ -222,7 +237,7 @@ with sync_playwright() as pw:
         sweep('.dup-dock')
         capture('duplicates', '.dup-dock')
         page.close()
-        print('PASS Sprint 14–18 panels', lang, flush=True)
+        print('PASS Sprint 14–19 panels', lang, flush=True)
     print('Minimum contrast by theme', {key: round(value, 3) for key, value in stats.items()})
     print('PASS', len(LANGS)*len(THEMES)*len(SIZES)*len(SCALES), 'browser configurations per panel group')
     browser.close()
