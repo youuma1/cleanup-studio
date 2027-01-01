@@ -62,6 +62,29 @@ internal static class Cli {
         return rows.Any(r=>r.State is "corrupt" or "hash-mismatch"||r.State=="missing"&&r.Count>0)?3:rows.Any(r=>r.State=="unavailable")?4:0;
     }
 
+    static int AuditExport(string[] args,string local){
+        string format=null,output=null;
+        if(args.Count(x=>x=="--audit-export")!=1)return 2;
+        for(int i=0;i<args.Length;i++){
+            switch(args[i]){
+                case "--audit-export":case "--privacy":case "--silent":break;
+                case "--format":
+                    if(format!=null||++i>=args.Length||args[i] is not ("csv" or "json" or "html"))return 2;
+                    format=args[i];break;
+                case "--output":if(!ReadOutput(args,ref i,ref output))return 2;break;
+                default:return 2;
+            }
+        }
+        if(format==null)return 2;
+        try{
+            var entries=new AuditLogStore(local).Load(true);
+            WriteOutput(AuditLogStore.TimelineExport(entries,"","",0,format,DateTime.UtcNow),output,"."+format,args.Contains("--silent"));
+            return 0;
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException){
+            return 3;
+        }
+    }
+
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
         if(args.FirstOrDefault()=="--sig-check"){
@@ -72,6 +95,7 @@ internal static class Cli {
                 :signature.Status+(signature.Publisher==null?"":" · "+signature.Publisher));
             return signature.Status=="Signed"?0:3;
         }
+        if(args.Contains("--audit-export"))return AuditExport(args,inputs?.Local??Workflow.Local);
         if(args.Contains("--self-check"))return SelfCheck(args,inputs?.Local??Workflow.Local);
         if(args is ["--help"]){
             Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --updates-json [--include-unknown] [--privacy] [--output <file.json>] [--silent] | --diagnose-sources [--json] [--output <file>] [--silent] | --path-audit-json [--privacy] [--output <file.json>] [--silent] | --venv-scan-json <dir> [--privacy] [--output <file.json>] [--silent] | --settings-validate <file.json> [--json] [--silent] | --support-bundle <file.zip> [--silent] | --audit-export --format csv|json|html [--privacy] [--output <file>] [--silent] | --self-check [--json] [--privacy] [--silent] | --support-diff <a.zip> <b.zip> [--json] [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");
@@ -81,7 +105,7 @@ internal static class Cli {
         bool scanJson=args.Contains("--scan-json"),reportMode=args.Contains("--report"),vaultCheck=args.Contains("--quarantine-check");
         bool supportDiag=args.Contains("--support-diagnostics"),supportBundle=args.Contains("--support-bundle"),appsJson=args.Contains("--apps-json"),startupJson=args.Contains("--startup-json");
         bool devJson=args.Contains("--dev-json"),rulesJson=args.Contains("--rules-json");
-        bool auditExport=args.Contains("--audit-export"),appsExport=args.Contains("--apps-export"),validateProfile=args.Contains("--validate-profile");
+        bool appsExport=args.Contains("--apps-export"),validateProfile=args.Contains("--validate-profile");
         bool updatesJson=args.Contains("--updates-json"),diagnoseSources=args.Contains("--diagnose-sources"),pathAuditJson=args.Contains("--path-audit-json"),venvScanJson=args.Contains("--venv-scan-json"),settingsValidate=args.Contains("--settings-validate"),supportDiff=args.Contains("--support-diff");
         string profile="Basic";
         string format=null,outputPath=null;
@@ -112,7 +136,7 @@ internal static class Cli {
                 WriteOutput(json,outFile,".json",silent);
             }
             if(args is ["--diagnostics-json"]){Print(inputs==null?new Telemetry().Sample():inputs.Diagnostics(),redact:privacy);return 0;}
-            int modes=(scanJson?1:0)+(appsJson?1:0)+(appsExport?1:0)+(auditExport?1:0)+(updatesJson?1:0)+(diagnoseSources?1:0)+(supportBundle?1:0)+(validateProfile?1:0)+(startupJson?1:0)+(devJson?1:0)+(rulesJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
+            int modes=(scanJson?1:0)+(appsJson?1:0)+(appsExport?1:0)+(updatesJson?1:0)+(diagnoseSources?1:0)+(supportBundle?1:0)+(validateProfile?1:0)+(startupJson?1:0)+(devJson?1:0)+(rulesJson?1:0)+(reportMode?1:0)+(vaultCheck?1:0)+(supportDiag?1:0)+(dry||args.Contains("--clean-caches")?1:0);
             if(modes>1)return 2;
             if(supportBundle){
                 string bundlePath=null;
@@ -308,9 +332,9 @@ internal static class Cli {
                 }
                 return 0;
             }
-            if(appsExport||auditExport){
+            if(appsExport){
                 for(int i=0;i<args.Length;i++){
-                    if(args[i]==(auditExport?"--audit-export":"--apps-export")||args[i]=="--silent")continue;
+                    if(args[i] is "--apps-export" or "--silent")continue;
                     if(args[i]=="--privacy"){forcePrivacy=true;continue;}
                     if(args[i]=="--format"){
                         if(format!=null||++i>=args.Length||args[i] is not ("json" or "csv" or "html"))return 2;
@@ -321,12 +345,6 @@ internal static class Cli {
                     return 2;
                 }
                 if(format==null)return 2;
-                if(auditExport){
-                    if(args.Count(x=>x=="--audit-export")!=1)return 2;
-                    var entries=new AuditLogStore(local).Load(true);
-                    WriteOutput(AuditLogStore.TimelineExport(entries,"","",0,format,DateTime.UtcNow),outputPath,"."+format,silent);
-                    return 0;
-                }
                 privacy|=forcePrivacy;
                 var apps=(inputs?.AppsProvider??(()=>InstalledAppsManager.LoadAll(default)))();
                 var sanitized=privacy?apps.Select((a,i)=>new InstalledAppEntry{

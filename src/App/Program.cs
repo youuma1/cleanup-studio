@@ -58,6 +58,12 @@ internal static class Program {
         }
         if(args.FirstOrDefault()=="--apply-update")return UpdateSwap.Run(args);
         if(args.FirstOrDefault()=="--cleanup-update")return UpdateSwap.CleanupHelper(args);
+        if(args.Contains("--audit-export")){
+            // Resolve portable storage without creating Data or running a write probe.
+            if(args.Contains("--portable")||File.Exists(Path.Combine(AppContext.BaseDirectory,"portable.marker")))
+                AppSettings.ConfigurePortable(Path.Combine(AppContext.BaseDirectory,"Data"),Workflow.Local);
+            return Cli.Run(args.Where(a=>a!="--portable").ToArray());
+        }
         AppSettings.TryActivatePortable(AppContext.BaseDirectory,args.Contains("--portable"),Workflow.Local,out _);
         args=args.Where(a=>a!="--portable").ToArray();
         string rolledBackUpdateId=null;
