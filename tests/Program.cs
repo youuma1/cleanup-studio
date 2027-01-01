@@ -87,6 +87,7 @@ void Reject(Action act,string name){
 }
 if(args is ["--localization"]){LocalizationTests.Run();return;}
 if(args is ["--s21"]){SprintTwentyOneTests.Run(Check);return;}
+if(args is ["--s22"]){SprintTwentyTwoTests.Run(Check);return;}
 if(args is ["--s20"]){SprintTwentyTests.Run(Check);return;}
 if(args is ["--s19"]){SprintNineteenTests.Run(Check);return;}
 if(args is ["--s18"]){SprintEighteenTests.Run(Check,Reject);return;}
@@ -271,6 +272,7 @@ SprintEighteenTests.Run(Check,Reject);
 SprintNineteenTests.Run(Check);
 SprintTwentyTests.Run(Check);
 SprintTwentyOneTests.Run(Check);
+SprintTwentyTwoTests.Run(Check);
 FuzzAndBoundaryTests.Run(sandbox,Check);
 UpdateCenterProTests.Run(sandbox,Check,Reject);
 SprintEightTests.Run(sandbox,Check,Reject);

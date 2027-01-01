@@ -631,24 +631,30 @@ internal sealed partial class Shell {
         };
     }
 
+    internal static object TrustStatusWire(bool aclActive,bool filterInstalled,bool nonAdmin,string mode,
+        string version,string repoSlug,bool auto,object update,object[] audit,AuditCapacity auditCapacity)=>new JObj{
+        ["runtime"]=new JObj{
+            ["fileGuardAcl"]=aclActive,
+            ["resourceFilterInstalled"]=filterInstalled,
+            ["nonAdmin"]=nonAdmin,
+            ["mode"]=mode
+        },
+        ["version"]=version,
+        ["repoSlug"]=repoSlug,["auto"]=auto,["update"]=update,
+        ["audit"]=audit,
+        ["auditCapacity"]=auditCapacity
+    };
+
     async Task<object> HandleTrustAndUpdates(Request req,CancellationToken token){
         var p=req.Data;
         switch(req.Method){
             case "trust.status":{
                 bool aclActive=false;
                 try{FileGuard.ValidateSettingsDirectory(Storage);aclActive=true;}catch{aclActive=false;}
-                var entries=await Task.Run(()=>auditLog.Load(prefs.Privacy),token);
-                return new JObj{
-                    ["runtime"]=new JObj{
-                        ["fileGuardAcl"]=aclActive,
-                        ["resourceFilterInstalled"]=resourceFilterInstalled,
-                        ["nonAdmin"]=!SystemStorageAnalyzer.IsElevated(),
-                        ["mode"]=AppSettings.IsPortable?"Portable":"Standard"
-                    },
-                    ["version"]=Program.BuildVersion,
-                    ["repoSlug"]=ReleaseChecker.RepoSlug,["auto"]=prefs.CheckUpdatesOnStartup,["update"]=updateInfo,
-                    ["audit"]=entries.Select(AuditRow).ToArray()
-                };
+                var (entries,capacity)=await Task.Run(()=>(auditLog.Load(prefs.Privacy),auditLog.Capacity()),token);
+                return TrustStatusWire(aclActive,resourceFilterInstalled,!SystemStorageAnalyzer.IsElevated(),
+                    AppSettings.IsPortable?"Portable":"Standard",Program.BuildVersion,ReleaseChecker.RepoSlug,
+                    prefs.CheckUpdatesOnStartup,updateInfo,entries.Select(AuditRow).ToArray(),capacity);
             }
             case "trust.export":{
                 bool timeline=p.TryGetProperty("format",out var format);

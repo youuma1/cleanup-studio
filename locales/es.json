@@ -1269,5 +1269,9 @@
   "Legacy backup without checksum. Review manually before restoring.": "Copia antigua sin suma de verificación. Revisar antes de restaurar.",
   "Exceeds 4 KiB safety limit": "Supera el límite de seguridad de 4 KiB",
   "Bookmarks": "Marcadores",
-  "Snapshots": "Instantáneas"
+  "Snapshots": "Instantáneas",
+  "Near limit": "Casi lleno",
+  "Prune history": "Recortar historial",
+  "Audit log is almost full. Prune older completed entries to keep recording.": "El registro de auditoría está casi lleno. Recorta entradas completadas antiguas para seguir registrando.",
+  "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "El registro de auditoría está lleno. El registro está en pausa hasta liberar espacio; el Centro de deshacer no se ve afectado."
 }

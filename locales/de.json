@@ -1269,5 +1269,9 @@
   "Legacy backup without checksum. Review manually before restoring.": "Alte Sicherung ohne Prüfsumme. Vor der Wiederherstellung manuell prüfen.",
   "Exceeds 4 KiB safety limit": "Sicherheitslimit von 4 KiB überschritten",
   "Bookmarks": "Lesezeichen",
-  "Snapshots": "Momentaufnahmen"
+  "Snapshots": "Momentaufnahmen",
+  "Near limit": "Fast voll",
+  "Prune history": "Verlauf bereinigen",
+  "Audit log is almost full. Prune older completed entries to keep recording.": "Das Prüfprotokoll ist fast voll. Bereinigen Sie ältere abgeschlossene Einträge, um weiter aufzuzeichnen.",
+  "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "Das Prüfprotokoll ist voll. Die Aufzeichnung pausiert, bis Platz frei wird; das Rückgängig-Center bleibt unberührt."
 }

@@ -941,7 +941,7 @@
   "Check Windows Update settings or retry later.": "Проверьте параметры Windows Update или повторите позже.",
   "Pause": "Пауза",
   "Resume": "Продолжить",
-  "Paused": "Приостановлено",
+  "Paused": "Приостановлен",
   "20 package sources + system updates": "20 источников ПО + обновления системы",
   "Managed": "Управляется менеджером",
   "Downloading update…": "Загрузка обновления…",
@@ -1269,5 +1269,9 @@
   "Legacy backup without checksum. Review manually before restoring.": "Старая копия без контрольной суммы. Проверьте вручную перед восстановлением.",
   "Exceeds 4 KiB safety limit": "Превышен лимит 4 КиБ",
   "Bookmarks": "Закладки",
-  "Snapshots": "Снимки"
+  "Snapshots": "Снимки",
+  "Near limit": "Почти заполнен",
+  "Prune history": "Подрезать журнал",
+  "Audit log is almost full. Prune older completed entries to keep recording.": "Журнал почти заполнен. Подрежьте старые завершённые записи, чтобы запись не остановилась.",
+  "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "Журнал заполнен. Запись новых событий приостановлена до освобождения места; Центр отката работает без изменений."
 }

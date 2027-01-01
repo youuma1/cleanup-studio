@@ -1269,5 +1269,9 @@
   "Legacy backup without checksum. Review manually before restoring.": "旧备份没有校验和。还原前请手动检查。",
   "Exceeds 4 KiB safety limit": "超过 4 KiB 安全限制",
   "Bookmarks": "书签",
-  "Snapshots": "快照"
+  "Snapshots": "快照",
+  "Near limit": "接近上限",
+  "Prune history": "清理历史记录",
+  "Audit log is almost full. Prune older completed entries to keep recording.": "审计日志即将满载。请清理较旧的已完成记录以继续记录。",
+  "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "审计日志已满。释放空间前已暂停写入新记录；撤销中心不受影响。"
 }

@@ -1269,5 +1269,9 @@
   "Legacy backup without checksum. Review manually before restoring.": "Legacy backup without checksum. Review manually before restoring.",
   "Exceeds 4 KiB safety limit": "Exceeds 4 KiB safety limit",
   "Bookmarks": "Bookmarks",
-  "Snapshots": "Snapshots"
+  "Snapshots": "Snapshots",
+  "Near limit": "Near limit",
+  "Prune history": "Prune history",
+  "Audit log is almost full. Prune older completed entries to keep recording.": "Audit log is almost full. Prune older completed entries to keep recording.",
+  "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected."
 }

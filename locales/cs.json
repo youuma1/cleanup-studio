@@ -1269,5 +1269,9 @@
   "Legacy backup without checksum. Review manually before restoring.": "Stará záloha bez kontrolního součtu. Před obnovou ji ověřte.",
   "Exceeds 4 KiB safety limit": "Překročen bezpečnostní limit 4 KiB",
   "Bookmarks": "Záložky",
-  "Snapshots": "Snímky"
+  "Snapshots": "Snímky",
+  "Near limit": "Téměř plný",
+  "Prune history": "Pročistit historii",
+  "Audit log is almost full. Prune older completed entries to keep recording.": "Protokol auditu je téměř plný. Pročistěte starší dokončené záznamy, aby záznam pokračoval.",
+  "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "Protokol auditu je plný. Záznam je pozastaven do uvolnění místa; Centrum vrácení zpět zůstává nedotčeno."
 }

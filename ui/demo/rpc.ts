@@ -639,6 +639,7 @@ async function dispatch(method:string,p:Params){
   {key:'registry',state:'valid',bytes:1200,count:3,resettable:false},
   {key:'tasks',state:'legacy-unhashed',bytes:1024,count:1,resettable:false},
   {key:'relocations',state:'missing',bytes:800,count:1,resettable:false},
+  {key:'audit',state:'valid',bytes:2048,count:auditEntries.length,resettable:false},
   {key:'health',state:'valid',bytes:8120,count:3,resettable:false},
   {key:'disk',state:'valid',bytes:81600,count:6,resettable:false},
   {key:'vault',state:'valid',bytes:410*MB,count:12,resettable:false},
@@ -812,7 +813,7 @@ async function dispatch(method:string,p:Params){
     return true
    })()
  }
- case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:auditEntries.map(e=>({...e,undoKey:'undoKey' in e?e.undoKey:null,section:['cleanup','ai','quarantine','startup','rules','updates','registry'].includes(e.kind)?e.kind:'other',detail:prefs.privacy?'••••':e.detail}))}
+ case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:auditEntries.map(e=>({...e,undoKey:'undoKey' in e?e.undoKey:null,section:['cleanup','ai','quarantine','startup','rules','updates','registry'].includes(e.kind)?e.kind:'other',detail:prefs.privacy?'••••':e.detail})),auditCapacity:{count:auditEntries.length,limit:500,bytes:auditEntries.length*320,maxBytes:524288,percent:Math.min(100,Math.floor(auditEntries.length*100/500)),warning:auditEntries.length>=400&&auditEntries.length<500,paused:auditEntries.length>=500}}
  default:return simulated()
  }
 }

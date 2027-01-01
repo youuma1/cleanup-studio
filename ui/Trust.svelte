@@ -3,12 +3,14 @@
  import {call,events} from './rpc'
 
  type AuditRow={id:string,utc:string,kind:string,section:string,count:number,bytes:number,status:string,reversible:boolean,detail:string,undoKey:string|null,undoKeys:string[]}
+ type AuditCapacity={count:number,limit:number,bytes:number,maxBytes:number,percent:number,warning:boolean,paused:boolean}
  type TrustStatus={
    runtime:{fileGuardAcl:boolean,resourceFilterInstalled:boolean,nonAdmin:boolean,mode:string}|null,
    auto:boolean,update?:UpdateInfo,
    version:string,
    repoSlug:string,
-   audit:AuditRow[]
+   audit:AuditRow[],
+   auditCapacity?:AuditCapacity
  }
  type UpdateInfo={checkedAt:string,versionOnly:boolean,bytes:number,install:boolean,command:string,currentVersion:string,latestVersion:string,updateAvailable:boolean,changelog:string,releaseUrl:string,publishedAt:string,mode?:string,scope?:string,arch?:string,flavor?:string,file?:string,needsAdmin?:boolean,hash?:string,unavailable?:string}
 
@@ -38,9 +40,9 @@
  }
  let selfRows=$state.raw<SelfRow[]|null>(null),selfNote=$state('')
  const selfLabels:Record<string,string>={settings:'Settings',rules:'Custom cleanup rules',startup:'Startup snapshots',health:'Health snapshots',
-  tweaks:'Tweaks',tasks:'Scheduled tasks',venv:'.venv',bookmarks:'Bookmarks',github:'GitHub Releases',registry:'Undo Center',relocations:'Relocated models',updates:'Updates',duplicates:'Duplicates',vault:'Quarantine',disk:'Disk snapshots'}
+  tweaks:'Tweaks',tasks:'Scheduled tasks',venv:'.venv',bookmarks:'Bookmarks',github:'GitHub Releases',registry:'Undo Center',relocations:'Relocated models',audit:'Local Audit Log',updates:'Updates',duplicates:'Duplicates',vault:'Quarantine',disk:'Disk snapshots'}
  function selfState(state:string){
-  return t(state==='stale-reference'?'Stale references':state==='legacy-unhashed'?'Legacy backup without checksum. Review manually before restoring.':state==='hash-mismatch'?'Hash mismatch':state==='valid'?'Valid':state==='missing'?'Missing':state==='corrupt'?'Corrupt':'Unavailable')
+  return t(state==='paused'?'Paused':state==='near-limit'?'Near limit':state==='stale-reference'?'Stale references':state==='legacy-unhashed'?'Legacy backup without checksum. Review manually before restoring.':state==='hash-mismatch'?'Hash mismatch':state==='valid'?'Valid':state==='missing'?'Missing':state==='corrupt'?'Corrupt':'Unavailable')
  }
  async function exportAuditScript(){
   if(busy)return
@@ -174,6 +176,11 @@
  const auditRows=$derived((status?.audit??[]).filter(row=>(!section||section===(row.section??'other'))&&
    (!auditStatus||auditStatus===auditState(row))&&(!days||Date.parse(row.utc)>=Date.now()-days*86400000)))
  let pruneDays=$state(90)
+ let retentionEl=$state<HTMLElement|null>(null)
+ function focusPrune(){
+   retentionEl?.scrollIntoView({behavior:'smooth',block:'center'})
+   retentionEl?.querySelector<HTMLButtonElement>('button')?.focus()
+ }
  async function pruneAudit(){
    if(busy)return
    busy='trust.auditPrune'
@@ -383,18 +390,29 @@
 
  <article class="card">
   <div class="row-between">
-   <strong><FileOutput/>{t('Local Audit Log')}</strong>
+   <strong><FileOutput/>{t('Local Audit Log')}{#if status.auditCapacity} <small data-audit-capacity>({status.auditCapacity.count} / {status.auditCapacity.limit} · {status.auditCapacity.percent}%)</small>{/if}</strong>
    <div class="bar">
     {#each ['csv','json','html'] as format}<button disabled={!!busy} onclick={()=>exportAudit(format)}>{format.toUpperCase()} ↗</button>{/each}
    </div>
   </div>
+  {#if status.auditCapacity?.paused}
+   <div class="audit-banner bad" role="alert" data-audit-paused>
+    <span>{t('Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.')}</span>
+    <button type="button" disabled={!!busy} onclick={focusPrune}>{t('Prune history')}</button>
+   </div>
+  {:else if status.auditCapacity?.warning}
+   <div class="audit-banner warn" role="status" data-audit-warning>
+    <span>{t('Audit log is almost full. Prune older completed entries to keep recording.')}</span>
+    <button type="button" disabled={!!busy} onclick={focusPrune}>{t('Prune history')}</button>
+   </div>
+  {/if}
   {#if exportMsg}<p role="status">{exportMsg}</p>{/if}
   <div class="bar" data-audit-timeline>
     <select aria-label={t('Category')} bind:value={section}><option value="">{t('All')}</option>{#each sections as key,i}<option value={key}>{t(auditLabels[i])}</option>{/each}</select>
     <select aria-label={t('Status')} bind:value={auditStatus}><option value="">{t('All')}</option>{#each ['ok','partial-failure','failed','restored'] as key}<option>{key}</option>{/each}</select>
     <select aria-label={t('days')} bind:value={days}><option value={0}>{t('All')}</option>{#each [7,30,90] as n}<option value={n}>{n} {t('days')}</option>{/each}</select>
   </div>
-  <div class="bar" data-audit-retention>
+  <div class="bar" data-audit-retention bind:this={retentionEl}>
    <span>{status.audit.filter(row=>Date.parse(row.utc)<Date.now()-pruneDays*86400000).length} · {pruneDays} {t('days')}</span>
    <select aria-label={t('days')} bind:value={pruneDays}><option value={90}>90</option><option value={180}>180</option></select>
    <button disabled={!!busy} onclick={pruneAudit}>{t('Remove')} · {t('History')}</button>
@@ -448,6 +466,9 @@
  .release-box summary{cursor:pointer;color:var(--mint);margin-top:10px}
  .release-box pre,[data-support-diagnostics] pre{user-select:text;white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto;color:var(--muted);font-size:13px;margin:8px 0 0}
  .audit-list{max-height:260px;overflow:auto;margin-top:10px}
+ .audit-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0 4px;padding:10px 12px;border-radius:12px;border:1px solid var(--hairline);background:var(--surface-recessed);color:var(--ink);font-size:13px}
+ .audit-banner.warn{border-color:var(--c-amber)}
+ .audit-banner.bad{border-color:var(--blue)}
  .audit-row{display:grid;grid-template-columns:155px 90px 75px 95px 95px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--hairline);font-size:13px}
  .audit-row small{margin:0}
  .tag{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--tint);color:var(--mint);text-align:center;font-weight:600}

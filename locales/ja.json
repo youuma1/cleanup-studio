@@ -941,7 +941,7 @@
   "Check Windows Update settings or retry later.": "Windows Update の設定を確認するか、後で再試行してください。",
   "Pause": "一時停止",
   "Resume": "再開",
-  "Paused": "一時停止中",
+  "Paused": "一時停止",
   "20 package sources + system updates": "20 個のパッケージソース + システム更新",
   "Managed": "管理対象",
   "Downloading update…": "更新をダウンロード中…",
@@ -1269,5 +1269,9 @@
   "Legacy backup without checksum. Review manually before restoring.": "チェックサムのない旧バックアップです。復元前に手動で確認してください。",
   "Exceeds 4 KiB safety limit": "安全上の上限 4 KiB を超えています",
   "Bookmarks": "ブックマーク",
-  "Snapshots": "スナップショット"
+  "Snapshots": "スナップショット",
+  "Near limit": "上限間近",
+  "Prune history": "履歴を整理",
+  "Audit log is almost full. Prune older completed entries to keep recording.": "監査ログが上限に近づいています。記録を続けるには古い完了済み項目を整理してください。",
+  "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "監査ログが上限に達しました。空きができるまで記録は一時停止されますが、元に戻すセンターには影響しません。"
 }

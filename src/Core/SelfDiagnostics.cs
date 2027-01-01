@@ -21,6 +21,7 @@ internal static class SelfDiagnostics {
         ("tasks","task-undo.json",JsonValueKind.Object,null),
         ("registry","registry-undo.json",JsonValueKind.Object,null),
         ("relocations","ai-relocations.json",JsonValueKind.Object,null),
+        ("audit","audit-log.json",JsonValueKind.Array,null),
         ("updates","update-center-cache.json",JsonValueKind.Object,"Sources"),
         ("duplicates","dup-hash-cache.json",JsonValueKind.Object,"Entries"),
         ("vault",@"Quarantine\manifest.json",JsonValueKind.Object,"Entries")
@@ -74,6 +75,10 @@ internal static class SelfDiagnostics {
             }
             if(key is "registry" or "tasks" or "relocations" or "vault")
                 return new(key,Integrity(Path.GetDirectoryName(path),key,root,cancel),bytes,count,false);
+            if(key=="audit"){
+                var cap=AuditLogStore.MeasureCapacity(count,bytes);
+                return new(key,cap.Paused?"paused":cap.Warning?"near-limit":"valid",bytes,count,false);
+            }
             return new(key,"valid",bytes,count,IsCache(key)&&File.GetLastWriteTimeUtc(file.Stream.SafeFileHandle)<now.AddDays(-1));
         }catch(Exception e) when(e is JsonException or FormatException or InvalidOperationException or System.Xml.XmlException or ArgumentException or KeyNotFoundException or OverflowException){
             return new(key,"corrupt",bytes,count,IsCache(key));

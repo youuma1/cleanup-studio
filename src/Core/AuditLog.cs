@@ -28,6 +28,16 @@ public sealed class SavingsSummary(long totalBytes,long last30DaysBytes,int tota
     [System.Text.Json.Serialization.JsonPropertyName("last30DaysActions")] public int Last30DaysActions=>last30DaysActions;
 }
 
+public sealed class AuditCapacity(int count,int limit,long bytes,long maxBytes,int percent,bool warning,bool paused){
+    [System.Text.Json.Serialization.JsonPropertyName("count")] public int Count=>count;
+    [System.Text.Json.Serialization.JsonPropertyName("limit")] public int Limit=>limit;
+    [System.Text.Json.Serialization.JsonPropertyName("bytes")] public long Bytes=>bytes;
+    [System.Text.Json.Serialization.JsonPropertyName("maxBytes")] public long MaxBytes=>maxBytes;
+    [System.Text.Json.Serialization.JsonPropertyName("percent")] public int Percent=>percent;
+    [System.Text.Json.Serialization.JsonPropertyName("warning")] public bool Warning=>warning;
+    [System.Text.Json.Serialization.JsonPropertyName("paused")] public bool Paused=>paused;
+}
+
 internal sealed class AuditLogStore {
     internal static SavingsSummary SummarizeSavings(IEnumerable<AuditEntry> entries,DateTime? nowUtc=null){
         if(entries==null)return new SavingsSummary(0,0,0,0);
@@ -50,8 +60,8 @@ internal sealed class AuditLogStore {
         }
         return new SavingsSummary(total,last30,totalCnt,last30Cnt);
     }
-    const int MaxEntries=500;
-    const int MaxBytes=512*1024;
+    internal const int MaxEntries=500;
+    internal const int MaxBytes=512*1024;
     static readonly Encoding Utf8=new UTF8Encoding(false,true);
     readonly string dir;
     readonly string path;
@@ -59,6 +69,35 @@ internal sealed class AuditLogStore {
     internal AuditLogStore(string local){
         dir=AppSettings.AppDataDirectory(local);
         path=Path.Combine(dir,"audit-log.json");
+    }
+
+    internal static AuditCapacity MeasureCapacity(int count,long bytes,bool writeFailed=false){
+        int c=Math.Max(0,count);
+        long b=Math.Max(0,bytes);
+        bool paused=writeFailed||c>=MaxEntries||b>=MaxBytes;
+        int pct=paused&&(c>=MaxEntries||b>=MaxBytes)?100:
+            Math.Clamp(Math.Max((int)((long)c*100/MaxEntries),(int)(b*100L/MaxBytes)),0,100);
+        return new(c,MaxEntries,b,MaxBytes,pct,!paused&&pct>=80,paused);
+    }
+
+    internal AuditCapacity Capacity(){
+        try{
+            if(!Directory.Exists(dir))return MeasureCapacity(0,0,LastWriteFailed);
+            using var lockGuard=FileGuard.LockSettings(dir);
+            if(!Directory.Exists(dir))return MeasureCapacity(0,0,LastWriteFailed);
+            FileGuard.ValidateSettingsDirectory(dir);
+            using var file=AppSettings.OpenExisting(path,false);
+            if(file==null)return MeasureCapacity(0,0,LastWriteFailed);
+            FileGuard.ValidateSettingsFile(file);
+            long len=file.Stream.Length;
+            if(len<=0)return MeasureCapacity(0,0,LastWriteFailed);
+            if(len>MaxBytes)return MeasureCapacity(MaxEntries,len,true);
+            var list=JsonSerializer.Deserialize<List<AuditEntry>>(file.Stream)??new List<AuditEntry>();
+            int valid=list.Count(e=>e!=null&&!string.IsNullOrWhiteSpace(e.Kind)&&
+                e.Id?.Length==32&&Guid.TryParseExact(e.Id,"N",out _)&&
+                DateTime.TryParseExact(e.Utc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out _));
+            return MeasureCapacity(valid,len,LastWriteFailed);
+        }catch{return MeasureCapacity(0,0,LastWriteFailed);}
     }
 
     internal AuditEntry[] Load(bool privacy=false){
@@ -181,7 +220,7 @@ internal sealed class AuditLogStore {
         if(file.Stream.Length>MaxBytes)throw new InvalidDataException();
         var rows=JsonSerializer.Deserialize<List<AuditEntry>>(file.Stream)??throw new InvalidDataException();
         int removed=rows.RemoveAll(row=>row!=null&&confirmed.Contains(row.Id)&&CanPrune(row,now.AddDays(-days)));
-        if(removed>0)AppSettings.WriteText(path,JsonSerializer.Serialize(rows),Utf8,file,true);
+        if(removed>0){AppSettings.WriteText(path,JsonSerializer.Serialize(rows),Utf8,file,true);LastWriteFailed=false;}
         return removed;
     }
 
