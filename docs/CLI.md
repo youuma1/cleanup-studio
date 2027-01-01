@@ -6,6 +6,12 @@ Cleanup Studio provides a non-UI, read-only and automation command-line interfac
 
 The desktop keeps one JavaScript chunk to serve the embedded WebView2 UI. In Sprint 20 it is about 568 kB before packing, and its Vite warning threshold is 580 kB. Set CLEANUP_BUNDLE_REPORT=1 at build time to list the largest modules before minification. Hub, App, Space and AI Radar account for the largest sections. The single-file executable embeds the Brotli-compressed asset, measured separately by LiteLayout. The browser demo emits one offline HTML file.
 
+## Local diagnostics
+
+The Audit Timeline can remove old completed entries after confirmation. It preserves rows linked to rollback and older rows whose reversibility is unknown. The audit capacity limit stops new writes when full instead of evicting records.
+
+The opt-in CatalogSigSmoke.ps1 script calls the installed executable with its offline trust verifier. It reports whether Windows can verify the system binary using its local trust cache. It also accepts a separately supplied MultiSignedFile. This smoke check stays outside fixture runs.
+
 ## Read-Only Commands (Zero Mutations)
 
 \`--audit-export --format csv|json|html [--privacy] [--output <file>] [--silent]\` exports the complete local Audit Timeline. The export always omits free text, identifiers and rollback links. HTML has a restrictive content security policy.

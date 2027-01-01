@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Keep links to each quarantine group in the Audit Timeline. Manual retention controls protect rollback records.
+- Include saved Python environment roots in local settings backups. Privacy exports omit the paths.
+- Measure scan allocations with a consistent fixture path and use a 120-cycle WebView2 soak.
+
 - Link newly recorded quarantine, registry and AI relocation events to their Undo Center entries.
 - Export the Audit Timeline from the CLI with the same restricted CSV, JSON and HTML fields.
 - Review malformed GitHub references and unavailable Python environment scan roots in diagnostics.
