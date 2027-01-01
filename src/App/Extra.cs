@@ -24,11 +24,11 @@ internal sealed partial class Shell {
             rules,marks,pins,skipped,gh,policies.Select(r=>new SettingsBackup.UpdatePolicy(r.Manager,r.Id,r.Version,r.Reason,r.ReviewOn)).ToArray());
     }
 
-    sealed record BookmarkRow(string id,string name,string path);
+    sealed record BookmarkRow(string id,string name,string path,bool stale);
     internal static object FormatBookmarks(System.Collections.Generic.Dictionary<string,string> map,bool privacy){
         if(privacy)return Array.Empty<object>();
         return map.Select(kv=>new BookmarkRow(kv.Key,
-            Path.GetFileName(kv.Value.TrimEnd('\\')) is {Length:>0} n?n:kv.Value,kv.Value)).OrderBy(x=>x.name,StringComparer.OrdinalIgnoreCase).ToArray();
+            Path.GetFileName(kv.Value.TrimEnd('\\')) is {Length:>0} n?n:kv.Value,kv.Value,!SelfDiagnostics.BookmarkAvailable(kv.Value))).OrderBy(x=>x.name,StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     string ResolveBookmark(string id){
@@ -56,6 +56,12 @@ internal sealed partial class Shell {
             }
         }else if(req.Method=="disk.bookmarks.remove"){
             string id=req.Data.GetProperty("id").GetString();
+            if(req.Data.TryGetProperty("staleOnly",out _)){
+                if(!map.TryGetValue(id,out var path)||SelfDiagnostics.BookmarkAvailable(path)||
+                    !Ask(L.T("Remove stale bookmark?")))throw new OperationCanceledException();
+                map=diskBookmarks.Load();
+                if(!map.TryGetValue(id,out var current)||current!=path||SelfDiagnostics.BookmarkAvailable(current))throw new InvalidOperationException();
+            }
             if(map.Remove(id))diskBookmarks.Save(map);
         }
         return FormatBookmarks(map,prefs.Privacy);

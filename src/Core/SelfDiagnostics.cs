@@ -16,6 +16,8 @@ internal static class SelfDiagnostics {
         ("startup","startup-snapshots.json",JsonValueKind.Object,null),
         ("health","health-snapshots.json",JsonValueKind.Array,null),
         ("tweaks","tweaks-v2.json",JsonValueKind.Object,null),
+        ("bookmarks","disk-bookmarks.json",JsonValueKind.Object,null),
+        ("github","github-tracked.json",JsonValueKind.Array,null),
         ("tasks","task-undo.json",JsonValueKind.Object,null),
         ("registry","registry-undo.json",JsonValueKind.Object,null),
         ("relocations","ai-relocations.json",JsonValueKind.Object,null),
@@ -64,6 +66,12 @@ internal static class SelfDiagnostics {
                     if(entry.ValueKind==JsonValueKind.Object&&entry.TryGetProperty("SizeBytes",out var size)&&
                         size.ValueKind==JsonValueKind.Number&&size.TryGetInt64(out long n)&&n>=0&&bytes<=long.MaxValue-n)bytes+=n;
             }
+            if(key is "bookmarks" or "github"){
+                int stale=key=="bookmarks"?root.EnumerateObject().Count(x=>!BookmarkAvailable(x.Value.GetString())):
+                    root.EnumerateArray().Count(x=>x.ValueKind!=JsonValueKind.Object||!x.TryGetProperty("Repo",out var repo)||
+                        !UpdateProviderCatalog.IsValidGitHubRepo(repo.GetString()));
+                return new(key,stale>0?"stale-reference":"valid",bytes,stale,false);
+            }
             if(key is "registry" or "tasks" or "relocations" or "vault")
                 return new(key,Integrity(Path.GetDirectoryName(path),key,root,cancel),bytes,count,false);
             return new(key,"valid",bytes,count,IsCache(key)&&File.GetLastWriteTimeUtc(file.Stream.SafeFileHandle)<now.AddDays(-1));
@@ -74,6 +82,11 @@ internal static class SelfDiagnostics {
             bool missing=e is FileNotFoundException or DirectoryNotFoundException or System.ComponentModel.Win32Exception {NativeErrorCode:2 or 3};
             return new(key,missing?"missing":"unavailable",bytes,count,false);
         }
+    }
+
+    internal static bool BookmarkAvailable(string path){
+        if(path is {Length:2}&&path[1]==':')path+=@"\";
+        return FileGuard.IsAbsoluteDrivePath(path)&&LeftoverScanner.IsFixedReadyDrive(path)&&FileGuard.SafeDirectory(path);
     }
 
     static string Integrity(string directory,string key,JsonElement root,CancellationToken cancel){
@@ -130,14 +143,55 @@ internal static class SelfDiagnostics {
             backup.Stream.ReadExactly(data);
             if(!Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).Equals(sha,StringComparison.OrdinalIgnoreCase))return "hash-mismatch";
             if(task){
-                // Exported text is stored in UTF-8 even when schtasks declares UTF-16.
-                using var text=new StringReader(new System.Text.UTF8Encoding(false,true).GetString(data).TrimStart('\uFEFF'));
-                using var xml=System.Xml.XmlReader.Create(text,new(){DtdProcessing=System.Xml.DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=262144});
-                if(xml.MoveToContent()!=System.Xml.XmlNodeType.Element||xml.LocalName!="Task")return "corrupt";
-                while(xml.Read())cancel.ThrowIfCancellationRequested();
+                if(!ValidTaskXml(data,cancel))return "corrupt";
             }else if(data.Length<4||data.Length%2!=0||data[0]!=255||data[1]!=254)return "corrupt";
         }
         return "valid";
+    }
+
+    static bool ValidTaskXml(byte[] data,CancellationToken cancel){
+        // Exported text is stored in UTF-8 even when schtasks declares UTF-16.
+        using var text=new StringReader(new System.Text.UTF8Encoding(false,true).GetString(data).TrimStart('\uFEFF'));
+        using var xml=System.Xml.XmlReader.Create(text,new(){DtdProcessing=System.Xml.DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=262144});
+        if(xml.MoveToContent()!=System.Xml.XmlNodeType.Element||xml.LocalName!="Task")return false;
+        while(xml.Read())cancel.ThrowIfCancellationRequested();
+        return true;
+    }
+
+    static Row LegacyTasks(string root,Row indexed,CancellationToken cancel){
+        if(indexed.State is not ("valid" or "missing")||indexed.State=="missing"&&indexed.Count>0)return indexed;
+        int count=indexed.Count;
+        long bytes=indexed.Bytes;
+        try{
+            using var lease=FileGuard.HoldDirectory(root,reportPathErrors:true);
+            var ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if(indexed.State=="valid"){
+                using var journal=FileGuard.OpenRegularRead(Path.Combine(root,"task-undo.json"));
+                if(journal.Stream.Length>1048576)return indexed with {State="unavailable"};
+                using var doc=JsonDocument.Parse(journal.Stream,JsonOptions);
+                foreach(var entry in doc.RootElement.EnumerateObject())ids.Add(entry.Name);
+            }
+            int inspected=0;
+            foreach(string path in Directory.EnumerateFiles(FileGuard.NativePath(root),"task-backup-*.xml")){
+                cancel.ThrowIfCancellationRequested();
+                if(++inspected>2048)return indexed with {State="unavailable"};
+                string id=Path.GetFileNameWithoutExtension(path)["task-backup-".Length..];
+                if(!Guid.TryParseExact(id,"N",out _)||ids.Contains(id))continue;
+                count++;
+                using var file=FileGuard.OpenRegularRead(path);
+                bytes+=file.Stream.Length;
+                if(file.Stream.Length>1048576)return indexed with {State="corrupt",Count=count,Bytes=bytes};
+                var data=new byte[file.Stream.Length];
+                file.Stream.ReadExactly(data);
+                if(!ValidTaskXml(data,cancel))return indexed with {State="corrupt",Count=count,Bytes=bytes};
+            }
+            return count==indexed.Count?indexed:indexed with {State="legacy-unhashed",Count=count,Bytes=bytes};
+        }catch(Exception e) when(e is System.Xml.XmlException or System.Text.DecoderFallbackException or JsonException or InvalidOperationException){
+            return indexed with {State="corrupt",Count=count,Bytes=bytes};
+        }catch(Exception e) when(IsIo(e)){
+            if(count==indexed.Count&&e is FileNotFoundException or DirectoryNotFoundException or System.ComponentModel.Win32Exception {NativeErrorCode:2 or 3})return indexed;
+            return indexed with {State="unavailable",Count=count,Bytes=bytes};
+        }
     }
 
     internal static Row[] Inspect(string root,DateTime now,CancellationToken cancel,string settingsFile=null,string healthDir=null){
@@ -145,7 +199,8 @@ internal static class SelfDiagnostics {
         foreach(var (key,file,shape,collection) in Known){
             cancel.ThrowIfCancellationRequested();
             string path=key=="settings"&&settingsFile!=null?settingsFile:Path.Combine(key=="health"?healthDir??root:root,file);
-            rows.Add(Read(path,key,shape,collection,now,cancel));
+            var row=Read(path,key,shape,collection,now,cancel);
+            rows.Add(key=="tasks"?LegacyTasks(root,row,cancel):row);
         }
         string directory=Path.Combine(root,"disk-snapshots");
         long bytes=0;
