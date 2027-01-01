@@ -16,7 +16,7 @@ namespace CleanupStudio {
         internal static string DecodeConsoleBytes(byte[] bytes,uint oemCodePage=866,uint ansiCodePage=1251) {
             if(bytes==null || bytes.Length==0)return "";
             try { return Utf8NoBom.GetString(bytes).TrimStart('\uFEFF'); }
-            catch(DecoderFallbackException) { }
+            catch(DecoderFallbackException) { Debug.WriteLine("WinGet output is not UTF-8. Trying OEM and ANSI."); }
             foreach(uint cp in new[]{oemCodePage,ansiCodePage}) {
                 int len=MultiByteToWideChar(cp,0x00000008,bytes,bytes.Length,null,0);
                 if(len>0) {
