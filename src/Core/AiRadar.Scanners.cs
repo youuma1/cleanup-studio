@@ -670,6 +670,7 @@ internal static partial class AiRadar {
     static void ScanWeightDirectory(string root,string platform,HashSet<string> allowedExtensions,long minBytes,AiRadarResult result,HashSet<string> seenPaths,CancellationToken token,bool skipComfyOutput=false,string[] protectedComfyOutputs=null,bool inventoryOnly=false){
         if(!FileGuard.SafeDirectory(root)){result.Skipped++;return;}
         var totals=new ScanTotals();
+        var allowed=allowedExtensions.GetAlternateLookup<ReadOnlySpan<char>>();
         var byDir=new Dictionary<string,List<ScanEntry>>(StringComparer.OrdinalIgnoreCase);
         string lastDir=null;
         List<ScanEntry> lastList=null;
@@ -736,7 +737,7 @@ internal static partial class AiRadar {
                         extSpan.Equals(".basalt",StringComparison.OrdinalIgnoreCase)?"basalt":
                         extSpan.Equals(".litertlm",StringComparison.OrdinalIgnoreCase)?"litertlm":
                         extSpan.Equals(".task",StringComparison.OrdinalIgnoreCase)?"task":null;
-                    if(knownFormat!=null&&allowedExtensions.Contains("."+knownFormat)){
+                    if(knownFormat!=null&&allowed.Contains(extSpan)){
                         if(knownFormat=="bin"){
                             if(item.LogicalBytes>100L*1024*1024)format="bin";
                             else if(item.LogicalBytes>=minBytes&&!item.CloudOnly)format=TryDetectWeightMagic(item.Path);
@@ -744,9 +745,8 @@ internal static partial class AiRadar {
                             format=knownFormat;
                         }
                     }else if(knownFormat==null){
-                        string ext=extSpan.ToString();
-                        if(allowedExtensions.Contains(ext)&&item.LogicalBytes>=minBytes)
-                            format=ext.TrimStart('.').ToLowerInvariant();
+                        if(allowed.Contains(extSpan)&&item.LogicalBytes>=minBytes)
+                            format=extSpan[1..].ToString().ToLowerInvariant();
                     }
                 }else if(item.LogicalBytes>=minBytes&&!item.CloudOnly){
                     format=TryDetectWeightMagic(item.Path);
