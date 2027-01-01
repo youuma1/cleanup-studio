@@ -86,7 +86,12 @@ internal sealed partial class Shell {
                         AppSettings.AppDataDirectory(Workflow.Local),
                         StartupManager.ExportTaskXml,
                         StartupManager.ChangeTaskState,
-                        null);
+                        null,(id,sha)=>{
+                            var journal=new HistoryFile<RegBackup>(AppSettings.AppDataDirectory(Workflow.Local),"task-undo.json");
+                            var entries=journal.Load();
+                            entries.Add(id,new(DateTime.UtcNow,sha));
+                            journal.Save(entries);
+                        });
                 },token);
             }else if(current.RequiresAdmin)await StartupApproval.Start(current,Ru,prefs.Privacy,token);
             else manager.SetEnabled(current,!current.Enabled);

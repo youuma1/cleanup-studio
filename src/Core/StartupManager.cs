@@ -1022,7 +1022,7 @@ namespace CleanupStudio {
 
         internal static (string BackupFile,string Sha256) ToggleUserTaskCore(
             StartupItem item,bool targetEnabled,string backupDir,
-            Func<string,string> exportXml,Action<string,bool> applyChange,Func<string,bool> verifyState) {
+            Func<string,string> exportXml,Action<string,bool> applyChange,Func<string,bool> verifyState,Action<string,string> recordBackup=null) {
             if(item is not {Source:StartupSource.ScheduledTask,IsUserTask:true,IsCritical:false} || !IsSafeUserTaskName(item.Location))
                 throw new InvalidOperationException("taskNotEligible");
             string xml=exportXml(item.Location);
@@ -1043,6 +1043,7 @@ namespace CleanupStudio {
             byte[] saved=File.ReadAllBytes(backupPath);
             string sha=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(saved));
             if(saved.Length==0)throw new IOException("taskBackupFailed");
+            recordBackup?.Invoke(id,sha);
             applyChange(item.Location,targetEnabled);
             if(verifyState!=null && verifyState(item.Location)!=targetEnabled)throw new IOException("taskVerifyFailed");
             item.Enabled=targetEnabled;

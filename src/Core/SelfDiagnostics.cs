@@ -16,6 +16,7 @@ internal static class SelfDiagnostics {
         ("startup","startup-snapshots.json",JsonValueKind.Object,null),
         ("health","health-snapshots.json",JsonValueKind.Array,null),
         ("tweaks","tweaks-v2.json",JsonValueKind.Object,null),
+        ("tasks","task-undo.json",JsonValueKind.Object,null),
         ("registry","registry-undo.json",JsonValueKind.Object,null),
         ("relocations","ai-relocations.json",JsonValueKind.Object,null),
         ("updates","update-center-cache.json",JsonValueKind.Object,"Sources"),
@@ -33,7 +34,7 @@ internal static class SelfDiagnostics {
     static bool IsCache(string key)=>key is "updates" or "duplicates";
     static bool IsIo(Exception e)=>e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception;
 
-    static Row Read(string path,string key,JsonValueKind shape,string collection,DateTime now){
+    static Row Read(string path,string key,JsonValueKind shape,string collection,DateTime now,CancellationToken cancel=default){
         long bytes=0;
         try{
             using var file=FileGuard.OpenRegularRead(path);
@@ -50,6 +51,8 @@ internal static class SelfDiagnostics {
                 !s.TryGetProperty("schemaVersion",out var version)||version.ValueKind!=JsonValueKind.Number||
                 !version.TryGetInt32(out int n)||n!=HealthSnapshotDiff.CurrentSchemaVersion))
                 return new(key,"corrupt",bytes,0,false);
+            if(key=="vault"&&(!root.TryGetProperty("Version",out var versionNumber)||versionNumber.ValueKind!=JsonValueKind.Number||!versionNumber.TryGetInt32(out int v)||v!=1))
+                return new(key,"corrupt",bytes,0,false);
             if(collection!=null&&(!root.TryGetProperty(collection,out root)||root.ValueKind is not (JsonValueKind.Array or JsonValueKind.Object)))
                 return new(key,"corrupt",bytes,0,IsCache(key));
             int count=root.ValueKind==JsonValueKind.Array?root.GetArrayLength():root.EnumerateObject().Count();
@@ -60,12 +63,67 @@ internal static class SelfDiagnostics {
                     if(entry.ValueKind==JsonValueKind.Object&&entry.TryGetProperty("SizeBytes",out var size)&&
                         size.ValueKind==JsonValueKind.Number&&size.TryGetInt64(out long n)&&n>=0&&bytes<=long.MaxValue-n)bytes+=n;
             }
+            if(key is "registry" or "tasks" or "relocations" or "vault")
+                return new(key,Integrity(Path.GetDirectoryName(path),key,root,cancel),bytes,count,false);
             return new(key,"valid",bytes,count,IsCache(key)&&File.GetLastWriteTimeUtc(file.Stream.SafeFileHandle)<now.AddDays(-1));
-        }catch(JsonException){return new(key,"corrupt",bytes,0,IsCache(key));}
+        }catch(Exception e) when(e is JsonException or FormatException or InvalidOperationException or System.Xml.XmlException or ArgumentException or KeyNotFoundException or OverflowException){
+            return new(key,"corrupt",bytes,0,IsCache(key));
+        }
         catch(Exception e) when(IsIo(e)){
             bool missing=e is FileNotFoundException or DirectoryNotFoundException or System.ComponentModel.Win32Exception {NativeErrorCode:2 or 3};
             return new(key,missing?"missing":"unavailable",bytes,0,false);
         }
+    }
+
+    static string Integrity(string directory,string key,JsonElement root,CancellationToken cancel){
+        static bool Digest(string s)=>s is {Length:64}&&s.All(char.IsAsciiHexDigit);
+        if(key=="vault"){
+            var ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var item in root.EnumerateArray()){
+                cancel.ThrowIfCancellationRequested();
+                string id=item.GetProperty("Id").GetString();
+                if(!QuarantineStore.IsSafeEntryId(id)||!ids.Add(id)||item.GetProperty("SizeBytes").GetInt64()<0||
+                    item.GetProperty("FileCount").GetInt32()<0)return "corrupt";
+                string path=Path.Combine(directory,"items",id);
+                using var lease=FileGuard.HoldDirectory(Path.GetDirectoryName(path),reportPathErrors:true);
+                var attr=File.GetAttributes(FileGuard.NativePath(path));
+                if((attr&FileAttributes.ReparsePoint)!=0||attr.HasFlag(FileAttributes.Directory)!=item.GetProperty("IsDirectory").GetBoolean())return "corrupt";
+            }
+            return "valid";
+        }
+        foreach(var pair in root.EnumerateObject()){
+            cancel.ThrowIfCancellationRequested();
+            var value=pair.Value;
+            if(!Guid.TryParseExact(pair.Name,"N",out _))return "corrupt";
+            if(key=="relocations"){
+                if(!Digest(value.GetProperty("ManifestSha256").GetString())||value.GetProperty("FileCount").GetInt32()<1||
+                    value.GetProperty("TotalBytes").GetInt64()<0||value.GetProperty("Stage").GetString() is not ("verified" or "linked" or "committed"))return "corrupt";
+                foreach(string field in new[]{"TargetPath","BackupPath"}){
+                    var local=value.GetProperty(field).GetString();
+                    if(field=="BackupPath"&&local==null&&value.GetProperty("Stage").GetString()=="committed")continue;
+                    if(!FileGuard.IsAbsoluteDrivePath(local)||!LeftoverScanner.IsFixedReadyDrive(local))return "corrupt";
+                    using var lease=FileGuard.HoldDirectory(local,reportPathErrors:true);
+                }
+                continue;
+            }
+            bool task=key=="tasks";
+            var sha=value.GetProperty("Sha").GetString();
+            if(!Digest(sha)||!value.GetProperty("Utc").TryGetDateTime(out _))return "corrupt";
+            string file=Path.Combine(directory,(task?"task-backup-":"restore-")+pair.Name+(task?".xml":".reg"));
+            using var backup=FileGuard.OpenRegularRead(file);
+            if(backup.Stream.Length>(task?1048576:131072))return "corrupt";
+            var data=new byte[backup.Stream.Length];
+            backup.Stream.ReadExactly(data);
+            if(!Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).Equals(sha,StringComparison.OrdinalIgnoreCase))return "hash-mismatch";
+            if(task){
+                // Exported text is stored in UTF-8 even when schtasks declares UTF-16.
+                using var text=new StringReader(new System.Text.UTF8Encoding(false,true).GetString(data).TrimStart('\uFEFF'));
+                using var xml=System.Xml.XmlReader.Create(text,new(){DtdProcessing=System.Xml.DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=262144});
+                if(xml.MoveToContent()!=System.Xml.XmlNodeType.Element||xml.LocalName!="Task")return "corrupt";
+                while(xml.Read())cancel.ThrowIfCancellationRequested();
+            }else if(data.Length<4||data.Length%2!=0||data[0]!=255||data[1]!=254)return "corrupt";
+        }
+        return "valid";
     }
 
     internal static Row[] Inspect(string root,DateTime now,CancellationToken cancel,string settingsFile=null,string healthDir=null){
@@ -73,7 +131,7 @@ internal static class SelfDiagnostics {
         foreach(var (key,file,shape,collection) in Known){
             cancel.ThrowIfCancellationRequested();
             string path=key=="settings"&&settingsFile!=null?settingsFile:Path.Combine(key=="health"?healthDir??root:root,file);
-            rows.Add(Read(path,key,shape,collection,now));
+            rows.Add(Read(path,key,shape,collection,now,cancel));
         }
         string directory=Path.Combine(root,"disk-snapshots");
         long bytes=0;
@@ -110,7 +168,7 @@ internal static class SelfDiagnostics {
                 // Capture before the check so replacement during review fails closed.
                 var identity=FileGuard.Capture(path);
                 if(Read(path,key,shape,collection,now).Resettable)entries.Add(identity);
-            }catch(Exception e) when(IsIo(e)){}
+            }catch(Exception e) when(IsIo(e)){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
         }
         return entries.ToArray();
     }
@@ -125,7 +183,7 @@ internal static class SelfDiagnostics {
                 using var file=FileGuard.OpenForQuarantine(item.Path,item,allowReadOnly:false);
                 FileGuard.DeleteOpenHandle(file.Handle);
                 count++;
-            }catch(Exception e) when(IsIo(e)){}
+            }catch(Exception e) when(IsIo(e)){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
         }
         return count;
     }
