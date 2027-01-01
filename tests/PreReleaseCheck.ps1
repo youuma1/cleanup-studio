@@ -2,6 +2,11 @@
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
+    $mainCommit=git rev-parse --short main
+    if($LASTEXITCODE){throw 'Cannot determine main commit'}
+    $releaseCommit=git rev-parse --short 'v2.4.0^{commit}'
+    if($LASTEXITCODE){throw 'Cannot determine release commit'}
+    Write-Host "main $mainCommit | v2.4.0 $releaseCommit"
     $files=@(git ls-files -- '*.ps1')
     if($LASTEXITCODE){throw 'Cannot enumerate scripts'}
     $blocked='\.ArgumentList\b|-EncodedCommand\b|\bAdd-Type\b|\bCreateProcessW\b'
