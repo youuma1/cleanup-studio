@@ -752,7 +752,7 @@
     <strong>{t('Execution plan')}</strong>
     <p>{t('Free space')} · {size(queuePreview.freeBytes)}</p>
     {#if queuePreview.commands?.length}<button type="button" onclick={()=>copyText(queuePreview?.commands.join('\n')??'')}>{t('Copy commands')}</button>{/if}
-    {#if confirmRows.some(row=>row.running)}<p class="wg-warn">{t('Running')}</p>{/if}
+    {#if confirmRows.some(row=>row.running)}<p class="wg-warn">{t('Running now')}</p>{/if}
     <ol>{#each queuePreview.order as step}<li>{step.manager} · {step.name}</li>{/each}</ol>
     {#if queuePreview.snapshots.length}<p>{t('Snapshots')} · {queuePreview.snapshots.join(' · ')}</p>{/if}
    </section>
