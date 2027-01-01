@@ -38,7 +38,7 @@ namespace CleanupStudio {
     }
 
     internal sealed record DeadShortcutEntry(ScanEntry Shortcut,string TargetPath);
-    internal sealed record ShellNewRow(string extension,string kind,bool canDisable=false,string signature=null,string publisher=null);
+    internal sealed record ShellNewRow(string extension,string kind,bool canDisable=false,string signature=null,string publisher=null,string reason=null);
 
         internal sealed record DeadAssociationEntry(string Kind,string Name,string SubKey,string TargetPath,string Command=null);
 
@@ -59,6 +59,8 @@ namespace CleanupStudio {
             !machineRegistered&&values==1&&subkeys==0&&emptyString&&
             ClassifyShellNew(extension,["NullFile"])!=null&&
             extension.ToLowerInvariant() is not (".rtf" or ".bmp" or ".contact" or ".folder" or ".searchconnector" or ".website" or ".zip" or ".cab" or ".theme" or ".reg" or ".msc" or ".exe" or ".com" or ".bat" or ".cmd" or ".ps1");
+
+        internal static string ShellDataLimit(int bytes)=>bytes>4096?"Exceeds 4 KiB safety limit":null;
 
         internal static bool SafeShellValue(string kind,string value)=>kind switch{
             "NullFile"=>value=="",
@@ -99,7 +101,8 @@ namespace CleanupStudio {
                 if(row!=null){
                     var sig=row.kind=="Command"&&item.GetValue("Command",null,RegistryValueOptions.DoNotExpandEnvironmentNames) is string command&&
                         TryExtractCommandExecutable(command,out var executable)?ShellTargetSignatures.Inspect(executable,token):default;
-                    rows.Add(row with {canDisable=ReadShellValue(item,name)!=null,signature=sig.Status,publisher=sig.Publisher});
+                    rows.Add(row with {canDisable=ReadShellValue(item,name)!=null,signature=sig.Status,publisher=sig.Publisher,
+                        reason=row.kind=="Data"&&item.GetValue("Data",null,RegistryValueOptions.DoNotExpandEnvironmentNames) is byte[] data?ShellDataLimit(data.Length):null});
                 }
                 if(rows.Count>=128)break;
             }

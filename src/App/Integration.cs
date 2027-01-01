@@ -64,6 +64,14 @@ internal static class Cli {
 
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){
         if(args is ["--version"]){Console.WriteLine(Program.BuildVersion);return 0;}
+        if(args.FirstOrDefault()=="--sig-check"){
+            if(args.Length is <2 or >3||args.Length==3&&args[2]!="--json"||!FileGuard.IsAbsoluteDrivePath(args[1]))return 2;
+            var signature=ShellTargetSignatures.Inspect(args[1],default);
+            Console.WriteLine(args.Length==3
+                ?JsonSerializer.Serialize(new JObj{["status"]=signature.Status,["publisher"]=signature.Publisher})
+                :signature.Status+(signature.Publisher==null?"":" · "+signature.Publisher));
+            return signature.Status=="Signed"?0:3;
+        }
         if(args.Contains("--self-check"))return SelfCheck(args,inputs?.Local??Workflow.Local);
         if(args is ["--help"]){
             Console.WriteLine("cleanup-studio [--version | --help | --snapshot [scan|diff|ai-report ...] | --scan-json [--profile Basic|GamerMedia|Developer|All] [--privacy] [--output <file.json>] [--silent] | --apps-json [--privacy] [--output <file.json>] [--silent] | --apps-export --format json|csv|html [--privacy] [--output <file>] [--silent] | --updates-json [--include-unknown] [--privacy] [--output <file.json>] [--silent] | --diagnose-sources [--json] [--output <file>] [--silent] | --path-audit-json [--privacy] [--output <file.json>] [--silent] | --venv-scan-json <dir> [--privacy] [--output <file.json>] [--silent] | --settings-validate <file.json> [--json] [--silent] | --support-bundle <file.zip> [--silent] | --self-check [--json] [--privacy] [--silent] | --support-diff <a.zip> <b.zip> [--json] [--silent] | --validate-profile <file.json> [--json] [--silent] | --startup-json [--privacy] [--output <file.json>] [--silent] | --dev-json [--privacy] [--output <file.json>] [--silent] | --rules-json [--privacy] [--output <file.json>] [--silent] | --quarantine-retry [--silent] | --quarantine-check [--privacy] [--output <file.json>] [--silent] | --report --format json|html [--privacy] [--output <file>] [--silent] | --dry-run [--profile Basic|GamerMedia|Developer|All] [--json] [--silent] | --clean-caches [--profile Basic|GamerMedia|Developer|All] [--silent] | --diagnostics-json | --support-diagnostics [--json] [--output <file>] [--silent]]");

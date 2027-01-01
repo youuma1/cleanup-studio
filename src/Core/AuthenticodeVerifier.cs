@@ -165,7 +165,7 @@ internal static class AuthenticodeVerifier {
     static extern uint CertGetNameStringW(nint cert,uint type,uint flags,nint parameter,[Out] char[] buffer,uint size);
 
     internal static string CatalogName(char[] buffer,uint count)=>
-        count>1&&count<=buffer.Length&&buffer[count-1]=='\0'&&Array.TrueForAll(buffer,c=>c=='\0'||!char.IsControl(c))&&
+        count>1&&count<=buffer.Length&&buffer[count-1]=='\0'&&Array.TrueForAll(buffer,c=>c=='\0'||!char.IsControl(c)&&char.GetUnicodeCategory(c)!=System.Globalization.UnicodeCategory.Format)&&
         Array.IndexOf(buffer,'\0')==count-1?SupportDiagnostics.DisplayLine(new string(buffer,0,(int)count-1)):null;
 
     static string Publisher(nint state){
