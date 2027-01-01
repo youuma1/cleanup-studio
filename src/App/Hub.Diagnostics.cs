@@ -126,6 +126,14 @@ internal sealed partial class Shell {
                 FileGuard.WriteNewText(dialog.FileName,".ps1",MaintenanceAudit.Script);
                 return (true,true);
             }
+            case "trust.auditPrune":{
+                int days=p.GetProperty("days").GetInt32();
+                var now=DateTime.UtcNow;
+                var ids=await Task.Run(()=>auditLog.Load().Where(x=>AuditLogStore.CanPrune(x,now.AddDays(-days))).Select(x=>x.Id).ToHashSet(StringComparer.Ordinal),token);
+                if(ids.Count==0)return (true,0);
+                if(!Ask(L.T("Remove")+" · "+ids.Count+" · "+L.T("Local Audit Log")))throw new OperationCanceledException();
+                return (true,await Task.Run(()=>{token.ThrowIfCancellationRequested();return auditLog.Prune(days,ids,now);},token));
+            }
             case "trust.references":{
                 string data=AppSettings.AppDataDirectory(Workflow.Local);
                 return (true,await Task.Run(()=>StoredReferences.Inspect(data,"github").Concat(StoredReferences.Inspect(data,"venv")).ToArray(),token));

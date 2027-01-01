@@ -14,7 +14,7 @@ internal sealed partial class Shell {
     internal static object AuditRow(AuditEntry entry)=>new JObj{
         ["id"]=entry.Id,["utc"]=entry.Utc,["kind"]=entry.Kind,["section"]=AuditLogStore.Section(entry.Kind),
         ["count"]=entry.Count,["bytes"]=entry.Bytes,["status"]=entry.Status,["reversible"]=entry.Reversible,
-        ["detail"]=entry.Detail,["undoKey"]=AuditLogStore.SafeLink(entry.UndoKey)
+        ["detail"]=entry.Detail,["undoKey"]=AuditLogStore.SafeLink(entry.UndoKey),["undoKeys"]=AuditLogStore.Links(entry)
     };
     readonly AuditLogStore auditLog=new(Workflow.Local);
 

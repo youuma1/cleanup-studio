@@ -2,7 +2,7 @@
  import {ShieldCheck,ShieldAlert,Lock,RefreshCw,ExternalLink,FileOutput,Activity} from '@lucide/svelte'
  import {call,events} from './rpc'
 
- type AuditRow={id:string,utc:string,kind:string,section:string,count:number,bytes:number,status:string,reversible:boolean,detail:string,undoKey:string|null}
+ type AuditRow={id:string,utc:string,kind:string,section:string,count:number,bytes:number,status:string,reversible:boolean,detail:string,undoKey:string|null,undoKeys:string[]}
  type TrustStatus={
    runtime:{fileGuardAcl:boolean,resourceFilterInstalled:boolean,nonAdmin:boolean,mode:string}|null,
    auto:boolean,update?:UpdateInfo,
@@ -173,6 +173,16 @@
  }
  const auditRows=$derived((status?.audit??[]).filter(row=>(!section||section===(row.section??'other'))&&
    (!auditStatus||auditStatus===auditState(row))&&(!days||Date.parse(row.utc)>=Date.now()-days*86400000)))
+ let pruneDays=$state(90)
+ async function pruneAudit(){
+   if(busy)return
+   busy='trust.auditPrune'
+   try {
+     const count=await call<number>('trust.auditPrune',{days:pruneDays})
+     status=await call<TrustStatus>('trust.status')
+     exportMsg=t('Removed')+' · '+count
+   }catch{exportMsg=t('Cancelled or invalid settings')}finally{busy=''}
+ }
  async function exportAudit(format:string){
    if(busy)return
    busy='trust.export';exportMsg=''
@@ -384,13 +394,22 @@
     <select aria-label={t('Status')} bind:value={auditStatus}><option value="">{t('All')}</option>{#each ['ok','partial-failure','failed','restored'] as key}<option>{key}</option>{/each}</select>
     <select aria-label={t('days')} bind:value={days}><option value={0}>{t('All')}</option>{#each [7,30,90] as n}<option value={n}>{n} {t('days')}</option>{/each}</select>
   </div>
+  <div class="bar" data-audit-retention>
+   <span>{status.audit.filter(row=>Date.parse(row.utc)<Date.now()-pruneDays*86400000).length} · {pruneDays} {t('days')}</span>
+   <select aria-label={t('days')} bind:value={pruneDays}><option value={90}>90</option><option value={180}>180</option></select>
+   <button disabled={!!busy} onclick={pruneAudit}>{t('Remove')} · {t('History')}</button>
+  </div>
   <div class="audit-list">
    {#each auditRows as row (row.id)}
     <div class="audit-row">
      <small>{new Date(row.utc).toLocaleString(document.documentElement.lang)}</small>
      <span class="tag">{row.kind}</span>
      <span>{auditState(row)}</span>
-     {#if row.reversible}<button onclick={()=>onUndo(row.undoKey??undefined)}>{t('Undo Center')}</button>{:else}<span>{t('Direct')}</span>{/if}
+     {#if (row.undoKeys?.length??0)>1}
+      <details><summary>{t('Undo Center')} · {row.undoKeys.length}</summary>
+       {#each row.undoKeys as key,i}<button onclick={()=>onUndo(key)}>{t('Undo Center')} #{i+1}</button>{/each}
+      </details>
+     {:else if row.reversible}<button onclick={()=>onUndo(row.undoKeys?.[0]??row.undoKey??undefined)}>{t('Undo Center')}</button>{:else}<span>{t('Direct')}</span>{/if}
      <b>{row.bytes>0?size(row.bytes):row.count+' ×'}</b>
 
     </div>

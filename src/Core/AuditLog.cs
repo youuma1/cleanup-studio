@@ -18,6 +18,7 @@ public sealed class AuditEntry {
     public bool Reversible {get;set;}
     public string Detail {get;set;}
     public string UndoKey {get;set;}
+    public string[] UndoKeys {get;set;}
 }
 
 public sealed record SavingsSummary(
@@ -90,6 +91,7 @@ internal sealed class AuditLogStore {
         Status=PrivacyPolicy.Status(e.Status),
         Reversible=e.Reversible,
         UndoKey=SafeLink(e.UndoKey),
+        UndoKeys=Links(e),
         Detail=string.IsNullOrEmpty(e.Detail)?"":"••••"
     };
 
@@ -98,19 +100,20 @@ internal sealed class AuditLogStore {
         bool reversible,string detail):IDisposable {
         int count;
         long bytes;
-        string status,undoKey;
+        string status;
+        readonly HashSet<string> groups=new(StringComparer.Ordinal);
         internal QuarantineStore Track(QuarantineStore store){
             store.OnMoved=entry=>{
                 Record(entry.SizeBytes);
                 var group=QuarantineStore.GroupKey(entry);
-                if(reversible&&undoKey==null)undoKey=Link("vault",group.Key);
+                if(reversible)groups.Add(group.Key);
             };
             return store;
         }
         internal void Record(long size){count++;bytes+=size;}
         internal void Complete(bool partial=false)=>status=partial?"partial":"ok";
         internal void Finish(int completed,long size,string result){count=completed;bytes=size;status=result;}
-        public void Dispose()=>log.Append(kind,count,bytes,status??(token.IsCancellationRequested?"cancelled":count>0?"partial":"failed"),reversible,detail,undoKey);
+        public void Dispose()=>log.Append(kind,count,bytes,status??(token.IsCancellationRequested?"cancelled":count>0?"partial":"failed"),reversible,detail,undoKeys:groups.Count==0?null:groups.Select(key=>Link("vault",key)).ToArray());
     }
 
     internal bool LastWriteFailed {get;private set;}
@@ -119,10 +122,11 @@ internal sealed class AuditLogStore {
         new(this,kind,token,reversible,detail);
 
     internal static string SafeLink(string key)=>key is {Length:64}&&key.All(char.IsAsciiHexDigit)?key:null;
+    internal static string[] Links(AuditEntry e)=>(e.UndoKeys??[]).Prepend(e.UndoKey).Where(k=>SafeLink(k)!=null).Distinct(StringComparer.Ordinal).ToArray();
     internal static string Link(string kind,string key)=>Convert.ToHexString(
         System.Security.Cryptography.SHA256.HashData(Utf8.GetBytes(kind+"|"+key)));
 
-    internal void Append(string kind,int count,long bytes,string status,bool reversible,string detail="",string undoKey=null){
+    internal void Append(string kind,int count,long bytes,string status,bool reversible,string detail="",string undoKey=null,string[] undoKeys=null){
         if(string.IsNullOrWhiteSpace(kind))return;
         var entry=new AuditEntry{
             Id=Guid.NewGuid().ToString("N"),
@@ -133,6 +137,7 @@ internal sealed class AuditLogStore {
             Status=string.IsNullOrWhiteSpace(status)?"ok":status,
             Reversible=reversible,
             UndoKey=undoKey,
+            UndoKeys=undoKeys,
             Detail=SanitizeDetail(detail)
         };
         try{
@@ -146,24 +151,37 @@ internal sealed class AuditLogStore {
             var list=new List<AuditEntry>();
             if(existing!=null){
                 FileGuard.ValidateSettingsFile(existing);
-                if(existing.Stream.Length>0&&existing.Stream.Length<=MaxBytes){
-                    try{list=JsonSerializer.Deserialize<List<AuditEntry>>(existing.Stream)??new List<AuditEntry>();}
-                    catch{list=new List<AuditEntry>();}
-                }
+                if(existing.Stream.Length>MaxBytes)throw new IOException("Audit history limit");
+                if(existing.Stream.Length>0)list=JsonSerializer.Deserialize<List<AuditEntry>>(existing.Stream)??throw new InvalidDataException();
             }
             list.Add(entry);
-            if(list.Count>MaxEntries)list=list.Skip(list.Count-MaxEntries).ToList();
             string json=JsonSerializer.Serialize(list);
-            while(Utf8.GetByteCount(json)>MaxBytes&&list.Count>1){
-                list.RemoveAt(0);
-                json=JsonSerializer.Serialize(list);
-            }
+            if(list.Count>MaxEntries||Utf8.GetByteCount(json)>MaxBytes)throw new IOException("Audit history limit");
             AppSettings.WriteText(path,json,Utf8,existing,settings:true);
             LastWriteFailed=false;
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException){
             LastWriteFailed=true;
             System.Diagnostics.Trace.TraceWarning("AuditLog append skipped: {0}",ex.GetType().Name);
         }
+    }
+
+    internal static bool CanPrune(AuditEntry entry,DateTime cutoff)=>
+        entry is {Reversible:false,UndoKey:null}&&(entry.UndoKeys==null||entry.UndoKeys.Length==0)&&
+        entry.Kind is "update-check" or "system-update" or "uninstall" or "purge" or "close" or "migration"&&
+        entry.Status is "ok" or "completed" or "failed" or "cancelled"&&
+        DateTime.TryParseExact(entry.Utc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var utc)&&utc<cutoff;
+
+    internal int Prune(int days,IReadOnlySet<string> confirmed,DateTime now){
+        if(days is not (90 or 180))throw new ArgumentOutOfRangeException(nameof(days));
+        using var guard=FileGuard.LockSettings(dir);
+        using var file=AppSettings.OpenExisting(path,true);
+        if(file==null)return 0;
+        FileGuard.ValidateSettingsFile(file);
+        if(file.Stream.Length>MaxBytes)throw new InvalidDataException();
+        var rows=JsonSerializer.Deserialize<List<AuditEntry>>(file.Stream)??throw new InvalidDataException();
+        int removed=rows.RemoveAll(row=>row!=null&&confirmed.Contains(row.Id)&&CanPrune(row,now.AddDays(-days)));
+        if(removed>0)AppSettings.WriteText(path,JsonSerializer.Serialize(rows),Utf8,file,true);
+        return removed;
     }
 
     static string SanitizeDetail(string value){

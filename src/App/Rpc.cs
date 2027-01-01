@@ -236,6 +236,7 @@ internal static class Rpc {
                     envIds.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "dev.venvRestore":
                 Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
+            case "trust.auditPrune":Require(count==1&&p.GetProperty("days").GetInt32() is 90 or 180);break;
             case "trust.referenceRemove":
                 Require(count==3&&p.GetProperty("kind").GetString() is "github" or "venv"&&
                     p.GetProperty("index").GetInt32() is >=0 and <1000&&
