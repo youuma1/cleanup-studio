@@ -21,7 +21,8 @@ internal sealed partial class Shell {
             prefs.ThemeMode??"System",prefs.Language??"auto",false,prefs.Privacy,
             prefs.CleanupProfile??"Basic",prefs.Selections??[[],[],[],[]],
             prefs.QuarantineTtlDays,prefs.LowDiskThresholdPercent,prefs.MinimizeToTray,prefs.CheckUpdatesOnStartup,
-            rules,marks,pins,skipped,gh,policies.Select(r=>new SettingsBackup.UpdatePolicy(r.Manager,r.Id,r.Version,r.Reason,r.ReviewOn)).ToArray());
+            rules,marks,pins,skipped,gh,policies.Select(r=>new SettingsBackup.UpdatePolicy(r.Manager,r.Id,r.Version,r.Reason,r.ReviewOn)).ToArray(),
+            StoredReferences.ExportRoots(AppSettings.AppDataDirectory(Workflow.Local)));
     }
 
     sealed record BookmarkRow(string id,string name,string path,bool stale);
@@ -86,11 +87,12 @@ internal sealed partial class Shell {
     }
     object Settings(){
         editor=new Exclusions(Workflow.Local,home);
-        return new JObj {["hidePhotos"]=prefs.HidePhotos,["watch"]=TaskSchedulerClient.Watch(),["last"]=TaskSchedulerClient.LastSample(),["ttl"]=prefs.QuarantineTtlDays,["threshold"]=prefs.LowDiskThresholdPercent,["accent"]=prefs.UseSystemAccent,["tray"]=prefs.MinimizeToTray,
-            ["profile"]=prefs.ScheduleProfile??"Basic",["time"]=prefs.ScheduleTime??"09:00",["schedule"]=prefs.Schedule??"Off",["portable"]=AppSettings.IsPortable,
+        return SettingsWire(prefs,editor,TaskSchedulerClient.Watch(),TaskSchedulerClient.LastSample(),AppSettings.IsPortable);
+    }
+    internal static object SettingsWire(AppSettings.SettingsData prefs,Exclusions editor,string watch,string last,bool portable)=>new JObj {["hidePhotos"]=prefs.HidePhotos,["watch"]=watch,["last"]=last,["ttl"]=prefs.QuarantineTtlDays,["threshold"]=prefs.LowDiskThresholdPercent,["accent"]=prefs.UseSystemAccent,["tray"]=prefs.MinimizeToTray,
+            ["profile"]=prefs.ScheduleProfile??"Basic",["time"]=prefs.ScheduleTime??"09:00",["schedule"]=prefs.Schedule??"Off",["portable"]=portable,
             ["recovery"]=editor.State!=ExclusionStorageState.Ready,["recoveryToken"]=editor.State==ExclusionStorageState.Recovery?editor.RecoveryToken:null,
             ["rules"]=editor.TypedRules.Select(x=>new JObj {["kind"]=x.Kind.ToString(),["path"]=x.Path})};
-    }
     async Task<object> Extra(Request req,CoreWebView2WebMessageReceivedEventArgs e,CancellationToken token){
         var p=req.Data;
         string S(string key)=>p.GetProperty(key).GetString();

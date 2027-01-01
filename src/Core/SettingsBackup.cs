@@ -50,7 +50,8 @@ internal static class SettingsBackup {
         [property: JsonPropertyName("pinnedPackages")] string[] PinnedPackages,
         [property: JsonPropertyName("skippedVersions")] Dictionary<string,string> SkippedVersions,
         [property: JsonPropertyName("githubReleases")] string[] GitHubReleases,
-        [property:JsonPropertyName("updatePolicies")] UpdatePolicy[] UpdatePolicies=null);
+        [property:JsonPropertyName("updatePolicies")] UpdatePolicy[] UpdatePolicies=null,
+        [property:JsonPropertyName("venvRoots")] string[] VenvRoots=null);
 
     internal sealed record DiffRow(
         [property: JsonPropertyName("field")] string Field,
@@ -116,7 +117,9 @@ internal static class SettingsBackup {
             input.MinimizeToTray,
             input.CheckUpdatesOnStartup,
             rules,bookmarks,pins,skipped,gh,(input.UpdatePolicies??[]).Where(ValidPolicy).Take(256)
-                .Select(p=>privacy?p with {Reason=null}:p).ToArray());
+                .Select(p=>privacy?p with {Reason=null}:p).ToArray(),
+            privacy?[]:(input.VenvRoots??[]).Take(64).Where(r=>r is {Length:>0 and <=1024}&&
+                FileGuard.IsAbsoluteDrivePath(r)&&CleanValue(r,1024)==r&&!HasSecret(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
     }
 
     internal static string Serialize(Payload input,bool privacy)=>
@@ -136,7 +139,7 @@ internal static class SettingsBackup {
         if(parsed.LowDiskThresholdPercent is <5 or >50)
             throw new InvalidDataException("Invalid lowDiskThresholdPercent.");
         if((parsed.CustomRules?.Length??0)>64||(parsed.DiskBookmarks?.Length??0)>32||
-           (parsed.PinnedPackages?.Length??0)>256||(parsed.GitHubReleases?.Length??0)>64)
+           (parsed.PinnedPackages?.Length??0)>256||(parsed.GitHubReleases?.Length??0)>64||(parsed.VenvRoots?.Length??0)>64)
             throw new InvalidDataException("Backup collection exceeds safety limits.");
         if(parsed.UpdatePolicies is { } policies&&(policies.Length>256||!policies.All(ValidPolicy)))
             throw new InvalidDataException("Invalid update policy.");
@@ -164,6 +167,7 @@ internal static class SettingsBackup {
         Add("pinnedPackages",(current.PinnedPackages?.Length??0).ToString(CultureInfo.InvariantCulture),(incoming.PinnedPackages?.Length??0).ToString(CultureInfo.InvariantCulture));
         Add("skippedVersions",(current.SkippedVersions?.Count??0).ToString(CultureInfo.InvariantCulture),(incoming.SkippedVersions?.Count??0).ToString(CultureInfo.InvariantCulture));
         Add("updatePolicies",(current.UpdatePolicies?.Length??0).ToString(CultureInfo.InvariantCulture),(incoming.UpdatePolicies?.Length??0).ToString(CultureInfo.InvariantCulture));
+        Add("venvRoots",(current.VenvRoots?.Length??0).ToString(CultureInfo.InvariantCulture),(incoming.VenvRoots?.Length??0).ToString(CultureInfo.InvariantCulture));
         Add("githubReleases",(current.GitHubReleases?.Length??0).ToString(CultureInfo.InvariantCulture),(incoming.GitHubReleases?.Length??0).ToString(CultureInfo.InvariantCulture));
         return rows.ToArray();
     }

@@ -66,6 +66,10 @@ internal static class StoredReferences {
         AppSettings.WriteText(path,JsonSerializer.Serialize(kept),new UTF8Encoding(false),file,true);
         return true;
     }
+    internal static string[] ExportRoots(string directory){
+        using var file=AppSettings.OpenExisting(Path.Combine(directory,Name("venv")),false);
+        return Read(file).EnumerateArray().Where(x=>x.ValueKind==JsonValueKind.String).Select(x=>x.GetString()).Take(64).ToArray();
+    }
     internal static void RememberRoot(string directory,string path){
         if(RootState(path)!="valid")return;
         using var guard=FileGuard.LockSettings(directory);
