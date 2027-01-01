@@ -153,7 +153,7 @@ internal static class StorageBench {
         Array.Sort(times);Array.Sort(bytes);
         process.Refresh();
         long allocation=bytes[bytes.Length/2];
-        long ceiling=name switch{"AI"=>82_000_000,"Disk50"=>56_000,"Disk100kNonZeroWarm"=>23_500_000,_=>0};
+        long ceiling=name switch{"AI"=>78_000_000,"Disk50"=>56_000,"Disk100kNonZeroWarm"=>23_500_000,_=>0};
         if(ceiling>0&&Path.GetTempPath().Length<=53&&allocation>ceiling)
             Console.WriteLine($"WARN {name} allocation {allocation} exceeds {ceiling} bytes at the standard fixture path length");
         Console.WriteLine($"{name} n={expected} min_ms={times[0]:F2} median_ms={times[times.Length/2]:F2} p95_ms={times[^1]:F2} alloc={bytes[bytes.Length/2]} gen0={GC.CollectionCount(0)-collections} handles={handles}->{process.HandleCount} process_peak={process.PeakWorkingSet64}");
