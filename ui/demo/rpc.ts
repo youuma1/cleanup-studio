@@ -189,15 +189,15 @@ function decorateDemoRow<T extends Record<string,any>>(row:T){
 const undoEntries=[
  {id:'u-reg',name:'Example Editor',utc:ago(.2),kind:'reg'},
  {id:'u-history',name:'AI Radar · 2',utc:ago(.4),kind:'history'},
- {id:'u-vault',name:'Archive-19.zip',utc:ago(1),kind:'vault'},
+ {id:'u-vault',undoKey:'demo-vault-link',name:'Archive-19.zip',utc:ago(1),kind:'vault'},
  {id:'u-tweak',name:'Show file extensions',utc:ago(2),kind:'tweak'},
  {id:'u-start',name:'Orbit Launcher',utc:ago(3),kind:'startup',enabled:false}
 ]
 const auditEntries=[
  {id:'aud-purge',utc:ago(.5),kind:'quarantine',count:1,bytes:4*GB,status:'ok',reversible:false,detail:'purge'},
  {id:'aud-app',utc:ago(.8),kind:'uninstall',count:1,bytes:2*GB,status:'ok',reversible:false,detail:'Sample app'},
- {id:'aud-1',utc:ago(1),kind:'ai',count:2,bytes:14*GB,status:'ok',reversible:true,detail:'2 duplicate models'},
- {id:'aud-2',utc:ago(4),kind:'cleanup',count:3,bytes:6*GB,status:'ok',reversible:true,detail:'3 categories'}
+ {id:'aud-1',undoKey:'demo-missing-link',utc:ago(1),kind:'ai',count:2,bytes:14*GB,status:'ok',reversible:true,detail:'2 duplicate models'},
+ {id:'aud-2',undoKey:'demo-vault-link',utc:ago(4),kind:'cleanup',count:3,bytes:6*GB,status:'ok',reversible:true,detail:'3 categories'}
 ]
 function recordAudit(kind:string,count:number,bytes:number,reversible=true,detail=''){
  if(bytes>0||count>0)auditEntries.unshift({id:'aud-'+(auditEntries.length+1),utc:ago(0),kind,count,bytes,status:'ok',reversible,detail})
@@ -625,6 +625,8 @@ async function dispatch(method:string,p:Params){
  case 'hub.networkDiag':return {hosts:{exists:true,sizeBytes:1024,activeEntries:2,duplicateHosts:0,commentLines:18,anomalyCount:0,truncated:false,hostsIcsExists:false},proxy:{envProxySet:false,envProxyVars:[],winInetEnabled:false,winInetAutoConfig:false,winInetAutoConfigScheme:'',credentialsDetected:false},dnsGuidance:'Read-only status. Inspect or flush DNS only manually via ipconfig /displaydns or ipconfig /flushdns.'}
  case 'trust.bundleDiff':return {schemaVersion:1,summaryChanged:true,changes:[{section:'settings-redacted.json',key:'theme',before:'Dark',after:'Light'}],sourceChanges:[{section:'sources.json',key:'WinGet',before:'Found',after:'TimedOut'}],auditCountDelta:2}
  case 'trust.auditScript':return true
+ case 'trust.references':return [{kind:'github',index:0,state:'corrupt',token:'sample',removable:true},{kind:'venv',index:1,state:'duplicate',token:'sample',removable:false}]
+ case 'trust.referenceRemove':return false
  case 'trust.selfCheck':return [
   {key:'settings',state:'valid',bytes:4096,count:14,resettable:false},
   {key:'registry',state:'valid',bytes:1200,count:3,resettable:false},
@@ -803,7 +805,7 @@ async function dispatch(method:string,p:Params){
     return true
    })()
  }
- case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:auditEntries.map(e=>({...e,section:['cleanup','ai','quarantine','startup','rules','updates','registry'].includes(e.kind)?e.kind:'other',detail:prefs.privacy?'••••':e.detail}))}
+ case 'trust.status':return {runtime:null,auto:autoUpdates,update:lastUpdate,version:prefs.version,repoSlug:'youuma1/cleanup-studio',audit:auditEntries.map(e=>({...e,undoKey:'undoKey' in e?e.undoKey:null,section:['cleanup','ai','quarantine','startup','rules','updates','registry'].includes(e.kind)?e.kind:'other',detail:prefs.privacy?'••••':e.detail}))}
  default:return simulated()
  }
 }
