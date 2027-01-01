@@ -61,7 +61,7 @@ with sync_playwright() as pw:
 
         def capture(name, focus=None):
             if lang != 'en' or '--screenshots' not in sys.argv or name not in (
-                'updates','startup-diff','self-diagnostics','shell-new'
+                'updates','self-diagnostics','shell-new'
             ):
                 return
             page.emulate_media(forced_colors='none')
@@ -122,7 +122,14 @@ with sync_playwright() as pw:
 
         click('Apps')
         click('Updates')
+        sweep('[data-due]')
         capture('updates')
+        page.locator('[data-due] button').click()
+        expect(page.locator('[data-review]')).to_have_count(2)
+        sweep('[data-review]')
+        page.locator('[data-review] button').first.click()
+        expect(page.locator('[data-review]')).to_have_count(1)
+        click('Updates')
         policy = page.locator('[data-update-policy]').first
         policy.locator('xpath=ancestor::details').locator('summary').click()
         policy.locator('input').fill('Compatibility')
@@ -185,7 +192,7 @@ with sync_playwright() as pw:
         expect(shell).to_contain_text('Example Writer.lnk')
         sweep('[data-shell-new]')
         capture('shell-new','[data-shell-new]')
-        shell.get_by_role('button',name=labels['Disable'],exact=True).click()
+        shell.get_by_role('button',name=labels['Disable'],exact=True).first.click()
         expect(shell.get_by_role('button',name=labels['Undo Center'])).to_be_visible()
 
         click('Disk Space')
@@ -215,7 +222,7 @@ with sync_playwright() as pw:
         sweep('.dup-dock')
         capture('duplicates', '.dup-dock')
         page.close()
-        print('PASS Sprint 14–17 panels', lang, flush=True)
+        print('PASS Sprint 14–18 panels', lang, flush=True)
     print('Minimum contrast by theme', {key: round(value, 3) for key, value in stats.items()})
     print('PASS', len(LANGS)*len(THEMES)*len(SIZES)*len(SCALES), 'browser configurations per panel group')
     browser.close()
