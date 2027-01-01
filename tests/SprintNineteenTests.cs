@@ -19,6 +19,8 @@ internal static class SprintNineteenTests {
             foreach(char c in new[]{'\u202e','\u2067','\u200f','\u0001','\r','\n','\0'})
                 check(AuthenticodeVerifier.CatalogName(['A',c,'\0'],3)==null,"Catalog publisher rejects U+"+((int)c).ToString("X4"));
             check(AuthenticodeVerifier.CatalogName(new char[512],513)==null,"Catalog truncated long name");
+            check(CleanupStudio.Program.Preflight(["--sig-check","relative.exe"],()=>throw new InvalidOperationException())==2,
+                "Signature diagnostics reject relative paths before portable settings initialization");
             var now=new DateTime(2026,1,1,12,0,0,DateTimeKind.Utc);
             File.WriteAllText(Path.Combine(root.FullName,"disk-bookmarks.json"),JsonSerializer.Serialize(new System.Collections.Generic.Dictionary<string,string>{{"a",root.FullName},{"b",Path.Combine(root.FullName,"missing")}}));
             File.WriteAllText(Path.Combine(root.FullName,"github-tracked.json"),"""[{"Repo":"sample/project"},{"Repo":"https://canary@example.test/secret"}]""");
