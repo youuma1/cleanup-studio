@@ -59,7 +59,7 @@ internal static class Cli {
             if(args.Contains("--json"))Console.WriteLine(JsonSerializer.Serialize(rows));
             else foreach(var row in rows)Console.WriteLine(FormattableString.Invariant($"{row.Key}\t{row.State}\t{row.Count}\t{row.Bytes}"));
         }
-        return rows.Any(r=>r.State=="corrupt")?3:rows.Any(r=>r.State=="unavailable")?4:0;
+        return rows.Any(r=>r.State is "corrupt" or "hash-mismatch"||r.State=="missing"&&r.Count>0)?3:rows.Any(r=>r.State=="unavailable")?4:0;
     }
 
     internal static int Run(string[] args,string snapshotRoot=null,QuarantineStore quarantineOverride=null,Inputs inputs=null){

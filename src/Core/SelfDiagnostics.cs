@@ -36,6 +36,7 @@ internal static class SelfDiagnostics {
 
     static Row Read(string path,string key,JsonValueKind shape,string collection,DateTime now,CancellationToken cancel=default){
         long bytes=0;
+        int count=0;
         try{
             using var file=FileGuard.OpenRegularRead(path);
             bytes=file.Stream.Length;
@@ -55,7 +56,7 @@ internal static class SelfDiagnostics {
                 return new(key,"corrupt",bytes,0,false);
             if(collection!=null&&(!root.TryGetProperty(collection,out root)||root.ValueKind is not (JsonValueKind.Array or JsonValueKind.Object)))
                 return new(key,"corrupt",bytes,0,IsCache(key));
-            int count=root.ValueKind==JsonValueKind.Array?root.GetArrayLength():root.EnumerateObject().Count();
+            count=root.ValueKind==JsonValueKind.Array?root.GetArrayLength():root.EnumerateObject().Count();
             if(key=="vault"){
                 // Manifest accounting only. Never open quarantined payloads.
                 if(root.ValueKind!=JsonValueKind.Array)return new(key,"corrupt",bytes,0,false);
@@ -67,11 +68,11 @@ internal static class SelfDiagnostics {
                 return new(key,Integrity(Path.GetDirectoryName(path),key,root,cancel),bytes,count,false);
             return new(key,"valid",bytes,count,IsCache(key)&&File.GetLastWriteTimeUtc(file.Stream.SafeFileHandle)<now.AddDays(-1));
         }catch(Exception e) when(e is JsonException or FormatException or InvalidOperationException or System.Xml.XmlException or ArgumentException or KeyNotFoundException or OverflowException){
-            return new(key,"corrupt",bytes,0,IsCache(key));
+            return new(key,"corrupt",bytes,count,IsCache(key));
         }
         catch(Exception e) when(IsIo(e)){
             bool missing=e is FileNotFoundException or DirectoryNotFoundException or System.ComponentModel.Win32Exception {NativeErrorCode:2 or 3};
-            return new(key,missing?"missing":"unavailable",bytes,0,false);
+            return new(key,missing?"missing":"unavailable",bytes,count,false);
         }
     }
 
@@ -88,6 +89,7 @@ internal static class SelfDiagnostics {
                 using var lease=FileGuard.HoldDirectory(Path.GetDirectoryName(path),reportPathErrors:true);
                 var attr=File.GetAttributes(FileGuard.NativePath(path));
                 if((attr&FileAttributes.ReparsePoint)!=0||attr.HasFlag(FileAttributes.Directory)!=item.GetProperty("IsDirectory").GetBoolean())return "corrupt";
+                if(!attr.HasFlag(FileAttributes.Directory)&&new FileInfo(FileGuard.NativePath(path)).Length!=item.GetProperty("SizeBytes").GetInt64())return "corrupt";
             }
             return "valid";
         }
@@ -98,12 +100,18 @@ internal static class SelfDiagnostics {
             if(key=="relocations"){
                 if(!Digest(value.GetProperty("ManifestSha256").GetString())||value.GetProperty("FileCount").GetInt32()<1||
                     value.GetProperty("TotalBytes").GetInt64()<0||value.GetProperty("Stage").GetString() is not ("verified" or "linked" or "committed"))return "corrupt";
+                string source=value.GetProperty("SourcePath").GetString();
+                if(!FileGuard.IsAbsoluteDrivePath(source)||!LeftoverScanner.IsFixedReadyDrive(source))return "corrupt";
                 foreach(string field in new[]{"TargetPath","BackupPath"}){
                     var local=value.GetProperty(field).GetString();
                     if(field=="BackupPath"&&local==null&&value.GetProperty("Stage").GetString()=="committed")continue;
                     if(!FileGuard.IsAbsoluteDrivePath(local)||!LeftoverScanner.IsFixedReadyDrive(local))return "corrupt";
                     using var lease=FileGuard.HoldDirectory(local,reportPathErrors:true);
                 }
+                using var parent=FileGuard.HoldDirectory(Path.GetDirectoryName(source),reportPathErrors:true);
+                if(!FileGuard.TryReadJunctionTarget(source,out var resolved))return FileGuard.PathExists(source)?"corrupt":"missing";
+                if(!string.Equals(FileGuard.StripExtendedPrefix(resolved).TrimEnd('\\'),
+                    FileGuard.StripExtendedPrefix(value.GetProperty("TargetPath").GetString()).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))return "corrupt";
                 continue;
             }
             bool task=key=="tasks";
