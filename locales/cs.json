@@ -1253,5 +1253,11 @@
   "Review reminder": "Připomenutí kontroly",
   "Review reminder due": "Čas na kontrolu",
   "days": "dní",
-  "Disable": "Zakázat"
+  "Disable": "Zakázat",
+  "Windows catalog signature (publisher unavailable offline)": "Podpis katalogu Windows (vydavatel offline nedostupný)",
+  "Hash mismatch": "Neshoda otisku",
+  "{0} reminders due": "Připomínky ke kontrole: {0}",
+  "Clear reminder": "Zrušit připomínku",
+  "Extend": "Prodloužit",
+  "Remove restriction": "Zrušit omezení"
 }

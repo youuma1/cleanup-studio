@@ -109,9 +109,11 @@ internal sealed partial class Shell {
                 string key=LeftoverScanner.ShellNewPrefix+ext+LeftoverScanner.ShellNewSuffix;
                 using var preview=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key);
                 if(LeftoverScanner.ReadShellValue(preview,ext) is not {} snapshot)return (true,false);
-                if(!Ask($"{L.T("Disable")} · {".reg"}\nHKCU\\{key} · {snapshot.Kind} · {L.T("High")}\n{snapshot.Value}"))throw new OperationCanceledException();
+                if(!Ask($"{L.T("Disable")} · {".reg"}\nHKCU\\{key} · {snapshot.Kind} · {L.T("High confidence")}\n{snapshot.Value}"))throw new OperationCanceledException();
                 return (true,await Task.Run(()=>BackupAndRemoveHkcuRemnant(new Remnant(key,snapshot.Value,snapshot.Kind,"shellnew"),token),token));
             }
+            case "hub.due":
+                return (true,await Task.Run(()=>updateIgnores.Load().Count(r=>UpdateIgnoreStore.ReviewDue(r.ReviewOn,DateOnly.FromDateTime(DateTime.UtcNow))),token));
             case "hub.sendTo":
                 return (true,prefs.Privacy?Array.Empty<LeftoverScanner.SendToRow>():await Task.Run(()=>LeftoverScanner.InspectSendTo(
                     Environment.GetFolderPath(Environment.SpecialFolder.SendTo),token),token));

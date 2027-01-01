@@ -13,7 +13,7 @@ internal sealed partial class Shell {
             ["protectedData"]=b.ProtectedDataPresent
         };
 
-    internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Preview, Footprint, Move, Toggle, Pin, Skip, Unpin, Remove }
+    internal enum HubAction { Rollback, Show, Copy, Export, Import, Update, Uninstall, Preview, Footprint, Move, Toggle, Pin, Skip, Review, Unpin, Remove }
     internal sealed record HubPlan(Guid Id,long ExpiresAtMs,HubAction Action,object[] Rows){
         internal bool IsExpired(long nowMs)=>ExpiresAtMs<=nowMs;
         internal static bool TryParseAction(string raw,out HubAction action){
@@ -30,6 +30,7 @@ internal sealed partial class Shell {
                 case "move":action=HubAction.Move;return true;
                 case "toggle":action=HubAction.Toggle;return true;
                 case "pin":action=HubAction.Pin;return true;
+                case "review":action=HubAction.Review;return true;
                 case "skip":action=HubAction.Skip;return true;
                 case "unpin":action=HubAction.Unpin;return true;
                 case "remove":action=HubAction.Remove;return true;
@@ -51,6 +52,7 @@ internal sealed partial class Shell {
             HubAction.Move=>rows.All(r=>r is ScanEntry or DeadShortcutEntry or Remnant),
             HubAction.Toggle=>rows.Length==1&&rows[0] is StartupItem {CanToggle:true,IsCritical:false},
             HubAction.Pin=>rows.Length==1&&rows[0] is Package,
+            HubAction.Review=>rows is [UpdateIgnoreRule],
             HubAction.Skip=>rows.Length==1&&rows[0] is Package pkg&&!string.IsNullOrWhiteSpace(pkg.Available),
             HubAction.Unpin=>rows.Length==1&&rows[0] is PinnedPackage or UpdateIgnoreRule or Package,
             HubAction.Remove=>rows.All(r=>r is StoreApp),
@@ -584,9 +586,14 @@ internal sealed partial class Shell {
             }).ToArray()};
         }
         bool hasPolicy=p.TryGetProperty("reason",out var policyReason);
-        if(hasPolicy&&action is not (HubAction.Pin or HubAction.Skip))throw new InvalidOperationException();
+        if(hasPolicy&&action is not (HubAction.Pin or HubAction.Skip or HubAction.Review))throw new InvalidOperationException();
         string reason=hasPolicy&&!prefs.Privacy?policyReason.GetString():null;
         int reviewDays=hasPolicy?p.GetProperty("reviewDays").GetInt32():0;
+        if(action==HubAction.Review){
+            if(!hasPolicy)throw new FormatException();
+            await Task.Run(()=>updateIgnores.Review((UpdateIgnoreRule)rows.Single(),reviewDays),token);
+            return true;
+        }
         if(action==HubAction.Skip){
             var pkg=(Package)rows.Single();
             await Task.Run(()=>updateIgnores.Set(pkg,pkg.Available,reason,reviewDays),token);

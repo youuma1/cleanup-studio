@@ -232,8 +232,10 @@
   return classifyChange(x)!=='unknown'||![x.installed,x.available].every(v=>/^[vV=]?[0-9]+(?:[.][0-9]+){1,3}$/.test(v!.trim()))
  }
  const startupMatch=(x:Row,k:string)=>(!hideMicrosoft||!x.isMicrosoft)&&(k==='all'||(k==='tasks'?x.source==='ScheduledTask':k==='ext'?x.source==='BrowserExtension':k==='shell'?x.source==='ShellExtension':k==='critical'?x.critical:k==='broken'?x.broken:k==='unsigned'?x.sig==='unsigned'||x.sig==='invalid':k==='on'?x.on:!x.on))
+ let dueCount=$state(0),dueOnly=$state(false)
  const visible=$derived.by(()=>{
   const list=matched.filter(x=>{
+   if(tab==='pins'&&dueOnly)return !!x.reviewDue
    if(tab==='winget'){
     if(extended&&(isManual(x)!==manual||(source&&source!==x.manager)))return false
     if(excludeMlSdk&&x.riskTag==='ml-sdk')return false
@@ -316,6 +318,8 @@
  async function load(key:string){
   reset(key);checkedAt=null;source='';manual=false;batches=[];missing=[];planned=[];if(key==='tweaks')return
   loading=true
+  if(key!=='pins')dueOnly=false
+  if(key==='winget')dueCount=await call<number>('hub.due')
   if(key==='winget'&&extended)return scanCenter()
   const result=await call<Row[]|Listing>('hub.list',{tab:key,unknown})
   if(Array.isArray(result))rows=result
@@ -689,6 +693,7 @@
  onMount(()=>{void open(mode).then(flushPending)})
 </script>
 <div class="heading"><h1>{mode==='apps'?t('Apps'):labels[mode]}</h1>
+ {#if tab==='pins'&&dueOnly}<button onclick={()=>dueOnly=false}>{t('Review reminder due')} · {t('Reset')}</button>{/if}
  {#if tabs.length}
   <div class="segmented hub-tabs">{#each tabs as key}
    <button disabled={!!busy} class={{active:key===tab||key==='winget'&&wing}} aria-pressed={key===tab||key==='winget'&&wing} onclick={()=>open(key)} aria-label={labels[key]}>{labels[key]}{#if key==='winget'&&tab==='winget'&&data?.state!=='missing'&&data?.state!=='error'} · {actionable.length}{/if}</button>
@@ -696,6 +701,7 @@
  {/if}
  {#if tab==='winget'}
     <div class="wg-summary-actions">
+     {#if dueCount}<span data-due><button disabled={!!busy} onclick={()=>{dueOnly=true;open('pins')}}>{t('{0} reminders due',dueCount)}</button></span>{/if}
      <button class="scope" disabled={!!busy} aria-pressed={extended} onclick={center}>{extended?t('WinGet only'):t('Scan all sources')}</button>
      <details {@attach attachMenu} class="more">
       <summary aria-label={t('Settings')}>•••</summary>
@@ -1368,7 +1374,12 @@
     {:else}
      <button class="row-btn danger-subtle" onclick={()=>act('uninstall',[x.id])}><Trash2/>{t('Uninstall')}</button>
     {/if}
-   {:else if tab==='pins'}{#if x.policyReason||x.reviewOn}<small>{x.policyReason??''} {x.reviewOn??''} {x.reviewDue?t('Review reminder due'):''}</small>{/if}<button class="row-btn" onclick={()=>act('unpin',[x.id])}><PinOff/>{t('Unpin')}</button>
+   {:else if tab==='pins'}{#if x.policyReason||x.reviewOn}<small>{x.policyReason??''} {x.reviewOn??''} {x.reviewDue?t('Review reminder due'):''}</small>{/if}
+     {#if x.local&&x.reviewDue}<span data-review>
+      <button onclick={()=>act('review',[x.id],false,{reason:'',reviewDays:0})}>{t('Clear reminder')}</button>
+      {#each [14,30,90] as days}<button onclick={()=>act('review',[x.id],false,{reason:'',reviewDays:days})}>{t('Extend')} · {days} {t('days')}</button>{/each}
+     </span>{/if}
+     <button class="row-btn" onclick={()=>act('unpin',[x.id])}><PinOff/>{t(x.local?'Remove restriction':'Unpin')}</button>
    {:else if tab==='history'}{x.on?t('Success'):t('Failed')}
     {#if x.reversible}<button disabled={!!busy} onclick={()=>act('update',[x.id])}>{t('Undo')} · {x.available}</button>{/if}
     {#if !privacy&&x.rollbackCmd}<button type="button" class="row-btn" disabled={!!busy} title={x.rollbackCmd} onclick={()=>copyText(x.rollbackCmd!)}><FileOutput/>{t('Copy command')}</button>{/if}

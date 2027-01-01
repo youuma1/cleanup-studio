@@ -1253,5 +1253,11 @@
   "Review reminder": "見直しの通知",
   "Review reminder due": "見直しの時期です",
   "days": "日",
-  "Disable": "無効にする"
+  "Disable": "無効にする",
+  "Windows catalog signature (publisher unavailable offline)": "Windows カタログ署名（オフラインでは発行元を取得できません）",
+  "Hash mismatch": "ハッシュ不一致",
+  "{0} reminders due": "要確認のリマインダー {0} 件",
+  "Clear reminder": "リマインダーを解除",
+  "Extend": "延長",
+  "Remove restriction": "制限を解除"
 }

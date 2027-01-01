@@ -130,7 +130,7 @@ internal static class Rpc {
                 break;
             }
             case "hub.shellNew.disable":Require(count==1&&LeftoverScanner.ShellNewValueAllowed(p.GetProperty("extension").GetString(),false,1,0,true));break;
-            case "hub.sendTo":case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.deadAssociations":case "hub.packageConfig":case "hub.shellNew":case "hub.savings":case "hub.networkDiag":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
+            case "hub.due":case "hub.sendTo":case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.deadAssociations":case "hub.packageConfig":case "hub.shellNew":case "hub.savings":case "hub.networkDiag":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
             case "hub.healthSnapshotSave":
                 Require(count==0||(count==1&&p.TryGetProperty("label",out var hl)&&hl.GetString()?.Length is <=80));break;
             case "hub.healthSnapshotDiff":
@@ -143,7 +143,7 @@ internal static class Rpc {
             case "hub.managed":case "hub.reveal":
                 Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "hub.prepare":
-                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "preview" or "footprint" or "pin" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
+                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "preview" or "footprint" or "pin" or "review" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
                 var items=p.GetProperty("ids");
                 Require(items.GetArrayLength() is >0 and <=10000&&items.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "vault.inspect":

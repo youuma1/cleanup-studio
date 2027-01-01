@@ -1253,5 +1253,11 @@
   "Review reminder": "Review reminder",
   "Review reminder due": "Review reminder due",
   "days": "days",
-  "Disable": "Disable"
+  "Disable": "Disable",
+  "Windows catalog signature (publisher unavailable offline)": "Windows catalog signature (publisher unavailable offline)",
+  "Hash mismatch": "Hash mismatch",
+  "{0} reminders due": "{0} reminders due",
+  "Clear reminder": "Clear reminder",
+  "Extend": "Extend",
+  "Remove restriction": "Remove restriction"
 }

@@ -1253,5 +1253,11 @@
   "Review reminder": "Recordatorio de revisión",
   "Review reminder due": "Revisión pendiente",
   "days": "días",
-  "Disable": "Desactivar"
+  "Disable": "Desactivar",
+  "Windows catalog signature (publisher unavailable offline)": "Firma de catálogo de Windows (editor no disponible sin conexión)",
+  "Hash mismatch": "El hash no coincide",
+  "{0} reminders due": "{0} recordatorios pendientes",
+  "Clear reminder": "Quitar recordatorio",
+  "Extend": "Ampliar",
+  "Remove restriction": "Quitar restricción"
 }

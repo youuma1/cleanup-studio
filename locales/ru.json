@@ -1253,5 +1253,11 @@
   "Review reminder": "Напоминание о проверке",
   "Review reminder due": "Пора перепроверить",
   "days": "дн.",
-  "Disable": "Отключить"
+  "Disable": "Отключить",
+  "Windows catalog signature (publisher unavailable offline)": "Подписано каталогом Windows (издатель недоступен офлайн)",
+  "Hash mismatch": "Хеш не совпадает",
+  "{0} reminders due": "Пора перепроверить напоминания · {0}",
+  "Clear reminder": "Сбросить напоминание",
+  "Extend": "Продлить",
+  "Remove restriction": "Снять ограничение"
 }

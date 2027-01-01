@@ -524,6 +524,17 @@ internal sealed class UpdateIgnoreStore {
         });
     }
 
+    internal void Review(UpdateIgnoreRule expected,int days){
+        if(days is not (0 or 14 or 30 or 90))throw new InvalidDataException();
+        Save(list=>{
+            var rule=list.SingleOrDefault(r=>r.Key.Equals(expected.Key,StringComparison.OrdinalIgnoreCase));
+            if(rule==null||rule.Utc!=expected.Utc||rule.ReviewOn!=expected.ReviewOn||rule.Version!=expected.Version)
+                throw new InvalidOperationException();
+            rule.ReviewOn=days==0?null:DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days);
+            rule.Utc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture);
+        });
+    }
+
     internal void Remove(string key){
         if(string.IsNullOrWhiteSpace(key))return;
         Save(list=>list.RemoveAll(r=>string.Equals(r.Key,key,StringComparison.OrdinalIgnoreCase)));

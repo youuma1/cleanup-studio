@@ -26,9 +26,9 @@
  type SelfRow={key:string,state:string,bytes:number,count:number,resettable:boolean}
  let selfRows=$state.raw<SelfRow[]|null>(null),selfNote=$state('')
  const selfLabels:Record<string,string>={settings:'Settings',rules:'Custom cleanup rules',startup:'Startup snapshots',health:'Health snapshots',
-  tweaks:'Tweaks',registry:'Undo Center',relocations:'Relocated models',updates:'Updates',duplicates:'Duplicates',vault:'Quarantine',disk:'Disk snapshots'}
+  tweaks:'Tweaks',tasks:'Scheduled tasks',registry:'Undo Center',relocations:'Relocated models',updates:'Updates',duplicates:'Duplicates',vault:'Quarantine',disk:'Disk snapshots'}
  function selfState(state:string){
-  return t(state==='valid'?'Valid':state==='missing'?'Missing':state==='corrupt'?'Corrupt':'Unavailable')
+  return t(state==='hash-mismatch'?'Hash mismatch':state==='valid'?'Valid':state==='missing'?'Missing':state==='corrupt'?'Corrupt':'Unavailable')
  }
  async function exportAuditScript(){
   if(busy)return

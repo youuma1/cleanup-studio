@@ -139,6 +139,7 @@ export async function perform(action:string,ids:string[],keepers?:string[]){
 
 let plan:string[]=[],cleanupDirect=false,aiDirect=false,hubAction=''
 const wingetUpdated=new Set<string>()
+const reminders=new Set(['Writer','Viewer'])
 const localIgnores=new Map<string,{version:string,name:string,manager:string,id:string}>()
 const extraPackages=[
  ['npm','@example/agent','1.2.0','1.3.0'],['pnpm','biome','1.9.3','1.9.4'],['uv','ruff','0.12.1','0.12.2'],['pip','httpx','0.27.0','0.28.1'],
@@ -248,7 +249,8 @@ async function dispatch(method:string,p:Params){
  case 'boot.exportCurrent':case 'boot.export':return true
  case 'hub.sendTo':return [{name:'Example Writer.lnk',signature:'Signed',publisher:'Example Software'}]
  case 'hub.shellNew.disable':return true
- case 'hub.shellNew':return [{extension:'.example',kind:'NullFile',canDisable:true,signature:null,publisher:null}]
+ case 'hub.due':return reminders.size
+ case 'hub.shellNew':return [...['Command','Data','FileName'].map((kind,i)=>({extension:'.sample'+i,kind,canDisable:true,signature:i?null:'Signed',publisher:i?null:'Example Software'})),{extension:'.example',kind:'NullFile',canDisable:true,signature:null,publisher:null}]
  case 'boot.drift':return boots.some(d=>d.startsWith('!'))||location.search.includes('drift')
    ?{status:'ready',added:2,removed:0,changed:1}:{status:'missing',added:0,removed:0,changed:0}
  case 'boot.driftDiff':return [{name:'Example Sync',source:'HkcuRun',change:'Changed',before:false,after:true},
@@ -472,6 +474,7 @@ async function dispatch(method:string,p:Params){
  case 'hub.execute':{
    const action=hubAction,ids=plan
    hubAction='';plan=[]
+   if((action==='review'||action==='unpin')&&reminders.delete(ids[0]))return true
    if(action==='rollback'){
      const target=undoEntries.find(x=>available(x)&&ids.includes(x.id))
      if(!target)return {status:'missing'}
@@ -623,6 +626,9 @@ async function dispatch(method:string,p:Params){
  case 'trust.auditScript':return true
  case 'trust.selfCheck':return [
   {key:'settings',state:'valid',bytes:4096,count:14,resettable:false},
+  {key:'registry',state:'valid',bytes:1200,count:3,resettable:false},
+  {key:'tasks',state:'hash-mismatch',bytes:1024,count:1,resettable:false},
+  {key:'relocations',state:'missing',bytes:800,count:1,resettable:false},
   {key:'health',state:'valid',bytes:8120,count:3,resettable:false},
   {key:'disk',state:'valid',bytes:81600,count:6,resettable:false},
   {key:'vault',state:'valid',bytes:410*MB,count:12,resettable:false},
@@ -696,6 +702,7 @@ async function dispatch(method:string,p:Params){
     return {worker:'winget',checkedAt:new Date().toISOString(),state:rows.length?'updates':'current',partial:false,rows}
    }
    if(p.tab==='pins')return {worker:'winget',rows:[
+     ...Array.from(reminders).map((id,i)=>({id,name:'Example '+id,info:'Scoop · '+id,manager:'Scoop',local:true,reviewDue:true,reviewOn:'2026-03-01',ignoredVersion:i?'3.2':null})),
      {id:'p0',name:'Orbit Launcher',info:'Orbit.Launcher · 2.8.*',manager:'WinGet',local:false},
      ...Array.from(localIgnores.entries()).map(([key,r])=>({id:'local-pin:'+key,name:r.name,info:r.manager+' · '+r.id+(r.version?' · '+r.version:''),manager:r.manager,local:true}))
    ]}

@@ -1253,5 +1253,11 @@
   "Review reminder": "Rappel de vérification",
   "Review reminder due": "Vérification à faire",
   "days": "jours",
-  "Disable": "Désactiver"
+  "Disable": "Désactiver",
+  "Windows catalog signature (publisher unavailable offline)": "Signature du catalogue Windows (éditeur indisponible hors ligne)",
+  "Hash mismatch": "Empreinte incorrecte",
+  "{0} reminders due": "{0} rappels à vérifier",
+  "Clear reminder": "Effacer le rappel",
+  "Extend": "Prolonger",
+  "Remove restriction": "Lever la restriction"
 }

@@ -1253,5 +1253,11 @@
   "Review reminder": "Prüferinnerung",
   "Review reminder due": "Prüfung fällig",
   "days": "Tage",
-  "Disable": "Deaktivieren"
+  "Disable": "Deaktivieren",
+  "Windows catalog signature (publisher unavailable offline)": "Windows-Katalogsignatur (Herausgeber offline nicht verfügbar)",
+  "Hash mismatch": "Hash stimmt nicht überein",
+  "{0} reminders due": "{0} fällige Erinnerungen",
+  "Clear reminder": "Erinnerung löschen",
+  "Extend": "Verlängern",
+  "Remove restriction": "Beschränkung aufheben"
 }

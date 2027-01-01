@@ -1253,5 +1253,11 @@
   "Review reminder": "复查提醒",
   "Review reminder due": "复查到期",
   "days": "天",
-  "Disable": "禁用"
+  "Disable": "禁用",
+  "Windows catalog signature (publisher unavailable offline)": "Windows 目录签名（离线时无法获取发布者）",
+  "Hash mismatch": "哈希不匹配",
+  "{0} reminders due": "有 {0} 条提醒需要复查",
+  "Clear reminder": "清除提醒",
+  "Extend": "延期",
+  "Remove restriction": "解除限制"
 }
