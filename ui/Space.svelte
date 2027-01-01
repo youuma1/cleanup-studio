@@ -529,7 +529,7 @@
     const step=['ArrowDown','ArrowRight'].includes(e.key)?1:['ArrowUp','ArrowLeft'].includes(e.key)?-1:0
     if(!step)return
     e.preventDefault()
-    const buttons=Array.from(e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button.item')??[])
+    const buttons=Array.from(e.currentTarget.closest('.xray-grid')?.querySelectorAll<HTMLButtonElement>('button.item')??[])
     buttons[(buttons.indexOf(e.currentTarget)+step+buttons.length)%buttons.length]?.focus()
    }} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
