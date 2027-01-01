@@ -77,7 +77,11 @@ Prefer to explore first? **[Open the offline interactive browser demo](https://y
 
 [System Storage & Readiness](docs/screenshots/system-readiness.png) · [Aggregate Share Card (path-free PNG)](docs/screenshots/share-card.png)
 
-The local preview adds offline SendTo signature review, reversible ShellNew actions, update policy reminders, an audit-script export, and a startup snapshot timeline and path-free diff exports, WinGet version comparisons in migration profiles, and a read-only `--self-check` command.
+In the local preview, **Security & Transparency → Cleanup Studio health** checks indexed registry and task backups, relocation links and quarantine metadata. The [read-only CLI check](docs/CLI.md) reports aggregate results. Resetting stale caches leaves rollback files intact.
+
+**Startup** shows offline signature details for SendTo and ShellNew targets. Eligible single-value user templates (`NullFile`, simple `FileName`, binary `Data` and narrowly scoped `Command`) require confirmation and a verified UTF-16 backup. Restore them in Undo Center. **Updates** lists due pin and skip reminders. Clear a reminder, extend it by 14, 30 or 90 days, or remove the local restriction. Reminders never expire a rule automatically.
+
+The preview also includes audit-script export, startup snapshot history with path-free comparisons and WinGet version checks in migration profiles.
 
 The local preview adds [Cleanup Studio health](docs/screenshots/self-diagnostics.png) for app data and obsolete caches, a Clean start comparison on the [dashboard](docs/screenshots/dashboard.png), and storage markers in the [treemap](docs/screenshots/disk-treemap.png). Source diagnostics identifies readable MSIX or standalone WinGet settings without starting WinGet.
 

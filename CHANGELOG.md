@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Verify indexed registry and task backups, model relocation junctions and quarantine metadata in app health and `--self-check`. Record task digests before applying a change.
+- Show offline Windows catalog signer details when available. Support confirmed backup and restore for eligible ShellNew file templates, binary data and commands.
+- Filter due update reminders and change review dates without reapplying package restrictions.
+- Remove remaining anonymous App payload types. Add RPC request inventory, an isolated Windows PowerShell audit run and a read-only pre-release check.
+
 - **Explorer and Startup:** review offline signature status for SendTo targets and ShellNew commands. Back up, disable and restore eligible per-user ShellNew `NullFile` entries. Export the difference between Clean start and current startup entries in JSON or Markdown.
 - **Update policies and audits:** add short reasons and 14-, 30- or 90-day review reminders to pins and skips. Settings backups export those policies. Security & Transparency exports a PowerShell 5.1 script for private diagnostic reports.
 
