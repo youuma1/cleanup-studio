@@ -94,6 +94,18 @@ internal static class RpcContractTests {
         };
     }
 
+    internal static void VerifyDuplicate(object response){
+        string path=Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\ui\duplicate-selection.ts");
+        string source=File.ReadAllText(path);
+        string Shape(string type){
+            var field=Regex.Match(source,$@"export type {type} = \{{([\s\S]*?)\}}").Groups[1].Value;
+            return "{"+string.Join(",",field.Split('\n',StringSplitOptions.RemoveEmptyEntries)
+                .Select(s=>s.Trim()).Where(s=>s.Length>0)
+                .Select(s=>s.Replace(" ","").Replace("?","").Replace("DuplicateRow",type=="DuplicateGroup"?Shape("DuplicateRow"):"DuplicateRow")))+"}";
+        }
+        MatchValue(JsonSerializer.SerializeToElement(response),Shape("DuplicateGroup"),"DuplicateGroup",false);
+    }
+
     internal static void Verify(string screen,string type,object response,bool allowEmptyArrays=false){
         string path=Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\ui",screen+".svelte");
         string declaration=File.ReadLines(path).Select(s=>s.Trim()).Single(s=>s.StartsWith($"type {type}=",StringComparison.Ordinal));

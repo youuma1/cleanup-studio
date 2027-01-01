@@ -85,6 +85,8 @@ void Reject(Action act,string name){
     }
     throw new Exception(name);
 }
+if(args is ["--localization"]){LocalizationTests.Run();return;}
+if(args is ["--s19"]){SprintNineteenTests.Run(Check);return;}
 if(args is ["--s18"]){SprintEighteenTests.Run(Check,Reject);return;}
 if(args.Length==2&&args[0]=="--screenshots"){
     Live.CaptureShowcase(args[1]);
@@ -264,6 +266,7 @@ ForecastTests.Run(sandbox);
 WorkspaceTests.Run(sandbox,Check,Reject);
 SprintSeventeenTests.Run(Check,Reject);
 SprintEighteenTests.Run(Check,Reject);
+SprintNineteenTests.Run(Check);
 FuzzAndBoundaryTests.Run(sandbox,Check);
 UpdateCenterProTests.Run(sandbox,Check,Reject);
 SprintEightTests.Run(sandbox,Check,Reject);
