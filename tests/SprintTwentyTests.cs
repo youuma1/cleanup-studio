@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Cryptography.Pkcs;
 using System.Text.Json;
 using CleanupStudio;
 
@@ -96,6 +97,18 @@ internal static class SprintTwentyTests {
             check(!chain.Build(cert),"Synthetic expired and untrusted certificate does not verify");
             check(chain.ChainStatus.Any(x=>x.Status.HasFlag(X509ChainStatusFlags.NotTimeValid)),"Synthetic certificate expiration detected");
             check(chain.ChainStatus.Any(x=>x.Status.HasFlag(X509ChainStatusFlags.UntrustedRoot)||x.Status.HasFlag(X509ChainStatusFlags.PartialChain)),"Synthetic root is untrusted");
+            using var secondKey=RSA.Create(2048);
+            var secondRequest=new CertificateRequest("CN=Cleanup Studio fixture signer",secondKey,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+            using var secondCert=secondRequest.CreateSelfSigned(now.AddDays(-1),now.AddDays(1));
+            var signed=new SignedCms(new ContentInfo(new byte[]{1,2,3}));
+            signed.ComputeSignature(new CmsSigner(cert),silent:true);
+            signed.ComputeSignature(new CmsSigner(secondCert),silent:true);
+            var decoded=new SignedCms();
+            decoded.Decode(signed.Encode());
+            decoded.CheckSignature(verifySignatureOnly:true);
+            check(decoded.SignerInfos.Count==2,"Synthetic CMS round-trips two verified signatures without OS trust");
+            check(decoded.SignerInfos.Cast<SignerInfo>().Select(s=>s.Certificate.Thumbprint).Distinct().Count()==2,
+                "Multiple signatures retain independent signer certificates");
             string cn=cert.GetNameInfo(X509NameType.SimpleName,false);
             check(cn.Length>64&&AuthenticodeVerifier.CatalogName((cn+'\0').ToCharArray(),(uint)(cn.Length+1))==null,"Real certificate CN bidi rejected by publisher parser");
         }finally{temp.Delete(true);}
