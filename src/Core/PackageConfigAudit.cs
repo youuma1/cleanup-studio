@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Xml;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace CleanupStudio;
@@ -31,7 +32,8 @@ internal static class PackageConfigAudit {
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){return "";}
     }
 
-    internal static ManagerConfigSummary[] InspectLocal(bool privacy){
+    internal static ManagerConfigSummary[] InspectLocal(bool privacy,CancellationToken token=default){
+        token.ThrowIfCancellationRequested();
         var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var common=Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         var profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -48,8 +50,8 @@ internal static class PackageConfigAudit {
         }
         return [
             winget,
-            ParseChocolateyConfig(ReadLocal(Path.Combine(choco,@"config\chocolatey.config")),CacheBytes(Path.Combine(choco,"cache"))),
-            InspectScoop(scoop,privacy)
+            ParseChocolateyConfig(ReadLocal(Path.Combine(choco,@"config\chocolatey.config")),CacheBytes(Path.Combine(choco,"cache"),token)),
+            InspectScoop(scoop,privacy,token)
         ];
     }
 
@@ -85,7 +87,7 @@ internal static class PackageConfigAudit {
                     if(parsed&&root.TryGetProperty(key,out var group)&&group.ValueKind==JsonValueKind.Object)
                         flags.Add(key+" = "+group.EnumerateObject().Count().ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
-            }catch(JsonException){}
+            }catch(JsonException e){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
         }
         var sources=new List<string>();
         // Only accept the narrow sequence emitted by WinGet. Never return user-provided strings.
@@ -146,7 +148,8 @@ internal static class PackageConfigAudit {
         }
     }
 
-    internal static ManagerConfigSummary InspectScoop(string scoopRoot,bool privacy=false){
+    internal static ManagerConfigSummary InspectScoop(string scoopRoot,bool privacy=false,CancellationToken token=default){
+        token.ThrowIfCancellationRequested();
         if(string.IsNullOrWhiteSpace(scoopRoot)||!Directory.Exists(scoopRoot)||!FileGuard.SafeDirectory(scoopRoot))
             return new("Scoop",false,[],0,false);
         var buckets=new List<string>();
@@ -154,25 +157,27 @@ internal static class PackageConfigAudit {
         if(Directory.Exists(bucketsDir)&&FileGuard.SafeDirectory(bucketsDir)){
             try{
                 foreach(string d in Directory.EnumerateDirectories(bucketsDir).Take(32)){
+                    token.ThrowIfCancellationRequested();
                     string name=Path.GetFileName(d);
                     buckets.Add(privacy&&name is not ("main" or "extras" or "versions" or "nerd-fonts")?
                         "#"+(buckets.Count+1).ToString(System.Globalization.CultureInfo.InvariantCulture):
                         SupportBundle.ScrubSecrets(SupportDiagnostics.DisplayLine(name)));
                 }
-            }catch(Exception e) when(e is IOException or UnauthorizedAccessException){}
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
         }
-        return new("Scoop",true,buckets.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray(),CacheBytes(Path.Combine(scoopRoot,"cache")),false);
+        return new("Scoop",true,buckets.OrderBy(x=>x,StringComparer.OrdinalIgnoreCase).ToArray(),CacheBytes(Path.Combine(scoopRoot,"cache"),token),false);
     }
 
-    static long CacheBytes(string cacheDir){
+    static long CacheBytes(string cacheDir,CancellationToken token){
         long cacheBytes=0;
         if(Directory.Exists(cacheDir)&&FileGuard.SafeDirectory(cacheDir)){
             try{
                 foreach(string f in Directory.EnumerateFiles(cacheDir).Take(512)){
+                    token.ThrowIfCancellationRequested();
                     var item=new FileInfo(f);
                     if((item.Attributes&FileAttributes.ReparsePoint)==0)cacheBytes+=item.Length;
                 }
-            }catch(Exception e) when(e is IOException or UnauthorizedAccessException){}
+            }catch(Exception e) when(e is IOException or UnauthorizedAccessException){System.Diagnostics.Debug.WriteLine(e.GetType().Name);}
         }
         return cacheBytes;
     }

@@ -147,7 +147,7 @@ internal sealed partial class Shell {
             case "hub.deadAssociations.remove":
                 return (true,await RemoveAssociationActions(p.GetProperty("ids").EnumerateArray().Select(i=>i.GetGuid()).ToArray(),token));
             case "hub.packageConfig":
-                return (true,await Task.Run(()=>PackageConfigAudit.InspectLocal(prefs.Privacy),token));
+                return (true,await Task.Run(()=>PackageConfigAudit.InspectLocal(prefs.Privacy,token),token));
             case "hub.savings":
                 return (true,await Task.Run(()=>AuditLogStore.SummarizeSavings(new AuditLogStore(Workflow.Local).Load(false)),token));
             case "hub.networkDiag":

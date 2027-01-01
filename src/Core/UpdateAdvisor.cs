@@ -487,7 +487,10 @@ internal sealed class UpdateIgnoreStore {
                 .Select(g=>g.Last())
                 .Take(MaxRules)
                 .ToArray();
-        }catch{return [];}
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception){
+            System.Diagnostics.Debug.WriteLine(e.GetType().Name);
+            return [];
+        }
     }
 
     internal static bool Matches(UpdateIgnoreRule rule,Package pkg){
