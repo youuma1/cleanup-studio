@@ -14,6 +14,15 @@ internal static class RpcContractTests {
         var schemas=Regex.Matches(File.ReadAllText(Path.Combine(app,"Rpc.cs")),"case \"([\\w.]+)\"")
             .Select(m=>m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         check(registered.Count>=162&&registered.SetEquals(schemas),"Every bridge handler has an explicit case-sensitive request contract");
+        // Whole response shapes only. Variant-based hub.list/prepare and trust.status
+        // have tested members, but are left in the pending count.
+        string[] strict=["boot.timeline","dev.venvMove","env.install","filters.list","filters.remove","filters.save",
+            "hub.deadAssociations","hub.networkDiag","hub.packageConfig","hub.pathAudit","hub.savings","hub.sendTo","hub.shellNew",
+            "settings","trust.references","trust.selfCheck","tweaks.execute"];
+        string[] service=["cancel","queue.pause","queue.resume","ready"];
+        check(strict.Concat(service).Distinct(StringComparer.Ordinal).Count()==strict.Length+service.Length&&
+            strict.Concat(service).All(registered.Contains),"RPC response inventory entries belong to registered methods");
+        Console.WriteLine($"RPC responses: {strict.Length}/{registered.Count} structured; {service.Length} no-payload service; {registered.Count-strict.Length-service.Length} pending");
         foreach(string method in registered){
             var fields=JsonSerializer.SerializeToElement(Parameters(method)).EnumerateObject().ToDictionary(x=>x.Name,x=>x.Value);
             string Request(string name)=>JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method=name,@params=fields});
@@ -40,6 +49,7 @@ internal static class RpcContractTests {
         Guid id=Guid.Parse("d2c773af-defe-4632-80f3-75746942bec7");
         Guid[] ids=[id];
         return method switch{
+            "trust.auditPrune"=>new{days=90},
             "trust.referenceRemove"=>new{kind="github",index=0,token=new string('A',64)},
             "cancel"=>new{operationId=1},
             "disk.diff"=>new{a=id,b=Guid.NewGuid()},
@@ -109,7 +119,9 @@ internal static class RpcContractTests {
 
     internal static void Verify(string screen,string type,object response,bool allowEmptyArrays=false){
         string path=Path.Combine(AppContext.BaseDirectory,@"..\..\..\..\ui",screen+".svelte");
-        string declaration=File.ReadLines(path).Select(s=>s.Trim()).Single(s=>s.StartsWith($"type {type}=",StringComparison.Ordinal));
+        if(screen=="Hub"&&type is "ManagerConfig" or "QueuePreview")
+            path=Path.Combine(Path.GetDirectoryName(path),"hub-contracts.ts");
+        string declaration=File.ReadLines(path).Select(s=>s.Trim().Replace("export type ","type ",StringComparison.Ordinal)).Single(s=>s.StartsWith($"type {type}=",StringComparison.Ordinal));
         string shape=declaration.Split('=',2)[1];
         if(screen=="Environment"&&type=="QueueReport"){
             string result=File.ReadLines(path).Select(s=>s.Trim()).Single(s=>s.StartsWith("type QueueResult=",StringComparison.Ordinal));

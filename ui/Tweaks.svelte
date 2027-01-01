@@ -6,6 +6,7 @@
  import {labelsFor,tweakIds} from './labels'
  import {searchMatcher} from './command-search'
  import TweakPreview from './TweakPreview.svelte'
+ type ExecuteResult={done:number,results:{id:string,status:string}[]}
  type Change={path:string,kind:string,now:string,next:string,before:string}
  type Preview={id:string,conflict?:boolean,diff:Change[]|null}
  type Row=Preview & {category:string,scope:string,refresh:string,user:string,machine:string,on:boolean,saved:boolean,
@@ -172,7 +173,7 @@
   dialog.close()
   return run(async()=>{
    try{
-    const {done,results}=await call<{done:number,results:{id:string,status:string}[]}>('tweaks.execute',{planId:plan!.planId,confirmed:true})
+    const {done,results}=await call<ExecuteResult>('tweaks.execute',{planId:plan!.planId,confirmed:true})
     notice=t('Completed')+' · '+done+' / '+results.length
     for(const {id,status} of results){
      if(['ok','retained'].includes(status)&&rows.some(x=>x.id===id&&x.refresh==='ExplorerRefresh'))refresh=true

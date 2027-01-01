@@ -20,7 +20,7 @@ if(args is ["--renderer-live"] or ["--renderer-smoke"] or ["--renderer-soak"]){
     try{
         using var process=System.Diagnostics.Process.GetCurrentProcess();
         Console.WriteLine($"RENDERER isolated baseline handles={process.HandleCount}");
-        if(args[0]=="--renderer-soak")Live.SoakRenderer(isolated.FullName,90);
+        if(args[0]=="--renderer-soak")Live.SoakRenderer(isolated.FullName,120);
         else Live.Run(isolated.FullName,args[0]=="--renderer-smoke");
         process.Refresh();
         Console.WriteLine($"RENDERER isolated shutdown handles={process.HandleCount}");
@@ -86,6 +86,7 @@ void Reject(Action act,string name){
     throw new Exception(name);
 }
 if(args is ["--localization"]){LocalizationTests.Run();return;}
+if(args is ["--s21"]){SprintTwentyOneTests.Run(Check);return;}
 if(args is ["--s20"]){SprintTwentyTests.Run(Check);return;}
 if(args is ["--s19"]){SprintNineteenTests.Run(Check);return;}
 if(args is ["--s18"]){SprintEighteenTests.Run(Check,Reject);return;}
@@ -269,6 +270,7 @@ SprintSeventeenTests.Run(Check,Reject);
 SprintEighteenTests.Run(Check,Reject);
 SprintNineteenTests.Run(Check);
 SprintTwentyTests.Run(Check);
+SprintTwentyOneTests.Run(Check);
 FuzzAndBoundaryTests.Run(sandbox,Check);
 UpdateCenterProTests.Run(sandbox,Check,Reject);
 SprintEightTests.Run(sandbox,Check,Reject);

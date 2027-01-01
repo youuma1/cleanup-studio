@@ -37,8 +37,9 @@ internal sealed partial class Shell {
             rows=tweaks.Execute(plan,prefs.Privacy,WindowsBuild.Current(),token)),token);
         int done=rows.Count(x=>x.Status is "ok" or "unchanged" or "retained");
         auditLog.Append("tweak",done,0,done==rows.Length?"ok":"failed",true,plan.Undo?"undo":"apply");
-        return new JObj{["done"]=done,["results"]=rows.Select(x=>new JObj{["id"]=x.Id,["status"]=x.Status})};
+        return TweakResultWire(done,rows);
     }
+    internal static object TweakResultWire(int done,TweakHistoryStore.Result[] rows)=>new JObj{["done"]=done,["results"]=rows.Select(x=>new JObj{["id"]=x.Id,["status"]=x.Status})};
     async Task<object> TweakRpc(Request req,CancellationToken token){
         var p=req.Data;
         string[] Ids()=>p.GetProperty("ids").EnumerateArray().Select(i=>i.GetString()).ToArray();

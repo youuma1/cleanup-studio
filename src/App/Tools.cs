@@ -116,12 +116,13 @@ internal sealed partial class Shell {
             var x=members[0];
             var summary=QuarantineStore.Summarize(members);
             bool Old(int days)=>summary.OlderThan(days,vaultAsOf);
-            rows[i-offset]=new JObj {["id"]=id,["name"]=x.OriginalPath,["kind"]=x.Kind,["grouped"]=!string.IsNullOrEmpty(x.GroupId),
-                ["bytes"]=summary.TotalBytes,["count"]=summary.Count,["files"]=summary.Files,["date"]=summary.OldestUtc,
-                ["expired"]=Old(prefs.QuarantineTtlDays),["old14"]=Old(14),["old30"]=Old(30)};
+            rows[i-offset]=VaultWire(id,x,summary,Old(prefs.QuarantineTtlDays),Old(14),Old(30));
         }
         return new JObj {["entries"]=rows,["unresolved"]=vaultUnresolved,["scanId"]=vaultScan,["total"]=vaultOrder.Length};
     }
+    internal static object VaultWire(Guid id,QuarantineEntry x,QuarantineSummary summary,bool expired,bool old14,bool old30)=>new JObj {["id"]=id,["name"]=x.OriginalPath,["kind"]=x.Kind,["grouped"]=!string.IsNullOrEmpty(x.GroupId),
+                ["bytes"]=summary.TotalBytes,["count"]=summary.Count,["files"]=summary.Files,["date"]=summary.OldestUtc,
+                ["expired"]=expired,["old14"]=old14,["old30"]=old30};
     string target;
     Guid targetId;
     ToolPlan pending;
