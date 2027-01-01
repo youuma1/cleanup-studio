@@ -98,7 +98,7 @@ internal static class SystemUpdatesTests {
             "Hub update plans allow one system update at a time and never batch drivers");
         check(UpdateAdvisor.QueueRank(new Package { Manager = "WinGet", Installed = "1.2.3", Available = "1.2.4" }) == 0 &&
               UpdateAdvisor.QueueRank(new Package { Manager = "WinGet", Installed = "1.9.0", Available = "2.0.0" }) == 2 &&
-              UpdateAdvisor.QueueRank(new Package { Manager = "pipx", Installed = "1.0.0", Available = "" }) == 1,
+              UpdateAdvisor.QueueRank(new Package { Manager = "pipx", Installed = "1.0.0", Available = "" }) == 5,
             "Update queue ranks safe patch/minor updates before unknown and major upgrades");
         check(systemRow.Source == "Windows Update" && systemRow.Change == "system" &&
               driverRow.Source == "Drivers" && driverRow.Change == "system" &&

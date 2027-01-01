@@ -14,7 +14,7 @@
  type DeadAssociation={id:string,kind:string,name:string,subKey:string,targetPath:string,eligible:boolean,command:string}
  type AssociationRemoval={removed:number,skipped:number}
  type ManagerConfig={manager:string,detected:boolean,sources:string[],cacheBytes:number,secretsRedacted:boolean,settings:string[],sourcesAvailable:boolean,installMode:string}
- type ShellNewRow={extension:string,kind:string,canDisable:boolean,signature:string|null,publisher:string|null}
+ type ShellNewRow={extension:string,kind:string,canDisable:boolean,signature:string|null,publisher:string|null,reason:string|null}
  type SendToRow={name:string,signature:string,publisher:string|null}
  let sendTo=$state<SendToRow[]|null>(null),shellNewUndo=$state(false)
  let shellNew=$state<ShellNewRow[]|null>(null)
@@ -585,10 +585,17 @@
   menu?.removeAttribute('open')
   void act(action,[id],false,{reason,reviewDays})
  }
+ type QueuePreview={order:{manager:string,name:string}[],snapshots:string[],commands:string[],freeBytes:number}
+ let queuePreview=$state<QueuePreview|null>(null)
  async function act(action:string,ids=selection.map(x=>x.id),single=false,policy?:{reason:string,reviewDays:number}){
   if(!ids.length||ids.some(id=>id.startsWith('cached:')))return
   if(busy||confirmation?.open)return
   if(action==='update'){
+   queuePreview=null
+   if(ids.length>1){
+    await run(async()=>{queuePreview=await call<QueuePreview>('hub.prepare',{action,ids,preview:true})})
+    if(!queuePreview)return
+   }
    const wanted=new Set(ids)
    confirmRows=rows.filter(x=>wanted.has(x.id))
    if(extended||!single||confirmRows.length!==1||confirmRows[0].system||confirmRows[0].pinsUnknown||confirmRows[0].pinned||confirmRows[0].running||!['minor','patch'].includes(classifyChange(confirmRows[0]))||!known(confirmRows[0].installed)||!known(confirmRows[0].available)){
@@ -740,10 +747,21 @@
   {#if confirmRows.some(x=>x.riskTag==='ml-sdk')}<p class="wg-warn" role="alert">{t('Heavy ML/SDK packages selected. A pre-update snapshot will be saved automatically.')}</p>{/if}
   {#if confirmRows.some(x=>x.kind==='driver')}<p class="wg-warn" role="alert">{t('Driver updates can affect system stability. Install only when you know this device needs it.')}</p>{/if}
   {#if confirmRows.some(x=>x.system&&x.requiresAdmin)}<p class="wg-warn">{t('Windows will ask for administrator approval. One UAC prompt will appear.')}</p>{/if}
+  {#if queuePreview}
+   <section data-queue-preview>
+    <strong>{t('Execution plan')}</strong>
+    <p>{t('Free space')} · {size(queuePreview.freeBytes)}</p>
+    {#if queuePreview.commands?.length}<button type="button" onclick={()=>copyText(queuePreview?.commands.join('\n')??'')}>{t('Copy commands')}</button>{/if}
+    {#if confirmRows.some(row=>row.running)}<p class="wg-warn">{t('Running')}</p>{/if}
+    <ol>{#each queuePreview.order as step}<li>{step.manager} · {step.name}</li>{/each}</ol>
+    {#if queuePreview.snapshots.length}<p>{t('Snapshots')} · {queuePreview.snapshots.join(' · ')}</p>{/if}
+   </section>
+  {/if}
   {#each confirmRows as x}
    {const ch=$derived(classifyChange(x))}
    <p>{mask(x.name)} · {x.source} · {x.installed}{x.available?' → '+x.available:''}
     {#if ch==='major'||ch==='minor'||ch==='patch'} <span class={['pill-badge',{warn:ch==='major'}]}>{changeLabel(ch)}</span>{/if}
+    {#if x.depRisk&&x.depRisk.level!=='none'} <span class="pill-badge warn">{t(x.depRisk.reason)}</span>{/if}
     {#if x.duplicateOf} <span class="pill-badge">{t('Duplicate of {0}',x.duplicateOf)}</span>{/if}
     {#if x.pinsUnknown}<span class="pill-badge">{t('Pinned')} · {t('Unknown')}</span>{:else if x.pinned} <span class="pill-badge">{x.ignoredVersion?t('Skipped {0}',x.ignoredVersion):t('Pinned')}</span>{/if}
    </p>
@@ -1118,7 +1136,7 @@
    <summary>{'ShellNew / SendTo'}</summary>
    <button disabled={!!busy} onclick={()=>run(async()=>{shellNew=await call<ShellNewRow[]>('hub.shellNew');sendTo=await call<SendToRow[]>('hub.sendTo')})}>{t('Check')}</button>
    {#if shellNew}<p role="status">{shellNew.length}</p>
-    {#each shellNew as row}<p>{row.extension} · {row.kind}{#if row.signature} · {t(row.signature)} {row.publisher??''}{/if}
+    {#each shellNew as row}<p>{row.extension} · {row.kind}{#if row.reason} · {t(row.reason)}{/if}{#if row.signature} · {t(row.signature)} {row.publisher??''}{/if}
      {#if row.canDisable}<button disabled={!!busy} onclick={()=>run(async()=>{
       if(await call<boolean>('hub.shellNew.disable',{extension:row.extension})){
        shellNewUndo=true;shellNew=await call<ShellNewRow[]>('hub.shellNew')

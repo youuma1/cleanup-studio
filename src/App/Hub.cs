@@ -181,7 +181,7 @@ internal sealed partial class Shell {
             });
         return list.ToArray();
     }
-    static object PackageRow(Package x,Guid id,IReadOnlyDictionary<string,UpdateIgnoreRule> ignores=null,
+    internal static object PackageRow(Package x,Guid id,IReadOnlyDictionary<string,UpdateIgnoreRule> ignores=null,
         IReadOnlyDictionary<string,string> duplicates=null,IReadOnlySet<string> running=null,IEnumerable<string> siblingNames=null){
         UpdateIgnoreRule rule=ignores!=null&&ignores.TryGetValue(x.Key,out var r)&&UpdateIgnoreStore.Matches(r,x)?r:null;
         bool localPin=rule!=null;
@@ -497,6 +497,16 @@ internal sealed partial class Shell {
             var items=ids.Select(id=>hubItems[id]).ToArray();
             if(!HubPlan.TryParseAction(p.GetProperty("action").GetString(),out var parsedAction))throw new FormatException();
             if(!HubPlan.ValidRows(parsedAction,items))throw new InvalidOperationException();
+            if(p.TryGetProperty("preview",out _)){
+                var queue=items.OfType<Package>().OrderBy(UpdateAdvisor.QueueRank).ToArray();
+                var managers=queue.Select(x=>x.Manager).ToHashSet(StringComparer.Ordinal);
+                return new JObj{
+                    ["order"]=queue.Select((x,i)=>new JObj{["manager"]=x.Manager,["name"]=prefs.Privacy?PrivacyPolicy.Ordinal(i):SupportBundle.ScrubSecrets(SupportDiagnostics.MaskPaths(SupportDiagnostics.DisplayLine(x.Name??x.Id)))}).ToArray(),
+                    ["snapshots"]=new[]{("pip","pip freeze"),("npm","npm ls -g --depth=0"),("WinGet","winget export")}.Where(k=>managers.Contains(k.Item1)).Select(k=>k.Item2).ToArray(),
+                    ["commands"]=prefs.Privacy?Array.Empty<string>():queue.Select(UpdateAdvisor.PreviewCommand).Where(x=>x!=null).ToArray(),
+                    ["freeBytes"]=new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)).AvailableFreeSpace
+                };
+            }
             hubPlan=new HubPlan(Guid.NewGuid(),Environment.TickCount64+60000,parsedAction,items);
             return new JObj{["planId"]=hubPlan.Id};
         }

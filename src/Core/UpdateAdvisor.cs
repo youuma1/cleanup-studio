@@ -249,11 +249,26 @@ internal static class UpdateAdvisor {
         return result;
     }
 
+    internal static string PreviewCommand(Package pkg){
+        if(!UpdateSources.IsValidPackageId(pkg.Manager,pkg.Id)||!Regex.IsMatch(pkg.Id,@"\A(?:[a-zA-Z0-9]|@[a-zA-Z0-9])[a-zA-Z0-9._/-]*\z"))return null;
+        return pkg.Manager switch{
+            "WinGet" when WinGet.IsValidPackageId(pkg.Id)=>"winget upgrade --id "+pkg.Id+" --exact",
+            "npm" when Regex.IsMatch(pkg.Id,@"\A(?:@[a-zA-Z0-9._-]+/)?[a-zA-Z0-9][a-zA-Z0-9._-]*\z")=>"npm update -g -- "+pkg.Id,
+            "pip" when string.IsNullOrEmpty(pkg.Environment)=>"python -m pip install --upgrade -- "+pkg.Id,
+            _=>null
+        };
+    }
+
     internal static int QueueRank(Package pkg){
-        if(pkg==null)return 1;
+        if(pkg==null)return 20;
         if(pkg.Manager=="pip"&&string.Equals(pkg.Id,"pip",StringComparison.OrdinalIgnoreCase))return -1;
+        int tier=pkg.Manager switch{
+            "WinGet" or "Chocolatey"=>0,
+            "Scoop" or "Cargo" or "pipx" or "uv" or ".NET" =>4,
+            _=>8
+        };
         string change=ClassifyVersion(pkg.Installed,pkg.Available,pkg.Manager);
-        return change switch { "patch" or "minor" or "post"=>0, "major"=>2, _=>1 };
+        return tier+(change switch { "patch" or "minor" or "post"=>0, "major"=>2, _=>1 });
     }
 
     internal static bool MayNeedAdmin(Package pkg){
