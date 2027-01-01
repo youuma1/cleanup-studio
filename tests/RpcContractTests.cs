@@ -14,11 +14,30 @@ internal static class RpcContractTests {
         var schemas=Regex.Matches(File.ReadAllText(Path.Combine(app,"Rpc.cs")),"case \"([\\w.]+)\"")
             .Select(m=>m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         check(registered.Count>=162&&registered.SetEquals(schemas),"Every bridge handler has an explicit case-sensitive request contract");
-        // Whole response shapes only. Variant-based hub.list/prepare and trust.status
-        // have tested members, but are left in the pending count.
-        string[] strict=["boot.timeline","dev.venvMove","env.install","filters.list","filters.remove","filters.save",
+        // Strict outbound response schemas verified by RpcResponseMatrixTests + per-sprint contract suites.
+        string[] strict=[
+            // Existing (17)
+            "boot.timeline","dev.venvMove","env.install","filters.list","filters.remove","filters.save",
             "hub.deadAssociations","hub.networkDiag","hub.packageConfig","hub.pathAudit","hub.savings","hub.sendTo","hub.shellNew",
-            "settings","trust.references","trust.selfCheck","tweaks.execute"];
+            "settings","trust.references","trust.selfCheck","tweaks.execute",
+            // Batch A: Dashboard, System Health, Network, SelfDiagnostics, Boot (15)
+            "boot.compare","boot.drift","boot.driftDiff","hub.healthSnapshotDiff","hub.healthSnapshots","hub.healthSnapshotSave",
+            "hub.platform","trust.auditPrune","trust.auditScript","trust.bundleDiff","trust.diagnostics","trust.export",
+            "trust.referenceRemove","trust.resetCaches","trust.status",
+            // Batch B: Updates (Hub / Sources / ExecutionPlan) & Tools (17)
+            "duplicates.drop","duplicates.fromDisk","duplicates.pick","hub.deadAssociations.remove","hub.due",
+            "hub.github.add","hub.github.download","hub.github.list","hub.github.remove","hub.list","hub.pipCheck",
+            "hub.prepare","hub.shellNew.disable","tools.prepare","updates.auto","updates.copy","updates.install","updates.open","vault.count",
+            // Batch C: Disk X-Ray / Space, AI Radar, Dev Space (17)
+            "ai.rollback","ai.scan","dev.git","dev.venvRestore","dev.venvScan","disk.bookmarks","disk.bookmarks.add",
+            "disk.bookmarks.remove","disk.changes","disk.diff","disk.drives","disk.exclude","disk.exportSlice",
+            "disk.forecast","disk.report","games.move","games.open",
+            // Batch D: Settings, Backup, Rules, Boot, Tweaks & Action handlers (24)
+            "boot.export","boot.exportCurrent","boot.list","boot.pin","boot.save","env.script","preset.export",
+            "readiness.open","report","rules.drop","rules.edit","rules.recover","rules.reset","settings.backup.export",
+            "settings.backup.preview","share","share.png","shell.copyPath","shell.openApprovedLocation",
+            "tweaks.export","tweaks.import","utility","watch.enable","watch.remove"
+        ];
         string[] service=["cancel","queue.pause","queue.resume","ready"];
         check(strict.Concat(service).Distinct(StringComparer.Ordinal).Count()==strict.Length+service.Length&&
             strict.Concat(service).All(registered.Contains),"RPC response inventory entries belong to registered methods");
@@ -155,6 +174,7 @@ internal static class RpcContractTests {
             JsonValueKind.Number=>"number",JsonValueKind.Null=>"null",_=>"unsupported"
         };
         if(shape=="keyof typeof labels")shape="string";
-        if(!shape.Split('|').Contains(actual))throw new InvalidDataException($"{path} expected {shape}, got {actual}");
+        bool ok=shape.Split('|').Any(part=>part==actual||(actual=="string"&&part.Length>=2&&part[0]=='\''&&part[^1]=='\''&&value.GetString()==part[1..^1]));
+        if(!ok)throw new InvalidDataException($"{path} expected {shape}, got {actual}");
     }
 }

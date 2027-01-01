@@ -104,6 +104,9 @@ internal static class SprintTwentyTwoTests {
                 el.GetProperty("auditCapacity").GetProperty("warning").GetBoolean()&&
                 !el.GetProperty("auditCapacity").GetProperty("paused").GetBoolean(),
                 "trust.status wire payload includes auditCapacity fields in camelCase");
+
+            // 8. Expanded outbound RPC response matrix (Batches A-D)
+            RpcResponseMatrixTests.Run(check);
         }finally{temp.Delete(true);}
     }
 }
