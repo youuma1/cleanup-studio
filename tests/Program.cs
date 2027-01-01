@@ -7,6 +7,12 @@ using System.Text.Json;
 using CleanupStudio;
 
 int passed=0;
+if(Environment.GetEnvironmentVariable("CLEANUP_AUDIT_FIXTURE") is string auditFixtureMode){
+    bool valid=args is ["--self-check","--json","--privacy"] or ["--updates-json","--privacy"] or ["--path-audit-json","--privacy"];
+    Console.WriteLine(valid?JsonSerializer.Serialize(new{report=args[0],privacy=true}):"S18-canary");
+    Environment.ExitCode=valid&&!(auditFixtureMode=="fail"&&args[0]=="--updates-json")?0:7;
+    return;
+}
 if(args is ["--assembly-footprint",var assembly]){AssemblyFootprint.Report(assembly);return;}
 if(args is ["--renderer-live"] or ["--renderer-smoke"] or ["--renderer-soak"]){
     var isolated=Directory.CreateTempSubdirectory("CleanupRenderer-");
@@ -79,6 +85,7 @@ void Reject(Action act,string name){
     }
     throw new Exception(name);
 }
+if(args is ["--s18"]){SprintEighteenTests.Run(Check,Reject);return;}
 if(args.Length==2&&args[0]=="--screenshots"){
     Live.CaptureShowcase(args[1]);
     return;
@@ -256,6 +263,7 @@ AiDependencyTests.Run(sandbox,Check);
 ForecastTests.Run(sandbox);
 WorkspaceTests.Run(sandbox,Check,Reject);
 SprintSeventeenTests.Run(Check,Reject);
+SprintEighteenTests.Run(Check,Reject);
 FuzzAndBoundaryTests.Run(sandbox,Check);
 UpdateCenterProTests.Run(sandbox,Check,Reject);
 SprintEightTests.Run(sandbox,Check,Reject);
