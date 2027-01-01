@@ -9,7 +9,7 @@ internal sealed partial class Shell {
     internal record UndoRow(string Kind,string Key,string Name,DateTime Utc,StartupItem Startup=null,bool Conflict=false,Guid? OperationId=null,QuarantineEntry[] Members=null);
     readonly HistoryFile<Previous> startupLog=new(AppSettings.AppDataDirectory(Workflow.Local),"startup-history.json");
     internal static string Identity(StartupItem x)=>Convert.ToHexString(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(new {x.Source,x.ApprovedValueName,x.Command,x.RequiresAdmin})));
+        JsonSerializer.SerializeToUtf8Bytes(new JObj{["Source"]=x.Source,["ApprovedValueName"]=x.ApprovedValueName,["Command"]=x.Command,["RequiresAdmin"]=x.RequiresAdmin})));
     internal static IEnumerable<UndoRow> StartupRows(IEnumerable<StartupItem> items,Dictionary<string,Previous> log){
         foreach(var x in items)
             if(!x.IsCritical && log.TryGetValue(Identity(x),out var prev)&&prev.Enabled!=x.Enabled)

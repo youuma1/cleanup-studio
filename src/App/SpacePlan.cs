@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 internal sealed partial class Shell {
     // No directory totals. Shared, cloud-only and unidentified files never inflate the estimate.
@@ -18,9 +19,9 @@ internal sealed partial class Shell {
                 bytes+=Math.Max(0,file.PhysicalBytes);count++;
             }
             total+=bytes;
-            rows.Add(new {route,count,bytes,overlap,unknown});
+            rows.Add(new JObj{["route"]=route,["count"]=count,["bytes"]=bytes,["overlap"]=overlap,["unknown"]=unknown});
         }
-        return new {total,rows};
+        return new JObj{["total"]=total,["rows"]=rows};
     }
 
     object SpacePlan(){

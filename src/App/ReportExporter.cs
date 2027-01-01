@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Net;
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 internal static class ReportExporter {
     internal record Row(string Name,string Detail);
@@ -21,11 +22,12 @@ internal static class ReportExporter {
             ["Quarantine"]=TryRows(()=>QuarantineStore.Default().ListEntries(out _,presentOnly:true).Select(x=>new Row(x.OriginalPath,$"{x.QuarantinedAtUtc} · {x.SizeBytes} B")).ToArray())
         },forecast,ai);
     }
+    static JObj Day(DateTime date,long free)=>new(){["date"]=date,["free"]=free};
     static readonly JsonSerializerOptions PrettyJson=new(){WriteIndented=true};
     internal static string Render(bool privacy,bool json,IEnumerable<SpaceSample> samples,Dictionary<string,long> reserves,Dictionary<string,Row[]> data,StorageForecastResult forecast=null,AiRadarResult ai=null){
         var today=DateTime.Today;
         var days=samples.Where(x=>x.Date>=today.AddDays(-29)&&x.Date<=today).OrderBy(x=>x.Date)
-            .Select(x=>new {date=x.Date,free=x.Free}).ToArray();
+            .Select(x=>(date:x.Date,free:x.Free)).ToArray();
         // Treat every free-form field, including future section labels, as private.
         if(privacy)reserves=reserves.Where(x=>x.Key is "hiberfil.sys" or "pagefile.sys" or "swapfile.sys" or "Windows.old" or "WER")
             .ToDictionary(x=>x.Key,x=>x.Value);
@@ -35,9 +37,16 @@ internal static class ReportExporter {
             sections[key]=privacy?rows.Select((_,i)=>new Row(PrivacyPolicy.Ordinal(i),"—")).ToArray():rows;
         }
         string state=forecast?.Status is "declining" or "stable" or "insufficient" or "full"?forecast.Status:"notScanned";
-        var trend=new {status=state,currentFreeBytes=forecast?.CurrentFreeBytes,bytesPerWeek=forecast?.BytesPerWeek,daysUntilFull=forecast?.DaysUntilFull};
-        var radar=new {status=ai==null?"notScanned":ai.Errors+ai.Skipped>0?"partial":"completed",totalBytes=ai?.TotalBytes,duplicateBytes=ai?.DuplicateBytes};
-        if(json)return JsonSerializer.Serialize(new {schemaVersion=2,privacy,days,reserves,sections,forecast=trend,aiRadar=radar},PrettyJson);
+        var trend=new JObj{["status"]=state,["currentFreeBytes"]=forecast?.CurrentFreeBytes,["bytesPerWeek"]=forecast?.BytesPerWeek,["daysUntilFull"]=forecast?.DaysUntilFull};
+        var aiStatus=ai==null?"notScanned":ai.Errors+ai.Skipped>0?"partial":"completed";
+        var radar=new JObj{["status"]=aiStatus,["totalBytes"]=ai?.TotalBytes,["duplicateBytes"]=ai?.DuplicateBytes};
+        if(json)return JsonSerializer.Serialize(new JObj{["schemaVersion"]=2,
+            ["privacy"]=privacy,
+            ["days"]=days.Select(x=>Day(x.date,x.free)),
+            ["reserves"]=reserves,
+            ["sections"]=sections,
+            ["forecast"]=trend,
+            ["aiRadar"]=radar},PrettyJson);
 
         string H(string s)=>WebUtility.HtmlEncode(SupportDiagnostics.DisplayLine(s));
         string SafeText(string s)=>privacy?s:SupportDiagnostics.MaskPaths(s??"");
@@ -62,8 +71,8 @@ internal static class ReportExporter {
         long totalReserves=reserves.Values.Where(v=>v>0).Sum();
         long? latestFree=forecast?.CurrentFreeBytes??(days.Length>0?days[^1].free:(long?)null);
 
-        sections["AI Radar"]=[new(L.T("Status"),Status(radar.status)),new(L.T("Total bytes"),Number(radar.totalBytes)),new(L.T("Duplicate bytes"),Number(radar.duplicateBytes))];
-        sections["Storage Forecast"]=[new(L.T("Status"),Status(trend.status)),new(L.T("Free space")+" (B)",Number(trend.currentFreeBytes)),new(L.T("Bytes per week"),Number(trend.bytesPerWeek)),new(L.T("Days until full"),Number(trend.daysUntilFull))];
+        sections["AI Radar"]=[new(L.T("Status"),Status(aiStatus)),new(L.T("Total bytes"),Number(ai?.TotalBytes)),new(L.T("Duplicate bytes"),Number(ai?.DuplicateBytes))];
+        sections["Storage Forecast"]=[new(L.T("Status"),Status(state)),new(L.T("Free space")+" (B)",Number(forecast?.CurrentFreeBytes)),new(L.T("Bytes per week"),Number(forecast?.BytesPerWeek)),new(L.T("Days until full"),Number(forecast?.DaysUntilFull))];
         string projection="";
         if(forecast is {Status:"declining"} f){
             int horizon=Math.Min(10,f.DaysUntilFull??10);
@@ -92,7 +101,7 @@ internal static class ReportExporter {
 
         // Build honest data-driven recommendations
         var recs=new List<string>();
-        if(trend.status is "declining" or "full")recs.Add(L.T("Free space is declining — review large files and caches."));
+        if(state is "declining" or "full")recs.Add(L.T("Free space is declining — review large files and caches."));
         if((ai?.DuplicateBytes??0)>0)recs.Add(L.T("Confirmed duplicate AI models can be reclaimed safely.")+" ("+Engine.Size(ai.DuplicateBytes)+")");
         if(quarantineCount>0)recs.Add(L.T("Quarantine holds recoverable items waiting for review.")+" ("+quarantineCount+")");
         if(recs.Count==0)recs.Add(L.T("No immediate action needed."));
@@ -109,7 +118,7 @@ internal static class ReportExporter {
         <div class="hero"><h1>Cleanup Studio · {{{today:yyyy-MM-dd}}}</h1><span class="badge">{{{H(L.T("Privacy Mode"))}}} · {{{H(L.T(privacy?"Enabled":"Disabled"))}}}</span></div>
         <div class="kpi-grid" role="region" aria-label="{{{H(L.T("Summary"))}}}">
          <div class="kpi"><small>{{{H(L.T("Free space"))}}}</small><b>{{{H(FmtBytes(latestFree))}}}</b></div>
-         <div class="kpi"><small>{{{H(L.T("Space trend"))}}}</small><b>{{{H(Status(trend.status))}}}</b></div>
+         <div class="kpi"><small>{{{H(L.T("Space trend"))}}}</small><b>{{{H(Status(state))}}}</b></div>
          <div class="kpi"><small>{{{H(L.T("System reserves"))}}}</small><b>{{{H(Engine.Size(totalReserves))}}}</b></div>
          <div class="kpi"><small>{{{H(L.T("AI Radar"))}}}</small><b>{{{H(ai==null?Status("notScanned"):Engine.Size(ai.TotalBytes))}}}</b></div>
          <div class="kpi"><small>{{{H(L.T("Health overview"))}}}</small><b>{{{startupCount}}} / {{{wingetCount}}} / {{{quarantineCount}}}</b></div>

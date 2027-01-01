@@ -3,12 +3,13 @@ using System.Security.Cryptography;
 using System.Threading;
 using Microsoft.Win32;
 
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 internal sealed partial class Shell {
     internal record BootEntry(string Key,string Name,string Source,string Digest,bool Enabled);
     static string Digest(object value)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
     internal static BootEntry BootRow(StartupItem x)=>new(
-        Digest(new{x.Source,x.Location,x.ApprovedValueName,x.Name}),x.Name,x.Source.ToString(),Identity(x),x.Enabled);
+        Digest(new JObj{["Source"]=x.Source,["Location"]=x.Location,["ApprovedValueName"]=x.ApprovedValueName,["Name"]=x.Name}),x.Name,x.Source.ToString(),Identity(x),x.Enabled);
 
     static IEnumerable<BootEntry> Services(CancellationToken token){
         using var rootKey=Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services")??throw new IOException();
@@ -19,7 +20,7 @@ internal sealed partial class Shell {
                 k.GetValue("ImagePath") is not string command)continue;
             string exe=StartupManager.ExtractExecutablePath(command);
             if(!Path.IsPathFullyQualified(exe)||ProtectedPaths.IsUnderRoot(exe,Environment.GetFolderPath(Environment.SpecialFolder.Windows)))continue;
-            yield return new(Digest(new{service=name}),name,"Service",Digest(new{command,start,delay=k.GetValue("DelayedAutoStart")}),start==2);
+            yield return new(Digest(new JObj{["service"]=name}),name,"Service",Digest(new JObj{["command"]=command,["start"]=start,["delay"]=k.GetValue("DelayedAutoStart")}),start==2);
         }
     }
     internal sealed record BootChange(string name,string source,bool? before,bool? after,string change);
@@ -93,7 +94,7 @@ internal sealed partial class Shell {
                 using var key=root.OpenSubKey(verb);
                 using var command=key?.OpenSubKey("command");
                 if(command?.GetValue(null,null,RegistryValueOptions.DoNotExpandEnvironmentNames) is not string text)continue;
-                yield return new(Digest(new{type,verb}),verb,"Explorer",Digest(text),key.GetValue("LegacyDisable")==null);
+                yield return new(Digest(new JObj{["type"]=type,["verb"]=verb}),verb,"Explorer",Digest(text),key.GetValue("LegacyDisable")==null);
             }
         }
     }

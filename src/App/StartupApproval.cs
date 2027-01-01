@@ -3,12 +3,13 @@ using System.Drawing;
 using System.Globalization;
 using System.Security.Cryptography;
 
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 internal static class StartupApproval {
     internal const int ApprovalTimeoutSeconds=120;
 
     internal static string Fingerprint(StartupItem item) => Convert.ToHexString(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(new {item.Source,item.ApprovedValueName,item.Command,item.Enabled})));
+        JsonSerializer.SerializeToUtf8Bytes(new JObj{["Source"]=item.Source,["ApprovedValueName"]=item.ApprovedValueName,["Command"]=item.Command,["Enabled"]=item.Enabled})));
 
     internal static bool IsDeadlineValid(long deadlineUnixSeconds,DateTimeOffset nowUtc) {
         long remaining=deadlineUnixSeconds-nowUtc.ToUnixTimeSeconds();

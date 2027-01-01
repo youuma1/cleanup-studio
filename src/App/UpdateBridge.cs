@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Net.Http;
 
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 
 internal sealed partial class Shell {
@@ -69,17 +70,25 @@ internal sealed partial class Shell {
         package=selected;
         installContext=context;
         auditLog.Append("update-check",1,0,"ok",false,$"v{result.LatestVersion}");
-        return updateInfo=new {
-            currentVersion=result.CurrentVersion,latestVersion=result.LatestVersion,
-            updateAvailable=result.UpdateAvailable,changelog=result.Changelog,
-            checkedAt=DateTime.UtcNow,versionOnly=result.VersionOnly,
-            releaseUrl=result.ReleaseUrl,publishedAt=result.PublishedAt,
-            command,bytes=selected?.Zip.Size??0,
-            install=install&&selected!=null,
-            mode=context.Kind.ToString().ToLowerInvariant(),scope=context.Scope,
-            arch=context.Arch,flavor=context.Flavor,file=selected?.Zip.Name??"",
-            needsAdmin,hash="",unavailable=unavailable??(result.UpdateAvailable&&!result.VersionOnly&&!context.IsManaged&&selected==null?"releaseUnavailable":"")
-        };
+        return updateInfo=new JObj{["currentVersion"]=result.CurrentVersion,
+            ["latestVersion"]=result.LatestVersion,
+            ["updateAvailable"]=result.UpdateAvailable,
+            ["changelog"]=result.Changelog,
+            ["checkedAt"]=DateTime.UtcNow,
+            ["versionOnly"]=result.VersionOnly,
+            ["releaseUrl"]=result.ReleaseUrl,
+            ["publishedAt"]=result.PublishedAt,
+            ["command"]=command,
+            ["bytes"]=selected?.Zip.Size??0,
+            ["install"]=install&&selected!=null,
+            ["mode"]=context.Kind.ToString().ToLowerInvariant(),
+            ["scope"]=context.Scope,
+            ["arch"]=context.Arch,
+            ["flavor"]=context.Flavor,
+            ["file"]=selected?.Zip.Name??"",
+            ["needsAdmin"]=needsAdmin,
+            ["hash"]="",
+            ["unavailable"]=unavailable??(result.UpdateAvailable&&!result.VersionOnly&&!context.IsManaged&&selected==null?"releaseUnavailable":"")};
     }
 
     async Task InstallUpdate(int operation,CancellationToken cancel){
@@ -96,7 +105,7 @@ internal sealed partial class Shell {
         var token=limit.Token;
         IProgress<long> progress=new Progress<long>(n=>Notify("updates.progress",n,operation));
         IProgress<(string name,string hash)> stageProgress=new Progress<(string name,string hash)>(s=>{
-            if(operations.Active(operation))Notify("updates.stage",new {stage=s.name,hash=s.hash},operation);
+            if(operations.Active(operation))Notify("updates.stage",new JObj{["stage"]=s.name,["hash"]=s.hash},operation);
         });
         void Stage(string name,string hash)=>stageProgress.Report((name,hash));
         try{
