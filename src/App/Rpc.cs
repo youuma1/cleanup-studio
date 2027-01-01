@@ -85,7 +85,7 @@ internal static class Rpc {
             case "disk.bookmarks.add":
                 Require(count==0||(count==1&&p.TryGetProperty("current",out var cur)&&cur.ValueKind is JsonValueKind.True or JsonValueKind.False));break;
             case "disk.bookmarks.remove":
-                Require(count==1&&Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _));break;
+                Require((count==1||count==2&&p.GetProperty("staleOnly").GetBoolean())&&Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _));break;
             case "disk.getNode":case "disk.getLargest":case "disk.getCategories":
             case "disk.getGrowth":case "disk.getStale":case "dev.page":case "vault.page":
                 Require(p.TryGetProperty("offset",out var pageOffset)&&pageOffset.GetInt32() is >=0 and <=10000000);
@@ -143,7 +143,7 @@ internal static class Rpc {
             case "hub.managed":case "hub.reveal":
                 Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "hub.prepare":
-                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "preview" or "footprint" or "pin" or "review" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
+                Require((count==2||count==3&&p.GetProperty("preview").GetBoolean()&&p.GetProperty("action").GetString()=="update")&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "preview" or "footprint" or "pin" or "review" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
                 var items=p.GetProperty("ids");
                 Require(items.GetArrayLength() is >0 and <=10000&&items.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "vault.inspect":
@@ -271,6 +271,11 @@ internal static class Rpc {
                 Require(count==3&&p.GetProperty("index").GetInt32()>=-1&&p.GetProperty("kind").GetString() is "Directory" or "File" or "Mask" or "remove"&&p.GetProperty("path").GetString()!=null);break;
             case "rules.recover":case "rules.reset":
                 Require(count==0||(count==1&&p.GetProperty("token").GetString() is {Length:>0 and <=128}));break;
+            case "trust.export" when count==4:
+                Require(p.GetProperty("format").GetString() is "csv" or "json" or "html"&&
+                    p.GetProperty("days").GetInt32() is 0 or 7 or 30 or 90&&
+                    p.GetProperty("section").GetString() is "" or "cleanup" or "updates" or "quarantine" or "registry" or "startup" or "ai" or "rules" or "other"&&
+                    p.GetProperty("status").GetString() is "" or "ok" or "partial-failure" or "failed" or "restored" or "other");break;
             case "report":case "trust.export":
                 Require(count==2);p.GetProperty("privacy").GetBoolean();p.GetProperty("json").GetBoolean();break;
             case "trust.bundle" when count==2:

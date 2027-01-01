@@ -642,15 +642,16 @@ internal sealed partial class Shell {
                     },
                     ["version"]=Program.BuildVersion,
                     ["repoSlug"]=ReleaseChecker.RepoSlug,["auto"]=prefs.CheckUpdatesOnStartup,["update"]=updateInfo,
-                    ["audit"]=entries.Take(100).Select(x=>new JObj{
-                        ["id"]=x.Id,["utc"]=x.Utc,["kind"]=x.Kind,["count"]=x.Count,["bytes"]=x.Bytes,["status"]=x.Status,["reversible"]=x.Reversible,["detail"]=x.Detail
+                    ["audit"]=entries.Select(x=>new JObj{
+                        ["id"]=x.Id,["utc"]=x.Utc,["kind"]=x.Kind,["section"]=AuditLogStore.Section(x.Kind),["count"]=x.Count,["bytes"]=x.Bytes,["status"]=x.Status,["reversible"]=x.Reversible,["detail"]=x.Detail
                     }).ToArray()
                 };
             }
             case "trust.export":{
-                bool json=p.GetProperty("json").GetBoolean();
-                bool privacy=prefs.Privacy||p.GetProperty("privacy").GetBoolean();
-                string ext=json?"json":"txt";
+                bool timeline=p.TryGetProperty("format",out var format);
+                bool json=!timeline&&p.GetProperty("json").GetBoolean();
+                bool privacy=timeline||prefs.Privacy||p.GetProperty("privacy").GetBoolean();
+                string ext=timeline?format.GetString():json?"json":"txt";
                 using var dialog=new SaveFileDialog{
                     FileName=$"CleanupStudio-Audit-{DateTime.Now:yyyyMMdd-HHmmss}.{ext}",
                     Filter=ext.ToUpperInvariant()+"|*."+ext,
@@ -659,7 +660,12 @@ internal sealed partial class Shell {
                 };
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return false;
                 string destination=dialog.FileName;
-                await Task.Run(()=>auditLog.SaveExport(destination,privacy,json),token);
+                await Task.Run(()=>{
+                    token.ThrowIfCancellationRequested();
+                    if(timeline)FileGuard.WriteNewText(destination,"."+ext,AuditLogStore.TimelineExport(auditLog.Load(true),
+                        p.GetProperty("section").GetString(),p.GetProperty("status").GetString(),p.GetProperty("days").GetInt32(),ext,DateTime.UtcNow));
+                    else auditLog.SaveExport(destination,privacy,json);
+                },token);
                 return true;
             }
             case "trust.diagnostics":{

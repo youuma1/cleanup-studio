@@ -5,7 +5,7 @@
  import Environment from './Environment.svelte'
  import Trust from './Trust.svelte'
  type Settings={hidePhotos:boolean,watch:string,last:string|null,ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,recoveryToken?:string|null,rules:{path:string,kind:string}[]}
- let {prefs,t,save,apply,themes,report,size,initialTab='general',onReplayWelcome=()=>{},busy=$bindable()}:{prefs:{choice:string,languages:Record<string,string>,lang:string,theme:string,privacy:boolean},t:(a:string)=>string,save:(v:{lang?:string,theme?:string,privacy?:boolean})=>void,apply:(v:any)=>void,themes:string[],report:(json:boolean,privacy:boolean)=>void,size:(n:number)=>string,initialTab?:'general'|'trust',onReplayWelcome?:()=>void,busy:string}=$props()
+ let {prefs,t,save,apply,themes,report,size,initialTab='general',onReplayWelcome=()=>{},onUndo=()=>{},busy=$bindable()}:{prefs:{choice:string,languages:Record<string,string>,lang:string,theme:string,privacy:boolean},t:(a:string)=>string,save:(v:{lang?:string,theme?:string,privacy?:boolean})=>void,apply:(v:any)=>void,themes:string[],report:(json:boolean,privacy:boolean)=>void,size:(n:number)=>string,initialTab?:'general'|'trust',onReplayWelcome?:()=>void,onUndo?:()=>void,busy:string}=$props()
  let compact=$state(document.documentElement.classList.contains('compact-lists'))
  function toggleDensity(){
   compact=!compact
@@ -101,7 +101,7 @@
  {#if s?.portable}<small>{t('Portable')}</small>{/if}
 </div>
 {#if tab==='trust'}
- <Trust privacy={prefs.privacy} {size} bind:busy/>
+ <Trust privacy={prefs.privacy} {size} {onUndo} bind:busy/>
 {:else}
 {#if message}<p role="status">{message}</p>{/if}
 {#if s}

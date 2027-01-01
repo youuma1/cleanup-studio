@@ -2,7 +2,7 @@
  import {ShieldCheck,ShieldAlert,Lock,RefreshCw,ExternalLink,FileOutput,Activity} from '@lucide/svelte'
  import {call,events} from './rpc'
 
- type AuditRow={id:string,utc:string,kind:string,count:number,bytes:number,status:string,reversible:boolean,detail:string}
+ type AuditRow={id:string,utc:string,kind:string,section?:string,count:number,bytes:number,status:string,reversible:boolean,detail:string}
  type TrustStatus={
    runtime:{fileGuardAcl:boolean,resourceFilterInstalled:boolean,nonAdmin:boolean,mode:string}|null,
    auto:boolean,update?:UpdateInfo,
@@ -12,7 +12,7 @@
  }
  type UpdateInfo={checkedAt:string,versionOnly:boolean,bytes:number,install:boolean,command:string,currentVersion:string,latestVersion:string,updateAvailable:boolean,changelog:string,releaseUrl:string,publishedAt:string,mode?:string,scope?:string,arch?:string,flavor?:string,file?:string,needsAdmin?:boolean,hash?:string,unavailable?:string}
 
- let {privacy,size,busy=$bindable()}:{privacy:boolean,size:(n:number)=>string,busy:string}=$props()
+ let {privacy,size,onUndo=()=>{},busy=$bindable()}:{privacy:boolean,size:(n:number)=>string,onUndo?:()=>void,busy:string}=$props()
  import {t} from './locale.svelte'
 
  let status=$state<TrustStatus>()
@@ -26,9 +26,9 @@
  type SelfRow={key:string,state:string,bytes:number,count:number,resettable:boolean}
  let selfRows=$state.raw<SelfRow[]|null>(null),selfNote=$state('')
  const selfLabels:Record<string,string>={settings:'Settings',rules:'Custom cleanup rules',startup:'Startup snapshots',health:'Health snapshots',
-  tweaks:'Tweaks',tasks:'Scheduled tasks',registry:'Undo Center',relocations:'Relocated models',updates:'Updates',duplicates:'Duplicates',vault:'Quarantine',disk:'Disk snapshots'}
+  tweaks:'Tweaks',tasks:'Scheduled tasks',bookmarks:'Bookmarks',github:'GitHub Releases',registry:'Undo Center',relocations:'Relocated models',updates:'Updates',duplicates:'Duplicates',vault:'Quarantine',disk:'Disk snapshots'}
  function selfState(state:string){
-  return t(state==='hash-mismatch'?'Hash mismatch':state==='valid'?'Valid':state==='missing'?'Missing':state==='corrupt'?'Corrupt':'Unavailable')
+  return t(state==='stale-reference'?'Stale references':state==='legacy-unhashed'?'Legacy backup without checksum. Review manually before restoring.':state==='hash-mismatch'?'Hash mismatch':state==='valid'?'Valid':state==='missing'?'Missing':state==='corrupt'?'Corrupt':'Unavailable')
  }
  async function exportAuditScript(){
   if(busy)return
@@ -151,11 +151,20 @@
    try{await call('updates.open')}catch{updateError=t('Invalid release URL.')}
  }
 
- async function exportAudit(json:boolean){
+ let section=$state(''),auditStatus=$state(''),days=$state(0)
+ const sections=['cleanup','updates','quarantine','registry','startup','ai','rules','other']
+ const auditLabels=['Cleanup','Updates','Quarantine','Undo Center','Startup','AI Radar','Custom cleanup rules','Other']
+ function auditState(row:AuditRow){
+   const state=row.status.toLowerCase()
+   return state==='ok'&&row.kind==='undo'?'restored':state==='partial'?'partial-failure':state==='cancelled'?'failed':state
+ }
+ const auditRows=$derived((status?.audit??[]).filter(row=>(!section||section===(row.section??'other'))&&
+   (!auditStatus||auditStatus===auditState(row))&&(!days||Date.parse(row.utc)>=Date.now()-days*86400000)))
+ async function exportAudit(format:string){
    if(busy)return
    busy='trust.export';exportMsg=''
    try{
-     if(await call<boolean>('trust.export',{json,privacy}))exportMsg=t('Audit log exported.')
+     if(await call<boolean>('trust.export',{format,section,status:auditStatus,days}))exportMsg=t('Audit log exported.')
    }catch{
      exportMsg=t('Export failed.')
    }finally{busy=''}
@@ -347,20 +356,24 @@
   <div class="row-between">
    <strong><FileOutput/>{t('Local Audit Log')}</strong>
    <div class="bar">
-    <button disabled={!!busy} onclick={()=>exportAudit(true)}>JSON ↗</button>
-    <button disabled={!!busy} onclick={()=>exportAudit(false)}>TXT ↗</button>
+    {#each ['csv','json','html'] as format}<button disabled={!!busy} onclick={()=>exportAudit(format)}>{format.toUpperCase()} ↗</button>{/each}
    </div>
   </div>
   {#if exportMsg}<p role="status">{exportMsg}</p>{/if}
+  <div class="bar" data-audit-timeline>
+    <select aria-label={t('Category')} bind:value={section}><option value="">{t('All')}</option>{#each sections as key,i}<option value={key}>{t(auditLabels[i])}</option>{/each}</select>
+    <select aria-label={t('Status')} bind:value={auditStatus}><option value="">{t('All')}</option>{#each ['ok','partial-failure','failed','restored'] as key}<option>{key}</option>{/each}</select>
+    <select aria-label={t('days')} bind:value={days}><option value={0}>{t('All')}</option>{#each [7,30,90] as n}<option value={n}>{n} {t('days')}</option>{/each}</select>
+  </div>
   <div class="audit-list">
-   {#each status.audit as row (row.id)}
+   {#each auditRows as row (row.id)}
     <div class="audit-row">
      <small>{new Date(row.utc).toLocaleString(document.documentElement.lang)}</small>
      <span class="tag">{row.kind}</span>
-     <span>{row.status}</span>
-     <span>{row.reversible?t('Reversible'):t('Direct')}</span>
+     <span>{auditState(row)}</span>
+     {#if row.reversible}<button onclick={onUndo}>{t('Undo Center')}</button>{:else}<span>{t('Direct')}</span>{/if}
      <b>{row.bytes>0?size(row.bytes):row.count+' ×'}</b>
-     <small class="detail">{privacy&&row.detail?t('Hidden value'):row.detail}</small>
+
     </div>
    {:else}
     <p>{t('No recorded operations yet.')}</p>
@@ -399,7 +412,6 @@
  .audit-list{max-height:260px;overflow:auto;margin-top:10px}
  .audit-row{display:grid;grid-template-columns:155px 90px 75px 95px 95px 1fr;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--hairline);font-size:13px}
  .audit-row small{margin:0}
- .detail{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .tag{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--tint);color:var(--mint);text-align:center;font-weight:600}
  @media(max-width:900px){.audit-row{grid-template-columns:1fr 1fr;gap:4px}}
 </style>

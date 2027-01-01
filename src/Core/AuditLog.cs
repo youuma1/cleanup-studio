@@ -161,6 +161,48 @@ internal sealed class AuditLogStore {
         return clean.Length>200?clean.Substring(0,200):clean;
     }
 
+    internal static string Section(string kind)=>kind switch{
+        "cleanup" or "sweeper" or "dev" or "duplicates" or "leftovers"=>"cleanup",
+        "update" or "update-check" or "system-update"=>"updates",
+        "vault" or "quarantine" or "restore" or "purge"=>"quarantine",
+        "registry" or "shellnew" or "association" or "tweak"=>"registry",
+        "startup"=>"startup",
+        "ai"=>"ai",
+        "rules"=>"rules",
+        _=>"other"
+    };
+
+    internal static string TimelineExport(IEnumerable<AuditEntry> entries,string section,string status,int days,string format,DateTime now){
+        var rows=new List<string[]>();
+        foreach(var entry in entries){
+            if(entry==null||!DateTime.TryParseExact(entry.Utc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var utc)||
+                utc.Kind!=DateTimeKind.Utc||utc>now||days>0&&utc<now.AddDays(-days))continue;
+            string group=Section(entry.Kind);
+            string state=entry.Status?.ToLowerInvariant() switch{
+                "ok" when entry.Kind=="undo"=>"restored",
+                "ok"=>"ok",
+                "partial" or "partial-failure"=>"partial-failure",
+                "restored"=>"restored",
+                "failed" or "cancelled"=>"failed",
+                _=>"other"
+            };
+            if(section!=""&&section!=group||status!=""&&status!=state)continue;
+            rows.Add([utc.ToString("O",CultureInfo.InvariantCulture),group,state,
+                Math.Max(0,entry.Count).ToString(CultureInfo.InvariantCulture),Math.Max(0,entry.Bytes).ToString(CultureInfo.InvariantCulture)]);
+        }
+        string[] columns=["utc","section","status","count","bytes"];
+        return format switch{
+            "csv"=>string.Join("\r\n",rows.Prepend(columns).Select(row=>string.Join(",",row)))+"\r\n",
+            "json"=>JsonSerializer.Serialize(rows.Select(r=>columns.Zip(r).ToDictionary(x=>x.First,x=>x.Second))),
+            "html"=>"<!doctype html><meta charset=utf-8><meta http-equiv=Content-Security-Policy content=\"default-src 'none'\"><title>Audit Timeline</title><table>"+
+                string.Concat(rows.Prepend(columns).Select((row,index)=>{
+                    string tag=index==0?"th":"td";
+                    return "<tr>"+string.Concat(row.Select(v=>"<"+tag+">"+v+"</"+tag+">"))+"</tr>";
+                }))+"</table>",
+            _=>throw new FormatException()
+        };
+    }
+
     static readonly JsonSerializerOptions ExportJsonOptions=new(){WriteIndented=true};
 
     internal string Export(bool privacy,bool json){
