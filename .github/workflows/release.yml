@@ -73,19 +73,83 @@ jobs:
       - name: Ensure Inno Setup 6.7.1 compiler
         shell: pwsh
         run: |
+          function Test-Exact671([string]$text) {
+            return [bool]($text -and $text -match '(?i)(?:^|\b(?:Inno Setup|version)\s+)6\.7\.1(?:\.0)?(?=$|[\s,\)\]])')
+          }
+          function Test-VersionInfo671($info) {
+            if (-not $info) { return $false }
+            if ($info.FileMajorPart -eq 6 -and $info.FileMinorPart -eq 7 -and $info.FileBuildPart -eq 1) { return $true }
+            if ($info.ProductMajorPart -eq 6 -and $info.ProductMinorPart -eq 7 -and $info.ProductBuildPart -eq 1) { return $true }
+            return (Test-Exact671 ([string]$info.FileVersion)) -or (Test-Exact671 ([string]$info.ProductVersion))
+          }
           function Find-Iscc {
-            $candidates = @(
+            $ErrorActionPreference = 'Stop'
+            $rawCandidates = @(
               (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'),
               (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Inno Setup 6\ISCC.exe'),
-              (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
+              (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
               (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
             )
-            return $candidates | Where-Object {
-              if ($_ -and (Test-Path -LiteralPath $_ -PathType Leaf)) {
-                $info = (Get-Item -LiteralPath $_).VersionInfo
-                $info.FileMajorPart -eq 6 -and $info.FileMinorPart -eq 7 -and $info.FileBuildPart -eq 1
+            if ($env:ProgramData) {
+              $rawCandidates += (Join-Path $env:ProgramData 'chocolatey\lib\innosetup\tools\ISCC.exe')
+            }
+            $candidates = @($rawCandidates | Where-Object { $_ } | Select-Object -Unique)
+            foreach ($path in $candidates) {
+              if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+              try {
+                $info = (Get-Item -LiteralPath $path).VersionInfo
+                if (Test-VersionInfo671 $info) {
+                  Write-Host "Matched ISCC.exe VersionInfo: $path (FileVersion=$($info.FileVersion), ProductVersion=$($info.ProductVersion))"
+                  return $path
+                }
+                $dir = Split-Path -Parent $path
+                $isShimDir = $dir -match '[\\/]chocolatey[\\/]bin$'
+                $sibNotes = @()
+                if (-not $isShimDir) {
+                  foreach ($sibling in 'ISCmplr.dll','Compil32.exe') {
+                    $sibPath = Join-Path $dir $sibling
+                    if (Test-Path -LiteralPath $sibPath -PathType Leaf) {
+                      $sibInfo = (Get-Item -LiteralPath $sibPath).VersionInfo
+                      $sibNotes += "${sibling}:File=$($sibInfo.FileVersion)/Product=$($sibInfo.ProductVersion)"
+                      if (Test-VersionInfo671 $sibInfo) {
+                        Write-Host "Matched sibling $sibling VersionInfo for ${path}: File=$($sibInfo.FileVersion), Product=$($sibInfo.ProductVersion)"
+                        return $path
+                      }
+                    }
+                  }
+                }
+                $firstLine = ''
+                $bannerError = ''
+                $oldEap = $ErrorActionPreference
+                try {
+                  $ErrorActionPreference = 'Continue'
+                  $bannerLines = @(& $path '/?' 2>&1 | ForEach-Object { "$_" })
+                  $bannerExit = $LASTEXITCODE
+                  $global:LASTEXITCODE = 0
+                  $firstLine = ($bannerLines | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1)
+                  if (-not $firstLine) { $firstLine = "<empty, exit=$bannerExit>" }
+                  $bannerText = $bannerLines -join "`n"
+                  if (Test-Exact671 $bannerText) {
+                    Write-Host "Matched ISCC.exe /? banner: $path ($firstLine)"
+                    return $path
+                  }
+                } catch {
+                  $global:LASTEXITCODE = 0
+                  $bannerError = $_.Exception.Message
+                } finally {
+                  $ErrorActionPreference = $oldEap
+                }
+                $detail = "path='$path' FileVersion='$($info.FileVersion)' ProductVersion='$($info.ProductVersion)'"
+                if ($sibNotes.Count -gt 0) { $detail += " Siblings=[$($sibNotes -join '; ')]" }
+                if ($bannerError) { $detail += " BannerError='$bannerError'" } else { $detail += " Banner='$firstLine'" }
+                Write-Host "Skipped ISCC candidate: $detail"
+              } catch {
+                $global:LASTEXITCODE = 0
+                Write-Host "Failed inspecting ISCC candidate '$path': $($_.Exception.Message)"
               }
-            } | Select-Object -First 1
+            }
+            $global:LASTEXITCODE = 0
+            return $null
           }
           $compiler = Find-Iscc
           if (-not $compiler) {
@@ -93,7 +157,18 @@ jobs:
             if ($LASTEXITCODE) { throw 'Inno Setup installation failed' }
             $compiler = Find-Iscc
           }
-          if (-not $compiler) { throw 'Inno Setup 6.7.1 compiler is unavailable' }
+          if (-not $compiler) {
+            try {
+              $chocoList = @(choco list --exact innosetup 2>&1 | ForEach-Object { "$_" })
+              Write-Host "choco list: $($chocoList -join ' | ')"
+            } catch {
+              Write-Host "choco list failed: $($_.Exception.Message)"
+            } finally {
+              $global:LASTEXITCODE = 0
+            }
+            throw 'Inno Setup 6.7.1 compiler is unavailable'
+          }
+          Write-Host "Using Inno Setup 6.7.1 compiler: $compiler"
           "RELEASE_ISCC=$compiler" >> $env:GITHUB_ENV
       - name: Inventory committed dependency locks before restore
         shell: pwsh
@@ -111,6 +186,10 @@ jobs:
           $env:TMP = $env:TEMP
           $env:CLEANUP_TEST_ROOT = Join-Path $env:GITHUB_WORKSPACE '_testroot'
           New-Item -ItemType Directory -Force -Path $env:TEMP,$env:CLEANUP_TEST_ROOT | Out-Null
+          if (-not $env:RELEASE_ISCC -or -not (Test-Path -LiteralPath $env:RELEASE_ISCC -PathType Leaf)) {
+            throw "Verified Inno Setup compiler path is missing: $env:RELEASE_ISCC"
+          }
+          Write-Output "Build.ps1 using verified ISCC: $env:RELEASE_ISCC"
           .\Build.ps1 -Runtime all -ReleaseDirectory release -BuildInstallers -Iscc $env:RELEASE_ISCC
           .\tests\Lite.ps1
       - name: Rebuild Lite x64 and verify its SHA-256
