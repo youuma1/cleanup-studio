@@ -84,6 +84,31 @@ jobs:
           }
           function Find-Iscc {
             $ErrorActionPreference = 'Stop'
+            # 1. Authoritative Inno Setup Uninstall registry entry (ISCC.exe/Compil32.exe report 0.0.0.0 in 6.7.1).
+            $uninstallKeys = @(
+              'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+              'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1',
+              'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1'
+            )
+            foreach ($key in $uninstallKeys) {
+              if (-not (Test-Path -LiteralPath $key)) { continue }
+              try {
+                $props = Get-ItemProperty -LiteralPath $key
+                $dispVer = [string]$props.DisplayVersion
+                $installDir = [string]$props.InstallLocation
+                if ($dispVer -match '^6\.7\.1$' -and $installDir) {
+                  $regIscc = Join-Path $installDir 'ISCC.exe'
+                  if (Test-Path -LiteralPath $regIscc -PathType Leaf) {
+                    Write-Host "Matched Inno Setup Uninstall registry: $regIscc (DisplayVersion=$dispVer)"
+                    return $regIscc
+                  }
+                }
+                Write-Host "Skipped Inno Setup registry entry '$key': DisplayVersion='$dispVer' InstallLocation='$installDir'"
+              } catch {
+                Write-Host "Failed reading registry entry '$key': $($_.Exception.Message)"
+              }
+            }
+            # 2. Direct candidate inspection (VersionInfo, non-shim siblings, /? banner).
             $rawCandidates = @(
               (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'),
               (Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'Inno Setup 6\ISCC.exe'),
@@ -146,6 +171,24 @@ jobs:
               } catch {
                 $global:LASTEXITCODE = 0
                 Write-Host "Failed inspecting ISCC candidate '$path': $($_.Exception.Message)"
+              }
+            }
+            # 3. Exact Chocolatey package confirmation paired with non-shim ISCC.exe path.
+            if (Get-Command choco -ErrorAction SilentlyContinue) {
+              try {
+                $chocoOut = @(choco list --exact innosetup --limit-output 2>&1 | ForEach-Object { "$_" })
+                $chocoExit = $LASTEXITCODE
+                $global:LASTEXITCODE = 0
+                if ($chocoExit -eq 0 -and ($chocoOut | Where-Object { $_ -match '(?i)^innosetup\|6\.7\.1$' })) {
+                  $realIscc = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) -and ((Split-Path -Parent $_) -notmatch '[\\/]chocolatey[\\/]bin$') } | Select-Object -First 1
+                  if ($realIscc) {
+                    Write-Host "Matched Chocolatey InnoSetup 6.7.1 package with real compiler: $realIscc"
+                    return $realIscc
+                  }
+                }
+              } catch {
+                $global:LASTEXITCODE = 0
+                Write-Host "Failed checking Chocolatey package version: $($_.Exception.Message)"
               }
             }
             $global:LASTEXITCODE = 0
