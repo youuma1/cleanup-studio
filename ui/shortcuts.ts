@@ -4,6 +4,7 @@ export const shortcuts = [
  ['sidebar','Ctrl+B','Sidebar','KeyB'],
  ['refresh','F5','Refresh','F5'],
  ['back','Alt+←','Back','ArrowLeft'],
+ ['forward','Alt+→','Forward','ArrowRight'],
  ['help','?','Shortcuts','Slash'],
  ['close','Esc','Close','Escape']
 ] as const

@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.IO;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace CleanupStudio;
 
@@ -22,16 +23,44 @@ internal static class GgufHeader {
     const int MaxKvCount = 1024;
     const int MaxReadBytes = 512 * 1024;
     const int MaxStringLen = 4096;
-    const int HeaderSize = 24;
+    internal const int HeaderSize = 24;
 
     internal static GgufInfo TryRead(string path,FileGuard.DirectoryLease pinnedParent) {
         if(string.IsNullOrWhiteSpace(path))return null;
         try {
+            if(pinnedParent!=null && FileGuard.TryOpenRegularReadHandle(path,true,pinnedParent,out var handle,out long length)) {
+                using(handle) return TryParseHandle(handle,length);
+            }
             using var file = FileGuard.OpenRegularRead(path,allowHardLinks:true,pinnedParent:pinnedParent);
             return TryParse(file.Stream);
         } catch {
             return null;
         }
+    }
+
+    internal static GgufInfo TryParseHandle(SafeFileHandle handle,long length) {
+        if(handle==null || handle.IsInvalid || length<HeaderSize)return null;
+        Span<byte> header = stackalloc byte[HeaderSize];
+        int got = 0;
+        while(got<HeaderSize) {
+            int n = RandomAccess.Read(handle,header.Slice(got),got);
+            if(n<=0)return null;
+            got+=n;
+        }
+        if(!HasSupportedHeader(header))return null;
+        int toRead = (int)Math.Min(length,MaxReadBytes);
+        if(toRead<=HeaderSize)return null;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(toRead);
+        try {
+            header.CopyTo(buffer);
+            int filled = HeaderSize;
+            while(filled<toRead) {
+                int n = RandomAccess.Read(handle,buffer.AsSpan(filled,toRead-filled),filled);
+                if(n<=0)break;
+                filled+=n;
+            }
+            return TryParse(buffer.AsSpan(0,filled));
+        } finally {ArrayPool<byte>.Shared.Return(buffer);}
     }
 
     internal static GgufInfo TryParse(Stream stream) {

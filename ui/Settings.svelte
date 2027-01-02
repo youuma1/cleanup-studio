@@ -2,13 +2,41 @@
  import {FileOutput,FolderLock,Pencil,Plus,X,Trash2,ShieldCheck,Settings2} from '@lucide/svelte'
  import {onMount} from 'svelte'
  import {call} from './rpc'
+ import Environment from './Environment.svelte'
  import Trust from './Trust.svelte'
- type Settings={hidePhotos:boolean,watch:string,last:string|null,ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,recoveryToken?:string|null,rules:{path:string,kind:string}[]}
- let {prefs,t,save,apply,themes,report,size,initialTab='general',busy=$bindable()}:{prefs:{choice:string,languages:Record<string,string>,lang:string,theme:string,privacy:boolean},t:(a:string)=>string,save:(v:{lang?:string,theme?:string,privacy?:boolean})=>void,apply:(v:any)=>void,themes:string[],report:(json:boolean,privacy:boolean)=>void,size:(n:number)=>string,initialTab?:'general'|'trust',busy:string}=$props()
+ type Settings={hidePhotos:boolean,watch:string,last:string|null,ttl:number,threshold:number,accent:boolean,tray:boolean,profile:string,time:string,schedule:string,portable:boolean,recovery:boolean,recoveryToken:string|null,rules:{path:string,kind:string}[]}
+ let {prefs,t,save,apply,themes,report,size,initialTab='general',onReplayWelcome=()=>{},onUndo=()=>{},busy=$bindable()}:{prefs:{choice:string,languages:Record<string,string>,lang:string,theme:string,privacy:boolean},t:(a:string)=>string,save:(v:{lang?:string,theme?:string,privacy?:boolean})=>void,apply:(v:any)=>void,themes:string[],report:(json:boolean,privacy:boolean)=>void,size:(n:number)=>string,initialTab?:'general'|'trust',onReplayWelcome?:()=>void,onUndo?:(key?:string)=>void,busy:string}=$props()
+ let compact=$state(document.documentElement.classList.contains('compact-lists'))
+ function toggleDensity(){
+  compact=!compact
+  document.documentElement.classList.toggle('compact-lists',compact)
+  try{localStorage.setItem('cleanup-studio-compact',compact?'1':'0')}catch{}
+ }
  let tab=$state<'general'|'trust'>('general')
  $effect(()=>{tab=initialTab})
  $effect(()=>{if(prefs.privacy)redact=true})
  let s=$state<Settings>(),message=$state(''),path=$state(''),index=$state(-1),kind=$state('Directory'),redact=$state(true)
+ type BackupPreview={token:string,privacyExport:boolean,diff:{field:string,before:string,after:string}[]}
+ let backupPreview=$state<BackupPreview|null>(null)
+ async function exportBackup(){
+  busy='settings';message=''
+  try{await call('settings.backup.export',{privacy:redact||prefs.privacy});message=t('Completed')}
+  catch{message=t('Cancelled or invalid settings')}
+  finally{busy=''}
+ }
+ async function previewBackup(){
+  busy='settings';message='';backupPreview=null
+  try{backupPreview=await call<BackupPreview>('settings.backup.preview')}
+  catch{message=t('Cancelled or invalid settings')}
+  finally{busy=''}
+ }
+ async function applyBackup(){
+  if(!backupPreview)return
+  busy='settings';message=''
+  try{const next=await call('settings.backup.apply',{token:backupPreview.token});apply(next);backupPreview=null;message=t('Completed')}
+  catch{message=t('Cancelled or invalid settings')}
+  finally{busy=''}
+ }
  let pendingSave=false
  const kindLabel=(value:string)=>value==='Directory'?t('Folder'):value==='File'?t('File'):t('Mask')
  const themeSwatches:Record<string,{bg:string,side:string,card:string,accent:string}>={
@@ -73,7 +101,7 @@
  {#if s?.portable}<small>{t('Portable')}</small>{/if}
 </div>
 {#if tab==='trust'}
- <Trust privacy={prefs.privacy} {size} bind:busy/>
+ <Trust privacy={prefs.privacy} {size} {onUndo} bind:busy/>
 {:else}
 {#if message}<p role="status">{message}</p>{/if}
 {#if s}
@@ -95,6 +123,8 @@
    </button>
   {/each}
  </div>
+ <label class="s-row"><span>{t('Compact lists')}</span><input type="checkbox" role="switch" aria-checked={compact} class="switch" checked={compact} onchange={toggleDensity}/></label>
+ <div class="s-row"><span>{t('Show welcome guide')}</span><button type="button" disabled={!!busy} onclick={onReplayWelcome}>{t('Show welcome guide')}</button></div>
  <label class="s-row"><span>{t('Privacy Mode')}</span><input type="checkbox" role="switch" aria-checked={prefs.privacy} class="switch" data-privacy checked={prefs.privacy} disabled={!!busy} onchange={()=>{reset();save({privacy:!prefs.privacy})}}/></label>
 </article>
 <article class="settings-group">
@@ -135,7 +165,27 @@
    <button disabled={!!busy||s.recovery} onclick={()=>edit('preset.import')}>{t('Import preset')}</button>
   </div>
  </div>
+ <div class="s-row" data-settings-backup>
+  <strong>{t('Settings backup')}</strong>
+  <div class="inline-controls">
+   <button data-backup-export disabled={!!busy||s.recovery} onclick={exportBackup}>{t('Export settings (JSON)')}</button>
+   <button data-backup-import disabled={!!busy||s.recovery} onclick={previewBackup}>{t('Import settings')}</button>
+  </div>
+ </div>
+ {#if backupPreview}
+  <div class="s-row" role="status" data-backup-diff style="flex-direction:column;align-items:stretch;gap:6px">
+   {#each backupPreview.diff as row}
+    <div class="s-row no-border" style="padding:2px 0"><b>{row.field}</b><span>{row.before} → {row.after}</span></div>
+   {:else}
+    <p>{t('No changes')}</p>
+   {/each}
+   {#if backupPreview.diff.length}
+    <div class="inline-controls"><button class="primary" data-backup-apply disabled={!!busy} onclick={applyBackup}>{t('Apply backup')}</button><button disabled={!!busy} onclick={()=>backupPreview=null}>{t('Cancel')}</button></div>
+   {/if}
+  </div>
+ {/if}
 </article>
+{#if !prefs.privacy}<article class="settings-group"><Environment bind:busy/></article>{/if}
 <article class="settings-group">
  <strong><FileOutput/>{t('Export report')}</strong>
  <label class="s-row"><span>{t('Export with Privacy Mode')}</span><input type="checkbox" role="switch" aria-checked={redact||prefs.privacy} class="switch" checked={redact||prefs.privacy} disabled={prefs.privacy||!!busy} onchange={()=>redact=!redact}/></label>

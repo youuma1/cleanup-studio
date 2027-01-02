@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+# Pending Standalone SHA-256 values from the v2.5.0 Actions build. Do not distribute this manifest with all-F hashes.
 PackageIdentifier: youuma1.CleanupStudio
-PackageVersion: 2.4.0
+PackageVersion: 2.5.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -8,10 +9,10 @@ NestedInstallerFiles:
   PortableCommandAlias: cleanup-studio
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-x64.zip
-  InstallerSha256: 1470FC14BC8C366C22DBC224CF07AD7031544EDFD616958FA3DC31FF3A483C49
+  InstallerUrl: https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-x64.zip
+  InstallerSha256: FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 - Architecture: arm64
-  InstallerUrl: https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-arm64.zip
-  InstallerSha256: 4AC67F068A6E37CCC5FADEE1C3F56232A471FCD308232F3DD609ADF4851D487E
+  InstallerUrl: https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-arm64.zip
+  InstallerSha256: FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 ManifestType: installer
 ManifestVersion: 1.6.0

@@ -8,8 +8,52 @@ using System.Text.Json;
 internal static class StorageBench {
     const int Count=20_000;
 
+    // Bound the fixture path length by controlling the prefix. Otherwise path strings
+    // are allocated per file and the location of TEMP changes the measured baseline.
+    static DirectoryInfo Fixture(string prefix){
+        const int standardLength=78;
+        int pad=standardLength-Path.GetTempPath().Length-prefix.Length-12;
+        return Directory.CreateTempSubdirectory(prefix+new string('x',Math.Max(0,pad)));
+    }
+
+    internal static void DiskEndurance(){
+        var root=Directory.CreateTempSubdirectory("CleanupDisk-");
+        try{
+            for(int d=0;d<100;d++){
+                string dir=root.CreateSubdirectory(d.ToString()).FullName;
+                for(int i=0;i<1000;i++)File.Create(Path.Combine(dir,i+".log")).Dispose();
+            }
+            Measure("Disk100kZeroByteFlat",()=>DiskAnalyzer.Analyze(root.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files,100_000);
+        }finally{root.Delete(true);}
+
+        var small=Fixture("CleanupDisk50-");
+        try{
+            for(int i=1;i<=50;i++)File.WriteAllBytes(Path.Combine(small.FullName,i+".dat"),[1]);
+            Measure("Disk50",()=>DiskAnalyzer.Analyze(small.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files,50);
+        }finally{small.Delete(true);}
+
+        var nested=Fixture("CleanupDisk100k-");
+        try{
+            for(int d=0;d<200;d++){
+                string dir=Directory.CreateDirectory(Path.Combine(nested.FullName,"lvl"+(d%5),"sub"+(d%10),d.ToString())).FullName;
+                for(int i=1;i<=500;i++){
+                    using var f=File.Open(Path.Combine(dir,i+".dat"),FileMode.CreateNew);
+                    f.SetLength(d*500+i);
+                }
+            }
+            long coldTicks=Stopwatch.GetTimestamp();
+            long coldAllocStart=GC.GetTotalAllocatedBytes(true);
+            long coldFiles=DiskAnalyzer.Analyze(nested.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files;
+            double coldMs=Stopwatch.GetElapsedTime(coldTicks).TotalMilliseconds;
+            long coldAlloc=GC.GetTotalAllocatedBytes(true)-coldAllocStart;
+            if(coldFiles!=100_000)throw new InvalidDataException("Disk100kNonZero cold");
+            Console.WriteLine($"Disk100kNonZeroCold n=100000 cold_ms={coldMs:F2} alloc={coldAlloc}");
+            Measure("Disk100kNonZeroWarm",()=>DiskAnalyzer.Analyze(nested.FullName,default,null,null,null,0,100,100,1,0,0,0,null,null,false).Totals.Files,100_000);
+        }finally{nested.Delete(true);}
+    }
+
     internal static void Run(){
-        string root=Directory.CreateTempSubdirectory("CleanupBench-").FullName;
+        string root=Fixture("CleanupBench-").FullName;
         try{
             string tree=Directory.CreateDirectory(Path.Combine(root,"tree")).FullName;
             for(int d=0;d<200;d++){
@@ -108,6 +152,10 @@ internal static class StorageBench {
         }
         Array.Sort(times);Array.Sort(bytes);
         process.Refresh();
-        Console.WriteLine($"{name} n={expected} median_ms={times[2]:F2} alloc={bytes[2]} gen0={GC.CollectionCount(0)-collections} handles={handles}->{process.HandleCount} process_peak={process.PeakWorkingSet64}");
+        long allocation=bytes[bytes.Length/2];
+        long ceiling=name switch{"AI"=>78_000_000,"Disk50"=>56_000,"Disk100kNonZeroWarm"=>23_500_000,_=>0};
+        if(ceiling>0&&Path.GetTempPath().Length<=53&&allocation>ceiling)
+            Console.WriteLine($"WARN {name} allocation {allocation} exceeds {ceiling} bytes at the standard fixture path length");
+        Console.WriteLine($"{name} n={expected} min_ms={times[0]:F2} median_ms={times[times.Length/2]:F2} p95_ms={times[^1]:F2} alloc={bytes[bytes.Length/2]} gen0={GC.CollectionCount(0)-collections} handles={handles}->{process.HandleCount} process_peak={process.PeakWorkingSet64}");
     }
 }

@@ -19,7 +19,9 @@ namespace CleanupStudio {
         CommonStartupFolder,
         HkcuRunOnce,
         HklmRunOnce,
-        ScheduledTask
+        ScheduledTask,
+        BrowserExtension,
+        ShellExtension
     }
 
     internal sealed class StartupItem {
@@ -32,13 +34,21 @@ namespace CleanupStudio {
         internal string ResolvedPath {get;set;}
         internal string Publisher {get;set;}
         internal string SignatureStatus {get;set;}="unchecked";
+        internal string ImpactHeuristic {get;set;}="";
+        internal string[] PermissionTags {get;set;}=[];
+        internal string PermissionRisk {get;set;}="";
         internal bool Enabled {get;set;}
         internal bool FileExists {get;set;}
+        internal bool DuplicateTarget {get;set;}
+        internal string DuplicateKind {get;set;}="";
         internal bool RequiresAdmin {get;set;}
         internal bool IsCritical {get;set;}
+        internal bool IsUserTask {get;set;}
+        internal string TaskXmlPath {get;set;}
         internal string CriticalReason {get;set;}
         internal bool CanToggle=>Source is StartupSource.HkcuRun or StartupSource.HklmRun or StartupSource.HklmRun32
-            or StartupSource.UserStartupFolder or StartupSource.CommonStartupFolder;
+            or StartupSource.UserStartupFolder or StartupSource.CommonStartupFolder ||
+            (Source==StartupSource.ScheduledTask && IsUserTask && !IsCritical);
         internal bool IsMicrosoft=>
             (string.Equals(SignatureStatus,"signed",StringComparison.Ordinal) &&
              !string.IsNullOrEmpty(Publisher) &&
@@ -56,11 +66,14 @@ namespace CleanupStudio {
         internal RegistryView ApprovedView;
         internal string FolderPath;
         internal string TasksRootPath;
+        internal string BrowserKind;
+        internal string BrowserRootPath;
+        internal bool InspectShellExtensions;
         internal StartupSource Source;
         internal bool RequiresAdmin;
     }
 
-    internal sealed class StartupManager {
+    internal sealed partial class StartupManager {
         const string RunKeyPath=@"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunOnceKeyPath=@"Software\Microsoft\Windows\CurrentVersion\RunOnce";
         const string ApprovedRunPath=@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
@@ -173,6 +186,35 @@ namespace CleanupStudio {
                     RequiresAdmin=true
                 });
             }
+            string localAppData=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string appData=Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            if(!String.IsNullOrEmpty(localAppData)) {
+                list.Add(new StartupSourceConfig {
+                    BrowserKind="Chrome",
+                    BrowserRootPath=Path.Combine(localAppData,"Google","Chrome","User Data"),
+                    Source=StartupSource.BrowserExtension,
+                    RequiresAdmin=false
+                });
+                list.Add(new StartupSourceConfig {
+                    BrowserKind="Edge",
+                    BrowserRootPath=Path.Combine(localAppData,"Microsoft","Edge","User Data"),
+                    Source=StartupSource.BrowserExtension,
+                    RequiresAdmin=false
+                });
+            }
+            if(!String.IsNullOrEmpty(appData)) {
+                list.Add(new StartupSourceConfig {
+                    BrowserKind="Firefox",
+                    BrowserRootPath=Path.Combine(appData,"Mozilla","Firefox","Profiles"),
+                    Source=StartupSource.BrowserExtension,
+                    RequiresAdmin=false
+                });
+            }
+            list.Add(new StartupSourceConfig {
+                InspectShellExtensions=true,
+                Source=StartupSource.ShellExtension,
+                RequiresAdmin=false
+            });
             return list.ToArray();
         }
 
@@ -410,7 +452,9 @@ namespace CleanupStudio {
             return false;
         }
 
-        internal StartupItem[] LoadAll() {
+        internal StartupItem[] LoadAll()=>LoadAll(true);
+
+        internal StartupItem[] LoadAll(bool enrich) {
             var items=new List<StartupItem>();
             for(int i=0;i<configs.Length;i++) {
                 var cfg=configs[i];
@@ -421,15 +465,147 @@ namespace CleanupStudio {
                     LoadFolderSource(cfg,items);
                 } else if(!String.IsNullOrEmpty(cfg.TasksRootPath)) {
                     LoadScheduledTasksSource(cfg,items);
+                } else if(!String.IsNullOrEmpty(cfg.BrowserRootPath)) {
+                    LoadBrowserExtensionsSource(cfg,items);
+                } else if(cfg.InspectShellExtensions) {
+                    LoadShellExtensionsSource(items);
                 }
             }
 
-            PopulatePublishers(items);
+            if(enrich){
+                PopulatePublishers(items);
+                MarkDuplicateTargets(items);
+                for(int i=0;i<items.Count;i++)items[i].ImpactHeuristic=ComputeImpactHeuristic(items[i]);
+            }
 
             return items
                 .OrderBy(item=>item.Name,StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(item=>item.Source)
                 .ToArray();
+        }
+
+        internal static void MarkDuplicateTargets(IList<StartupItem> items) {
+            if(items==null||items.Count<2)return;
+            var exactCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            var exeCounts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+            var keys=new (string Exe,string Exact)[items.Count];
+            for(int i=0;i<items.Count;i++) {
+                string exe=NormalizeStartupTarget(items[i]);
+                string args=NormalizeStartupArgs(items[i]?.Command,exe);
+                string exact=exe.Length==0?"":exe+"|"+args;
+                keys[i]=(exe,exact);
+                if(exe.Length==0)continue;
+                exeCounts[exe]=exeCounts.TryGetValue(exe,out int ec)?ec+1:1;
+                exactCounts[exact]=exactCounts.TryGetValue(exact,out int xc)?xc+1:1;
+            }
+            for(int i=0;i<items.Count;i++) {
+                var (exe,exact)=keys[i];
+                if(exe.Length==0){items[i].DuplicateTarget=false;items[i].DuplicateKind="";continue;}
+                bool isExact=exactCounts.TryGetValue(exact,out int xc)&&xc>1;
+                bool isSameExe=exeCounts.TryGetValue(exe,out int ec)&&ec>1;
+                items[i].DuplicateTarget=isExact;
+                items[i].DuplicateKind=isExact?"exact":isSameExe?"same-exe-diff-args":"";
+            }
+        }
+
+        internal static string NormalizeStartupArgs(string command,string resolvedExe) {
+            if(string.IsNullOrWhiteSpace(command))return "";
+            string s=command.Trim();
+            if(s.Contains('%',StringComparison.Ordinal)){
+                try{s=Environment.ExpandEnvironmentVariables(s);}catch{}
+            }
+            string rest="";
+            if(s.StartsWith('"')) {
+                int end=s.IndexOf('"',1);
+                if(end>0&&end+1<s.Length)rest=s.Substring(end+1);
+            } else {
+                int exeIdx=s.IndexOf(".exe",StringComparison.OrdinalIgnoreCase);
+                if(exeIdx>0&&exeIdx+4<s.Length)rest=s.Substring(exeIdx+4);
+                else {
+                    int sp=s.IndexOf(' ');
+                    if(sp>0)rest=s.Substring(sp+1);
+                }
+            }
+            if(string.IsNullOrWhiteSpace(rest))return "";
+            return string.Join(' ',rest.Trim().Split([' ','\t'],StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+        }
+
+        static readonly HashSet<string> ScriptWrappers=new(StringComparer.OrdinalIgnoreCase){
+            "powershell.exe","pwsh.exe","wscript.exe","cscript.exe","cmd.exe"
+        };
+        static readonly string[] ScriptExtensions=[".ps1",".vbs",".js",".bat",".cmd"];
+
+        internal sealed record WrapperScriptAudit(bool HasScriptArg,bool ScriptMissing,string ScriptPath,bool IsOpaqueEncoded=false,bool IsUncSkipped=false);
+
+        internal static WrapperScriptAudit InspectWrapperScriptTarget(string command,Func<string,bool> fileExists=null,string workingDirectory=null) {
+            if(string.IsNullOrWhiteSpace(command))return new(false,false,"");
+            fileExists??=File.Exists;
+            string s=command.Trim();
+            if(s.Contains('%',StringComparison.Ordinal)){try{s=Environment.ExpandEnvironmentVariables(s);}catch{}}
+            string exeName="";
+            if(s.StartsWith('"')){
+                int end=s.IndexOf('"',1);
+                if(end>1)exeName=Path.GetFileName(s.Substring(1,end-1));
+            }else{
+                int sp=s.IndexOf(' ');
+                exeName=Path.GetFileName(sp>0?s.Substring(0,sp):s);
+            }
+            if(!ScriptWrappers.Contains(exeName))return new(false,false,"");
+
+            // Flag opaque -EncodedCommand / -enc without ever decoding or executing payload
+            if(exeName.StartsWith("powershell",StringComparison.OrdinalIgnoreCase)||exeName.StartsWith("pwsh",StringComparison.OrdinalIgnoreCase)){
+                var tokens=s.Split([' ','\t'],StringSplitOptions.RemoveEmptyEntries);
+                foreach(string tok in tokens){
+                    if(tok.Equals("-EncodedCommand",StringComparison.OrdinalIgnoreCase)||
+                       tok.Equals("-enc",StringComparison.OrdinalIgnoreCase)||
+                       tok.Equals("-ec",StringComparison.OrdinalIgnoreCase)||
+                       tok.Equals("/EncodedCommand",StringComparison.OrdinalIgnoreCase))
+                        return new(true,false,"",IsOpaqueEncoded:true);
+                }
+            }
+
+            // Detect UNC script path without issuing a network probe
+            if(s.Contains(@"\\",StringComparison.Ordinal)){
+                foreach(string ext in ScriptExtensions){
+                    int idx=s.IndexOf(ext,StringComparison.OrdinalIgnoreCase);
+                    if(idx>0&&s.LastIndexOf(@"\\",idx,StringComparison.Ordinal)>=0)
+                        return new(true,false,"",IsUncSkipped:true);
+                }
+            }
+
+            // Look for an explicit local script path (.ps1/.vbs/.js/.bat/.cmd) in arguments
+            foreach(string ext in ScriptExtensions){
+                int idx=s.IndexOf(ext,StringComparison.OrdinalIgnoreCase);
+                if(idx<=0)continue;
+                int colon=s.LastIndexOf(":\\",idx,StringComparison.Ordinal);
+                if(colon>0&&char.IsLetter(s[colon-1])){
+                    string candidate=s.Substring(colon-1,idx+ext.Length-(colon-1)).Trim('"','\'');
+                    if(!FileGuard.IsAbsoluteDrivePath(candidate))continue;
+                    return new(true,!fileExists(candidate),candidate);
+                }
+                // Relative script path combined with WorkingDirectory
+                if(!string.IsNullOrWhiteSpace(workingDirectory)&&FileGuard.IsAbsoluteDrivePath(workingDirectory)){
+                    int start=idx;
+                    while(start>0&&s[start-1]!=' '&&s[start-1]!='"'&&s[start-1]!='\'')start--;
+                    string rel=s.Substring(start,idx+ext.Length-start).Trim('"','\'');
+                    if(!string.IsNullOrWhiteSpace(rel)&&!rel.Contains("..",StringComparison.Ordinal)){
+                        string combined=Path.Combine(workingDirectory,rel);
+                        return new(true,!fileExists(combined),combined);
+                    }
+                }
+            }
+            return new(false,false,"");
+        }
+
+        static string NormalizeStartupTarget(StartupItem item) {
+            if(item==null)return "";
+            string p=!string.IsNullOrWhiteSpace(item.ResolvedPath)?item.ResolvedPath:item.ExecutablePath;
+            if(string.IsNullOrWhiteSpace(p))return "";
+            if(p.Contains('%',StringComparison.Ordinal)){
+                try{p=Environment.ExpandEnvironmentVariables(p);}catch{}
+            }
+            if(!FileGuard.IsAbsoluteDrivePath(p))return "";
+            return FileGuard.StripExtendedPrefix(p).Trim().TrimEnd('\\');
         }
 
         static void PopulatePublishers(List<StartupItem> items) {
@@ -510,7 +686,7 @@ namespace CleanupStudio {
             return "unchecked";
         }
 
-        internal static bool TryParseScheduledTaskXml(string xmlPath,string taskName,out StartupItem item) {
+        internal static bool TryParseScheduledTaskXml(string xmlPath,string taskName,out StartupItem item,string currentUserSidOverride=null,string currentUserNameOverride=null) {
             item=null;
             try {
                 using var opened=FileGuard.OpenRegularRead(xmlPath,allowHardLinks:true);
@@ -524,8 +700,8 @@ namespace CleanupStudio {
                 };
                 bool hasBootOrLogon=false;
                 bool enabled=true;
-                string execCommand="",execArgs="",author="";
-                bool inTriggers=false,inExec=false,inSettings=false,inRegInfo=false;
+                string execCommand="",execArgs="",author="",userId="",runLevel="";
+                bool inTriggers=false,inExec=false,inSettings=false,inRegInfo=false,inPrincipals=false;
 
                 using var reader=XmlReader.Create(opened.Stream,settings);
                 while(reader.Read()) {
@@ -535,6 +711,7 @@ namespace CleanupStudio {
                         else if(local=="Exec")inExec=true;
                         else if(local=="Settings")inSettings=true;
                         else if(local=="RegistrationInfo")inRegInfo=true;
+                        else if(local=="Principals")inPrincipals=true;
                         else if(inTriggers && (local=="LogonTrigger" || local=="BootTrigger")) {
                             hasBootOrLogon=true;
                         } else if(inExec && local=="Command" && string.IsNullOrEmpty(execCommand)) {
@@ -546,6 +723,10 @@ namespace CleanupStudio {
                             if(val.Equals("false",StringComparison.OrdinalIgnoreCase))enabled=false;
                         } else if(inRegInfo && local=="Author" && string.IsNullOrEmpty(author)) {
                             author=reader.ReadElementContentAsString().Trim();
+                        } else if(inPrincipals && local=="UserId" && string.IsNullOrEmpty(userId)) {
+                            userId=reader.ReadElementContentAsString().Trim();
+                        } else if(inPrincipals && local=="RunLevel" && string.IsNullOrEmpty(runLevel)) {
+                            runLevel=reader.ReadElementContentAsString().Trim();
                         }
                     } else if(reader.NodeType==XmlNodeType.EndElement) {
                         string local=reader.LocalName;
@@ -553,6 +734,7 @@ namespace CleanupStudio {
                         else if(local=="Exec")inExec=false;
                         else if(local=="Settings")inSettings=false;
                         else if(local=="RegistrationInfo")inRegInfo=false;
+                        else if(local=="Principals")inPrincipals=false;
                     }
                 }
                 if(!hasBootOrLogon || string.IsNullOrWhiteSpace(execCommand))return false;
@@ -563,9 +745,22 @@ namespace CleanupStudio {
                     taskName.StartsWith(@"\Microsoft\Windows\",StringComparison.OrdinalIgnoreCase);
                 string shortName=taskName.Contains('\\')?taskName[(taskName.LastIndexOf('\\')+1)..]:taskName;
                 string cleanAuthor=author.StartsWith("$(@",StringComparison.Ordinal)?"":author;
+                string mySid=currentUserSidOverride??FileGuard.CurrentUser().Value;
+                string myName=currentUserNameOverride??Environment.UserName;
+                bool isSystemPrincipal=userId is "S-1-5-18" or "S-1-5-19" or "S-1-5-20" ||
+                    userId.Equals("SYSTEM",StringComparison.OrdinalIgnoreCase) ||
+                    userId.Equals(@"NT AUTHORITY\SYSTEM",StringComparison.OrdinalIgnoreCase);
+                bool matchesCurrentUser=!string.IsNullOrEmpty(userId) && !isSystemPrincipal &&
+                    (string.Equals(userId,mySid,StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(userId,myName,StringComparison.OrdinalIgnoreCase) ||
+                     userId.EndsWith("\\"+myName,StringComparison.OrdinalIgnoreCase));
+                bool highestLevel=runLevel.Equals("HighestAvailable",StringComparison.OrdinalIgnoreCase);
+                bool userTask=!critical && !highestLevel && matchesCurrentUser &&
+                    !taskName.StartsWith(@"\Microsoft\",StringComparison.OrdinalIgnoreCase) &&
+                    !taskName.Contains("CleanupStudio",StringComparison.OrdinalIgnoreCase);
                 item=new StartupItem {
                     Name=shortName,
-                    ApprovedValueName="",
+                    ApprovedValueName=taskName,
                     Source=StartupSource.ScheduledTask,
                     Location=taskName,
                     Command=fullCmd,
@@ -574,8 +769,10 @@ namespace CleanupStudio {
                     Publisher=cleanAuthor,
                     Enabled=enabled,
                     FileExists=exists,
-                    RequiresAdmin=true,
+                    RequiresAdmin=!userTask,
                     IsCritical=critical,
+                    IsUserTask=userTask,
+                    TaskXmlPath=xmlPath,
                     CriticalReason=critReason
                 };
                 return true;
@@ -790,6 +987,95 @@ namespace CleanupStudio {
                 key.SetValue(item.ApprovedValueName,payload,RegistryValueKind.Binary);
             }
             item.Enabled=enabled;
+        }
+
+        internal static string ComputeImpactHeuristic(StartupItem item) {
+            if(item==null || !item.Enabled || !item.FileExists)return "";
+            if(item.Source is StartupSource.BrowserExtension or StartupSource.ShellExtension)return "";
+            string exeName=Path.GetFileName(item.ResolvedPath??item.ExecutablePath??"").ToLowerInvariant();
+            string cmd=(item.Command??"").ToLowerInvariant();
+            if(item.IsMicrosoft && (item.IsCritical || exeName is "ctfmon.exe" or "securityhealthsystray.exe"))return "low";
+            long sizeBytes=0;
+            try{
+                if(!String.IsNullOrEmpty(item.ResolvedPath) && FileExistsSafe(item.ResolvedPath))
+                    sizeBytes=new FileInfo(FileGuard.IsAbsoluteDrivePath(item.ResolvedPath)?FileGuard.NativePath(item.ResolvedPath):item.ResolvedPath).Length;
+            }catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+            if(sizeBytes>=30L*1024*1024 ||
+               cmd.Contains("electron") || cmd.Contains("discord") || cmd.Contains("teams") ||
+               cmd.Contains("slack") || cmd.Contains("steam") || cmd.Contains("epicgames") ||
+               cmd.Contains("onedrive") || cmd.Contains("docker") || cmd.Contains("jetbrains"))
+                return "high";
+            if(sizeBytes>0 && sizeBytes<=2L*1024*1024 && item.Source is StartupSource.HkcuRun or StartupSource.UserStartupFolder)
+                return "low";
+            return "medium";
+        }
+
+        internal static bool IsSafeUserTaskName(string taskName) {
+            if(String.IsNullOrWhiteSpace(taskName) || !taskName.StartsWith('\\') || taskName.EndsWith('\\') || taskName.Length>200)return false;
+            if(taskName.Contains(@"\\",StringComparison.Ordinal) || taskName.StartsWith(@"\Microsoft\",StringComparison.OrdinalIgnoreCase))return false;
+            if(taskName.Contains("..",StringComparison.Ordinal) || taskName.Any(c=>char.IsControl(c) || c is '"' or '&' or '|' or ';' or '<' or '>'))return false;
+            foreach(var seg in taskName.Split('\\',StringSplitOptions.RemoveEmptyEntries)) {
+                if(seg.Trim()!=seg || seg.StartsWith('-') || seg.StartsWith('/'))return false;
+            }
+            return true;
+        }
+
+        internal static (string BackupFile,string Sha256) ToggleUserTaskCore(
+            StartupItem item,bool targetEnabled,string backupDir,
+            Func<string,string> exportXml,Action<string,bool> applyChange,Func<string,bool> verifyState,Action<string,string> recordBackup=null) {
+            if(item is not {Source:StartupSource.ScheduledTask,IsUserTask:true,IsCritical:false} || !IsSafeUserTaskName(item.Location))
+                throw new InvalidOperationException("taskNotEligible");
+            string xml=exportXml(item.Location);
+            if(String.IsNullOrWhiteSpace(xml) || xml.Length>256*1024)throw new InvalidDataException("taskXmlEmpty");
+            // Validate well-formed XML with DTD prohibited before saving backup.
+            using(var sr=new StringReader(xml))
+            using(var xr=XmlReader.Create(sr,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null,MaxCharactersInDocument=256*1024})) {
+                bool sawTask=false;
+                while(xr.Read()) {
+                    if(xr.NodeType==XmlNodeType.Element && xr.LocalName=="Task")sawTask=true;
+                }
+                if(!sawTask)throw new InvalidDataException("taskXmlInvalid");
+            }
+            Directory.CreateDirectory(backupDir);
+            string id=Guid.NewGuid().ToString("N");
+            string backupPath=Path.Combine(backupDir,"task-backup-"+id+".xml");
+            FileGuard.WriteNewText(backupPath,".xml",xml);
+            byte[] saved=File.ReadAllBytes(backupPath);
+            string sha=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(saved));
+            if(saved.Length==0)throw new IOException("taskBackupFailed");
+            recordBackup?.Invoke(id,sha);
+            applyChange(item.Location,targetEnabled);
+            if(verifyState!=null && verifyState(item.Location)!=targetEnabled)throw new IOException("taskVerifyFailed");
+            item.Enabled=targetEnabled;
+            return (backupPath,sha);
+        }
+
+        internal static string ExportTaskXml(string taskName) {
+            if(!IsSafeUserTaskName(taskName))throw new InvalidOperationException("taskInvalidName");
+            string schtasks=Path.Combine(Environment.SystemDirectory,"schtasks.exe");
+            var psi=new ProcessStartInfo(schtasks){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.Unicode};
+            psi.ArgumentList.Add("/Query");
+            psi.ArgumentList.Add("/TN");
+            psi.ArgumentList.Add(taskName);
+            psi.ArgumentList.Add("/XML");
+            using var p=Process.Start(psi)??throw new IOException("schtasksUnavailable");
+            string stdout=p.StandardOutput.ReadToEnd();
+            if(!p.WaitForExit(10000)){try{p.Kill();}catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}throw new TimeoutException();}
+            if(p.ExitCode!=0)throw new IOException("schtasksQueryFailed");
+            return stdout;
+        }
+
+        internal static void ChangeTaskState(string taskName,bool enable) {
+            if(!IsSafeUserTaskName(taskName))throw new InvalidOperationException("taskInvalidName");
+            string schtasks=Path.Combine(Environment.SystemDirectory,"schtasks.exe");
+            var psi=new ProcessStartInfo(schtasks){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+            psi.ArgumentList.Add("/Change");
+            psi.ArgumentList.Add("/TN");
+            psi.ArgumentList.Add(taskName);
+            psi.ArgumentList.Add(enable?"/ENABLE":"/DISABLE");
+            using var p=Process.Start(psi)??throw new IOException("schtasksUnavailable");
+            if(!p.WaitForExit(10000)){try{p.Kill();}catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}throw new TimeoutException();}
+            if(p.ExitCode!=0)throw new IOException("schtasksChangeFailed");
         }
     }
 }

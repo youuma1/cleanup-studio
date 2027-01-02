@@ -308,7 +308,7 @@ internal static partial class AiRadar {
         }
         int singleCount=singleIndices?.Count??0;
         if(singleIndices!=null&&singleCount>=64&&DuplicateFinder.HashParallelism(items[singleIndices[0]].Path) is int probeParallelism and >1){
-            var probed=new (bool Ok,FileGuard.FileKey Id,uint Links,long Length)[singleCount];
+            var probed=new (bool Ok,FileGuard.FileKey Id,uint Links,long Length,GgufInfo Gguf)[singleCount];
             var indices=singleIndices;
             int chunk=(singleCount+probeParallelism-1)/probeParallelism;
             System.Threading.Tasks.Parallel.For(0,probeParallelism,new System.Threading.Tasks.ParallelOptions{
@@ -321,8 +321,13 @@ internal static partial class AiRadar {
                 for(int k=start;k<end;k++){
                     token.ThrowIfCancellationRequested();
                     var item=items[indices[k]];
-                    bool ok=reader.TryRead(item.Path,out var id,out var links,out long len);
-                    probed[k]=(ok,id,links,len);
+                    bool wantGguf=!reverify&&item.Kind=="model"&&item.SizeBytes>=GgufHeader.HeaderSize&&
+                        (item.Format=="gguf"||item.Path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase));
+                    FileGuard.FileKey id;uint links;long len;GgufInfo gguf=null;
+                    bool ok=wantGguf
+                        ?reader.TryReadWithGguf(item.Path,true,out id,out links,out len,out gguf)
+                        :reader.TryRead(item.Path,out id,out links,out len);
+                    probed[k]=(ok,id,links,len,gguf);
                 }
             });
             int pIdx=0;
@@ -336,6 +341,9 @@ internal static partial class AiRadar {
                     if(!res.Ok){item.Unverified=true;continue;}
                     string key=res.Id.Key;
                     item.PhysicalKey="id:"+key;
+                    if(!reverify&&res.Gguf!=null)item.Gguf=res.Gguf;
+                    if(!reverify&&item.Kind=="model"&&(item.Format=="gguf"||item.Path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase)))
+                        item.GgufChecked=true;
                     RecordPhysical(item,item.Path,res.Length,key,res.Links);
                     item.Fingerprint=HashKeyAndLength(key,res.Length);
                     continue;
@@ -349,12 +357,21 @@ internal static partial class AiRadar {
                 ReportInspect(idx,item.Name);
                 if(item.CloudOnly){physical.TryAdd(item.Path,item.SizeBytes);continue;}
                 if(!item.IsDirectory&&(item.Blocks==null||item.Blocks.Length==0)){
-                    if(!identities.TryRead(item.Path,out var singleId,out var singleLinks,out long singleLength)){
+                    bool wantGguf=!reverify&&item.Kind=="model"&&item.SizeBytes>=GgufHeader.HeaderSize&&
+                        (item.Format=="gguf"||item.Path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase));
+                    FileGuard.FileKey singleId;uint singleLinks;long singleLength;GgufInfo gguf=null;
+                    bool ok=wantGguf
+                        ?identities.TryReadWithGguf(item.Path,true,out singleId,out singleLinks,out singleLength,out gguf)
+                        :identities.TryRead(item.Path,out singleId,out singleLinks,out singleLength);
+                    if(!ok){
                         item.Unverified=true;
                         continue;
                     }
                     string key=singleId.Key;
                     item.PhysicalKey="id:"+key;
+                    if(!reverify&&gguf!=null)item.Gguf=gguf;
+                    if(!reverify&&item.Kind=="model"&&(item.Format=="gguf"||item.Path.EndsWith(".gguf",StringComparison.OrdinalIgnoreCase)))
+                        item.GgufChecked=true;
                     RecordPhysical(item,item.Path,singleLength,key,singleLinks);
                     item.Fingerprint=HashKeyAndLength(key,singleLength);
                     continue;

@@ -1,3 +1,4 @@
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 using System.Collections.Generic;
 using System.Threading;
 using System.Security.Cryptography;
@@ -8,7 +9,7 @@ internal sealed partial class Shell {
     internal record UndoRow(string Kind,string Key,string Name,DateTime Utc,StartupItem Startup=null,bool Conflict=false,Guid? OperationId=null,QuarantineEntry[] Members=null);
     readonly HistoryFile<Previous> startupLog=new(AppSettings.AppDataDirectory(Workflow.Local),"startup-history.json");
     internal static string Identity(StartupItem x)=>Convert.ToHexString(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(new {x.Source,x.ApprovedValueName,x.Command,x.RequiresAdmin})));
+        JsonSerializer.SerializeToUtf8Bytes(new JObj{["Source"]=x.Source,["ApprovedValueName"]=x.ApprovedValueName,["Command"]=x.Command,["RequiresAdmin"]=x.RequiresAdmin})));
     internal static IEnumerable<UndoRow> StartupRows(IEnumerable<StartupItem> items,Dictionary<string,Previous> log){
         foreach(var x in items)
             if(!x.IsCritical && log.TryGetValue(Identity(x),out var prev)&&prev.Enabled!=x.Enabled)
@@ -36,9 +37,34 @@ internal sealed partial class Shell {
         }
         return rows.OrderByDescending(x=>x.Utc).ToList();
     }
+    internal static string TimelineLink(UndoRow row)=>row.Kind=="history"?null:AuditLogStore.Link(row.Kind,
+        row.Members is {Length:>0}?QuarantineStore.GroupKey(row.Members[0]).Key:row.Key);
+
+    internal static object TimelineRow(Guid id,UndoRow row)=>new JObj {
+        ["id"]=id,["kind"]=row.Kind,["name"]=row.Name,["utc"]=row.Utc,["enabled"]=row.Startup?.Enabled,
+        ["conflict"]=row.Conflict,["undoKey"]=TimelineLink(row)
+    };
+
     object Timeline(Dictionary<Guid,object> target){
         var rows=BuildTimeline(new StartupManager().LoadAll(),startupLog.Load(),tweaks,QuarantineStore.Default());
-        return rows.Select(x=>new {id=AddRow(target,x),kind=x.Kind,name=x.Name,utc=x.Utc,enabled=x.Startup?.Enabled,conflict=x.Conflict}).ToArray();
+        if(!prefs.Privacy){
+            foreach(var pair in regHistory.Load()){
+                try{
+                    var r=ReadReg(pair.Key,pair.Value);
+                    rows.Add(new("reg",pair.Key,Path.GetFileName(r.Kind=="shellnew"?Path.GetDirectoryName(r.Key):r.Key),pair.Value.Utc));
+                }catch(Exception e) when(e is IOException or FormatException or UnauthorizedAccessException or System.ComponentModel.Win32Exception){continue;}
+            }
+            foreach(var pair in aiRelocationLog.Load()){
+                bool intact=FileGuard.TryReadJunctionTarget(pair.Value.SourcePath,out var resolved)&&
+                    string.Equals(resolved.TrimEnd('\\'),pair.Value.TargetPath.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase);
+                rows.Add(new("reloc",pair.Key,$"{pair.Value.Platform} · {pair.Value.Name}",pair.Value.Utc,Conflict:!intact));
+            }
+        }
+        foreach(var entry in auditLog.Load(true)){
+            if(DateTime.TryParse(entry.Utc,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.RoundtripKind,out var utc))
+                rows.Add(new("history",entry.Id,$"{entry.Kind} · {entry.Status} · {entry.Count}",utc));
+        }
+        return rows.OrderByDescending(x=>x.Utc).Select(x=>TimelineRow(AddRow(target,x),x)).ToArray();
     }
     internal static async Task<string> ToggleCore(StartupItem item,DateTime? undo,Func<StartupItem[]> loadAll,
         Func<StartupItem,Task> applyChange,HistoryFile<Previous> history){
@@ -59,7 +85,23 @@ internal sealed partial class Shell {
     async Task<string> Toggle(StartupItem item,DateTime? undo,CancellationToken token=default){
         var manager=new StartupManager();
         return await ToggleCore(item,undo,manager.LoadAll,async current=>{
-            if(current.RequiresAdmin)await StartupApproval.Start(current,Ru,prefs.Privacy,token);
+            if(current.Source==StartupSource.ScheduledTask){
+                if(!current.IsUserTask||current.IsCritical)throw new InvalidOperationException();
+                string prompt=current.Enabled?L.T("Disable user scheduled task (XML backup saved)?"):L.T("Enable user scheduled task?");
+                if(!Ask($"{prompt}\n{current.Location}\n{current.Command}"))throw new OperationCanceledException();
+                await Task.Run(()=>{
+                    StartupManager.ToggleUserTaskCore(current,!current.Enabled,
+                        AppSettings.AppDataDirectory(Workflow.Local),
+                        StartupManager.ExportTaskXml,
+                        StartupManager.ChangeTaskState,
+                        null,(id,sha)=>{
+                            var journal=new HistoryFile<RegBackup>(AppSettings.AppDataDirectory(Workflow.Local),"task-undo.json");
+                            var entries=journal.Load();
+                            entries.Add(id,new(DateTime.UtcNow,sha));
+                            journal.Save(entries);
+                        });
+                },token);
+            }else if(current.RequiresAdmin)await StartupApproval.Start(current,Ru,prefs.Privacy,token);
             else manager.SetEnabled(current,!current.Enabled);
         },startupLog);
     }
@@ -101,10 +143,17 @@ internal sealed partial class Shell {
         throw new InvalidOperationException();
     }
     async Task<object> Rollback(UndoRow row,CancellationToken token){
+        if(row.Kind=="reg")return new JObj {["status"]=RestoreReg(row,token)};
+        if(row.Kind=="reloc"){
+            string statusReloc=await Task.Run(()=>RollbackRelocation(row.Key,aiRelocationLog,token),token);
+            if(statusReloc=="ok")ClearAiScan();
+            auditLog.Append("undo",1,0,statusReloc,statusReloc=="ok","reloc");
+            return new JObj {["status"]=statusReloc};
+        }
         if(row.Kind=="startup"){
             string s=await Toggle(row.Startup,row.Utc,token);
             auditLog.Append("undo",1,0,s,true,"startup");
-            return new {status=s};
+            return new JObj {["status"]=s};
         }
         string status=await Task.Run(()=>{
             string outcome="ok";
@@ -114,6 +163,6 @@ internal sealed partial class Shell {
             return outcome;
         },token);
         auditLog.Append("undo",1,0,status,true,row.Kind);
-        return new {status};
+        return new JObj {["status"]=status};
     }
 }

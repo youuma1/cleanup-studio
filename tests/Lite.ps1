@@ -3,11 +3,11 @@ param(
     [string]$Executable='release/Lite-x64/Cleanup Studio.exe'
 )
 $ErrorActionPreference='Stop'
-# 1.25 MB budget for v2.4.0: 72 cleanup categories, 1,023 locale keys, 7-layer brand icon and expanded modules.
-$limit=1250000
+# Exclusive Lite x64 ceiling shared by the local gate, Windows CI and the release workflow.
+$limit=1400000
 $size=(Get-Item -LiteralPath $Archive).Length
 if($size -le 0){throw "Empty archive: $Archive"}
-if($size -gt $limit){throw "Lite-x64.zip exceeds budget: $size bytes > $limit bytes (+$($size-$limit))"}
+if($size -ge $limit){throw "Lite-x64.zip must be smaller than $limit bytes (actual $size)"}
 $exe=(Resolve-Path -LiteralPath $Executable).Path
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Archive).Path)

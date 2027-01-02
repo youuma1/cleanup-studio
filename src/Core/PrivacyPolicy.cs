@@ -29,7 +29,7 @@ internal static class PrivacyPolicy {
             throw new ArgumentException("Invalid card metrics.",nameof(input));
         var values=parts.EnumerateArray().Select(x=>x.GetInt64()).ToArray();
         if(values.Any(x=>x<0))throw new ArgumentException("Negative card value.",nameof(input));
-        return new {mode,bytes,count,seconds,parts=values};
+        return new Dictionary<string,object>{["mode"]=mode,["bytes"]=bytes,["count"]=count,["seconds"]=seconds,["parts"]=values};
     }
 
     internal static string Alias(string path,int index,bool directory=false){
@@ -42,7 +42,7 @@ internal static class PrivacyPolicy {
         return kind+" "+Ordinal(index);
     }
     internal static string Ordinal(int index)=>"#"+(index+1);
-    internal static string Kind(string value)=>value is "ai" or "undo" or "cleanup" or "sweeper" or "dev" or "update-check" or "leftovers" or "tweak" or "purge" or "games" or "copies" or "quarantine" or "disk" or "file" or "close" or "uninstall"?value:"other";
+    internal static string Kind(string value)=>value is "ai" or "undo" or "cleanup" or "sweeper" or "dev" or "update-check" or "leftovers" or "tweak" or "purge" or "games" or "copies" or "quarantine" or "disk" or "file" or "close" or "uninstall" or "shellnew" or "registry" or "startup" or "rules" or "system-update"?value:"other";
     internal static string Status(string value)=>value is "ok" or "partial" or "declined" or "missing" or "conflict" or "completed" or "cancelled" or "failed"?value:"other";
 
     static bool IsSensitive(string name)=>name.Length is >0 and <=15 && SensitiveFields.Contains(name);

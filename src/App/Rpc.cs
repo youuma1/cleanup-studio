@@ -14,6 +14,8 @@ internal static class Rpc {
         if(patch.TryGetProperty("lang",out var lang))next.Language=lang.GetString();
         if(patch.TryGetProperty("privacy",out var privacy))next.Privacy=privacy.GetBoolean();
         if(patch.TryGetProperty("profile",out var profile))next.CleanupProfile=AppSettings.FormatCleanupProfile((CleanupProfile)profile.GetInt32());
+        if(patch.TryGetProperty("selection",out var selection))
+            next.Selections[patch.GetProperty("slot").GetInt32()]=selection.Deserialize<string[]>(Options);
         return next;
     }
     internal static Request Parse(string source,string json)=>Parse(source,json,out _);
@@ -60,7 +62,7 @@ internal static class Rpc {
         Require(id>0 && method is {Length:>0 and <=40});
         int maxBytes=method switch {
             "share.png"=>SharePngLimit,
-            "vault.inspect" or "tools.prepare" or "hub.prepare" or "ai.prepare" or "sweeper.prepare"=>BatchLimit,
+            "vault.inspect" or "tools.prepare" or "hub.prepare" or "ai.prepare" or "sweeper.prepare" or "disk.exportSlice"=>BatchLimit,
             _=>DefaultLimit
         };
         Require(bytes<=maxBytes);
@@ -75,7 +77,15 @@ internal static class Rpc {
                 if(count==1&&p.TryGetProperty("drive",out var drive)){
                     Require(drive.GetString() is [>= 'A' and <= 'Z']);break;
                 }
+                if(count==1&&p.TryGetProperty("bookmarkId",out var bmId)){
+                    Require(Guid.TryParseExact(bmId.GetString(),"N",out _));break;
+                }
                 Require(count==0||(count==1&&p.TryGetProperty("dropId",out var dropId)&&dropId.GetGuid()!=Guid.Empty)||(count==1&&p.GetProperty("system").ValueKind is JsonValueKind.True or JsonValueKind.False));break;
+            case "disk.bookmarks":case "palette.index":Require(count==0);break;
+            case "disk.bookmarks.add":
+                Require(count==0||(count==1&&p.TryGetProperty("current",out var cur)&&cur.ValueKind is JsonValueKind.True or JsonValueKind.False));break;
+            case "disk.bookmarks.remove":
+                Require((count==1||count==2&&p.GetProperty("staleOnly").GetBoolean())&&Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _));break;
             case "disk.getNode":case "disk.getLargest":case "disk.getCategories":
             case "disk.getGrowth":case "disk.getStale":case "dev.page":case "vault.page":
                 Require(p.TryGetProperty("offset",out var pageOffset)&&pageOffset.GetInt32() is >=0 and <=10000000);
@@ -88,6 +98,11 @@ internal static class Rpc {
                 Require(count==2);
                 p.GetProperty("markdown").GetBoolean();
                 p.GetProperty("private").GetBoolean();break;
+            case "disk.exportSlice":{
+                Require(count==1&&p.TryGetProperty("ids",out var sliceIds)&&sliceIds.ValueKind==JsonValueKind.Array&&
+                    sliceIds.GetArrayLength() is >0 and <=5000&&sliceIds.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
+                break;
+            }
             case "shell.openApprovedLocation":case "shell.copyPath":case "disk.exclude":
                 Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);
                 break;
@@ -110,12 +125,25 @@ internal static class Rpc {
                 p.GetProperty("unknown").GetBoolean();
                 if(count==3){
                     Require(hubTab=="center"&&p.TryGetProperty("sources",out var srcs)&&srcs.ValueKind==JsonValueKind.Array&&
-                        srcs.GetArrayLength() is >0 and <=32&&srcs.EnumerateArray().All(s=>UpdateSources.IsKnownSource(s.GetString())||SystemUpdates.IsKnownSource(s.GetString())));
+                        srcs.GetArrayLength() is >0 and <=40&&srcs.EnumerateArray().All(s=>UpdateSources.IsKnownSource(s.GetString())||SystemUpdates.IsKnownSource(s.GetString())));
                 }else Require(count==2);
                 break;
             }
+            case "hub.shellNew.disable":Require(count==1&&LeftoverScanner.ShellNewValueAllowed(p.GetProperty("extension").GetString(),false,1,0,true));break;
+            case "hub.due":case "hub.sendTo":case "hub.platform":case "hub.pathAudit":case "hub.healthSnapshots":case "hub.deadAssociations":case "hub.packageConfig":case "hub.shellNew":case "hub.savings":case "hub.networkDiag":case "hub.cache":case "hub.refreshIndexes":case "hub.github.list":case "hub.pipCheck":Require(count==0);break;
+            case "hub.healthSnapshotSave":
+                Require(count==0||(count==1&&p.TryGetProperty("label",out var hl)&&hl.GetString()?.Length is <=80));break;
+            case "hub.healthSnapshotDiff":
+                Require(count==2&&p.GetProperty("a").GetString() is {Length:>0 and <=64}&&p.GetProperty("b").GetString() is {Length:>0 and <=64});break;
+            case "hub.github.add":
+                Require((count==1||(count==2&&p.TryGetProperty("installedTag",out var it)&&it.GetString()?.Length is <=64))&&
+                    UpdateProviderCatalog.IsValidGitHubRepo(p.GetProperty("repo").GetString()));break;
+            case "hub.github.remove":case "hub.github.download":
+                Require(count==1&&UpdateProviderCatalog.IsValidGitHubRepo(p.GetProperty("repo").GetString()));break;
+            case "hub.managed":case "hub.reveal":
+                Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "hub.prepare":
-                Require(count==2&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "preview" or "pin" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
+                Require((count==2||count==3&&p.GetProperty("preview").GetBoolean()&&p.GetProperty("action").GetString()=="update")&&p.GetProperty("action").GetString() is "rollback" or "uninstall" or "preview" or "footprint" or "pin" or "review" or "skip" or "unpin" or "show" or "copy" or "update" or "export" or "import" or "move" or "toggle" or "remove");
                 var items=p.GetProperty("ids");
                 Require(items.GetArrayLength() is >0 and <=10000&&items.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
             case "vault.inspect":
@@ -128,6 +156,10 @@ internal static class Rpc {
                 }else Require(count==2&&p.GetProperty("action").GetString() is "restore" or "folder" or "purge" or "purge14" or "purge30" or "disk" or "file" or "close" or "show");
                 var list=p.GetProperty("ids");
                 Require(list.GetArrayLength() is >0 and <=10000&&list.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
+            case "hub.execute" when count==3:
+                Require(p.GetProperty("planId").GetGuid()!=Guid.Empty&&
+                    UpdateIgnoreStore.ValidReason(p.GetProperty("reason").GetString())&&
+                    p.GetProperty("reviewDays").GetInt32() is 0 or 14 or 30 or 90);break;
             case "hub.execute":
                 Require((count==1||count==2&&p.GetProperty("confirmed").GetBoolean())&&p.GetProperty("planId").GetGuid()!=Guid.Empty);break;
             case "tweaks.execute":
@@ -158,10 +190,20 @@ internal static class Rpc {
                 var batch=p.GetProperty("ids");
                 Require(batch.GetArrayLength() is >0 and <=1000&&batch.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));
                 break;
+            case "ai.transfer":Require(count==2&&p.GetProperty("scanId").GetGuid()!=Guid.Empty&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
+            case "ai.relocate":
+                Require(count==3&&p.GetProperty("scanId").GetGuid()!=Guid.Empty&&p.GetProperty("id").GetGuid()!=Guid.Empty);
+                p.GetProperty("junction").GetBoolean();break;
+            case "ai.rollback":
+                Require(count==1&&Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _));break;
+            case "ai.planStore":
+                Require(count==2&&p.GetProperty("scanId").GetGuid()!=Guid.Empty&&p.GetProperty("store").GetString() is "ollama" or "hf");break;
             case "ai.folders.remove":
                 Require(count==1&&p.GetProperty("index").GetInt32()>=0);break;
+            case "sweeper.plan":Require(count==0);break;
             case "sweeper.scan":
-                Require(count==2&&p.GetProperty("minDays").GetInt32() is >=0 and <=3650&&p.GetProperty("minMb").GetInt32() is >=1 and <=102400);break;
+                Require((count==2||count==3&&p.GetProperty("pick").GetBoolean())&&p.GetProperty("minDays").GetInt32() is >=0 and <=3650&&p.GetProperty("minMb").GetInt32() is >=1 and <=102400);break;
+            case "dev.git":Require(count==2&&p.GetProperty("scanId").GetGuid()!=Guid.Empty&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
             case "dev.prepare":
                 if(count==4)p.GetProperty("direct").GetBoolean();
                 Require(count is 3 or 4&&p.GetProperty("scanId").GetGuid()!=Guid.Empty);
@@ -188,32 +230,80 @@ internal static class Rpc {
                 Require(count==0||(count==1&&p.GetProperty("folder").GetString() is "downloads" or "documents" or "pictures"));break;
             case "disk.changes":
                 Require(count==0||(count==1&&p.GetProperty("mode").GetString() is "last" or "7d" or "30d"));break;
+            case "dev.venvMove":case "hub.deadAssociations.remove":
+                var envIds=p.GetProperty("ids");
+                Require(count==1&&envIds.GetArrayLength() is >0 and <=16&&envIds.EnumerateArray().Select(i=>i.GetGuid()).Distinct().Count()==envIds.GetArrayLength()&&
+                    envIds.EnumerateArray().All(i=>i.GetGuid()!=Guid.Empty));break;
+            case "dev.venvRestore":
+                Require(count==1&&p.GetProperty("id").GetGuid()!=Guid.Empty);break;
+            case "trust.auditPrune":Require(count==1&&p.GetProperty("days").GetInt32() is 90 or 180);break;
+            case "trust.referenceRemove":
+                Require(count==3&&p.GetProperty("kind").GetString() is "github" or "venv"&&
+                    p.GetProperty("index").GetInt32() is >=0 and <1000&&
+                    p.GetProperty("token").GetString() is {Length:64} referenceToken&&referenceToken.All(char.IsAsciiHexDigit));break;
             case "watch.enable":case "watch.remove":case "preset.import":case "preset.export":case "settings":case "games":case "rules.drop":case "games.add":
+            case "dev.venvScan":case "settings.backup.preview":
             case "ai.scan":case "ai.folders.add":case "disk.drives":case "disk.snapshots":case "disk.current":case "disk.forecast":case "dev.inspect":
-            case "trust.status":case "updates.check":case "updates.open":case "updates.install":case "updates.copy":case "updates.auto":
+            case "trust.references":
+            case "trust.auditScript":case "trust.status":case "trust.bundleDiff":case "trust.selfCheck":case "trust.resetCaches":case "updates.check":case "updates.open":case "updates.install":case "updates.copy":case "updates.auto":
                 Require(count==0);break;
+            case "settings.backup.export":Require(count==1);p.GetProperty("privacy").GetBoolean();break;
+            case "settings.backup.apply":Require(count==1&&p.GetProperty("token").GetGuid()!=Guid.Empty);break;
             case "settings.save":
                 Require((count==7||count==8&&p.TryGetProperty("hidePhotos",out var hide)&&hide.ValueKind is JsonValueKind.True or JsonValueKind.False)&&p.GetProperty("ttl").GetInt32() is >=0 and <=365&&p.GetProperty("threshold").GetInt32() is >=1 and <=90&&
                     p.GetProperty("schedule").GetString() is "Off" or "Daily" or "Weekly"&&Cli.Profile(p.GetProperty("profile").GetString())&&
                     TimeOnly.TryParseExact(p.GetProperty("time").GetString(),"HH:mm",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out _));
                 p.GetProperty("tray").GetBoolean();p.GetProperty("accent").GetBoolean();break;
+            case "boot.pin":Require(count==1&&p.GetProperty("date").GetString() is {Length:>0 and <50});break;
+            case "boot.list":case "boot.save":case "boot.drift":case "boot.driftDiff":case "boot.timeline":Require(count==0);break;
+            case "boot.exportCurrent":Require(count==1);_=p.GetProperty("markdown").GetBoolean();break;
+            case "boot.export":
+                Require(count==3&&p.GetProperty("a").GetString() is {Length:>0 and <50}&&
+                    p.GetProperty("b").GetString() is {Length:>0 and <50}&&p.GetProperty("a").GetString()!=p.GetProperty("b").GetString());
+                _=p.GetProperty("markdown").GetBoolean();break;
+            case "boot.compare":Require(count==2&&p.GetProperty("a").GetString()!=p.GetProperty("b").GetString());break;
+            case "env.script":Require(count==1&&p.GetProperty("ids").GetArrayLength() is >0 and <=500);break;
+            case "env.check":Require(count==1&&p.GetProperty("ids").GetArrayLength() is >0 and <=50);break;
+            case "env.install":Require(count==1&&p.GetProperty("ids").GetArrayLength() is >0 and <=100);break;
+            case "env.export":Require(count==1&&Shell.Profiles(p.GetProperty("profiles").Deserialize<string[]>(Options)));break;
+            case "env.preview":case "filters.list":Require(count==0);break;
+            case "filters.remove":case "filters.preview":Require(count==1&&Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _));break;
+            case "filters.move":Require(count==1&&p.GetProperty("plan").GetGuid()!=Guid.Empty);break;
+            case "filters.save":
+                Require(count==6&&p.GetProperty("name").GetString()!=null&&p.GetProperty("mask").GetString()!=null&&
+                    p.GetProperty("days").TryGetInt32(out _)&&p.GetProperty("depth").TryGetInt32(out _)&&
+                    p.GetProperty("enabled").ValueKind is JsonValueKind.True or JsonValueKind.False&&(p.GetProperty("id").GetString()==""||Guid.TryParseExact(p.GetProperty("id").GetString(),"N",out _)));break;
             case "rules.edit":
                 Require(count==3&&p.GetProperty("index").GetInt32()>=-1&&p.GetProperty("kind").GetString() is "Directory" or "File" or "Mask" or "remove"&&p.GetProperty("path").GetString()!=null);break;
             case "rules.recover":case "rules.reset":
                 Require(count==0||(count==1&&p.GetProperty("token").GetString() is {Length:>0 and <=128}));break;
+            case "trust.export" when count==4:
+                Require(p.GetProperty("format").GetString() is "csv" or "json" or "html"&&
+                    p.GetProperty("days").GetInt32() is 0 or 7 or 30 or 90&&
+                    p.GetProperty("section").GetString() is "" or "cleanup" or "updates" or "quarantine" or "registry" or "startup" or "ai" or "rules" or "other"&&
+                    p.GetProperty("status").GetString() is "" or "ok" or "partial-failure" or "failed" or "restored" or "other");break;
             case "report":case "trust.export":
                 Require(count==2);p.GetProperty("privacy").GetBoolean();p.GetProperty("json").GetBoolean();break;
-            case "trust.diagnostics":
+            case "trust.bundle" when count==2:
+                Require(p.GetProperty("save").GetBoolean()&&p.GetProperty("events").GetBoolean());break;
+            case "trust.diagnostics":case "trust.bundle":
                 Require(count==1);
                 if(p.TryGetProperty("preview",out var preview))Require(preview.GetBoolean());
                 else p.GetProperty("save").GetBoolean();
                 break;
             case "utility":Require(count==1&&p.GetProperty("name").GetString() is "taskmgr" or "msinfo32" or "resmon");break;
-            case "share.preview":Require(count==5);break;
+            case "share.preview":
+                Require(count==5&&p.GetProperty("mode").ValueKind==JsonValueKind.String&&p.GetProperty("bytes").TryGetInt64(out _)&&
+                    p.GetProperty("count").TryGetInt64(out _)&&p.GetProperty("seconds").TryGetDouble(out _)&&p.GetProperty("parts").GetArrayLength()==8);break;
             case "share.png":
                 Require(count==2&&p.GetProperty("png").GetString() is {Length:>0 and <=2800000});
                 p.GetProperty("save").GetBoolean();break;
             case "share":Require(count==1&&p.GetProperty("text").GetString() is {Length:>0 and <=512});break;
+            case "preferences" when p.TryGetProperty("selection",out var selection):
+                Require(count==2&&p.TryGetProperty("slot",out var slot)&&slot.TryGetInt32(out int index)&&index is >=0 and <=3 &&
+                    selection.ValueKind==JsonValueKind.Array&&selection.GetArrayLength()<=CleanupCatalog.Rules.Length &&
+                    AppSettings.ValidSelection(selection.Deserialize<string[]>(Options),index));
+                break;
             case "preferences":
                 Require(count>0 && p.EnumerateObject().All(x=>x.Name switch {
                     "theme"=>x.Value.GetString() is "Dark" or "Light" or "System" or "AMOLED" or "Graphite" or "Midnight",
@@ -223,7 +313,11 @@ internal static class Rpc {
                     _=>false
                 }));
                 break;
-            default:Require(count==0);break;
+            case "documents":case "downloads":case "pictures":case "drop":case "duplicates.drop":
+            case "duplicates.pick":case "folders.preview":case "init":case "ready":case "queue.pause":
+            case "queue.resume":case "unlock.drop":case "unlock.refresh":case "vault":case "vault.count":
+                Require(count==0);break;
+            default:throw new FormatException();
         }
         return new(id,method,p);
     }

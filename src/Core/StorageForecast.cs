@@ -17,7 +17,9 @@ internal sealed record StorageForecastResult(
     int? DaysUntilFull,
     string DriverName,
     string Confidence="low"
-);
+){
+    internal SpaceSample[] History {get;init;}=[];
+}
 
 internal static class StorageForecast {
     const long MinDeclineBytesPerDay=1024L*1024L; // 1 MiB/day threshold for declining trend
@@ -31,14 +33,18 @@ internal static class StorageForecast {
         string driverName=null,
         DateTime? todayOverride=null){
         var today=(todayOverride??DateTime.Today).Date;
-        var windowStart=today.AddDays(-30);
+        var windowStart=today.AddDays(-29);
         var ordered=(samples??[])
-            .Where(s=>s!=null&&s.Date.Date>=windowStart&&s.Date.Date<=today&&s.Free>=0)
+            .Where(s=>s!=null&&s.Date.Date>=windowStart&&s.Date.Date<=today&&s.Free>=0&&(totalBytes<=0||s.Free<=totalBytes))
             .GroupBy(s=>s.Date.Date)
             .Select(g=>g.OrderByDescending(x=>x.Date).First())
             .OrderBy(s=>s.Date.Date)
-            .ToList();
+            .ToArray();
+        return Fit(drive,currentFreeBytes,totalBytes,ordered,driverName,today) with {History=ordered};
+    }
 
+    static StorageForecastResult Fit(string drive,long currentFreeBytes,long totalBytes,
+        IReadOnlyList<SpaceSample> ordered,string driverName,DateTime today){
         if(currentFreeBytes==0)return new("full",drive??"C:\\",ordered.Count,0,0,totalBytes,0,0,null);
         DateTime origin=ordered.Count>0?ordered[0].Date.Date:today;
         int spanDays=ordered.Count>=2?(int)(ordered[^1].Date.Date-origin).TotalDays:0;

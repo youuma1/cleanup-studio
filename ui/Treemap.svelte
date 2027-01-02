@@ -1,6 +1,7 @@
 <script lang="ts">
  import {palette} from './StorageSpectrum.svelte'
  import {events} from './rpc'
+ import {markers,usageLabel} from './storage-markers'
  let ratio=$state(window.devicePixelRatio), frame=0
  $effect(()=>{
    const media=matchMedia('(resolution: '+ratio+'dppx)')
@@ -13,7 +14,7 @@
    cancelAnimationFrame(frame)
    frame=requestAnimationFrame(()=>pointer={x,y})
  }
- type Item={code?:string,id:string,name:string,bytes:number,delta?:number|null}
+ type Item={code?:string,id:string,name:string,bytes:number,delta?:number|null,storageFlags?:number,physical?:number|null,cloudBytes?:number}
  type Box={item:Item,x:number,y:number,w:number,h:number}
  let {items,total,selected,size,choose,open}:{
    items:Item[],total:number,selected:string,size:(v:number)=>string,choose:(id:string)=>void,open:(id:string)=>void
@@ -91,17 +92,26 @@
        }
        ctx.save()
        ctx.beginPath();ctx.roundRect(x+1.5,y+1.5,w-3,h-3,8);ctx.clip()
-       ctx.fillStyle=isCategory?'#081526':'#f7fbff'
+       if(item.storageFlags&&w>16&&h>16){
+         ctx.fillStyle='#111827';ctx.fillRect(x+w-16,y+h-14,13,11)
+         ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.beginPath()
+         for(let stripe=0;stripe<3;stripe++){ctx.moveTo(x+w-14+stripe*3,y+h-5);ctx.lineTo(x+w-10+stripe*3,y+h-12)}
+         ctx.stroke()
+       }
+       const label=(text:string,yOffset:number,font:string)=>{
+         ctx.font=font
+         const area=Math.min(w-17,Math.max(12,ctx.measureText(text).width+8))
+         ctx.fillStyle='#111827'
+         ctx.beginPath();ctx.roundRect(x+6,y+yOffset-12,area,16,3);ctx.fill()
+         ctx.fillStyle='#fff'
+         ctx.fillText(text,x+10,y+yOffset,Math.max(1,area-8))
+       }
        if(w>46&&h>25){
-         ctx.font='600 13px "Segoe UI Variable Text", "Segoe UI", sans-serif'
-         ctx.fillText(item.name,x+10,y+21)
+         label(item.name,21,'600 13px "Segoe UI Variable Text", "Segoe UI", sans-serif')
        }
        if(w>76&&h>45){
-         ctx.font='500 12px "Segoe UI Variable Text", "Segoe UI", sans-serif'
-         ctx.globalAlpha=.88
-         const label=w>130?size(item.bytes)+' · '+(100*item.bytes/(total||1)).toFixed(1)+'%':size(item.bytes)
-         ctx.fillText(label,x+10,y+40)
-         ctx.globalAlpha=1
+         const text=w>130?size(item.bytes)+' · '+(100*item.bytes/(total||1)).toFixed(1)+'%':size(item.bytes)
+         label(text,40,'500 12px "Segoe UI Variable Text", "Segoe UI", sans-serif')
        }
        ctx.restore()
      }
@@ -114,13 +124,14 @@
 <canvas aria-hidden="true" bind:this={canvas} bind:clientWidth={width} bind:clientHeight={height}
  onpointermove={e=>move(e.offsetX,e.offsetY)} onpointerleave={()=>move(-1,-1)}
  onclick={e=>click(e,choose)} ondblclick={e=>click(e,open)}></canvas>
-{#if hover}<span class="tooltip" style:transform={'translate3d('+Math.max(0,Math.min(pointer.x+10,width-305))+'px,'+Math.max(0,Math.min(pointer.y+10,height-65))+'px,0)'}>
+{#if hover}<span class="tooltip" style:transform={'translate3d('+Math.max(0,Math.min(pointer.x+10,width-305))+'px,'+Math.max(0,Math.min(pointer.y+10,height-(hover.storageFlags?120:65)))+'px,0)'}>
  {hover.name}<br/>{size(hover.bytes)} · {(100*hover.bytes/(total||1)).toFixed(1)}% · Δ {hover.delta==null?'—':(hover.delta>0?'+':hover.delta<0?'−':'')+size(Math.abs(hover.delta))}
+ {#if hover.storageFlags}<br/>{markers(hover.storageFlags)}<br/>{usageLabel(hover,size)}{/if}
 </span>{/if}
 </div>
 <style>
  div{position:relative}
- .tooltip{position:absolute;inset:0 auto auto 0;pointer-events:none;border-radius:12px;padding:10px 12px;background:rgba(14,18,24,.92);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.45);color:white;width:min(305px,100%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+ .tooltip{position:absolute;inset:0 auto auto 0;pointer-events:none;border-radius:12px;padding:10px 12px;background:#0e1218;border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.45);color:white;width:min(305px,100%);overflow-wrap:anywhere;font-size:13px}
  canvas{display:block;width:100%;height:300px;cursor:pointer;border-radius:12px}
  @media(prefers-reduced-motion:no-preference){canvas{animation:appear 160ms ease-out}}
  @keyframes appear{from{opacity:.35;transform:scale(.986)}}

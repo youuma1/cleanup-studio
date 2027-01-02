@@ -10,30 +10,36 @@ using System.Text.RegularExpressions;
 namespace CleanupStudio;
 
 internal static class SupportDiagnostics {
-    internal sealed record SourceEntry(string Name,string Status,string Reason=null,string Location=null);
-    internal sealed record Report(
-        string Version,
-        string Os,
-        string Arch,
-        string OsArch,
-        string Distribution,
-        string StorageMode,
-        SourceEntry[] Sources);
+    internal sealed class SourceEntry(string name,string status,string reason=null,string location=null){
+        public string Name=>name;
+        public string Status=>status;
+        public string Reason=>reason;
+        public string Location=>location;
+    }
+    internal sealed class Report(string version,string os,string arch,string osArch,string distribution,string storageMode,SourceEntry[] sources){
+        public string Version=>version;
+        public string Os=>os;
+        public string Arch=>arch;
+        public string OsArch=>osArch;
+        public string Distribution=>distribution;
+        public string StorageMode=>storageMode;
+        public SourceEntry[] Sources=>sources;
+    }
 
     static readonly HashSet<string> AllowedSources=new(StringComparer.Ordinal){
-        "WinGet","npm","Skills","uv","pip","Chocolatey",".NET","GitHub CLI","Scoop","PowerShell","PowerShell 7","VS Code","VS Code Insiders","Cursor","VSCodium","Cargo","pnpm","pipx","Bun","Composer"
+        "WinGet","npm","Skills","uv","pip","Chocolatey",".NET","GitHub CLI","Scoop","PowerShell","PowerShell 7","VS Code","VS Code Insiders","Cursor","VSCodium","Windsurf","Cargo","rustup","pnpm","Yarn","pipx","conda","Poetry","Bun","Deno","Go","vcpkg","RubyGems","Composer","GitHub Releases"
     };
     static readonly HashSet<string> AllowedReasons=new(StringComparer.Ordinal){
         "NotInstalled","MissingNpmCli","MissingSkills","NoGlobalTools","NoGlobalPackages","NoExtensions","NoUserModules",
         "CargoOnDemand","Partial","Failed","TimedOut"
     };
     static readonly HashSet<string> AllowedLocations=new(StringComparer.Ordinal){
-        "standard","nvm","fnm","volta","scoop","dotnet-root","venv","cargo-home","chocolatey-env","pnpm-home","bun-install","php-home","composer-home","uv-env"
+        "standard","nvm","fnm","volta","scoop","dotnet-root","venv","cargo-home","chocolatey-env","pnpm-home","bun-install","php-home","composer-home","uv-env","conda","vcpkg-root","deno-install","gopath"
     };
     static readonly HashSet<string> ReservedWords=new(StringComparer.OrdinalIgnoreCase){
         "Cleanup","Studio","Windows","OS","Lite","Standalone","Unpacked","Portable","Standard","Sources",
         "found","not_found","partial","error","x64","arm64","x86","WinGet","npm","Skills","uv","pip",
-        "Chocolatey","Scoop","PowerShell","Code","Insiders","Cursor","VSCodium","Cargo","pnpm","pipx","Bun","Composer","ok","no","id",
+        "Chocolatey","Scoop","PowerShell","Code","Insiders","Cursor","VSCodium","Windsurf","Cargo","rustup","pnpm","Yarn","pipx","conda","Poetry","Bun","Deno","Go","vcpkg","RubyGems","Composer","ok","no","id",
         "schemaVersion","mode","version","distribution","storageMode","arch","osArch","name","status","reason","location","support","diagnostics"
     };
 
@@ -90,6 +96,18 @@ internal static class SupportDiagnostics {
         return Regex.Replace(text,@"(?i)(?<![\p{L}\p{N}_])"+Regex.Escape(trimmed)+@"(?![\p{L}\p{N}_])",replacement);
     }
 
+    // For single-line display only. Never change the identity used for an operation.
+    internal static string DisplayLine(string text){
+        if(string.IsNullOrEmpty(text))return "";
+        return Regex.Replace(WinGet.Escape.Replace(text,""),@"[\p{Cc}\p{Cf}]"," ");
+    }
+
+    internal static string CsvCell(string raw){
+        string s=DisplayLine(raw);
+        if(s.TrimStart() is ['=' or '+' or '-' or '@',..] || raw is ['\t' or '\r' or '\n',..])s="'"+s;
+        return s.IndexOfAny([',','"'])>=0 ? "\""+s.Replace("\"","\"\"")+"\"" : s;
+    }
+
     internal static string MaskPaths(string text,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null,bool maskTokens=true){
         if(string.IsNullOrEmpty(text))return "";
         env??=UpdateSources.ProbeEnv.Current();
@@ -142,22 +160,12 @@ internal static class SupportDiagnostics {
     }
 
     internal static string FormatJson(Report report,UpdateSources.ProbeEnv env=null,string userName=null,string machineName=null){
-        string json=JsonSerializer.Serialize(new {
-            schemaVersion=1,
-            mode="support-diagnostics",
-            version=report.Version,
-            distribution=report.Distribution,
-            storageMode=report.StorageMode,
-            os=report.Os,
-            arch=report.Arch,
-            osArch=report.OsArch,
-            sources=report.Sources.Select(s=>new {
-                name=s.Name,
-                status=s.Status,
-                reason=s.Reason,
-                location=s.Location
-            }).ToArray()
-        });
+        string json=JsonSerializer.Serialize(new Dictionary<string,object>{
+            ["schemaVersion"]=1,["mode"]="support-diagnostics",["version"]=report.Version,
+            ["distribution"]=report.Distribution,["storageMode"]=report.StorageMode,
+            ["os"]=report.Os,["arch"]=report.Arch,["osArch"]=report.OsArch,
+            ["sources"]=report.Sources
+        },JsonSerializerOptions.Web);
         return MaskPaths(json,env,userName,machineName,maskTokens:false);
     }
 }

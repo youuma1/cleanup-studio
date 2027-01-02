@@ -16,6 +16,7 @@ export const library={games,gpu:3*GB,skipped:0,folders:[],
  }))}
 
 type Node={id:string,name:string,alias:string,bytes:number,delta:number,folder:boolean,files:number,directories?:number,
+ storageFlags?:number,physical?:number,cloudBytes?:number,
  date:string,fresh:boolean,code:string,children?:Node[]}
 const nodes=new Map<string,Node>()
 function node(name:string,gb:number,code:string,age:number,children?:Node[]):Node{
@@ -77,6 +78,14 @@ function scan(tree:Node,removed:Set<string>){
      row.files=row.children.reduce((s,x)=>s+x.files,0)
      row.directories=row.children.reduce((s,x)=>s+(x.folder?1+(x.directories??0):0),0)
      row.delta=row.children.reduce((s,x)=>s+x.delta,0)
+     row.storageFlags=row.children.reduce((flags,c)=>flags|(c.storageFlags??0),0)
+     row.physical=row.children.reduce((s,c)=>s+(c.physical??c.bytes),0)
+     row.cloudBytes=row.children.reduce((s,c)=>s+(c.cloudBytes??0),0)
+   }else if(n.name==='Atlas-copy.gguf'||n.name==='Snapshot.tar'||n.name==='Panoramas.psb'){
+     row.storageFlags=n.name==='Atlas-copy.gguf'?1:n.name==='Panoramas.psb'?2:4
+     row.physical=row.storageFlags===4?Math.round(row.bytes*.48):0
+     row.cloudBytes=row.storageFlags===2?row.bytes:0
+     files.push({...row,kind:classify(n),locked:row.storageFlags===2})
    }else files.push({...row,kind:classify(n),locked:n.name.endsWith('.blob')||parents.some(x=>x.name==='Windows')})
    return row
  }
@@ -194,6 +203,8 @@ for(const [i,part] of ['checkpoints','loras','vae','controlnet','TorchHub'].entr
    exclusiveBytes:i===4?0:bytes,otherModelRefs:0,relation:i===4?'hardlink':'unique',
    linked:i===4,blocked:false,canQuarantine:true,canDelete:true,directOnly:false,blockReason:null,format:i===4?'BIN':'SafeTensors',gguf:null})
 }
+models.push({...models[0],id:'atlas-q4',name:'Atlas-Q4_K_M.gguf',path:'C:\\Models\\Atlas-Q4_K_M.gguf',
+ bytes:19*GB,logicalBytes:19*GB,exclusiveBytes:19*GB,uniqueBytes:19*GB,relation:'unique',gguf:{...models[0].gguf!,quant:'Q4_K_M'}})
 models.push({...models[0],id:'cloud',name:'Aurora.gguf',path:'C:\\Cloud\\Aurora.gguf',
  platform:'Local',cloudOnly:true,blocked:true,canQuarantine:false,canDelete:false,directOnly:false,blockReason:'cloud',logicalBytes:20*GB,bytes:0,uniqueBytes:0,
  exclusiveBytes:0,otherModelRefs:0,relation:'unique'})

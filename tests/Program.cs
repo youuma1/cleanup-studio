@@ -7,6 +7,28 @@ using System.Text.Json;
 using CleanupStudio;
 
 int passed=0;
+if(Environment.GetEnvironmentVariable("CLEANUP_AUDIT_FIXTURE") is string auditFixtureMode){
+    bool valid=args is ["--self-check","--json","--privacy"] or ["--updates-json","--privacy"] or ["--path-audit-json","--privacy"];
+    Console.WriteLine(valid?JsonSerializer.Serialize(new{report=args[0],privacy=true}):"S18-canary");
+    Environment.ExitCode=valid&&!(auditFixtureMode=="fail"&&args[0]=="--updates-json")?0:7;
+    return;
+}
+if(args is ["--assembly-footprint",var assembly]){AssemblyFootprint.Report(assembly);return;}
+if(args is ["--renderer-live"] or ["--renderer-smoke"] or ["--renderer-soak"]){
+    var isolated=Directory.CreateTempSubdirectory("CleanupRenderer-");
+    bool failed=true;
+    try{
+        using var process=System.Diagnostics.Process.GetCurrentProcess();
+        Console.WriteLine($"RENDERER isolated baseline handles={process.HandleCount}");
+        if(args[0]=="--renderer-soak")Live.SoakRenderer(isolated.FullName,120);
+        else Live.Run(isolated.FullName,args[0]=="--renderer-smoke");
+        process.Refresh();
+        Console.WriteLine($"RENDERER isolated shutdown handles={process.HandleCount}");
+        if(args[0]=="--renderer-live")Console.WriteLine("2 passed (isolated WebView2 checks)");
+        failed=false;
+    }finally{RemoveSandbox(isolated.FullName,failed);}
+    return;
+}
 if(args is ["--update-inventory"]){
     UpdateSources.Scan(report=>Console.WriteLine($"{report.Name}: {report.Rows.Length} ({report.Error??"OK"})"),default).GetAwaiter().GetResult();
     return;
@@ -38,6 +60,7 @@ if(args is ["--update-packages"] or ["--update-packages",_]){
 }
 if(args is ["--benchmark-workshop"]){StorageBench.Workshop();return;}
 if(args is ["--benchmark-changes"]){StorageBench.CompareChanges();return;}
+if(args is ["--benchmark-disk-100k"]){StorageBench.DiskEndurance();return;}
 if(args is ["--benchmark-storage"]){StorageBench.Run();return;}
 if(args is ["--benchmark-vault"]){
     SprintFiveTests.BenchmarkVault();
@@ -62,6 +85,12 @@ void Reject(Action act,string name){
     }
     throw new Exception(name);
 }
+if(args is ["--localization"]){LocalizationTests.Run();return;}
+if(args is ["--s21"]){SprintTwentyOneTests.Run(Check);return;}
+if(args is ["--s22"]){SprintTwentyTwoTests.Run(Check);return;}
+if(args is ["--s20"]){SprintTwentyTests.Run(Check);return;}
+if(args is ["--s19"]){SprintNineteenTests.Run(Check);return;}
+if(args is ["--s18"]){SprintEighteenTests.Run(Check,Reject);return;}
 if(args.Length==2&&args[0]=="--screenshots"){
     Live.CaptureShowcase(args[1]);
     return;
@@ -215,8 +244,6 @@ foreach(var (filter,count) in new[]{(CleanupProfile.Basic,17),(CleanupProfile.Ga
 
 bool testFailed=false;
 try{
-if(args is ["--renderer-smoke"]){Live.Run(sandbox,true);return;}
-if(args is ["--renderer-soak"]){Live.SoakRenderer(sandbox,15);return;}
 {
     var folder=Directory.CreateDirectory(Path.Combine(sandbox,"file-identity")).FullName;
     Check(FileGuard.LegacyIdentity(50,7,1,2)==new FileGuard.FileKey(7,4294967298,0),"unsupported API preserves 64 bit ID");
@@ -239,6 +266,22 @@ OperationIdentityTests.Run(sandbox);
 RpcConcurrencyTests.Run();
 AiDependencyTests.Run(sandbox,Check);
 ForecastTests.Run(sandbox);
+WorkspaceTests.Run(sandbox,Check,Reject);
+SprintSeventeenTests.Run(Check,Reject);
+SprintEighteenTests.Run(Check,Reject);
+SprintNineteenTests.Run(Check);
+SprintTwentyTests.Run(Check);
+SprintTwentyOneTests.Run(Check);
+SprintTwentyTwoTests.Run(Check);
+FuzzAndBoundaryTests.Run(sandbox,Check);
+UpdateCenterProTests.Run(sandbox,Check,Reject);
+SprintEightTests.Run(sandbox,Check,Reject);
+SprintTenTests.Run(sandbox,Check,Reject);
+SprintElevenTests.Run(sandbox,Check,Reject);
+SprintTwelveTests.Run(sandbox,Check,Reject);
+SprintThirteenTests.Run(sandbox,Check,Reject);
+SprintFourteenTests.Run(sandbox,Check,Reject);
+SprintFifteenTests.Run(sandbox,Check,Reject);
 {
     string tree=Path.Combine(sandbox,"category-storage");
     string mixed=Path.Combine(tree,"mixed"),single=Path.Combine(tree,"single");
@@ -256,7 +299,61 @@ ForecastTests.Run(sandbox);
         "mixed category subtree removes pre-promotion counts");
 }
 PrivacyTests.Run(sandbox);
+void CheckPreferences(){
+    var prefsRoot=Directory.CreateDirectory(Path.Combine(sandbox,"preferences")).FullName;
+    var preferences=new AppSettings.SettingsData{Language="ru"};
+    void PatchPreferences(object patch){
+        var request=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="preferences",@params=patch}));
+        preferences=Rpc.Merge(preferences,request.Data);
+        AppSettings.Save(prefsRoot,preferences);
+        preferences=AppSettings.Load(prefsRoot);
+    }
+    PatchPreferences(new{lang="en"});
+    PatchPreferences(new{theme="Dark"});
+    Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark","EN survives Dark");
+    PatchPreferences(new{slot=0,selection=new[]{"user-temp-files"}});
+    Reject(()=>PatchPreferences(new{slot=0,selection=new[]{"bin"}}),"Reject Recycle Bin in saved selection");
+    Reject(()=>PatchPreferences(new{slot=1,selection=new[]{@"C:\Private"}}),"Reject paths in saved selection");
+    Reject(()=>PatchPreferences(new{slot=4,selection=Array.Empty<string>()}),"Reject unknown selection slot");
+    Reject(()=>PatchPreferences(new{slot=0,selection=new[]{"user-temp-files","user-temp-files"}}),"Reject repeated category");
+    PatchPreferences(new{profile=2});
+    Check(preferences.Selections[0].SequenceEqual(new[]{"user-temp-files"})&&preferences.Selections[2].Length==0,"Selections stay scoped across preference writes");
+    PatchPreferences(new{slot=0,selection=Array.Empty<string>()});
+    Check(preferences.Selections[0].Length==0,"Forget a saved cleanup selection");
+    PatchPreferences(new{privacy=true});
+    Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark"&&preferences.Privacy&&preferences.CleanupProfile=="Developer","Independent preferences");
+}
+void CheckRenderer(){
+    if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")!="True")return;
+    Live.Run(sandbox);
+    Check(true,"Live HWND theme matrix and COM");
+    Check(true,"Renderer crash recovery and HWND shutdown");
+}
 if(args is ["--sprint1"])return;
+// Explicit allowlist. The standard integration suite also touches HKCU,
+// system inventory, the Windows Recycle Bin and (with -Live) the clipboard.
+if(args is ["--fixtures-only"]){
+    Console.WriteLine("Fixtures only: skipping host integrations and clipboard");
+    CheckPreferences();
+    LocalizationTests.Run();
+    VersionTests.Run(Check);
+    ReportSchemaTests.Run();
+    LargeDiskTests.Run(sandbox);
+    XRayTests.Run(sandbox,Check);
+    SnapshotCliTests.Run(sandbox,Check);
+    AutomationTests.Run(sandbox,Check,Reject);
+    UpdaterTests.Run(sandbox,Check,Reject);
+    UpdateAdvisorTests.Run(sandbox,Check,Reject);
+    EdgeCaseFuzzTests.RunIsolated(sandbox,Check,Reject);
+    SprintThreeTests.TestStorageChanges(sandbox,Check);
+    SprintThreeTests.TestAiRadarTwo(sandbox,Check,Reject);
+    RegressionTests.Run(sandbox,Check,Reject);
+    SystemUpdatesTests.Run(Check,includeCom:false);
+    SelfUpdateTests.Run(sandbox,Check,Reject);
+    CheckRenderer();
+    Console.WriteLine($"{passed} passed (fixtures only)");
+    return;
+}
 var local=Path.Combine(sandbox,"Local");
 var temp=Directory.CreateDirectory(Path.Combine(local,"Temp")).FullName;
 FileGuard.CreateSettingsDirectory(Path.Combine(local,"CleanupStudio"));
@@ -358,7 +455,9 @@ Check(Dev("execute",new{planId=DevPlan(true)}).GetProperty("bytes").GetInt64()==
 var real=DevPlan(false);
 using(var handle=File.Open(locked,FileMode.Open,FileAccess.Read,FileShare.None)){
     var result=Dev("execute",new{planId=real});
-    Check(result.GetProperty("bytes").GetInt64()==9&&prompts==0&&!File.Exists(binary)&&File.Exists(source)&&File.Exists(locked),"dev E2E, source and locked file preserved");
+    Check(prompts==1,"dev quarantine asks for one confirmation");
+    Check(result.GetProperty("bytes").GetInt64()==9&&result.GetProperty("skipped").GetInt32()==1&&
+        !File.Exists(binary)&&File.Exists(source)&&File.Exists(locked),"dev E2E, source and locked file preserved");
 }
 Reject(()=>Dev("execute",new{planId=real}),"dev replay rejected");
 
@@ -558,20 +657,7 @@ foreach(var (name,age) in new[]{(oldName,120),("RecentThirteen",13),("RecentTwen
 }
 var candidates=LeftoverScanner.ScanWithTotals(_=>false,default,[safetyRoot]).Candidates;
 Check(candidates.Single().Name==oldName,"Only fully inactive non-vendor directories qualify");
-var prefsRoot=Directory.CreateDirectory(Path.Combine(sandbox,"preferences")).FullName;
-var preferences=new AppSettings.SettingsData{Language="ru"};
-void PatchPreferences(object patch){
-    var request=Rpc.Parse(Rpc.Page,JsonSerializer.Serialize(new{jsonrpc="2.0",id=1,method="preferences",@params=patch}));
-    preferences=Rpc.Merge(preferences,request.Data);
-    AppSettings.Save(prefsRoot,preferences);
-    preferences=AppSettings.Load(prefsRoot);
-}
-PatchPreferences(new{lang="en"});
-PatchPreferences(new{theme="Dark"});
-Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark","EN survives Dark");
-PatchPreferences(new{profile=2});
-PatchPreferences(new{privacy=true});
-Check(preferences.Language=="en"&&preferences.ThemeMode=="Dark"&&preferences.Privacy&&preferences.CleanupProfile=="Developer","Independent preferences");
+CheckPreferences();
 Check(GameLibrary.Utility("Example","228980")&&GameLibrary.Utility("Example","431960")&&GameLibrary.Utility("Proton Experimental","")&&!GameLibrary.Utility("Example","42"),"game utility filter");
 var leftoverRoot=Directory.CreateDirectory(Path.Combine(sandbox,"folders")).FullName;
 File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(leftoverRoot,"ExampleTool")).FullName,"sample"),[1,2,3]);
@@ -807,13 +893,15 @@ UpdaterTests.Run(sandbox,Check,Reject);
     UpdateAdvisorTests.Run(sandbox,Check,Reject);
     SystemUpdatesTests.Run(Check);
     SelfUpdateTests.Run(sandbox,Check,Reject);
-if(Environment.GetEnvironmentVariable("CLEANUP_LIVE")=="True"){Live.Run(sandbox);Check(true,"Live HWND theme matrix and COM");Check(true,"Renderer crash recovery and HWND shutdown");}
+CheckRenderer();
 Console.WriteLine($"{passed} passed");
 
 }catch{
     testFailed=true;
     throw;
-}finally{
+}finally{RemoveSandbox(sandbox,testFailed);}
+
+static void RemoveSandbox(string sandbox,bool testFailed){
     for(int attempt=0;Directory.Exists(sandbox);attempt++){
         try{Directory.Delete(sandbox,true);}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){

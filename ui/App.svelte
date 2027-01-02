@@ -1,4 +1,6 @@
 <script lang="ts">
+ import StartupDrift from './StartupDrift.svelte'
+ let startupFromDashboard=$state<'history'|'compare'|''>('')
  import {formatSize} from './format'
  import {searchCommands,searchMatcher} from './command-search'
  import {diskProgress,quantity} from './progress'
@@ -19,12 +21,20 @@
   space=focus?'dev':route
   if(route==='disk'&&trail?.length){await tick();explorer?.resume(trail)}
  }
+ import SpacePlan from './SpacePlan.svelte'
+ let actions=$state<SpacePlan>()
+ import RuleEditor from './RuleEditor.svelte'
+ import Workflows from './Workflows.svelte'
  import ForecastCard from './ForecastCard.svelte'
  import ImpactCard from './ImpactCard.svelte'
  import Illustration from './Illustration.svelte'
- let welcomed=$state(false)
+ let initCompact=false
+ try{initCompact=localStorage.getItem('cleanup-studio-compact')==='1';document.documentElement.classList.toggle('compact-lists',initCompact)}catch{}
+ let welcomed=$state(false),compactLists=$state(initCompact)
  try{welcomed=localStorage.getItem('cleanup-studio-welcomed')==='1'}catch{}
  function dismissWelcome(){welcomed=true;try{localStorage.setItem('cleanup-studio-welcomed','1')}catch{}}
+ function replayWelcome(){welcomed=false;try{localStorage.removeItem('cleanup-studio-welcomed')}catch{};space='';home=true}
+ function setCompact(next:boolean){compactLists=next;document.documentElement.classList.toggle('compact-lists',next);try{localStorage.setItem('cleanup-studio-compact',next?'1':'0')}catch{}}
  let inspectedRow=$state<Row>()
  function safetyBadge(r:Row){
   if(r.id==='bin'||r.id==='app-crash-dumps')return {label:t('Review'),tone:'var(--c-amber)'}
@@ -40,11 +50,17 @@
  import Settings from './Settings.svelte'
  import {labelsFor} from './labels'
  const themes=['System','Light','Dark','Midnight','Graphite','AMOLED']
- let settings:ReturnType<typeof Settings>|undefined=$state(), explorer:ReturnType<typeof Space>|undefined=$state(),hub:ReturnType<typeof Hub>|undefined=$state()
+ let settings:ReturnType<typeof Settings>|undefined=$state(), explorer:ReturnType<typeof Space>|undefined=$state(),hub:ReturnType<typeof Hub>|undefined=$state(),workflows:ReturnType<typeof Workflows>|undefined=$state()
  let dialog=$state<HTMLDialogElement>(null!), search=$state<HTMLInputElement>(null!)
- let query=$state(''), cursor=$state(0), revision=$state(0),notice=$state(''),finding=$state(false)
- let timer:number
- function toast(text:string){notice=text;clearTimeout(timer);timer=window.setTimeout(()=>notice='',3000)}
+ let query=$state(''), cursor=$state(0), revision=$state(0),toasts=$state<{id:number,text:string,undo?:boolean}[]>([]),finding=$state(false)
+ let toastSeq=0
+ const toastTimers=new Set<number>()
+ function toast(text:string,undo=false){
+  const id=++toastSeq
+  toasts=[...toasts.slice(-2),{id,text,undo}]
+  const tid=window.setTimeout(()=>{toastTimers.delete(tid);toasts=toasts.filter(x=>x.id!==id)},3600)
+  toastTimers.add(tid)
+ }
  async function report(json=false,privacy=true){
   if(busy)return
   busy='report'
@@ -53,9 +69,11 @@
  }
  function summary(r:Result){return (r.quarantined?t('Quarantined · space not freed '):t('Deleted '))+size(r.bytes)+t(' in ')+r.seconds.toFixed(1)+t(' s')}
  function share(r:Result){call('share',{text:summary(r)+' · '+r.outcome+' · '+t('Errors')+' '+r.failed}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))}
- const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,winget:PanelsTopLeft,sidebar:PanelLeft,cleanup:Brush,cleanprofile:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,preset:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft}
+ const symbols:Record<string,typeof Search>={home:LayoutDashboard,scan:ScanLine,xray:ScanLine,folder:HardDrive,updates:RefreshCw,winget:PanelsTopLeft,sidebar:PanelLeft,cleanup:Brush,cleanprofile:Brush,sweeper:Brush,disk:HardDrive,ai:BrainCircuit,dup:Copy,dev:CodeXml,devInspector:CodeXml,unlock:LockOpen,undo:History,games:Gamepad2,apps:PanelsTopLeft,startup:Rocket,tweaks:SlidersHorizontal,preset:SlidersHorizontal,storage:HardDrive,vault:ShieldCheck,settings:Settings2,trust:ShieldCheck,privacy:EyeOff,theme:Moon,item:SlidersHorizontal,tab:PanelsTopLeft,rule:Brush,snapshot:Rocket,model:BrainCircuit,backup:History,workflow:Brush}
+ type PaletteData={rules:string[],snapshots:string[],models:string[],backups:string[]}
+ let paletteData=$state<PaletteData>({rules:[],snapshots:[],models:[],backups:[]})
  const commands=$derived.by(()=>{
-  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),winget:t('Updates'),sidebar:t('Sidebar'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',diagnostics:t('Copy diagnostics'),privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
+  const names:Record<string,string>={home:t('Dashboard'),scan:t('Smart Scan'),xray:t('X-Ray'),folder:t('Analyze folder'),cleanup:t('Cleanup'),sweeper:t('Smart Downloads'),disk:t('Disk Space'),ai:t('AI Radar'),dup:t('Duplicates'),dev:t('Dev Space'),devInspector:t('Dev Space')+' · Docker / WSL2',unlock:t('Unlocker'),undo:t('Undo Center'),games:t('Games'),apps:t('Apps'),startup:t('Startup'),tweaks:t('Tweaks'),storage:t('System reserves'),vault:t('Quarantine'),settings:t('Settings'),trust:t('Security & Transparency'),updates:t('Check for updates'),winget:t('Updates'),sidebar:t('Sidebar'),shortcuts:t('Shortcuts'),report:t('Export report')+' · HTML',json:t('Export report')+' · JSON',diagnostics:t('Copy diagnostics'),privacy:t('Privacy Mode'),taskmgr:t('Task Manager'),msinfo32:t('System Information'),resmon:t('Resource Monitor')}
   names['language/auto']=t('Language')+' · '+t('Same as Windows')
   for(const [code,name] of Object.entries(prefs?.languages??{}))names['language/'+code]=t('Language')+' · '+name
   for(const key of themes)names['theme/'+key]=t('Theme')+' · '+t(key)
@@ -64,14 +82,27 @@
    names['preset/'+k]=labels.tweaks+' · '+t(lbl)
   for(const [idx,lbl] of [[0,'Basic'],[1,'Gaming and media'],[2,'Developer'],[3,'All safe']] as const)
    names['cleanprofile/'+idx]=t('Cleanup')+' · '+t(lbl)
+  for(const [wfId,wfLbl] of [['hygiene','Weekly safe hygiene'],['project','Project space prep'],['audit','Startup and updates audit']] as const)
+   names['workflow/'+wfId]=t('Maintenance workflows')+' · '+t(wfLbl)
   for(const key of prefs?.tweaks??[])names['item/'+key]=labels.tweaks+' · '+labels[key]
   for(const key of ['appx','winget','pins','history','left'])names['tab/'+key]=(key==='appx'?'AppX':key==='left'?names.apps:'WinGet')+' · '+labels[key]
+  if(!prefs?.privacy){
+   for(const r of paletteData.rules)names['rule/'+r]=t('Custom cleanup rules')+' · '+r
+   for(const s of paletteData.snapshots)names['snapshot/'+s]=t('Startup snapshots')+' · '+s.replace('!','')
+   for(const m of paletteData.models)names['model/'+m]=t('AI Radar')+' · '+m
+   for(const b of paletteData.backups)names['backup/'+b]=t('Undo Center')+' · '+b
+  }
+  names.actions=t('Space action plan')
+  names.health=t('System health')+' · '+t('Browser profiles')
+  names.sweeper=t('Smart Downloads')+' · '+t('Old installers')
   return searchCommands(names,query)
  })
  async function choose(id:string){
   dialog.close()
   if(!prefs||busy||!id)return
   const [key,value]=id.split('/')
+  if(key==='actions'){space='';home=true;await tick();actions?.show();return}
+  if(key==='health'){space='storage';return}
   if(key==='theme')return save({theme:value})
   if(key==='language')return save({lang:value??'auto'})
   if(key==='privacy')return save({privacy:!prefs.privacy})
@@ -79,11 +110,17 @@
   if(key==='diagnostics')return call('trust.diagnostics',{save:false}).then(()=>toast(t('Copied')),()=>toast(t('Copy failed')))
   if(['taskmgr','msinfo32','resmon'].includes(key))return call('utility',{name:key}).catch(()=>toast(t('Unavailable')))
   if(key==='scan'){space='';home=true;return run()}
+  if(key==='rule'){space='';home=false;return}
+  if(key==='snapshot'){startupFromDashboard='';space='startup';return}
+  if(key==='model'){space='ai';return}
+  if(key==='backup'){space='undo';return}
   if(key==='cleanprofile'){const i=Number(value);if(Number.isFinite(i))await save({profile:i});space='';home=false;return run()}
+  if(key==='workflow'){space='';home=true;await tick();workflows?.start(value as 'hygiene'|'project'|'audit');return}
   if(key==='xray')return startDisk(true)
   if(key==='folder')return startDisk(false)
   if(key==='devInspector'){focus='developer';space='dev';return}
   if(key==='sidebar'){manual=!compact;return}
+  if(key==='shortcuts'){help.show();return}
   if(key==='trust'||key==='updates'){settingsTab='trust';space='settings';await tick();settings?.openTrust();return}
   if(key==='settings'){settingsTab='general';space='settings';return}
   if(key==='winget'){space='apps';await tick();hub?.jump('tab','winget');return}
@@ -97,6 +134,11 @@
  async function palette(find=false){
   if(!prefs||prefs.probe||busy)return
   query='';cursor=0;finding=find
+  if(!find&&!prefs.privacy){
+   call<PaletteData>('palette.index').then(res=>{if(res)paletteData=res},()=>{})
+  }else if(prefs.privacy){
+   paletteData={rules:[],snapshots:[],models:[],backups:[]}
+  }
   if(!dialog.open)dialog.showModal()
   await tick()
   dialog.querySelector('.active')?.scrollIntoView({block:'nearest'})
@@ -138,7 +180,8 @@
   }else if(action==='refresh'){
    e.preventDefault()
    if(!busy&&!prefs?.probe){if(explorer)explorer.scan();else if(space)revision++;else void run()}
-  }else if(action==='back'){e.preventDefault();if(!busy)explorer?.back()}
+  }else if(action==='back'&&explorer){e.preventDefault();if(!busy)explorer.back()}
+  else if(action==='forward'&&explorer){e.preventDefault();if(!busy)explorer.forward()}
  }
  import Tools from './Tools.svelte'
  let count=$state<number|null>(null),profile=$state(0),group=$state(-1)
@@ -159,7 +202,7 @@
  let space=$state('')
  $effect(()=>{void space;void home;window.scrollTo(0,0)})
  import {events,call,demo} from './rpc'
- type Prefs={profile:number,dark:boolean,backdrop:boolean,brand:string,privacy:boolean,user:string|null,theme:string,lang:string,choice:string,languages:Record<string,string>,dict:Record<string,string>,probe:boolean,accent:string|null,tweaks:string[],version:string}
+ type Prefs={selections:string[][],profile:number,dark:boolean,backdrop:boolean,brand:string,privacy:boolean,user:string|null,theme:string,lang:string,choice:string,languages:Record<string,string>,dict:Record<string,string>,probe:boolean,accent:string|null,tweaks:string[],version:string}
  type Disk={system:boolean,name:string,label?:string,free:number,total:number}
  type Metrics={cpu:number|null,ram:number,total:number,disks:Disk[]}
  let direct=$state(false)
@@ -198,6 +241,15 @@
    &&(!reviewOnly||r.selected)&&cleanupMatches(label(r.id)+' '+safetyBadge(r).label))??[])
  const detectedTotal=$derived(rows.reduce((n,r)=>n+r.bytes,0))
  let selected=$derived(rows.filter(r=>r.selected&&r.enabled&&(direct?r.direct:r.id!=='bin')))
+ const savedIds=$derived(prefs?.selections?.[profile]??[])
+ const restorable=$derived((plan?.rows??[]).filter(r=>r.enabled&&r.id!=='bin'&&r.status!=='partial'&&r.status!=='busy'&&
+   (r.count>0||r.bytes>0)&&(profile===3||r.profile===0||r.profile===profile)&&savedIds.includes(r.id)))
+ function restoreSelection(){
+  if(!plan||plan.preview||direct||busy||saving||!restorable.length)return
+  const allowed=new Set(restorable.map(r=>r.id))
+  for(const row of plan.rows)row.selected=allowed.has(row.id)
+  cleanupQuery='';group=-1;reviewOnly=true;inspectedRow=undefined
+ }
  let sum=$derived(selected.reduce((n,r)=>n+r.bytes,0))
  import {t,install} from './locale.svelte'
  function label(id:string){
@@ -229,7 +281,7 @@
    install(p.dict)
    if(prefs && p.privacy!==prefs.privacy){
      library=undefined;gameQuery="";gameSort="size";plan=undefined; result=undefined; meter={files:0,bytes:0}
-     query=''; notice=''; revision++
+     query=''; toasts=[]; revision++
    }
    prefs=p
    if(p.probe)Object.assign(window,{testSpace:(key:string)=>space=key,testTheme:()=>save({theme:themes[(themes.indexOf(prefs?.theme??"System")+1)%themes.length]}),testLanguage:(lang:string)=>save({lang}),testCard:()=>renderCard({mode:'disk',bytes:2e9,count:120,seconds:1.2,parts:[2e9,0,0,0,0,0,0,0]})})
@@ -246,11 +298,11 @@
    document.documentElement.dataset.mica=String(p.backdrop&&['Dark','Light','System'].includes(p.theme))
  }
  let writes=Promise.resolve()
- function save(change:Partial<Prefs>){
+ function save(change:Partial<Prefs>|{selection:string[],slot:number}){
    if(!prefs)return
    return writes=writes.then(()=>persist(change))
  }
- async function persist(change:Partial<Prefs>){
+ async function persist(change:Partial<Prefs>|{selection:string[],slot:number}){
    saving=true
    try{apply(await call<Prefs>('preferences',change))}
    catch{error=t('Could not save settings')}
@@ -297,7 +349,8 @@
      error=t('Unavailable')
    })
    return ()=>{
-     clearTimeout(timer)
+     for(const tid of toastTimers)clearTimeout(tid)
+     toastTimers.clear()
      events.removeEventListener('updates.recovery',onRecovery)
      events.removeEventListener('updates.result',onUpdate)
      events.removeEventListener('changedSinceScan',onChanged)
@@ -353,6 +406,9 @@
  function line(data:number[]){
    return data.map((v,i)=>(i?'L':'M')+(300-5*(data.length-1-i))+' '+(63-.6*v)).join(' ')
  }
+ let auditUndoKey=$state<string|undefined>()
+ $effect(()=>{if(space!=='undo')auditUndoKey=undefined})
+
 </script>
 
 <svelte:window bind:innerWidth={viewport} onkeydown={hotkey} ondragenter={e=>{if(e.dataTransfer?.types?.includes('Files'))dragDepth++}} ondragleave={()=>{dragDepth=Math.max(0,dragDepth-1)}} ondragover={e=>e.preventDefault()} ondrop={drop}/>
@@ -384,7 +440,7 @@
   <button title={t('Apps')} aria-label={t('Apps')} disabled={!!busy||prefs.probe} class={{ 'parent-active':['apps','startup','unlock'].includes(space), active: space==='apps' }} aria-current={space==='apps'?'page':undefined} onclick={()=>space='apps'}><PanelsTopLeft/><span>{t('Apps')}</span></button>
   {#if ['apps','startup','unlock'].includes(space)}
    <div class="subnav">
-  <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class={{ active: space==='startup' }} aria-current={space==='startup'?'page':undefined} onclick={()=>space='startup'}><Rocket/><span>{t('Startup')}</span></button>
+  <button title={t('Startup')} aria-label={t('Startup')} disabled={!!busy||prefs.probe} class={{ active: space==='startup' }} aria-current={space==='startup'?'page':undefined} onclick={()=>{startupFromDashboard='';space='startup'}}><Rocket/><span>{t('Startup')}</span></button>
   <button title={t('Unlocker')} aria-label={t('Unlocker')} disabled={!!busy||prefs.probe} class={{active:space==='unlock'}} aria-current={space==='unlock'?'page':undefined} onclick={()=>space='unlock'}><LockOpen/><span>{t('Unlocker')}</span></button>
    </div>
   {/if}
@@ -399,7 +455,16 @@
  <input bind:this={search} class="field" role={finding?undefined:'combobox'} aria-expanded={finding?undefined:true} aria-controls={finding?undefined:'command-list'} aria-activedescendant={!finding&&commands[cursor]?'active-command':undefined} aria-label={finding?t('Find on page'):t('Search commands…')} placeholder={finding?t('Find on page'):t('Search commands…')} bind:value={query} oninput={()=>cursor=0}/>
  {#if !finding}<div id="command-list" role="listbox">{#each commands as c,i (c.id)}{const Icon=$derived(symbols[c.id.split("/")[0]]??ArrowRight)}<button role="option" aria-selected={cursor===i} class={{ active: cursor===i }} id={cursor===i?'active-command':undefined} onclick={()=>choose(c.id)}><Icon/>{c.name}{#if cursor===i}<kbd aria-hidden="true">↵</kbd>{/if}</button>{:else}<small role="status">{t('No matches')}</small>{/each}</div>{/if}
 </dialog>
-{#if notice}<article class="toast" role="status">{notice}</article>{/if}
+{#if toasts.length}
+ <div class="toast-stack" aria-live="polite">
+  {#each toasts as item (item.id)}
+   <article class="toast" role="status">
+    <span>{item.text}</span>
+    {#if item.undo}<button type="button" onclick={()=>{toasts=toasts.filter(x=>x.id!==item.id);space='undo'}}>{t('Undo Center')}</button>{/if}
+   </article>
+  {/each}
+ </div>
+{/if}
 <section>
 {#key revision}
  {#if space&&['space','ai','sweeper','dev-inspect','dup','unlock'].includes(busy)}
@@ -482,7 +547,7 @@
  </article>
  {/if}
  {#if space==='undo'}
-  <Undo bind:busy {badge} privacy={prefs.privacy} onNavigate={next=>{space=next;home=false}}/>
+  <Undo target={auditUndoKey} bind:busy {badge} privacy={prefs.privacy} onNavigate={next=>{space=next;home=false}}/>
  {:else if space==='ai'}
   <AiRadar deferScan={previews.some(x=>x.kind==='model')} {badge} privacy={prefs.privacy} {size} bind:busy disabled={prefs.probe}/>
  {:else if space==='sweeper'}
@@ -490,9 +555,9 @@
  {:else if space==='games'}
  <Library bind:data={library} bind:query={gameQuery} bind:sort={gameSort} {badge} lang={prefs.lang} {t} {size} privacy={prefs.privacy} bind:busy/>
  {:else if space==='settings'}
- <Settings bind:this={settings} {prefs} {save} {apply} {t} {themes} {report} {size} initialTab={settingsTab} bind:busy/>
+ <Settings bind:this={settings} {prefs} {save} {apply} {t} {themes} {report} {size} initialTab={settingsTab} onReplayWelcome={replayWelcome} onUndo={key=>{auditUndoKey=key;space='undo'}} bind:busy/>
  {:else if ['apps','startup','tweaks','storage'].includes(space)}
-  {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} {size} bind:busy {badge}/>{/key}
+  {#key space}<Hub bind:this={hub} mode={space} privacy={prefs.privacy} {size} bind:busy {badge} {startupFromDashboard} onUndo={()=>space='undo'}/>{/key}
  {:else if ['vault','dup','unlock'].includes(space)}
   {#key space}<Tools bind:this={tools} mode={space} lang={prefs.lang} privacy={prefs.privacy} {size} bind:busy bind:count {badge} onNavigate={next=>{space=next;home=false}}/>{/key}
  {:else if space}
@@ -525,7 +590,7 @@
  {/if}
  {#if home}
  {#if !prefs.probe&&!welcomed}
- <article class="welcome">
+ <article class="welcome" data-welcome>
   <Illustration kind="welcome"/>
   <div class="welcome-body">
    <strong>{t('Welcome to Cleanup Studio')}</strong>
@@ -534,6 +599,12 @@
     <span class="pill-badge" style:--tone="var(--c-emerald)">{t('No admin required')}</span>
     <span class="pill-badge" style:--tone="var(--c-sky)">{t('Offline & zero telemetry')}</span>
     <span class="pill-badge" style:--tone="var(--c-violet)">{t('Reversible Quarantine')}</span>
+   </div>
+   <div class="welcome-prefs">
+    <select aria-label={t('Theme')} value={prefs.theme} onchange={e=>save({theme:e.currentTarget.value})}>
+     {#each themes as th}<option value={th}>{t(th)}</option>{/each}
+    </select>
+    <label class="welcome-compact"><input type="checkbox" class="switch" role="switch" aria-checked={compactLists} checked={compactLists} onchange={e=>setCompact(e.currentTarget.checked)}/>{t('Compact lists')}</label>
    </div>
   </div>
   <div class="welcome-actions">
@@ -570,6 +641,9 @@
   <button disabled={!!busy||prefs.probe} onclick={()=>{space='apps';void tick().then(()=>hub?.jump('tab','winget'))}}><span class="sc-icon"><PanelsTopLeft/></span><span class="sc-text"><strong>{t('Updates')}</strong><small>{t('20 package sources + system updates')}</small></span></button>
   <button disabled={!!busy||prefs.probe} onclick={()=>space='dup'}><span class="sc-icon"><Copy/></span><span class="sc-text"><strong>{t('Duplicates')}</strong><small>{t('Exact SHA-256 copy finder')}</small></span></button>
  </div>
+ {#if !prefs.probe}<SpacePlan bind:this={actions} {size} disabled={!!busy} open={route=>{if(route==='cleanup'){space='';home=false}else space=route}}/>{/if}
+ {#if revealed&&!prefs.probe&&!prefs.privacy}<StartupDrift disabled={!!busy} open={compare=>{startupFromDashboard=compare?'compare':'history';space='startup'}}/>{/if}
+ {#if !prefs.probe}<Workflows bind:this={workflows} privacy={prefs.privacy} disabled={prefs.probe} {size} bind:busy onOpenCleanup={async p=>{profile=p;space='';home=false;await run()}} onNavigate={route=>{if(route==='cleanup'){space='';home=false}else space=route}}/>{/if}
  <details class="diagnostics"><summary>{t('System Information')}{#if metrics&&history[0].length}<span class="summary-stats">{t('Processor')} {history[0].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}% · {t('Memory')} {history[1].at(-1)?.toLocaleString(prefs.lang,{maximumFractionDigits:0})}%</span>{/if}</summary>
  <div class="overview">
  {#each history as data,i}
@@ -630,7 +704,19 @@
   {/if}
  </div>
  {/if}
+ {#if !home&&!prefs.privacy}<RuleEditor {size} bind:busy/>{/if}
  {#if !home && plan}
+  {#if !plan.preview&&!direct}
+   <details class="saved-selection">
+    <summary>{t('Saved selection for this profile')}{#if savedIds.length} · {restorable.length}/{savedIds.length}{/if}</summary>
+    <div class="filters">
+     <button disabled={saving||!!busy||!selected.length||selected.some(r=>r.status==='partial'||r.status==='busy')} onclick={()=>save({slot:profile,selection:selected.map(r=>r.id)})}>{t('Save selection')} · {selected.length}</button>
+     <button disabled={saving||!!busy||!restorable.length} onclick={restoreSelection}>{t('Restore selection')} · {size(restorable.reduce((n,r)=>n+r.bytes,0))}</button>
+     <button disabled={saving||!!busy||!savedIds.length} onclick={()=>save({slot:profile,selection:[]})}>{t('Reset')}</button>
+    </div>
+    {#each savedIds as id}<span>{label(id)}{restorable.some(r=>r.id===id)?'':' · '+t('Unavailable')}</span>{/each}
+   </details>
+  {/if}
   {#if plan.preview}<p role='alert'>{t('Preview only. Exclusions unavailable. Estimates include excluded files. Deletion disabled.')}</p>{:else}
   <p>{direct?t('Permanent deletion after confirmation. Selection expires in 5 minutes.'):t('Quarantined · space is freed after permanent deletion')}</p>{/if}
   <div class={['cleanup-split', { single: !inspectedRow||!rows.some(r=>r.id===inspectedRow?.id) }]}>
@@ -699,3 +785,18 @@
  <button onclick={()=>location.reload()}>{t('Refresh')}</button>
 </section>
 {/if}
+
+<style>
+ :global(html.compact-lists :is(.model-row,.list>.row,.tl-item article,.wg-res-row,.startup-ctrl,.entry,.s-row)){
+  padding-block:5px!important;row-gap:4px!important
+ }
+ :global(html.compact-lists .tl-item){padding-block:3px}
+
+ .saved-selection{font-size:13px;margin:8px 0;color:var(--muted)}
+ .saved-selection summary{cursor:pointer;color:var(--ink)}
+ .saved-selection span{display:inline-block;padding:4px 10px 4px 0}
+ .toast-stack{position:fixed;right:20px;bottom:20px;z-index:20;display:flex;flex-direction:column;gap:8px;max-width:min(380px,90vw)}
+ .toast-stack .toast{position:static;margin:0;display:flex;align-items:center;justify-content:space-between;gap:10px}
+ .welcome-prefs{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px}
+ .welcome-compact{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+</style>

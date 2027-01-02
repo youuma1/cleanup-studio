@@ -7,12 +7,14 @@
  import ForecastCard from './ForecastCard.svelte'
  import StorageChangesCard from './StorageChangesCard.svelte'
  import DeveloperStorage from './DeveloperStorage.svelte'
+ import VirtualList from './VirtualList.svelte'
  import {call,perform} from './rpc'
- import {searchMatcher} from './command-search'
+ import {buildFilterMatcher,parseFilterQuery} from './filter-query'
+ import {markers,usageLabel} from './storage-markers'
  import {FolderOpen,CodeXml,ChartNoAxesCombined,ChevronLeft,ChevronRight,X} from '@lucide/svelte'
  type ExtStat={ext:string,bytes:number,files:number}
- type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,files?:number,directories?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,extensions?:ExtStat[]|null,ru?:string}
- type Artifact=Row & {kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
+ type Row={kind?:string,alias?:string,locked?:boolean,id:string,code?:string,name:string,bytes:number,physical?:number|null,storageFlags?:number,cloudBytes?:number,files?:number,directories?:number,delta?:number,fresh?:boolean,self?:number,folder?:boolean,date?:string,category?:boolean,extensions?:ExtStat[]|null,ru?:string}
+ type Artifact=Row & {modified?:string,git?:string,needsGit?:boolean,safe?:boolean,commit?:string,kind:string,path:string,restore:string,days:number,eligible:number,partial:boolean}
  type Page<T>={total:number,rows:T[]}
  let map=$state<Row[]>([])
  type Branch={trail?:Row[],map:Row[],node:Row,page:Page<Row>}
@@ -22,13 +24,52 @@
    await call('disk.report',{markdown,private:privacy||redact})
    message=t('Copied')
  },true)}
- type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number,files?:number,extensions?:ExtStat[]|null}[],directories?:number,previous?:string}
+ function exportSlice(){run(async()=>{
+   const ids=rows.map(r=>r.id).filter(Boolean)
+   if(!ids.length)return
+   if(await call<boolean>('disk.exportSlice',{ids}))message=t('Saved')
+ })}
+ type Disk=Base & {breakdown:{accessDenied:number,reparseSkipped:number,cloudOnly:number,cloudLogical:number,cloudPhysical:number,sparseCompressed?:number,sparseLogical?:number,sparsePhysical?:number,hardlinkDuplicates?:number,hardlinkSavedBytes?:number},cloud?:{path:string,logical:number,bytes:number}[],largest?:Row[],branch:Branch,recent:Page<Row>[],categories:{id:string,code:string,bytes:number,files?:number,extensions?:ExtStat[]|null}[],directories?:number,previous?:string}
  type Projects=Base & {page:Page<Artifact>,scanId:string,containers:{disks:number[],docker?:string}}
  type Outcome={declined?:boolean,bytes:number,skipped:number,dryRun:boolean,seconds:number}
  let {focus="",startingDisk=false,badge,dev,privacy,size,busy=$bindable(),disabled,onSafeActions=()=>{},onFindDuplicates}:{focus?:string,startingDisk?:boolean,badge:()=>Promise<void>,dev:boolean,privacy:boolean,size:(n:number)=>string,busy:string,disabled:boolean,onSafeActions?:(route:string)=>void,onFindDuplicates?:(id:string)=>void}=$props()
  let refreshKey=$state(0)
  import {untrack} from 'svelte'
  let devTab=$state<'projects'|'inspector'>(untrack(()=>focus?'inspector':'projects'))
+ type VenvScanResult={items:{id:string,kind:string,name:string,path:string,pythonVersion:string,sizeBytes:number,fileCount:number,linkedProject:boolean,blocked:string,longPath:boolean}[],totalBytes:number,skipped:number}
+ type VenvMove={id:string,moved:boolean,reason:string,bytes:number,files:number,groupId:string}
+ let venvResult=$state.raw<VenvScanResult|null>(null)
+ let venvIds=$state<string[]>([]),venvMoves=$state.raw<VenvMove[]>([])
+ function scanVenvs(){
+  return run(async()=>{
+   venvIds=[]
+   venvResult=await call<VenvScanResult>('dev.venvScan')
+  })
+ }
+ function moveVenvs(){
+  return run(async()=>{
+   const results=await call<VenvMove[]>('dev.venvMove',{ids:$state.snapshot(venvIds)})
+   venvMoves=[...venvMoves.filter(m=>m.reason==='partial-failure'),...results]
+   if(venvResult)venvResult={...venvResult,items:venvResult.items.filter(v=>!venvIds.includes(v.id))}
+   venvIds=[]
+   await badge()
+  })
+ }
+ function restoreVenv(groupId:string){
+  return run(async()=>{
+   if(!await call<boolean>('dev.venvRestore',{id:groupId}))throw new Error(t('Quarantine failed. Rescan and try again.'))
+   venvMoves=venvMoves.filter(m=>m.groupId!==groupId)
+   message=t('Restored successfully')
+   await badge()
+  })
+ }
+ function venvReason(reason:string){
+  if(reason==='linked-project')return t('Linked to a project')
+  if(reason==='python-running')return t('Python is running or could not be checked')
+  if(reason==='incomplete-scan')return t('Scan incomplete: blocked paths or junctions')
+  if(reason==='private')return t('Privacy Mode')
+  return t('Quarantine failed. Rescan and try again.')
+ }
  import {t} from './locale.svelte'
  const categories:Record<string,string>=$derived({video:t('Video'),images:t('Images'),audio:t('Audio'),archives:t('Archives'),installers:t('Images and installers'),documents:t('Documents'),code:t('Code and builds'),other:t('Other')})
  const title=(r:Row)=>r.category?categories[r.code??r.name]??r.code??r.name:privacy?r.alias??'••••':r.name
@@ -38,10 +79,14 @@
  let message=$state(''),disk=$state<Disk>(),trail=$state<Row[]>([]),tab=$state(0),offset=$state(0)
  let page=$state<Page<Row>>({total:0,rows:[]}),selected=$state(''),category=$state<Row>()
  type Drive={Letter:string,Name:string,Format:string,Used:number,Total:number,Free:number,Percent:number,LastSnapshotUtc?:string|null,SnapshotCount?:number}
+ type Bookmark={id:string,name:string,path:string,stale?:boolean}
  type Shot={id:string,name:string,date:string,path:string,bytes:number}
  type Diff={delta:number,groups:{path:string,alias:string,delta:number,id?:string}[][]}
- let drives=$state<Drive[]>([]),shots=$state<Shot[]>([]),shotsLoaded=$state(false),diff=$state<Diff>()
+ let drives=$state<Drive[]>([]),bookmarks=$state<Bookmark[]>([]),shots=$state<Shot[]>([]),shotsLoaded=$state(false),diff=$state<Diff>()
+ let vlist=$state<{scrollToIndex:(i:number)=>void}>()
  let drivesFailed=$state(false),driveRetry=$state(0)
+ const diskPresets=[['>1gb','>1gb'],['>90d','>90d'],['Disk images','ext:iso ext:vhd ext:vhdx'],['Caches and builds','@build'],['Cloud-only / Hard links','@storage']]
+ function treePreset(value:string){treeQuery=treeQuery===value?'':value;selected=''}
  let label=$state(''),a=$state(''),b=$state(''),kind=$state(''),query=$state(''),treeQuery=$state(''),minSize=$state(0),minAgeDays=$state(0),viewMode=$state<'treemap'|'sunburst'|'list'>('treemap')
  let sortBy=$state<'size'|'name'|'kind'|'date'>('size'),sortDir=$state<'asc'|'desc'>('desc')
  let fileKinds=$derived({video:t('Video'),model:t('AI models'),archive:t('Archives'),image:t('Disk images'),other:t('Other')})
@@ -57,11 +102,13 @@
  })
  let rows=$derived.by(()=>{
    if(tab===0&&treeQuery.trim()){
-     const matches=searchMatcher(treeQuery)
-     return page.rows.filter(r=>matches(title(r)))
+     if(treeQuery==='@storage')return page.rows.filter(r=>((r.storageFlags??0)&3)!==0)
+     if(treeQuery==='@build')return page.rows.filter(r=>/^(?:\.cache|cache|node_modules|obj|bin|dist|build|target)$/i.test(r.name))
+     const matches=buildFilterMatcher(treeQuery)
+     return page.rows.filter(r=>matches(r,title(r)))
    }
    if(tab!==2)return page.rows
-   const matches=searchMatcher(query)
+   const matches=buildFilterMatcher(query)
    const ageCutoff=minAgeDays>0?Date.now()-minAgeDays*86400000:0
    const filtered=page.rows.filter(r=>{
      if(!(privacy||!extension||suffix(r)===extension))return false
@@ -71,7 +118,7 @@
        const ts=r.date?Date.parse(r.date):NaN
        if(!Number.isFinite(ts)||ts>ageCutoff)return false
      }
-     return matches(title(r))
+     return matches(r,title(r))
    })
    const dir=sortDir==='asc'?1:-1
    return filtered.sort((x,y)=>{
@@ -87,6 +134,18 @@
      return (tx-ty)*dir
    })
  })
+ const filteredExtSummary=$derived.by(()=>{
+   if(tab!==2||privacy||!rows.length)return []
+   const totals=new Map<string,{bytes:number,count:number}>()
+   for(const r of rows){
+     const ext=suffix(r)||'—'
+     const cur=totals.get(ext)??{bytes:0,count:0}
+     cur.bytes+=r.bytes;cur.count++
+     totals.set(ext,cur)
+   }
+   return [...totals].sort((a,b)=>b[1].bytes-a[1].bytes).slice(0,6)
+ })
+ const queryHasStructured=$derived(parseFilterQuery(tab===0?treeQuery:query).hasStructured)
  const signed=(n:number)=>(n>0?'+':n<0?'−':'')+size(Math.abs(n))
  $effect(()=>{
    void privacy;void refreshKey
@@ -96,13 +155,31 @@
    void privacy;void refreshKey;void driveRetry
    let active=true
    drivesFailed=false
-   if(!dev&&!disabled)call<Drive[]>('disk.drives').then(result=>{
-     if(active)drives=result
-   },()=>{
-     if(active)drivesFailed=true
-   })
+   if(!dev&&!disabled){
+     call<Drive[]>('disk.drives').then(result=>{
+       if(active)drives=result
+     },()=>{
+       if(active)drivesFailed=true
+     })
+     if(!privacy){
+       call<Bookmark[]>('disk.bookmarks').then(res=>{if(active&&Array.isArray(res))bookmarks=res},()=>{})
+     }else bookmarks=[]
+   }
    return ()=>{active=false}
  })
+ function focusRow(id:string){
+   selected=id
+   const idx=rows.findIndex(r=>r.id===id)
+   if(idx>=0&&vlist){vlist.scrollToIndex(idx);return}
+   const row=document.getElementById(id)?.parentElement,list=row?.parentElement
+   if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top
+ }
+ function addBookmark(currentFolder=false){run(async()=>{
+   bookmarks=await call<Bookmark[]>('disk.bookmarks.add',currentFolder?{current:true}:{})
+ })}
+ function removeBookmark(id:string,stale=false){run(async()=>{
+   bookmarks=await call<Bookmark[]>('disk.bookmarks.remove',stale?{id,staleOnly:true}:{id})
+ })}
  function snapshots(save=false){run(async()=>{
    shots=save?await call<Shot[]>('disk.saveSnapshot',{name:label.trim()}):await call<Shot[]>('disk.snapshots')
    shotsLoaded=true
@@ -110,7 +187,11 @@
    if(save)label=''
  })}
  function up(event:KeyboardEvent){
-   if(event.key!=='Backspace'||event.defaultPrevented||busy||dev||!disk||tab!==0||trail.length<2)return
+   if(event.defaultPrevented||busy||dev||!disk||tab!==0)return
+   if(event.key==='Escape'&&(treeQuery||selected)){
+     treeQuery='';selected='';document.querySelector<HTMLElement>('.breadcrumbs .current')?.focus();return
+   }
+   if(event.key!=='Backspace'||!past.length&&trail.length<2)return
    if(event.target instanceof Element&&event.target.closest('input,textarea,select,[contenteditable],[role=textbox]'))return
    event.preventDefault();back()
  }
@@ -123,7 +204,8 @@
    query=hasSuffix?'':ext;kind='';minSize=0;minAgeDays=0
    extension=hasSuffix?ext:''
  }
- let tiles=$derived(tab===0&&!offset?map:tab===4?page.rows.map(r=>({...r,bytes:r.delta??0})):
+ let tiles=$derived(tab===0&&!offset&&!treeQuery.trim()?map:tab===4?page.rows.map(r=>({...r,bytes:r.delta??0})):
+   tab===0&&treeQuery.trim()?rows:
    tab===0||tab===5||tab===1&&!category?page.rows:[])
  let hasMap=$derived(tiles.some(r=>r.bytes>0))
  let current=$derived(trail.at(-1)),choice=$derived(rows.find(r=>r.id===selected))
@@ -142,25 +224,35 @@
    if(!path.length)return
    const snapshot=await call<Disk>('disk.current')
    const branch=await call<Branch>('disk.getNode',{offset:0,id:path[path.length-1].id})
-   tab=offset=0;selected='';category=undefined;disk=snapshot;trail=branch.trail??path;page=branch.page;map=branch.map;refreshKey++
+   tab=offset=0;selected='';category=undefined;disk=snapshot;past=[];future=[];trail=branch.trail??path;page=branch.page;map=branch.map;refreshKey++
  })}
- export function back(){if(trail.length>1)show(0,0,trail.slice(0,-1))}
- export function scan(system=false,dropId?:string,drive?:string,folder?:string){run(async()=>{
+ let past=$state<Row[][]>([]),future=$state<Row[][]>([])
+ export function back(){
+   if(tab!==0||dev)return
+   if(past.length)show(0,0,past.at(-1)!,undefined,-1)
+   else if(trail.length>1)show(0,0,trail.slice(0,-1),undefined,-1)
+ }
+ export function forward(){if(tab===0&&!dev&&future.length)show(0,0,future.at(-1)!,undefined,1)}
+ export function scan(system=false,dropId?:string,drive?:string,folder?:string,bookmarkId?:string){run(async()=>{
    if(dev){
      projects=undefined;ids=[];result=undefined
      projects=await call<Projects>('dev.scan',folder?{folder}:{})
    }else{
-     disk=await call<Disk>('disk.analyze',dropId?{dropId}:drive?{drive}:{system})
+     disk=await call<Disk>('disk.analyze',bookmarkId?{bookmarkId}:dropId?{dropId}:drive?{drive}:{system})
      shots=[];shotsLoaded=false;a=b=label='';diff=undefined
-     trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
+     past=[];future=[];trail=[disk.branch.node];map=disk.branch.map;page=disk.branch.page;category=undefined;selected='';tab=0
      refreshKey++
    }
    offset=0
  })}
- function show(index:number,start=0,path=trail,cat?:Row){run(async()=>{
+ function show(index:number,start=0,path=trail,cat?:Row,direction=0){run(async()=>{
    if(!disk||!path.length)return
    if(index===0){
      const branch=await call<Branch>('disk.getNode',{offset:start,id:path[path.length-1].id})
+     if(trail.length&&trail.at(-1)?.id!==branch.node.id){
+       if(direction<0){past=past.slice(0,-1);future=[...future.slice(-49),trail]}
+       else{past=[...past.slice(-49),trail];future=direction>0?future.slice(0,-1):[]}
+     }
      map=branch.map;page=branch.page;trail=branch.trail??path;treeQuery=''
    }else if(index===2&&disk?.largest)page={rows:disk.largest,total:disk.largest.length}
    else if(index===5)page=disk.recent[windowIndex]
@@ -196,7 +288,30 @@
   <div class="segmented" role="group" aria-label={t('Dev Space')}>
    <button aria-pressed={devTab==='projects'} class={{ active: devTab==='projects' }} disabled={!!busy} onclick={()=>devTab='projects'}>{t('Project artifacts')}</button>
    <button aria-pressed={devTab==='inspector'} class={{ active: devTab==='inspector' }} disabled={!!busy} onclick={()=>devTab='inspector'}>Docker / WSL2 & {t('Caches')}</button>
+   <button data-venv-scan disabled={!!busy} onclick={scanVenvs}>{t('Scan Python .venv')}</button>
   </div>
+  {#if venvResult}
+   <div data-venv-results class="venv-results">
+    <p>{t('Scan Python .venv')}: {venvResult.items.length} · {size(venvResult.totalBytes)}</p>
+    {#each venvResult.items as v (v.id)}
+     <label class="venv-row">
+      <input type="checkbox" bind:group={venvIds} value={v.id} disabled={disabled||!!busy||privacy||v.linkedProject||!!v.blocked||venvIds.length>=16&&!venvIds.includes(v.id)}/>
+      <span><b>{v.name} · {v.kind} {v.pythonVersion}</b><small>{privacy?'••••':v.path}</small>
+       <small>{v.blocked?venvReason(v.blocked):v.longPath?t('Long path supported'):''}</small></span>
+      <span>{size(v.sizeBytes)}</span>
+     </label>
+    {/each}
+    <button data-venv-move disabled={disabled||!!busy||privacy||!venvIds.length} onclick={moveVenvs}>{t('Move to Quarantine')} · {venvIds.length}</button>
+   </div>
+  {/if}
+  {#each venvMoves as move (move.id)}
+   <div class="venv-results" data-venv-outcome>
+    <p role="status">{move.moved?t('Quarantined'):move.reason==='partial-failure'?t('Partial cleanup'):venvReason(move.reason)} · {move.files} · {size(move.bytes)}</p>
+    {#if move.reason==='partial-failure'&&move.groupId}
+     <button data-venv-restore disabled={disabled||!!busy||privacy} onclick={()=>restoreVenv(move.groupId)}>{t('Restore')}</button>
+    {/if}
+   </div>
+  {/each}
  {/if}
  {#if !busy&&(!dev||devTab==='projects')}
   <div class="heading-actions">
@@ -235,6 +350,18 @@
   </button>
  {/each}
  </div></details>
+{/if}
+{#if !dev&&!privacy&&!disabled}
+ <div class="bar bookmarks">
+  <small>{t('Bookmarked folders')}</small>
+  {#each bookmarks as bm (bm.id)}
+   <span class="bm-chip">
+    <button type="button" disabled={!!busy} title={bm.path} onclick={()=>scan(false,undefined,undefined,undefined,bm.id)}>{bm.name}</button>
+    <button type="button" class="dismiss" aria-label={t(bm.stale?'Remove stale bookmark?':'Remove')+' · '+bm.name} disabled={!!busy} onclick={()=>removeBookmark(bm.id,bm.stale)}><X/>{#if bm.stale}{t('Stale references')}{/if}</button>
+   </span>
+  {/each}
+  <button type="button" disabled={!!busy||bookmarks.length>=16} onclick={()=>addBookmark(!!disk)}>+ {disk?t('Bookmark current'):t('Add folder')}</button>
+ </div>
 {/if}
 {#if !dev&&!disk}{#key refreshKey}<ForecastCard {privacy} {size} {disabled}/>{/key}{/if}
 {#if !dev&&!disk&&!startingDisk&&!busy}<StorageChangesCard {privacy} {size} {disabled} {refreshKey} {onSafeActions}/>{/if}
@@ -291,13 +418,18 @@
  <article>
  {#if tab===0}
   <div class="bar breadcrumbs">
-   <button disabled={trail.length<2} title={t('Back')+' (Backspace)'} onclick={()=>show(0,0,trail.slice(0,-1))}><ChevronLeft/>{t('Back')}</button>
+   <button disabled={!past.length&&trail.length<2} title={t('Back')+' (Alt+←)'} onclick={back}><ChevronLeft/>{t('Back')}</button>
+   <button disabled={!future.length} title={t('Forward')+' (Alt+→)'} aria-label={t('Forward')} onclick={forward}><ChevronRight/></button>
    {#each trail as n,i}<button class={{ crumb: true, current: i===trail.length-1 }} onclick={()=>show(0,0,trail.slice(0,i+1))}>/ {title(n)}</button>{/each}
    <b>{size(current.bytes)}</b>
   </div>
+  <div class="bar" data-tree-presets>
+   {#each diskPresets as [title,query]}<button aria-pressed={treeQuery===query} onclick={()=>treePreset(query)}>{t(title)}</button>{/each}
+  </div>
   <div class="bar tree-meta">
    <p>{t('Direct files')} · {size(current.self??0)}</p>
-   {#if page.rows.length>3}<input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={treeQuery}/>{/if}
+   {#if page.rows.length>3}<input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')+' (*.vhdx >1gb >90d)'} bind:value={treeQuery}/>{/if}
+   {#if treeQuery.trim()}<b role="status">{rows.length} / {page.rows.length} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</b>{/if}
    {#if onFindDuplicates&&!disabled&&!privacy&&trail.length>1}<button type="button" disabled={!!busy} onclick={()=>onFindDuplicates?.(current.id)}>{t('Find duplicates here')}</button>{/if}
   </div>
  {:else if category}
@@ -321,7 +453,7 @@
   </div>
  {:else if tab===2&&disk.largest}
   <div class="bar file-filters">
-   <input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')} bind:value={query}/>
+   <input class="file-search" data-search type={privacy?'password':'search'} aria-label={t('Search')} placeholder={t('Search')+' (*.vhdx >10gb >90d)'} bind:value={query}/>
    <select class="file-kind" aria-label={t('Type')} bind:value={kind}>
     <option value="">{t('All types')}</option>
     {#each Object.entries(fileKinds) as [key,text]}<option value={key}>{text}</option>{/each}
@@ -351,8 +483,19 @@
    </select>
    <button onclick={()=>sortDir=sortDir==='desc'?'asc':'desc'} title={t('Sort')} aria-label={t('Sort')}>{sortDir==='desc'?'↓':'↑'}</button>
    <b role="status">{rows.length} / {page.total} · {size(rows.reduce((n,r)=>n+r.bytes,0))}</b>
+   {#if queryHasStructured}<span class="pill-badge" style:--tone="var(--c-cyan)">{t('Smart filter')}</span>{/if}
+   {#if rows.length&&!privacy}<button type="button" onclick={exportSlice}>{t('Export list')}</button>{/if}
    {#if query||kind||extension||minSize||minAgeDays}<button onclick={()=>{query='';kind=extension='';minSize=minAgeDays=0}}>{t('Clear')}</button>{/if}
   </div>
+  {#if filteredExtSummary.length>1&&(query.trim()||kind||minSize||minAgeDays)}
+   <div class="ext-chips filter-summary">
+    {#each filteredExtSummary as [ext,stat]}
+     <button type="button" class="ext-chip" onclick={()=>{if(ext!=='—')extension=extension===ext?'':ext}}>
+      <code>{ext}</code><b>{size(stat.bytes)}</b><small>×{stat.count}</small>
+     </button>
+    {/each}
+   </div>
+  {/if}
  {:else if tab===5}
  <div class="bar"><div class="segmented">{#each [t('24 hours'),t('7 days'),t('30 days')] as label,i}
    <button aria-pressed={windowIndex===i} class={{ active: windowIndex===i }} onclick={()=>{windowIndex=i;show(5)}}>{label}</button>
@@ -367,30 +510,38 @@
    {#key viewMode+':'+tab+':'+tiles[0]?.id}
    {#if viewMode==='sunburst'}
     <Sunburst items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
-      choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}}
+      choose={focusRow}
       canOpen={id=>{const row=tiles.find(r=>r.id===id);return !!(row&&(row.category||row.folder))}}
       open={id=>open(tiles.find(r=>r.id===id)!)}/>
    {:else}
     <Treemap items={tiles.map(r=>({...r,name:r.id==='other'?t('Other folders'):r.id==='self'?t('Files in this folder'):title(r)}))} total={tiles.reduce((sum,r)=>sum+r.bytes,0)} {size} {selected}
-      choose={id=>{selected=id;const row=document.getElementById(id)?.parentElement,list=row?.parentElement;if(row&&list)list.scrollTop+=row.getBoundingClientRect().top-list.getBoundingClientRect().top}} open={id=>open(tiles.find(r=>r.id===id)!)}/>
+      choose={focusRow} open={id=>open(tiles.find(r=>r.id===id)!)}/>
    {/if}
    {/key}
   {/if}
  <h3>{title(current)}</h3>
  <div class={['xray-grid', { split: !!choice }]}>
- <div class="list">
- {#each rows as r}
-  <div class={['entry', { chosen: selected===r.id }]}>
-   <button class="item" aria-pressed={selected===r.id} title={title(r)} id={r.id} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
+ {#snippet rowEntry(r:Row,compact:boolean)}
+  <div class={['entry', { chosen: selected===r.id, compact }]}>
+   <button class="item" aria-pressed={selected===r.id} title={r.storageFlags?title(r)+' · '+usageLabel(r,size):title(r)} id={r.id} onfocus={()=>selected=r.id} onkeydown={e=>{
+    if(e.altKey||tab!==0)return
+    if(e.key==='Enter'&&(r.category||r.folder)){e.preventDefault();open(r);return}
+    const step=['ArrowDown','ArrowRight'].includes(e.key)?1:['ArrowUp','ArrowLeft'].includes(e.key)?-1:0
+    if(!step)return
+    e.preventDefault()
+    const buttons=Array.from(e.currentTarget.closest('.xray-grid')?.querySelectorAll<HTMLButtonElement>('button.item')??[])
+    buttons[(buttons.indexOf(e.currentTarget)+step+buttons.length)%buttons.length]?.focus()
+   }} onclick={()=>selected=r.id} ondblclick={()=>(r.category||r.folder)&&open(r)}>
     <span>{title(r)}</span>
     {#if r.category||tab===4}
-     <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={Math.max(0,Math.min(100,100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk.branch.node.bytes)||1)))+'%'}/></svg>
+     <svg width="26%" height="7"><rect rx="3" height="7" fill="currentColor" width={Math.max(0,Math.min(100,100*(tab===4?r.delta!:r.bytes)/((tab===4?page.rows[0].delta:disk?.branch.node.bytes)||1)))+'%'}/></svg>
     {/if}
     {#if r.date}<time>{new Date(r.date).toLocaleDateString(document.documentElement.lang)}</time>{/if}
-    {#if r.fresh}<em>{t('New')}</em>{:else if r.delta}<em>{signed(r.delta)}</em>{/if}
-    <b>{size(r.bytes)}{#if r.physical!=null&&r.physical<r.bytes} ({t('On disk')} {size(r.physical)}){/if}</b>
+    {#if r.fresh}<em class="delta-pill fresh">{t('New')}</em>{:else if r.delta}<em class={['delta-pill', { up: r.delta>0, down: r.delta<0 }]}>{signed(r.delta)}</em>{/if}
+    <b>{size(r.bytes)}{#if !r.folder&&r.physical!=null&&r.physical<r.bytes} ({t('On disk')} {size(r.physical)}){/if}</b>
+    {#if r.storageFlags}<small class="storage-marker" data-storage-marker>{markers(r.storageFlags)}</small>{/if}
    </button>
-   {#if selected===r.id&&tab>=2&&tab!==4&&!privacy&&!r.locked}
+   {#if !compact&&selected===r.id&&tab>=2&&tab!==4&&!privacy&&!r.locked}
     <div class="file-actions">
      <button onclick={()=>action('shell.openApprovedLocation')}>{t('Explorer')}</button>
      <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
@@ -400,14 +551,26 @@
    {/if}
    {#if r.folder}<button aria-label={t('Explore')} onclick={()=>open(r)}><ChevronRight/></button>{/if}
   </div>
+ {/snippet}
+ {#if rows.length>80}
+  <VirtualList bind:this={vlist} items={rows} itemHeight={44} height={360}>
+   {#snippet row(r)}
+    {@render rowEntry(r,true)}
+   {/snippet}
+  </VirtualList>
  {:else}
-  {#if tab===2&&(query.trim()||kind||extension||minSize||minAgeDays)}
-   <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{query='';kind=extension='';minSize=minAgeDays=0}}>{t('Reset')}</button></div>
-  {:else if tab===0&&treeQuery.trim()}
-   <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>treeQuery=''}>{t('Reset')}</button></div>
-  {:else}<p>{t('No entries')}</p>{/if}
- {/each}
- </div>
+  <div class="list">
+  {#each rows as r (r.id)}
+   {@render rowEntry(r,false)}
+  {:else}
+   {#if tab===2&&(query.trim()||kind||extension||minSize||minAgeDays)}
+    <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>{query='';kind=extension='';minSize=minAgeDays=0}}>{t('Reset')}</button></div>
+   {:else if tab===0&&treeQuery.trim()}
+    <div class="bar"><p role="status">{t('No matches')}</p><button type="button" onclick={()=>treeQuery=''}>{t('Reset')}</button></div>
+   {:else}<p>{t('No entries')}</p>{/if}
+  {/each}
+  </div>
+ {/if}
  {#if choice}
   <aside class="xray-inspector" aria-label={t('Inspector')}>
    <div class="row" style="justify-content:space-between">
@@ -441,10 +604,11 @@
    <div class="xi-actions">
     {#if choice.category||choice.folder}<button class="primary" onclick={()=>choice&&open(choice)}>{t('Explore')}</button>{/if}
     {#if choice.folder&&onFindDuplicates&&!disabled&&!privacy}<button disabled={!!busy} onclick={()=>choice&&onFindDuplicates?.(choice.id)}>{t('Find duplicates here')}</button>{/if}
-    {#if !privacy&&!choice.category&&!choice.locked&&tab<2}
+    {#if !privacy&&!choice.category&&!choice.locked}
      <button onclick={()=>action('shell.openApprovedLocation')}>{t('Show in Explorer')}</button>
      <button onclick={()=>action('shell.copyPath')}>{t('Copy path')}</button>
      <button onclick={()=>action('disk.exclude')}>{t('Exclude')}</button>
+     {#if tab>=2&&tab!==4}<button onclick={()=>run(async()=>{await perform('disk',[choice.id]);disk=undefined;message=t('Quarantined · space not freed');await badge().catch(()=>{})})}>{t('Move to Quarantine')}</button>{/if}
     {/if}
    </div>
   </aside>
@@ -456,6 +620,9 @@
   <div>{t('Cloud-only')} {disk.breakdown.cloudOnly} · {t('Logical size')} {size(disk.breakdown.cloudLogical)} · {t('On disk')} {size(disk.breakdown.cloudPhysical)}</div>
   {#if (disk.breakdown.sparseCompressed??0)>0}
    <div>{t('Sparse / compressed')} {disk.breakdown.sparseCompressed} · {t('Logical size')} {size(disk.breakdown.sparseLogical??0)} · {t('On disk')} {size(disk.breakdown.sparsePhysical??0)}</div>
+  {/if}
+  {#if (disk.breakdown.hardlinkDuplicates??0)>0}
+   <div>{t('Hard links deduplicated')} {disk.breakdown.hardlinkDuplicates} · {size(disk.breakdown.hardlinkSavedBytes??0)}</div>
   {/if}
   <small>{t('Volume usage explained')}</small>
  </details>
@@ -520,19 +687,25 @@
  </div>
 {:else if projects}
  <article>
-  <div class="bar"><b>{t('Recoverable on this page')} · {size(visible.reduce((s,a)=>s+a.eligible,0))}</b>
+  <div class="bar"><b>{t('Recoverable on this page')} · {size(visible.reduce((s,a)=>s+(a.needsGit&&!a.safe?0:a.eligible),0))}</b>
    {#each [0,30,90] as d}<button disabled={!!busy} class={{ active: days===d }} onclick={()=>{days=d;ids=[];result=undefined}}>{d?'> '+d+t(' days'):t('All')}</button>{/each}
-   <button onclick={()=>ids=ids.length?[]:visible.filter(a=>a.eligible&&!a.partial&&!a.kind.includes('venv')).map(a=>a.id)}>{ids.length?t('Clear'):t('Select page')}</button>
+   <button onclick={()=>ids=ids.length?[]:visible.filter(a=>!a.needsGit&&a.eligible&&!a.partial&&!a.kind.includes('venv')).map(a=>a.id)}>{ids.length?t('Clear'):t('Select page')}</button>
   </div>
   <p>{t('Eligible artifact folders include all contents. Sizes show recoverable / total.')}</p>
   {#each kinds as kind}
-   <h3>{kind} · {size(visible.filter(a=>a.kind===kind).reduce((s,a)=>s+a.eligible,0))}</h3>
+   <h3>{kind} · {size(visible.filter(a=>a.kind===kind).reduce((s,a)=>s+(a.needsGit&&!a.safe?0:a.eligible),0))}</h3>
    {#if kind.includes('venv')}<p>{t('Recreating an environment requires reinstalling dependencies.')}</p>{/if}
    {#each visible.filter(a=>a.kind===kind) as a}
-    <label><input type="checkbox" disabled={!!busy||!a.eligible||a.partial} bind:group={ids} value={a.id}/>
-     <span>{privacy?'••••':a.path}<br/><code>{a.restore}</code> · {a.days} {t('days inactive')} {a.partial?t('· incomplete'):''}</span>
+    <label><input type="checkbox" disabled={!!busy||!a.eligible||a.partial||(a.needsGit&&!a.safe)} bind:group={ids} value={a.id}/>
+     <span>{privacy?'••••':a.path}<br/><code>{a.restore}</code> · {a.days} {t('days inactive')} {a.modified?' · '+t('Date')+' '+new Date(a.modified).toLocaleDateString(document.documentElement.lang):''} {a.partial?t('· incomplete'):''}</span>
      <b>{size(a.eligible)} / {size(a.bytes)}</b>
     </label>
+    {#if !privacy}<div class="bar">
+     <button disabled={!!busy} onclick={()=>run(async()=>{a.safe=false;ids=ids.filter(id=>id!==a.id);const r=await call<{status:string,commit?:string,safe:boolean}>('dev.git',{scanId:projects!.scanId,id:a.id});a.git=r.status;a.safe=r.safe;a.commit=r.commit})}>{t('Git status')}</button>
+     {#if a.needsGit&&!a.safe}<small>{t('Read only')}</small>{/if}
+     {#if a.commit}<small>{t('Last commit')} · {new Date(a.commit).toLocaleDateString(document.documentElement.lang)}</small>{/if}
+     {#if a.git}<span>{a.git==='unknown'?t('Unknown'):a.git.startsWith('dirty')?t('Uncommitted changes'):'✓'} {a.git.endsWith('-local')?t('No remote'):''}</span>{/if}
+    </div>{/if}
    {/each}
   {:else}<p>{t('No matching projects on this page')}</p>{/each}
   {#if ids.length}<div class="action-dock">
@@ -553,6 +726,11 @@
  {offset+1}–{Math.min(count,offset+50)} / {count}<button aria-label={t("Next page")} disabled={!!busy||offset+50>=count} onclick={()=>paginate(offset+50)}><ChevronRight/></button></div>{/if}
 {/if}
 <style>
+ .item:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+ .storage-marker{grid-column:1/-1;color:var(--text);overflow-wrap:anywhere;white-space:normal;text-align:start}
+ .venv-results{min-width:0;margin-block:8px;overflow-wrap:anywhere}
+ .venv-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:8px;padding:6px 0}
+ .venv-row small{display:block}
  .export{border:1px solid var(--hairline);background:var(--panel);border-radius:14px;padding:8px 14px;margin-top:8px}
  .breakdown,.disk-extra{text-align:left;margin:8px 0;padding:8px 14px;border:1px solid var(--hairline);background:var(--panel);border-radius:14px;line-height:1.5;overflow-wrap:anywhere}
  .toolbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
@@ -576,7 +754,7 @@
  .intro strong{padding:7px 13px;background:var(--surface-recessed);border:0;border-radius:999px;font-size:13px;color:var(--muted)}
  p,time,pre{color:var(--muted);font-size:14px}
  pre{overflow:auto}
- em,code,h3,.summary b{color:var(--mint);font-style:normal}
+ code,h3,.summary b{color:var(--mint);font-style:normal}
  .summary b{font-size:25px}
  .list{max-height:335px;overflow:auto;margin-top:16px}
  .drive-meter{display:flex;color:var(--mint);align-items:center}
@@ -586,6 +764,12 @@
  .file-search{flex:1 1 150px;min-width:125px}
  .file-actions{order:1;display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;padding:0 10px 10px}
  .entry{flex-wrap:wrap;border-bottom:1px solid var(--hairline)}
+ .entry.compact{height:44px;flex-wrap:nowrap;overflow:hidden}
+ .delta-pill{flex:none;font-style:normal;font-size:11px;font-weight:620;padding:2px 7px;border-radius:999px;white-space:nowrap;font-variant-numeric:tabular-nums}
+ .delta-pill.fresh{background:color-mix(in srgb,var(--c-sky) 18%,transparent);color:var(--c-sky)}
+ .delta-pill.up{background:color-mix(in srgb,var(--c-coral,#d9534f) 18%,transparent);color:var(--c-coral,#d9534f)}
+ .delta-pill.down{background:color-mix(in srgb,var(--c-emerald) 18%,transparent);color:var(--c-emerald)}
+ .filter-summary{margin:4px 0 8px}
  .chosen{background:var(--tint)}
  .item{flex:1;min-width:0;color:var(--ink);background:transparent}
  span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
@@ -593,7 +777,7 @@
  label span{white-space:normal;overflow-wrap:anywhere}
  label b{width:auto}
  .item b{min-width:90px;text-align:right}
- .item time,.item em{white-space:nowrap}
+ .item time{white-space:nowrap}
  .item[aria-pressed=true] span{white-space:normal;overflow-wrap:anywhere}
  @media(max-width:1150px){.item{flex-wrap:wrap}.item span{flex-basis:40%}}
  svg{color:var(--blue)}

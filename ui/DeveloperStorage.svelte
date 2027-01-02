@@ -22,9 +22,11 @@
   commands:string[],
   samples:string[]
  }
+ type DockerRow={type:string,total:string,active:string,size:string,reclaimable:string,reclaimableBytes:number}
  type InspectResult={
   scanId:string,
   dockerSummary:string|null,
+  dockerRows?:DockerRow[],
   totalVhdxBytes:number,
   totalCacheBytes:number,
   skipped:number,
@@ -51,7 +53,10 @@
  onMount(()=>()=>clearTimeout(copyTimer))
 
  let vhdxRows=$derived((data?.rows??[]).filter(r=>r.category==='vhdx'&&(!focus||focus==='virtual')))
- let cacheRows=$derived((data?.rows??[]).filter(r=>r.category!=='vhdx'&&(!focus||r.category===focus)))
+ let cacheFilter=$state<'all'|'developer'|'engine'|'shader'>('all')
+ let allCacheRows=$derived((data?.rows??[]).filter(r=>r.category!=='vhdx'&&(!focus||r.category===focus)))
+ let cacheRows=$derived(cacheFilter==='all'?allCacheRows:allCacheRows.filter(r=>r.category===cacheFilter))
+ let dockerReclaimable=$derived((data?.dockerRows??[]).reduce((s,d)=>s+(d.reclaimableBytes??0),0))
  let selectedBytes=$derived(cacheRows.filter(r=>selected.includes(r.id)).reduce((s,r)=>s+r.bytes,0))
  function devTone(cat:string){
   if(cat==='vhdx')return 'var(--c-cyan)'
@@ -166,15 +171,45 @@
   {:else}
    <p>{t('No Docker Desktop or WSL2 virtual disks detected.')}</p>
   {/each}
-  {#if !privacy&&data.dockerSummary&&data.dockerSummary!=='unavailable'}
+  {#if !privacy&&(data.dockerRows?.length??0)>0}
+   <div class="vhdx-card">
+    <div class="row-top">
+     <span class="pill-badge" style:--tone="var(--c-sky)">Docker</span>
+     <span class="tag ro">{t('Read only')}</span>
+     {#if dockerReclaimable>0}<b>{t('Reclaimable')}: {size(dockerReclaimable)}</b>{/if}
+    </div>
+    {#each data.dockerRows! as d}
+     <div class="row-top">
+      <strong>{d.type}</strong>
+      <small>{d.active}/{d.total}</small>
+      <span>{d.size}</span>
+      <small>{d.reclaimable}</small>
+     </div>
+    {/each}
+    <div class="cmds">
+     {#each ['docker system df','docker builder prune','docker image prune'] as cmd}
+      <button onclick={()=>copyCommand(cmd)} title={t('Copy command')}>
+       <code>{cmd}</code><Copy/>{#if copied===cmd}<em>{t('Copied')}</em>{/if}
+      </button>
+     {/each}
+    </div>
+   </div>
+  {:else if !privacy&&data.dockerSummary&&data.dockerSummary!=='unavailable'}
    <pre>{data.dockerSummary}</pre>
   {/if}
  </article>
 
  <article>
   <h3><Cpu/>{t('Developer, Engine & Shader Caches')}</h3>
-  {#if cacheRows.length}
-   {#if !selected.length}<button disabled={!!busy} onclick={()=>selected=cacheRows.filter(r=>r.canQuarantine).map(r=>r.id)}>{t('Select all')}</button>{/if}
+  {#if allCacheRows.length}
+   <div class="bar">
+    <div class="segmented" role="group" aria-label={t('Filter')}>
+     {#each [['all',t('All')],['developer',t('Package caches')],['engine',t('Engines')],['shader',t('Shaders')]] as [k,lbl]}
+      <button type="button" class={{ active: cacheFilter===k }} aria-pressed={cacheFilter===k} onclick={()=>{cacheFilter=k as any;selected=[]}}>{lbl}</button>
+     {/each}
+    </div>
+    {#if cacheRows.length&&!selected.length}<button disabled={!!busy} onclick={()=>selected=cacheRows.filter(r=>r.canQuarantine).map(r=>r.id)}>{t('Select all')}</button>{/if}
+   </div>
    <div class="cache-list">
     {#each cacheRows as item (item.id)}
      <div class="cache-row">

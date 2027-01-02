@@ -225,7 +225,7 @@ internal static class HardeningTests {
         var audit=new AuditLogStore(auditLocal);
         audit.Append("cleanup",1,100,"ok",true,"baseline");
         check(!audit.LastWriteFailed,"AuditLogStore normal append succeeds");
-        string auditFile=Path.Combine(AppSettings.AppDataDirectory(auditLocal),"audit-log.json");
+        string auditFile=Path.Combine(AppSettings.AppDataDirectory(auditLocal),"audit.jsonl");
         using(var lockAudit=File.Open(auditFile,FileMode.Open,FileAccess.Read,FileShare.None)){
             audit.Append("cleanup",1,200,"ok",true,"locked");
             check(audit.LastWriteFailed,"AuditLogStore exposes LastWriteFailed when audit-log.json is locked");
@@ -295,6 +295,11 @@ internal static class HardeningTests {
         check(Inventory("pip","""[{"name":"foo","version":"1","latest_version":"2"},{"name":"FOO","version":"1","latest_version":"3"}]""").Rows.Length==0,"exclude conflicting pip targets");
         check(Inventory("uv","ruff v1 [latest: 2]\n- ruff\nruff v1 [latest: 2]").Rows.Length==1,"uv deduplicates and skips commands");
         check(WinGet.ParsePinList("unexpected format",0).Incomplete&&!WinGet.ParsePinList("Закрепления не настроены.",0).Incomplete,"distinguish unknown pins from empty pins");
+        check(new[]{"Go","Poetry","vcpkg"}.All(m=>!Shell.HubPlan.ValidRows(Shell.HubAction.Update,[new Package{Manager=m}])),
+            "inventory-only providers cannot apply broad or unrelated upgrades");
+        var trackedRelease=new Package{Manager="GitHub Releases",Id="owner/repo",Available="v2"};
+        check(!Shell.HubPlan.ValidRows(Shell.HubAction.Update,[trackedRelease])&&
+              !Shell.HubPlan.ValidRows(Shell.HubAction.Copy,[trackedRelease]),"tracked releases cannot enter executable plans");
         check(!Shell.HubPlan.ValidRows(Shell.HubAction.Update,[new Package{PinsUnknown=true},new Package()]),"reject batch with unknown pins");
         var held=Inventory("Chocolatey","test|1|2|true",2).Rows.Single();
         check(held.Pinned&&Inventory("Scoop","Name Installed Latest\nfoo 1 2 Held").Rows.Single().Pinned,"preserve holds");
@@ -346,8 +351,8 @@ internal static class HardeningTests {
                 Path.Combine(r,"sys32"),k=>vars.TryGetValue(k,out var v)?v:null);
         }
         var emptyProbes=UpdateSources.Probe(MakeEnv("empty",new(){["NVM_SYMLINK"]="relative\\dir",["CARGO_HOME"]=""}));
-        check(emptyProbes.Length==19&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
-            "empty discovery reports NotInstalled across all 19 external probes and ignores non-rooted env vars");
+        check(emptyProbes.Length==28&&emptyProbes.All(p=>p.Tool==null&&p.Reason=="NotInstalled"),
+            "empty discovery reports NotInstalled across all 28 external probes and ignores non-rooted env vars");
 
         var nvmVars=new Dictionary<string,string>();
         var nvmEnv=MakeEnv("nvm",nvmVars);
@@ -438,12 +443,12 @@ internal static class HardeningTests {
         var diagReport=SupportDiagnostics.Collect("2.1.0","Lite",true,diagErrors,diagEnv,winGetAvailable:true);
         string diagText=SupportDiagnostics.FormatText(diagReport,diagEnv,secretUser,secretHost);
         string diagJson=SupportDiagnostics.FormatJson(diagReport,diagEnv,secretUser,secretHost);
-        check(diagReport.Sources.Length==20&&
+        check(diagReport.Sources.Length==29&&
               diagReport.Sources.Single(s=>s.Name=="WinGet") is {Status:"error",Reason:"TimedOut"}&&
               diagReport.Sources.Single(s=>s.Name=="npm") is {Status:"partial",Reason:"Partial",Location:"nvm"}&&
               diagReport.Sources.Single(s=>s.Name=="Skills") is {Status:"not_found",Reason:"MissingSkills",Location:null}&&
               diagReport.Sources.Single(s=>s.Name=="Cargo") is {Status:"found",Reason:"CargoOnDemand",Location:"cargo-home"},
-            "support diagnostics captures version, mode, all 20 sources and canonical statuses/reasons");
+            "support diagnostics captures version, mode, all 29 sources and canonical statuses/reasons");
         foreach(string secret in new[]{secretUser,secretHost,secretHome,secretNvm,secretCargo,"secret-leak","http://","127.0.0.1"})
             check(!diagText.Contains(secret,StringComparison.OrdinalIgnoreCase)&&!diagJson.Contains(secret,StringComparison.OrdinalIgnoreCase),
                 "support diagnostics excludes private token "+secret);
@@ -466,9 +471,9 @@ internal static class HardeningTests {
               !File.ReadAllText(cliTxt).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
             "CLI --support-diagnostics writes anonymized text report");
         check(Cli.Run(["--support-diagnostics","--json","--output",cliJson,"--silent"],inputs:cliInputs)==0&&
-              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==20&&
+              JsonDocument.Parse(File.ReadAllText(cliJson)).RootElement.GetProperty("sources").GetArrayLength()==29&&
               !File.ReadAllText(cliJson).Contains(secretUser,StringComparison.OrdinalIgnoreCase),
-            "CLI --support-diagnostics --json writes anonymized 19-source JSON report");
+            "CLI --support-diagnostics --json writes anonymized 29-source JSON report");
         string other=Path.Combine(diagRoot,"other.txt");
         check(Cli.Run(["--support-diagnostics","--output","","--silent"],inputs:cliInputs)==2,
             "CLI rejects empty destination instead of reporting success");

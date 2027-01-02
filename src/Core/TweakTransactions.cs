@@ -35,7 +35,7 @@ internal sealed partial class TweakHistoryStore {
     RawRegistry RegistryIO=>new(prefix);
     HistoryFile<Operation> Journal=>new(dir,"tweaks-v2.json",Format);
     static string Digest(string id,Operation op)=>Convert.ToHexString(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(new {id,operation=op with {Checksum=null}},Format)));
+        JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string,object>{["id"]=id,["operation"]=op with {Checksum=null}},Format)));
     internal Dictionary<string,Operation> Operations(){
         var log=Journal.Load();
         foreach(var (id,op) in log){

@@ -533,8 +533,8 @@ namespace CleanupStudio {
                         using(FileGuard.HoldDirectory(logsFolder)) {
                             FileGuard.ValidateSettingsDirectory(logsFolder);
                             path=Path.Combine(logsFolder,"run-"+DateTime.UtcNow.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture)+"-"+Guid.NewGuid().ToString("N")+".json");
-                            var json=LegacyJson.Serialize(new {TimestampUtc=report.TimestampUtc.ToString("o",System.Globalization.CultureInfo.InvariantCulture),
-                                report.Cancelled,report.Categories});
+                            var json=LegacyJson.Serialize(new Dictionary<string,object>{["TimestampUtc"]=report.TimestampUtc.ToString("o",System.Globalization.CultureInfo.InvariantCulture),
+                                ["Cancelled"]=report.Cancelled,["Categories"]=report.Categories});
                             using(var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read))
                             using(var writer=new StreamWriter(file,new UTF8Encoding(false)))writer.WriteLine(json);
                         }

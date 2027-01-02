@@ -40,7 +40,7 @@ internal static class SystemUpdatesTests {
         }
     }
 
-    internal static void Run(Action<bool, string> check) {
+    internal static void Run(Action<bool, string> check,bool includeCom=true) {
         check(SystemUpdates.ParseWslVersion("W\0S\0L\0 \0v\0e\0r\0s\0i\0o\0n\0:\0 \02\0.\07\0.\01\01\0.\00\0") == "2.7.11.0",
             "WSL version parser handles UTF-16 style NUL output");
         check(SystemUpdates.ParseWslVersion("Версия WSL: 2.7.11.0\nВерсия ядра: 6.18.33.2") == "2.7.11.0" &&
@@ -98,7 +98,7 @@ internal static class SystemUpdatesTests {
             "Hub update plans allow one system update at a time and never batch drivers");
         check(UpdateAdvisor.QueueRank(new Package { Manager = "WinGet", Installed = "1.2.3", Available = "1.2.4" }) == 0 &&
               UpdateAdvisor.QueueRank(new Package { Manager = "WinGet", Installed = "1.9.0", Available = "2.0.0" }) == 2 &&
-              UpdateAdvisor.QueueRank(new Package { Manager = "pipx", Installed = "1.0.0", Available = "" }) == 1,
+              UpdateAdvisor.QueueRank(new Package { Manager = "pipx", Installed = "1.0.0", Available = "" }) == 5,
             "Update queue ranks safe patch/minor updates before unknown and major upgrades");
         check(systemRow.Source == "Windows Update" && systemRow.Change == "system" &&
               driverRow.Source == "Drivers" && driverRow.Change == "system" &&
@@ -143,7 +143,7 @@ internal static class SystemUpdatesTests {
         }
 
         // Live Windows WUA COM collection indexing (0-based GetProperty Item)
-        var strCollType = Type.GetTypeFromProgID("Microsoft.Update.StringColl", false);
+        var strCollType = includeCom ? Type.GetTypeFromProgID("Microsoft.Update.StringColl", false) : null;
         if(strCollType != null) {
             object coll = Activator.CreateInstance(strCollType);
             strCollType.InvokeMember("Add", System.Reflection.BindingFlags.InvokeMethod, null, coll, new object[] { "KB5000001" });
@@ -165,6 +165,16 @@ internal static class SystemUpdatesTests {
         var inst = WinGet.ParseLiveProgressLine("\x1b[32mStarting package install... C:\\Users\\Alice\\Temp\\setup.exe\x1b[0m");
         check(inst is { Stage: "installing" } && !inst.Detail.Contains("Alice") && inst.Detail.Contains("••••"),
             "Live progress parser recognizes installing stage, strips ANSI codes, and masks user profile paths");
+        check(WinGet.ParseLiveProgressLine("⠙ 99,9 ％")?.Percent==99 &&
+              WinGet.ParseLiveProgressLine("123%")?.Percent==null &&
+              WinGet.ParseLiveProgressLine("⠇⠏")==null,"Fractional progress, invalid percentages and spinners");
+        check(WinGet.ParseLiveProgressLine("512 МБ / 1 ГБ")?.Percent==50 &&
+              WinGet.ParseLiveProgressLine("0,25 Go / 1 Go")?.Percent==25,"Localized transfer units");
+        foreach(string prefix in new[]{@"\\host\share\",@"D:/", @"C:\\Users\\", "https://example.invalid/", "%TEMP%\\"})
+            check(WinGet.ParseLiveProgressLine("Downloading "+prefix+"Private Name/🛠.exe") is {Stage:"downloading"} line &&
+                !line.Detail.Contains("Private"),"Progress hides local, network and URL tails");
+        check(Enumerable.Range(0,101).All(i=>WinGet.ParseLiveProgressLine($"█ {i} MiB / 100 MiB")?.Percent==i)
+            && WinGet.ParseLiveProgressLine(new string('9',100000))==null,"Bounded manager frames and transfer ratios");
         var fin = WinGet.ParseLiveProgressLine("Successfully installed (100%)");
         check(fin is { Stage: "finishing", Percent: 100 },
             "Live progress parser recognizes finishing stage and explicit percentage");

@@ -1,21 +1,43 @@
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 using System.Collections.Generic;
 using System.Threading;
 using System.Diagnostics;
 namespace CleanupStudio;
 internal sealed partial class Shell {
-    internal sealed record DuplicateRowDto(Guid id,string name,long bytes,bool keep,bool blocked,string lastWriteUtc,bool hasDate);
-    internal sealed record DuplicateGroupDto(string hash,DuplicateRowDto[] rows);
+    internal sealed class DuplicateRowDto(Guid id,string name,long bytes,bool keep,bool blocked,string lastWriteUtc,bool hasDate,
+        int links=1,bool hardLinked=false,string ext=null,string dimensions=null){
+        public Guid id {get;}=id;
+        public string name {get;}=name;
+        public long bytes {get;}=bytes;
+        public bool keep {get;}=keep;
+        public bool blocked {get;}=blocked;
+        public string lastWriteUtc {get;}=lastWriteUtc;
+        public bool hasDate {get;}=hasDate;
+        public int links {get;}=links;
+        public bool hardLinked {get;}=hardLinked;
+        public string ext {get;}=ext;
+        public string dimensions {get;}=dimensions;
+    }
+    internal sealed class DuplicateGroupDto(string hash,DuplicateRowDto[] rows){
+        public string hash {get;}=hash;
+        public DuplicateRowDto[] rows {get;}=rows;
+    }
     internal static DuplicateGroupDto[] FormatDuplicateGroups(
         IEnumerable<DuplicateSet> groups,
         IDictionary<Guid,(DuplicateSet group,ScanEntry file)> map){
         return groups.Select(g=>{
             var keeper=DuplicateSelectionPolicy.ChooseKeeper(g,[]);
+            string dims=g.Files.Length>0?PhotoPreview.TryReadDimensions(g.Files[0]):null;
             return new DuplicateGroupDto(g.Hash,g.Files.Select(f=>{
                 var id=Guid.NewGuid();map[id]=(g,f);
                 var lastWriteUtc=DuplicateSelectionPolicy.FormatLastWriteUtc(f);
+                int links=f.Links>int.MaxValue?int.MaxValue:Math.Max(1,(int)f.Links);
+                bool hardLinked=links>1;
+                string ext=Path.GetExtension(f.Path)?.ToLowerInvariant();
                 return new DuplicateRowDto(id,f.Path,f.Length,f==keeper,
-                    DuplicateSelectionPolicy.ProtectedDuplicatePath(f.Path),
-                    lastWriteUtc,lastWriteUtc!=null);
+                    DuplicateSelectionPolicy.ProtectedDuplicatePath(f.Path)||hardLinked,
+                    lastWriteUtc,lastWriteUtc!=null,links,hardLinked,
+                    string.IsNullOrEmpty(ext)?null:ext,dims);
             }).ToArray());
         }).ToArray();
     }
@@ -109,12 +131,13 @@ internal sealed partial class Shell {
             var x=members[0];
             var summary=QuarantineStore.Summarize(members);
             bool Old(int days)=>summary.OlderThan(days,vaultAsOf);
-            rows[i-offset]=new {id,name=x.OriginalPath,kind=x.Kind,grouped=!string.IsNullOrEmpty(x.GroupId),
-                bytes=summary.TotalBytes,count=summary.Count,files=summary.Files,date=summary.OldestUtc,
-                expired=Old(prefs.QuarantineTtlDays),old14=Old(14),old30=Old(30)};
+            rows[i-offset]=VaultWire(id,x,summary,Old(prefs.QuarantineTtlDays),Old(14),Old(30));
         }
-        return new {entries=rows,unresolved=vaultUnresolved,scanId=vaultScan,total=vaultOrder.Length};
+        return new JObj {["entries"]=rows,["unresolved"]=vaultUnresolved,["scanId"]=vaultScan,["total"]=vaultOrder.Length};
     }
+    internal static object VaultWire(Guid id,QuarantineEntry x,QuarantineSummary summary,bool expired,bool old14,bool old30)=>new JObj {["id"]=id,["name"]=x.OriginalPath,["kind"]=x.Kind,["grouped"]=!string.IsNullOrEmpty(x.GroupId),
+                ["bytes"]=summary.TotalBytes,["count"]=summary.Count,["files"]=summary.Files,["date"]=summary.OldestUtc,
+                ["expired"]=expired,["old14"]=old14,["old30"]=old30};
     string target;
     Guid targetId;
     ToolPlan pending;
@@ -155,7 +178,7 @@ internal sealed partial class Shell {
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ArgumentException){
             return null;
         }
-        return new {files,folders,bytes,partial};
+        return new JObj {["files"]=files,["folders"]=folders,["bytes"]=bytes,["partial"]=partial};
     }
 
     async Task<object> Tools(Request request,CoreWebView2WebMessageReceivedEventArgs e,CancellationToken token){
@@ -181,7 +204,7 @@ internal sealed partial class Shell {
                 });
             },token);
             token.ThrowIfCancellationRequested();
-            return ids.Select((id,i)=>new {id,status=results[i]}).ToArray();
+            return ids.Select((id,i)=>new JObj {["id"]=id,["status"]=results[i]}).ToArray();
         }
         if(method=="tools.prepare"){
             pending=null;
@@ -218,7 +241,7 @@ internal sealed partial class Shell {
             }
             pending=new ToolPlan(Guid.NewGuid(),Environment.TickCount64+60000,prepVerb,purgeDays,ids,originals,
                 vaultSnap,ownerSnap,targetSnap,targetIdSnap,boundSnap);
-            return new {planId=pending.Id};
+            return new JObj {["planId"]=pending.Id};
         }
         var plan=pending;
         if(method=="tools.execute")pending=null;
@@ -266,9 +289,9 @@ internal sealed partial class Shell {
             target=path;
             var processes=await Task.Run(()=>ProcessOwner.Owners(path),token);
             targetId=Guid.NewGuid();
-            return new {name=path,id=targetId,rows=processes.Select(x=>{
+            return new JObj {["name"]=path,["id"]=targetId,["rows"]=processes.Select(x=>{
                 var id=Guid.NewGuid();owners[id]=x;
-                return new {id,name=x.Name,path=x.Exe,pid=x.Pid,allowed=x.Allowed};
+                return new JObj {["id"]=id,["name"]=x.Name,["path"]=x.Exe,["pid"]=x.Pid,["allowed"]=x.Allowed};
             }).ToArray()};
         }
         if(method!="tools.execute"){
@@ -280,8 +303,8 @@ internal sealed partial class Shell {
             matches.Clear();
             if(string.IsNullOrEmpty(path))throw new OperationCanceledException();
             if(!FileGuard.SafeDirectory(path)||DevSpace.Protected(path))throw new IOException();
-            IProgress<(long Files,long Bytes)> hashMeter=new Progress<(long Files,long Bytes)>(m=>Notify("meter",new {files=m.Files,bytes=m.Bytes},request.Id));
-            var scan=await Task.Run(()=>DuplicateFinder.Find(path,token,null,(f,b)=>hashMeter.Report((f,b))),token);
+            IProgress<(long Files,long Bytes)> hashMeter=new Progress<(long Files,long Bytes)>(m=>Notify("meter",new JObj {["files"]=m.Files,["bytes"]=m.Bytes},request.Id));
+            var scan=await Task.Run(()=>DuplicateFinder.Find(path,token,null,(f,b)=>hashMeter.Report((f,b)),DuplicateHashCache.Default(Workflow.Local)),token);
             return FormatDuplicateGroups(scan.Groups,matches);
         }
         if(plan==null||plan.Id==Guid.Empty||plan.Id!=p.GetProperty("planId").GetGuid()||plan.IsExpired(Environment.TickCount64))throw new IOException();
@@ -323,7 +346,7 @@ internal sealed partial class Shell {
         var meterUi=new Progress<object>(v=>Notify("meter",v,request.Id));
         void EmitTransfer(int done,int total,long movedBytes,long totalBytes,string label){
             activity?.Report($"{done}/{Math.Max(1,total)}");
-            ((IProgress<object>)meterUi).Report(new {action="transfer",files=done,totalFiles=total,bytes=movedBytes,totalBytes,item=prefs.Privacy?"":label});
+            ((IProgress<object>)meterUi).Report(new JObj {["action"]="transfer",["files"]=done,["totalFiles"]=total,["bytes"]=movedBytes,["totalBytes"]=totalBytes,["item"]=prefs.Privacy?"":label});
         }
         static long? Free(){
             try{return new DriveInfo(Path.GetPathRoot(QuarantineStore.DefaultRoot)).AvailableFreeSpace;}
@@ -369,7 +392,7 @@ internal sealed partial class Shell {
                         long nowTick=Environment.TickCount64;
                         if(!force&&nowTick-lastPurgeTick<100)return;
                         lastPurgeTick=nowTick;
-                        ((IProgress<object>)purgeUi).Report(new {done,total,deleted=completedGroups,deletedFiles,deletedBytes});
+                        ((IProgress<object>)purgeUi).Report(new JObj {["done"]=done,["total"]=total,["deleted"]=completedGroups,["deletedFiles"]=deletedFiles,["deletedBytes"]=deletedBytes});
                     }
                     EmitPurge(0,groups.Length,true);
                     purgeResult=store.PurgeSelected(groups,days,token,entry=>{
@@ -442,23 +465,23 @@ internal sealed partial class Shell {
         }
         long? delta=before.HasValue?Free()-before:null;
         if(verb==ToolVerb.Purge&&purgeResult!=null){
-            var mapped=purgeResult.Items.Select(i=>new {
-                id=purgeIds[i.Index],
-                status=i.Status,
-                reason=i.Reason,
-                entries=i.Entries
+            var mapped=purgeResult.Items.Select(i=>new JObj {
+                ["id"]=purgeIds[i.Index],
+                ["status"]=i.Status,
+                ["reason"]=i.Reason,
+                ["entries"]=i.Entries
             }).ToArray();
-            return new {
-                delta,
-                deletedBytes,deletedFiles,purged=purgeResult.Deleted,
-                entriesDeleted=purgeResult.EntriesDeleted,
-                locked=purgeResult.Locked,
-                unverified=purgeResult.Unverified,
-                failed=purgeResult.Failed,
-                notProcessed=purgeResult.NotProcessed,
-                results=mapped
+            return new JObj {
+                ["delta"]=delta,
+                ["deletedBytes"]=deletedBytes,["deletedFiles"]=deletedFiles,["purged"]=purgeResult.Deleted,
+                ["entriesDeleted"]=purgeResult.EntriesDeleted,
+                ["locked"]=purgeResult.Locked,
+                ["unverified"]=purgeResult.Unverified,
+                ["failed"]=purgeResult.Failed,
+                ["notProcessed"]=purgeResult.NotProcessed,
+                ["results"]=mapped
             };
         }
-        return new {delta};
+        return new JObj {["delta"]=delta};
     }
 }

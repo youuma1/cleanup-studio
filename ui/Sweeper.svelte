@@ -5,7 +5,7 @@
  import {searchMatcher} from './command-search'
  import Illustration from './Illustration.svelte'
 
- type Row={id:string,name:string,ext:string,category:'installer'|'image'|'archive',bytes:number,ageDays:number,date:string}
+ type Row={match?:'current'|'older',id:string,name:string,ext:string,category:'installer'|'image'|'archive',bytes:number,ageDays:number,date:string}
  type Scan={scanId:string,folder:string,inspectedBytes?:number,totalBytes:number,skipped:number,errors:number,rows:Row[]}
  type Outcome={declined?:boolean,bytes:number,quarantined:number,skipped:number,seconds:number}
 
@@ -53,11 +53,13 @@
  let chosen=$derived(new Set(selected))
  let selectedBytes=$derived(visible.filter(r=>chosen.has(r.id)).reduce((s,r)=>s+r.bytes,0))
 
- async function runScan(){
+ let custom=$state(false)
+ async function runScan(pick=false){
    if(busy||disabled)return
    busy='sweeper';message='';selected=[];scan=undefined
    try{
-     scan=await call<Scan>('sweeper.scan',{minDays,minMb})
+     scan=await call<Scan>('sweeper.scan',pick?{minDays,minMb,pick:true}:{minDays,minMb})
+     custom=pick
      selected=[]
    }catch(e){
      message=e===-32800?t('Cancelled'):t('Downloads scan unavailable.')
@@ -74,6 +76,7 @@
      outcome=res
      selected=[]
      await badge()
+     if(custom){scan=undefined;return}
      scan=await call<Scan>('sweeper.scan',{minDays,minMb})
    }catch(e){
      selected=[];scan=undefined
@@ -87,7 +90,8 @@
 
 <div class="heading">
  <h1><Download/>{t('Smart Downloads Sweeper')}</h1>
- <button class="primary" disabled={!!busy||disabled} onclick={runScan}><RefreshCw/>{t('Scan Downloads')}</button>
+ <button class="primary" disabled={!!busy||disabled} onclick={()=>runScan()}><RefreshCw/>{t('Scan Downloads')}</button>
+ <button disabled={!!busy||disabled} onclick={()=>runScan(true)}>{t('Choose folder')}</button>
 </div>
 
 <p>{t('Finds forgotten heavy installers (.exe, .msi, .msix), disc images (.iso, .img), and archives (.zip, .7z, .rar) in Downloads. Documents, photos, and projects are never listed. Selected items move strictly to reversible Quarantine.')}</p>
@@ -110,12 +114,12 @@
  <input class="field" type="search" aria-label={t('Search')} disabled={privacy||!!busy} placeholder={t('Search')} bind:value={query} oninput={()=>selected=[]}/>
  <select aria-label={t('Sort by')} bind:value={sort}><option value="size">{t('Largest first')}</option><option value="age">{t('Oldest')}</option><option value="name">{t('Name')}</option></select>
  <label><input type="checkbox" role="switch" aria-checked={grouped} class="switch" disabled={privacy} bind:checked={grouped}/>{t('Group similar names')}</label>
- <select disabled={!!busy} bind:value={minDays} onchange={runScan} aria-label={t('Older than')}>
+ <select disabled={!!busy} bind:value={minDays} onchange={()=>runScan()} aria-label={t('Older than')}>
   <option value={30}>{t('Older than 30 days')}</option>
   <option value={60}>{t('Older than 60 days')}</option>
   <option value={90}>{t('Older than 90 days')}</option>
  </select>
- <select disabled={!!busy} bind:value={minMb} onchange={runScan} aria-label={t('Minimum size')}>
+ <select disabled={!!busy} bind:value={minMb} onchange={()=>runScan()} aria-label={t('Minimum size')}>
   <option value={50}>{t('≥ 50 MiB')}</option>
   <option value={200}>{t('≥ 200 MiB')}</option>
   <option value={500}>{t('≥ 500 MiB')}</option>
@@ -127,7 +131,7 @@
   <option value="archive">{t('Archives')}</option>
  </select>
  {#if scan?.rows.some(r=>r.category==='installer')}
-  <button type="button" disabled={!!busy} onclick={()=>{category='installer';selected=(scan?.rows??[]).filter(r=>r.category==='installer').map(r=>r.id)}}>{t('Old installers')}</button>
+  <button type="button" disabled={!!busy} onclick={()=>{category='installer';selected=[]}}>{t('Old installers')}</button>
  {/if}
  {#if scan}<small>{t('Scanned')} · {size(scan.inspectedBytes??scan.totalBytes)} → {t('After filters')} · {visible.length.toLocaleString(document.documentElement.lang)} · {size(shown)}</small>{/if}
 </div>
@@ -142,6 +146,9 @@
      <div class="row" style="gap:6px;flex-wrap:wrap">
       <strong>{r.name}</strong>
       <span class="pill-badge" style:--tone={r.category==='installer'?'var(--c-amber)':r.category==='image'?'var(--c-violet)':'var(--c-sky)'}>{r.ext}</span>
+      {#if !privacy&&(r.category==='installer'||r.ext==='.zip')}
+       <em>{r.match==='current'?t('Same or newer version installed'):r.match==='older'?t('Older version installed'):t('No confident match')}</em>
+      {/if}
       {#if tags.has(r.id)}<em>{tags.get(r.id)}</em>{/if}
      </div>
      <small>{r.ageDays} {t('days old')} · {new Date(r.date).toLocaleDateString(document.documentElement.lang)}</small>

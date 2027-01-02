@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report issues affecting the latest 2.4.x build privately to the maintainers through GitHub Security Advisories (`https://github.com/youuma1/cleanup-studio/security/advisories/new`) when enabled. If unavailable, request a private contact through a public issue with no technical details. Never attach personal reports, registry exports, access tokens or real directory inventories to a public issue.
+This policy covers the currently published release and the latest 2.5.x build once published. Use [GitHub private vulnerability reporting](https://github.com/youuma1/cleanup-studio/security/advisories/new) for unsafe deletion or restore, a protected path or privilege boundary bypass, unexpected disclosure from Privacy Mode, or a release integrity failure. If private reporting is unavailable, request a private contact in a public issue with no technical details.
 
 Include the version, archive hash, Windows and WebView2 versions, privilege level, expected boundary, observed impact and minimal steps using disposable fixtures. Maintainers should reproduce privately, add a regression test, coordinate a fix with the reporter and publish an advisory with affected and fixed versions. No response deadline is guaranteed.
 
@@ -68,7 +68,7 @@ The release workflow includes `inputs.cdx.json` in the checksums and provenance 
 
 ## Code Signing Policy
 
-**The v2.4.0 binaries are not Authenticode-signed.** No certificate has been issued. A previous application to the [SignPath Foundation](https://signpath.org/) was not approved. See the full [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for team roles, build/signing controls, and terms.
+**Published binaries have no Authenticode signature.** Windows SmartScreen may warn. See the [Code Signing Policy](docs/CODE_SIGNING_POLICY.md) for signing controls and eligibility.
 
 [Verify build provenance with GitHub Artifact Attestations](#verify-release-provenance) for the archive and `SHA256SUMS.txt`, then compare the archive’s SHA-256 with the corresponding entry in that file.
 
@@ -78,7 +78,7 @@ Disk scans, model inspection, snapshot comparisons and quarantine work entirely 
 
 ### Responsibilities
 
-Cleanup Studio is a solo open-source project. The maintainer serves as **Author** (changes and tests), **Reviewer** (public diff and CI results) and **Approver** (release commit, checksums and signing request). These roles currently have one owner. Contributors can independently review the source and repeat the GitHub Actions build using the public workflow and dependency locks. Byte-for-byte reproducibility has not been verified.
+Cleanup Studio is a solo open-source project. The maintainer serves as **Author** (changes and tests), **Reviewer** (public diff and CI results) and **Approver** (release commit, checksums and signing request). These roles currently have one owner. Contributors can repeat the build using the public workflow and dependency locks. The release workflow checks a repeated Lite x64 build for matching SHA-256 on the same runner.
 
 ### Release and signing controls
 

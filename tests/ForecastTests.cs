@@ -80,6 +80,13 @@ internal static class ForecastTests {
             Require(sparse.Status=="insufficient","fewer than four days of declining samples cannot emit a declining warning ("+count+")");
         }
         Require(Forecast(5,20*GiB).Status=="declining","five samples spanning four days emit a declining forecast");
+        var timeline=StorageForecast.Compute(volume,20*GiB,200*GiB,[
+            new(){Date=today.AddHours(1),Free=20*GiB},new(){Date=today,Free=21*GiB},
+            new(){Date=today.AddDays(-30),Free=25*GiB},new(){Date=today.AddDays(-29),Free=24*GiB},
+            new(){Date=today.AddDays(-5),Free=201*GiB},new(){Date=today.AddDays(1),Free=23*GiB}
+        ],todayOverride:today);
+        Require(timeline.History.Select(s=>s.Free).SequenceEqual(new[]{24*GiB,20*GiB}) &&
+            timeline.SampleCount==timeline.History.Length,"chart and fit share validated daily observations");
         // Single-day temporary download spike on an otherwise stable disk must not trigger a false declining alarm
         var spikeSamples=new[]{
             new SpaceSample{Date=today.AddDays(-5),Free=200*GiB},

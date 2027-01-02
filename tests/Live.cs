@@ -159,6 +159,7 @@ internal static class Live {
         Exception failure=null;
         bool complete=false;
         var thread=new Thread(()=>{
+            System.Diagnostics.Process browserProcess=null;
             try{
                 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
@@ -173,6 +174,10 @@ internal static class Live {
                         using var process=System.Diagnostics.Process.GetCurrentProcess();
                         var window=shell.Handle;
                         var current=web;
+                        if(!string.Equals(Path.GetFullPath(current.Environment.UserDataFolder),Path.Combine(profile,"WebView"),StringComparison.OrdinalIgnoreCase))
+                            throw new Exception("Renderer profile must be isolated");
+                        browserProcess=System.Diagnostics.Process.GetProcessById((int)current.BrowserProcessId);
+                        _=browserProcess.SafeHandle;
                         GC.Collect();GC.WaitForPendingFinalizers();
                         process.Refresh();
                         int startHandles=process.HandleCount;
@@ -180,6 +185,7 @@ internal static class Live {
                         Console.WriteLine($"SOAK start handles={startHandles} ws={process.WorkingSet64} gc={startMem}");
                         int cycle5Handles=0;
                         long cycle5Gc=0;
+                        long cycle5Loh=0;
                         for(int c=1;c<=cycles;c++){
                             if(!string.Equals(Path.GetFullPath(current.Environment.UserDataFolder),Path.Combine(profile,"WebView"),StringComparison.OrdinalIgnoreCase))
                                 throw new Exception("Renderer profile must be isolated");
@@ -207,14 +213,17 @@ internal static class Live {
                             GC.Collect();GC.WaitForPendingFinalizers();
                             process.Refresh();
                             long mem=GC.GetTotalMemory(true);
-                            Console.WriteLine($"SOAK cycle={c} handles={process.HandleCount} ws={process.WorkingSet64} gc={mem}");
-                            if(c==5){cycle5Handles=process.HandleCount;cycle5Gc=mem;}
+                            long loh=GC.GetGCMemoryInfo().GenerationInfo[3].SizeAfterBytes;
+                            if(c==5){cycle5Handles=process.HandleCount;cycle5Gc=mem;cycle5Loh=loh;}
+                            if(c==5||c%15==0||c==cycles)
+                                Console.WriteLine($"SOAK cycle={c} handles={process.HandleCount} ws={process.WorkingSet64} gc={mem} loh={loh} gcDelta={mem-cycle5Gc}");
                         }
                         GC.Collect();GC.WaitForPendingFinalizers();
                         process.Refresh();
                         int deltaAfterWarmup=process.HandleCount-cycle5Handles;
                         long gcDelta=GC.GetTotalMemory(true)-cycle5Gc;
-                        Console.WriteLine($"SOAK summary cycles={cycles} start={startHandles} cycle5={cycle5Handles} end={process.HandleCount} deltaAfterWarmup={deltaAfterWarmup} gcDelta={gcDelta}");
+                        long endLoh=GC.GetGCMemoryInfo().GenerationInfo[3].SizeAfterBytes;
+                        Console.WriteLine($"SOAK summary cycles={cycles} start={startHandles} cycle5={cycle5Handles} end={process.HandleCount} deltaAfterWarmup={deltaAfterWarmup} gcDelta={gcDelta} cycle5Loh={cycle5Loh} endLoh={endLoh} lohDelta={endLoh-cycle5Loh}");
                         if(deltaAfterWarmup>35)throw new Exception($"WebView2 handle growth after warmup exceeded bound: +{deltaAfterWarmup}");
                         if(gcDelta>=2*1024*1024)throw new Exception($"Managed memory growth after warmup exceeded bound: +{gcDelta}");
                         Console.WriteLine($"PASS WebView2 renderer soak {cycles} cycles");
@@ -225,6 +234,17 @@ internal static class Live {
                 Application.Run();
                 if(shell.Handle!=0)throw new Exception("Test window survived shutdown");
             }catch(Exception ex){failure=ex;complete=false;}
+            finally{
+                if(browserProcess!=null){
+                    try{
+                        if(!browserProcess.WaitForExit(30000)&&failure==null){
+                            failure=new TimeoutException("Isolated WebView2 browser did not exit after renderer soak.");
+                            complete=false;
+                        }
+                    }catch(Exception ex){failure??=ex;complete=false;}
+                    finally{browserProcess.Dispose();}
+                }
+            }
         }){IsBackground=true};
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
@@ -235,12 +255,14 @@ internal static class Live {
         Exception failure=null;
         bool complete=false;
         var thread=new Thread(()=>{
+            System.Diagnostics.Process browserProcess=null;
             try{
                 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
                 SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
                 var shell=new Shell(true,Path.Combine(sandbox,"live-data"));
                 shell.LiveTest=async web=>{
                     try{
+                        browserProcess=System.Diagnostics.Process.GetProcessById((int)web.BrowserProcessId);
                         if(!crashOnly){
                             shell.LiveDiskSlice=await MeasureSlice(sandbox);
                             await Verify(shell.Handle,web);
@@ -253,7 +275,9 @@ internal static class Live {
                 shell.Start();
                 Application.Run();
                 if(shell.Handle!=0)throw new Exception("Test window survived shutdown");
+                if(browserProcess!=null&&!browserProcess.WaitForExit(30000))throw new TimeoutException("Test WebView2 browser did not exit.");
             }catch(Exception ex){failure=ex;complete=false;}
+            finally{browserProcess?.Dispose();}
         }){IsBackground=true};
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

@@ -1,0 +1,21 @@
+# Cleanup Studio
+
+Cleanup Studio is an MIT-licensed Windows 10/11 disk and local AI model analyzer for x64 and ARM64. It previews reclaimable bytes and recovery options before cleanup. Shared Ollama or Hugging Face model data can make a 20 GB alias reclaim 0 B. App Quarantine offers a rollback path while the original slot, payload and manifest remain valid. Permanent deletion has no rollback.
+
+The desktop runs asInvoker and collects zero telemetry. Lite requires .NET 10 Desktop Runtime and WebView2. Setup and Standalone include the .NET runtime. Published binaries lack Authenticode signing. Verify SHA-256 and release provenance before running them.
+
+## Offline diagnostics
+
+- `--self-check --json --privacy` reads local app diagnostics.
+- `--path-audit-json --privacy` audits local PATH entries.
+- `--audit-export --format json --privacy --silent --output <new.json>` writes only the requested report.
+- `--sig-check <file> --json` uses the local Windows trust cache with no CRL or OCSP requests.
+
+Use the standard installation for read-only checks. Portable startup can make a write probe. `--updates-json --privacy` can contact package sources, refresh caches and accept WinGet source agreements.
+
+## References
+
+- [Browser demo with sample data](https://youuma1.github.io/cleanup-studio/demo/)
+- [Published builds and verification files](https://github.com/youuma1/cleanup-studio/releases/latest)
+- [CLI reference](docs/CLI.md)
+- [Security policy](SECURITY.md)

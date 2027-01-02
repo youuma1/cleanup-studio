@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.5.0] - 2027-01-02
+
+- **AI Radar and Disk X-Ray.** The shared-layer graph explains why removing a 20 GB alias can reclaim 0 B. Models can be quarantined and restored where supported. Disk views distinguish hardlinks, offline placeholders and sparse data from logical size. Added model-store review, comparison and safer relocation tools.
+- **Audit Timeline and Undo Center.** Reversible operations link to their rollback entries. The journal skips malformed JSONL rows and interrupted tails while retaining the original bytes. SelfDiagnostics reports skips and capacity. The 90- and 180-day retention previews show exact removal and protected-link counts. A changed journal requires fresh confirmation.
+- **Explorer and Startup.** Inspect SendTo and ShellNew signatures through the offline trust cache, including catalog signatures. Back up, disable and restore eligible per-user ShellNew entries. Compare current startup entries with Clean start and export path-free summaries.
+- **Update Center.** Review batch order, space requirements and snapshots before confirmation. Pins and skips support reasons and review dates. Package source diagnostics distinguish local configuration from live provider checks.
+- **SelfDiagnostics and CLI.** Detect invalid backup digests, relocation junctions, stale references and malformed local state. Added private self-check, PATH audit, restricted Audit Timeline exports, cache-only signature checks and support-bundle comparison. The update inventory may refresh provider caches or accept WinGet source agreements.
+- **Workspace and recovery.** Added reviewed quarantine for eligible Python environments, verified backup and restore for dead associations, settings backup inspection, migration previews, storage trends, and more detailed disk and power diagnostics.
+- **Packaging and validation.** Nine locales, a synthetic browser demo and a 73-component SBOM. The local Lite x64 candidate reproduced at 1,399,219 bytes across two Windows PowerShell 5.1 builds, below the exclusive 1,400,000-byte limit. The benchmark on 100,000 non-empty files measured a 30.98 ms warm median. AI Radar measured a 711.56 ms warm median on the 20,000-model fixture.
+
 ## [2.4.0] - 2026-12-30
 
 - **AI Radar hang fix & live streaming:** eliminated the >35s freeze during duplicate hashing on large local model collections by removing redundant directory re-walks for cache directories (`ScanCacheDir` single-pass digest while keeping `VerifyPlan` live fail-closed), skipping SHA-256 hashing of Ollama shared-blob aliases, deduplicating per-physical-file hashing, upgrading `ComputeFileSha256` to a 1 MiB streaming buffer with live byte-level `phase: "hash"` progress and instant cancellation, guarding HuggingFace symlink enumeration against loops, and streaming discovered models live (`ai.batch`) into a scanning preview panel.

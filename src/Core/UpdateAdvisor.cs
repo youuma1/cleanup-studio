@@ -10,7 +10,12 @@ using System.Text.RegularExpressions;
 
 namespace CleanupStudio;
 
-internal sealed record ErrorDiagnosis(string ReasonCode,bool Retryable,bool NeedsAdmin,string SafeDetail);
+internal sealed class ErrorDiagnosis(string reasonCode,bool retryable,bool needsAdmin,string safeDetail){
+    public string ReasonCode=>reasonCode;
+    public bool Retryable=>retryable;
+    public bool NeedsAdmin=>needsAdmin;
+    public string SafeDetail=>safeDetail;
+}
 
 public sealed class UpdateIgnoreRule {
     public string Key {get;set;}
@@ -19,12 +24,94 @@ public sealed class UpdateIgnoreRule {
     public string Name {get;set;}
     public string Version {get;set;}
     public string Utc {get;set;}
+    public string Reason {get;set;}
+    public DateOnly? ReviewOn {get;set;}
 }
 
-internal sealed record BundleEntry(string Manager,string Source,string Id,string Name,string Installed,string Available,string Command);
+internal sealed class BundleEntry(string manager,string source,string id,string name,string installed,string available,string command){
+    public string Manager=>manager;
+    public string Source=>source;
+    public string Id=>id;
+    public string Name=>name;
+    public string Installed=>installed;
+    public string Available=>available;
+    public string Command=>command;
+}
 
 internal static class UpdateAdvisor {
     static readonly Regex NumericVersion=new(@"\A[vV=]?([0-9]+(?:\.[0-9]+){1,3})\z",RegexOptions.CultureInvariant);
+    static readonly Regex Pep440Regex=new(
+        @"\A[vV=]?(?:(?<epoch>\d+)!)?(?<rel>\d+(?:\.\d+)*)(?:[-_.]?(?<preType>a|alpha|b|beta|c|rc)[-_.]?(?<preNum>\d*))?(?:[-_.]?post[-_.]?(?<postNum>\d+))?(?:[-_.]?dev[-_.]?(?<devNum>\d+))?(?:\+[A-Za-z0-9._-]+)?\z",
+        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+
+    internal readonly record struct Pep440Version(int Epoch,int[] Release,int PreStage,int PreNum,int PostNum,int DevNum):IComparable<Pep440Version>{
+        public int CompareTo(Pep440Version other){
+            int c=Epoch.CompareTo(other.Epoch);
+            if(c!=0)return c;
+            int len=Math.Max(Release.Length,other.Release.Length);
+            for(int i=0;i<len;i++){
+                int a=i<Release.Length?Release[i]:0;
+                int b=i<other.Release.Length?other.Release[i]:0;
+                if(a!=b)return a.CompareTo(b);
+            }
+            c=PreStage.CompareTo(other.PreStage);
+            if(c!=0)return c;
+            c=PreNum.CompareTo(other.PreNum);
+            if(c!=0)return c;
+            c=PostNum.CompareTo(other.PostNum);
+            if(c!=0)return c;
+            return DevNum.CompareTo(other.DevNum);
+        }
+    }
+
+    internal static bool TryParsePep440(string raw,out Pep440Version parsed){
+        parsed=default;
+        if(!IsKnownVersion(raw))return false;
+        var m=Pep440Regex.Match(raw.Trim());
+        if(!m.Success)return false;
+        int epoch=0;
+        if(m.Groups["epoch"].Success&&!int.TryParse(m.Groups["epoch"].Value,NumberStyles.None,CultureInfo.InvariantCulture,out epoch))return false;
+        string[] segs=m.Groups["rel"].Value.Split('.');
+        if(segs.Length>6)return false;
+        var rel=new int[segs.Length];
+        for(int i=0;i<segs.Length;i++)
+            if(!int.TryParse(segs[i],NumberStyles.None,CultureInfo.InvariantCulture,out rel[i]))return false;
+        int preStage=4,preNum=0;
+        if(m.Groups["preType"].Success){
+            preStage=m.Groups["preType"].Value.ToLowerInvariant() switch{"a" or "alpha"=>1,"b" or "beta"=>2,_=>3};
+            if(m.Groups["preNum"].Length>0&&!int.TryParse(m.Groups["preNum"].Value,NumberStyles.None,CultureInfo.InvariantCulture,out preNum))return false;
+        }
+        int postNum=-1;
+        if(m.Groups["postNum"].Success){
+            if(!int.TryParse(m.Groups["postNum"].Value,NumberStyles.None,CultureInfo.InvariantCulture,out postNum))return false;
+            if(preStage==4)preStage=5;
+        }
+        int devNum=int.MaxValue;
+        if(m.Groups["devNum"].Success){
+            if(!int.TryParse(m.Groups["devNum"].Value,NumberStyles.None,CultureInfo.InvariantCulture,out devNum))return false;
+            if(preStage==4)preStage=0;
+        }
+        parsed=new Pep440Version(epoch,rel,preStage,preNum,postNum,devNum);
+        return true;
+    }
+
+    static bool IsCalVer(int[] rel)=>
+        rel.Length>=2 &&
+        ((rel[0] is >=2020 and <=2099 && rel[1] is >=1 and <=12) ||
+         (rel[0] is >=20 and <=99 && rel[1] is >=1 and <=12 && rel.Length>=3 && rel[2] is >=1 and <=31 && (rel.Length==3 || rel[3]==0)));
+
+    static readonly string[] RiskyMlSdkPrefixes=[
+        "torch","ultralytics","protobuf","grpcio","opentelemetry","cupy","cuda","nvidia",
+        "tensorflow","jax","onnxruntime","transformers","spacy","scipy","numpy","triton","diffusers"
+    ];
+
+    internal static bool IsRiskyMlSdkPackage(string manager,string id){
+        if(manager!="pip"||string.IsNullOrWhiteSpace(id))return false;
+        string norm=Regex.Replace(id,"[-_.]+","-").ToLowerInvariant();
+        foreach(string prefix in RiskyMlSdkPrefixes)
+            if(norm==prefix||norm.StartsWith(prefix+"-",StringComparison.Ordinal))return true;
+        return false;
+    }
 
     static readonly HashSet<string> AmbiguousTokens=new(StringComparer.OrdinalIgnoreCase){
         "cli","app","pro","core","sdk","tool","tools","runtime","studio","code","server","client",
@@ -63,12 +150,29 @@ internal static class UpdateAdvisor {
 
     internal static string ClassifyVersion(string installed,string available,string manager="WinGet"){
         if(manager!="WinGet"&&string.IsNullOrWhiteSpace(available))return "manual";
+        bool pythonEco=manager is "pip" or "uv" or "pipx" or "conda";
         var a=ParseVersionParts(installed);
         var b=ParseVersionParts(available);
-        if(a==null||b==null||b.AsSpan().SequenceCompareTo(a)<=0)return "unknown";
-        if(a[0]!=b[0])return "major";
-        if(a[1]!=b[1])return "minor";
-        return "patch";
+        if(a!=null&&b!=null){
+            if(b.AsSpan().SequenceCompareTo(a)<=0)return "unknown";
+            if(pythonEco&&IsCalVer(a)&&IsCalVer(b))return "calver";
+            if(a[0]!=b[0])return "major";
+            if(a[1]!=b[1])return "minor";
+            return "patch";
+        }
+        if(pythonEco&&TryParsePep440(installed,out var pa)&&TryParsePep440(available,out var pb)){
+            if(pb.CompareTo(pa)<=0)return "unknown";
+            if(pa.Epoch!=pb.Epoch)return "major";
+            bool sameRelease=pa.Release.Length==pb.Release.Length&&pa.Release.AsSpan().SequenceEqual(pb.Release);
+            if(sameRelease&&pb.PostNum>pa.PostNum)return "post";
+            if(IsCalVer(pa.Release)&&IsCalVer(pb.Release))return "calver";
+            int a0=pa.Release.Length>0?pa.Release[0]:0,b0=pb.Release.Length>0?pb.Release[0]:0;
+            int a1=pa.Release.Length>1?pa.Release[1]:0,b1=pb.Release.Length>1?pb.Release[1]:0;
+            if(a0!=b0)return "major";
+            if(a1!=b1)return "minor";
+            return "patch";
+        }
+        return "unknown";
     }
 
     static bool IsDeduplicableManager(string manager)=>manager is
@@ -158,10 +262,26 @@ internal static class UpdateAdvisor {
         return result;
     }
 
+    internal static string PreviewCommand(Package pkg){
+        if(!UpdateSources.IsValidPackageId(pkg.Manager,pkg.Id)||!Regex.IsMatch(pkg.Id,@"\A(?:[a-zA-Z0-9]|@[a-zA-Z0-9])[a-zA-Z0-9._/-]*\z"))return null;
+        return pkg.Manager switch{
+            "WinGet" when WinGet.IsValidPackageId(pkg.Id)=>"winget upgrade --id "+pkg.Id+" --exact",
+            "npm" when Regex.IsMatch(pkg.Id,@"\A(?:@[a-zA-Z0-9._-]+/)?[a-zA-Z0-9][a-zA-Z0-9._-]*\z")=>"npm update -g -- "+pkg.Id,
+            "pip" when string.IsNullOrEmpty(pkg.Environment)=>"python -m pip install --upgrade -- "+pkg.Id,
+            _=>null
+        };
+    }
+
     internal static int QueueRank(Package pkg){
-        if(pkg==null)return 1;
+        if(pkg==null)return 20;
+        if(pkg.Manager=="pip"&&string.Equals(pkg.Id,"pip",StringComparison.OrdinalIgnoreCase))return -1;
+        int tier=pkg.Manager switch{
+            "WinGet" or "Chocolatey"=>0,
+            "Scoop" or "Cargo" or "pipx" or "uv" or ".NET" =>4,
+            _=>8
+        };
         string change=ClassifyVersion(pkg.Installed,pkg.Available,pkg.Manager);
-        return change switch { "patch" or "minor"=>0, "major"=>2, _=>1 };
+        return tier+(change switch { "patch" or "minor" or "post"=>0, "major"=>2, _=>1 });
     }
 
     internal static bool MayNeedAdmin(Package pkg){
@@ -282,6 +402,18 @@ internal static class UpdateAdvisor {
             return new("dependencyConflict",false,false,safeDetail);
         if(code is WinGet.RebootRequiredToFinish or WinGet.RebootRequiredForInstall or WinGet.RebootInitiated or WinGet.ErrorSuccessRebootRequired or 1641)
             return new("rebootRequired",false,false,safeDetail);
+        if(code==1625)
+            return new("policyBlocked",false,true,safeDetail);
+        if(code==1638)
+            return new("alreadyInstalled",false,false,safeDetail);
+        if(code==1223)
+            return new("cancelled",true,false,safeDetail);
+        if(code==1603)
+            return new("msiFatal",true,MayNeedAdmin(pkg),safeDetail);
+        if(code==unchecked((int)0x8A150044))
+            return new("installerFailed",true,MayNeedAdmin(pkg),safeDetail);
+        if(code==unchecked((int)0x8A150011))
+            return new("sourceUnavailable",true,false,safeDetail);
 
         return new("failed",true,MayNeedAdmin(pkg),safeDetail);
     }
@@ -289,6 +421,12 @@ internal static class UpdateAdvisor {
     static readonly JsonSerializerOptions BundleJson=new(){WriteIndented=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase};
     const int MaxBundleBytes=512*1024;
     const int MaxBundleItems=500;
+
+    readonly struct BundleIdentity(string managerId,string sourceId,string packageId) {
+        public string manager=>managerId;
+        public string source=>sourceId;
+        public string id=>packageId;
+    }
 
     internal static string ExportBundleJson(IEnumerable<Package> packages){
         // A transfer list needs identifiers, not display names or free-form CLI output.
@@ -298,7 +436,7 @@ internal static class UpdateAdvisor {
                     throw new InvalidDataException();
                 string source=p.Manager=="WinGet"?p.Source:p.Manager;
                 if(p.Manager=="WinGet"&&!WinGet.IsValidPackageId(source))throw new InvalidDataException();
-                return new {manager=p.Manager,source,id=p.Id};
+                return new BundleIdentity(p.Manager,source,p.Id);
             })
             .DistinctBy(p=>p.manager+"|"+p.source+"|"+p.id,StringComparer.OrdinalIgnoreCase)
             .Take(MaxBundleItems+1)
@@ -306,11 +444,11 @@ internal static class UpdateAdvisor {
             .ThenBy(p=>p.id,StringComparer.OrdinalIgnoreCase)
             .ToArray();
         if(list.Length>MaxBundleItems)throw new InvalidDataException();
-        string json=JsonSerializer.Serialize(new{
-            schemaVersion=1,
-            exportedUtc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture),
-            count=list.Length,
-            packages=list
+        string json=JsonSerializer.Serialize(new Dictionary<string,object>{
+            ["schemaVersion"]=1,
+            ["exportedUtc"]=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture),
+            ["count"]=list.Length,
+            ["packages"]=list
         },BundleJson);
         if(Encoding.UTF8.GetByteCount(json)>MaxBundleBytes)throw new InvalidDataException();
         return json;
@@ -377,7 +515,10 @@ internal sealed class UpdateIgnoreStore {
                 .Select(g=>g.Last())
                 .Take(MaxRules)
                 .ToArray();
-        }catch{return [];}
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or System.ComponentModel.Win32Exception){
+            System.Diagnostics.Debug.WriteLine(e.GetType().Name);
+            return [];
+        }
     }
 
     internal static bool Matches(UpdateIgnoreRule rule,Package pkg){
@@ -386,7 +527,14 @@ internal sealed class UpdateIgnoreStore {
         return !string.IsNullOrEmpty(pkg.Available)&&string.Equals(rule.Version,pkg.Available,StringComparison.OrdinalIgnoreCase);
     }
 
-    internal void Set(Package pkg,string version=null){
+    internal static bool ValidReason(string reason)=>reason==null||reason.Length<=120&&
+        reason.All(c=>!char.IsControl(c)&&CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.Format&&c is not ('\\' or '/' or '@'))&&
+        !SupportBundle.ContainsSecret(reason);
+
+    internal static bool ReviewDue(DateOnly? date,DateOnly today)=>date is { } day&&day<=today;
+
+    internal void Set(Package pkg,string version=null,string reason=null,int days=0){
+        if(!ValidReason(reason)||days is not (0 or 14 or 30 or 90))throw new InvalidDataException();
         if(pkg==null||!UpdateSources.IsKnownSource(pkg.Manager)||!UpdateSources.IsValidPackageId(pkg.Manager,pkg.Id))
             throw new InvalidOperationException();
         string cleanVer=string.IsNullOrWhiteSpace(version)?"":version.Trim();
@@ -399,9 +547,22 @@ internal sealed class UpdateIgnoreStore {
                 Id=pkg.Id,
                 Name=string.IsNullOrWhiteSpace(pkg.Name)?pkg.Id:pkg.Name,
                 Version=cleanVer,
+                Reason=string.IsNullOrWhiteSpace(reason)?null:reason.Trim(),
+                ReviewOn=days==0?null:DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days),
                 Utc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture)
             });
             if(list.Count>MaxRules)throw new InvalidDataException();
+        });
+    }
+
+    internal void Review(UpdateIgnoreRule expected,int days){
+        if(days is not (0 or 14 or 30 or 90))throw new InvalidDataException();
+        Save(list=>{
+            var rule=list.SingleOrDefault(r=>r.Key.Equals(expected.Key,StringComparison.OrdinalIgnoreCase));
+            if(rule==null||rule.Utc!=expected.Utc||rule.ReviewOn!=expected.ReviewOn||rule.Version!=expected.Version)
+                throw new InvalidOperationException();
+            rule.ReviewOn=days==0?null:DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days);
+            rule.Utc=DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture);
         });
     }
 

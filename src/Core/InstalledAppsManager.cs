@@ -175,6 +175,32 @@ namespace CleanupStudio {
             };
         }
 
+        internal static (bool MissingLocation,bool BrokenUninstall) AuditEntryHealth(
+            InstalledAppEntry entry,
+            Func<string,bool> dirExists=null,
+            Func<string,bool> fileExists=null) {
+            if(entry==null)return (false,false);
+            dirExists??=Directory.Exists;
+            fileExists??=File.Exists;
+            bool missingLoc=!string.IsNullOrWhiteSpace(entry.InstallLocation)&&
+                FileGuard.IsAbsoluteDrivePath(entry.InstallLocation)&&
+                !dirExists(entry.InstallLocation);
+            bool brokenUninst=false;
+            string rawUninst=!string.IsNullOrWhiteSpace(entry.UninstallString)?entry.UninstallString:entry.QuietUninstallString;
+            if(!string.IsNullOrWhiteSpace(rawUninst)) {
+                string trimmed=rawUninst.Trim();
+                // Never flag MSIExec, rundll32, Store/AppX or shell wrappers as broken uninstallers.
+                bool isSystemInstaller=
+                    trimmed.Contains("msiexec",StringComparison.OrdinalIgnoreCase)||
+                    trimmed.Contains("rundll32",StringComparison.OrdinalIgnoreCase)||
+                    trimmed.StartsWith("ms-settings:",StringComparison.OrdinalIgnoreCase);
+                if(!isSystemInstaller&&LeftoverScanner.TryExtractCommandExecutable(trimmed,out var exePath)) {
+                    brokenUninst=!fileExists(exePath);
+                }
+            }
+            return (missingLoc,brokenUninst);
+        }
+
         static string ReadString(RegistryKey key,string name) {
             object val=key.GetValue(name);
             return val as string ?? "";
@@ -393,6 +419,134 @@ namespace CleanupStudio {
                     };
                 }
             },ct);
+        }
+
+        internal sealed record AppFootprint(long TotalBytes,long InstallBytes,long AppDataBytes,int Files,bool Truncated);
+
+        static readonly System.Text.Json.JsonSerializerOptions InventoryJson=new(){WriteIndented=true};
+
+        static (long Bytes,int Files,bool Truncated) MeasureDirectoryBounded(string path,CancellationToken token,int maxFiles=15000) {
+            if(string.IsNullOrWhiteSpace(path))return (0,0,false);
+            string clean=FileGuard.StripExtendedPrefix(path.Trim().Trim('"')).TrimEnd('\\');
+            if(clean.Length<=3 || !FileGuard.IsAbsoluteDrivePath(clean) || !Directory.Exists(FileGuard.NativePath(clean)) || !FileGuard.SafeDirectory(clean))
+                return (0,0,false);
+            string winDir=Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if(!string.IsNullOrEmpty(winDir) && ProtectedPaths.IsUnderRoot(clean,winDir))return (0,0,false);
+            // Refuse measuring shared container roots (Program Files, AppData, UserProfile, Windows, drive roots) directly.
+            string[] sharedRoots=new[]{
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                winDir
+            };
+            foreach(string root in sharedRoots) {
+                if(!string.IsNullOrEmpty(root) && clean.Equals(root.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))
+                    return (0,0,false);
+            }
+            long bytes=0;
+            int files=0;
+            bool truncated=false;
+            var totals=new ScanTotals();
+            foreach(var item in FastScanner.Walk(clean,totals,token,false,false,DateTime.MinValue,false)) {
+                token.ThrowIfCancellationRequested();
+                if(item.Directory)continue;
+                bytes+=item.Length;
+                files++;
+                if(files>=maxFiles){truncated=true;break;}
+            }
+            return (bytes,files,truncated);
+        }
+
+        internal static AppFootprint EstimateFootprint(InstalledAppEntry app,Func<string,bool> excluded,CancellationToken token,string[] extraAppDataRoots=null) {
+            ArgumentNullException.ThrowIfNull(app);
+            long installBytes=0,appDataBytes=0;
+            int files=0;
+            bool truncated=false;
+            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if(!string.IsNullOrWhiteSpace(app.InstallLocation)) {
+                var r=MeasureDirectoryBounded(app.InstallLocation,token);
+                installBytes=r.Bytes;files+=r.Files;truncated|=r.Truncated;
+                seen.Add(FileGuard.StripExtendedPrefix(app.InstallLocation.Trim().Trim('"')).TrimEnd('\\'));
+            }
+            if(extraAppDataRoots!=null) {
+                foreach(string dir in extraAppDataRoots) {
+                    token.ThrowIfCancellationRequested();
+                    if(string.IsNullOrWhiteSpace(dir))continue;
+                    string key=FileGuard.StripExtendedPrefix(dir.Trim().Trim('"')).TrimEnd('\\');
+                    if(!seen.Add(key))continue;
+                    var r=MeasureDirectoryBounded(key,token,5000);
+                    appDataBytes+=r.Bytes;files+=r.Files;truncated|=r.Truncated;
+                }
+            } else {
+                var found=LeftoverScanner.ScanForRemovedApp(app,excluded??(_=>false),token).Candidates;
+                foreach(var c in found) {
+                    token.ThrowIfCancellationRequested();
+                    string key=FileGuard.StripExtendedPrefix(c.Path).TrimEnd('\\');
+                    if(!seen.Add(key))continue;
+                    appDataBytes+=Math.Max(0,c.SizeBytes);
+                    files+=Math.Max(0,c.FileCount);
+                    truncated|=c.SizeTruncated;
+                }
+            }
+            return new AppFootprint(installBytes+appDataBytes,installBytes,appDataBytes,files,truncated);
+        }
+
+        static string CsvCell(string raw) => SupportDiagnostics.CsvCell(raw);
+
+        internal static string FormatInventory(InstalledAppEntry[] apps,string format) {
+            apps??=[];
+            string fmt=(format??"json").Trim().TrimStart('.').ToLowerInvariant();
+            if(fmt=="csv") {
+                var sb=new System.Text.StringBuilder();
+                sb.AppendLine("Name,Publisher,Version,Scope,InstallDate,EstimatedBytes");
+                foreach(var a in apps) {
+                    sb.Append(CsvCell(a.DisplayName)).Append(',')
+                      .Append(CsvCell(a.Publisher)).Append(',')
+                      .Append(CsvCell(a.DisplayVersion)).Append(',')
+                      .Append(CsvCell(a.Scope)).Append(',')
+                      .Append(CsvCell(a.InstallDateFormatted)).Append(',')
+                      .Append(Math.Max(0,a.EstimatedSizeBytes)).AppendLine();
+                }
+                return sb.ToString();
+            }
+            if(fmt=="html") {
+                static string H(string s)=>System.Net.WebUtility.HtmlEncode(SupportDiagnostics.DisplayLine(s));
+                var sb=new System.Text.StringBuilder();
+                sb.Append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">");
+                sb.Append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">");
+                sb.Append("<title>Cleanup Studio — Installed Software Inventory</title>");
+                sb.Append("<style>body{font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;margin:24px;color:#142029;background:#fff}");
+                sb.Append("h1{font-size:18px;margin:0 0 6px}small{color:#5a6b77}table{width:100%;border-collapse:collapse;margin-top:14px}");
+                sb.Append("th,td{padding:7px 10px;border-bottom:1px solid #d9e2e8;text-align:left;vertical-align:top}th{background:#f3f7f9;font-weight:600}");
+                sb.Append("td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}@media print{body{margin:10mm}}</style></head><body>");
+                sb.Append("<h1>Cleanup Studio — Installed Software Inventory</h1><small>").Append(apps.Length).Append(" apps · ")
+                  .Append(DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'",CultureInfo.InvariantCulture)).Append("</small>");
+                sb.Append("<table><thead><tr><th>Name</th><th>Publisher</th><th>Version</th><th>Scope</th><th>Installed</th><th class=\"num\">Size</th></tr></thead><tbody>");
+                foreach(var a in apps) {
+                    sb.Append("<tr><td>").Append(H(a.DisplayName)).Append("</td><td>").Append(H(a.Publisher))
+                      .Append("</td><td>").Append(H(a.DisplayVersion)).Append("</td><td>").Append(H(a.Scope))
+                      .Append("</td><td>").Append(H(a.InstallDateFormatted)).Append("</td><td class=\"num\">")
+                      .Append(a.EstimatedSizeBytes>0?H(Engine.Size(a.EstimatedSizeBytes)):"—").Append("</td></tr>");
+                }
+                sb.Append("</tbody></table></body></html>");
+                return sb.ToString();
+            }
+            return System.Text.Json.JsonSerializer.Serialize(new Dictionary<string,object>{
+                ["schemaVersion"]=1,
+                ["generatedUtc"]=DateTime.UtcNow.ToString("O"),
+                ["count"]=apps.Length,
+                ["apps"]=apps.Select(a=>new Dictionary<string,object>{
+                    ["name"]=a.DisplayName,
+                    ["publisher"]=a.Publisher,
+                    ["version"]=a.DisplayVersion,
+                    ["scope"]=a.Scope,
+                    ["installDate"]=a.InstallDateFormatted,
+                    ["estimatedBytes"]=Math.Max(0,a.EstimatedSizeBytes)
+                }).ToArray()
+            },InventoryJson);
         }
     }
 }

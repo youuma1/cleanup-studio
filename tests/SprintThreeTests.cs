@@ -61,7 +61,8 @@ internal static class SprintThreeTests {
     static void TestReview(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         DriveSummary Drive(DriveType type,bool ready=true,bool privacy=false)=>
             DriveSummary.Describe(type,ready,@"Q:\","Label","NTFS",200,8,privacy);
-        check(Drive(DriveType.Fixed)==new DriveSummary("Q","Label","NTFS",200,192,8,96),"Drive capacity");
+        check(Drive(DriveType.Fixed) is {Letter:"Q",Name:"Label",Format:"NTFS",Total:200,Used:192,Free:8,Percent:96},
+            "Drive capacity");
         check(Drive(DriveType.Removable,true,true).Name=="","Private removable drive");
         check(Drive(DriveType.Network)==null && Drive(DriveType.Fixed,false)==null,"Unavailable drives filtered");
         check(DriveSummary.NormalizeDriveRoot("c")==@"C:\" &&
@@ -117,9 +118,11 @@ internal static class SprintThreeTests {
             File.WriteAllBytes(path,new byte[length]);
             return path;
         }
-        foreach(var folder in new[]{"checkpoints","loras","vae","controlnet"})
+        foreach(var folder in new[]{"checkpoints","loras","vae","controlnet","clip","embeddings"})
             Write($@"Documents\ComfyUI\models\{folder}\{folder}.safetensors");
         Write(@".cache\torch\hub\checkpoints\model.pt");
+        Write(@".cache\huggingface\transformers\example.safetensors");
+        Write(@".cache\huggingface\diffusers\example.safetensors");
         const int length=512*1024;
         var original=Write(@"custom\a.gguf",length);
         Write(@"custom\b.gguf",length);
@@ -140,7 +143,10 @@ internal static class SprintThreeTests {
             UserProfile=home,LocalAppData=local,AppData=roaming,MinModelBytes=1,IncludeDefaultCaches=true,
             CustomFolders=[Path.GetDirectoryName(original)],ActiveProcessProvider=()=>[]
         },default);
-        check(scan.Items.Count(i=>i.Platform=="ComfyUI"&&i.Kind=="model")==4,"ComfyUI Desktop four model folders");
+        check(scan.Items.Where(i=>i.Platform=="ComfyUI"&&i.Kind=="model"&&i.ComponentFolder!=null).Select(x=>x.ComponentFolder).Distinct().Count()==6,
+            "ComfyUI exposes six distinct component folders");
+        check(scan.Items.Count(i=>i.Platform is "Transformers" or "Diffusers"&&i.InventoryOnly&&!i.Reviewable&&!i.CanDirectDelete)==2,
+            "Legacy model caches are inventory only");
         check(scan.Items.Any(i=>i.Platform=="PyTorch"&&i.SizeBytes==4096),"TorchHub detected");
         check(!scan.Items.Any(i=>i.Name=="limit.bin")&&scan.Items.Any(i=>i.Name=="large.bin"),
             "BIN files must exceed 100 MiB");
@@ -176,7 +182,7 @@ internal static class SprintThreeTests {
         check(Inspect().Single(i=>i.Platform=="uv").ReadOnly&&File.Exists(files[0]),"Linked cache stays read-only");
     }
 
-    static void TestStorageChanges(string sandbox,Action<bool,string> check){
+    internal static void TestStorageChanges(string sandbox,Action<bool,string> check){
         var root=Directory.CreateDirectory(Path.Combine(sandbox,"changes-root")).FullName;
         var snapDir=Path.Combine(sandbox,"changes-snaps");
         FileGuard.CreateSettingsDirectory(snapDir);
@@ -625,7 +631,7 @@ internal static class SprintThreeTests {
             "CleanupCatalog rule IDs remain strictly unique");
     }
 
-    static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){
+    internal static void TestAiRadarTwo(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         var home=Directory.CreateDirectory(Path.Combine(sandbox,"ai2-home")).FullName;
         var local=Directory.CreateDirectory(Path.Combine(sandbox,"ai2-local")).FullName;
         var roaming=Directory.CreateDirectory(Path.Combine(sandbox,"ai2-roaming")).FullName;

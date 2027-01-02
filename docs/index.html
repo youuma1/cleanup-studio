@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Cleanup Studio v2.4.0 — Windows Disk, Updates &amp; AI Model Analyzer</title>
+  <title>Cleanup Studio v2.5.0 — Windows Disk, Updates &amp; AI Model Analyzer</title>
   <meta name="description" content="See what fills your Windows drive, review updates from 25 source groups, find duplicate local AI models, and apply reversible Windows tweaks. Portable, no admin, zero telemetry, MIT license." />
   <link rel="canonical" href="https://youuma1.github.io/cleanup-studio/" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
@@ -11,14 +11,14 @@
 
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://youuma1.github.io/cleanup-studio/" />
-  <meta property="og:title" content="Cleanup Studio v2.4.0 — Windows Disk, Updates &amp; AI Model Analyzer" />
+  <meta property="og:title" content="Cleanup Studio v2.5.0 — Windows Disk, Updates &amp; AI Model Analyzer" />
   <meta property="og:description" content="Find what’s filling your Windows drive, review updates from 25 source groups, spot duplicate local AI models, and try the offline browser demo." />
   <meta property="og:image" content="https://youuma1.github.io/cleanup-studio/assets/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
 
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Cleanup Studio v2.4.0 — Windows Disk, Updates &amp; AI Model Analyzer" />
+  <meta name="twitter:title" content="Cleanup Studio v2.5.0 — Windows Disk, Updates &amp; AI Model Analyzer" />
   <meta name="twitter:description" content="Find what’s filling your Windows drive, review updates from 25 source groups, spot duplicate local AI models, and try the offline browser demo." />
   <meta name="twitter:image" content="https://youuma1.github.io/cleanup-studio/assets/social-preview.png" />
 
@@ -30,10 +30,10 @@
     "description": "Cleanup Studio — Windows Disk X-Ray, Universal Update Center, AI Model Radar & Reversible Tweaks for Windows 10/11 (.NET 10, Svelte 5, WebView2). No admin (asInvoker), MIT open source, zero telemetry.",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "Windows 10, Windows 11 (x64, ARM64)",
-    "softwareVersion": "2.4.0",
+    "softwareVersion": "2.5.0",
     "license": "https://opensource.org/licenses/MIT",
     "url": "https://youuma1.github.io/cleanup-studio/",
-    "downloadUrl": "https://github.com/youuma1/cleanup-studio/releases/latest/download/CleanupStudio-2.4.0-Setup-x64.exe",
+    "downloadUrl": "https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/CleanupStudio-2.5.0-Setup-x64.exe",
     "codeRepository": "https://github.com/youuma1/cleanup-studio",
     "screenshot": [
       "https://youuma1.github.io/cleanup-studio/screenshots/dashboard.png",
@@ -263,7 +263,8 @@
     .copy-btn:hover { background: var(--hover); color: var(--mint); }
 
     .table-wrap { overflow-x: auto; border-radius: 16px; border: 1px solid var(--hairline); background: var(--panel); margin-bottom: 18px; }
-    .cmp-table { width: 100%; border-collapse: collapse; min-width: 720px; }
+    .cmp-table { width: 100%; border-collapse: collapse; }
+    .cmp-table caption { text-align: left; padding: 11px 14px; }
     .cmp-table th, .cmp-table td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--hairline); font-size: 13.5px; color: var(--muted); }
     .cmp-table th { color: var(--ink); font-weight: 620; background: var(--recessed); }
     .cmp-table td:first-child { color: var(--ink); font-weight: 540; }
@@ -325,9 +326,9 @@
   <main>
     <div class="wrap">
       <div class="hero">
-        <div class="pill-meta" id="release-pill" data-i18n="pill"><i></i> v2.4.0 · Windows 10/11 · MIT · Zero Telemetry</div>
-        <h1 data-i18n="heroTitle">Find what’s filling your Windows drive</h1>
-        <p class="lead" data-i18n="heroLead">Map large files on SSD/NVMe at full speed, review updates across 25 source groups, find duplicate local AI models, and apply reversible Windows tweaks — with no administrator rights and zero telemetry.</p>
+        <div class="pill-meta" id="release-pill" data-i18n="pill"><i></i> v2.5.0 · Windows 10/11 · MIT · Zero Telemetry</div>
+        <h1 data-i18n="heroTitle">See what will actually free space</h1>
+        <p class="lead" data-i18n="heroLead">Scan Windows drives and local AI models. A 20 GB model can reclaim 0 B when its layers are still shared. Review what can be recovered before moving files into app Quarantine.</p>
         <div class="cta-row">
           <a class="btn primary" href="#download" data-i18n="ctaDownload">Download for Windows</a>
           <a class="btn" href="./demo/index.html" data-i18n="ctaDemo">Try the browser demo</a>
@@ -350,23 +351,29 @@
         <div class="frame">
           <img id="hero-img" src="screenshots/dashboard.png" width="1280" height="800" alt="Cleanup Studio dashboard showing disk capacity, quick actions and storage changes" />
         </div>
-        <p class="sub-note" data-i18n="previewNote">Try the offline browser demo with synthetic data: 25 update source groups, 72 safe cleanup categories, 53 reversible tweaks, and zero network requests.</p>
+        <p class="sub-note" data-i18n="previewNote">Try the offline demo with sample data. Review recursive cleanup rules, pin a startup baseline and explore Undo Center without changing your PC.</p>
       </div>
 
       <section id="demo">
         <h2 data-i18n="demoHeading">Try a task in your browser</h2>
-        <p class="sec-lead" data-i18n="demoLead">Each link opens directly in Cleanup Studio’s offline interactive demo with sample data.</p>
+        <p class="sec-lead" data-i18n="demoLead">The offline demo uses sample data. Try the space action plan on the dashboard. Preview features may differ from the published build.</p>
+        <div class="frame">
+          <a href="./demo/index.html#ai-radar"><picture>
+            <source media="(prefers-reduced-motion: reduce)" srcset="screenshots/ai-radar.png" />
+            <img src="assets/demo.gif" width="1280" height="720" loading="lazy" alt="AI Radar shows 0 B reclaimable for a shared model, then reverses Quarantine in Undo Center" />
+          </picture></a>
+        </div>
         <div class="demo-routes">
-          <a href="./demo/index.html#smart-scan"><strong data-i18n="demo1t">Review a cleanup</strong><span data-i18n="demo1d">Run Smart Scan and review what moves to Quarantine.</span></a>
+          <a href="./demo/index.html#smart-scan"><strong data-i18n="demo1t">Review a cleanup</strong><span data-i18n="demo1d">Save categories, then restore and review your selection.</span></a>
           <a href="./demo/index.html#disk-x-ray"><strong data-i18n="demo2t">Map disk usage</strong><span data-i18n="demo2d">Explore folders, file counts and Other extension chips.</span></a>
           <a href="./demo/index.html#updates"><strong data-i18n="demo5t">Scan all update sources</strong><span data-i18n="demo5d">Compare 20 package managers alongside Windows Update.</span></a>
-          <a href="./demo/index.html#ai-radar"><strong data-i18n="demo3t">Review AI model copies</strong><span data-i18n="demo3d">Check GGUF VRAM fit, shared blobs and duplicates.</span></a>
+          <a href="./demo/index.html#ai-radar"><strong data-i18n="demo3t">Review AI model copies</strong><span data-i18n="demo3d">Compare model variants and adjust context and KV cache size.</span></a>
           <a href="./demo/index.html#windows-tweaks"><strong data-i18n="demo4t">Preview a Windows tweak</strong><span data-i18n="demo4d">Inspect exact registry values and instant undo.</span></a>
         </div>
       </section>
 
       <section id="download">
-        <h2 id="dl-heading" data-i18n="dlHeading">Download Cleanup Studio v2.4.0</h2>
+        <h2 id="dl-heading" data-i18n="dlHeading">Download Cleanup Studio v2.5.0</h2>
         <p class="sec-lead" data-i18n="dlLead">Choose the modern Windows installer (per-user without UAC by default) or a portable ZIP — extract and run <strong>Cleanup Studio.exe</strong>. All builds require Microsoft Edge WebView2 (preinstalled on Windows 11 and current Windows 10).</p>
 
         <div class="arch-bar">
@@ -383,10 +390,10 @@
             <h3 data-i18n="cardSetupTitle">Windows Installer (Setup)</h3>
             <p data-i18n="cardSetupDesc">Inno Setup 6.7.1 wizard with light/dark theme, Start Menu shortcuts, per-user default without UAC, and optional all-users install.</p>
             <div class="dl-card-actions">
-              <a class="btn primary" id="card-setup-link" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-x64.exe" data-i18n="btnDownloadSetup">Download Setup</a>
-              <a class="hash-chip" id="card-setup-sums" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt">SHA256SUMS.txt</a>
+              <a class="btn primary" id="card-setup-link" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/CleanupStudio-2.5.0-Setup-x64.exe" data-i18n="btnDownloadSetup">Download Setup</a>
+              <a class="hash-chip" id="card-setup-sums" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/SHA256SUMS.txt">SHA256SUMS.txt</a>
             </div>
-            <div class="dl-card-meta" id="card-setup-meta">CleanupStudio-2.4.0-Setup-x64.exe</div>
+            <div class="dl-card-meta" id="card-setup-meta">CleanupStudio-2.5.0-Setup-x64.exe</div>
           </div>
 
           <div class="card">
@@ -394,19 +401,19 @@
             <h3 data-i18n="cardStandaloneTitle">Portable Standalone ZIP</h3>
             <p data-i18n="cardStandaloneDesc">Self-contained archive bundling .NET 10. Unzip anywhere and open Cleanup Studio.exe — zero installer footprint.</p>
             <div class="dl-card-actions">
-              <a class="btn" id="card-standalone-link" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-x64.zip" data-i18n="btnDownloadZip">Download ZIP</a>
+              <a class="btn" id="card-standalone-link" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-x64.zip" data-i18n="btnDownloadZip">Download ZIP</a>
               <button type="button" class="hash-chip" id="card-standalone-hash" onclick="copyHash('standalone')" title="Copy SHA-256">Copy SHA-256</button>
             </div>
             <div class="dl-card-meta" id="card-standalone-meta">Standalone-x64.zip</div>
           </div>
 
           <div class="card">
-            <span class="badge" data-i18n="badgeLite">~1.2 MB</span>
+            <span class="badge" data-i18n="badgeLite">Small download</span>
             <h3 data-i18n="cardLiteTitle">Portable Lite ZIP</h3>
-            <p data-i18n="cardLiteDesc">Full application in ~1.2 MB for PCs that already have .NET 10 Desktop Runtime installed.</p>
+            <p data-i18n="cardLiteDesc">Requires the .NET 10 Desktop Runtime and WebView2 to be installed.</p>
             <div class="dl-card-actions">
-              <a class="btn" id="card-lite-link" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-x64.zip" data-i18n="btnDownloadLite">Download Lite</a>
-              <a class="hash-chip" id="card-lite-sums" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt">SHA256SUMS.txt</a>
+              <a class="btn" id="card-lite-link" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Lite-x64.zip" data-i18n="btnDownloadLite">Download Lite</a>
+              <a class="hash-chip" id="card-lite-sums" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/SHA256SUMS.txt">SHA256SUMS.txt</a>
             </div>
             <div class="dl-card-meta" id="card-lite-meta">Lite-x64.zip</div>
           </div>
@@ -418,42 +425,42 @@
           </thead>
           <tbody>
             <tr>
-              <td><a id="tbl-setup-x64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-x64.exe"><strong>CleanupStudio-2.4.0-Setup-x64.exe</strong></a></td>
+              <td><a id="tbl-setup-x64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/CleanupStudio-2.5.0-Setup-x64.exe"><strong>CleanupStudio-2.5.0-Setup-x64.exe</strong></a></td>
               <td>x64</td>
               <td><span data-i18n="setupNote">Inno Setup installer (per-user default, optional all-users).</span></td>
             </tr>
             <tr>
-              <td><a id="tbl-setup-arm64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-arm64.exe"><strong>CleanupStudio-2.4.0-Setup-arm64.exe</strong></a></td>
+              <td><a id="tbl-setup-arm64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/CleanupStudio-2.5.0-Setup-arm64.exe"><strong>CleanupStudio-2.5.0-Setup-arm64.exe</strong></a></td>
               <td>ARM64</td>
               <td><span data-i18n="setupNote">Inno Setup installer (per-user default, optional all-users).</span></td>
             </tr>
             <tr>
-              <td><a id="tbl-std-x64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-x64.zip"><strong>Standalone-x64.zip</strong></a></td>
+              <td><a id="tbl-std-x64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-x64.zip"><strong>Standalone-x64.zip</strong></a></td>
               <td>x64</td>
               <td><span data-i18n="bundled">.NET 10 bundled</span></td>
             </tr>
             <tr>
-              <td><a id="tbl-std-arm64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-arm64.zip"><strong>Standalone-arm64.zip</strong></a></td>
+              <td><a id="tbl-std-arm64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-arm64.zip"><strong>Standalone-arm64.zip</strong></a></td>
               <td>ARM64</td>
               <td><span data-i18n="bundled">.NET 10 bundled</span></td>
             </tr>
             <tr>
-              <td><a id="tbl-lite-x64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-x64.zip"><strong>Lite-x64.zip</strong></a></td>
+              <td><a id="tbl-lite-x64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Lite-x64.zip"><strong>Lite-x64.zip</strong></a></td>
               <td>x64</td>
               <td><span data-i18n="runtime">.NET 10 Desktop Runtime required</span></td>
             </tr>
             <tr>
-              <td><a id="tbl-lite-arm64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-arm64.zip"><strong>Lite-arm64.zip</strong></a></td>
+              <td><a id="tbl-lite-arm64" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Lite-arm64.zip"><strong>Lite-arm64.zip</strong></a></td>
               <td>ARM64</td>
               <td><span data-i18n="runtime">.NET 10 Desktop Runtime required</span></td>
             </tr>
             <tr>
-              <td><a id="tbl-sums" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt"><strong>SHA256SUMS.txt</strong></a></td>
+              <td><a id="tbl-sums" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/SHA256SUMS.txt"><strong>SHA256SUMS.txt</strong></a></td>
               <td data-i18n="all">All</td>
               <td data-i18n="hashes">SHA-256 list for every archive, <code>Source.zip</code>, setup files and SBOM</td>
             </tr>
             <tr>
-              <td><a id="tbl-sbom" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/inputs.cdx.json"><strong>inputs.cdx.json</strong></a></td>
+              <td><a id="tbl-sbom" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/inputs.cdx.json"><strong>inputs.cdx.json</strong></a></td>
               <td data-i18n="all">All</td>
               <td data-i18n="sbom">CycloneDX SBOM of locked NuGet and npm inputs (73 components)</td>
             </tr>
@@ -521,34 +528,19 @@ scoop install cleanup-studio</pre>
         </div>
       </section>
 
-      <section id="compare">
-        <h2 data-i18n="cmpHeading">Which tool fits your task?</h2>
-        <div class="table-wrap" role="region" aria-label="Comparison with other Windows tools" tabindex="0">
+      <section id="benchmarks">
+        <h2 data-i18n="benchHeading">Measured on synthetic data</h2>
+        <div class="table-wrap" role="region" aria-labelledby="bench-caption" tabindex="0">
           <table class="cmp-table">
-            <thead>
-              <tr>
-                <th scope="col" data-i18n="capability">Capability</th>
-                <th scope="col">Cleanup Studio</th>
-                <th scope="col">UniGetUI</th>
-                <th scope="col">WizTree</th>
-                <th scope="col">WinDirStat</th>
-                <th scope="col">BleachBit</th>
-                <th scope="col">CCleaner</th>
-              </tr>
-            </thead>
+            <caption id="bench-caption" data-i18n="benchCaption">Local Windows x64 build</caption>
+            <thead><tr><th scope="col" data-i18n="benchCheck">Check</th><th scope="col" data-i18n="benchResult">Result</th></tr></thead>
             <tbody>
-              <tr><td data-i18n="compareOpen">Open source (MIT) &amp; zero telemetry</td><td data-i18n="yes">Yes</td><td>GPL v3</td><td data-i18n="closed">Closed</td><td>GPL v3</td><td>GPL v3</td><td data-i18n="closed">Closed</td></tr>
-              <tr><td data-i18n="compareAdmin">Runs without admin (<code>asInvoker</code>)</td><td data-i18n="yes">Yes</td><td data-i18n="partial">Partial</td><td data-i18n="mft">MFT needs UAC</td><td data-i18n="partial">Partial</td><td data-i18n="partial">Partial</td><td>UAC</td></tr>
-              <tr><td data-i18n="compareUpdates">20 package sources + Windows Update, drivers, Defender, WSL, runtimes</td><td data-i18n="compareUpdatesCell">Yes — 25 source groups</td><td data-i18n="compareUpdatesUni">Dedicated package GUI</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-              <tr><td data-i18n="compareDisk">Disk treemap + snapshot diffs</td><td data-i18n="yes">Yes</td><td>—</td><td data-i18n="compareDiskWiz">Faster raw NTFS MFT</td><td data-i18n="compareDiskWds">Treemap only</td><td>—</td><td>—</td></tr>
-              <tr><td data-i18n="compareAi">Local AI Model Radar &amp; shared-blob graph</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-              <tr><td data-i18n="compareVault">Journaled Quarantine &amp; HKCU Snapshot Undo</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td data-i18n="deleteOnly">Delete</td><td data-i18n="limited">Limited</td></tr>
-              <tr><td data-i18n="compareVhd">WSL2 / Docker <code>.vhdx</code> read-only guard</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td data-i18n="partial">Partial</td><td>—</td></tr>
-              <tr><td data-i18n="compareLite">Portable Lite + SBOM + Live demo</td><td data-i18n="yes">Yes</td><td data-i18n="installerOnly">Installer</td><td data-i18n="portable">Portable</td><td data-i18n="portable">Portable</td><td data-i18n="portable">Portable</td><td>—</td></tr>
+              <tr><td>Lite-x64.zip</td><td data-i18n="benchLite">1,399,219 bytes</td></tr>
+              <tr><td>Disk100kNonZero</td><td data-i18n="benchDisk">40.62 ms first pass · 30.98 ms warm median</td></tr>
+              <tr><td>AI Radar</td><td data-i18n="benchAI">20,000 models · 711.56 ms warm median</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="sub-note" data-i18n="compareNote">Honest note: WizTree is faster for raw NTFS MFT scans because it requests administrator privileges; UniGetUI is a dedicated package-manager GUI; BleachBit covers more application-specific cleaners. Cleanup Studio stays asInvoker and combines review-first updates, disk, AI, cleanup and tweaks in one compact app.</p>
       </section>
 
       <section id="faq">
@@ -574,7 +566,7 @@ scoop install cleanup-studio</pre>
 
   <footer>
     <div class="wrap">
-      <span id="footer-ver" data-i18n="footer">Cleanup Studio v2.4.0 · MIT License · Zero Telemetry</span>
+      <span id="footer-ver" data-i18n="footer">Cleanup Studio v2.5.0 · MIT License · Zero Telemetry</span>
       <span>
         <a href="https://github.com/youuma1/cleanup-studio">GitHub</a> ·
         <a href="https://github.com/youuma1/cleanup-studio/releases/latest" data-i18n="footerReleases">Releases</a> ·
@@ -588,28 +580,18 @@ scoop install cleanup-studio</pre>
 
   <script>
     const releaseState = {
-      version: "2.4.0",
-      tag: "v2.4.0",
+      version: "2.5.0",
+      tag: "v2.5.0",
       arch: "x64",
-      hashes: {
-        "Standalone-x64.zip": "1470fc14bc8c366c22dbc224cf07ad7031544edfd616958fa3dc31ff3a483c49",
-        "Standalone-arm64.zip": "4ac67f068a6e37ccc5fadee1c3f56232a471fcd308232f3dd609adf4851d487e"
-      },
-      sizes: {
-        "CleanupStudio-2.4.0-Setup-x64.exe": 48177856,
-        "CleanupStudio-2.4.0-Setup-arm64.exe": 46194301,
-        "Standalone-x64.zip": 47137615,
-        "Standalone-arm64.zip": 45222124,
-        "Lite-x64.zip": 1198141,
-        "Lite-arm64.zip": 1170203
-      }
+      hashes: {},
+      sizes: {}
     };
 
     const ruDict = {
       navFeatures: "Возможности", navDownload: "Скачать", navVerify: "Проверка", navDemo: "Демо",
-      pill: [{ tag: "i", text: "" }, " v2.4.0 · Windows 10/11 · MIT · Ноль телеметрии"],
-      heroTitle: "Узнайте, чем занят ваш диск в Windows",
-      heroLead: "Быстро стройте карту диска на SSD/NVMe, проверяйте обновления из 25 групп источников, находите копии локальных AI-моделей и применяйте обратимые твики Windows — без прав администратора и без телеметрии.",
+      pill: [{ tag: "i", text: "" }, " v2.5.0 · Windows 10/11 · MIT · Ноль телеметрии"],
+      heroTitle: "Узнайте, сколько места реально освободится",
+      heroLead: "Проверьте диски и локальные AI-модели в Windows. Модель на 20 ГБ может освободить 0 Б, если её слои используют другие модели. Перед переносом в карантин проверьте, что можно восстановить.",
       ctaDownload: "Скачать для Windows", ctaDemo: "Попробовать в браузере",
       heroNote: ["Windows x64 и ARM64 · Установщик или портативный ZIP · ", { tag: "a", href: "#faq", text: "Про SmartScreen" }],
       trust1: [{ tag: "b", text: "asInvoker" }, " · без прав администратора"],
@@ -617,24 +599,24 @@ scoop install cleanup-studio</pre>
       trust3: [{ tag: "b", text: "9" }, " встроенных языков"],
       trust4: [{ tag: "b", text: "73" }, " компонента в SBOM"],
       heroTab1: "Обзор", heroTab2: "Disk X-Ray", heroTabUpdates: "Обновления", heroTab3: "AI Radar", heroTab4: "Tweaks 2.0", heroTab5: "Светлая тема",
-      previewNote: "Попробуйте офлайн-демо на синтетических данных: 25 групп источников обновлений, 72 категории очистки, 53 обратимых твика и ноль сетевых запросов.",
+      previewNote: "Попробуйте офлайн-демо на примерах. Проверьте правила для вложенных папок, закрепите снимок автозагрузки и откройте Центр отмены без изменений на компьютере.",
       demoHeading: "Попробуйте сценарий прямо в браузере",
-      demoLead: "Каждая ссылка открывает офлайн-демо Cleanup Studio с готовыми тестовыми данными.",
-      demo1t: "Проверить очистку", demo1d: "Запустите Smart Scan и посмотрите, что попадёт в карантин.",
+      demoLead: "Офлайн-демо использует тестовые данные. Откройте план освобождения места на экране обзора. Некоторые функции ещё не вошли в опубликованную сборку.",
+      demo1t: "Проверить очистку", demo1d: "Сохраните набор категорий и восстановите выбор для проверки.",
       demo2t: "Карта диска", demo2d: "Изучите папки, счётчики файлов и расширения в «Прочее».",
       demo5t: "Центр обновлений", demo5d: "Сравните 20 менеджеров пакетов вместе с Windows Update.",
-      demo3t: "Копии AI-моделей", demo3d: "Проверьте VRAM по GGUF, общие блобы и дубликаты.",
+      demo3t: "Копии AI-моделей", demo3d: "Сравните варианты модели, меняя контекст и точность KV-кэша.",
       demo4t: "Настройки Windows", demo4d: "Изучите значения реестра и мгновенный откат до применения.",
-      dlHeading: "Скачать Cleanup Studio v2.4.0",
+      dlHeading: "Скачать Cleanup Studio v2.5.0",
       dlLead: ["Выберите современный установщик (для текущего пользователя без UAC по умолчанию) или портативный ZIP — распакуйте и запустите ", { tag: "strong", text: "Cleanup Studio.exe" }, ". Всем сборкам нужен Microsoft Edge WebView2 (уже встроен в Windows 11 и актуальную Windows 10)."],
       dlArch: ["Проверить в ", { tag: "strong", text: "Параметры → Система → О системе → Тип системы" }, "."],
-      badgeRec: "Рекомендуется", badgePort: "Без установки", badgeLite: "~1,2 МБ",
+      badgeRec: "Рекомендуется", badgePort: "Без установки", badgeLite: "Компактная сборка",
       cardSetupTitle: "Установщик Windows (Setup)",
       cardSetupDesc: "Мастер Inno Setup 6.7.1 со светлой/тёмной темой, ярлыками «Пуск», установкой без UAC по умолчанию и опцией для всех пользователей.",
       cardStandaloneTitle: "Портативный Standalone ZIP",
       cardStandaloneDesc: "Автономный архив с встроенным .NET 10. Распакуйте в любую папку и запустите Cleanup Studio.exe.",
       cardLiteTitle: "Портативный Lite ZIP",
-      cardLiteDesc: "Полная версия приложения в ~1,2 МБ для ПК, где уже установлен .NET 10 Desktop Runtime.",
+      cardLiteDesc: "Требует установленных .NET 10 Desktop Runtime и WebView2.",
       btnDownloadSetup: "Скачать Setup", btnDownloadZip: "Скачать ZIP", btnDownloadLite: "Скачать Lite",
       package: "Сборка", cpu: "ЦП", notes: "Требования",
       setupNote: "Установщик Inno Setup (для пользователя по умолчанию, опционально для всех).",
@@ -662,28 +644,19 @@ scoop install cleanup-studio</pre>
       feat5: "Спокойные темы Light, Dark, Midnight, Graphite и AMOLED с поддержкой высокой контрастности, а также обзор резервов Windows без прав администратора.",
       titleVault: "Журналируемый карантин, CLI и приватность",
       feat7: ["Проверка ACL с фиксацией дескрипторов, защита от reparse/junction/ADS, восстанавливаемые журналы, read-only CLI (", { tag: "code", text: "--scan-json" }, ", ", { tag: "code", text: "--report" }, ", ", { tag: "code", text: "--apps-json" }, ", ", { tag: "code", text: "--startup-json" }, ") и PNG-карточки без путей."],
-      cmpHeading: "Какой инструмент подходит для вашей задачи?",
-      capability: "Возможность",
-      compareOpen: "Открытый код (MIT) и ноль телеметрии",
-      compareAdmin: ["Работа без прав администратора (", { tag: "code", text: "asInvoker" }, ")"],
-      compareUpdates: "20 источников ПО + Windows Update, драйверы, Defender, WSL, компоненты",
-      compareUpdatesCell: "Да — 25 групп источников", compareUpdatesUni: "Отдельный GUI пакетов",
-      compareDisk: "Карта диска и сравнение снимков",
-      compareDiskWiz: "Быстрее через NTFS MFT", compareDiskWds: "Только карта",
-      compareAi: "Локальные ИИ-модели и граф общих слоёв",
-      compareVault: "Карантин с журналом и откат настроек HKCU",
-      compareVhd: ["Просмотр ", { tag: "code", text: ".vhdx" }, " WSL2 / Docker без записи"],
-      compareLite: "Портативная Lite, SBOM и демо",
-      yes: "Да", closed: "Закрытый код", mft: "Для MFT нужен UAC", partial: "Частично",
-      deleteOnly: "Удаление", limited: "Ограниченно", installerOnly: "Установщик", portable: "Портативная",
-      compareNote: "Честная пометка: WizTree быстрее при прямом чтении NTFS MFT за счёт прав администратора; UniGetUI — специализированный GUI для пакетов; BleachBit покрывает больше чистильщиков программ. Cleanup Studio остаётся asInvoker и объединяет обновления, диск, AI, очистку и твики в одном приложении.",
+      benchHeading: "Замеры на синтетических данных",
+      benchCaption: "Локальная сборка Windows x64",
+      benchCheck: "Проверка", benchResult: "Результат",
+      benchLite: "1 399 219 Б",
+      benchDisk: "40,62 мс первый проход · 30,98 мс тёплая медиана",
+      benchAI: "20 000 моделей · 711,56 мс тёплая медиана",
       faqHeading: "Частые вопросы · SmartScreen и проверка сборок",
       faq1t: "Почему Windows SmartScreen предупреждает при первом запуске?",
       faq1d: ["Cleanup Studio — независимый open-source проект под лицензией MIT. Релизные файлы пока не подписаны Authenticode, поэтому SmartScreen может показать предупреждение. Нажимайте «Подробнее» только после сверки SHA-256 или ", { tag: "a", href: "https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md#verify-release-provenance", text: "GitHub Artifact Attestations" }, "."],
       faq2t: "Как проверить скачанный файл?",
       faq2d: ["Сверьте хеш файла в PowerShell с ", { tag: "a", href: "https://github.com/youuma1/cleanup-studio/releases/latest/download/SHA256SUMS.txt", text: "SHA256SUMS.txt" }, ":"],
       copyCmd: "Скопировать команду",
-      footer: "Cleanup Studio v2.4.0 · Лицензия MIT · Ноль телеметрии",
+      footer: "Cleanup Studio v2.5.0 · Лицензия MIT · Ноль телеметрии",
       footerReleases: "Релизы", footerArch: "Архитектура", footerSecurity: "Безопасность", footerSign: "Подпись кода", footerAudit: "Аудит релиза"
     };
 
@@ -745,7 +718,10 @@ scoop install cleanup-studio</pre>
       if (liteMeta) liteMeta.textContent = liteSize ? `${liteName} · ${liteSize}` : liteName;
 
       const hashBtn = document.getElementById("card-standalone-hash");
-      if (hashBtn) hashBtn.textContent = currentLang === "ru" ? "Копировать SHA-256" : "Copy SHA-256";
+      if (hashBtn) {
+        hashBtn.disabled = !stdHash;
+        hashBtn.textContent = currentLang === "ru" ? "Копировать SHA-256" : "Copy SHA-256";
+      }
       const hashCmd = document.getElementById("hash-cmd");
       if (hashCmd) hashCmd.textContent = `Get-FileHash .\\${stdName} -Algorithm SHA256`;
 
@@ -856,7 +832,7 @@ scoop install cleanup-studio</pre>
       } catch {}
     })();
 
-    // Optional live GitHub Releases API check (HTTPS only; offline & file:// keep static v2.4.0 fallback)
+    // Optional live GitHub Releases API check (HTTPS only; offline & file:// keep static v2.5.0 fallback)
     if (location.protocol === "https:") {
       fetch("https://api.github.com/repos/youuma1/cleanup-studio/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
         .then(r => r.ok ? r.json() : null)

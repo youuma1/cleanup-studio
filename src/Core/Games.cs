@@ -275,7 +275,7 @@ internal sealed class GameLibrary(CancellationToken token=default){
         }catch(Exception e) when(e is not OperationCanceledException){}
         return result;
     }
-    static void ParseSteamLocalConfigLastPlayed(string text,long nowUnix,Dictionary<string,long> dest){
+    internal static void ParseSteamLocalConfigLastPlayed(string text,long nowUnix,Dictionary<string,long> dest){
         int i=0;
         var path=new List<string>(12);
         void Skip(){
@@ -408,6 +408,6 @@ internal sealed class GameLibrary(CancellationToken token=default){
         Detect();
         long gpu=0;
         foreach(var cache in GpuCaches)Read(()=>gpu+=Shader("GPU",cache));
-        return new {games=Games,findings=Findings,gpu,skipped,folders};
+        return new Dictionary<string,object>{["games"]=Games,["findings"]=Findings,["gpu"]=gpu,["skipped"]=skipped,["folders"]=folders};
     }
 }

@@ -1,3 +1,4 @@
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -202,31 +203,31 @@ internal static class SnapshotCli {
         var topFolders=(scan.Root?.Children??[])
             .OrderByDescending(c=>c.TotalBytes)
             .Take(top)
-            .Select((c,i)=>new{
-                name=redact?$"Folder #{i+1}":c.Name,
-                path=MaskFolder(c.FullPath,i,redact),
-                bytes=c.TotalBytes,
-                files=c.FileCount
+            .Select((c,i)=>new JObj{
+                ["name"]=redact?$"Folder #{i+1}":c.Name,
+                ["path"]=MaskFolder(c.FullPath,i,redact),
+                ["bytes"]=c.TotalBytes,
+                ["files"]=c.FileCount
             }).ToArray();
         var topFiles=(scan.TopFiles??[])
             .OrderByDescending(f=>f.SizeBytes)
             .Take(top)
-            .Select((f,i)=>new{
-                name=redact?$"File #{i+1}":f.Name,
-                path=redact?$"File #{i+1}":f.FullPath,
-                bytes=f.SizeBytes,
-                lastWriteUtc=f.LastWriteUtc
+            .Select((f,i)=>new JObj{
+                ["name"]=redact?$"File #{i+1}":f.Name,
+                ["path"]=redact?$"File #{i+1}":f.FullPath,
+                ["bytes"]=f.SizeBytes,
+                ["lastWriteUtc"]=f.LastWriteUtc
             }).ToArray();
-        string json=JsonSerializer.Serialize(new{
-            schemaVersion=2,
-            mode="snapshot.scan",
-            redacted=redact,
-            rootPath=scan.RootPath,
-            totalBytes=scan.Root?.TotalBytes??0,
-            fileCount=scan.Root?.FileCount??0,
-            directoryCount=scan.Root?.DirectoryCount??0,
-            topFolders,
-            topFiles
+        string json=JsonSerializer.Serialize(new JObj{
+            ["schemaVersion"]=2,
+            ["mode"]="snapshot.scan",
+            ["redacted"]=redact,
+            ["rootPath"]=scan.RootPath,
+            ["totalBytes"]=scan.Root?.TotalBytes??0,
+            ["fileCount"]=scan.Root?.FileCount??0,
+            ["directoryCount"]=scan.Root?.DirectoryCount??0,
+            ["topFolders"]=topFolders,
+            ["topFiles"]=topFiles
         });
         return redact?PrivacyPolicy.FilterJson(json):json;
     }
@@ -265,22 +266,22 @@ internal static class SnapshotCli {
     }
 
     static string FormatDiffJson(string root,SnapshotHeader a,SnapshotHeader b,SnapshotDiff diff,int top,bool redact){
-        var changes=diff.Changes.Take(top).Select((c,i)=>new{
-            path=MaskFolder(c.Path,i,redact),
-            deltaBytes=c.Delta,
-            added=c.Added,
-            removed=c.Removed
+        var changes=diff.Changes.Take(top).Select((c,i)=>new JObj{
+            ["path"]=MaskFolder(c.Path,i,redact),
+            ["deltaBytes"]=c.Delta,
+            ["added"]=c.Added,
+            ["removed"]=c.Removed
         }).ToArray();
-        string json=JsonSerializer.Serialize(new{
-            schemaVersion=2,
-            mode="snapshot.diff",
-            redacted=redact,
-            rootPath=root,
-            from=new{id=a.Id,name=MaskSnapName(a,redact),dateUtc=a.Date,bytes=a.Bytes},
-            to=new{id=b.Id,name=MaskSnapName(b,redact),dateUtc=b.Date,bytes=b.Bytes},
-            deltaBytes=diff.Delta,
-            changeCount=diff.Changes.Length,
-            changes
+        string json=JsonSerializer.Serialize(new JObj{
+            ["schemaVersion"]=2,
+            ["mode"]="snapshot.diff",
+            ["redacted"]=redact,
+            ["rootPath"]=root,
+            ["from"]=new JObj{["id"]=a.Id,["name"]=MaskSnapName(a,redact),["dateUtc"]=a.Date,["bytes"]=a.Bytes},
+            ["to"]=new JObj{["id"]=b.Id,["name"]=MaskSnapName(b,redact),["dateUtc"]=b.Date,["bytes"]=b.Bytes},
+            ["deltaBytes"]=diff.Delta,
+            ["changeCount"]=diff.Changes.Length,
+            ["changes"]=changes
         });
         return redact?PrivacyPolicy.FilterJson(json):json;
     }
@@ -308,48 +309,48 @@ internal static class SnapshotCli {
 
     static string FormatAiJson(AiRadarResult ai,bool redact){
         var sharedNodes=ai.BlobGraph?.SharedOrLinkedNodes()??[];
-        var items=ai.Items.Select((x,i)=>new{
-            id=x.Id,
-            platform=x.Platform,
-            kind=x.Kind,
-            format=x.Format,
-            name=MaskAiName(x,i,redact),
-            path=redact?"••••":x.Path,
-            relation=x.RelationKind,
-            logicalBytes=x.LogicalBytes,
-            uniqueBytes=x.UniqueBytes,
-            exclusiveBytes=x.ExclusiveBytes,
-            sharedBlobs=x.SharedBlobCount,
-            files=x.IsDirectory?0:1+(x.Blocks?.Length??0),
-            otherModelRefs=x.OtherModelRefs,
-            linked=x.Linked,
-            reviewable=x.Reviewable,
-            safeReclaimSingleBytes=ai.BlobGraph?.EstimateReclaimable([x.Id])??0
+        var items=ai.Items.Select((x,i)=>new JObj{
+            ["id"]=x.Id,
+            ["platform"]=x.Platform,
+            ["kind"]=x.Kind,
+            ["format"]=x.Format,
+            ["name"]=MaskAiName(x,i,redact),
+            ["path"]=redact?"••••":x.Path,
+            ["relation"]=x.RelationKind,
+            ["logicalBytes"]=x.LogicalBytes,
+            ["uniqueBytes"]=x.UniqueBytes,
+            ["exclusiveBytes"]=x.ExclusiveBytes,
+            ["sharedBlobs"]=x.SharedBlobCount,
+            ["files"]=x.IsDirectory?0:1+(x.Blocks?.Length??0),
+            ["otherModelRefs"]=x.OtherModelRefs,
+            ["linked"]=x.Linked,
+            ["reviewable"]=x.Reviewable,
+            ["safeReclaimSingleBytes"]=ai.BlobGraph?.EstimateReclaimable([x.Id])??0
         }).ToArray();
-        var sharedGraph=sharedNodes.Select((b,i)=>new{
-            key=$"blob-{i+1}",
-            bytes=b.Bytes,
-            linkCount=b.LinkCount,
-            externalLinks=b.ExternalLinkCount,
-            relation=b.RelationKind,
-            modelIds=b.ModelIds
+        var sharedGraph=sharedNodes.Select((b,i)=>new JObj{
+            ["key"]=$"blob-{i+1}",
+            ["bytes"]=b.Bytes,
+            ["linkCount"]=b.LinkCount,
+            ["externalLinks"]=b.ExternalLinkCount,
+            ["relation"]=b.RelationKind,
+            ["modelIds"]=b.ModelIds
         }).ToArray();
-        string json=JsonSerializer.Serialize(new{
-            schemaVersion=2,
-            mode="snapshot.ai-report",
-            redacted=redact,
-            totalModels=ai.TotalModels,
-            logicalBytes=ai.LogicalBytes,
-            totalBytes=ai.TotalBytes,
-            sharedBytes=ai.SharedBytes,
-            duplicateBytes=ai.DuplicateBytes,
-            duplicateGroupCount=ai.DuplicateGroupCount,
-            crossEcosystemDuplicateGroups=ai.CrossEcosystemDuplicateGroups,
-            skipped=ai.Skipped,
-            errors=ai.Errors,
-            activeProcesses=ai.ActiveProcesses,
-            items,
-            sharedBlobs=sharedGraph
+        string json=JsonSerializer.Serialize(new JObj{
+            ["schemaVersion"]=2,
+            ["mode"]="snapshot.ai-report",
+            ["redacted"]=redact,
+            ["totalModels"]=ai.TotalModels,
+            ["logicalBytes"]=ai.LogicalBytes,
+            ["totalBytes"]=ai.TotalBytes,
+            ["sharedBytes"]=ai.SharedBytes,
+            ["duplicateBytes"]=ai.DuplicateBytes,
+            ["duplicateGroupCount"]=ai.DuplicateGroupCount,
+            ["crossEcosystemDuplicateGroups"]=ai.CrossEcosystemDuplicateGroups,
+            ["skipped"]=ai.Skipped,
+            ["errors"]=ai.Errors,
+            ["activeProcesses"]=ai.ActiveProcesses,
+            ["items"]=items,
+            ["sharedBlobs"]=sharedGraph
         });
         return redact?PrivacyPolicy.FilterJson(json):json;
     }

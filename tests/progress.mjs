@@ -8,6 +8,11 @@ for(const [code,values] of Object.entries(translations)){
  assert.deepEqual(decoded,JSON.parse(readFileSync(new URL('../locales/'+code+'.json',import.meta.url))))
 }
 import {readFileSync} from 'node:fs'
+import {memoryEstimate,variants} from '../ui/model-memory.ts'
+assert.deepEqual(['fp16','q8','q4'].map(q=>memoryEstimate(1024,64,2,q).kv),[128,68,36])
+const variant=(quant,arch='llama')=>({kind:'model',name:'Atlas-7B-'+quant+'.gguf',gguf:{quant,arch,paramsLabel:'7B'}})
+assert.equal(variants([variant('Q4_K_M'),variant('Q5_K_M'),variant('Q8_0','other'),{...variant('Q6_K'),partial:true}])[0].length,2)
+assert.equal(variants([variant('Q4_K_M'),variant('Q4_K_M')]).length,0)
 import {searchMatcher} from '../ui/command-search.ts'
 assert(searchMatcher('MANUEL parametres')('Paramètres manuel.pdf'))
 assert(searchMatcher('  ')('設定'))
@@ -150,5 +155,27 @@ import {shortcut} from '../ui/shortcuts.ts'
  }finally{
   if(prevHtml===undefined)delete globalThis.HTMLElement
   else globalThis.HTMLElement=prevHtml
+ }
+}
+
+{
+ const preferred = String.raw`C:\Проекты и тесты`
+ let seed = 0x4c3a102e
+ for (let i=0;i<64;i++) {
+  seed = (Math.imul(seed,1664525)+1013904223)>>>0
+  const rows = Array.from({length:2+seed%9},(_,j)=>({
+   id:String(j),name:`${preferred}${j===0?'':'-older'}\\file${j}.bin`,bytes:10,
+   keep:false,blocked:false,lastWriteUtc:new Date(j*1000).toISOString()
+  }))
+  const group = {hash:String(i),rows}
+  for(const strategy of ['shortest','newest','oldest','folder']){
+   const plan=selectDuplicatesByStrategy([group],strategy,preferred.toUpperCase())
+   assert.equal(plan.ids.length,rows.length-1)
+   assert.ok(!plan.ids.includes(plan.keepers.get(group.hash)))
+   if(strategy==='folder')assert.equal(plan.keepers.get(group.hash),'0')
+   const protectedGroup={...group,rows:[{...rows[0],links:2},...rows.slice(1)]}
+   assert.deepEqual(selectDuplicatesByStrategy([protectedGroup],strategy,preferred).ids,[])
+  }
+  assert.deepEqual(selectDuplicatesByStrategy([group],'folder',preferred+'-missing').ids,[])
  }
 }

@@ -6,6 +6,10 @@ export type DuplicateRow = {
  blocked: boolean
  lastWriteUtc?: string | null
  hasDate?: boolean
+ links?: number
+ hardLinked?: boolean
+ ext?: string | null
+ dimensions?: string | null
 }
 
 export type DuplicateGroup = {
@@ -13,7 +17,11 @@ export type DuplicateGroup = {
  rows: DuplicateRow[]
 }
 
-export type DuplicateStrategy = 'shortest' | 'newest' | 'oldest'
+export type DuplicateStrategy = 'shortest' | 'newest' | 'oldest' | 'folder'
+
+function folderKey(path:string){
+ return path.trim().replaceAll('/','\\').replace(/\\+$/g,'').toLowerCase()
+}
 
 export function parseDuplicateTimestamp(row: Pick<DuplicateRow, 'lastWriteUtc' | 'hasDate'>): number | null {
  if (row.hasDate === false || typeof row.lastWriteUtc !== 'string' || !row.lastWriteUtc.trim()) return null
@@ -35,8 +43,14 @@ export function canAutoPickByDate(groups: readonly DuplicateGroup[] | undefined)
  return eligible.every(g => g.rows.every(r => parseDuplicateTimestamp(r) !== null))
 }
 
-export function chooseDuplicateKeeper(rows: readonly DuplicateRow[], strategy: DuplicateStrategy): DuplicateRow | null {
- if (rows.length < 2 || rows.some(r => r.blocked)) return null
+export function chooseDuplicateKeeper(rows: readonly DuplicateRow[], strategy: DuplicateStrategy, folder=''): DuplicateRow | null {
+ if (rows.length < 2 || rows.some(r => r.blocked||r.hardLinked||(r.links??1)>1)) return null
+ if(strategy==='folder'){
+  const key=folderKey(folder)
+  if(!/^[a-z]:\\/.test(key)&&!/^[a-z]:$/.test(key))return null
+  const matches=rows.filter(row=>folderKey(row.name).startsWith(key+'\\'))
+  return matches.sort((a,b)=>a.name.length-b.name.length||comparePaths(a,b))[0]??null
+ }
  if (strategy === 'shortest') {
   return [...rows].sort((a, b) => (a.name.length - b.name.length) || comparePaths(a, b))[0]
  }
@@ -51,7 +65,8 @@ export function chooseDuplicateKeeper(rows: readonly DuplicateRow[], strategy: D
 
 export function selectDuplicatesByStrategy(
  groups: readonly DuplicateGroup[] | undefined,
- strategy: DuplicateStrategy
+ strategy: DuplicateStrategy,
+ folder=''
 ): { ids: string[]; keepers: Map<string, string>; incompleteDates: boolean } {
  const ids: string[] = []
  const keepers = new Map<string, string>()
@@ -59,7 +74,7 @@ export function selectDuplicatesByStrategy(
  let incompleteDates = false
  for (const g of groups) {
   if (g.rows.some(r => r.blocked) || g.rows.length < 2) continue
-  const keeper = chooseDuplicateKeeper(g.rows, strategy)
+  const keeper = chooseDuplicateKeeper(g.rows, strategy,folder)
   if (!keeper) {
    if (strategy === 'newest' || strategy === 'oldest') incompleteDates = true
    continue

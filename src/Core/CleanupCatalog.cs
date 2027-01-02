@@ -99,102 +99,40 @@ namespace CleanupStudio {
 
     internal static class CleanupCatalog {
         internal static readonly string[] EmptyStrings=[];
-        internal static readonly string[] ChromiumCacheSubdirs=new[]{"Cache","Code Cache","GPUCache"};
+        internal static readonly string[] ChromiumCacheSubdirs=BrowserProfileInspector.ChromiumCacheDirs;
         internal static readonly string[] FirefoxCacheSubdirs=new[]{"cache2"};
         static readonly Regex ChromiumProfileName=new Regex(@"^Profile [0-9]+$",RegexOptions.Compiled);
 
         internal static readonly CleanupCategoryRule[] Rules=new[] {
             // Система (Basic)
-            new CleanupCategoryRule {
-                Id="user-temp-files",
-                Name="Временные файлы пользователя (.tmp, .temp)",
-                Group=CleanupGroups.System,
-                Profile=CleanupProfile.Basic,
-                DefaultChecked=true,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"Temp")},
-                Extensions=new[]{".tmp",".temp"},
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="user-temp-folders",
-                Name="Старые подпапки Temp",
-                Group=CleanupGroups.System,
-                Profile=CleanupProfile.Basic,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"Temp")},
-                Extensions=EmptyStrings,
-                Mode="OldFolders",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="windows-thumbnails",
-                Name="Миниатюры Windows",
-                Group=CleanupGroups.System,
-                Profile=CleanupProfile.Basic,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\Windows\Explorer")},
-                Extensions=EmptyStrings,
-                Mode="Thumbnails",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-crash-dumps",
-                Name="Старые дампы сбоев приложений (.dmp, 30 дней)",
-                Group=CleanupGroups.System,
-                Profile=CleanupProfile.Basic,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"CrashDumps")},
-                Extensions=new[]{".dmp"},
-                Mode="",
-                Days=30
-            },
-            new CleanupCategoryRule {
-                Id="windows-wer-reports",
-                Name="Отчёты об ошибках Windows (WER)",
-                Group=CleanupGroups.System,
-                Profile=CleanupProfile.Basic,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{
+            Rule("user-temp-files", "Временные файлы пользователя (.tmp, .temp)", CleanupGroups.System, CleanupProfile.Basic,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"Temp")},
+                defaultChecked: true,
+                extensions: new[]{".tmp",".temp"}),
+            Rule("user-temp-folders", "Старые подпапки Temp", CleanupGroups.System, CleanupProfile.Basic,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"Temp")},
+                mode: "OldFolders"),
+            Rule("windows-thumbnails", "Миниатюры Windows", CleanupGroups.System, CleanupProfile.Basic,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\Windows\Explorer")},
+                mode: "Thumbnails"),
+            Rule("app-crash-dumps", "Старые дампы сбоев приложений (.dmp, 30 дней)", CleanupGroups.System, CleanupProfile.Basic,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"CrashDumps")},
+                extensions: new[]{".dmp"},
+                days: 30),
+            Rule("windows-wer-reports", "Отчёты об ошибках Windows (WER)", CleanupGroups.System, CleanupProfile.Basic,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\Windows\WER\ReportArchive"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\Windows\WER\ReportQueue")
-                },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="user-temp-logs",
-                Name="Старые журналы Temp (.log, .etl, 14 дней)",
-                Group=CleanupGroups.System,
-                Profile=CleanupProfile.Basic,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"Temp")},
-                Extensions=new[]{".log",".etl"},
-                Mode="",
-                Days=14
-            },
-            new CleanupCategoryRule {
-                Id="windows-inet-cache",
-                Name="Кэш Windows INetCache",
-                Group=CleanupGroups.System,
-                Profile=CleanupProfile.Basic,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{
+                }),
+            Rule("user-temp-logs", "Старые журналы Temp (.log, .etl, 14 дней)", CleanupGroups.System, CleanupProfile.Basic,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"Temp")},
+                extensions: new[]{".log",".etl"},
+                days: 14),
+            Rule("windows-inet-cache", "Кэш Windows INetCache", CleanupGroups.System, CleanupProfile.Basic,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\Windows\INetCache\IE"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\Windows\INetCache\Low\IE")
-                },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
+                }),
 
             // Браузеры (Basic)
             BrowserRule("browser-chrome","Chrome","chrome",CleanupTargetSpec.Chromium(@"Google\Chrome\User Data")),
@@ -203,819 +141,289 @@ namespace CleanupStudio {
             BrowserRule("browser-vivaldi","Vivaldi","vivaldi",CleanupTargetSpec.Chromium(@"Vivaldi\User Data")),
             BrowserRule("browser-yandex","Яндекс Браузер","browser",CleanupTargetSpec.Chromium(@"Yandex\YandexBrowser\User Data")),
             BrowserRule("browser-firefox","Firefox","firefox",CleanupTargetSpec.Firefox(@"Mozilla\Firefox\Profiles")),
-            new CleanupCategoryRule {
-                Id="browser-opera",
-                Name="Opera / Opera GX",
-                Group=CleanupGroups.Browsers,
-                Profile=CleanupProfile.Basic,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"opera"},
-                Targets=new[]{
+            Rule("browser-opera", "Opera / Opera GX", CleanupGroups.Browsers, CleanupProfile.Basic,
+                targets: new[]{
                     CleanupTargetSpec.ChildSubdirs(CleanupRootBase.LocalAppData,"Opera Software","Cache","Code Cache","GPUCache"),
                     CleanupTargetSpec.Chromium(@"Opera Software\Opera Stable"),
                     CleanupTargetSpec.Chromium(@"Opera Software\Opera GX Stable")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="browser-arc",
-                Name="Arc",
-                Group=CleanupGroups.Browsers,
-                Profile=CleanupProfile.Basic,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Arc"},
-                Targets=new[]{
+                blockingProcesses: new[]{"opera"}),
+            Rule("browser-arc", "Arc", CleanupGroups.Browsers, CleanupProfile.Basic,
+                targets: new[]{
                     CleanupTargetSpec.Chromium(@"Packages\TheBrowserCompany.Arc_ttt1ap7aakyb4\LocalCache\Local\Arc\User Data"),
                     CleanupTargetSpec.Chromium(@"Arc\User Data")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
+                blockingProcesses: new[]{"Arc"}),
             BrowserRule("browser-zen","Zen Browser","zen",CleanupTargetSpec.Firefox(@"zen\Profiles")),
             BrowserRule("browser-librewolf","LibreWolf","librewolf",CleanupTargetSpec.Firefox(@"LibreWolf\Profiles")),
 
             // Графика и игры (GamerMedia)
-            new CleanupCategoryRule {
-                Id="gpu-directx-shaders",
-                Name="Кэш шейдеров DirectX",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"D3DSCache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="gpu-nvidia-shaders",
-                Name="Кэш шейдеров NVIDIA",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{
+            Rule("gpu-directx-shaders", "Кэш шейдеров DirectX", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"D3DSCache")}),
+            Rule("gpu-nvidia-shaders", "Кэш шейдеров NVIDIA", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NVIDIA\DXCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NVIDIA\GLCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NVIDIA\OptixCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NVIDIA Corporation\NV_Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@"AppData\LocalLow\NVIDIA\PerDriverVersion\DXCache")
-                },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="gpu-amd-shaders",
-                Name="Кэш шейдеров AMD",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{
+                }),
+            Rule("gpu-amd-shaders", "Кэш шейдеров AMD", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"AMD\DxCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"AMD\GLCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"AMD\DxcCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"AMD\VkCache")
-                },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="game-steam-cache",
-                Name="Кэш Steam",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"steam","steamwebhelper"},
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Steam\htmlcache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="game-epic-webcache",
-                Name="Кэш Epic Games Launcher",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"EpicGamesLauncher"},
-                Targets=new[]{
+                }),
+            Rule("game-steam-cache", "Кэш Steam", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Steam\htmlcache")},
+                blockingProcesses: new[]{"steam","steamwebhelper"}),
+            Rule("game-epic-webcache", "Кэш Epic Games Launcher", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.WildcardChild(CleanupRootBase.LocalAppData,@"EpicGamesLauncher\Saved","webcache*"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"EpicGamesLauncher\Saved\Logs")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="gpu-intel-shaders",
-                Name="Кэш шейдеров Intel",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{
+                blockingProcesses: new[]{"EpicGamesLauncher"}),
+            Rule("gpu-intel-shaders", "Кэш шейдеров Intel", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Intel\ShaderCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Intel\D3DSCache")
-                },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="game-battlenet-cache",
-                Name="Кэш Battle.net",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Battle.net"},
-                Targets=new[]{
+                }),
+            Rule("game-battlenet-cache", "Кэш Battle.net", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Battle.net\BrowserCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Battle.net\Cache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="game-ea-cache",
-                Name="Кэш EA App",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"EADesktop"},
-                Targets=new[]{
+                blockingProcesses: new[]{"Battle.net"}),
+            Rule("game-ea-cache", "Кэш EA App", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Electronic Arts\EA Desktop\cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Electronic Arts\EA Desktop\CEF\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Electronic Arts\EA Desktop\Logs")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="game-ubisoft-cache",
-                Name="Кэш Ubisoft Connect",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"upc"},
-                Targets=new[]{
+                blockingProcesses: new[]{"EADesktop"}),
+            Rule("game-ubisoft-cache", "Кэш Ubisoft Connect", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Ubisoft Game Launcher\cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Ubisoft Game Launcher\logs")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="game-gog-cache",
-                Name="Кэш GOG Galaxy",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"GalaxyClient"},
-                Targets=new[]{
+                blockingProcesses: new[]{"upc"}),
+            Rule("game-gog-cache", "Кэш GOG Galaxy", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"GOG.com\Galaxy\webcache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"GOG.com\Galaxy\Cache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="media-obs-logs",
-                Name="Старые логи OBS Studio (> 14 дней)",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"obs64","obs32"},
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"obs-studio\logs")},
-                Extensions=new[]{".txt",".log"},
-                Mode="",
-                Days=14
-            },
-            new CleanupCategoryRule {
-                Id="media-adobe-cache",
-                Name="Adobe Media Cache",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{
+                blockingProcesses: new[]{"GalaxyClient"}),
+            Rule("media-obs-logs", "Старые логи OBS Studio (> 14 дней)", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"obs-studio\logs")},
+                blockingProcesses: new[]{"obs64","obs32"},
+                extensions: new[]{".txt",".log"},
+                days: 14),
+            Rule("media-adobe-cache", "Adobe Media Cache", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Adobe\Common\Media Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Adobe\Common\Media Cache Files")
-                },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="media-blender-cache",
-                Name="Blender Cache",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"blender"},
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Blender Foundation\Blender\Cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="media-capcut-cache",
-                Name="CapCut Cache",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"CapCut"},
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"CapCut\User Data\Cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="game-roblox-cache",
-                Name="Roblox Cache",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"RobloxPlayerBeta"},
-                Targets=new[]{
+                }),
+            Rule("media-blender-cache", "Blender Cache", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Blender Foundation\Blender\Cache")},
+                blockingProcesses: new[]{"blender"}),
+            Rule("media-capcut-cache", "CapCut Cache", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"CapCut\User Data\Cache")},
+                blockingProcesses: new[]{"CapCut"}),
+            Rule("game-roblox-cache", "Roblox Cache", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Roblox\Downloads"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Roblox\logs")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="game-riot-cache",
-                Name="Riot Client Cache",
-                Group=CleanupGroups.GraphicsAndGames,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"RiotClientServices"},
-                Targets=new[]{
+                blockingProcesses: new[]{"RobloxPlayerBeta"}),
+            Rule("game-riot-cache", "Riot Client Cache", CleanupGroups.GraphicsAndGames, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Riot Games\Riot Client\Logs"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Riot Games\Riot Client\Data\Cache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
+                blockingProcesses: new[]{"RiotClientServices"}),
 
             // Мессенджеры и медиа (GamerMedia)
-            new CleanupCategoryRule {
-                Id="app-discord-cache",
-                Name="Discord",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Discord"},
-                Targets=new[]{
+            Rule("app-discord-cache", "Discord", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discord\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discord\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discord\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-discord-ptb-cache",
-                Name="Discord PTB",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"DiscordPTB"},
-                Targets=new[]{
+                blockingProcesses: new[]{"Discord"}),
+            Rule("app-discord-ptb-cache", "Discord PTB", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordptb\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordptb\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordptb\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-telegram-cache",
-                Name="Кэш Telegram Desktop",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Telegram"},
-                Targets=new[]{
+                blockingProcesses: new[]{"DiscordPTB"}),
+            Rule("app-telegram-cache", "Кэш Telegram Desktop", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Telegram Desktop\tdata\user_data\cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Telegram Desktop\tdata\user_data\media_cache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-spotify-cache",
-                Name="Кэш Spotify",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Spotify"},
-                Targets=new[]{
+                blockingProcesses: new[]{"Telegram"}),
+            Rule("app-spotify-cache", "Кэш Spotify", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Spotify\Data"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Spotify\Storage")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-webview2-cache",
-                Name="Кэш Microsoft Edge WebView2",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{
+                blockingProcesses: new[]{"Spotify"}),
+            Rule("app-webview2-cache", "Кэш Microsoft Edge WebView2", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\EdgeWebView\User Data\Default\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\EdgeWebView\User Data\Default\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Microsoft\EdgeWebView\User Data\Default\GPUCache")
-                },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-slack-cache",
-                Name="Slack",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"slack"},
-                Targets=new[]{
+                }),
+            Rule("app-slack-cache", "Slack", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Slack\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Slack\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Slack\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-msteams-cache",
-                Name="Microsoft Teams (MSIX)",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"ms-teams"},
-                Targets=new[]{
+                blockingProcesses: new[]{"slack"}),
+            Rule("app-msteams-cache", "Microsoft Teams (MSIX)", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Packages\MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams\EBWebView\Default\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-notion-cache",
-                Name="Notion",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Notion"},
-                Targets=new[]{
+                blockingProcesses: new[]{"ms-teams"}),
+            Rule("app-notion-cache", "Notion", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Notion\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Notion\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Notion\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-figma-cache",
-                Name="Figma",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Figma"},
-                Targets=new[]{
+                blockingProcesses: new[]{"Notion"}),
+            Rule("app-figma-cache", "Figma", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Figma\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Figma\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Figma\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-obsidian-cache",
-                Name="Obsidian",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"obsidian"},
-                Targets=new[]{
+                blockingProcesses: new[]{"Figma"}),
+            Rule("app-obsidian-cache", "Obsidian", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"obsidian\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"obsidian\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"obsidian\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-claude-cache",
-                Name="Claude Desktop",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Claude"},
-                Targets=new[]{
+                blockingProcesses: new[]{"obsidian"}),
+            Rule("app-claude-cache", "Claude Desktop", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Claude\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Claude\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Claude\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-discord-canary-cache",
-                Name="Discord Canary",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"DiscordCanary"},
-                Targets=new[]{
+                blockingProcesses: new[]{"Claude"}),
+            Rule("app-discord-canary-cache", "Discord Canary", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordcanary\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordcanary\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"discordcanary\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-zoom-cache",
-                Name="Zoom",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Zoom"},
-                Targets=new[]{
+                blockingProcesses: new[]{"DiscordCanary"}),
+            Rule("app-zoom-cache", "Zoom", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Zoom\logs"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Zoom\data\WebviewCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="app-viber-cache",
-                Name="Viber",
-                Group=CleanupGroups.MessengersAndMedia,
-                Profile=CleanupProfile.GamerMedia,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Viber"},
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"ViberPC\cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
+                blockingProcesses: new[]{"Zoom"}),
+            Rule("app-viber-cache", "Viber", CleanupGroups.MessengersAndMedia, CleanupProfile.GamerMedia,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"ViberPC\cache")},
+                blockingProcesses: new[]{"Viber"}),
 
             // Разработка (Developer)
-            new CleanupCategoryRule {
-                Id="dev-vscode-cache",
-                Name="Visual Studio Code",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Code"},
-                Targets=new[]{
+            Rule("dev-vscode-cache", "Visual Studio Code", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code\CachedData"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code\GPUCache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code\Code Cache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-vscode-insiders-cache",
-                Name="VS Code Insiders",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Code - Insiders"},
-                Targets=new[]{
+                blockingProcesses: new[]{"Code"}),
+            Rule("dev-vscode-insiders-cache", "VS Code Insiders", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code - Insiders\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code - Insiders\CachedData"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code - Insiders\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Code - Insiders\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-npm-cache",
-                Name="Кэш npm",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{
+                blockingProcesses: new[]{"Code - Insiders"}),
+            Rule("dev-npm-cache", "Кэш npm", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"npm-cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,"npm-cache")
-                },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-pip-cache",
-                Name="Кэш pip",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"pip\Cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-nuget-cache",
-                Name="Кэш NuGet (HTTP/v3)",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{
+                }),
+            Rule("dev-pip-cache", "Кэш pip", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"pip\Cache")}),
+            Rule("dev-nuget-cache", "Кэш NuGet (HTTP/v3)", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NuGet\v3-cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"NuGet\plugins-cache")
-                },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-jetbrains-cache",
-                Name="Кэш и логи JetBrains",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.ChildSubdirs(CleanupRootBase.LocalAppData,"JetBrains","caches","log")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-uv-cache",
-                Name="Кэш uv",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"uv\cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-pnpm-cache",
-                Name="Кэш pnpm",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"pnpm-cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-yarn-cache",
-                Name="Кэш Yarn",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Yarn\Cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-bun-cache",
-                Name="Кэш Bun",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".bun\install\cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-go-build-cache",
-                Name="Кэш сборок Go",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"go-build")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-cargo-cache",
-                Name="Кэш реестра Cargo",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".cargo\registry\cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-gradle-cache",
-                Name="Кэш Gradle",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".gradle\caches")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-cursor-cache",
-                Name="Cursor",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Cursor"},
-                Targets=new[]{
+                }),
+            Rule("dev-jetbrains-cache", "Кэш и логи JetBrains", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.ChildSubdirs(CleanupRootBase.LocalAppData,"JetBrains","caches","log")}),
+            Rule("dev-uv-cache", "Кэш uv", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"uv\cache")}),
+            Rule("dev-pnpm-cache", "Кэш pnpm", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"pnpm-cache")}),
+            Rule("dev-yarn-cache", "Кэш Yarn", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Yarn\Cache")}),
+            Rule("dev-bun-cache", "Кэш Bun", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".bun\install\cache")}),
+            Rule("dev-go-build-cache", "Кэш сборок Go", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"go-build")}),
+            Rule("dev-cargo-cache", "Кэш реестра Cargo", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".cargo\registry\cache")}),
+            Rule("dev-gradle-cache", "Кэш Gradle", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".gradle\caches")}),
+            Rule("dev-cursor-cache", "Cursor", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Cursor\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Cursor\CachedData"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Cursor\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Cursor\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-windsurf-cache",
-                Name="Windsurf",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"Windsurf"},
-                Targets=new[]{
+                blockingProcesses: new[]{"Cursor"}),
+            Rule("dev-windsurf-cache", "Windsurf", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Windsurf\Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Windsurf\CachedData"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Windsurf\Code Cache"),
                     CleanupTargetSpec.Static(CleanupRootBase.RoamingAppData,@"Windsurf\GPUCache")
                 },
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-ruff-cache",
-                Name="Кэш Ruff",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"ruff\cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-poetry-cache",
-                Name="Кэш Poetry",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"pypoetry\Cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-vs-component-cache",
-                Name="Visual Studio ComponentModelCache",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=new[]{"devenv"},
-                Targets=new[]{CleanupTargetSpec.ChildSubdirs(CleanupRootBase.LocalAppData,@"Microsoft\VisualStudio","ComponentModelCache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-maven-cache",
-                Name="Maven Repository Cache",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".m2\repository")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-playwright-cache",
-                Name="Playwright Browsers Cache",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"ms-playwright")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-deno-cache",
-                Name="Deno Cache",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"deno")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-flutter-pub-cache",
-                Name="Flutter / Dart Pub Cache",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Pub\Cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-conda-pkgs-cache",
-                Name="Conda Packages Cache",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".conda\pkgs")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-sccache-cache",
-                Name="sccache Compiler Cache",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Mozilla\sccache\cache")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            },
-            new CleanupCategoryRule {
-                Id="dev-composer-cache",
-                Name="PHP Composer Cache",
-                Group=CleanupGroups.Development,
-                Profile=CleanupProfile.Developer,
-                DefaultChecked=false,
-                BlockingProcesses=EmptyStrings,
-                Targets=new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Composer\files")},
-                Extensions=EmptyStrings,
-                Mode="",
-                Days=7
-            }
+                blockingProcesses: new[]{"Windsurf"}),
+            Rule("dev-ruff-cache", "Кэш Ruff", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"ruff\cache")}),
+            Rule("dev-poetry-cache", "Кэш Poetry", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"pypoetry\Cache")}),
+            Rule("dev-vs-component-cache", "Visual Studio ComponentModelCache", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.ChildSubdirs(CleanupRootBase.LocalAppData,@"Microsoft\VisualStudio","ComponentModelCache")},
+                blockingProcesses: new[]{"devenv"}),
+            Rule("dev-maven-cache", "Maven Repository Cache", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".m2\repository")}),
+            Rule("dev-playwright-cache", "Playwright Browsers Cache", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"ms-playwright")}),
+            Rule("dev-deno-cache", "Deno Cache", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,"deno")}),
+            Rule("dev-flutter-pub-cache", "Flutter / Dart Pub Cache", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Pub\Cache")}),
+            Rule("dev-conda-pkgs-cache", "Conda Packages Cache", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.UserProfile,@".conda\pkgs")}),
+            Rule("dev-sccache-cache", "sccache Compiler Cache", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Mozilla\sccache\cache")}),
+            Rule("dev-composer-cache", "PHP Composer Cache", CleanupGroups.Development, CleanupProfile.Developer,
+                targets: new[]{CleanupTargetSpec.Static(CleanupRootBase.LocalAppData,@"Composer\files")})
+        };
+
+        static CleanupCategoryRule Rule(string id,string name,string group,CleanupProfile profile,
+            CleanupTargetSpec[] targets,bool defaultChecked=false,string[] blockingProcesses=null,
+            string[] extensions=null,string mode="",int days=7)=>new() {
+            Id=id,Name=name,Group=group,Profile=profile,DefaultChecked=defaultChecked,
+            BlockingProcesses=blockingProcesses??EmptyStrings,Targets=targets,Extensions=extensions??EmptyStrings,Mode=mode,Days=days
         };
 
         static CleanupCategoryRule BrowserRule(string id,string name,string process,CleanupTargetSpec target) {
@@ -1042,7 +450,8 @@ namespace CleanupStudio {
                 return ruleProfile==CleanupProfile.Basic || ruleProfile==CleanupProfile.Developer;
             return false;
         }
-
+
+
 
         internal static bool MatchesWildcard(string name,string pattern) {
             if(String.IsNullOrEmpty(name) || String.IsNullOrEmpty(pattern))return false;

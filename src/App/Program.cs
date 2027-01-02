@@ -11,6 +11,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Runtime.InteropServices;
 
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 namespace CleanupStudio;
 
@@ -27,7 +28,7 @@ internal static class Program {
     internal static double Age=>(DateTime.UtcNow-Started).TotalMilliseconds;
     internal static int? Preflight(string[] args,Func<bool> isElevated) {
         // Only exact, side-effect-free requests may bypass the UI guard.
-        if(args is ["--version"] or ["--help"])return Cli.Run(args);
+        if(args is ["--version"] or ["--help"]||args.FirstOrDefault()=="--sig-check")return Cli.Run(args);
         if(args.Length==3&&args[0]=="--system-action"&&SystemUpdates.IsValidAction(args[1],args[2]))
             return SystemUpdates.RunAction(args,isElevated);
         Init=Age; Timing=args is ["--timing"] or ["--visible-timing"];
@@ -57,6 +58,12 @@ internal static class Program {
         }
         if(args.FirstOrDefault()=="--apply-update")return UpdateSwap.Run(args);
         if(args.FirstOrDefault()=="--cleanup-update")return UpdateSwap.CleanupHelper(args);
+        if(args.Contains("--audit-export")){
+            // Resolve portable storage without creating Data or running a write probe.
+            if(args.Contains("--portable")||File.Exists(Path.Combine(AppContext.BaseDirectory,"portable.marker")))
+                AppSettings.ConfigurePortable(Path.Combine(AppContext.BaseDirectory,"Data"),Workflow.Local);
+            return Cli.Run(args.Where(a=>a!="--portable").ToArray());
+        }
         AppSettings.TryActivatePortable(AppContext.BaseDirectory,args.Contains("--portable"),Workflow.Local,out _);
         args=args.Where(a=>a!="--portable").ToArray();
         string rolledBackUpdateId=null;
@@ -320,7 +327,19 @@ internal sealed partial class Shell:NativeWindow {
                     visible=DwmFlush()==0&&IsWindowVisible(Handle)&&controller.IsVisible&&!minimized;
                 }catch(Exception ex) when(ex is COMException or InvalidOperationException or ObjectDisposedException){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
             }
-            Console.WriteLine(JsonSerializer.Serialize(new {visible,readyAt,init=Program.Init,shell=shown-Program.Init,webview=created-shown,webviewEnv=envCreated-shown,webviewController=created-envCreated,html=html-created,content=content-created,script=script-created,document=mounted-created,mount=readyAt-mounted,total=Program.Age}));
+            Console.WriteLine(JsonSerializer.Serialize(new JObj{["visible"]=visible,
+            ["readyAt"]=readyAt,
+            ["init"]=Program.Init,
+            ["shell"]=shown-Program.Init,
+            ["webview"]=created-shown,
+            ["webviewEnv"]=envCreated-shown,
+            ["webviewController"]=created-envCreated,
+            ["html"]=html-created,
+            ["content"]=content-created,
+            ["script"]=script-created,
+            ["document"]=mounted-created,
+            ["mount"]=readyAt-mounted,
+            ["total"]=Program.Age}));
             SynchronizationContext.Current?.Post(_=>DestroyHandle(),null);return;
         }
         controller.IsVisible=!minimized;
@@ -354,7 +373,7 @@ internal sealed partial class Shell:NativeWindow {
         for(int y=r.Y;y<r.Y+80;y+=4)
             for(int x=r.Width-300;x<r.Width;x+=6)hits.Add(Hit(x,y));
         for(int x=r.X;x<r.X+15;x++)hits.Add(Hit(x,(r.Y+r.Height)/2));
-        _=ProbeAsync(new {ms,hr,mica,hits});
+        _=ProbeAsync(new JObj{["ms"]=ms,["hr"]=hr,["mica"]=mica,["hits"]=hits});
     }
     async Task Sample(){
         if(sampling || minimized || closing)return;

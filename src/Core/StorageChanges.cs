@@ -7,36 +7,35 @@ using System.Text.Json;
 
 namespace CleanupStudio;
 
-internal sealed record StorageChangeEntry(
-    string Path,
-    string Name,
-    long CurrentBytes,
-    long PreviousBytes,
-    long DeltaBytes,
-    string Kind
-);
+internal sealed record StorageChangeEntry(string Path,string Name,long CurrentBytes,long PreviousBytes,long DeltaBytes,string Kind);
 
-internal sealed record StorageChangeReport(
-    string Status,
-    string Mode,
-    string[] AvailableModes,
-    string RootPath,
-    DateTime? LatestUtc,
-    DateTime? BaselineUtc,
-    long LatestTotalBytes,
-    long BaselineTotalBytes,
-    long LogicalDeltaBytes,
-    long? VolumeFreeDeltaBytes,
-    long QuarantineBytes,
-    long? QuarantineCount,
-    long OtherDeltaBytes,
-    StorageChangeEntry[] Grown,
-    StorageChangeEntry[] NewFolders,
-    StorageChangeEntry[] RemovedFolders,
-    StorageChangeEntry[] Shrunk=null
-);
+internal sealed record StorageChangeReport(string Status,string Mode,string[] AvailableModes,string RootPath,DateTime? LatestUtc,DateTime? BaselineUtc,long LatestTotalBytes,long BaselineTotalBytes,long LogicalDeltaBytes,long? VolumeFreeDeltaBytes,long QuarantineBytes,long? QuarantineCount,long OtherDeltaBytes,StorageChangeEntry[] Grown,StorageChangeEntry[] NewFolders,StorageChangeEntry[] RemovedFolders,StorageChangeEntry[] Shrunk=null);
+
+internal sealed class FolderGrowthTrend(string path,string name,long deltaBytes,long bytesPerWeek,double spanDays,bool shortSpan){
+    [System.Text.Json.Serialization.JsonPropertyName("path")] public string Path=>path;
+    [System.Text.Json.Serialization.JsonPropertyName("name")] public string Name=>name;
+    [System.Text.Json.Serialization.JsonPropertyName("deltaBytes")] public long DeltaBytes=>deltaBytes;
+    [System.Text.Json.Serialization.JsonPropertyName("bytesPerWeek")] public long BytesPerWeek=>bytesPerWeek;
+    [System.Text.Json.Serialization.JsonPropertyName("spanDays")] public double SpanDays=>spanDays;
+    [System.Text.Json.Serialization.JsonPropertyName("shortSpan")] public bool ShortSpan=>shortSpan;
+}
 
 internal static class StorageChanges {
+    internal static FolderGrowthTrend[] ComputeGrowthTrends(StorageChangeReport report,int limit=10){
+        if(report==null||report.Grown==null||report.Grown.Length==0||!report.LatestUtc.HasValue||!report.BaselineUtc.HasValue)
+            return [];
+        double spanDays=Math.Max(0.0,(report.LatestUtc.Value-report.BaselineUtc.Value).TotalDays);
+        bool shortSpan=spanDays<3.0;
+        double effectiveDays=Math.Max(0.25,spanDays);
+        var list=new List<FolderGrowthTrend>();
+        foreach(var g in report.Grown.OrderByDescending(x=>x.DeltaBytes)){
+            if(g.DeltaBytes<=0)continue;
+            long perWeek=(long)Math.Min(long.MaxValue,Math.Round(g.DeltaBytes*(7.0/effectiveDays)));
+            list.Add(new FolderGrowthTrend(g.Path,g.Name,g.DeltaBytes,perWeek,Math.Round(spanDays,2),shortSpan));
+            if(list.Count>=Math.Max(1,limit))break;
+        }
+        return list.ToArray();
+    }
     const int MaxHistoryBytes=6*1024*1024;
     const int MaxSnapshotBytes=2*1024*1024;
     const int MaxEntriesPerGroup=25;

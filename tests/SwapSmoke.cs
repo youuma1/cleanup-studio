@@ -50,7 +50,7 @@ internal static class SwapSmoke {
 
     static void Scenario(string mode){
         Guid id=Guid.NewGuid();
-        string root=Path.Combine(Path.GetTempPath(),"Проверка обновления "+id.ToString("N"));
+        string root=Path.Combine(Path.GetTempPath(),"Тест (папка) v2.4 "+id.ToString("N"));
         FileGuard.CreateSettingsDirectory(root);
         string target=Path.Combine(root,UpdatePackage.Executable);
         string stage=UpdateSwap.Stage(target,id),helper=UpdateSwap.Temp(id);

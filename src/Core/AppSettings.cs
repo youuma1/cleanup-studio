@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 
 using System.IO;
 using System.Text;
@@ -34,6 +35,7 @@ namespace CleanupStudio {
             public int? Height {get;set;}
             public bool Maximized {get;set;}
             public string CleanupProfile {get;set;}
+            public string[][] Selections {get;set;}=[[],[],[],[]];
             public bool CheckUpdatesOnStartup {get;set;}
             public long LastUpdateCheckUtc {get;set;}
             public bool MinimizeToTray {get;set;}
@@ -157,6 +159,11 @@ namespace CleanupStudio {
             }
         }
 
+        internal static bool ValidSelection(string[] ids,int index) =>
+            ids!=null && ids.Length<=CleanupCatalog.Rules.Length &&
+            ids.Distinct(StringComparer.Ordinal).Count()==ids.Length &&
+            ids.All(id=>CleanupCatalog.Rules.Any(r=>r.Id==id&&CleanupCatalog.MatchesProfile(r.Profile,(CleanupProfile)index)));
+
         internal static SettingsData Normalize(SettingsData source) {
             var data=source??Defaults();
             var normalized=new SettingsData {
@@ -168,6 +175,8 @@ namespace CleanupStudio {
                 ThemeMode=data.ThemeMode is "Midnight" or "Graphite" or "AMOLED"?data.ThemeMode:FormatThemeMode(ParseThemeMode(data.ThemeMode)),
                 UseSystemAccent=data.UseSystemAccent,
                 Maximized=data.Maximized,
+                Selections=Enumerable.Range(0,4).Select(i=>data.Selections is {Length:4} &&
+                    ValidSelection(data.Selections[i],i)?data.Selections[i].ToArray():Array.Empty<string>()).ToArray(),
                 CleanupProfile=FormatCleanupProfile(ParseCleanupProfile(data.CleanupProfile)),
                 CheckUpdatesOnStartup=data.CheckUpdatesOnStartup,LastUpdateCheckUtc=data.LastUpdateCheckUtc,
                 MinimizeToTray=data.MinimizeToTray,
@@ -195,16 +204,20 @@ namespace CleanupStudio {
                 return null;
             }
         }
-        internal static void WriteText(string output,string text,Encoding encoding,FileGuard.VerifiedRead existing,bool settings=false) {
+        internal static void WriteText(string output,string text,Encoding encoding,FileGuard.VerifiedRead existing,bool settings=false)=>
+            WriteFile(output,stream=>{
+                using var writer=new StreamWriter(stream,encoding,4096,true);
+                writer.Write(text);
+            },existing,settings);
+
+        internal static void WriteFile(string output,Action<FileStream> write,FileGuard.VerifiedRead existing,bool settings) {
             if(!FileGuard.IsAbsoluteDrivePath(output))throw new IOException("Ожидался обычный путь к JSON-файлу.");
             var path=Path.GetFullPath(output);
             using(FileGuard.HoldDirectory(Path.GetDirectoryName(path))) {
                 var temporary=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".tmp");
                 try {
-                    using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-                    using(var writer=new StreamWriter(stream,encoding,4096,true)) {
-                        writer.Write(text);
-                        writer.Flush();
+                    using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                        write(stream);
                         stream.Flush(true);
                     }
                     if(settings)FileGuard.PublishSettingsFile(temporary,path,existing);

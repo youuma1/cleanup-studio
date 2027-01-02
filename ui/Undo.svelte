@@ -1,15 +1,15 @@
 <script lang="ts">
- import {onMount} from 'svelte'
+ import {onMount,tick} from 'svelte'
  import {History,RefreshCw,Undo2} from '@lucide/svelte'
  import {call} from './rpc'
  import {searchMatcher} from './command-search'
  import Illustration from './Illustration.svelte'
- let {privacy,badge,busy=$bindable(),onNavigate}:{privacy:boolean,badge:()=>Promise<void>,busy:string,onNavigate?:(next:string)=>void}=$props()
- type Entry={id:string,name:string,utc:string,kind:'startup'|'vault'|'tweak',enabled?:boolean,conflict?:boolean}
+ let {privacy,badge,busy=$bindable(),onNavigate,target}:{privacy:boolean,badge:()=>Promise<void>,busy:string,target?:string,onNavigate?:(next:string)=>void}=$props()
+ type Entry={id:string,name:string,utc:string,kind:string,enabled:boolean|null,conflict:boolean,undoKey:string|null}
  let loaded=$state(false)
  let rows=$state.raw<Entry[]>([]),filter=$state(''),query=$state(''),status=$state(''),refreshError=$state(false)
  import {t} from './locale.svelte'
- const labels=$derived({startup:t('Startup'),vault:t('Quarantine'),tweak:t('Registry')})
+ const labels:Record<string,string>=$derived({reg:t('Registry backups'),reloc:t('Relocated models'),history:t('History'),startup:t('Startup'),vault:t('Quarantine'),tweak:t('Registry')})
  $effect(()=>{if(privacy)query=''})
  let visible=$derived.by(()=>{
   const term=privacy?'':query
@@ -34,6 +34,19 @@
      }
      try{
        rows=await call<Entry[]>('hub.list',{tab:'undo',unknown:false});loaded=true
+       if(target&&!id){
+         filter=query=''
+         const index=rows.findIndex(row=>row.undoKey===target)
+         if(index<0)status=t('Entry was already removed or restored externally. List refreshed.')
+         else {
+           await tick()
+           offset=Math.floor(index/pageSize)*pageSize
+           await tick()
+           const row=linkedRow
+           row?.scrollIntoView({block:'center'})
+           row?.focus({preventScroll:true})
+         }
+       }
      }catch{
        rows=[]
        if(status)refreshError=true
@@ -41,6 +54,7 @@
      }
    }catch{status=t('Check the current state and refresh with F5.')}finally{busy=''}
  }
+ let linkedRow:HTMLDivElement|undefined
  onMount(()=>{void refresh()})
 </script>
 <div class="heading"><h1><History/>{t('Undo Center')}</h1>
@@ -68,11 +82,12 @@
 {/if}
 {#each visible.slice(offset,offset+pageSize) as x (x.id)}
  {const tone=$derived(x.kind==='vault'?'var(--c-emerald)':x.kind==='tweak'?'var(--c-violet)':'var(--c-sky)')}
- <div class="tl-item">
+ <div class={['tl-item',{linked:!!target&&x.undoKey===target}]} tabindex="-1"
+   data-linked-undo={target&&x.undoKey===target?true:undefined} {@attach node=>{if(target&&x.undoKey===target)linkedRow=node}}>
   <span class="tl-dot" style:--tone={tone} aria-hidden="true"></span>
   <article><div><small><span class="pill-badge" style:--tone={tone}>{labels[x.kind]}</span> · {new Date(x.utc).toLocaleString(document.documentElement.lang)}{#if x.kind==='startup'} · {x.enabled?t('Enabled'):t('Disabled')}{/if}{#if x.conflict} · {t('Modified externally')}{/if}</small>
   <b>{privacy&&x.kind!=='tweak'?'••••':x.name}</b></div>
-  <button disabled={!!busy} onclick={()=>refresh(x.id)}><Undo2/>{t('Undo')}</button></article>
+  {#if x.kind==='history'}<small>{t('Read only')}</small>{:else}<button disabled={!!busy} onclick={()=>refresh(x.id)}><Undo2/>{t('Undo')}</button>{/if}</article>
  </div>
 {/each}
 </div>
@@ -84,6 +99,7 @@
  {/if}
 {/if}{/if}
 <style>
+ .segmented{flex-wrap:wrap;max-width:100%}
  .heading h1{display:inline-flex;align-items:center;gap:10px}
  .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
  .controls input[type=search]{padding:7px 12px;border:1px solid var(--hairline);border-radius:10px;color:inherit;background:var(--surface-recessed);min-width:140px}
@@ -92,6 +108,7 @@
  .timeline{position:relative;display:flex;flex-direction:column;gap:10px;padding-left:22px}
  .timeline::before{content:'';position:absolute;left:7px;top:14px;bottom:14px;width:2px;background:var(--hairline);border-radius:99px}
  .tl-item{position:relative}
+ .tl-item.linked{outline:2px solid var(--ink);border-radius:12px}
  .tl-dot{position:absolute;left:-20px;top:24px;width:12px;height:12px;border-radius:50%;background:var(--tone,var(--mint));box-shadow:0 0 0 4px color-mix(in srgb,var(--tone,var(--mint)) 20%,var(--bg))}
  article{display:flex;align-items:center;justify-content:space-between;gap:12px;overflow-wrap:anywhere;padding:16px 20px}
  .tl-item article b{display:block;margin-top:6px;font-size:15px}

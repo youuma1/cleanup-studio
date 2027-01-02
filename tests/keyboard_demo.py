@@ -81,6 +81,16 @@ with sync_playwright() as pw:
         for key in ['Dashboard','Cleanup','Disk Space','AI Radar','Duplicates','Dev Space','Unlocker']:
             visit(key)
             if key == 'Dashboard':
+                page.locator('.timeline summary').click()
+                expect(page.locator('.timeline circle')).to_have_count(14)
+                interval = page.locator('.interval select')
+                before_delta = page.locator('.interval strong').inner_text()
+                interval.first.select_option('3')
+                interval.last.select_option('8')
+                assert page.locator('.interval strong').inner_text() != before_delta
+                expect(interval.last.locator('option[value="3"]')).to_be_disabled()
+                layout(page,path.stem+' timeline')
+                page.locator('.timeline summary').click()
                 expect(page.get_by_role('heading', name=t['Only in the earlier snapshot'])).to_be_visible()
                 expect(page.get_by_text(t['Snapshots retain a limited set of folders. A missing entry cannot confirm deletion or free space.'])).to_be_visible()
             if key == 'Dev Space':
@@ -97,6 +107,12 @@ with sync_playwright() as pw:
                 expect(button('Move to Quarantine')).to_have_count(0)
                 layout(page,path.stem+' cache inspector')
             if key == 'AI Radar':
+                page.locator('.variants summary').click()
+                expect(page.locator('.variants article')).to_contain_text('Atlas-Q4_K_M')
+                page.locator('.variants summary').click()
+                page.get_by_role('slider', name=t['Context']).press('End')
+                page.get_by_role('combobox', name=t['KV cache']).select_option('q4')
+                expect(page.locator('.hw-ctl b')).to_have_text('128K')
                 search = page.get_by_role('searchbox', name=t['Search'])
                 search.fill('__no_matches__')
                 button('Safe Reclaim Plan').press('Enter')
@@ -138,9 +154,9 @@ with sync_playwright() as pw:
         review(page, page.locator('button.active').filter(has_text=t['Update selected']+' ·'), path.stem+' updates')
         visit('Startup')
         filters = page.locator('[data-startup-filters] button')
-        expect(filters.first).to_contain_text('· 4')
-        filters.nth(3).click()
-        expect(page.locator('.startup-ctrl .pill-badge.warn')).to_have_count(2)
+        expect(filters.first).to_contain_text('· 7')
+        filters.filter(has_text=t['Unsigned']).click()
+        expect(page.locator('.startup-ctrl .pill-badge.warn')).to_have_count(3)
         filters.last.click()
         expect(page.locator('.startup-ctrl .switch')).to_be_disabled()
         page.locator('.startup-detail summary').click()
@@ -270,8 +286,30 @@ with sync_playwright() as pw:
         expect(page.locator('.release-box time')).to_be_visible()
         expect(button('Install and restart')).to_have_count(0)
         layout(page, path.stem+' update status')
-        for ext in ['JSON', 'TXT']:
+        for ext in ['JSON', 'CSV', 'HTML']:
             simulate_export(ext, 'Audit log exported.')
+        if path.stem == 'en':
+            retention = page.locator('[data-audit-retention]')
+            removal = retention.get_by_role('button', name=t['Prune history'])
+            capacity = page.locator('[data-audit-capacity]')
+            initial_count = int(capacity.inner_text().split('/')[0].strip(' ('))
+            message = t['Remove {0} completed entries · keep {1} protected undo links'].format(1, 2)
+            for days, accept in [('90', False), ('180', True)]:
+                retention.get_by_role('combobox').select_option(label=f"{days} {t['days']}")
+                shown = []
+
+                def confirm(dialog):
+                    shown.append(dialog.message)
+                    if accept:
+                        dialog.accept()
+                    else:
+                        dialog.dismiss()
+
+                page.once('dialog', confirm)
+                removal.press('Enter')
+                expect(page.get_by_text(t['Removed'] + ' · 1' if accept else t['Cancelled'], exact=True)).to_be_visible()
+                assert shown == [message]
+                expect(capacity).to_contain_text(f'({initial_count-int(accept)} /')
         print('PASS keyboard', path.stem)
         page.close()
     # Extend only the synthetic vault fixture in this isolated browser context.
@@ -481,7 +519,7 @@ with sync_playwright() as pw:
     page.add_init_script("""
       const filter = Array.prototype.filter
       Array.prototype.filter = function(callback, context) {
-        if(window.__failUndo && this.length===3 && this[0]?.id==='u-vault'){
+        if(window.__failUndo && this.some(item=>item?.id==='u-vault') && this.some(item=>item?.id==='u-tweak')){
           window.__failUndo = false
           Array.prototype.filter = filter
           throw -32000
@@ -510,7 +548,7 @@ with sync_playwright() as pw:
       const filter = Array.prototype.filter
       let leftCalls = 0
       Array.prototype.filter = function(callback, context) {
-        if(window.__failLeft && this.length===2 && this[0]?.id==='l0' && this[1]?.id==='l1' && ++leftCalls===2){
+        if(window.__failLeft && this[0]?.id==='l0' && this[1]?.id==='l1' && ++leftCalls===2){
           window.__failLeft = false
           Array.prototype.filter = filter
           throw -32000
@@ -540,6 +578,15 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='Cleanup',exact=True).first.press('Enter')
     page.get_by_role('button',name='Start scan',exact=True).press('Enter')
     expect(page.locator('.list input[type=checkbox]:checked')).to_have_count(3)
+    saved = page.locator('.saved-selection')
+    saved.locator('summary').click()
+    saved.get_by_role('button',name='Save selection').click()
+    expect(saved.locator('summary')).to_contain_text('3/3')
+    page.get_by_role('button',name='Clear selection',exact=True).click()
+    saved.get_by_role('button',name='Restore selection').click()
+    expect(page.locator('.cleanup-row input:checked')).to_have_count(3)
+    saved.get_by_role('button',name='Reset').click()
+    expect(saved.get_by_role('button',name='Restore selection')).to_be_disabled()
     profile = page.get_by_role('combobox', name='Profile', exact=True)
     profile.select_option('3')
     expect(profile).to_have_value('3')
@@ -798,17 +845,17 @@ with sync_playwright() as pw:
     expect(page).to_have_url(re.compile(r'#download$'))
     for architecture in ['x64', 'arm64']:
         expect(page.get_by_role('link', name=f'Standalone-{architecture}.zip', exact=True)).to_be_visible()
-    expect(page.get_by_role('region', name='Comparison with other Windows tools')).to_be_visible()
+    expect(page.get_by_role('region', name='Local Windows x64 build')).to_contain_text('Disk100kNonZero')
     expect(page.get_by_role('button', name='Copy command', exact=True)).to_be_visible()
     page.get_by_role('button', name='Switch language', exact=True).click()
-    expect(page.get_by_role('heading', name='Узнайте, чем занят ваш диск в Windows')).to_be_visible()
+    expect(page.get_by_role('heading', name='Узнайте, сколько места реально освободится')).to_be_visible()
     expect(page.get_by_role('columnheader', name='Сборка', exact=True)).to_be_visible()
     expect(page.get_by_role('link', name='Подпись кода', exact=True)).to_be_visible()
     page.goto(f'{landing}?lang=ru#download')
-    expect(page.get_by_role('heading', name='Скачать Cleanup Studio v2.4.0')).to_be_visible()
+    expect(page.get_by_role('heading', name='Скачать Cleanup Studio v2.5.0')).to_be_visible()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     page.get_by_role('button', name='Переключить язык', exact=True).click()
-    expect(page.get_by_role('heading', name='Find what’s filling your Windows drive')).to_be_visible()
+    expect(page.get_by_role('heading', name='See what will actually free space')).to_be_visible()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     if not os.environ.get('CLEANUP_DEMO_HTML'):
         page.get_by_role('link', name=re.compile('^Review a cleanup')).press('Enter')
@@ -825,39 +872,39 @@ with sync_playwright() as pw:
     page.locator('[data-settings]').click()
     page.get_by_role('button', name=en['Security & Transparency'], exact=True).click()
     box = page.locator('.release-box')
-    portable_mock = "({versionOnly:false,updateAvailable:true,latestVersion:'2.5.0',bytes:2048,install:true,mode:'portable',scope:'user',file:'Lite-x64.zip',needsAdmin:false,changelog:'Portable update notes',releaseUrl:'https://github.com/youuma1/cleanup-studio/releases/tag/v2.5.0',delay:150})"
+    portable_mock = "({versionOnly:false,updateAvailable:true,latestVersion:'2.6.0',bytes:2048,install:true,mode:'portable',scope:'user',file:'Lite-x64.zip',needsAdmin:false,changelog:'Portable update notes',releaseUrl:'https://github.com/youuma1/cleanup-studio/releases/tag/v2.6.0',delay:150})"
     page.evaluate(f"window.__updateMock={portable_mock}")
     page.get_by_role('button', name=en['Check for updates'], exact=True).click()
-    expect(box).to_contain_text('Update available: v2.4.0 → v2.5.0')
+    expect(box).to_contain_text('Update available: v2.5.0 → v2.6.0')
     expect(box).to_contain_text(en['Portable'])
     expect(box).to_contain_text('Lite-x64.zip')
     expect(box.get_by_role('button', name=en['Install and restart'], exact=True)).to_be_visible()
-    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.5.0',bytes:2048,install:true,mode:'portable',scope:'user',file:'Lite-x64.zip',needsAdmin:false,changelog:'Portable update notes',releaseUrl:'https://github.com/youuma1/cleanup-studio/releases/tag/v2.5.0',delay:10,failCode:-32013}")
+    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.6.0',bytes:2048,install:true,mode:'portable',scope:'user',file:'Lite-x64.zip',needsAdmin:false,changelog:'Portable update notes',releaseUrl:'https://github.com/youuma1/cleanup-studio/releases/tag/v2.6.0',delay:10,failCode:-32013}")
     box.get_by_role('button', name=en['Install and restart'], exact=True).click()
     expect(page.get_by_role('alert')).to_contain_text(en['The downloaded update did not match SHA256SUMS.txt.'])
-    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.5.0',bytes:2048,install:true,mode:'portable',scope:'user',file:'Lite-x64.zip',needsAdmin:false,changelog:'Portable update notes',releaseUrl:'https://github.com/youuma1/cleanup-studio/releases/tag/v2.5.0',delay:250,failCode:0}")
+    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.6.0',bytes:2048,install:true,mode:'portable',scope:'user',file:'Lite-x64.zip',needsAdmin:false,changelog:'Portable update notes',releaseUrl:'https://github.com/youuma1/cleanup-studio/releases/tag/v2.6.0',delay:250,failCode:0}")
     box.get_by_role('button', name=en['Install and restart'], exact=True).click()
     expect(box.locator('.update-progress [role=status]')).to_contain_text(en['Restarting to install…'])
     expect(box).to_contain_text('a' * 64)
     expect(box.get_by_role('button', name=en['Install and restart'], exact=True)).to_be_visible()
-    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.5.0',bytes:4096,install:true,mode:'installer',scope:'machine',arch:'x64',file:'CleanupStudio-2.5.0-Setup-x64.exe',needsAdmin:true,delay:10}")
+    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.6.0',bytes:4096,install:true,mode:'installer',scope:'machine',arch:'x64',file:'CleanupStudio-2.6.0-Setup-x64.exe',needsAdmin:true,delay:10}")
     page.get_by_role('button', name=en['Check for updates'], exact=True).click()
     expect(box).to_contain_text(en['Installed'])
-    expect(box).to_contain_text('CleanupStudio-2.5.0-Setup-x64.exe')
+    expect(box).to_contain_text('CleanupStudio-2.6.0-Setup-x64.exe')
     expect(box).to_contain_text(en['May request UAC'])
     layout(page, 'en installer update card 910x512')
-    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.5.0',bytes:0,install:false,mode:'managed',scope:'managed',command:'winget upgrade --id youuma1.CleanupStudio --exact',file:''}")
+    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.6.0',bytes:0,install:false,mode:'managed',scope:'managed',command:'winget upgrade --id youuma1.CleanupStudio --exact',file:''}")
     page.get_by_role('button', name=en['Check for updates'], exact=True).click()
     expect(box).to_contain_text(en['Managed'])
     expect(box).to_contain_text('winget upgrade --id youuma1.CleanupStudio --exact')
     expect(box.get_by_role('button', name=en['Install and restart'], exact=True)).to_have_count(0)
     layout(page, 'en managed update card 910x512')
-    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.5.0',bytes:0,install:false,mode:'portable',scope:'user',file:'Lite-x64.zip',unavailable:'pathTooLong',delay:10}")
+    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.6.0',bytes:0,install:false,mode:'portable',scope:'user',file:'Lite-x64.zip',unavailable:'pathTooLong',delay:10}")
     page.get_by_role('button', name=en['Check for updates'], exact=True).click()
     expect(box).to_contain_text(en['The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.'])
     expect(box.get_by_role('button', name=en['Install and restart'], exact=True)).to_have_count(0)
     layout(page, 'en long path update card 910x512')
-    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.5.0',bytes:0,install:true,mode:'portable',scope:'user',file:'Lite-x64.zip',delay:10,failCode:-32026}")
+    page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.6.0',bytes:0,install:true,mode:'portable',scope:'user',file:'Lite-x64.zip',delay:10,failCode:-32026}")
     page.get_by_role('button', name=en['Check for updates'], exact=True).click()
     box.get_by_role('button', name=en['Install and restart'], exact=True).click()
     expect(page.get_by_role('alert')).to_contain_text(en['The app folder path is too long for automatic update. Move Cleanup Studio to a shorter path or download the new archive manually.'])
@@ -906,8 +953,9 @@ with sync_playwright() as pw:
     legend_rows.first.locator('button').first.press('Enter')
     expect(page.locator('.xray-inspector')).to_be_visible()
     page.locator('.sunburst .sb-open').first.press('Enter')
-    expect(page.locator('.breadcrumbs button')).to_have_count(3)
+    expect(page.locator('.breadcrumbs .crumb')).to_have_count(2)
     page.get_by_role('button', name='Back', exact=True).click()
+    expect(page.get_by_role('button', name='Forward', exact=True)).to_be_enabled()
     page.get_by_role('button', name='Largest Files', exact=True).click()
     page.locator('.file-min').select_option('1000000000')
     page.locator('.file-kind').select_option('model')
@@ -917,13 +965,13 @@ with sync_playwright() as pw:
     expect(page.locator('.file-min')).to_have_value('0')
     expect(page.locator('.file-kind')).to_have_value('')
     page.goto(f'{demo}#ai-radar')
-    graph = page.locator('.blob-card')
+    graph = page.locator('.blob-card:not(.variants)')
     expect(graph.locator('.blob-row')).to_have_count(0)
     graph.locator('summary').click()
     expect(graph.locator('.blob-row').first).to_contain_text('Orbit:latest')
     graph.locator('summary').click()
     expect(graph.locator('.blob-row')).to_have_count(0)
-    expect(page.locator('.pill-badge', has_text='Q6').first).to_be_visible()
+    expect(page.locator('.model-row .pill-badge', has_text='Q6').first).to_be_visible()
     page.locator('header').get_by_role('button',name='Cleanup',exact=True).click()
     page.locator('header nav').get_by_role('button', name='Duplicates', exact=True).click()
     page.get_by_role('button', name='Choose folder', exact=True).click()
@@ -1153,6 +1201,13 @@ with sync_playwright() as pw:
     page.locator('.scope').click()
     cards = page.locator('.wg-card')
     expect(cards).to_have_count(17)
+    active = page.locator('[data-active-source-diag]')
+    active.locator('summary').click()
+    pip_diag = active.locator('.source-diag-card').filter(has_text='Python 3.12')
+    expect(pip_diag).to_contain_text('Python 3.13')
+    expect(pip_diag.get_by_role('button', name=en['Check'], exact=True)).to_be_enabled()
+    expect(active.locator('[data-refresh-indexes]')).to_be_enabled()
+    active.locator('summary').click()
     expect(page.get_by_role('status').filter(has_text=en['Windows restart is pending. Save your work before installing more updates.'])).to_be_visible()
     page.locator('.update-filter').select_option('system')
     expect(cards).to_have_count(8)
@@ -1224,7 +1279,7 @@ with sync_playwright() as pw:
     page.keyboard.press('Escape')
     sources.select_option('manual')
     expect(cards).to_have_count(3)
-    expect(cards.locator('input')).to_have_count(0)
+    expect(cards.locator('input[type=checkbox]')).to_have_count(0)
     expect(bulk).to_have_count(0)
     sources.select_option('npm')
     expect(cards).to_have_count(1)
@@ -1320,7 +1375,7 @@ with sync_playwright() as pw:
         layout(page, path.stem+' trust diagnostics 910x512')
         diag.get_by_role('button', name=loc['Close'], exact=True).click()
         expect(diag.locator('pre')).to_have_count(0)
-        page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.4.0',bytes:4096,install:true,mode:'installer',scope:'machine',arch:'x64',file:'CleanupStudio-2.4.0-Setup-x64.exe',needsAdmin:true,delay:10}")
+        page.evaluate("window.__updateMock={versionOnly:false,updateAvailable:true,latestVersion:'2.5.0',bytes:4096,install:true,mode:'installer',scope:'machine',arch:'x64',file:'CleanupStudio-2.5.0-Setup-x64.exe',needsAdmin:true,delay:10}")
         page.get_by_role('button', name=loc['Check for updates'], exact=True).click()
         expect(page.locator('.release-box')).to_contain_text(loc['May request UAC'])
         layout(page, path.stem+' update card 910x512')
@@ -1461,6 +1516,23 @@ with sync_playwright() as pw:
     expect(row_acts).to_have_count(2)
     assert row_acts.first.evaluate('e => e.getBoundingClientRect().height') >= 32
     orbit_latest = page.locator('.model-row').filter(has_text='Orbit:latest')
+    orbit_stable = page.locator('.model-row').filter(has_text='Orbit:stable')
+    orbit_latest.get_by_role('checkbox').check()
+    expect(page.locator('.action-dock')).to_contain_text('1 · 0 B')
+    page.get_by_role('button', name='Move to Quarantine', exact=True).click()
+    expect(page.locator('.result')).to_contain_text('Shared layers preserved')
+    expect(orbit_latest).to_have_count(0)
+    expect(orbit_stable).to_have_count(1)
+    page.locator('[data-settings]').click()
+    page.get_by_role('button', name='Security & Transparency', exact=True).click()
+    page.locator('.audit-row').first.get_by_role('button', name='Undo Center', exact=True).click()
+    restored = page.locator('article').filter(has_text='Orbit:latest')
+    restored.get_by_role('button', name='Undo', exact=True).click()
+    expect(page.get_by_role('status').filter(has_text='Rollback completed.')).to_be_visible()
+    expect(restored).to_have_count(0)
+    page.get_by_role('button', name='AI Radar', exact=True).click()
+    expect(orbit_latest).to_have_count(1)
+    expect(orbit_stable).to_have_count(1)
     orbit_latest.locator('.row-act.danger').click()
     dialog = page.locator('dialog[open]')
     expect(dialog).to_be_visible()

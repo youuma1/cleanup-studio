@@ -47,6 +47,14 @@ internal sealed class PhysicalBlobEntry {
     }
 }
 
+internal sealed record AiBlobGraphSummary(
+    int TotalBlobs,
+    int SharedBlobs,
+    int UniqueBlobs,
+    long SharedPhysicalBytes,
+    long LogicalSharedBytes,
+    long DedupSavedBytes);
+
 internal sealed class AiBlobGraph {
     readonly Dictionary<string,AiBlobNode> blobs;
     readonly Dictionary<Guid,AiModelBlobSummary> models;
@@ -66,6 +74,23 @@ internal sealed class AiBlobGraph {
     internal AiModelBlobSummary ForModel(Guid id)=>models.TryGetValue(id,out var s)?s:null;
 
     internal AiBlobNode[] SharedOrLinkedNodes()=>blobs.Values.Where(b=>b.IsShared).OrderByDescending(b=>b.Bytes).ToArray();
+
+    internal AiBlobGraphSummary Summarize(){
+        int shared=0,unique=0;
+        long sharedPhys=0,logicalShared=0;
+        foreach(var node in blobs.Values){
+            if(node.Bytes<=0)continue;
+            if(node.IsShared){
+                shared++;
+                sharedPhys+=node.Bytes;
+                int refs=Math.Max(1,node.ModelIds.Length);
+                logicalShared+=node.Bytes*refs;
+            }else{
+                unique++;
+            }
+        }
+        return new(shared+unique,shared,unique,sharedPhys,logicalShared,Math.Max(0,logicalShared-sharedPhys));
+    }
 
     /// <summary>
     /// Computes exact reclaimable bytes by physical file identity across all platforms

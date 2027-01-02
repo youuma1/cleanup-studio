@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 
 internal sealed class Telemetry {
@@ -21,10 +22,10 @@ internal sealed class Telemetry {
         var system=Path.GetPathRoot(Environment.SystemDirectory);
         var disks=DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed).OrderByDescending(d=>d.Name==system)
             .Select(d=>{
-                try{return new {system=d.Name==system,label=d.Name[..2],name=d.Name[..2],free=d.TotalFreeSpace,total=d.TotalSize};}
+                try{return new JObj{["system"]=d.Name==system,["label"]=d.Name[..2],["name"]=d.Name[..2],["free"]=d.TotalFreeSpace,["total"]=d.TotalSize};}
                 catch(IOException){return null;}
                 catch(UnauthorizedAccessException){return null;}
-            }).Where(d=>d!=null && d.total>0).ToArray();
-        return new {cpu,ram=mem.Total-mem.Available,total=mem.Total,disks};
+            }).Where(d=>d!=null && (long)d["total"]>0).ToArray();
+        return new JObj{["cpu"]=cpu,["ram"]=mem.Total-mem.Available,["total"]=mem.Total,["disks"]=disks};
     }
 }

@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 namespace CleanupStudio;
 internal sealed partial class Shell {
     int samples;
@@ -28,8 +29,8 @@ internal sealed partial class Shell {
     async Task TestDrop(){
         dropFixture=Environment.ProcessPath;
         foreach(var type in new[]{"dragEnter","dragOver","drop"}){
-            var data=new {items=Array.Empty<object>(),files=new[]{dropFixture},dragOperationsMask=1};
-            await web.CallDevToolsProtocolMethodAsync("Input.dispatchDragEvent",JsonSerializer.Serialize(new {type,x=110,y=110,data}));
+            var data=new JObj{["items"]=Array.Empty<object>(),["files"]=new[]{dropFixture},["dragOperationsMask"]=1};
+            await web.CallDevToolsProtocolMethodAsync("Input.dispatchDragEvent",JsonSerializer.Serialize(new JObj{["type"]=type,["x"]=110,["y"]=110,["data"]=data}));
         }
         await Task.Delay(500);
     }
@@ -86,7 +87,18 @@ internal sealed partial class Shell {
                 await Task.Delay(250);
                 rows=int.Parse(await web.ExecuteScriptAsync("document.querySelectorAll('.list label').length"),System.Globalization.CultureInfo.InvariantCulture);
             }
-            Console.WriteLine(JsonSerializer.Serialize(new {startup,spaces,colors,alternate,dropMatched,dashboard=JsonSerializer.Deserialize<JsonElement>(dashboard),privacy,language,theme,paused,resumed,rows}));
+            Console.WriteLine(JsonSerializer.Serialize(new JObj{["startup"]=startup,
+            ["spaces"]=spaces,
+            ["colors"]=colors,
+            ["alternate"]=alternate,
+            ["dropMatched"]=dropMatched,
+            ["dashboard"]=JsonSerializer.Deserialize<JsonElement>(dashboard),
+            ["privacy"]=privacy,
+            ["language"]=language,
+            ["theme"]=theme,
+            ["paused"]=paused,
+            ["resumed"]=resumed,
+            ["rows"]=rows}));
         }catch(Exception e){Console.WriteLine(e.GetType().Name);}
         finally{if(!closing && Handle!=0)SendMessage(Handle,16,0,0);}
     }

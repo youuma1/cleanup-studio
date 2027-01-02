@@ -1,53 +1,28 @@
-<div align="center">
-
-<img src="assets/icon.svg" alt="Иконка Cleanup Studio" width="84" height="84" />
-
 # Cleanup Studio
 
-**Анализатор диска, Универсальный центр обновлений, AI Radar и обратимые твики для Windows**
+**Узнайте, сколько места реально освободится, прежде чем удалять файлы.** Cleanup Studio анализирует диск и локальные AI-модели в Windows. Если модели Ollama или Hugging Face делят одни и те же слои, удаление одной модели на 20 ГБ может дать **0 Б**. Для поддерживаемых операций можно выбрать карантин приложения и заранее увидеть путь отката.
 
-*Одно компактное open-source приложение для Windows 10/11 — без прав администратора (`asInvoker`), ноль телеметрии, обратимый карантин, лицензия MIT.*
+**[Попробовать демо](https://youuma1.github.io/cleanup-studio/)** · **[Релизы](https://github.com/youuma1/cleanup-studio/releases/latest)** ([Lite](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip), [Setup](#скачать-и-выбрать-сборку), [Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)) · [MIT](LICENSE) · **Ноль телеметрии** · **asInvoker** · [English](README.md)
 
-[![Последний релиз](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release&color=14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
-[![Лицензия MIT](https://img.shields.io/badge/license-MIT-3b82f6)](LICENSE)
-[![Windows 10/11 x64 | ARM64](https://img.shields.io/badge/Windows%2010%2F11-x64%20%7C%20ARM64-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64](https://img.shields.io/badge/Lite%20x64-~1.2%20MB-0ea5e9)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
-[![Демо в браузере](https://img.shields.io/badge/Interactive%20Demo-Открыть%20в%20браузере-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
+**Lite x64 (~1,4 МБ в локальной сборке)** требует .NET 10 Desktop Runtime и WebView2. Setup и Standalone включают .NET runtime. Эта ветка готовит **v2.5.0**. Ссылки на файлы по тегу заработают после публикации сборок.
 
-[English](README.md) · **[Скачать для Windows](#скачать-и-выбрать-сборку)** · **[Интерактивное демо](https://youuma1.github.io/cleanup-studio/demo/)** · [Сайт на русском](https://youuma1.github.io/cleanup-studio/?lang=ru) · [История изменений](CHANGELOG.md) · [Безопасность](SECURITY.md)
+**Бинарные файлы пока без Authenticode-подписи.** SmartScreen может показать предупреждение. Сверьте [SHA256SUMS.txt](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/SHA256SUMS.txt) и [CycloneDX SBOM](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/inputs.cdx.json). [Как проверить происхождение файла](SECURITY.md#verify-release-provenance). Ссылки VirusTotal появятся после публикации, когда будут доступны отчёты для точных хешей файлов.
 
-<br />
-
-<img src="docs/media/social-preview.png" alt="Баннер Cleanup Studio" width="900" />
-
-</div>
-
----
+[![Синтетическое демо AI Radar: две модели Ollama делят слои, освобождается 0 Б, карантин и восстановление через Центр отмены](docs/assets/demo.gif)](https://youuma1.github.io/cleanup-studio/demo/#ai-radar)
 
 ## Скачать и выбрать сборку
 
 | Ваш компьютер с Windows | Скачать | Когда выбирать эту сборку |
 | --- | --- | --- |
-| **Windows 10/11 (Intel / AMD x64)** — **Рекомендуется** | **[CleanupStudio-2.4.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-x64.exe)** | Современный установщик Inno Setup (для текущего пользователя без UAC по умолчанию, опционально для всех, ярлыки в меню «Пуск», сохраняет данные при удалении). Нужен WebView2. |
-| **Windows на ARM (Snapdragon / ARM64)** | **[CleanupStudio-2.4.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-arm64.exe)** | Установщик для ARM64 (собран и подтверждён в CI; проверка на физическом ARM64 ещё предстоит). |
-| **Портативная x64** (автономная) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-x64.zip)** | Распакуйте и запустите `Cleanup Studio.exe`. Включает .NET 10; нужен WebView2. |
-| **Портативная ARM64** (автономная) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-arm64.zip)** | Автономный портативный архив для ARM64. |
-| **Lite x64** (~1,2 МБ) | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-x64.zip)** | Полная версия приложения; использует уже установленный **.NET 10 Desktop Runtime (x64)** + WebView2. |
-| **Lite ARM64** (~1,1 МБ) | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-arm64.zip)** | Полная версия для ARM64; нужен **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
+| **Windows 10/11 (Intel / AMD x64)** — **Рекомендуется** | **[CleanupStudio-2.5.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/CleanupStudio-2.5.0-Setup-x64.exe)** | Современный установщик Inno Setup (для текущего пользователя без UAC по умолчанию, опционально для всех, ярлыки в меню «Пуск», сохраняет данные при удалении). Нужен WebView2. |
+| **Windows на ARM (Snapdragon / ARM64)** | **[CleanupStudio-2.5.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/CleanupStudio-2.5.0-Setup-arm64.exe)** | Установщик для ARM64 (собран и подтверждён в CI; проверка на физическом ARM64 ещё предстоит). |
+| **Портативная x64** (автономная) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-x64.zip)** | Распакуйте и запустите `Cleanup Studio.exe`. Включает .NET 10; нужен WebView2. |
+| **Портативная ARM64** (автономная) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-arm64.zip)** | Автономный портативный архив для ARM64. |
+| **Lite x64** | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Lite-x64.zip)** | Полная версия приложения; использует уже установленный **.NET 10 Desktop Runtime (x64)** + WebView2. |
+| **Lite ARM64** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Lite-arm64.zip)** | Полная версия для ARM64; нужен **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
 | **Scoop** | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` <br /> `scoop install cleanup-studio` | Ставит Standalone-архив с закреплёнными SHA-256. |
 | **WinGet** | [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663) | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/), заявка на проверке. |
 
-> **Актуальный релиз · v2.4.0.** Пользователи **v2.3.0** могут обновиться через встроенное самообновление или скачать v2.4.0 напрямую. Переход с **v2.2.0** требует **однократного ручного обновления** (в v2.2.0 были ошибки в `ApplyInstaller`, `ApplyPortable` и WUA COM). Подробности — в [`CHANGELOG.md`](CHANGELOG.md).
->
-> **SmartScreen и проверка подлинности:** релизные файлы **пока не подписаны Authenticode**, поэтому SmartScreen может предупредить при первом запуске. Сверьте контрольные суммы по [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt), CycloneDX SBOM ([`inputs.cdx.json`](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/inputs.cdx.json), 73 зафиксированных компонента) и GitHub Artifact Attestations:
->
-> ```powershell
-> Get-FileHash -Algorithm SHA256 .\CleanupStudio-2.4.0-Setup-x64.exe
-> gh attestation verify .\CleanupStudio-2.4.0-Setup-x64.exe -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
-> ```
->
-> *(Пометка VirusTotal: 29.12.2026 Bkav Pro отметил v2.1.0 `Lite-x64.zip` 1/68 как W32.Malware.22154A28; файлы v2.4.0 в VirusTotal не загружались. См. [политику подписи кода](docs/CODE_SIGNING_POLICY.md).)*
 
 ---
 
@@ -77,9 +52,41 @@
 
 [Резервы системы и готовность](docs/screenshots/system-readiness.png) · [Карточка результата без имён и путей](docs/screenshots/share-card.png)
 
+Лента операций открывает выбранную группу в центре отмены, показывает заполненность журнала с баннерами предупреждения (`>= 80%`) и паузы (`100%`, без влияния на центр отмены) и позволяет вручную подрезать старые завершённые записи. Лента поддерживает фильтры по разделу, статусу и периоду, а также экспорт без полей со свободным текстом. Центр обновлений показывает порядок выполнения очереди и планируемые снимки. В Disk X-Ray доступны пресеты и навигация стрелками.
+
+В локальной сборке **«Состояние Cleanup Studio»** и [команда `--self-check`](docs/CLI.md) сверяют резервные копии реестра и задач с журналами, проверяют ссылки перенесённых моделей и индекс карантина. Сброс устаревших кэшей сохраняет все данные отката.
+
+В автозагрузке видны сведения об офлайн-подписях SendTo и ShellNew. Отключение отдельных пользовательских шаблонов `NullFile`, `FileName`, двоичных `Data` и ограниченного набора `Command` требует подтверждения и проверенной копии UTF-16. Восстановление доступно в центре отмены. В обновлениях нажмите на число напоминаний, чтобы сбросить напоминание, продлить его на 14, 30 или 90 дней либо снять локальное ограничение. Автоматического снятия нет.
+
+Также доступны экспорт скрипта аудита, история снимков автозагрузки со сравнением без личных путей и сверка версий WinGet с профилем переноса.
+
+В локальной сборке [«Состояние Cleanup Studio»](docs/screenshots/self-diagnostics.png) проверяет данные приложения и показывает устаревшие кэши. [Дашборд](docs/screenshots/dashboard.png) показывает расхождения с закреплённым «Чистым стартом», а [треемап](docs/screenshots/disk-treemap.png) отмечает жёсткие ссылки, облачные и разреженные файлы. Диагностика различает доступные настройки MSIX и обычной установки WinGet без запуска менеджера.
+
+В локальной сборке [Dev Space](docs/screenshots/dev-git.png) переносит выбранные Python-окружения без привязки к проекту в корзину приложения. При частичном переносе всю группу можно восстановить из карточки результата. В «Резервах системы» есть предпросмотр битых ассоциаций и удаление значения команды после проверенного .reg-бэкапа. [Диагностика источников](docs/screenshots/update-sources.png) показывает локальные настройки WinGet, Chocolatey и Scoop. В [Центре доверия](docs/screenshots/trust-diff.png) можно сравнить два обезличенных диагностических архива.
+
 ---
 
+### В локальной сборке
+
+[Сценарии обслуживания](docs/screenshots/dashboard.png) сначала выполняют только предпросмотр по кэшам, правилам, Dev Space, AI Radar, автозагрузке и обновлениям, а затем предлагают пошаговое подтверждение без фоновых служб.
+
+Disk X-Ray получил виртуализированную прокрутку списков, составные умные фильтры (`*.vhdx >10gb >90d`), цветные бейджи изменений на дереве, закладки папок и постоянный SHA-256 кэш для быстрого повторного поиска дубликатов.
+
+AI Radar добавляет определение мультимодальных связок (`mmproj`), read-only аудит хранилища Ollama (исправные и повреждённые манифесты, осиротевшие слои), планировщик переноса `OLLAMA_MODELS` / `HF_HOME`, проверенный перенос каталогов через NTFS/ReFS junction с журналом отката и пресеты контекста `4K`/`8K`/`32K`/`128K`.
+
+Центр автозагрузки поддерживает локализацию имён расширений `__MSG__` с понятными тегами прав доступа, read-only аудит расширений контекстного меню Проводника (с проверкой подписей), группировку по издателю и честную эвристическую оценку влияния. Программы и обновления получили измерение места приложения по клику, политики обновлений, проверку свободного места до запуска, расшифровку ошибок MSI/WinGet и экспорт инвентаря в JSON/CSV/HTML. Автономный HTML-отчёт оформлен под печать A4 со встроенными SVG-графиками и строгой CSP без внешних ресурсов.
+
+[Dev Space](docs/screenshots/dev-git.png) проверяет доверенные Git-проекты, показывает Docker `system df`, диски WSL2 `.vhdx` и кэши пакетных менеджеров. [Проверьте правило очистки](docs/screenshots/cleanup-rules.png) по маске и возрасту файлов (глубина 0–8), изучите [Центр отмены](docs/screenshots/recovery.png), [сравните снимки автозагрузки](docs/screenshots/startup-diff.png) и [проверьте профиль окружения](docs/screenshots/environment-preview.png) без применения изменений.
+
+После сканирования [сохраните выбранные категории](docs/screenshots/cleanup-selection.png) для каждого из четырёх профилей очистки. При следующем сканировании восстановите выбор и проверьте доступные категории и текущий объём. Безвозвратное удаление и Корзина Windows в набор не входят.
+
+На Обзоре можно [сравнить свободное место за две даты](docs/screenshots/space-history.png). В [ИИ-радаре](docs/screenshots/ai-radar.png) меняйте длину контекста и точность KV-кэша, чтобы сравнить примерный расход памяти у разных вариантов модели. Совпадение имён само по себе не подтверждает дубликат.
+
+**В разработке · Центр обновлений, здоровье системы и диагностика** — [Диагностика источников](docs/screenshots/update-sources.png) показывает окружения Python и раздельные глобальные префиксы Node, доступна проверка зависимостей `pip check`, в Истории есть команды отката (`WinGet`, `pip`, `npm`, `pnpm`, `uv`, `pipx`, `Bun`, `Deno`, `Chocolatey`), для opt-in релизов GitHub работает загрузка ассета с проверкой `SHA256SUMS` (без автозапуска), в разделе [Здоровье системы и профили браузеров](docs/screenshots/system-readiness.png) показаны флаги перезагрузки, статус Defender, состояние дисков, подсказки по `WinSxS`/точкам восстановления и защищённые данные профилей браузеров, в Центре доверия и CLI появился обезличенный `Support Bundle` (`--support-bundle`), в Disk X-Ray добавлены дедупликация жёстких ссылок NTFS, история `Alt+←`/`Alt+→` и экспорт среза (CSV/JSON), а в AI Radar — папки компонентов ComfyUI / Stable Diffusion WebUI и хранилища GPT4All / Jan / KoboldCpp / InvokeAI. [Примеры CLI](docs/CLI.md) помогут выгрузить отчёт.
+
 ## Возможности Cleanup Studio
+
+**В локальной сборке, ещё не опубликовано.** После сканирования откройте [план освобождения места](docs/screenshots/space-plan.png). Он считает файл один раз и исключает из оценки жёсткие ссылки и облачные файлы. [Сравнение версий установщиков](docs/screenshots/installers.png) ничего не выбирает автоматически. [Проверка платформы](docs/screenshots/system-readiness.png) запускается по кнопке.
 
 | Раздел | Что умеет |
 | --- | --- |
@@ -93,22 +100,19 @@
 
 ---
 
-## Сравнение с другими инструментами
+## Замеры локальной сборки
 
-| Возможность | Cleanup Studio | UniGetUI | WizTree | WinDirStat | BleachBit |
-| --- | :---: | :---: | :---: | :---: | :---: |
-| Открытый исходный код | MIT | GPL v3 | Закрытый | GPL v3 | GPL v3 |
-| Без прав администратора (`asInvoker`) | Да | Частично | MFT требует UAC | Частично | Частично |
-| 20 менеджеров пакетов + Windows Update, драйверы, Defender, WSL, компоненты | Да (**25 групп**) | Только менеджеры | — | — | — |
-| Карта диска + сравнение снимков + прогноз | Да | — | Быстрее через NTFS MFT | Только карта | — |
-| Локальный AI Radar + граф общих блобов | Да | — | — | — | — |
-| Обратимый карантин + побайтовый откат твиков HKCU | Да | — | — | — | Удаление / шредер |
-| 53 обратимых твика Windows + детектор дрейфа | Да | — | — | — | — |
-| Portable ~1,2 МБ Lite + SBOM + attestations + демо | Да | Установщик | Portable | Portable | Portable |
+Windows x64, синтетические данные. Время тёплого сканирования — медиана пяти прогонов.
 
-> **Честно о компромиссах:** **WizTree** быстрее на чистом чтении NTFS MFT за счёт запуска с правами администратора. **UniGetUI** предлагает более широкие сценарии установки и удаления пакетов. **BleachBit** содержит больше чистильщиков под отдельные программы. Cleanup Studio остаётся `asInvoker`, ставит во главу угла обратимый карантин и явный предпросмотр, объединяя диск, обновления, AI-модели, очистку и твики в одном компактном приложении.
-
----
+| Проверка | Результат |
+| --- | --- |
+| Lite-x64.zip | 1 399 219 Б (~1,4 МБ) |
+| Disk100kNonZero, 100 000 файлов | 40,62 мс первый проход · 30,98 мс тёплая медиана |
+| AI Radar, 20 000 моделей | 711,56 мс · 75,2 МБ аллокаций |
+| Пиковый Working Set процесса тестов | 101,1 МБ Disk100k · 162,1 МБ к концу AI Radar |
+| Фикстуры | 2 023 прошли на предрелизной базе |
+| REPRO Lite x64 | Совпадение SHA-256 двух локальных сборок с одним инструментарием |
+| CycloneDX SBOM · локали | 73 зафиксированных компонента · 9 языков |
 
 ## Безопасность, приватность и ноль телеметрии
 
@@ -152,7 +156,7 @@ Read-only сканирования, снимки, проверка целост�
 | [`src/App`](src/App/) | Оболочка Windows, CLI, самообновление, иконки/трей и мост WebView2 |
 | [`src/Core`](src/Core/) | Ядро без зависимостей: анализ диска, источники обновлений, AI Radar, FileGuard и очистка |
 | [`ui`](ui/) | Интерфейс Svelte 5 + TypeScript и синтетическое офлайн-демо |
-| [`locales`](locales/) | 9 встроенных Brotli-словарей (1 023 синхронизированных ключа) |
+| [`locales`](locales/) | 9 встроенных Brotli-словарей |
 | [`tests`](tests/) | Набор .NET-тестов, нативная матрица WebView2 и Playwright-наборы демо |
 | [`installer`](installer/) | Локализованный установщик Inno Setup 6.7.1 (`modern dynamic`) и светлая/тёмная графика |
 | [`packaging`](packaging/) | Манифесты WinGet и Scoop, уведомления о сторонних лицензиях |

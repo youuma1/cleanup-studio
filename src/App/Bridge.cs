@@ -1,3 +1,4 @@
+using JObj = System.Collections.Generic.Dictionary<string, object>;
 using System.Collections.Generic;
 
 namespace CleanupStudio;
@@ -165,15 +166,15 @@ internal sealed partial class Shell {
     }
     readonly OperationCoordinator operations=new();
     internal static bool NeedsOperationSlot(string method)=> method is not (
-        "init" or "ready" or "folders.preview" or "cancel" or "queue.pause" or "queue.resume" or "preferences" or "disk.drives" or "disk.forecast" or "disk.changes" or
+        "init" or "ready" or "folders.preview" or "cancel" or "queue.pause" or "queue.resume" or "preferences" or "hub.cache" or "hub.github.list" or "disk.drives" or "disk.forecast" or "disk.changes" or
         "disk.getNode" or "disk.getCategories" or "disk.getLargest" or "disk.getStale" or "disk.getGrowth");
     void Notify(string method,object data,int operationId=0){
         if(operationId==0||operations.Active(operationId))
-            Send(new {jsonrpc="2.0",method,@params=data,operationId});
+            Send(new JObj {["jsonrpc"]="2.0",["method"]=method,["params"]=data,["operationId"]=operationId});
     }
     object initialPreferences;
-    object Preferences()=>new {backdrop,brand=Program.Brand,dark=Dark,profile=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),theme=prefs.ThemeMode,lang=L.Code,choice=prefs.Language??"auto",languages=L.Languages,dict=L.Dict,
-        accent=prefs.UseSystemAccent?Accent():null,tweaks=TweakCatalog.All.Select(x=>x.Id),privacy=prefs.Privacy,user=prefs.Privacy?null:Environment.UserName,probe,version=Program.BuildVersion};
+    object Preferences()=>new JObj {["selections"]=prefs.Selections,["backdrop"]=backdrop,["brand"]=Program.Brand,["dark"]=Dark,["profile"]=(int)AppSettings.ParseCleanupProfile(prefs.CleanupProfile),["theme"]=prefs.ThemeMode,["lang"]=L.Code,["choice"]=prefs.Language??"auto",["languages"]=L.Languages,["dict"]=L.Dict,
+        ["accent"]=prefs.UseSystemAccent?Accent():null,["tweaks"]=TweakCatalog.All.Select(x=>x.Id),["privacy"]=prefs.Privacy,["user"]=prefs.Privacy?null:Environment.UserName,["probe"]=probe,["version"]=Program.BuildVersion};
     bool Confirm(int count,long bytes)=>Ask(L.T("Permanently delete {0:N0} items ({1:N0} bytes)?",count,bytes));
 
     internal static int ErrorCode(Exception ex,bool parsed,int? requestId)=>!parsed?(requestId.HasValue?-32602:-32600):
@@ -212,7 +213,7 @@ internal sealed partial class Shell {
                 var f=System.Threading.Interlocked.Increment(ref files);
                 var b=System.Threading.Interlocked.Add(ref bytes,n);
                 long now=Environment.TickCount64;
-                if(now-last>=120){last=now;meter.Report(new {files=f,bytes=b});}
+                if(now-last>=120){last=now;meter.Report(new JObj {["files"]=f,["bytes"]=b});}
             };
             switch(req.Method){
                 case "init":mounted=Program.Age;result=initialPreferences??Preferences();initialPreferences=null;break;
@@ -223,7 +224,7 @@ internal sealed partial class Shell {
                     if(!probe)AppSettings.Save(root,updated);
                     prefs=updated;L.Use(prefs.Language);
                     if(!probe&&tray!=null)ConfigureTray();Theme();result=Preferences();break;
-                case "watch.enable" or "watch.remove" or "preset.import" or "preset.export" or "settings" or "settings.save" or "rules.edit" or "rules.drop" or "rules.recover" or "rules.reset" or "games" or "games.add" or "games.remove" or "games.open" or "games.move" or "readiness.open" or "report" or "utility" or "share" when !probe:
+                case "palette.index" or "disk.bookmarks" or "disk.bookmarks.add" or "disk.bookmarks.remove" or "boot.pin" or "boot.list" or "boot.save" or "boot.compare" or "boot.drift" or "boot.driftDiff" or "boot.timeline" or "boot.export" or "boot.exportCurrent" or "ai.transfer" or "ai.relocate" or "ai.rollback" or "ai.planStore" or "env.script" or "env.check" or "env.install" or "env.export" or "env.preview" or "filters.move" or "filters.list" or "filters.save" or "filters.remove" or "filters.preview" or "watch.enable" or "watch.remove" or "preset.import" or "preset.export" or "dev.venvScan" or "dev.venvMove" or "dev.venvRestore" or "settings.backup.export" or "settings.backup.preview" or "settings.backup.apply" or "settings" or "settings.save" or "rules.edit" or "rules.drop" or "rules.recover" or "rules.reset" or "games" or "games.add" or "games.remove" or "games.open" or "games.move" or "readiness.open" or "report" or "utility" or "share" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=await Extra(req,e,cancel.Token);}
@@ -233,9 +234,15 @@ internal sealed partial class Shell {
                     result=await Task.Run(()=>DriveSummary.ReadyWithSnapshots(prefs.Privacy,snapshotLocal).ToArray());break;
                 case "disk.forecast" when !probe:
                     result=await Task.Run(HandleForecast);break;
+                case "trust.auditScript" or "trust.bundleDiff" or "trust.selfCheck" or "trust.references" or "trust.referenceRemove" or "trust.auditPrune" or "trust.resetCaches" when !probe:
+                    if(workflow.Busy||space.Busy)throw new InvalidOperationException();
+                    toolBusy=true;
+                    try{using var cancel=toolCancel=new();result=(await TryHandleHubDiagnostics(req,p,cancel.Token)).Result;}
+                    finally{toolBusy=false;toolCancel=null;}
+                    break;
                 case "trust.status" when !probe:
                     result=await HandleTrustAndUpdates(req,default);break;
-                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "dev.inspect" or "dev.inspect.prepare" or "dev.inspect.execute" or "trust.export" or "trust.diagnostics" or "updates.check" or "updates.open" or "updates.auto" or "updates.install" or "updates.copy" when !probe:
+                case "ai.scan" or "ai.folders.add" or "ai.folders.remove" or "ai.prepare" or "ai.execute" or "sweeper.plan" or "sweeper.scan" or "sweeper.prepare" or "sweeper.execute" or "dev.inspect" or "dev.inspect.prepare" or "dev.inspect.execute" or "trust.export" or "trust.diagnostics" or "trust.bundle" or "updates.check" or "updates.open" or "updates.auto" or "updates.install" or "updates.copy" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{
@@ -265,21 +272,23 @@ internal sealed partial class Shell {
                     result=await Task.Run(()=>PreviewFolders
                         .ToDictionary(key=>key,key=>FolderPreview(KnownFolder(key))));break;
                 case "settings" when probe:
-                    result=new {watch="Unavailable",rules=Array.Empty<object>(),ttl=30,threshold=10,schedule="Off",time="09:00",profile="Basic"};break;
+                    result=new JObj {["watch"]="Unavailable",["rules"]=Array.Empty<object>(),["ttl"]=30,["threshold"]=10,["schedule"]="Off",["time"]="09:00",["profile"]="Basic"};break;
                 case "disk.analyze" when probe&&LiveDiskSlice!=null:result=LiveDiskSlice;break;
                 case "disk.analyze" when probe:{
-                    var page=new {total=0,rows=Array.Empty<object>()};
-                    var node=new {id="root",name="Test",bytes=123,files=1,self=123};
-                    result=new {breakdown=new ScanTotals().Breakdown,branch=new {node,map=new[]{node},page},categories=new[]{new {id="other",code="other",bytes=123}},recent=new[]{page,page,page},errors=0,skipped=0};break;
+                    var page=new JObj {["total"]=0,["rows"]=Array.Empty<object>()};
+                    var node=new JObj {["id"]="root",["name"]="Test",["bytes"]=123,["files"]=1,["self"]=123};
+                    result=new JObj {["breakdown"]=new ScanTotals().Breakdown,["branch"]=new JObj {["node"]=node,["map"]=new[]{node},["page"]=page},["categories"]=new[]{new JObj {["id"]="other",["code"]="other",["bytes"]=123}},["recent"]=new[]{page,page,page},["errors"]=0,["skipped"]=0};break;
                 }
                 case "games" when probe:
-                    result=new {games=Array.Empty<object>(),gpu=0,skipped=0,folders=Array.Empty<string>(),
-                        findings=new[]{new Finding("Steam","Unmatched folders",new string('a',180),123,false)}};
+                    result=new JObj {["games"]=Array.Empty<object>(),["gpu"]=0,["skipped"]=0,["folders"]=Array.Empty<string>(),
+                        ["findings"]=new[]{new Finding("Steam","Unmatched folders",new string('a',180),123,false)}};
                     break;
+                case "hub.cache" or "hub.github.list" when !probe:
+                    result=await Hub(req,default);break;
                 case "hub.list" when probe&&p.GetProperty("tab").GetString()=="storage":
                     result=(await Task.Run(()=>ListHub("storage",false,default))).Payload;break;
                 case "tweaks.refresh" or "tweaks.list" or "tweaks.recheck" or "tweaks.prepare" or "tweaks.execute" or "tweaks.import" or "tweaks.export" when !probe:
-                case "hub.list" or "hub.prepare" or "hub.execute" or "vault" or "vault.page" or "vault.count" or "vault.inspect" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "duplicates.fromDisk" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
+                case "hub.list" or "hub.prepare" or "hub.execute" or "hub.refreshIndexes" or "hub.pipCheck" or "hub.github.add" or "hub.github.remove" or "hub.github.download" or "hub.platform" or "hub.deadAssociations" or "hub.deadAssociations.remove" or "hub.packageConfig" or "hub.due" or "hub.shellNew" or "hub.shellNew.disable" or "hub.sendTo" or "hub.networkDiag" or "hub.savings" or "hub.pathAudit" or "hub.healthSnapshots" or "hub.healthSnapshotSave" or "hub.healthSnapshotDiff" or "hub.managed" or "hub.reveal" or "vault" or "vault.page" or "vault.count" or "vault.inspect" or "downloads" or "documents" or "pictures" or "duplicates.pick" or "duplicates.drop" or "duplicates.fromDisk" or "unlock.pick" or "unlock.drop" or "unlock.refresh" or "tools.prepare" or "tools.execute" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     toolBusy=true;
                     try{using var cancel=toolCancel=new();result=req.Method.StartsWith("tweaks.",StringComparison.Ordinal)?await TweakRpc(req,cancel.Token):req.Method.StartsWith("hub.",StringComparison.Ordinal)?await Hub(req,cancel.Token):await Tools(req,e,cancel.Token);}
@@ -301,16 +310,28 @@ internal sealed partial class Shell {
                     CopyTextToClipboard(StorageReport.Render(mask||prefs.Privacy,p.GetProperty("markdown").GetBoolean(),
                         volumes,space.Disk,space.Diff,aiItems.Values,devInspectItems.Values));
                     result=true;break;
+                case "disk.exportSlice" when !probe:{
+                    if(workflow.Busy||space.Busy||prefs.Privacy)throw new InvalidOperationException();
+                    var ids=p.GetProperty("ids").EnumerateArray().Select(x=>x.GetGuid()).Distinct().ToArray();
+                    var slice=space.SliceRows(ids);
+                    if(slice.Length==0)throw new InvalidOperationException();
+                    using var dialog=new SaveFileDialog{Filter="CSV|*.csv|JSON|*.json",FileName="CleanupStudio-disk-slice.csv",DereferenceLinks=false};
+                    if(dialog.ShowDialog(this)!=DialogResult.OK)throw new OperationCanceledException();
+                    bool isCsv=!string.Equals(Path.GetExtension(dialog.FileName),".json",StringComparison.OrdinalIgnoreCase);
+                    string body=StorageReport.RenderSlice(slice,isCsv,prefs.Privacy);
+                    await Task.Run(()=>FileGuard.WriteNewText(dialog.FileName,isCsv?".csv":".json",body));
+                    result=true;break;
+                }
                 case "shell.openApprovedLocation" or "shell.copyPath" or "disk.exclude" when !probe:
                     if(workflow.Busy||space.Busy)throw new InvalidOperationException();
                     result=ActOnLocation(req);break;
                 case "disk.snapshots" or "disk.saveSnapshot" or "disk.diff" or "disk.current" or "disk.analyze" or "disk.getNode" or "disk.getCategories" or "disk.getLargest" or
-                     "disk.getStale" or "disk.getGrowth" or "disk.changes" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
+                     "disk.getStale" or "disk.getGrowth" or "disk.changes" or "dev.git" or "dev.scan" or "dev.page" or "dev.prepare" or "dev.execute" when !probe:
                     await Task.Yield();
                     if(closing)return;
                     if(NeedsOperationSlot(req.Method)&&!operations.Active(req.Id))throw new OperationCanceledException();
                     if(workflow.Busy&&NeedsOperationSlot(req.Method))throw new InvalidOperationException();
-                    result=await space.Dispatch(req,()=>p.TryGetProperty("dropId",out var dropped)?drops.Resolve(dropped.GetGuid()):PickRoot(req.Method=="dev.scan"&&p.TryGetProperty("folder",out var key)?KnownFolder(key.GetString()):null),Confirm,devConfirm:Ask,Ru:Ru,meter:meter,privacy:prefs.Privacy);break;
+                    result=await space.Dispatch(req,()=>p.TryGetProperty("bookmarkId",out var bm)?ResolveBookmark(bm.GetString()):p.TryGetProperty("dropId",out var dropped)?drops.Resolve(dropped.GetGuid()):PickRoot(req.Method=="dev.scan"&&p.TryGetProperty("folder",out var key)?KnownFolder(key.GetString()):null),Confirm,devConfirm:Ask,Ru:Ru,meter:meter,privacy:prefs.Privacy);break;
                 case "cleanup.scan":
                 case "cleanup.prepare" when !probe:
                 case "cleanup.execute" when !probe:
@@ -319,12 +340,12 @@ internal sealed partial class Shell {
                     if(!operations.Active(req.Id))throw new OperationCanceledException();
                     if(space.Busy)throw new InvalidOperationException();
                     result=await workflow.Dispatch(req,(n,b)=>!workflow.Direct||Confirm(n,b),progress.Report,meter);break;
-                default:Send(new {jsonrpc="2.0",id=req.Id,error=new {code=-32601,message="Method not found"}});return;
+                default:Send(new JObj {["jsonrpc"]="2.0",["id"]=req.Id,["error"]=new JObj {["code"]=-32601,["message"]="Method not found"}});return;
             }
-            Send(new {jsonrpc="2.0",id=req.Id,result});
+            Send(new JObj {["jsonrpc"]="2.0",["id"]=req.Id,["result"]=result});
         }catch(Exception ex){
             int code=ErrorCode(ex,req!=null,requestId);
-            Send(new {jsonrpc="2.0",id=requestId,error=new {code,message=code==-32003?"Unexpected alternate data stream (ADS)":"Request rejected"}});
+            Send(new JObj {["jsonrpc"]="2.0",["id"]=requestId,["error"]=new JObj {["code"]=code,["message"]=code==-32003?"Unexpected alternate data stream (ADS)":"Request rejected"}});
         }finally{receiving--;operations.Finish(reserved);if(closing && !workflow.Busy && !space.Busy && !toolBusy && Handle!=0)DestroyHandle();}
     }
 }

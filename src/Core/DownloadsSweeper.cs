@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Text.RegularExpressions;
 
 namespace CleanupStudio;
 
@@ -11,6 +12,7 @@ internal sealed class SweeperItem {
     internal Guid Id {get;set;}=Guid.NewGuid();
     internal string Name {get;set;}
     internal string Path {get;set;}
+    internal string Match;
     internal string Extension {get;set;}
     internal string Category {get;set;} // "installer" | "image" | "archive"
     internal long SizeBytes {get;set;}
@@ -52,6 +54,29 @@ internal static class DownloadsSweeper {
         [".bz2"]="archive",
         [".zst"]="archive"
     };
+
+    static string Product(string name)=>Regex.Replace(name.ToLowerInvariant(),@"[\s._()-]+"," ").Trim();
+    static string Arch(string name)=>Regex.Match(name,@"(?i)(?<![a-z0-9])(arm64|x64|x86|64[- ]bit|32[- ]bit)(?![a-z0-9])").Value
+        .ToLowerInvariant().Replace("64-bit","x64").Replace("32-bit","x86").Replace("64 bit","x64").Replace("32 bit","x86");
+    static string Family(string name)=>Product(Regex.Replace(name,@"(?i)(?<![a-z0-9])(installer|setup|arm64|x64|x86|64[- ]bit|32[- ]bit)(?![a-z0-9])"," "));
+    internal static void MatchInstalled(IEnumerable<SweeperItem> items,InstalledAppEntry[] apps){
+        var index=apps.Where(a=>a.DisplayName is {Length:>=3 and <=256}).ToLookup(a=>Family(a.DisplayName));
+        foreach(var item in items){
+            item.Match=null;
+            if(item.Category!="installer"&&item.Extension!=".zip")continue;
+            string name=Path.GetFileNameWithoutExtension(item.Name);
+            var versions=Regex.Matches(name,@"(?i)(?<![a-z0-9])v?(\d+(?:\.\d+){1,3})(?![a-z0-9])");
+            if(versions.Count!=1||!Version.TryParse(versions[0].Groups[1].Value,out var candidate))continue;
+            string family=Family(name.Remove(versions[0].Index,versions[0].Length));
+            if(family.Length<3)continue;
+            var hits=index[family].Take(2).ToArray();
+            if(hits.Length!=1||!Version.TryParse(hits[0].DisplayVersion,out var installed))continue;
+            string arch=Arch(name),other=Arch(hits[0].DisplayName);
+            if(arch!=""&&arch!=other)continue;
+            static Version Normalize(Version v)=>new(v.Major,v.Minor,Math.Max(0,v.Build),Math.Max(0,v.Revision));
+            item.Match=Normalize(installed)>=Normalize(candidate)?"current":"older";
+        }
+    }
 
     internal static bool IsAllowedExtension(string fileName){
         if(string.IsNullOrWhiteSpace(fileName))return false;

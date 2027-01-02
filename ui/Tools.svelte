@@ -41,9 +41,10 @@
   return entries.filter(e=>(!expiredOnly||e.expired)&&(!kind||kind===e.kind)&&matches(e.name??''))
    .sort((a,b)=>order==='bytes'?b.bytes-a.bytes:(b.date??'').localeCompare(a.date??''))
  })
- const pageSize=100,batchSize=4096
+ const pageSize=100,batchSize=4096,dupPageSize=30
  let stopping=$state(false)
- let offset=$state(0),previewOffset=$state(0)
+ let offset=$state(0),previewOffset=$state(0),dupOffset=$state(0)
+ $effect(()=>{void groups;dupOffset=0})
  let rows=$derived(review?.rows??visible)
  let start=$derived(review?previewOffset:offset)
  let page=$derived(rows.slice(start,start+pageSize))
@@ -268,13 +269,14 @@
   const ms=parseDuplicateTimestamp(r)
   return ms===null?t('Unknown'):dateTime.format(ms)
  }
+ let keeperFolder=$state('')
  function autoPick(strategy:DuplicateStrategy){
   if(!groups?.length)return
   if((strategy==='newest'||strategy==='oldest')&&!canPickByDate){
    feedback=t('Date')+': '+t('Unknown')
    return
   }
-  const res=selectDuplicatesByStrategy(groups,strategy)
+  const res=selectDuplicatesByStrategy(groups,strategy,keeperFolder)
   for(const g of groups){
    const keepId=res.keepers.get(g.hash)
    if(!keepId)continue
@@ -469,14 +471,21 @@
   <div>{t('Size')}<strong>{size(dupStats.bytes)}</strong></div>
   <div>{t('Selected')}<strong>{ids.length.toLocaleString(lang)} · {size(dupStats.selectedBytes)}</strong></div>
  </div>
- {#each groups as g}
+ {#if groups.length>dupPageSize}
+  <div class="actions pages">
+   <button aria-label={t('Previous page')} disabled={!dupOffset} onclick={()=>dupOffset=Math.max(0,dupOffset-dupPageSize)}><ChevronLeft/></button>
+   <span aria-live="polite">{dupOffset+1}–{Math.min(dupOffset+dupPageSize,groups.length)} / {groups.length}</span>
+   <button aria-label={t('Next page')} disabled={dupOffset+dupPageSize>=groups.length} onclick={()=>dupOffset+=dupPageSize}><ChevronRight/></button>
+  </div>
+ {/if}
+ {#each groups.slice(dupOffset,dupOffset+dupPageSize) as g}
  {const blocked=$derived(g.rows.some(x=>x.blocked))}
- <article><b>{size(g.rows[0].bytes)} · {g.hash.slice(0,16)}</b>
+ <article><b>{size(g.rows[0].bytes)} · {g.hash.slice(0,16)}{#if g.rows[0].ext} · <code>{g.rows[0].ext}</code>{/if}{#if g.rows[0].dimensions} · {g.rows[0].dimensions}{/if}</b>
  {#each g.rows as r}
- <div class="line"><input type="checkbox" aria-label={t('Select copy')+' · '+mask(r.name)} disabled={r.keep||blocked} checked={chosen.has(r.id)} onchange={event=>chooseId(r.id,event.currentTarget.checked)}/>
- <button aria-pressed={r.keep} class={{ active: r.keep }} disabled={blocked} onclick={()=>{g.rows.forEach(x=>x.keep=x.id===r.id);ids=ids.filter(id=>id!==r.id)}}>{r.keep?t('Original'):t('Copy')}</button>
+ <div class="line"><input type="checkbox" aria-label={t('Select copy')+' · '+mask(r.name)} disabled={r.keep||blocked||!!r.hardLinked} checked={chosen.has(r.id)} onchange={event=>chooseId(r.id,event.currentTarget.checked)}/>
+ <button aria-pressed={r.keep} class={{ active: r.keep }} disabled={blocked||!!r.hardLinked} onclick={()=>{g.rows.forEach(x=>x.keep=x.id===r.id);ids=ids.filter(id=>id!==r.id)}}>{r.keep?t('Original'):t('Copy')}</button>
  <span>{mask(r.name)}
- <small class="dup-date">{t('Date')}: {dupDateLabel(r)}</small>
+ <small class="dup-date">{t('Date')}: {dupDateLabel(r)}{#if r.hardLinked} · <span class="pill-badge warn">{t('Hard link · read only')} ({r.links})</span>{/if}</small>
  {#if !privacy&&photo?.id===r.id}
   {#if photo.thumb}
    {const thumb=$derived(photo.thumb)}
@@ -494,6 +503,10 @@
    <button type="button" onclick={()=>autoPick('shortest')}>{t('Keep shortest path')}</button>
    <button type="button" disabled={!canPickByDate} title={!canPickByDate?t('Date')+': '+t('Unknown'):undefined} onclick={()=>autoPick('newest')}>{t('Keep newest')}</button>
    <button type="button" disabled={!canPickByDate} title={!canPickByDate?t('Date')+': '+t('Unknown'):undefined} onclick={()=>autoPick('oldest')}>{t('Keep oldest')}</button>
+   {#if !privacy}
+    <label>{t('Folder')} <input bind:value={keeperFolder}/></label>
+    <button type="button" disabled={!keeperFolder.trim()} onclick={()=>autoPick('folder')}>{t('Keep in folder')}</button>
+   {/if}
    {#if hasEligibleDupGroups&&!canPickByDate}<small role="status">{t('Date')}: {t('Unknown')}</small>{/if}
    {#if ids.length}<button onclick={()=>ids=[]}>{t('Clear')}</button>{/if}
   </div>

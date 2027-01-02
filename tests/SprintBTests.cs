@@ -385,12 +385,12 @@ internal static class SprintBTests {
         check(rawEntries.Length==1&&rawEntries[0].Detail.Contains("SecretUser"),"AuditLog persists via FileGuard");
         check(privEntries.Length==1&&privEntries[0].Detail=="••••"&&!privEntries[0].Detail.Contains("SecretUser"),
               "AuditLog respects Privacy Mode masking");
-        string auditPath=Path.Combine(AppSettings.AppDataDirectory(auditLocal),"audit-log.json");
+        string auditPath=Path.Combine(AppSettings.AppDataDirectory(auditLocal),"audit.jsonl");
         FileGuard.ValidateSettingsFile(auditPath);
         check(true,"AuditLog file passes FileGuard ACL validation");
         var badId=new AuditEntry{Id="PrivateCanary",Utc=rawEntries[0].Utc,Kind="ai"};
         var badDate=new AuditEntry{Id=rawEntries[0].Id,Utc="PrivateCanary",Kind="ai"};
-        File.WriteAllText(auditPath,System.Text.Json.JsonSerializer.Serialize(new[]{badId,rawEntries[0],badDate}));
+        File.WriteAllLines(auditPath,new[]{badId,rawEntries[0],badDate}.Select(e=>JsonSerializer.Serialize(e)));
         check(audit.Load(true).Length==1&&!audit.Export(true,true).Contains("PrivateCanary")&&
             !audit.Export(true,false).Contains("PrivateCanary"),"Audit drops malformed metadata without losing valid entries");
 

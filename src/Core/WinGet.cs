@@ -18,8 +18,9 @@ using Microsoft.Win32.SafeHandles;
 namespace CleanupStudio {
     internal sealed class Package {
         public string Name, Id, Installed, Available, Source, Scope;
+        public string Environment, RiskTag;
         internal string Manager="WinGet";
-        internal string Key=>Manager+"|"+Source+"|"+Id;
+        internal string Key=>string.IsNullOrEmpty(Environment)?Manager+"|"+Source+"|"+Id:Manager+"|"+Source+"|"+Environment+"|"+Id;
         public bool Pinned, PinsUnknown;
     }
     internal sealed class PinnedPackage {
@@ -51,11 +52,17 @@ namespace CleanupStudio {
         public int Version {get;set;}
         public WinGetHistoryEntry[] Entries {get;set;}
     }
+    internal sealed record ClippedWinGetRow(string Name,string PrefixId,string Installed,string Available,string Source,string Scope);
     internal sealed class PackageScan {
         public readonly List<Package> Packages = new List<Package>();
+        public readonly List<ClippedWinGetRow> Clipped = new List<ClippedWinGetRow>();
         public string Status;
         public bool Failed;
         public bool Partial;
+        public long ElapsedMs;
+        public int ExitCode;
+        public bool TimedOut;
+        public string SafeError;
     }
     internal enum PackageUpdateState { Completed, Updated, Current, RebootRequired, Failed, TimedOut, Cancelled }
     internal sealed class PackageUpdate {
@@ -85,7 +92,7 @@ namespace CleanupStudio {
         internal string Output, Error;
         internal bool Truncated, TimedOut;
     }
-    internal static class WinGet {
+    internal static partial class WinGet {
         const uint OpenReparsePoint=0x00200000;
         const uint FsctlGetReparsePoint=0x000900A8;
         const uint ReparseTagAppExecLink=0x8000001B;
@@ -218,128 +225,6 @@ namespace CleanupStudio {
         internal const int RebootRequiredForInstall = unchecked((int)0x8A15010A); // APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_REQUIRED_FOR_INSTALL
         internal const int RebootInitiated = unchecked((int)0x8A15010B); // APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_INITIATED
         internal const int ErrorSuccessRebootRequired = 3010;
-        static readonly char[] LineBreaks=['\n','\r'];
-        static readonly System.Buffers.SearchValues<char> ColonChars=System.Buffers.SearchValues.Create(":\uFF1A");
-        public static PackageScan Parse(string content,int code,bool truncated=false) {
-            var scan = new PackageScan();
-            if (code == NoUpdate) { scan.Status="WinGet не нашёл применимых обновлений."; return scan; }
-            if (code != 0) { scan.Failed=true; scan.Status="Проверка WinGet не завершилась. Проверьте App Installer и доступность источников. Код 0x"+code.ToString("X8",CultureInfo.InvariantCulture); return scan; }
-            var lines = Escape.Replace(content ?? "", "").Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
-            var ids = new Dictionary<string,Package>(StringComparer.OrdinalIgnoreCase);
-            var ambiguous = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            bool invalidRows = truncated;
-            for (int i=0;i+1<lines.Length;i++) {
-                if (!Regex.IsMatch(lines[i+1],@"^\s*-{8,}(?:\s+-+)*\s*$")) continue;
-                var header = Regex.Matches(lines[i],@"\S+(?: \S+)*(?=\s{2,}|$)");
-                bool alignedColumns = header.Count==5 || header.Count==6;
-                if (!alignedColumns) header=Regex.Matches(lines[i],@"\S+");
-                int[] columns=header.Cast<Match>().Select(m=>DisplayPosition(lines[i],m.Index)).ToArray();
-                for (int j=i+2;j<lines.Length;j++) {
-                    if (IsProgress(lines[j]))continue;
-                    if (Regex.IsMatch(lines[j],@"^\s*-{8,}\s*$")) break;
-                    var fields=columns.Length==5 || columns.Length==6 ? SplitColumns(lines[j],columns) : [];
-                    if (!ValidRow(fields)) {
-                        if(fields.Length>1 && (Clipped(fields[1]) || Clipped(fields[fields.Length-1]))) {
-                            invalidRows=true;
-                            continue;
-                        }
-                        if(alignedColumns && fields.Length>=5 && fields[0].Length>0 && fields[1].Length>0 &&
-                            !fields[1].AsSpan().ContainsAny(" \t") && fields[2].Length>0 &&
-                            Regex.IsMatch(fields[3],@"\d") && Identifier(fields[fields.Length-1]) && !Identifier(fields[1])) {
-                            invalidRows=true;
-                            continue;
-                        }
-                        fields=FallbackColumns(lines[j]);
-                    }
-                    if (!ValidRow(fields)) {
-                        if (!IsSummary(lines[j]))invalidRows=true;
-                        if(scan.Packages.Count>0 && j+1<lines.Length && Regex.IsMatch(lines[j+1],@"^\s*-{8,}\s*$")) break;
-                        continue;
-                    }
-                    bool sourceFirst=fields.Length==6 && (ScopeName(fields[5])!="Неизвестно" ||
-                        (header.Count==6 && Regex.IsMatch(header[4].Value,@"^(source|источник)$",RegexOptions.IgnoreCase)));
-                    var scope=fields.Length==6?ScopeName(fields[sourceFirst?5:4]):"Неизвестно";
-                    var source=fields[sourceFirst?4:fields.Length-1];
-                    if (!Identifier(source)) {invalidRows=true;continue;}
-                    var key = fields[1] + "|" + source;
-                    if(ambiguous.Contains(key))continue;
-                    Package first;
-                    if(ids.TryGetValue(key,out first)) {
-                        if(first.Installed!=fields[2] || first.Available!=fields[3] || first.Scope!=scope) {
-                            scan.Packages.Remove(first);
-                            ambiguous.Add(key);
-                            invalidRows=true;
-                        }
-                    } else {
-                        var package=new Package{Name=fields[0],Id=fields[1],Installed=fields[2],Available=fields[3],Source=source,Scope=scope};
-                        ids.Add(key,package);
-                        scan.Packages.Add(package);
-                    }
-                }
-                break;
-            }
-            // Resolve conflicting duplicate IDs first, even when one row reports no change.
-            scan.Packages.RemoveAll(x=>string.Equals(x.Installed.Trim(),x.Available.Trim(),StringComparison.OrdinalIgnoreCase));
-            scan.Partial=invalidRows;
-            scan.Status = (scan.Packages.Count == 0 ? "Список обновлений недоступен или пуст. Проверьте App Installer." :
-                "Доступно обновлений: "+scan.Packages.Count+".")+(invalidRows?" Часть списка не прочитана.":"");
-            return scan;
-        }
-        static bool IsProgress(string line) {
-            return Regex.IsMatch(line.Trim(),@"^(?:[|/\\-]|[█▒░▓].*|working[\s.…]*|выполняется[\s.…]*|загрузка[\s.…]*)$",RegexOptions.IgnoreCase);
-        }
-        static bool IsSummary(string line) {
-            return Regex.IsMatch(line.Trim(),
-                @"^(?:\d+\s+(?:upgrades? available|Aktualisierungen? verf\u00fcgbar|mises? \u00e0 niveau disponibles?|actualizaciones? disponibles?|atualiza\u00e7(?:\u00e3o|\u00f5es) dispon\u00edve(?:l|is)|aktualizac[\u00edei]\s+k\s+dispozici)\.?|" +
-                @"(?:Доступны обновления|Aktualisierungen verf\u00fcgbar|Mises \u00e0 niveau disponibles|Actualizaciones disponibles):\s*\d+\.?|" +
-                @"\d+\s*(?:個のアップグレード|个升级可用).*|" +
-                @".*\bwinget\s+pin\b.*|.*--include-pinned.*|" +
-                @"Несколько.*--include-unknown.*|.*--include-unknown.*)$",
-                RegexOptions.IgnoreCase);
-        }
-        static bool ValidRow(string[] fields) {
-            if((fields.Length!=5 && fields.Length!=6) || fields[0].Length==0 ||
-                !Identifier(fields[1]) || fields[2].Length==0 || !Regex.IsMatch(fields[3],@"\d"))return false;
-            if(fields.Length==5)return Identifier(fields[4]);
-            return Identifier(fields[5]) || (ScopeName(fields[5])!="Неизвестно" && Identifier(fields[4]));
-        }
-        static string[] FallbackColumns(string line) {
-            var m=Regex.Match(line,@"^\s*(.+?)\s+([A-Za-z0-9][A-Za-z0-9._-]*)\s+(\S+)\s+(\S*\d\S*)\s+(?:(user|machine|system)\s+)?([A-Za-z0-9][A-Za-z0-9._-]*)\s*$",RegexOptions.IgnoreCase);
-            if(!m.Success)return [];
-            return Enumerable.Range(1,6).Where(i=>i!=5 || m.Groups[5].Success).Select(i=>m.Groups[i].Value).ToArray();
-        }
-        static string ScopeName(string value) {
-            if (Regex.IsMatch(value,@"^(user|пользователь|benutzer|utilisateur|usuario|u\u017eivatel|usu\u00e1rio|ユーザー|用户)$",RegexOptions.IgnoreCase)) return "User";
-            if (Regex.IsMatch(value,@"^(machine|system|система|системная|computer|ordinateur|m\u00e1quina|maquina|po\u010d\u00edta\u010d|コンピューター|计算机)$",RegexOptions.IgnoreCase)) return "System";
-            return "Неизвестно";
-        }
-        static int DisplayPosition(string text,int end) {
-            int position=0;
-            for(int i=0;i<end;i++) position+=CellWidth(text[i]);
-            return position;
-        }
-        static int CellWidth(char c) {
-            var category=CharUnicodeInfo.GetUnicodeCategory(c);
-            if (category==UnicodeCategory.NonSpacingMark || category==UnicodeCategory.EnclosingMark) return 0;
-            return c>=0x1100 && c<=0x115f || c>=0x2e80 && c<=0xa4cf || c>=0xac00 && c<=0xd7a3 ||
-                c>=0xf900 && c<=0xfaff || c>=0xff01 && c<=0xff60 ? 2 : 1;
-        }
-        static string[] SplitColumns(string value,int[] start) {
-            var fields = new StringBuilder[start.Length];
-            for (int i=0;i<fields.Length;i++) fields[i]=new StringBuilder();
-            int column=0, position=0;
-            for (int i=0;i<value.Length;i++) {
-                var c=value[i];
-                while (column<start.Length-1 && position>=start[column+1]) column++;
-                fields[column].Append(c);
-                if (Char.IsHighSurrogate(c) && i+1<value.Length && Char.IsLowSurrogate(value[i+1])) {
-                    fields[column].Append(value[++i]); position+=2;
-                } else {
-                    position+=CellWidth(c);
-                }
-            }
-            return fields.Select(x=>x.ToString().Trim()).ToArray();
-        }
         internal static string[] UpdateArguments(Package row,bool includeUnknown=false) {
             if (row==null || !Identifier(row.Id) || !Identifier(row.Source)) throw new InvalidOperationException("Неверная запись WinGet.");
             return ["upgrade","--id",row.Id,"--exact","--source",row.Source,
@@ -364,13 +249,120 @@ namespace CleanupStudio {
             return Check(token,false);
         }
         public static Task<PackageScan> Check(CancellationToken token,bool includeUnknown) {
+            return CheckWithRunner(token,includeUnknown,(args,ct)=>Execute(args,ct,true),ReadExportedPackageIds);
+        }
+        internal static Task<PackageScan> CheckWithRunner(
+            CancellationToken token,
+            bool includeUnknown,
+            Func<string[],CancellationToken,WinGetOutput> run,
+            Func<CancellationToken,string[]> fullIdProvider=null) {
             return Task.Run(() => {
-                string[] args=includeUnknown?["upgrade","--include-unknown","--disable-interactivity"]:["upgrade","--disable-interactivity"];
-                var result=Execute(args,token,true);
-                var scan=Parse(result.Output,result.ExitCode,result.Truncated);
-                if(result.TimedOut){scan.Failed=true;scan.Status="WinGet не ответил за две минуты.";}
-                scan.Status+=Diagnostic(result.Error);
-                return scan;
+                var sw=Stopwatch.StartNew();
+                string[] MakeArgs(string source)=>includeUnknown
+                    ?["upgrade","--source",source,"--include-unknown","--accept-source-agreements","--disable-interactivity"]
+                    :["upgrade","--source",source,"--accept-source-agreements","--disable-interactivity"];
+                // Query winget and msstore independently so an msstore failure/timeout never hides winget packages.
+                WinGetOutput Query(string source){
+                    try{return run(MakeArgs(source),token);}
+                    catch(Exception e) when(e is IOException or UnauthorizedAccessException or Win32Exception){
+                        return new WinGetOutput{Output="",Error=e.GetType().Name,ExitCode=-1};
+                    }
+                }
+                var tWinget=Task.Run(()=>Query("winget"),token);
+                var tStore=Task.Run(()=>Query("msstore"),token);
+                Task.WaitAll([tWinget,tStore],token);
+                var wgOut=tWinget.Result;
+                var msOut=tStore.Result;
+                var wgScan=Parse(wgOut.Output,wgOut.ExitCode,wgOut.Truncated,"winget");
+                var msScan=Parse(msOut.Output,msOut.ExitCode,msOut.Truncated,"msstore");
+                if(wgOut.TimedOut){wgScan.Failed=true;wgScan.TimedOut=true;}
+                if(msOut.TimedOut){msScan.Failed=true;msScan.TimedOut=true;}
+
+                var merged=new PackageScan{ElapsedMs=sw.ElapsedMilliseconds,ExitCode=wgOut.ExitCode,TimedOut=wgOut.TimedOut&&msOut.TimedOut};
+                var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                void Merge(PackageScan part){
+                    foreach(var p in part.Packages)if(seen.Add(p.Id+"|"+p.Source))merged.Packages.Add(p);
+                    merged.Clipped.AddRange(part.Clipped);
+                }
+                if(!wgScan.Failed)Merge(wgScan);
+                if(!msScan.Failed)Merge(msScan);
+
+                // Recover any clipped IDs (e.g. TashfeenAhmed.FreeLLMA…) from winget export JSON.
+                if(merged.Clipped.Count>0 && fullIdProvider!=null) {
+                    try { RecoverClippedIds(merged,fullIdProvider(token)); }
+                    catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or Win32Exception or InvalidOperationException or System.Text.Json.JsonException) {
+                        Debug.WriteLine("RecoverClippedIds: "+ex.GetType().Name);
+                    }
+                }
+
+                merged.Failed=wgScan.Failed && msScan.Failed;
+                merged.Partial=(!merged.Failed && (wgScan.Failed || msScan.Failed || wgScan.Partial || msScan.Partial || merged.Clipped.Count>0));
+                if(merged.Failed) {
+                    merged.Status=merged.TimedOut?"WinGet не ответил за две минуты.":wgScan.Status+Diagnostic(wgOut.Error);
+                } else {
+                    merged.Status=(merged.Packages.Count==0?"Список обновлений недоступен или пуст. Проверьте App Installer.":"Доступно обновлений: "+merged.Packages.Count+".")+
+                        (merged.Partial?" Часть списка не прочитана.":"");
+                }
+                string errText=!string.IsNullOrWhiteSpace(wgOut.Error)?wgOut.Error:msOut.Error;
+                if(!string.IsNullOrWhiteSpace(errText))merged.SafeError=SupportDiagnostics.MaskPaths(Escape.Replace(errText.Trim(),""));
+                sw.Stop();
+                merged.ElapsedMs=sw.ElapsedMilliseconds;
+                return merged;
+            },token);
+        }
+
+        static string[] ReadExportedPackageIds(CancellationToken token) {
+            string tmp=Path.Combine(Path.GetTempPath(),"cs-wg-ids-"+Guid.NewGuid().ToString("N")+".json");
+            try {
+                var res=Execute(["export","-o",tmp,"--accept-source-agreements","--disable-interactivity"],token,true);
+                if(res.TimedOut||res.ExitCode!=0||!File.Exists(tmp))return [];
+                using var opened=FileGuard.OpenRegularRead(tmp);
+                if(opened.Stream.Length is <=0 or >2*1024*1024)return [];
+                using var doc=System.Text.Json.JsonDocument.Parse(opened.Stream);
+                if(!doc.RootElement.TryGetProperty("Sources",out var sources)||sources.ValueKind!=System.Text.Json.JsonValueKind.Array)return [];
+                var ids=new List<string>();
+                foreach(var s in sources.EnumerateArray()) {
+                    if(!s.TryGetProperty("Packages",out var pkgs)||pkgs.ValueKind!=System.Text.Json.JsonValueKind.Array)continue;
+                    foreach(var p in pkgs.EnumerateArray()) {
+                        if(p.TryGetProperty("PackageIdentifier",out var idEl)&&idEl.ValueKind==System.Text.Json.JsonValueKind.String) {
+                            string id=idEl.GetString()?.Trim();
+                            if(Identifier(id))ids.Add(id);
+                        }
+                    }
+                }
+                return ids.ToArray();
+            } finally {
+                try{if(File.Exists(tmp))File.Delete(tmp);}catch(Exception ex){Debug.WriteLine(ex.GetType().Name);}
+            }
+        }
+
+        internal static bool IsIndexStale(string localAppData,int maxHours=18) {
+            try {
+                string meta=Path.Combine(AppSettings.AppDataDirectory(localAppData),"winget-index-meta.txt");
+                if(!File.Exists(meta))return true;
+                string txt=File.ReadAllText(meta).Trim();
+                return !DateTime.TryParse(txt,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var last) ||
+                    (DateTime.UtcNow-last).TotalHours>=maxHours;
+            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { return true; }
+        }
+
+        internal static Task<(bool Ok,long ElapsedMs,string Detail)> RefreshIndexesAsync(CancellationToken token,string localAppData=null) {
+            return Task.Run(()=>{
+                var sw=Stopwatch.StartNew();
+                var path=PathToExe;
+                if(path==null)return (false,0L,"missing");
+                var res=Capture(StartInfo(path,["source","update","--disable-interactivity"]),TimeSpan.FromSeconds(45),token);
+                sw.Stop();
+                bool ok=!res.TimedOut&&res.ExitCode==0;
+                if(ok&&!string.IsNullOrEmpty(localAppData)) {
+                    try {
+                        string dir=AppSettings.AppDataDirectory(localAppData);
+                        Directory.CreateDirectory(dir);
+                        File.WriteAllText(Path.Combine(dir,"winget-index-meta.txt"),DateTime.UtcNow.ToString("O",CultureInfo.InvariantCulture));
+                    } catch(Exception ex) { Debug.WriteLine("RefreshIndexesAsync: "+ex.GetType().Name); }
+                }
+                string detail=res.TimedOut?"timedOut":ok?"ok":SupportDiagnostics.MaskPaths(Escape.Replace((res.Error??res.Output??"").Trim(),""));
+                return (ok,sw.ElapsedMilliseconds,detail);
             },token);
         }
         public static Task<List<PackageUpdate>> Update(IEnumerable<Package> chosen,CancellationToken token,IProgress<(int step,int total,string name)> progress,
@@ -459,82 +451,6 @@ namespace CleanupStudio {
             return results;
         }
 
-        static bool IsPinUnsupportedOutput(string output,string error) {
-            string combined=((output??"")+"\n"+(error??"")).ToLowerInvariant();
-            return combined.Contains("unrecognized command",StringComparison.Ordinal) ||
-                combined.Contains("unknown command",StringComparison.Ordinal) ||
-                combined.Contains("нераспознанная команда",StringComparison.Ordinal) ||
-                combined.Contains("неизвестная команда",StringComparison.Ordinal);
-        }
-
-        internal static PinListResult ParsePinList(string content,int code,string error=null) {
-            var result=new PinListResult();
-            if(code==PinDoesNotExist) {
-                result.Status="Закреплённых пакетов нет.";
-                return result;
-            }
-            if(code!=0) {
-                if(IsPinUnsupportedOutput(content,error)) {
-                    result.Supported=false;
-                    result.Status="Установленная версия WinGet не поддерживает закрепление (pin). Обновите App Installer.";
-                    return result;
-                }
-                string cleanOut=Escape.Replace(content??"","").Trim();
-                if(cleanOut.Contains("No pins",StringComparison.OrdinalIgnoreCase) ||
-                    cleanOut.Contains("Нет закреп",StringComparison.OrdinalIgnoreCase) ||
-                    cleanOut.Contains("не найдено",StringComparison.OrdinalIgnoreCase)) {
-                    result.Status="Закреплённых пакетов нет.";
-                    return result;
-                }
-                result.Incomplete=true;
-                result.Status="Не удалось получить список закреплений WinGet (код 0x"+code.ToString("X8",CultureInfo.InvariantCulture)+")."+Diagnostic(error);
-                return result;
-            }
-            var lines=Escape.Replace(content??"","").Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
-            var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for(int i=0;i+1<lines.Length;i++) {
-                if(!Regex.IsMatch(lines[i+1],@"^\s*-{8,}(?:\s+-+)*\s*$"))continue;
-                var header=Regex.Matches(lines[i],@"\S+(?: \S+)*(?=\s{2,}|$)");
-                bool alignedColumns=header.Count>=4 && header.Count<=5;
-                if(!alignedColumns)header=Regex.Matches(lines[i],@"\S+");
-                int[] columns=header.Cast<Match>().Select(m=>DisplayPosition(lines[i],m.Index)).ToArray();
-                for(int j=i+2;j<lines.Length;j++) {
-                    if(IsProgress(lines[j]))continue;
-                    if(Regex.IsMatch(lines[j],@"^\s*-{8,}\s*$"))break;
-                    var fields=columns.Length>=4 && columns.Length<=5 ? SplitColumns(lines[j],columns) : [];
-                    if(alignedColumns && fields.Length>=4 && fields[0].Length>0 && fields[1].Length>0 &&
-                        !fields[1].AsSpan().ContainsAny(" \t") && fields[2].Length>0 &&
-                        Identifier(fields[3]) && !Identifier(fields[1])) {
-                        result.Incomplete=true;continue;
-                    }
-                    if(fields.Length<4 || !Identifier(fields[1])) {
-                        var m=Regex.Match(lines[j],@"^\s*(.+?)\s+([A-Za-z0-9][A-Za-z0-9._-]*)\s+(\S+)\s+([A-Za-z0-9][A-Za-z0-9._-]*)(?:\s+(.+?))?\s*$");
-                        if(m.Success) {
-                            fields=new[]{m.Groups[1].Value.Trim(),m.Groups[2].Value.Trim(),m.Groups[3].Value.Trim(),m.Groups[4].Value.Trim(),m.Groups[5].Success?m.Groups[5].Value.Trim():""};
-                        } else {
-                            result.Incomplete=true;continue;
-                        }
-                    }
-                    if(!Identifier(fields[1]) || !Identifier(fields[3])){result.Incomplete=true;continue;}
-                    if(seen.Add(fields[1])) {
-                        result.Pins.Add(new PinnedPackage {
-                            Name=fields[0],
-                            Id=fields[1],
-                            Version=fields.Length>2?fields[2]:"",
-                            Source=fields.Length>3?fields[3]:"",
-                            PinType=fields.Length>4?fields[4]:""
-                        });
-                    }
-                }
-                break;
-            }
-            if(result.Pins.Count==0&&!Regex.IsMatch(content??"",
-                @"(?i)No pins|Закрепления не настроены|Нет закреп|Keine Pins|No hay.*(?:pin|anclaj)|Aucune\s+\u00e9pingle|Aucun\s+pin|Nenhum\s+(?:pin|fixado)|N\u00e3o\s+h\u00e1\s+pins|Nejsou\s+nakonfigurov\u00e1ny|\u017d\u00e1dn\u00e9\s+(?:piny|p\u0159ipnut)|ピンは構成されていません|ピンがありません|未配置任何固定|没有固定"))
-                result.Incomplete=true;
-            result.Status=result.Incomplete?"Не удалось прочитать все закрепления.":result.Pins.Count==0?"Закреплённых пакетов нет.":"Закреплено пакетов: "+result.Pins.Count+".";
-            return result;
-        }
-
         internal static Task<PinListResult> ListPinnedAsync(CancellationToken token) {
             return Task.Run(()=>{
                 var output=Execute(["pin","list","--disable-interactivity"],token,true);
@@ -567,51 +483,6 @@ namespace CleanupStudio {
             },token);
         }
 
-        internal static PackageDetails ParseShowOutput(string id,string content,int code,string error=null) {
-            var details=new PackageDetails {Id=id};
-            if(code!=0) {
-                details.Error="Не удалось получить сведения о пакете (код 0x"+code.ToString("X8",CultureInfo.InvariantCulture)+")."+Diagnostic(error);
-                return details;
-            }
-            string clean=Escape.Replace(content??"","").Trim();
-            details.RawText=clean;
-            details.Success=true;
-            var lines=clean.Split(LineBreaks,StringSplitOptions.RemoveEmptyEntries);
-            bool inNotes=false;
-            var notesLines=new List<string>();
-            foreach(string raw in lines) {
-                if(inNotes) {
-                    if(raw.Length>0 && (raw[0]==' ' || raw[0]=='\t') && notesLines.Count<15) {
-                        string line=raw.Trim();
-                        if(line.Length>0)notesLines.Add(line);
-                        continue;
-                    }
-                    inNotes=false;
-                }
-                int colon=raw.AsSpan().IndexOfAny(ColonChars);
-                if(colon<=0)continue;
-                string key=raw.Substring(0,colon).Trim().ToLowerInvariant();
-                string val=raw.Substring(colon+1).Trim();
-                if(key=="release notes" || key=="заметки о выпуске" || key=="примечания к выпуску" || key=="versionshinweise" || key=="notas de la versión" || key=="notes de publication" || key=="リリース ノート" || key=="发行说明") {
-                    inNotes=true;
-                    if(val.Length>0)notesLines.Add(val);
-                    continue;
-                }
-                if(String.IsNullOrEmpty(val))continue;
-                if((key=="publisher" || key=="издатель" || key=="herausgeber" || key=="éditeur" || key=="editor" || key=="vydavatel" || key=="発行元" || key=="发布者") && String.IsNullOrEmpty(details.Publisher))details.Publisher=val;
-                else if((key=="version" || key=="версия" || key=="versión" || key=="versão" || key=="verze" || key=="バージョン" || key=="版本") && String.IsNullOrEmpty(details.Version))details.Version=val;
-                else if((key=="homepage" || key=="домашняя страница" || key=="publisher url" || key=="url издателя" || key=="startseite" || key=="page d'accueil" || key=="página principal" || key=="domovská stránka" || key=="ホームページ" || key=="主页") && String.IsNullOrEmpty(details.Homepage))details.Homepage=val;
-                else if((key=="license" || key=="лицензия" || key=="lizenz" || key=="licence" || key=="licencia" || key=="licença" || key=="ライセンス" || key=="许可证") && String.IsNullOrEmpty(details.License))details.License=val;
-                else if((key=="release notes url" || key=="url заметок о выпуске" || key=="url примечаний к выпуску") && String.IsNullOrEmpty(details.ReleaseNotesUrl))details.ReleaseNotesUrl=val;
-                else if((key=="description" || key=="описание" || key=="beschreibung" || key=="descripción" || key=="descrição" || key=="popis" || key=="説明" || key=="说明") && String.IsNullOrEmpty(details.Description))details.Description=val;
-            }
-            if(notesLines.Count>0) {
-                string joined=String.Join("\n",notesLines);
-                details.ReleaseNotes=joined.Length>1500?joined[..1500]+"…":joined;
-            }
-            return details;
-        }
-
         internal static Task<PackageDetails> ShowPackageAsync(string id,CancellationToken token) {
             if(!Identifier(id))throw new ArgumentException("Некорректный идентификатор пакета WinGet.");
             return Task.Run(()=>{
@@ -621,7 +492,39 @@ namespace CleanupStudio {
             },token);
         }
 
-        internal static Task<string> ExportPackagesAsync(string outputPath,CancellationToken token) {
+        internal static Task<(bool Success,string Status,string Reason,bool Retryable,string Detail)> InstallPackageAsync(
+            string id,CancellationToken token,Action<UpdateLiveProgress> onLive=null) {
+            if(!Identifier(id))throw new ArgumentException("Некорректный идентификатор пакета WinGet.");
+            return Task.Run(()=>{
+                var output=Execute(["install","--id",id,"--exact","--source","winget","--accept-package-agreements","--accept-source-agreements","--disable-interactivity"],token,false,onLive);
+                if(output.TimedOut)return (false,"TimedOut","timedOut",true,(string)null);
+                if(output.ExitCode==0)return (true,"Completed","ok",false,(string)null);
+                if(output.ExitCode is RebootRequiredToFinish or ErrorSuccessRebootRequired)
+                    return (true,"RebootRequired","rebootRequired",false,(string)null);
+                string combined=(output.Error??"")+"\n"+(output.Output??"");
+                string reason=ClassifyFailure(output.ExitCode,combined,out bool retryable);
+                string detail=string.IsNullOrWhiteSpace(output.Error)?null:SanitizeDetail(output.Error);
+                return (false,"Failed",reason,retryable,detail);
+            },token);
+        }
+
+        static string ClassifyFailure(int code,string text,out bool retryable) {
+            string low=(text??"").ToLowerInvariant();
+            if(code==unchecked((int)0x8A150044)||low.Contains("hash")) { retryable=false; return "hashMismatch"; }
+            if(low.Contains("network")||low.Contains("internet")||low.Contains("0x80072")) { retryable=true; return "network"; }
+            if(low.Contains("running")||low.Contains("in use")) { retryable=true; return "appRunning"; }
+            if(low.Contains("admin")||low.Contains("elevation")||code==1223) { retryable=false; return "adminRequired"; }
+            retryable=true;
+            return "failed";
+        }
+
+        static string SanitizeDetail(string raw) {
+            string clean=SupportDiagnostics.DisplayLine(raw).Trim();
+            clean=Regex.Replace(clean,@"[A-Za-z]:\\[^\r\n\s""]+","[path]");
+            return clean.Length>200?clean[..200]+"…":clean;
+        }
+
+        internal static Task<string> ExportPackagesAsync(string outputPath,CancellationToken token,bool includeVersions=false) {
             if(String.IsNullOrWhiteSpace(outputPath) || !FileGuard.IsAbsoluteDrivePath(outputPath))
                 throw new ArgumentException("Ожидался локальный путь к JSON-файлу экспорта.");
             string fullPath=FileGuard.StripExtendedPrefix(FileGuard.NormalizePath(outputPath));
@@ -638,7 +541,10 @@ namespace CleanupStudio {
                 }
                 string staging=Path.Combine(Path.GetTempPath(),"cs-winget-"+Guid.NewGuid().ToString("N")+".json");
                 try {
-                    var output=Execute(["export","-o",staging,"--accept-source-agreements","--disable-interactivity"],token,true);
+                    string[] arguments=includeVersions
+                        ?["export","-o",staging,"--accept-source-agreements","--disable-interactivity","--include-versions"]
+                        :["export","-o",staging,"--accept-source-agreements","--disable-interactivity"];
+                    var output=Execute(arguments,token,true);
                     if(output.TimedOut)return "Превышено время ожидания при экспорте списка ПО.";
                     if(output.ExitCode!=0)return "Не удалось экспортировать список ПО (код 0x"+output.ExitCode.ToString("X8",CultureInfo.InvariantCulture)+")."+Diagnostic(output.Error);
                     using(var input=FileGuard.OpenRegularRead(staging))
@@ -652,8 +558,6 @@ namespace CleanupStudio {
 
         const int HistoryLimitBytes=524288;
         const int DefaultMaxHistoryEntries=200;
-        static readonly Encoding Utf8NoBom=new UTF8Encoding(false,true);
-
         internal static string HistoryFilePath(string localAppData=null) {
             return Path.Combine(AppSettings.AppDataDirectory(localAppData),"logs","winget-history.json");
         }
@@ -770,67 +674,6 @@ namespace CleanupStudio {
                 }
             }
         }
-        internal sealed record UpdateLiveProgress(string Stage,int? Percent,string Detail);
-
-        static readonly Regex PercentPattern=new(@"(?<!\d)(\d{1,3})\s*%",RegexOptions.CultureInvariant);
-        static readonly Regex TransferPattern=new(@"(\d+(?:[.,]\d+)?)\s*(B|KB|KiB|MB|MiB|GB|GiB)\s*/\s*(\d+(?:[.,]\d+)?)\s*(B|KB|KiB|MB|MiB|GB|GiB)",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
-        static readonly Regex UserPathMask=new(@"(?i)([A-Za-z]:\\Users\\)[^\\/\r\n""']+",RegexOptions.CultureInvariant);
-
-        static double UnitScale(string unit)=>unit.ToLowerInvariant() switch {
-            "kb" or "kib"=>1024d,
-            "mb" or "mib"=>1024d*1024d,
-            "gb" or "gib"=>1024d*1024d*1024d,
-            _=>1d
-        };
-
-        internal static UpdateLiveProgress ParseLiveProgressLine(string rawLine) {
-            if(string.IsNullOrWhiteSpace(rawLine))return null;
-            string clean=Escape.Replace(rawLine,"").Replace('\t',' ').Trim();
-            if(clean.Length==0)return null;
-            // Strip leading/trailing box-drawing progress bar glyphs and spinner ticks
-            string textOnly=Regex.Replace(clean,@"[█▓▒░■□▏▎▍▌▋▊▉]+"," ").Trim();
-            if(textOnly.Length==0 || textOnly is "-" or "\\" or "|" or "/")return null;
-            textOnly=Regex.Replace(textOnly,@"\s{2,}"," ");
-
-            int? percent=null;
-            var pct=PercentPattern.Match(textOnly);
-            if(pct.Success && int.TryParse(pct.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out int p))
-                percent=Math.Clamp(p,0,100);
-
-            var xfer=TransferPattern.Match(textOnly);
-            if(percent==null && xfer.Success &&
-               double.TryParse(xfer.Groups[1].Value.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out double cur) &&
-               double.TryParse(xfer.Groups[3].Value.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture,out double tot) &&
-               tot>0) {
-                double ratio=(cur*UnitScale(xfer.Groups[2].Value))/(tot*UnitScale(xfer.Groups[4].Value));
-                percent=(int)Math.Clamp(Math.Round(ratio*100.0),0,100);
-            }
-
-            string low=textOnly.ToLowerInvariant();
-            string stage=null;
-            if(low.Contains("successfully installed")||low.Contains("успешно установлено")||low.Contains("erfolgreich installiert")||
-               low.Contains("instalado correctamente")||low.Contains("installé avec succès")||low.Contains("インストールされました"))
-                stage="finishing";
-            else if(low.Contains("starting package install")||low.Contains("запуск установки")||low.Contains("installing")||
-                    low.Contains("установка")||low.Contains("installier")||low.Contains("instalando")||low.Contains("installation")||
-                    low.Contains("extracting")||low.Contains("распаковка")||low.Contains("unpacking")||low.Contains("upgrading"))
-                stage="installing";
-            else if(low.Contains("verified installer hash")||low.Contains("хэш установщика")||low.Contains("хеш установщика")||
-                    low.Contains("verifying")||low.Contains("проверка хэша")||low.Contains("проверка хеша")||low.Contains("sha256")||low.Contains("checksum"))
-                stage="verifying";
-            else if(xfer.Success||low.Contains("downloading")||low.Contains("скачивание")||low.Contains("загрузка")||
-                    low.Contains("herunterladen")||low.Contains("descargando")||low.Contains("téléchargement")||low.Contains("ダウンロード"))
-                stage="downloading";
-            else if(low.Contains("found ")||low.Contains("найдено")||low.Contains("searching")||low.Contains("поиск")||
-                    low.Contains("resolving")||low.Contains("fetching")||low.Contains("checking"))
-                stage="checking";
-
-            string detail=UserPathMask.Replace(textOnly,"$1••••");
-            if(detail.Length>110)detail=string.Concat(detail.AsSpan(0,110),"…");
-            if(stage==null && percent==null && detail.Length<4)return null;
-            return new UpdateLiveProgress(stage,percent,detail);
-        }
-
         static WinGetOutput Execute(string[] arguments,CancellationToken token,bool preview,Action<UpdateLiveProgress> onLive=null) {
             var path=PathToExe;
             if(path==null)throw new InvalidOperationException("WinGet недоступен. Откройте App Installer или включите псевдоним winget.exe.");
@@ -845,105 +688,6 @@ namespace CleanupStudio {
             foreach(string argument in arguments)info.ArgumentList.Add(argument);
             return info;
         }
-        internal static WinGetOutput Capture(ProcessStartInfo info,TimeSpan timeout,CancellationToken cancel,bool mutating=false,Encoding encoding=null,Action<string> onLine=null) {
-            cancel.ThrowIfCancellationRequested();
-            info.UseShellExecute=false;
-            info.CreateNoWindow=true;
-            info.RedirectStandardOutput=true;
-            info.RedirectStandardError=true;
-            info.StandardOutputEncoding=encoding??Encoding.UTF8;
-            info.StandardErrorEncoding=encoding??Encoding.UTF8;
-            var process=new Process{StartInfo=info};
-            bool detach=false;
-            try {
-                if(!process.Start())throw new InvalidOperationException("WinGet не запустился.");
-                using var job=mutating?null:ChildProcessJob.Attach(process);
-                var stdout=process.StandardOutput;
-                var stderr=process.StandardError;
-                var output=new CapturedStream();
-                var errors=new CapturedStream();
-                var drain=Task.WhenAll(output.Drain(stdout,onLine),errors.Drain(stderr,onLine));
-                try {
-                    var watch=Stopwatch.StartNew();
-                    while(!process.WaitForExit(150)) {
-                        cancel.ThrowIfCancellationRequested();
-                        if(watch.Elapsed>=timeout)return new WinGetOutput{TimedOut=true};
-                    }
-                    if(!drain.Wait(2000))output.Incomplete();
-                    bool truncated, errorTruncated;
-                    string text=output.Snapshot(out truncated);
-                    string detail=errors.Snapshot(out errorTruncated);
-                    return new WinGetOutput{ExitCode=process.ExitCode,Output=text,Error=detail,Truncated=truncated || errorTruncated};
-                } finally {
-                    if(mutating && !process.HasExited) {
-                        // Keep draining mutating child pipes until exit to prevent ERROR_BROKEN_PIPE.
-                        detach=true;
-                        _ = drain.ContinueWith(_=>{
-                            try { process.WaitForExit(); }
-                            catch(Exception ex) when(ex is InvalidOperationException or Win32Exception) { Trace.TraceInformation(ex.Message); }
-                            finally { stdout.Dispose(); stderr.Dispose(); process.Dispose(); }
-                        },TaskScheduler.Default);
-                    } else {
-                        if(!mutating && !process.HasExited) {
-                            try {process.Kill(true);process.WaitForExit(3000);}
-                            catch(InvalidOperationException error) {
-                                Trace.TraceWarning(error.Message);
-                            } catch(Win32Exception error) {
-                                Trace.TraceInformation(error.Message);
-                            }
-                        }
-                        stdout.Dispose();
-                        stderr.Dispose();
-                    }
-                }
-            } finally {
-                if(!detach)process.Dispose();
-            }
-        }
-        sealed class CapturedStream {
-            const int Limit=524288;
-            readonly StringBuilder text=new StringBuilder();
-            bool truncated;
-            internal void Incomplete() {lock(text)truncated=true;}
-            internal string Snapshot(out bool partial) {
-                lock(text) {
-                    partial=truncated;
-                    return text.ToString();
-                }
-            }
-            internal async Task Drain(StreamReader stream,Action<string> onLine=null) {
-                var chunk=new char[4096];
-                var pending=onLine!=null?new StringBuilder(256):null;
-                try {
-                    int count;
-                    while((count=await stream.ReadAsync(chunk,0,chunk.Length).ConfigureAwait(false))>0) {
-                        lock(text) {
-                            int room=Limit-text.Length;
-                            if(count>room)truncated=true;
-                            if(room>0)text.Append(chunk,0,Math.Min(room,count));
-                        }
-                        if(pending!=null) {
-                            for(int i=0;i<count;i++) {
-                                char c=chunk[i];
-                                if(c is '\r' or '\n') {
-                                    if(pending.Length>0) {
-                                        string line=pending.ToString();
-                                        pending.Clear();
-                                        try { onLine(line); } catch(Exception ex) { Debug.WriteLine(ex.GetType().Name); }
-                                    }
-                                } else if(pending.Length<512) {
-                                    pending.Append(c);
-                                }
-                            }
-                        }
-                    }
-                    if(pending is {Length:>0}) {
-                        try { onLine(pending.ToString()); } catch(Exception ex) { Debug.WriteLine(ex.GetType().Name); }
-                        pending.Clear();
-                    }
-                } catch(IOException) {Incomplete();}
-                catch(ObjectDisposedException) {Incomplete();}
-            }
-        }
+
     }
 }

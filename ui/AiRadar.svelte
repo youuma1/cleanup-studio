@@ -6,14 +6,19 @@
  import {confirmationKeys} from './confirmation'
  import {searchMatcher} from './command-search'
 
- type BlobNode={k:string,b:number,ext:number,m:string[]}
+ type BlobNode={k:string,b:number,saved?:number,kind?:string,ext:number,m:string[]}
+ type BlobSummary={totalBlobs:number,sharedBlobs:number,uniqueBlobs:number,sharedPhysicalBytes:number,logicalSharedBytes:number,dedupSavedBytes:number}
+ type OllamaAudit={rootPath:string,validManifests:number,corruptManifests:number,corruptNames:string[],missingBlobRefs:number,referencedBlobs:number,orphanBlobs:number,orphanBytes:number,partialBlobs:number,partialBytes:number,totalStoreBytes:number}
+ type StorePlan={platform:string,sourceRoot:string,targetPath:string,envVar:string,envCommand:string,files:number,totalBytes:number,freeBytes:number,enoughSpace:boolean,junctionSupported:boolean,busy:boolean}
+ type Relocation={id:string,name:string,platform:string,sourcePath:string,targetPath:string,files:number,bytes:number,stage:string,utc:string,intact:boolean}
  type GgufMeta={arch:string,quant:string,paramsLabel:string,ctx:number,layers:number,kvPer1k:number}
  type Hardware={ramBytes:number,vramBytes:number,gpuCount:number,gpuName:string}
- type StreamRow={id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label:string,bytes:number,logicalBytes?:number,cloudOnly?:boolean}
- type Row={inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null}
+ type StreamRow={id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,componentFolder?:string,label:string,bytes:number,logicalBytes?:number,cloudOnly?:boolean}
+ type ModelfileMeta={numCtx:number|null,temperature:number|null,stop:string[],hasSystemPrompt:boolean,systemPromptLength:number,contextComparison:string}
+ type Row={componentFolder?:string,transferable?:boolean,relocatable?:boolean,hasMmproj?:boolean,inventoryOnly?:boolean,directOnly?:boolean,canQuarantine?:boolean,canDelete?:boolean,blockReason?:string|null,cloudOnly?:boolean,logicalBytes?:number,blocked:boolean,linked:boolean,id:string,platform:string,kind:'component'|'model'|'incomplete'|'cache',format:string,label?:string,name:string,path:string,bytes:number,uniqueBytes:number,exclusiveBytes?:number,otherModelRefs?:number,relation?:string,lastUsed:string,duplicateGroup:string|null,crossEcosystem?:boolean,sharedBlobs:number,files?:number,isDirectory:boolean,busy:boolean,partial?:boolean,gguf?:GgufMeta|null,modelfile?:ModelfileMeta|null}
  type ErrorDetail={platform:string,path:string,reason:string}
  import AiLocations,{type Location} from './AiLocations.svelte'
- type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,hardware?:Hardware|null,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[]}
+ type Scan={sharedBytes:number,scanId:string,activeProcesses:string[],totalModels:number,logicalBytes:number,totalBytes:number,duplicateBytes:number,duplicateGroupCount?:number,crossEcosystemDuplicateGroups?:number,skipped:number,errors:number,hardware?:Hardware|null,errorDetails?:ErrorDetail[],locations:Location[],rows:Row[],blobGraph?:BlobNode[],blobSummary?:BlobSummary|null,ollamaAudit?:OllamaAudit|null,relocations?:Relocation[]}
  type Outcome={declined?:boolean,direct?:boolean,bytes:number,quarantined:number,preservedSharedBlobs:number,skipped:number,seconds:number,errorCode?:string,errorPath?:string|null}
 
  let {deferScan=false,privacy,size,badge,busy=$bindable(),disabled}:{deferScan?:boolean,privacy:boolean,size:(n:number)=>string,badge:()=>Promise<void>,busy:string,disabled:boolean}=$props()
@@ -30,35 +35,33 @@
   if(k.includes('llama'))return 'var(--c-cyan)'
   return 'var(--c-indigo)'
  }
- function detectQuant(name:string,gguf?:GgufMeta|null){
-  if(gguf?.quant)return gguf.quant
-  const m=/(?:^|[._\-:\s])(IQ[1-4]_(?:XXS|XS|S|M|NL)|Q[2-8]_(?:K_(?:S|M|L)|[01K])|Q[2-8]|FP16|BF16|FP8|F16|F32|INT[48])(?=$|[._\-:\s])/i.exec(name)
-  return m?m[1].toUpperCase():''
- }
- let ctxK=$state(8),kvQ8=$state(true)
+ import {detectQuant,variants,memoryEstimate} from './model-memory'
+ let ctxK=$state(8),cache=$state('q8')
  function estimateFit(r:Row,hw?:Hardware|null){
   if(r.kind!=='model'||!hw||(hw.ramBytes<=0&&hw.vramBytes<=0))return null
   const w=r.cloudOnly?(r.logicalBytes??0):r.bytes
   if(w<=0)return null
-  const kvPer1k=r.gguf?.kvPer1k&&r.gguf.kvPer1k>0?r.gguf.kvPer1k:Math.max(32*1024*1024,Math.round(w/64))
-  const kv=Math.round(kvPer1k*ctxK*(kvQ8?0.53:1))
-  const est=Math.round(w*1.06)+kv+256*1024*1024
+  const {kv,est}=memoryEstimate(w,r.gguf?.kvPer1k??0,ctxK,cache)
+  if(!Number.isSafeInteger(est))return null
   const usableVram=hw.vramBytes*0.9
   const usableRam=hw.ramBytes*0.8
-  if(hw.vramBytes>=1024**3&&est<=usableVram)return {est,label:t('Fits VRAM'),tone:'var(--c-emerald)'}
-  if(hw.vramBytes>=1024**3&&est<=usableVram+usableRam)return {est,label:t('GPU + RAM'),tone:'var(--c-sky)'}
-  if(est<=usableRam)return {est,label:t('CPU RAM'),tone:'var(--c-amber)'}
-  if(est<=hw.ramBytes+hw.vramBytes)return {est,label:t('Tight fit'),tone:'var(--c-amber)'}
-  return {est,label:t('Too large'),tone:'var(--c-coral)'}
+  if(hw.vramBytes>=1024**3&&est<=usableVram)return {est,kv,label:t('Fits VRAM'),tone:'var(--c-emerald)'}
+  if(hw.vramBytes>=1024**3&&est<=usableVram+usableRam)return {est,kv,label:t('GPU + RAM'),tone:'var(--c-sky)'}
+  if(est<=usableRam)return {est,kv,label:t('CPU RAM'),tone:'var(--c-amber)'}
+  if(est<=hw.ramBytes+hw.vramBytes)return {est,kv,label:t('Tight fit'),tone:'var(--c-amber)'}
+  return {est,kv,label:t('Too large'),tone:'var(--c-coral)'}
  }
 
  let scan=$state<Scan>()
+ const families=$derived(privacy?[]:variants(scan?.rows??[]))
  let liveRows=$state<StreamRow[]>([])
  let liveModels=$state(0)
  let liveBytes=$state(0)
  let livePhase=$state('scan')
  let liveStageItem=$state('')
- let graphOpen=$state(false),graphStart=$state(0)
+ let graphOpen=$state(false),graphStart=$state(0),relocOpen=$state(false),auditOpen=$state(false)
+ let storePlan=$state<StorePlan|null>(null),copiedCmd=$state(false)
+ const hasHfFound=$derived((scan?.locations??[]).some(l=>l.platform.toLowerCase().includes('hugging')&&l.status==='Found'))
  const graphPage=20
  const hasShared=$derived(scan?.blobGraph?.some(n=>n.m.length>1&&n.b>0))
  const sharedNodes=$derived((scan?.blobGraph??[]).filter(n=>n.m.length>1&&n.b>0).sort((a,b)=>b.b-a.b))
@@ -110,7 +113,7 @@
    let rows=scan?.rows??[]
    if(platformFilter)rows=rows.filter(r=>r.platform===platformFilter)
    const matches=searchMatcher(term)
-   if(term.trim())rows=rows.filter(r=>matches((r.label??r.name)+' '+r.platform+' '+r.format))
+   if(term.trim())rows=rows.filter(r=>matches((r.label??r.name)+' '+r.platform+' '+r.format+' '+(r.componentFolder??'')))
    if(filter==='all')return rows
    if(filter==='dup')return rows.filter(r=>!!r.duplicateGroup)
    return rows.filter(r=>r.kind===filter)
@@ -174,7 +177,7 @@
    busy='ai';message='';showErrors=false;selected=[];keepers={};scan=undefined;outcome=undefined
    liveRows=[];liveModels=0;liveBytes=0;livePhase='scan';liveStageItem=''
    try{
-     graphStart=0;graphOpen=false;scan=await call<Scan>(method,params)
+     graphStart=0;graphOpen=false;auditOpen=false;storePlan=null;scan=await call<Scan>(method,params)
      selected=[]
      if(platformFilter&&!(scan?.rows??[]).some(r=>r.platform===platformFilter))platformFilter=''
    }catch(e){
@@ -280,6 +283,61 @@
    }finally{busy=''}
  }
 
+ let copy=$state<{done:number,total:number,speed:number,eta:number,verify:boolean}>()
+ async function transfer(r:Row){
+  if(!scan||busy||privacy)return
+  copy=undefined;busy='transfer';message=t('Verifying SHA-256…')
+  try{
+   const result=await call<{moved:boolean}>('ai.transfer',{scanId:scan.scanId,id:r.id})
+   if(result.moved){scan=undefined;selected=[];await badge()}
+   message=t('Verified copy')+(result.moved?' · '+t('Quarantine'):'')
+  }catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable or failed')}finally{busy=''}
+ }
+
+ async function relocate(r:Row,junction:boolean){
+  if(!scan||busy||privacy)return
+  copy=undefined;busy='transfer';message=t('Verifying SHA-256…')
+  try{
+   const res=await call<{junction:boolean,files:number}>('ai.relocate',{scanId:scan.scanId,id:r.id,junction})
+   if(res.junction){scan=undefined;selected=[];await badge();void run('ai.scan')}
+   message=res.junction?t('Relocate with junction')+' · '+res.files:t('Verified copy')+' · '+res.files
+  }catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable or failed')}finally{busy=''}
+ }
+
+ async function planStoreMove(store:'ollama'|'hf'){
+  if(!scan||busy||privacy)return
+  busy='ai';message='';storePlan=null;copiedCmd=false
+  try{
+   storePlan=await call<StorePlan>('ai.planStore',{scanId:scan.scanId,store})
+   auditOpen=true
+  }catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable or failed')}finally{busy=''}
+ }
+
+ async function copyPlanCommand(){
+  if(!storePlan?.envCommand)return
+  try{await navigator.clipboard.writeText(storePlan.envCommand);copiedCmd=true;setTimeout(()=>copiedCmd=false,1800)}catch{}
+ }
+
+ async function rollbackRelocation(id:string){
+  if(busy||privacy)return
+  copy=undefined;busy='transfer';message=t('Verifying SHA-256…')
+  try{
+   const res=await call<{status:string}>('ai.rollback',{id})
+   if(res.status==='ok'){await badge();void run('ai.scan');message=t('Rollback completed.')}
+   else if(res.status==='conflict')message=t('Value or target was modified externally — rollback skipped to protect your changes.')
+   else if(res.status==='space')message=t('Not enough free space for rollback.')
+   else message=t('Entry was already removed or restored externally. List refreshed.')
+  }catch(e){message=e===-32800?t('Cancelled'):t('Operation unavailable or failed')}finally{busy=''}
+ }
+
+ function selectSharedGroup(ids:string[]){
+  if(!scan)return
+  const eligible=ids.filter(id=>{const row=modelIndex.get(id);return row&&canDeleteRow(row)})
+  if(!eligible.length)return
+  revealCopies()
+  selected=[...new Set([...selected,...eligible])]
+ }
+
  function retryLast(){
    const attempt=lastAttempt
    if(!attempt||busy||disabled)return
@@ -302,10 +360,13 @@
      if(m?.phase)livePhase=m.phase
      if(typeof m?.item==='string')liveStageItem=m.item
    }
+   const onCopy=(e:Event)=>{if(busy==='transfer')copy=(e as CustomEvent).detail}
+   events.addEventListener('ai.copy',onCopy)
    events.addEventListener('ai.batch',onBatch)
    events.addEventListener('meter',onMeter)
    if(!deferScan)void run('ai.scan')
    return ()=>{
+     events.removeEventListener('ai.copy',onCopy)
      events.removeEventListener('ai.batch',onBatch)
      events.removeEventListener('meter',onMeter)
    }
@@ -320,7 +381,12 @@
  </div>
 </div>
 
-{#if message}<p role="status" class="msg">{message}{#if retryable} <button type="button" class="retry-btn" disabled={!!busy||disabled} onclick={retryLast}>{t('Retry')}</button>{/if}</p>{/if}
+ {#if busy==='transfer'}
+  <div role="status">{#if copy}<progress value={copy.done} max={copy.total}></progress> {copy.verify?t('Verifying SHA-256…'):t('Copy')} · {size(copy.speed)} / {t(' seconds')} · {copy.eta}{t(' seconds')}{/if}
+   <button onclick={()=>call('cancel')}>{t('Cancel')}</button>
+  </div>
+ {/if}
+{#if message&&busy!=='transfer'}<p role="status" class="msg">{message}{#if retryable} <button type="button" class="retry-btn" disabled={!!busy||disabled} onclick={retryLast}>{t('Retry')}</button>{/if}</p>{/if}
 
 {#if outcome&&!outcome.declined}
  <article class="result" role="status">
@@ -370,6 +436,7 @@
       <div class="live-meta">
        <strong>{r.label}</strong>
        <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
+       {#if r.componentFolder}<span class="tag">{r.componentFolder}</span>{/if}
        <span class="tag muted">{r.format}</span>
       </div>
       <b>{size(r.cloudOnly?(r.logicalBytes??r.bytes):r.bytes)}</b>
@@ -420,27 +487,52 @@
     {/if}
    </div>
    <div class="hw-controls">
+    <div class="ctx-presets" role="group" aria-label={t('Context')}>
+     {#each [4,8,32,128] as preset}
+      <button type="button" class={{'ctx-chip':true,active:ctxK===preset}} aria-pressed={ctxK===preset} onclick={()=>ctxK=preset}>{preset+'K'}</button>
+     {/each}
+    </div>
     <label class="hw-ctl"><span>{t('Context')}</span>
-     <select aria-label={t('Context')} bind:value={ctxK}>
-      {#each [4,8,16,32] as n}<option value={n}>{n+'K'}</option>{/each}
-     </select>
+     <input type="range" min="1" max="128" step="1" bind:value={ctxK} aria-label={t('Context')} aria-valuetext={ctxK+'K'}/>
+     <b>{ctxK+'K'}</b>
     </label>
     <label class="hw-ctl"><span>{t('KV cache')}</span>
-     <select aria-label={t('KV cache')} value={kvQ8?'q8':'fp16'} onchange={e=>kvQ8=e.currentTarget.value==='q8'}>
-      {#each [['q8','Q8_0'],['fp16','FP16']] as [val,lbl]}<option value={val}>{lbl}</option>{/each}
+     <select aria-label={t('KV cache')} bind:value={cache}>
+      {#each [['q4','Q4_0'],['q8','Q8_0'],['fp16','FP16']] as [val,lbl]}<option value={val}>{lbl}</option>{/each}
      </select>
     </label>
    </div>
-   <small class="hw-note">{t('Approximate memory estimate (weights + KV cache + runtime overhead).')}</small>
+   <small class="hw-note">{t('Approximate estimate (~10% VRAM and ~20% RAM reserved for OS and display).')}</small>
   </div>
  {/if}
 
+ {#if families.length}
+  <details class="blob-card variants">
+   <summary>{t('Possible quantization variants')} · {families.length}</summary>
+   <p>{t('Matched by name. These are not verified duplicates.')}</p>
+   {#each families as family}
+    <article>
+     {#each family as model}
+      {const estimate=$derived(estimateFit(model,scan.hardware))}
+      <div class="variant">
+       <span class="pill-badge" style:--tone="var(--c-violet)">{model.gguf?.quant}</span>
+       <b>{model.name}</b>
+       <small>{model.platform} · {size(model.logicalBytes??model.bytes)}{#if model.sharedBlobs||model.linked} · {t('Shared layers')}{/if}</small>
+       {#if estimate}<span class="pill-badge" style:--tone={estimate.tone}>{estimate.label} · ~{size(estimate.est)}</span>{/if}
+      </div>
+     {/each}
+    </article>
+   {/each}
+  </details>
+ {/if}
  {#if hasShared}
-  <details class="blob-card" bind:open={graphOpen}><summary>{t('Shared layer graph')} · {size(scan.sharedBytes)}</summary>
+  <details class="blob-card" bind:open={graphOpen}><summary>{t('Shared layer graph')} · {size(scan.sharedBytes)}{#if (scan.blobSummary?.dedupSavedBytes??0)>0} · {t('Saved by shared layers')}: {size(scan.blobSummary!.dedupSavedBytes)}{/if}</summary>
    {#if graphOpen}
    <div class="blob-head">
-
     <small>{t('Removing one alias frees 0 B; removing the whole group frees the shared layer.')}</small>
+    {#if scan.blobSummary}
+     <small>{t('Shared layers')}: {scan.blobSummary.sharedBlobs} / {scan.blobSummary.totalBlobs}</small>
+    {/if}
    </div>
    <div class="blob-list">
     {#if sharedNodes.length>graphPage}
@@ -459,7 +551,71 @@
        {/each}
       </div>
       <span class="blob-link" aria-hidden="true">━━</span>
-      <span class="pill-badge" style:--tone="var(--c-violet)">{t('Shared or linked data')} · {size(node.b)}</span>
+      <span class="pill-badge" style:--tone="var(--c-violet)">{t('Shared or linked data')} · {size(node.b)}{#if (node.saved??0)>0} · −{size(node.saved!)}{/if}</span>
+      {#if node.ext===0}<button type="button" class="keep-btn" disabled={!!busy} onclick={()=>selectSharedGroup(node.m)}>{t('Select group')}</button>{/if}
+     </div>
+    {/each}
+   </div>
+   {/if}
+  </details>
+ {/if}
+ {#if scan.ollamaAudit||(!privacy&&hasHfFound)}
+  <details class="reloc-card" bind:open={auditOpen}>
+   <summary>{t('Ollama store audit')}{#if scan.ollamaAudit} · {size(scan.ollamaAudit.totalStoreBytes)}{#if scan.ollamaAudit.corruptManifests>0||scan.ollamaAudit.missingBlobRefs>0||scan.ollamaAudit.orphanBlobs>0} · {scan.ollamaAudit.corruptManifests+scan.ollamaAudit.missingBlobRefs+scan.ollamaAudit.orphanBlobs}{/if}{/if}</summary>
+   {#if auditOpen}
+   <div class="audit-body">
+    {#if scan.ollamaAudit}
+     <div class="audit-grid">
+      <div><small>{t('Valid manifests')}</small><b>{scan.ollamaAudit.validManifests}</b></div>
+      <div><small>{t('Corrupt manifests')}</small><b>{scan.ollamaAudit.corruptManifests}</b></div>
+      <div><small>{t('Missing blob references')}</small><b>{scan.ollamaAudit.missingBlobRefs}</b></div>
+      <div><small>{t('Orphan blobs')}</small><b>{scan.ollamaAudit.orphanBlobs}{#if scan.ollamaAudit.orphanBytes>0} · {size(scan.ollamaAudit.orphanBytes)}{/if}</b></div>
+     </div>
+     {#if !privacy&&scan.ollamaAudit.corruptNames.length}
+      <small class="audit-warn">{t('Corrupt manifests')}: {scan.ollamaAudit.corruptNames.join(', ')}</small>
+     {/if}
+    {/if}
+    {#if !privacy}
+     <div class="bar">
+      {#if scan.ollamaAudit}<button type="button" class="keep-btn" disabled={!!busy||disabled} onclick={()=>planStoreMove('ollama')}>{t('Plan store move')} · {t('Ollama store')}</button>{/if}
+      {#if hasHfFound}<button type="button" class="keep-btn" disabled={!!busy||disabled} onclick={()=>planStoreMove('hf')}>{t('Plan store move')} · {t('Hugging Face cache')}</button>{/if}
+     </div>
+    {/if}
+    {#if storePlan&&!privacy}
+     <div class="plan-card" role="region" aria-label={t('Store relocation plan')}>
+      <div class="plan-head">
+       <strong>{storePlan.platform} · {t('Store relocation plan')}</strong>
+       <span class="pill-badge" style:--tone={storePlan.enoughSpace?'var(--c-emerald)':'var(--c-coral)'}>{storePlan.enoughSpace?t('Enough free space'):t('Not enough free space')}</span>
+       <span class="pill-badge" style:--tone={storePlan.junctionSupported?'var(--c-sky)':'var(--c-amber)'}>{storePlan.junctionSupported?t('Junction supported'):t('Environment variable recommended')}</span>
+       {#if storePlan.busy}<span class="tag warn-tag">{t('In use')}</span>{/if}
+      </div>
+      <small>{storePlan.sourceRoot} → {storePlan.targetPath}</small>
+      <small>{t('Files')}: {storePlan.files} · {size(storePlan.totalBytes)} / {t('Free space')}: {size(storePlan.freeBytes)}</small>
+      <div class="plan-cmd">
+       <small>{t('Environment variable')}: <code>{storePlan.envCommand}</code></small>
+       <button type="button" class="keep-btn" onclick={copyPlanCommand}>{copiedCmd?t('Copied'):t('Copy command')}</button>
+      </div>
+     </div>
+    {/if}
+   </div>
+   {/if}
+  </details>
+ {/if}
+ {#if !privacy&&(scan.relocations?.length??0)>0}
+  <details class="reloc-card" bind:open={relocOpen}>
+   <summary>{t('Relocated models')} · {scan.relocations!.length}</summary>
+   {#if relocOpen}
+   <div class="blob-list">
+    {#each scan.relocations! as rel (rel.id)}
+     <div class="blob-row">
+      <div class="meta">
+       <strong>{rel.name}</strong>
+       <span class="pill-badge" style:--tone={platformTone(rel.platform)}>{rel.platform}</span>
+       <span class="tag muted">{rel.files} · {size(rel.bytes)}</span>
+       {#if !rel.intact}<span class="tag warn-tag">{t('Modified externally')}</span>{/if}
+       <small>{rel.sourcePath} → {rel.targetPath}</small>
+      </div>
+      <button type="button" class="keep-btn" disabled={!!busy||disabled||!rel.intact} onclick={()=>rollbackRelocation(rel.id)}>{t('Rollback relocation')}</button>
      </div>
     {/each}
    </div>
@@ -538,10 +694,17 @@
        <strong title={privacy?undefined:r.path}>{r.label??r.name}</strong>
        <span class="pill-badge" style:--tone={platformTone(r.platform)}>{r.platform}</span>
        {#if r.gguf?.arch}<span class="tag muted">{r.gguf.arch}{#if r.gguf.paramsLabel} · {r.gguf.paramsLabel}{/if}</span>{/if}
+       {#if r.hasMmproj}<span class="pill-badge" style:--tone="var(--c-cyan)">{t('Multimodal (mmproj)')}</span>{/if}
        {#if quant}<span class="pill-badge" style:--tone="var(--c-violet)">{quant}</span>{/if}
-       {#if fit}<span class="pill-badge" style:--tone={fit.tone} title={t('Approximate memory estimate (weights + KV cache + runtime overhead).')}>{fit.label} · ~{size(fit.est)}</span>{/if}
+       {#if fit}<span class="pill-badge" style:--tone={fit.tone} title={t('Approximate memory estimate (weights + KV cache + runtime overhead).')}>{fit.label} · ~{size(fit.est)} · {t('KV cache')} {size(fit.kv)}</span>
+       {#if r.gguf?.ctx&&ctxK*1024>r.gguf.ctx}<span class="tag warn-tag">{t('Context')} {'>'} {r.gguf.ctx}</span>{/if}{/if}
        {#if r.format==='ollama-orphan'}<span class="tag warn-tag">{t('Orphan blob')}</span>{/if}
        <span class="tag muted">{r.format}</span>
+       {#if r.modelfile}
+        {#if r.modelfile.numCtx!=null}<span class="tag muted" data-modelfile-ctx>{['num_ctx',r.modelfile.numCtx].join(' ')}{#if r.modelfile.contextComparison!=='unknown'}{' ('+r.modelfile.contextComparison+')'}{/if}</span>{/if}
+        {#if r.modelfile.temperature!=null}<span class="tag muted">{['temp',r.modelfile.temperature].join(' ')}</span>{/if}
+        {#if r.modelfile.hasSystemPrompt}<span class="tag muted">{t('System prompt')}: {r.modelfile.systemPromptLength}</span>{/if}
+       {/if}
        {#if (r.files??0)>1}<span class="tag muted">{t('Files')}: {r.files}</span>{/if}
        {#if r.duplicateGroup}<span class="tag dup">{t('Dup')} #{r.duplicateGroup.slice(0,8)}</span>{/if}
        {#if r.crossEcosystem}<span class="tag">{t('Cross-ecosystem')}</span>{/if}
@@ -558,7 +721,7 @@
      {#if r.duplicateGroup}
       <button type="button" class="keep-btn" disabled={!!busy||!canDeleteRow(r)} onclick={e=>{e.preventDefault();keepCopy(r)}}>{keepers[r.duplicateGroup]===r.id?'✓ '+t('Keep original'):t('Keep this copy')}</button>
      {/if}
-     {#if !privacy&&!r.cloudOnly}<details class="model-more"><summary aria-label={t('Details')}>•••</summary><div><small>{r.path}</small><QuickActions id={r.id}/></div></details>{/if}
+     {#if !privacy&&!r.cloudOnly}<details class="model-more"><summary aria-label={t('Details')}>•••</summary><div><small>{r.path}</small>{#if r.transferable}<button disabled={!!busy||disabled} onclick={()=>transfer(r)}>{t('Copy')}</button>{/if}{#if r.relocatable}<button disabled={!!busy||disabled} onclick={()=>relocate(r,true)}>{t('Relocate with junction')}</button><button disabled={!!busy||disabled} onclick={()=>relocate(r,false)}>{t('Copy')}</button>{/if}<QuickActions id={r.id}/></div></details>{/if}
      <b>{size(r.uniqueBytes)}{#if r.uniqueBytes!==r.bytes}<small class="sub"> / {size(r.bytes)}</small>{/if}</b>
      <div class="row-actions">
       <button type="button" class="row-act" disabled={!!busy||disabled||!canQuarantineRow(r)} title={!canQuarantineRow(r)?blockLabel(r):undefined} onclick={()=>execute(false,[r])}><ShieldCheck/>{t('Quarantine')}</button>
@@ -664,11 +827,31 @@
  .summary-grid div{display:flex;align-items:baseline;gap:6px}
  .summary-grid small{font-size:12px}
  .summary-grid b{font-size:14px;color:var(--ink);white-space:nowrap}
+ .variants article{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;padding:12px;margin:6px 0}
+ .variant{display:grid;justify-items:start;gap:6px;min-width:0;overflow-wrap:anywhere}
+ .variant b{color:var(--ink);font-size:14px}
+ .variant small,.variants p{color:var(--muted);font-size:13px}
+ .variants p{margin:4px 0}
+ .hw-ctl input[type=range]{width:128px;accent-color:var(--blue)}
+ .hw-ctl b{min-width:4ch;font-variant-numeric:tabular-nums}
  .hw-bar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:10px 14px;margin:6px 0 10px;border-radius:14px;background:var(--panel);border:1px solid var(--hairline)}
  .hw-specs,.hw-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .hw-controls{margin-left:auto}
  .hw-ctl{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
  .hw-ctl select{margin:0;padding:4px 8px;min-height:30px;font-size:12.5px}
+ .ctx-presets{display:inline-flex;gap:4px;flex-wrap:wrap}
+ .ctx-chip{min-height:28px;padding:3px 9px;font-size:12px;border-radius:999px;border:1px solid var(--hairline);background:var(--surface-recessed);color:var(--ink)}
+ .ctx-chip.active{background:var(--tint);border-color:var(--blue);color:var(--blue);font-weight:620}
+ .audit-body{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+ .audit-grid{display:flex;flex-wrap:wrap;gap:8px 18px}
+ .audit-grid div{display:flex;align-items:baseline;gap:6px}
+ .audit-grid small{font-size:12px;color:var(--muted)}
+ .audit-grid b{font-size:13.5px;font-variant-numeric:tabular-nums}
+ .audit-warn{color:var(--c-coral,#d9534f);font-size:12px;overflow-wrap:anywhere}
+ .plan-card{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:var(--surface-recessed);border:1px solid var(--hairline)}
+ .plan-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .plan-cmd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .plan-cmd code{font-size:12px;padding:2px 6px;border-radius:6px;background:var(--panel);overflow-wrap:anywhere}
  .hw-note{flex:1 0 100%;font-size:11.5px;color:var(--muted)}
  .model-path{font-variant-numeric:tabular-nums}
  .keep-btn{padding:7px 12px;font-size:12.5px;border:0;background:var(--surface-recessed);color:var(--ink);white-space:nowrap;min-height:34px}
@@ -706,8 +889,8 @@
  .busyrow{opacity:.68}
  .empty{padding:18px 0}
  .empty-filter{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:18px 6px}
- .blob-card summary{cursor:pointer;color:var(--muted);font-size:13px}
- .blob-card{margin:4px 0;padding:2px 8px;border-color:color-mix(in srgb,var(--c-violet) 32%,var(--hairline));background:linear-gradient(120deg,color-mix(in srgb,var(--c-violet) 8%,var(--panel)),var(--panel))}
+ .blob-card summary,.reloc-card summary{cursor:pointer;color:var(--muted);font-size:13px}
+ .blob-card,.reloc-card{margin:4px 0;padding:8px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--c-violet) 32%,var(--hairline));background:linear-gradient(120deg,color-mix(in srgb,var(--c-violet) 8%,var(--panel)),var(--panel))}
  .blob-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
  .blob-list{display:flex;flex-direction:column;gap:8px}
  .blob-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--surface-recessed);border:1px solid var(--hairline)}

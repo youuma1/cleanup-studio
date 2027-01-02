@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -79,7 +80,7 @@ namespace CleanupStudio {
         [DllImport("kernel32.dll", SetLastError=true)]
         static extern bool GetFileInformationByHandle(SafeFileHandle file,out FileInfo data);
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
-        static extern uint GetFinalPathNameByHandle(SafeFileHandle file,StringBuilder path,uint size,uint flags);
+        static extern uint GetFinalPathNameByHandle(SafeFileHandle file,[Out] char[] path,uint size,uint flags);
         [DllImport("kernel32.dll", SetLastError=true)]
         static extern bool SetFileInformationByHandle(SafeFileHandle file,int kind,ref int info,uint size);
         [DllImport("kernel32.dll", SetLastError=true)]
@@ -103,11 +104,122 @@ namespace CleanupStudio {
         static extern bool DeviceIoControl(SafeFileHandle device,uint code,ref StoragePropertyQuery input,uint inputSize,
             out DeviceSeekPenaltyDescriptor output,uint outputSize,out uint returned,IntPtr overlapped);
 
+        [DllImport("kernel32.dll", EntryPoint="DeviceIoControl", ExactSpelling=true, SetLastError=true)]
+        static extern bool QueryStorageDevice(SafeFileHandle device,uint code,ref StoragePropertyQuery input,uint inputSize,
+            [Out] byte[] output,uint outputSize,out uint returned,IntPtr overlapped);
+
+        [DllImport("kernel32.dll", EntryPoint="DeviceIoControl", ExactSpelling=true, SetLastError=true)]
+        static extern bool DeviceIoControlBytes(SafeFileHandle device,uint code,byte[] input,uint inputSize,
+            [Out] byte[] output,uint outputSize,out uint returned,IntPtr overlapped);
+
+        const uint IoReparseTagMountPoint=0xA0000003u;
+        const uint FsctlSetReparsePoint=0x000900A4u;
+        const uint FsctlGetReparsePoint=0x000900A8u;
+        const uint FsctlDeleteReparsePoint=0x000900ACu;
+
+        internal static bool SupportsJunction(string path) {
+            if(String.IsNullOrWhiteSpace(path))return false;
+            try {
+                string clean=StripExtendedPrefix(Path.GetFullPath(path));
+                if(clean.Length<2||clean[1]!=':'||!char.IsAsciiLetter(clean[0]))return false;
+                var drive=new DriveInfo(clean[..3]);
+                return drive.DriveType is DriveType.Fixed or DriveType.Removable &&
+                    (string.Equals(drive.DriveFormat,"NTFS",StringComparison.OrdinalIgnoreCase)||
+                     string.Equals(drive.DriveFormat,"ReFS",StringComparison.OrdinalIgnoreCase));
+            } catch {return false;}
+        }
+
+        internal static void CreateJunction(string junctionPath,string targetPath) {
+            junctionPath=NormalizePath(junctionPath);
+            targetPath=NormalizePath(targetPath);
+            if(!IsAbsoluteDrivePath(StripExtendedPrefix(junctionPath))||!IsAbsoluteDrivePath(StripExtendedPrefix(targetPath)))
+                throw new IOException("junctionRequiresLocalDrive");
+            if(!SupportsJunction(junctionPath))throw new IOException("junctionUnsupportedFilesystem");
+            if(!SafeDirectory(targetPath))throw new IOException("junctionInvalidTarget");
+            string cleanTarget=StripExtendedPrefix(targetPath).TrimEnd('\\');
+            if(cleanTarget.Length==2&&cleanTarget[1]==':')cleanTarget+="\\";
+            string sub=@"\??\"+cleanTarget;
+            byte[] subBytes=Encoding.Unicode.GetBytes(sub);
+            byte[] printBytes=Encoding.Unicode.GetBytes(cleanTarget);
+            int dataLen=8+subBytes.Length+2+printBytes.Length+2;
+            if(dataLen>16000)throw new IOException("junctionPathTooLong");
+            byte[] buf=new byte[8+dataLen];
+            BitConverter.TryWriteBytes(buf.AsSpan(0,4),IoReparseTagMountPoint);
+            BitConverter.TryWriteBytes(buf.AsSpan(4,2),(ushort)dataLen);
+            BitConverter.TryWriteBytes(buf.AsSpan(8,2),(ushort)0);
+            BitConverter.TryWriteBytes(buf.AsSpan(10,2),(ushort)subBytes.Length);
+            BitConverter.TryWriteBytes(buf.AsSpan(12,2),(ushort)(subBytes.Length+2));
+            BitConverter.TryWriteBytes(buf.AsSpan(14,2),(ushort)printBytes.Length);
+            Buffer.BlockCopy(subBytes,0,buf,16,subBytes.Length);
+            Buffer.BlockCopy(printBytes,0,buf,16+subBytes.Length+2,printBytes.Length);
+
+            string nativeJunction=NativePath(junctionPath);
+            if(!CreateDirectory(nativeJunction,IntPtr.Zero))throw new Win32Exception(Marshal.GetLastWin32Error());
+            try {
+                using var handle=NativeCreateFile(nativeJunction,0x40000000u,0,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero);
+                if(handle.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error());
+                if(!DeviceIoControlBytes(handle,FsctlSetReparsePoint,buf,(uint)buf.Length,null,0,out _,IntPtr.Zero))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+            } catch {
+                try{Directory.Delete(nativeJunction,false);}catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex.GetType().Name);}
+                throw;
+            }
+        }
+
+        internal static bool TryReadJunctionTarget(string junctionPath,out string targetPath) {
+            targetPath=null;
+            if(String.IsNullOrWhiteSpace(junctionPath))return false;
+            try {
+                string native=NativePath(NormalizePath(junctionPath));
+                uint attrs=GetFileAttributes(native);
+                if(attrs==uint.MaxValue||(attrs&0x410u)!=0x410u)return false;
+                using var handle=NativeCreateFile(native,0x80u,7u,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero);
+                if(handle.IsInvalid)return false;
+                byte[] buf=new byte[16384];
+                if(!DeviceIoControlBytes(handle,FsctlGetReparsePoint,null,0,buf,(uint)buf.Length,out uint returned,IntPtr.Zero)||returned<16)
+                    return false;
+                if(BitConverter.ToUInt32(buf,0)!=IoReparseTagMountPoint)return false;
+                ushort subOff=BitConverter.ToUInt16(buf,8);
+                ushort subLen=BitConverter.ToUInt16(buf,10);
+                if((subOff&1)!=0||(subLen&1)!=0||subLen==0||16+subOff+subLen>returned)return false;
+                string raw=Encoding.Unicode.GetString(buf,16+subOff,subLen);
+                if(raw.StartsWith(@"\??\",StringComparison.Ordinal))raw=raw.Substring(4);
+                // Reject volume GUID mount points (\??\Volume{...}\) and non-drive targets.
+                if(!IsAbsoluteDrivePath(raw))return false;
+                targetPath=NormalizePath(raw);
+                return true;
+            } catch {return false;}
+        }
+
+        internal static void DeleteJunction(string junctionPath) {
+            junctionPath=NormalizePath(junctionPath);
+            if(!TryReadJunctionTarget(junctionPath,out _))throw new IOException("notAJunction");
+            string native=NativePath(junctionPath);
+            using var handle=NativeCreateFile(native,0x40010000u,0,IntPtr.Zero,3,DirectoryOpenFlags,IntPtr.Zero);
+            if(handle.IsInvalid)throw new Win32Exception(Marshal.GetLastWin32Error());
+            byte[] header=new byte[8];
+            BitConverter.TryWriteBytes(header.AsSpan(0,4),IoReparseTagMountPoint);
+            if(!DeviceIoControlBytes(handle,FsctlDeleteReparsePoint,header,8,null,0,out _,IntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            int disposition=1;
+            if(!SetFileInformationByHandle(handle,4,ref disposition,4))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
+
+        internal static bool ParallelStorage(string format,ReadOnlySpan<byte> descriptor) {
+            // Fixed header of STORAGE_DEVICE_DESCRIPTOR (ntddstor.h). Only use known
+            // direct buses. USB bridges may expose fixed media with no seek penalty.
+            if(format!="NTFS"||descriptor.Length<36||BitConverter.ToUInt32(descriptor[4..])<36||descriptor[10]!=0)return false;
+            return BitConverter.ToUInt32(descriptor[28..]) is 3 or 10 or 11 or 17; // ATA, SAS, SATA, NVMe
+        }
+
         internal static bool? QueryVolumeSeekPenalty(string path) {
             if(String.IsNullOrWhiteSpace(path))return null;
             try {
                 string clean=StripExtendedPrefix(Path.GetFullPath(path));
                 if(clean.Length<2 || clean[1]!=':' || !char.IsAsciiLetter(clean[0]))return null;
+                var drive=new DriveInfo(clean[..3]);
+                if(drive.DriveType!=DriveType.Fixed||drive.DriveFormat!="NTFS")return null;
                 string volume=@"\\.\"+char.ToUpperInvariant(clean[0])+":";
                 using var handle=NativeCreateFile(volume,0u,7u,IntPtr.Zero,3u,0u,IntPtr.Zero);
                 if(handle.IsInvalid)return null;
@@ -115,7 +227,13 @@ namespace CleanupStudio {
                 if(!DeviceIoControl(handle,0x002D1400u,ref query,(uint)Marshal.SizeOf<StoragePropertyQuery>(),
                     out var desc,(uint)Marshal.SizeOf<DeviceSeekPenaltyDescriptor>(),out uint returned,IntPtr.Zero))
                     return null;
-                return returned>=12 && desc.Size>=12 ? desc.IncursSeekPenalty : null;
+                if(returned<12||desc.Size<12)return null;
+                if(desc.IncursSeekPenalty)return true;
+                query.PropertyId=0; // StorageDeviceProperty
+                var buffer=new byte[1024];
+                if(!QueryStorageDevice(handle,0x002D1400u,ref query,(uint)Marshal.SizeOf<StoragePropertyQuery>(),
+                    buffer,(uint)buffer.Length,out returned,IntPtr.Zero)||returned>buffer.Length)return null;
+                return ParallelStorage(drive.DriveFormat,buffer.AsSpan(0,(int)returned))?false:null;
             } catch {return null;}
         }
         [DllImport("kernel32.dll", SetLastError=true)]
@@ -503,6 +621,7 @@ namespace CleanupStudio {
                 DeleteOpenHandle(file);
             }
         }
+        internal static void PublishNew(SafeFileHandle source,string path)=>RenameOpenFile(source,path,null);
         static void RenameOpenFile(SafeFileHandle source,string destination,VerifiedRead existing) {
             string name=NativePath(destination);
             byte[] nameBytes=Encoding.Unicode.GetBytes(name);
@@ -591,6 +710,24 @@ namespace CleanupStudio {
             internal VerifiedRead(FileStream stream,DirectoryLease lease) {Stream=stream;parents=lease;}
             public void Dispose() {try {Stream.Dispose();}finally{parents?.Dispose();}}
         }
+        internal static bool TryOpenRegularReadHandle(string path,bool allowHardLinks,DirectoryLease pinnedParent,out SafeFileHandle handle,out long length) {
+            handle=null;length=0;
+            if(!IsAbsoluteDrivePath(path))return false;
+            int sep=path.LastIndexOf('\\');
+            if(sep<=0||pinnedParent==null||pinnedParent.Last.IsClosed)return false;
+            var parentSpan=sep==2?path.AsSpan(0,3):path.AsSpan(0,sep);
+            if(!parentSpan.Equals(pinnedParent.PinnedPath.AsSpan(),StringComparison.Ordinal))return false;
+            var h=CreateFile(NativePath(path),0x80000080u,7u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero);
+            if(h.IsInvalid){h.Dispose();return false;}
+            FileInfo data;
+            if(!GetFileInformationByHandle(h,out data)||(data.Attributes&0x441410)!=0||(data.Links!=1&&!allowHardLinks)||!SamePath(path,h)){
+                h.Dispose();
+                return false;
+            }
+            handle=h;
+            length=((long)data.SizeHigh<<32)|data.SizeLow;
+            return true;
+        }
         internal static VerifiedRead OpenRegularRead(string path,bool allowReplace=false,bool allowHardLinks=false,bool sequentialScan=false,DirectoryLease pinnedParent=null) {
             if(!IsAbsoluteDrivePath(path))throw new IOException("Ожидался обычный путь к файлу.");
             path=NormalizePath(path);
@@ -623,13 +760,48 @@ namespace CleanupStudio {
             }
             internal bool TryRead(string path,out FileKey key,out uint links,out long length){
                 key=default;links=0;length=0;
-                string parent=Path.GetDirectoryName(path);
-                if(directory==null || !String.Equals(directory.PinnedPath,parent,StringComparison.Ordinal)){
+                int sep=path==null?-1:path.LastIndexOf('\\');
+                if(sep<=0)return false;
+                var parentSpan=sep==2?path.AsSpan(0,3):path.AsSpan(0,sep);
+                if(directory==null || !parentSpan.Equals(directory.PinnedPath.AsSpan(),StringComparison.Ordinal)){
                     Dispose();
+                    string parent=sep==2?path.Substring(0,3):path.Substring(0,sep);
                     try {directory=HoldDirectory(parent);}
                     catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){return false;}
                 }
                 return TryGetFileIdentity(path,out key,out links,out length,directory);
+            }
+            internal bool TryReadWithGguf(string path,bool wantGguf,out FileKey key,out uint links,out long length,out GgufInfo gguf){
+                key=default;links=0;length=0;gguf=null;
+                int sep=path==null?-1:path.LastIndexOf('\\');
+                if(sep<=0)return false;
+                var parentSpan=sep==2?path.AsSpan(0,3):path.AsSpan(0,sep);
+                if(directory==null || !parentSpan.Equals(directory.PinnedPath.AsSpan(),StringComparison.Ordinal)){
+                    Dispose();
+                    string parent=sep==2?path.Substring(0,3):path.Substring(0,sep);
+                    try {directory=HoldDirectory(parent);}
+                    catch(Exception e) when(e is IOException or Win32Exception or UnauthorizedAccessException){return false;}
+                }
+                if(directory.Last.IsClosed)return false;
+                string native=NativePath(path);
+                SafeFileHandle handle=wantGguf
+                    ?CreateFile(native,0x80000080u,7u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero)
+                    :null;
+                bool canRead=handle!=null&&!handle.IsInvalid;
+                if(!canRead){
+                    handle?.Dispose();
+                    handle=CreateFile(native,0x80u,7u,IntPtr.Zero,3,OpenReparsePoint,IntPtr.Zero);
+                }
+                using(handle){
+                    if(handle.IsInvalid||!GetFileInformationByHandle(handle,out var data))return false;
+                    if((data.Attributes&0x441410u)!=0)return false;
+                    key=Identity(handle,data,out _);
+                    links=data.Links;
+                    length=((long)data.SizeHigh<<32)|data.SizeLow;
+                    if(canRead&&length>=GgufHeader.HeaderSize&&SamePath(path,handle))
+                        gguf=GgufHeader.TryParseHandle(handle,length);
+                    return true;
+                }
             }
             internal bool TryReadLinkCount(string path,out uint links){
                 links=0;
@@ -825,15 +997,24 @@ namespace CleanupStudio {
             }
         }
         internal static bool SamePath(string path,SafeFileHandle file,bool reportPathErrors=false) {
-            var resolved = new StringBuilder(512);
-            uint length=GetFinalPathNameByHandle(file,resolved,(uint)resolved.Capacity,0);
-            if (length>=resolved.Capacity && length<32768) {
-                resolved=new StringBuilder((int)length+1);
-                length=GetFinalPathNameByHandle(file,resolved,(uint)resolved.Capacity,0);
-            }
-            if (length==0 && reportPathErrors) throw new Win32Exception(Marshal.GetLastWin32Error());
-            return length>0 && length<resolved.Capacity &&
-                String.Equals(resolved.ToString().TrimEnd('\\'),NativePath(path).TrimEnd('\\'),StringComparison.OrdinalIgnoreCase);
+            char[] buf=ArrayPool<char>.Shared.Rent(512);
+            try {
+                uint length=GetFinalPathNameByHandle(file,buf,(uint)buf.Length,0);
+                if (length>=buf.Length && length<32768) {
+                    ArrayPool<char>.Shared.Return(buf);
+                    buf=ArrayPool<char>.Shared.Rent((int)length+1);
+                    length=GetFinalPathNameByHandle(file,buf,(uint)buf.Length,0);
+                }
+                if (length==0 && reportPathErrors) throw new Win32Exception(Marshal.GetLastWin32Error());
+                if (length==0 || length>=buf.Length) return false;
+                var resolved=buf.AsSpan(0,(int)length).TrimEnd('\\');
+                var expected=path.AsSpan().TrimEnd('\\');
+                if (DriveOffset(path)==0) {
+                    return resolved.StartsWith(ExtendedPathPrefix.AsSpan(),StringComparison.Ordinal) &&
+                        resolved.Slice(ExtendedPathPrefix.Length).Equals(expected,StringComparison.OrdinalIgnoreCase);
+                }
+                return resolved.Equals(expected,StringComparison.OrdinalIgnoreCase);
+            } finally { ArrayPool<char>.Shared.Return(buf); }
         }
     }
     internal static class NamedMutex {
