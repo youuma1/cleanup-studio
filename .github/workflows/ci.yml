@@ -17,11 +17,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26'
+          node-version: '26.15.1'
           package-manager-cache: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '10.0.x' # Desktop Runtime for net10.0; global.json selects the build SDK.
+          global-json-file: global.json
       - run: npm.cmd --prefix ui ci --no-audit --no-fund
       - run: npm.cmd --prefix ui run build
       - run: dotnet build Cleanup.slnx -c Release
@@ -38,12 +39,14 @@ jobs:
           python --version
           $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
           if (Test-Path $edge) { Write-Output ('Edge ' + (Get-Item $edge).VersionInfo.ProductVersion) }
-          python -m pip install playwright==1.65.3
+          python -m pip install playwright==1.65.3 PyYAML==6.0.4
           if ($LASTEXITCODE) { throw 'Playwright install failed' }
           python -u tests/keyboard_demo.py
           if ($LASTEXITCODE) { throw 'keyboard_demo.py failed' }
           python -u tests/tweaks_demo.py
           if ($LASTEXITCODE) { throw 'tweaks_demo.py failed' }
+      - name: Validate release metadata
+        run: .\tests\PreReleaseCheck.ps1
       - name: Run CoreAndBridge.Tests console assertions
         run: |
           $env:TEMP = Join-Path $env:LOCALAPPDATA 'Temp'

@@ -3,6 +3,7 @@ param(
     [string]$Executable='release/Lite-x64/Cleanup Studio.exe'
 )
 $ErrorActionPreference='Stop'
+# Exclusive Lite x64 ceiling shared by the local gate, Windows CI and the release workflow.
 $limit=1400000
 $size=(Get-Item -LiteralPath $Archive).Length
 if($size -le 0){throw "Empty archive: $Archive"}

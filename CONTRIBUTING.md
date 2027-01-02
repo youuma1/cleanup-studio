@@ -1,6 +1,6 @@
 # Contributing
 
-Use a Windows x64 machine with the .NET 10 SDK, Node.js 26, npm and WebView2. From the repository root in Windows PowerShell run the following.
+Use Windows x64 with the SDK pinned by [global.json](global.json), the .NET 10 Desktop Runtime, Node.js 26.15.1, npm and WebView2. The SDK builds the project. The Desktop Runtime runs the Lite build and tests. From the repository root in Windows PowerShell run the following.
 
 ~~~powershell
 npm.cmd --prefix ui ci
@@ -14,6 +14,8 @@ node tests/rpc.mjs
 The last step runs the console assertions. The project is an executable, so a successful test discovery command alone does not establish that assertions ran. Tests use disposable filesystem fixtures and temporary HKCU keys. Use a disposable user profile. The optional compatibility suite requires legacy files described in AUDIT.md.
 
 CI and release builds set `RestoreLockedMode=true`. Regular builds use `packages.lock.json`. Single-file publishes use separate `packages.win-x64.lock.json` and `packages.win-arm64.lock.json` files in App and Core. To update dependencies or SDK-provided publishing tools, run `.\Build.ps1 -Runtime all` with locked mode unset, review all lock changes and rerun with locked mode enabled. Full builds regenerate `inputs.cdx.json` after publishing and hash it alongside the ZIP files. Release CI also compares it with the pre-restore inventory.
+
+Use Windows PowerShell 5.1 for packaging. Local verification, Windows CI and release CI use [tests/Lite.ps1](tests/Lite.ps1) to enforce the same exclusive 1,400,000-byte Lite x64 limit. The release job compares the SHA-256 from a second Lite x64 publish and uses Inno Setup 6.7.1 for installers. See [GitHub Pages](docs/PAGES.md) for the demo publishing source.
 
 The desktop build runs `ui/pack.mjs` after Vite to pack JavaScript and CSS into the intermediate directory. Tests decompress both resources and compare them byte for byte with the Vite output. The browser demo uses its own build.
 

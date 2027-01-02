@@ -12,8 +12,8 @@
 | **Windows on ARM (ARM64)** | **[CleanupStudio-X.Y.Z-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/vX.Y.Z/CleanupStudio-X.Y.Z-Setup-arm64.exe)** | ARM64 installer (CI-built and attested) |
 | **Portable x64** (self-contained) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/vX.Y.Z/Standalone-x64.zip)** | Extract and run `Cleanup Studio.exe` — bundles .NET 10, requires WebView2 |
 | **Portable ARM64** (self-contained) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/vX.Y.Z/Standalone-arm64.zip)** | Self-contained portable ARM64 archive |
-| **Lite x64** (~1.2 MB) | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/vX.Y.Z/Lite-x64.zip)** | Requires pre-installed .NET 10 Desktop Runtime (x64) + WebView2 |
-| **Lite ARM64** (~1.1 MB) | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/vX.Y.Z/Lite-arm64.zip)** | Requires pre-installed .NET 10 Desktop Runtime (ARM64) + WebView2 |
+| **Lite x64** (~1.4 MB) | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/vX.Y.Z/Lite-x64.zip)** | Requires pre-installed .NET 10 Desktop Runtime (x64) + WebView2 |
+| **Lite ARM64** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/vX.Y.Z/Lite-arm64.zip)** | Requires pre-installed .NET 10 Desktop Runtime (ARM64) + WebView2 |
 
 **Package managers:**
 

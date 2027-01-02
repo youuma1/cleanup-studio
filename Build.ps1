@@ -1,5 +1,5 @@
 param([ValidateSet('win-x64','win-arm64','all')][string]$Runtime='win-x64',
-      [string]$ReleaseDirectory,[switch]$BuildInstallers)
+      [string]$ReleaseDirectory,[switch]$BuildInstallers,[string]$Iscc)
 $ErrorActionPreference='Stop'
 if(!$ReleaseDirectory){
     $ReleaseDirectory=Join-Path $PSScriptRoot "artifacts/local/$Runtime"
@@ -46,7 +46,7 @@ try {
     }
     if($BuildInstallers){
         $installerArch=if($Runtime -eq 'all'){'all'}else{$Runtime.Substring(4)}
-        & (Join-Path $PSScriptRoot 'scripts\Build-Installer.ps1') -Architecture $installerArch -ReleaseDirectory $ReleaseDirectory
+        & (Join-Path $PSScriptRoot 'scripts\Build-Installer.ps1') -Architecture $installerArch -ReleaseDirectory $ReleaseDirectory -Iscc $Iscc
     }
     & (Join-Path $PSScriptRoot 'Package.ps1') -Runtime $Runtime -ReleaseDirectory $ReleaseDirectory
     if($Runtime -eq 'all'){

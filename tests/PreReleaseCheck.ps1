@@ -2,11 +2,6 @@
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
-    $mainCommit=git rev-parse --short main
-    if($LASTEXITCODE){throw 'Cannot determine main commit'}
-    $releaseCommit=git rev-parse --short 'v2.4.0^{commit}'
-    if($LASTEXITCODE){throw 'Cannot determine release commit'}
-    Write-Host "main $mainCommit | v2.4.0 $releaseCommit"
     $files=@(git ls-files -- '*.ps1')
     if($LASTEXITCODE){throw 'Cannot enumerate scripts'}
     $blocked='\.ArgumentList\b|-EncodedCommand\b|\bAdd-Type\b|\bCreateProcessW\b'
@@ -34,22 +29,24 @@ def require(test, name):
     if not test: raise ValueError(str(name))
 def unique(pairs):
     result=dict(pairs)
-    require(len(result)==len(pairs),'duplicate JSON key')
+    require(len(result)==len(pairs),'duplicate key')
     return result
 version=ET.parse('Directory.Build.props').findtext('.//Version')
-require(version=='2.4.0','unexpected release baseline')
+require(re.fullmatch(r'\d+\.\d+\.\d+',version),'invalid release version')
 manifest=ET.parse('src/App/app.manifest')
 require(manifest.find('.//{*}assemblyIdentity').get('version')==version+'.0','app.manifest')
 require(manifest.find('.//{*}requestedExecutionLevel').get('level')=='asInvoker','execution level')
-counts=dict(json=0,yaml=0,links=0,iss=0)
+counts=dict(json=0,yaml=0,workflows=0,links=0,iss=0)
+class UniqueYaml(yaml.BaseLoader):
+    pass
+UniqueYaml.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
+    lambda loader,node:unique(loader.construct_pairs(node)))
 for p in files:
     name=p.as_posix()
     if name=='docs/demo/index.html': continue
     ext=p.suffix.lower()
-    if ext not in ('.md','.html','.json','.iss','.yml','.yaml','.ps1','.py','.cs','.mjs','.ts','.svelte','.props','.csproj'): continue
+    if ext not in ('.md','.html','.json','.iss','.yml','.yaml') and name!='llms.txt': continue
     s=read(p)
-    if name!='CHANGELOG.md':
-        require(not re.search(r'(?<!\d)1[ ,_\u00a0]?(?:250|400)[ ,_\u00a0]?000(?!\d)',s),'obsolete budget '+name)
     if ext=='.json':
         obj=json.loads(s,object_pairs_hook=unique)
         counts['json']+=1
@@ -57,10 +54,16 @@ for p in files:
             require(obj['version']==version,p)
             if 'packages' in obj: require(obj['packages']['']['version']==version,p)
     if ext in ('.yaml','.yml'):
-        obj=yaml.safe_load(s)
+        obj=yaml.load(s,Loader=UniqueYaml)
         require(isinstance(obj,dict),p)
         counts['yaml']+=1
         if name.startswith('packaging/winget/'): require(obj['PackageVersion']==version,p)
+        if name.startswith('.github/workflows/'):
+            counts['workflows']+=1
+            require('on' in obj and isinstance(obj.get('jobs'),dict),p)
+            for job in obj['jobs'].values():
+                for step in job.get('steps',[]):
+                    if 'uses' in step: require(re.fullmatch(r'[^@]+@[0-9a-f]{40}',step['uses']),step['uses'])
     if ext=='.iss':
         counts['iss']+=1
         require(re.findall(r'#define AppVersion "([^"]+)"',s)==[version],p)
@@ -72,9 +75,9 @@ for p in files:
     if name.startswith('README') or name=='docs/index.html':
         require(version in s and set(re.findall(r'CleanupStudio-([\d.]+)-Setup',s))=={version},p)
         require(all(v==version for v in re.findall(r'(?:releases/download/v|softwareVersion": ")(\d+\.\d+\.\d+)',s)),p)
-    if ext in ('.md','.html'):
+    if ext in ('.md','.html') or name=='llms.txt':
         links=re.findall(r'''(?:href|src)=["']([^"']+)["']''',s)
-        if ext=='.md': links+=re.findall(r'\]\(([^)\s]+)\)',s)
+        if ext!='.html': links+=re.findall(r'\]\(([^)\s]+)\)',s)
         for link in links:
             url=urlsplit(link)
             if url.scheme or url.netloc: continue
@@ -89,7 +92,11 @@ for name in ['README.md','README.ru.md','docs/index.html','docs/demo/index.html'
              'ui/package.json','ui/package-lock.json','packaging/scoop/cleanup-studio.json']:
     require(Path(name).is_file(),name)
 require(len(list(Path('packaging/winget').glob('*.yaml')))>=3,'missing WinGet manifests')
-require('$limit=1500000' in read('tests/Lite.ps1'),'Lite budget')
+lite=read('tests/Lite.ps1')
+require(re.findall(r'^\$limit=(\d+)$',lite,re.M)==['1400000'] and '$size -ge $limit' in lite,'exclusive Lite budget')
+for path in ['.github/workflows/ci.yml','.github/workflows/release.yml']:
+    workflow=read(path)
+    require(r'.\tests\Lite.ps1' in workflow and 'global-json-file: global.json' in workflow,path)
 print(version,counts)
 '@ | python -B -
     if($LASTEXITCODE){throw 'Metadata checks failed'}
