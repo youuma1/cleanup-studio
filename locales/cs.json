@@ -1272,6 +1272,8 @@
   "Snapshots": "Snímky",
   "Near limit": "Téměř plný",
   "Prune history": "Pročistit historii",
+  "Remove {0} completed entries · keep {1} protected undo links": "Odstraní se {0} dokončených záznamů · zachová se {1} chráněných odkazů pro vrácení změn",
+  "Skipped damaged rows: {0}": "Přeskočené poškozené řádky: {0}",
   "Audit log is almost full. Prune older completed entries to keep recording.": "Protokol auditu je téměř plný. Pročistěte starší dokončené záznamy, aby záznam pokračoval.",
   "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "Protokol auditu je plný. Záznam je pozastaven do uvolnění místa; Centrum vrácení zpět zůstává nedotčeno."
 }

@@ -128,11 +128,10 @@ internal sealed partial class Shell {
             }
             case "trust.auditPrune":{
                 int days=p.GetProperty("days").GetInt32();
-                var now=DateTime.UtcNow;
-                var ids=await Task.Run(()=>auditLog.Load().Where(x=>AuditLogStore.CanPrune(x,now.AddDays(-days))).Select(x=>x.Id).ToHashSet(StringComparer.Ordinal),token);
-                if(ids.Count==0)return (true,0);
-                if(!Ask(L.T("Remove")+" · "+ids.Count+" · "+L.T("Local Audit Log")))throw new OperationCanceledException();
-                return (true,await Task.Run(()=>{token.ThrowIfCancellationRequested();return auditLog.Prune(days,ids,now);},token));
+                var preview=await Task.Run(()=>auditLog.PreviewPrune(days,DateTime.UtcNow),token);
+                if(!Ask(L.T("Remove {0} completed entries · keep {1} protected undo links",preview.Remove,preview.ProtectedLinks)))
+                    throw new OperationCanceledException();
+                return (true,await Task.Run(()=>{token.ThrowIfCancellationRequested();return auditLog.Prune(preview);},token));
             }
             case "trust.references":{
                 string data=AppSettings.AppDataDirectory(Workflow.Local);

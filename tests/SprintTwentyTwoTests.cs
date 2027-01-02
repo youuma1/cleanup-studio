@@ -47,7 +47,7 @@ internal static class SprintTwentyTwoTests {
             check(diagNear.State=="near-limit"&&diagNear.Count==400&&!diagNear.Resettable,"SelfDiagnostics reports near-limit for 80% audit log and never resets it");
 
             // 3. Full audit log (500 entries): quarantine + Undo Center still works, audit honestly reports paused
-            var fullRows=Enumerable.Range(0,AuditLogStore.MaxEntries).Select(i=>MakeEntry(i,"update-check",now.AddDays(-120))).ToArray();
+            var fullRows=Enumerable.Range(0,AuditLogStore.MaxEntries).Select(i=>MakeEntry(i,"update-check",now.AddDays(i<120?-120:-60))).ToArray();
             File.WriteAllText(auditPath,JsonSerializer.Serialize(fullRows));
             var fullCap=log.Capacity();
             check(fullCap.Count==500&&fullCap.Percent==100&&fullCap.Paused&&!fullCap.Warning,"Full 500-entry audit log reports 100% paused");
@@ -69,8 +69,7 @@ internal static class SprintTwentyTwoTests {
             check(File.Exists(sampleFile)&&File.ReadAllText(sampleFile)=="undo-payload-s22","Undo Center restores quarantined file cleanly even when audit log was paused");
 
             // 4. Manual prune frees space and resumes logging
-            var confirmed=fullRows.Take(120).Select(x=>x.Id).ToHashSet(StringComparer.Ordinal);
-            int pruned=log.Prune(90,confirmed,now);
+            int pruned=log.Prune(log.PreviewPrune(90,now));
             check(pruned==120&&!log.LastWriteFailed,"Manual prune removes 120 old completed entries and clears paused write flag");
             var afterPrune=log.Capacity();
             check(afterPrune.Count==380&&afterPrune.Percent==76&&!afterPrune.Warning&&!afterPrune.Paused,"Capacity drops to 76% after manual prune");
@@ -81,6 +80,51 @@ internal static class SprintTwentyTwoTests {
             File.WriteAllText(auditPath,"{not-an-array");
             var diagCorrupt=SelfDiagnostics.Inspect(directory,now,default).Single(x=>x.Key=="audit");
             check(diagCorrupt.State=="corrupt"&&!diagCorrupt.Resettable,"Corrupt audit log is flagged corrupt and never resettable");
+
+            string jsonlLocal=Directory.CreateDirectory(Path.Combine(local,"jsonl")).FullName;
+            string jsonlDir=AppSettings.AppDataDirectory(jsonlLocal);
+            FileGuard.CreateSettingsDirectory(jsonlDir);
+            string jsonl=Path.Combine(jsonlDir,"audit.jsonl");
+            var lineLog=new AuditLogStore(jsonlLocal);
+            var old=MakeEntry(0,"update-check",now.AddDays(-181));
+            var middle=MakeEntry(0,"uninstall",now.AddDays(-180));
+            var boundary=MakeEntry(0,"purge",now.AddDays(-90));
+            var linked=MakeEntry(0,"migration",now.AddDays(-400));
+            linked.UndoKey=AuditLogStore.Link("reg","fixture");
+            linked.UndoKeys=[linked.UndoKey,AuditLogStore.Link("vault","fixture")];
+            var pending=MakeEntry(0,"system-update",now.AddDays(-365));
+            pending.Status="partial";
+            byte[] Line(AuditEntry entry)=>System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(entry)+"\r\n");
+            byte[] invalidUtf8=[0xFF,0x0A];
+            byte[] tail="{\"Id\":\"truncated"u8.ToArray();
+            byte[] original=[..Line(old),.."broken\r\n"u8,..Line(middle),..invalidUtf8,..Line(linked),..Line(boundary),..Line(pending),..tail];
+            File.WriteAllBytes(jsonl,original);
+            var damaged=SelfDiagnostics.Inspect(jsonlDir,now,default).Single(x=>x.Key=="audit");
+            var capacity=lineLog.Capacity();
+            check(damaged.State=="corrupt"&&damaged.Count==5&&damaged.Skipped==3&&!damaged.Resettable&&
+                capacity.Count==5&&capacity.Skipped==3&&capacity.Bytes==original.Length&&lineLog.Load().Length==5&&
+                File.ReadAllBytes(jsonl).SequenceEqual(original),"Audit JSONL reads past malformed lines and an incomplete tail without changing bytes");
+            var preview180=lineLog.PreviewPrune(180,now);
+            var preview90=lineLog.PreviewPrune(90,now);
+            check(preview180.Remove==1&&preview90.Remove==2&&preview180.ProtectedLinks==2&&preview90.ProtectedLinks==2,
+                "Both prune previews count only eligible completed rows and distinct Undo Center links");
+            using(var locked=File.Open(jsonl,FileMode.Open,FileAccess.Read,FileShare.None)){
+                bool refused=false;
+                try{lineLog.Prune(preview180);}catch(System.ComponentModel.Win32Exception){refused=true;}
+                check(refused,"Prune refuses a locked JSONL file");
+            }
+            check(lineLog.Prune(preview180)==preview180.Remove&&
+                File.ReadAllBytes(jsonl).SequenceEqual(original.AsSpan(Line(old).Length).ToArray()),
+                "180-day prune removes the confirmed row and preserves all other bytes");
+            bool stale=false;
+            try{lineLog.Prune(preview90);}catch(InvalidOperationException){stale=true;}
+            var refreshed=lineLog.PreviewPrune(90,now);
+            check(stale&&refreshed.Remove==1&&lineLog.Prune(refreshed)==refreshed.Remove,"90-day prune requires fresh confirmation after any write");
+            lineLog.Append("cleanup",1,128,"ok",false);
+            check(!lineLog.LastWriteFailed&&lineLog.Capacity().Skipped==3&&lineLog.Load().Length==4&&
+                AuditLogStore.Links(lineLog.Load().Single(x=>x.Id==linked.Id)).SequenceEqual(linked.UndoKeys)&&
+                lineLog.Load().Any(x=>x.Id==boundary.Id)&&lineLog.Load().Any(x=>x.Id==pending.Id),
+                "Append after truncated JSONL tail keeps both Undo Center links, the exact cutoff, and pending work");
 
             // 6. Seeded fuzzing (256 iterations) on MeasureCapacity + SelfDiagnostics audit parser
             var random=new Random(2201);

@@ -627,10 +627,15 @@ async function dispatch(method:string,p:Params){
  case 'trust.bundleDiff':return {schemaVersion:1,summaryChanged:true,changes:[{section:'settings-redacted.json',key:'theme',before:'Dark',after:'Light'}],sourceChanges:[{section:'sources.json',key:'WinGet',before:'Found',after:'TimedOut'}],auditCountDelta:2}
  case 'trust.auditScript':return true
  case 'trust.auditPrune':{
-   const i=auditEntries.findIndex(row=>row.kind==='update-check'&&!row.reversible&&Date.parse(row.utc)<Date.now()-(p.days??90)*86400000)
-   if(i<0)return 0
-   auditEntries.splice(i,1)
-   return 1
+   const cutoff=Date.now()-(p.days??90)*86400000
+   const removal=auditEntries.filter(row=>!row.reversible&&!row.undoKey&&!row.undoKeys?.length&&
+     ['update-check','system-update','uninstall','purge','close','migration'].includes(row.kind)&&
+     ['ok','completed','failed','cancelled'].includes(row.status)&&Date.parse(row.utc)<cutoff)
+   const links=new Set(auditEntries.flatMap(row=>[row.undoKey,...(row.undoKeys??[])].filter(Boolean)))
+   const key='Remove {0} completed entries · keep {1} protected undo links'
+   if(!window.confirm((prefs.dict[key]??key).replace('{0}',String(removal.length)).replace('{1}',String(links.size))))throw -32800
+   for(const row of removal)auditEntries.splice(auditEntries.indexOf(row),1)
+   return removal.length
  }
  case 'trust.references':return [{kind:'github',index:0,state:'corrupt',token:'sample',removable:true},{kind:'venv',index:1,state:'duplicate',token:'sample',removable:false}]
  case 'trust.referenceRemove':return false
@@ -643,7 +648,7 @@ async function dispatch(method:string,p:Params){
   {key:'health',state:'valid',bytes:8120,count:3,resettable:false},
   {key:'disk',state:'valid',bytes:81600,count:6,resettable:false},
   {key:'vault',state:'valid',bytes:410*MB,count:12,resettable:false},
-  {key:'duplicates',state:selfCache?'corrupt':'missing',bytes:selfCache?4096:0,count:0,resettable:selfCache}]
+  {key:'duplicates',state:selfCache?'corrupt':'missing',bytes:selfCache?4096:0,count:0,resettable:selfCache}].map(row=>({...row,skipped:0}))
  case 'trust.resetCaches':{const cleared=Number(selfCache);selfCache=false;return cleared}
  case 'dev.venvScan':return {items:[
   {id:'demo-linked',kind:'venv',name:'demo-ml\\.venv',path:'C:\\Projects\\demo-ml\\.venv',pythonVersion:'3.12.7',sizeBytes:420*MB,fileCount:1840,linkedProject:true,blocked:'linked-project',longPath:false},

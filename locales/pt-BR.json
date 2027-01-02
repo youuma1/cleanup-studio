@@ -1272,6 +1272,8 @@
   "Snapshots": "Instantâneos",
   "Near limit": "Quase cheio",
   "Prune history": "Limpar histórico",
+  "Remove {0} completed entries · keep {1} protected undo links": "Remover {0} entradas concluídas · manter {1} links protegidos de reversão",
+  "Skipped damaged rows: {0}": "Linhas danificadas ignoradas: {0}",
   "Audit log is almost full. Prune older completed entries to keep recording.": "O registro de auditoria está quase cheio. Remova entradas concluídas antigas para continuar registrando.",
   "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "O registro de auditoria está cheio. A gravação está pausada até liberar espaço; a Central de desfazer não é afetada."
 }

@@ -1272,6 +1272,8 @@
   "Snapshots": "スナップショット",
   "Near limit": "上限間近",
   "Prune history": "履歴を整理",
+  "Remove {0} completed entries · keep {1} protected undo links": "完了済みの記録を {0} 件削除 · 保護された元に戻すリンクを {1} 件保持",
+  "Skipped damaged rows: {0}": "破損した行を {0} 件スキップしました",
   "Audit log is almost full. Prune older completed entries to keep recording.": "監査ログが上限に近づいています。記録を続けるには古い完了済み項目を整理してください。",
   "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "監査ログが上限に達しました。空きができるまで記録は一時停止されますが、元に戻すセンターには影響しません。"
 }

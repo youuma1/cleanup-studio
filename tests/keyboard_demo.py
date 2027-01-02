@@ -288,6 +288,28 @@ with sync_playwright() as pw:
         layout(page, path.stem+' update status')
         for ext in ['JSON', 'CSV', 'HTML']:
             simulate_export(ext, 'Audit log exported.')
+        if path.stem == 'en':
+            retention = page.locator('[data-audit-retention]')
+            removal = retention.get_by_role('button', name=t['Prune history'])
+            capacity = page.locator('[data-audit-capacity]')
+            initial_count = int(capacity.inner_text().split('/')[0].strip(' ('))
+            message = t['Remove {0} completed entries · keep {1} protected undo links'].format(1, 2)
+            for days, accept in [('90', False), ('180', True)]:
+                retention.get_by_role('combobox').select_option(label=f"{days} {t['days']}")
+                shown = []
+
+                def confirm(dialog):
+                    shown.append(dialog.message)
+                    if accept:
+                        dialog.accept()
+                    else:
+                        dialog.dismiss()
+
+                page.once('dialog', confirm)
+                removal.press('Enter')
+                expect(page.get_by_text(t['Removed'] + ' · 1' if accept else t['Cancelled'], exact=True)).to_be_visible()
+                assert shown == [message]
+                expect(capacity).to_contain_text(f'({initial_count-int(accept)} /')
         print('PASS keyboard', path.stem)
         page.close()
     # Extend only the synthetic vault fixture in this isolated browser context.

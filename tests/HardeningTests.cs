@@ -225,7 +225,7 @@ internal static class HardeningTests {
         var audit=new AuditLogStore(auditLocal);
         audit.Append("cleanup",1,100,"ok",true,"baseline");
         check(!audit.LastWriteFailed,"AuditLogStore normal append succeeds");
-        string auditFile=Path.Combine(AppSettings.AppDataDirectory(auditLocal),"audit-log.json");
+        string auditFile=Path.Combine(AppSettings.AppDataDirectory(auditLocal),"audit.jsonl");
         using(var lockAudit=File.Open(auditFile,FileMode.Open,FileAccess.Read,FileShare.None)){
             audit.Append("cleanup",1,200,"ok",true,"locked");
             check(audit.LastWriteFailed,"AuditLogStore exposes LastWriteFailed when audit-log.json is locked");

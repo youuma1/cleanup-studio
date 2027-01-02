@@ -204,16 +204,20 @@ namespace CleanupStudio {
                 return null;
             }
         }
-        internal static void WriteText(string output,string text,Encoding encoding,FileGuard.VerifiedRead existing,bool settings=false) {
+        internal static void WriteText(string output,string text,Encoding encoding,FileGuard.VerifiedRead existing,bool settings=false)=>
+            WriteFile(output,stream=>{
+                using var writer=new StreamWriter(stream,encoding,4096,true);
+                writer.Write(text);
+            },existing,settings);
+
+        internal static void WriteFile(string output,Action<FileStream> write,FileGuard.VerifiedRead existing,bool settings) {
             if(!FileGuard.IsAbsoluteDrivePath(output))throw new IOException("Ожидался обычный путь к JSON-файлу.");
             var path=Path.GetFullPath(output);
             using(FileGuard.HoldDirectory(Path.GetDirectoryName(path))) {
                 var temporary=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".tmp");
                 try {
-                    using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-                    using(var writer=new StreamWriter(stream,encoding,4096,true)) {
-                        writer.Write(text);
-                        writer.Flush();
+                    using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                        write(stream);
                         stream.Flush(true);
                     }
                     if(settings)FileGuard.PublishSettingsFile(temporary,path,existing);

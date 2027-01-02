@@ -25,7 +25,7 @@
  let includeEvents=$state(false)
  let diagMsg=$state(''),preview=$state(''),bundleFiles=$state<string[]>([]),bundleMsg=$state('')
  let checking=$state(false)
- type SelfRow={key:string,state:string,bytes:number,count:number,resettable:boolean}
+ type SelfRow={key:string,state:string,bytes:number,count:number,resettable:boolean,skipped:number}
  type Reference={kind:string,index:number,state:string,token:string,removable:boolean}
  let references=$state<Reference[]>([])
  async function removeReference(reference:Reference){
@@ -188,7 +188,7 @@
      const count=await call<number>('trust.auditPrune',{days:pruneDays})
      status=await call<TrustStatus>('trust.status')
      exportMsg=t('Removed')+' · '+count
-   }catch{exportMsg=t('Cancelled or invalid settings')}finally{busy=''}
+   }catch(e){exportMsg=t(e===-32800?'Cancelled':'Check the current state and refresh with F5.')}finally{busy=''}
  }
  async function exportAudit(format:string){
    if(busy)return
@@ -291,7 +291,7 @@
   {/each}
   {#each selfRows??[] as row (row.key)}
    <div class="bundle-change"><b>{t(selfLabels[row.key]??row.key)}</b>
-    <span>{selfState(row.state)} · {row.count} · {size(row.bytes)}{row.resettable?' · '+t('Stale cache'):''}</span>
+    <span>{selfState(row.state)} · {row.count} · {size(row.bytes)}{row.skipped?' · '+t('Skipped damaged rows: {0}',row.skipped):''}{row.resettable?' · '+t('Stale cache'):''}</span>
    </div>
   {/each}
   {#if selfNote}<p role="status">{selfNote}</p>{/if}
@@ -413,9 +413,8 @@
     <select aria-label={t('days')} bind:value={days}><option value={0}>{t('All')}</option>{#each [7,30,90] as n}<option value={n}>{n} {t('days')}</option>{/each}</select>
   </div>
   <div class="bar" data-audit-retention bind:this={retentionEl}>
-   <span>{status.audit.filter(row=>Date.parse(row.utc)<Date.now()-pruneDays*86400000).length} · {pruneDays} {t('days')}</span>
-   <select aria-label={t('days')} bind:value={pruneDays}><option value={90}>90</option><option value={180}>180</option></select>
-   <button disabled={!!busy} onclick={pruneAudit}>{t('Remove')} · {t('History')}</button>
+   <select aria-label={t('days')} bind:value={pruneDays} disabled={!!busy}><option value={90}>90 {t('days')}</option><option value={180}>180 {t('days')}</option></select>
+   <button disabled={!!busy} onclick={pruneAudit}>{t('Prune history')}</button>
   </div>
   <div class="audit-list">
    {#each auditRows as row (row.id)}

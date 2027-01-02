@@ -39,7 +39,7 @@ internal static class RpcResponseMatrixTests {
             var trustStatus=JsonSerializer.SerializeToElement(Shell.TrustStatusWire(true,true,true,"Portable","2.4.0","youuma1/cleanup-studio",false,null,[auditRow],cap));
             RequireProps(trustStatus,"trust.status",("runtime",Obj),("version",Str),("repoSlug",Str),("auto",Bool),("update",ObjOrNull),("audit",Arr),("auditCapacity",Obj));
             RequireProps(trustStatus.GetProperty("runtime"),"trust.status.runtime",("fileGuardAcl",Bool),("resourceFilterInstalled",Bool),("nonAdmin",Bool),("mode",Str));
-            RequireProps(trustStatus.GetProperty("auditCapacity"),"trust.status.auditCapacity",("count",Num),("limit",Num),("bytes",Num),("maxBytes",Num),("percent",Num),("warning",Bool),("paused",Bool));
+            RequireProps(trustStatus.GetProperty("auditCapacity"),"trust.status.auditCapacity",("count",Num),("limit",Num),("bytes",Num),("maxBytes",Num),("percent",Num),("warning",Bool),("paused",Bool),("skipped",Num));
             RpcContractTests.Verify("Trust","AuditRow",auditRow,true);
             check(true,"Batch A [trust.status]: strict TrustStatus + AuditRow + AuditCapacity wire contract");
 
@@ -62,7 +62,8 @@ internal static class RpcResponseMatrixTests {
             check(MaintenanceAudit.Script.Contains("--self-check",StringComparison.Ordinal),"Batch A [trust.auditScript]: audit script export payload");
             check(AuditLogStore.TimelineExport([new AuditEntry{Id=Guid.NewGuid().ToString("N"),Utc=now.AddHours(-1).ToString("O"),Kind="cleanup",Count=1,Bytes=10,Status="ok"}], "","",0,"json",now).StartsWith('['),
                 "Batch A [trust.export]: timeline JSON export payload");
-            check(new AuditLogStore(local).Prune(90,new HashSet<string>(),now)==0,"Batch A [trust.auditPrune]: integer prune count");
+            var log=new AuditLogStore(local);
+            check(log.Prune(log.PreviewPrune(90,now))==0,"Batch A [trust.auditPrune]: integer prune count");
             check(SelfDiagnostics.Reset(appDir,[],default)==0,"Batch A [trust.resetCaches]: integer reset count");
             check(!StoredReferences.Remove(appDir,new StoredReferences.Row("github",0,"corrupt","deadbeef",false)),"Batch A [trust.referenceRemove]: boolean removal result");
 

@@ -21,7 +21,7 @@ internal static class SelfDiagnostics {
         ("tasks","task-undo.json",JsonValueKind.Object,null),
         ("registry","registry-undo.json",JsonValueKind.Object,null),
         ("relocations","ai-relocations.json",JsonValueKind.Object,null),
-        ("audit","audit-log.json",JsonValueKind.Array,null),
+        ("audit",null,JsonValueKind.Undefined,null),
         ("updates","update-center-cache.json",JsonValueKind.Object,"Sources"),
         ("duplicates","dup-hash-cache.json",JsonValueKind.Object,"Entries"),
         ("vault",@"Quarantine\manifest.json",JsonValueKind.Object,"Entries")
@@ -32,7 +32,8 @@ internal static class SelfDiagnostics {
         [property:JsonPropertyName("state")] string State,
         [property:JsonPropertyName("bytes")] long Bytes,
         [property:JsonPropertyName("count")] int Count,
-        [property:JsonPropertyName("resettable")] bool Resettable);
+        [property:JsonPropertyName("resettable")] bool Resettable,
+        [property:JsonPropertyName("skipped")] int Skipped=0);
 
     static bool IsCache(string key)=>key is "updates" or "duplicates";
     static bool IsIo(Exception e)=>e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception;
@@ -75,10 +76,6 @@ internal static class SelfDiagnostics {
             }
             if(key is "registry" or "tasks" or "relocations" or "vault")
                 return new(key,Integrity(Path.GetDirectoryName(path),key,root,cancel),bytes,count,false);
-            if(key=="audit"){
-                var cap=AuditLogStore.MeasureCapacity(count,bytes);
-                return new(key,cap.Paused?"paused":cap.Warning?"near-limit":"valid",bytes,count,false);
-            }
             return new(key,"valid",bytes,count,IsCache(key)&&File.GetLastWriteTimeUtc(file.Stream.SafeFileHandle)<now.AddDays(-1));
         }catch(Exception e) when(e is JsonException or FormatException or InvalidOperationException or System.Xml.XmlException or ArgumentException or KeyNotFoundException or OverflowException){
             return new(key,"corrupt",bytes,count,IsCache(key));
@@ -203,6 +200,11 @@ internal static class SelfDiagnostics {
         var rows=new List<Row>(Known.Length+1);
         foreach(var (key,file,shape,collection) in Known){
             cancel.ThrowIfCancellationRequested();
+            if(key=="audit"){
+                var (capacity,auditState)=AuditLogStore.Inspect(root);
+                rows.Add(new(key,auditState,capacity.Bytes,capacity.Count,false,capacity.Skipped));
+                continue;
+            }
             string path=key=="settings"&&settingsFile!=null?settingsFile:Path.Combine(key=="health"?healthDir??root:root,file);
             var row=Read(path,key,shape,collection,now,cancel);
             rows.Add(key=="tasks"?LegacyTasks(root,row,cancel):row);

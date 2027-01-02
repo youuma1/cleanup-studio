@@ -1272,6 +1272,8 @@
   "Snapshots": "Снимки",
   "Near limit": "Почти заполнен",
   "Prune history": "Подрезать журнал",
+  "Remove {0} completed entries · keep {1} protected undo links": "Будет удалено завершённых записей: {0} · сохранено защищённых ссылок отката: {1}",
+  "Skipped damaged rows: {0}": "Пропущено повреждённых строк: {0}",
   "Audit log is almost full. Prune older completed entries to keep recording.": "Журнал почти заполнен. Подрежьте старые завершённые записи, чтобы запись не остановилась.",
   "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "Журнал заполнен. Запись новых событий приостановлена до освобождения места; Центр отката работает без изменений."
 }

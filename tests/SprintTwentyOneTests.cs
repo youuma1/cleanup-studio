@@ -26,7 +26,7 @@ internal static class SprintTwentyOneTests {
             var completed=new AuditEntry{Id=Guid.NewGuid().ToString("N"),Kind="update-check",Status="ok",Utc=now.AddDays(-200).ToString("O")};
             var backup=new AuditEntry{Id=Guid.NewGuid().ToString("N"),Kind="registry",Status="ok",Utc=live.Utc};
             File.WriteAllText(path,JsonSerializer.Serialize(new[]{live,completed,backup}));
-            check(log.Prune(90,new HashSet<string>{live.Id,completed.Id,backup.Id},now)==1,"Manual trim removes only confirmed completed events");
+            check(log.Prune(log.PreviewPrune(90,now))==1,"Manual trim removes only confirmed completed events");
             var remaining=log.Load(true);
             check(remaining.Length==2&&AuditLogStore.Links(remaining.Single(x=>x.Id==live.Id)).SequenceEqual(keys),"Legacy and grouped rollback rows survive trim");
             check(AuditLogStore.TimelineExport(remaining,"","",0,"json",now)==AuditLogStore.TimelineExport(log.Load(true),"","",0,"json",now),"Timeline and CLI use the same filtered projection after prune");

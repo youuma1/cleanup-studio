@@ -1272,6 +1272,8 @@
   "Snapshots": "快照",
   "Near limit": "接近上限",
   "Prune history": "清理历史记录",
+  "Remove {0} completed entries · keep {1} protected undo links": "将删除 {0} 条已完成记录 · 保留 {1} 个受保护的撤销链接",
+  "Skipped damaged rows: {0}": "已跳过损坏的行：{0}",
   "Audit log is almost full. Prune older completed entries to keep recording.": "审计日志即将满载。请清理较旧的已完成记录以继续记录。",
   "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "审计日志已满。释放空间前已暂停写入新记录；撤销中心不受影响。"
 }

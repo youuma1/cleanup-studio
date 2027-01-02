@@ -1272,6 +1272,8 @@
   "Snapshots": "Snapshots",
   "Near limit": "Near limit",
   "Prune history": "Prune history",
+  "Remove {0} completed entries · keep {1} protected undo links": "Remove {0} completed entries · keep {1} protected undo links",
+  "Skipped damaged rows: {0}": "Skipped damaged rows: {0}",
   "Audit log is almost full. Prune older completed entries to keep recording.": "Audit log is almost full. Prune older completed entries to keep recording.",
   "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected."
 }

@@ -1272,6 +1272,8 @@
   "Snapshots": "Instantanés",
   "Near limit": "Presque plein",
   "Prune history": "Purger l’historique",
+  "Remove {0} completed entries · keep {1} protected undo links": "Supprimer {0} entrées terminées · conserver {1} liens d’annulation protégés",
+  "Skipped damaged rows: {0}": "Lignes endommagées ignorées : {0}",
   "Audit log is almost full. Prune older completed entries to keep recording.": "Le journal d’audit est presque plein. Purge les anciennes entrées terminées pour continuer l’enregistrement.",
   "Audit log is full. Recording is paused until space is freed; Undo Center is unaffected.": "Le journal d’audit est plein. L’enregistrement est en pause jusqu’à libération d’espace ; le Centre d’annulation n’est pas affecté."
 }

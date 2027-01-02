@@ -28,7 +28,7 @@ public sealed class SavingsSummary(long totalBytes,long last30DaysBytes,int tota
     [System.Text.Json.Serialization.JsonPropertyName("last30DaysActions")] public int Last30DaysActions=>last30DaysActions;
 }
 
-public sealed class AuditCapacity(int count,int limit,long bytes,long maxBytes,int percent,bool warning,bool paused){
+public sealed class AuditCapacity(int count,int limit,long bytes,long maxBytes,int percent,bool warning,bool paused,int skipped=0){
     [System.Text.Json.Serialization.JsonPropertyName("count")] public int Count=>count;
     [System.Text.Json.Serialization.JsonPropertyName("limit")] public int Limit=>limit;
     [System.Text.Json.Serialization.JsonPropertyName("bytes")] public long Bytes=>bytes;
@@ -36,6 +36,7 @@ public sealed class AuditCapacity(int count,int limit,long bytes,long maxBytes,i
     [System.Text.Json.Serialization.JsonPropertyName("percent")] public int Percent=>percent;
     [System.Text.Json.Serialization.JsonPropertyName("warning")] public bool Warning=>warning;
     [System.Text.Json.Serialization.JsonPropertyName("paused")] public bool Paused=>paused;
+    [System.Text.Json.Serialization.JsonPropertyName("skipped")] public int Skipped=>skipped;
 }
 
 internal sealed class AuditLogStore {
@@ -63,59 +64,109 @@ internal sealed class AuditLogStore {
     internal const int MaxEntries=500;
     internal const int MaxBytes=512*1024;
     static readonly Encoding Utf8=new UTF8Encoding(false,true);
+    static readonly JsonSerializerOptions RowOptions=new(){MaxDepth=32,AllowDuplicateProperties=false};
     readonly string dir;
-    readonly string path;
 
-    internal AuditLogStore(string local){
-        dir=AppSettings.AppDataDirectory(local);
-        path=Path.Combine(dir,"audit-log.json");
-    }
+    internal AuditLogStore(string local)=>dir=AppSettings.AppDataDirectory(local);
 
-    internal static AuditCapacity MeasureCapacity(int count,long bytes,bool writeFailed=false){
+    internal static AuditCapacity MeasureCapacity(int count,long bytes,bool writeFailed=false,int skipped=0){
         int c=Math.Max(0,count);
         long b=Math.Max(0,bytes);
         bool paused=writeFailed||c>=MaxEntries||b>=MaxBytes;
         int pct=paused&&(c>=MaxEntries||b>=MaxBytes)?100:
             Math.Clamp(Math.Max((int)((long)c*100/MaxEntries),(int)(b*100L/MaxBytes)),0,100);
-        return new(c,MaxEntries,b,MaxBytes,pct,!paused&&pct>=80,paused);
+        return new(c,MaxEntries,b,MaxBytes,pct,!paused&&pct>=80,paused,skipped);
     }
 
-    internal AuditCapacity Capacity(){
-        try{
-            if(!Directory.Exists(dir))return MeasureCapacity(0,0,LastWriteFailed);
-            using var lockGuard=FileGuard.LockSettings(dir);
-            if(!Directory.Exists(dir))return MeasureCapacity(0,0,LastWriteFailed);
-            FileGuard.ValidateSettingsDirectory(dir);
-            using var file=AppSettings.OpenExisting(path,false);
-            if(file==null)return MeasureCapacity(0,0,LastWriteFailed);
-            FileGuard.ValidateSettingsFile(file);
-            long len=file.Stream.Length;
-            if(len<=0)return MeasureCapacity(0,0,LastWriteFailed);
-            if(len>MaxBytes)return MeasureCapacity(MaxEntries,len,true);
-            var list=JsonSerializer.Deserialize<List<AuditEntry>>(file.Stream)??new List<AuditEntry>();
-            int valid=list.Count(e=>e!=null&&!string.IsNullOrWhiteSpace(e.Kind)&&
-                e.Id?.Length==32&&Guid.TryParseExact(e.Id,"N",out _)&&
-                DateTime.TryParseExact(e.Utc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out _));
-            return MeasureCapacity(valid,len,LastWriteFailed);
-        }catch{return MeasureCapacity(0,0,LastWriteFailed);}
+    // Keep using the existing array for upgraded profiles. New profiles use JSON Lines.
+    static FileGuard.VerifiedRead Open(string directory,bool replace,out string path,out bool legacy){
+        path=Path.Combine(directory,"audit-log.json");
+        var existing=AppSettings.OpenExisting(path,replace);
+        legacy=existing!=null;
+        if(legacy)return existing;
+        path=Path.Combine(directory,"audit.jsonl");
+        return AppSettings.OpenExisting(path,replace);
     }
+
+    static List<(AuditEntry Entry,ReadOnlyMemory<byte> Raw)> ReadTimeline(byte[] data,bool legacy){
+        var rows=new List<(AuditEntry,ReadOnlyMemory<byte>)>();
+        void ReadRow(ReadOnlyMemory<byte> raw){
+            AuditEntry entry=null;
+            try{
+                _=Utf8.GetCharCount(raw.Span);
+                var candidate=JsonSerializer.Deserialize<AuditEntry>(raw.Span,RowOptions);
+                if(candidate!=null&&!string.IsNullOrWhiteSpace(candidate.Kind)&&
+                   Guid.TryParseExact(candidate.Id,"N",out _)&&candidate.Id.Length==32&&
+                   DateTime.TryParseExact(candidate.Utc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out _))
+                    entry=candidate;
+            }catch(Exception e) when(e is JsonException or DecoderFallbackException){}
+            rows.Add((entry,raw));
+        }
+        if(data.Length==0)return rows;
+        if(legacy){
+            using var doc=JsonDocument.Parse(data,new JsonDocumentOptions{MaxDepth=32});
+            if(doc.RootElement.ValueKind!=JsonValueKind.Array)throw new JsonException();
+            foreach(var item in doc.RootElement.EnumerateArray())ReadRow(Utf8.GetBytes(item.GetRawText()));
+        }else{
+            for(int offset=0;offset<data.Length;){
+                int lf=Array.IndexOf(data,(byte)'\n',offset);
+                int end=lf<0?data.Length:lf+1;
+                ReadRow(data.AsMemory(offset,end-offset));
+                offset=end;
+            }
+        }
+        return rows;
+    }
+
+    static byte[] ReadData(FileGuard.VerifiedRead file){
+        if(file==null)return [];
+        FileGuard.ValidateSettingsFile(file);
+        if(file.Stream.Length>MaxBytes)throw new InvalidDataException("Audit history limit");
+        var data=new byte[file.Stream.Length];
+        file.Stream.ReadExactly(data);
+        return data;
+    }
+
+    static void WriteRows(string path,FileGuard.VerifiedRead file,bool legacy,IEnumerable<ReadOnlyMemory<byte>> rows){
+        AppSettings.WriteFile(path,stream=>{
+            if(legacy)stream.WriteByte((byte)'[');
+            foreach(var raw in rows){
+                if(legacy&&stream.Position>1)stream.WriteByte((byte)',');
+                stream.Write(raw.Span);
+            }
+            if(legacy)stream.WriteByte((byte)']');
+            if(stream.Position>MaxBytes)throw new IOException("Audit history limit");
+        },file,true);
+    }
+
+    internal static (AuditCapacity Capacity,string State) Inspect(string dir,bool writeFailed=false){
+        long bytes=0;
+        try{
+            using var lockGuard=FileGuard.LockSettings(dir);
+            using var file=Open(dir,false,out _,out bool legacy);
+            if(file==null)return (MeasureCapacity(0,0,writeFailed),"missing");
+            FileGuard.ValidateSettingsDirectory(dir);
+            bytes=file.Stream.Length;
+            if(bytes>MaxBytes)return (MeasureCapacity(0,bytes,true),"unavailable");
+            var rows=ReadTimeline(ReadData(file),legacy);
+            int skipped=rows.Count(row=>row.Entry==null);
+            var cap=MeasureCapacity(rows.Count-skipped,bytes,writeFailed,skipped);
+            return (cap,skipped>0?"corrupt":cap.Paused?"paused":cap.Warning?"near-limit":"valid");
+        }catch(JsonException){return (MeasureCapacity(0,bytes,true),"corrupt");}
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException){
+            return (MeasureCapacity(0,bytes,true),"unavailable");
+        }
+    }
+
+    internal AuditCapacity Capacity()=>Inspect(dir,LastWriteFailed).Capacity;
 
     internal AuditEntry[] Load(bool privacy=false){
         try{
-            if(!Directory.Exists(dir))return [];
             using var lockGuard=FileGuard.LockSettings(dir);
-            if(!Directory.Exists(dir))return [];
-            FileGuard.ValidateSettingsDirectory(dir);
-            using var file=AppSettings.OpenExisting(path,false);
+            using var file=Open(dir,false,out _,out bool legacy);
             if(file==null)return [];
-            FileGuard.ValidateSettingsFile(file);
-            if(file.Stream.Length<=0||file.Stream.Length>MaxBytes)return [];
-            var list=JsonSerializer.Deserialize<List<AuditEntry>>(file.Stream)??new List<AuditEntry>();
-            return list
-                .Where(e=>e!=null&&!string.IsNullOrWhiteSpace(e.Kind)&&
-                    e.Id?.Length==32&&Guid.TryParseExact(e.Id,"N",out _)&&
-                    DateTime.TryParseExact(e.Utc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out _))
-                .TakeLast(MaxEntries)
+            FileGuard.ValidateSettingsDirectory(dir);
+            return ReadTimeline(ReadData(file),legacy).Select(row=>row.Entry).Where(e=>e!=null)
                 .OrderByDescending(e=>e.Utc,StringComparer.Ordinal)
                 .Select(e=>privacy?Mask(e):e)
                 .ToArray();
@@ -187,17 +238,14 @@ internal sealed class AuditLogStore {
             FileGuard.CreateSettingsDirectory(dir);
             using var dirLease=FileGuard.HoldDirectory(dir);
             FileGuard.ValidateSettingsDirectory(dir);
-            using var existing=AppSettings.OpenExisting(path,true);
-            var list=new List<AuditEntry>();
-            if(existing!=null){
-                FileGuard.ValidateSettingsFile(existing);
-                if(existing.Stream.Length>MaxBytes)throw new IOException("Audit history limit");
-                if(existing.Stream.Length>0)list=JsonSerializer.Deserialize<List<AuditEntry>>(existing.Stream)??throw new InvalidDataException();
-            }
-            list.Add(entry);
-            string json=JsonSerializer.Serialize(list);
-            if(list.Count>MaxEntries||Utf8.GetByteCount(json)>MaxBytes)throw new IOException("Audit history limit");
-            AppSettings.WriteText(path,json,Utf8,existing,settings:true);
+            using var existing=Open(dir,true,out string path,out bool legacy);
+            byte[] data=ReadData(existing);
+            var rows=ReadTimeline(data,legacy);
+            if(rows.Count(row=>row.Entry!=null)>=MaxEntries)throw new IOException("Audit history limit");
+            var raw=rows.Select(row=>row.Raw);
+            if(!legacy&&data.Length>0&&data[^1]!='\n')raw=raw.Append("\n"u8.ToArray());
+            string json=JsonSerializer.Serialize(entry);
+            WriteRows(path,existing,legacy,raw.Append(Utf8.GetBytes(legacy?json:json+"\n")));
             LastWriteFailed=false;
         }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or JsonException or InvalidOperationException){
             LastWriteFailed=true;
@@ -211,16 +259,32 @@ internal sealed class AuditLogStore {
         entry.Status is "ok" or "completed" or "failed" or "cancelled"&&
         DateTime.TryParseExact(entry.Utc,"O",CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out var utc)&&utc<cutoff;
 
-    internal int Prune(int days,IReadOnlySet<string> confirmed,DateTime now){
+    internal sealed record PrunePreview(bool Legacy,byte[] Data,DateTime Cutoff,int Remove,int ProtectedLinks);
+
+    internal PrunePreview PreviewPrune(int days,DateTime now){
         if(days is not (90 or 180))throw new ArgumentOutOfRangeException(nameof(days));
         using var guard=FileGuard.LockSettings(dir);
-        using var file=AppSettings.OpenExisting(path,true);
-        if(file==null)return 0;
-        FileGuard.ValidateSettingsFile(file);
-        if(file.Stream.Length>MaxBytes)throw new InvalidDataException();
-        var rows=JsonSerializer.Deserialize<List<AuditEntry>>(file.Stream)??throw new InvalidDataException();
-        int removed=rows.RemoveAll(row=>row!=null&&confirmed.Contains(row.Id)&&CanPrune(row,now.AddDays(-days)));
-        if(removed>0){AppSettings.WriteText(path,JsonSerializer.Serialize(rows),Utf8,file,true);LastWriteFailed=false;}
+        using var file=Open(dir,false,out _,out bool legacy);
+        if(file!=null)FileGuard.ValidateSettingsDirectory(dir);
+        byte[] data=ReadData(file);
+        var entries=ReadTimeline(data,legacy).Select(row=>row.Entry).Where(e=>e!=null);
+        var cutoff=now.AddDays(-days);
+        return new(legacy,data,cutoff,entries.Count(e=>CanPrune(e,cutoff)),
+            entries.SelectMany(Links).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    internal int Prune(PrunePreview preview){
+        if(preview.Remove==0)return 0;
+        using var guard=FileGuard.LockSettings(dir);
+        using var file=Open(dir,true,out string path,out bool legacy);
+        if(file!=null)FileGuard.ValidateSettingsDirectory(dir);
+        byte[] data=ReadData(file);
+        if(legacy!=preview.Legacy||!data.AsSpan().SequenceEqual(preview.Data))throw new InvalidOperationException("Audit history changed");
+        var rows=ReadTimeline(data,legacy);
+        int removed=rows.RemoveAll(row=>CanPrune(row.Entry,preview.Cutoff));
+        if(removed!=preview.Remove)throw new InvalidOperationException("Audit history changed");
+        WriteRows(path,file,legacy,rows.Select(row=>row.Raw));
+        LastWriteFailed=false;
         return removed;
     }
 
