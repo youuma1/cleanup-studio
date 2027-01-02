@@ -14,7 +14,7 @@ function locale(code:string):Dictionary{
  return Object.fromEntries(Object.entries(en).map(([key,text],i)=>[key,values[i]??text]))
 }
 let prefs={selections:[[],[],[],[]] as string[][],profile:0,dark:true,backdrop:false,brand:'Cleanup Studio',privacy:false,user:null,
- theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'2.4.0'}
+ theme:'Dark',lang:'en',choice:'en',languages,dict:locale('en'),probe:false,accent:null,tweaks:tweakIds,version:'2.5.0'}
 const disk={label:'C:',name:root.name,system:true,total:drives[0].Total,free:drives[0].Free}
 let devDryRun=false
 let autoUpdates=false

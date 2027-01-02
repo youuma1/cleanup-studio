@@ -17,6 +17,8 @@ CI and release builds set `RestoreLockedMode=true`. Regular builds use `packages
 
 Use Windows PowerShell 5.1 for packaging. Local verification, Windows CI and release CI use [tests/Lite.ps1](tests/Lite.ps1) to enforce the same exclusive 1,400,000-byte Lite x64 limit. The release job compares the SHA-256 from a second Lite x64 publish and uses Inno Setup 6.7.1 for installers. See [GitHub Pages](docs/PAGES.md) for the demo publishing source.
 
+The local WinGet and Scoop manifests for v2.5.0 have all-F SHA-256 placeholders. Before distributing either manifest, replace each placeholder with the matching architecture's Standalone digest from the verified Actions release inventory.
+
 The desktop build runs `ui/pack.mjs` after Vite to pack JavaScript and CSS into the intermediate directory. Tests decompress both resources and compare them byte for byte with the Vite output. The browser demo uses its own build.
 
 Use `dotnet run --project tests -c Release --no-build -- --benchmark-storage` for the 20,000-file storage benchmark. Each workload warms up once, then reports median elapsed time and allocated bytes over five runs. Gen 0 counts cover all five runs. Handle counts bracket those runs. Peak working set is cumulative for the process. The test creates a temporary tree of logical files up to 20,000 bytes and a separate manifest. Run on an idle machine and keep the same build configuration for comparisons.

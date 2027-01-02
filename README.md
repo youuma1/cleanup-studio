@@ -4,9 +4,9 @@
 
 **[Try Live Demo](https://youuma1.github.io/cleanup-studio/)** · **[Releases](https://github.com/youuma1/cleanup-studio/releases/latest)** ([Lite](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip), [Setup](#download--choose-a-build), [Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)) · [MIT](LICENSE) · **Zero Telemetry** · **asInvoker** · [Русский](README.ru.md)
 
-**Lite x64 (~1.4 MB in the local build)** requires .NET 10 Desktop Runtime and WebView2. Setup and Standalone include the .NET runtime. **v2.4.0** is the published release. The demo also previews upcoming changes.
+**Lite x64 (~1.4 MB in the local build)** requires .NET 10 Desktop Runtime and WebView2. Setup and Standalone include the .NET runtime. This branch prepares **v2.5.0**. Its tagged download links will work once the release assets are published.
 
-**Binaries lack Authenticode signing.** SmartScreen may warn. Check [SHA256SUMS.txt](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt), the [CycloneDX SBOM](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/inputs.cdx.json) and [build provenance](SECURITY.md#verify-release-provenance). VirusTotal links will be listed once reports exist for the exact published file hashes.
+**Binaries lack Authenticode signing.** SmartScreen may warn. Check [SHA256SUMS.txt](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/SHA256SUMS.txt), the [CycloneDX SBOM](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/inputs.cdx.json) and [build provenance](SECURITY.md#verify-release-provenance). VirusTotal links will be listed once reports exist for the exact published file hashes.
 
 [![Sample AI Radar session showing two Ollama models sharing layers, 0 B reclaimable, and a Quarantine action reversed in Undo Center](docs/assets/demo.gif)](https://youuma1.github.io/cleanup-studio/demo/#ai-radar)
 
@@ -14,12 +14,12 @@
 
 | Your Windows PC | Download | Why choose this build |
 | --- | --- | --- |
-| **Windows 10/11 (Intel / AMD x64)** — **Recommended** | **[CleanupStudio-2.4.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-x64.exe)** | Modern Inno Setup installer (per-user without UAC by default, optional all-users, Start Menu shortcuts, keeps user data on uninstall). Requires WebView2. |
-| **Windows on ARM (Snapdragon / ARM64)** | **[CleanupStudio-2.4.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-arm64.exe)** | ARM64 installer (CI-built and attested; physical ARM64 hardware verification pending). |
-| **Portable x64** (self-contained) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-x64.zip)** | Extract and run `Cleanup Studio.exe`. Bundles .NET 10; requires WebView2. |
-| **Portable ARM64** (self-contained) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-arm64.zip)** | Self-contained portable ARM64 build. |
-| **Lite x64** | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-x64.zip)** | Same full app; uses an existing **.NET 10 Desktop Runtime (x64)** + WebView2. |
-| **Lite ARM64** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-arm64.zip)** | Same full app for ARM64; requires **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
+| **Windows 10/11 (Intel / AMD x64)** — **Recommended** | **[CleanupStudio-2.5.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/CleanupStudio-2.5.0-Setup-x64.exe)** | Modern Inno Setup installer (per-user without UAC by default, optional all-users, Start Menu shortcuts, keeps user data on uninstall). Requires WebView2. |
+| **Windows on ARM (Snapdragon / ARM64)** | **[CleanupStudio-2.5.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/CleanupStudio-2.5.0-Setup-arm64.exe)** | ARM64 installer (CI-built and attested; physical ARM64 hardware verification pending). |
+| **Portable x64** (self-contained) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-x64.zip)** | Extract and run `Cleanup Studio.exe`. Bundles .NET 10; requires WebView2. |
+| **Portable ARM64** (self-contained) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-arm64.zip)** | Self-contained portable ARM64 build. |
+| **Lite x64** | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Lite-x64.zip)** | Same full app; uses an existing **.NET 10 Desktop Runtime (x64)** + WebView2. |
+| **Lite ARM64** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Lite-arm64.zip)** | Same full app for ARM64; requires **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
 | **Scoop** | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` <br /> `scoop install cleanup-studio` | Installs Standalone ZIP with pinned SHA-256 hashes. |
 | **WinGet** | [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663) | Validated manifests live in [`packaging/winget/`](packaging/winget/) while review is pending. |
 
@@ -106,11 +106,11 @@ Windows x64 with synthetic data. Warm scan times are the median of five runs.
 
 | Check | Result |
 | --- | --- |
-| Lite-x64.zip | 1,399,247 bytes (~1.4 MB) |
+| Lite-x64.zip | 1,399,219 bytes (~1.4 MB) |
 | Disk100kNonZero, 100,000 files | 40.62 ms first pass · 30.98 ms warm median |
 | AI Radar, 20,000 models | 711.56 ms · 75.2 MB allocated |
 | Peak test process working set | 101.1 MB for Disk100k · 162.1 MB through AI Radar |
-| Fixtures | 2,023 passed |
+| Fixtures | 2,023 passed on the pre-release baseline |
 | Lite x64 REPRO | Matching SHA-256 from two local builds with the same toolchain |
 | CycloneDX SBOM · locales | 73 locked components · 9 languages |
 

@@ -4,9 +4,9 @@
 
 **[Попробовать демо](https://youuma1.github.io/cleanup-studio/)** · **[Релизы](https://github.com/youuma1/cleanup-studio/releases/latest)** ([Lite](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip), [Setup](#скачать-и-выбрать-сборку), [Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)) · [MIT](LICENSE) · **Ноль телеметрии** · **asInvoker** · [English](README.md)
 
-**Lite x64 (~1,4 МБ в локальной сборке)** требует .NET 10 Desktop Runtime и WebView2. Setup и Standalone включают .NET runtime. Сейчас опубликован **v2.4.0**. Некоторые возможности демо относятся к следующей версии.
+**Lite x64 (~1,4 МБ в локальной сборке)** требует .NET 10 Desktop Runtime и WebView2. Setup и Standalone включают .NET runtime. Эта ветка готовит **v2.5.0**. Ссылки на файлы по тегу заработают после публикации сборок.
 
-**Бинарные файлы пока без Authenticode-подписи.** SmartScreen может показать предупреждение. Сверьте [SHA256SUMS.txt](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt) и [CycloneDX SBOM](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/inputs.cdx.json). [Как проверить происхождение файла](SECURITY.md#verify-release-provenance). Ссылки VirusTotal появятся после публикации, когда будут доступны отчёты для точных хешей файлов.
+**Бинарные файлы пока без Authenticode-подписи.** SmartScreen может показать предупреждение. Сверьте [SHA256SUMS.txt](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/SHA256SUMS.txt) и [CycloneDX SBOM](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/inputs.cdx.json). [Как проверить происхождение файла](SECURITY.md#verify-release-provenance). Ссылки VirusTotal появятся после публикации, когда будут доступны отчёты для точных хешей файлов.
 
 [![Синтетическое демо AI Radar: две модели Ollama делят слои, освобождается 0 Б, карантин и восстановление через Центр отмены](docs/assets/demo.gif)](https://youuma1.github.io/cleanup-studio/demo/#ai-radar)
 
@@ -14,12 +14,12 @@
 
 | Ваш компьютер с Windows | Скачать | Когда выбирать эту сборку |
 | --- | --- | --- |
-| **Windows 10/11 (Intel / AMD x64)** — **Рекомендуется** | **[CleanupStudio-2.4.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-x64.exe)** | Современный установщик Inno Setup (для текущего пользователя без UAC по умолчанию, опционально для всех, ярлыки в меню «Пуск», сохраняет данные при удалении). Нужен WebView2. |
-| **Windows на ARM (Snapdragon / ARM64)** | **[CleanupStudio-2.4.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-arm64.exe)** | Установщик для ARM64 (собран и подтверждён в CI; проверка на физическом ARM64 ещё предстоит). |
-| **Портативная x64** (автономная) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-x64.zip)** | Распакуйте и запустите `Cleanup Studio.exe`. Включает .NET 10; нужен WebView2. |
-| **Портативная ARM64** (автономная) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-arm64.zip)** | Автономный портативный архив для ARM64. |
-| **Lite x64** | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-x64.zip)** | Полная версия приложения; использует уже установленный **.NET 10 Desktop Runtime (x64)** + WebView2. |
-| **Lite ARM64** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-arm64.zip)** | Полная версия для ARM64; нужен **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
+| **Windows 10/11 (Intel / AMD x64)** — **Рекомендуется** | **[CleanupStudio-2.5.0-Setup-x64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/CleanupStudio-2.5.0-Setup-x64.exe)** | Современный установщик Inno Setup (для текущего пользователя без UAC по умолчанию, опционально для всех, ярлыки в меню «Пуск», сохраняет данные при удалении). Нужен WebView2. |
+| **Windows на ARM (Snapdragon / ARM64)** | **[CleanupStudio-2.5.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/CleanupStudio-2.5.0-Setup-arm64.exe)** | Установщик для ARM64 (собран и подтверждён в CI; проверка на физическом ARM64 ещё предстоит). |
+| **Портативная x64** (автономная) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-x64.zip)** | Распакуйте и запустите `Cleanup Studio.exe`. Включает .NET 10; нужен WebView2. |
+| **Портативная ARM64** (автономная) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Standalone-arm64.zip)** | Автономный портативный архив для ARM64. |
+| **Lite x64** | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Lite-x64.zip)** | Полная версия приложения; использует уже установленный **.NET 10 Desktop Runtime (x64)** + WebView2. |
+| **Lite ARM64** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.5.0/Lite-arm64.zip)** | Полная версия для ARM64; нужен **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
 | **Scoop** | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` <br /> `scoop install cleanup-studio` | Ставит Standalone-архив с закреплёнными SHA-256. |
 | **WinGet** | [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663) | Провалидированные манифесты лежат в [`packaging/winget/`](packaging/winget/), заявка на проверке. |
 
@@ -106,11 +106,11 @@ Windows x64, синтетические данные. Время тёплого 
 
 | Проверка | Результат |
 | --- | --- |
-| Lite-x64.zip | 1 399 247 Б (~1,4 МБ) |
+| Lite-x64.zip | 1 399 219 Б (~1,4 МБ) |
 | Disk100kNonZero, 100 000 файлов | 40,62 мс первый проход · 30,98 мс тёплая медиана |
 | AI Radar, 20 000 моделей | 711,56 мс · 75,2 МБ аллокаций |
 | Пиковый Working Set процесса тестов | 101,1 МБ Disk100k · 162,1 МБ к концу AI Radar |
-| Фикстуры | 2 023 пройдено |
+| Фикстуры | 2 023 прошли на предрелизной базе |
 | REPRO Lite x64 | Совпадение SHA-256 двух локальных сборок с одним инструментарием |
 | CycloneDX SBOM · локали | 73 зафиксированных компонента · 9 языков |
 

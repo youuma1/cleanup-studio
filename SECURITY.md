@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report issues affecting the latest published build through [GitHub private vulnerability reporting](https://github.com/youuma1/cleanup-studio/security/advisories/new). Report unsafe deletion or restore, a protected path or privilege boundary bypass, unexpected disclosure from Privacy Mode, or a release integrity failure. If private reporting is unavailable, request a private contact in a public issue with no technical details.
+This policy covers the currently published release and the latest 2.5.x build once published. Use [GitHub private vulnerability reporting](https://github.com/youuma1/cleanup-studio/security/advisories/new) for unsafe deletion or restore, a protected path or privilege boundary bypass, unexpected disclosure from Privacy Mode, or a release integrity failure. If private reporting is unavailable, request a private contact in a public issue with no technical details.
 
 Include the version, archive hash, Windows and WebView2 versions, privilege level, expected boundary, observed impact and minimal steps using disposable fixtures. Maintainers should reproduce privately, add a regression test, coordinate a fix with the reporter and publish an advisory with affected and fixed versions. No response deadline is guaranteed.
 

@@ -71,7 +71,7 @@ for p in files:
         for mask in re.findall(r'Source: "{#RepoRoot}\\([^"]+)"',s):
             require(any(Path('.').glob(mask)),mask)
     if name.startswith('packaging/'):
-        require(all(v==version for v in re.findall(r'releases/download/v(\d+\.\d+\.\d+)',s)),p)
+        require(all(v==version for v in re.findall(r'releases/(?:download|tag)/v(\d+\.\d+\.\d+)',s)),p)
     if name.startswith('README') or name=='docs/index.html':
         require(version in s and set(re.findall(r'CleanupStudio-([\d.]+)-Setup',s))=={version},p)
         require(all(v==version for v in re.findall(r'(?:releases/download/v|softwareVersion": ")(\d+\.\d+\.\d+)',s)),p)
@@ -92,6 +92,8 @@ for name in ['README.md','README.ru.md','docs/index.html','docs/demo/index.html'
              'ui/package.json','ui/package-lock.json','packaging/scoop/cleanup-studio.json']:
     require(Path(name).is_file(),name)
 require(len(list(Path('packaging/winget').glob('*.yaml')))>=3,'missing WinGet manifests')
+require(re.findall(r'<title>Cleanup Studio v(\d+\.\d+\.\d+)',read('docs/demo/index.html'))==[version],'built demo version')
+require(re.findall(r"^\s*theme:[^\r\n]*\bversion:'(\d+\.\d+\.\d+)'",read('ui/demo/rpc.ts'),re.M)==[version],'demo runtime version')
 lite=read('tests/Lite.ps1')
 require(re.findall(r'^\$limit=(\d+)$',lite,re.M)==['1400000'] and '$size -ge $limit' in lite,'exclusive Lite budget')
 for path in ['.github/workflows/ci.yml','.github/workflows/release.yml']:
