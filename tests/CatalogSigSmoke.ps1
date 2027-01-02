@@ -38,7 +38,13 @@ function Get-PeEmbeddedSignatureCount([string]$Path){
     }finally{$fs.Dispose()}
 }
 
-$targets=@(@{Role='catalog-system';Path=(Join-Path ([Environment]::SystemDirectory) 'ntdll.dll')})
+$catalogTarget=@('notepad.exe','cmd.exe','where.exe','ntdll.dll') | ForEach-Object {
+    Join-Path ([Environment]::SystemDirectory) $_
+} | Where-Object {
+    (Test-Path -LiteralPath $_ -PathType Leaf) -and (Get-PeEmbeddedSignatureCount $_) -eq 0
+} | Select-Object -First 1
+if(!$catalogTarget){throw 'No system DLL or EXE without an embedded signature was found'}
+$targets=@(@{Role='catalog-system';Path=$catalogTarget})
 if($MultiSignedFile){$targets+=@{Role='multi-signed';Path=(Get-Item -LiteralPath $MultiSignedFile).FullName}}
 foreach($entry in $targets){
     $target=$entry.Path
@@ -58,6 +64,8 @@ foreach($entry in $targets){
         $sigCount=Get-PeEmbeddedSignatureCount $target
         $summary=[ordered]@{
             role=$entry.Role
+            file=[IO.Path]::GetFileName($target)
+            exitCode=$process.ExitCode
             status=$report.status
             publisher=$report.publisher
             embeddedSignatures=$sigCount
