@@ -193,6 +193,7 @@ const undoEntries=[
  {id:'u-tweak',name:'Show file extensions',utc:ago(2),kind:'tweak'},
  {id:'u-start',name:'Orbit Launcher',utc:ago(3),kind:'startup',enabled:false}
 ]
+const modelUndo=new Map<string,string[]>()
 const auditEntries=[
  {id:'aud-old-check',utc:ago(200),kind:'update-check',count:1,bytes:0,status:'ok',reversible:false,detail:''},
  {id:'aud-purge',utc:ago(190),kind:'quarantine',count:1,bytes:4*GB,status:'ok',reversible:false,detail:'purge'},
@@ -200,8 +201,11 @@ const auditEntries=[
  {id:'aud-1',undoKey:'demo-missing-link',utc:ago(1),kind:'ai',count:2,bytes:14*GB,status:'ok',reversible:true,detail:'2 duplicate models'},
  {id:'aud-2',undoKeys:['demo-vault-link','demo-missing-link'],utc:ago(4),kind:'cleanup',count:3,bytes:6*GB,status:'ok',reversible:true,detail:'3 categories'}
 ]
-function recordAudit(kind:string,count:number,bytes:number,reversible=true,detail=''){
- if(bytes>0||count>0)auditEntries.unshift({id:'aud-'+(auditEntries.length+1),utc:ago(0),kind,count,bytes,status:'ok',reversible,detail})
+let auditSequence=auditEntries.length
+function recordAudit(kind:string,count:number,bytes:number,reversible=true,detail='',undoKey?:string){
+ if(bytes<=0&&count<=0)return
+ const row={id:'aud-'+(++auditSequence),utc:ago(0),kind,count,bytes,status:'ok',reversible,detail}
+ auditEntries.unshift(undoKey?{...row,undoKey}:row)
 }
 const leftoverEntries=[
  {id:'l0',name:'OldRenderSuite',kind:'folder',confidence:'high',info:'AppData\\Local\\OldRenderSuite',bytes:420*MB,files:84,days:19},
@@ -216,8 +220,8 @@ const startupEntries=[
  {id:'s2',name:'Cloud Notes Sync',publisher:'Atelier Software',info:'HKCU Run · Atelier Software · C:\\Apps\\CloudNotes\\sync.exe',source:'HkcuRun',sig:'unsigned',impact:'',canToggle:true,isMicrosoft:false,readOnly:false,on:false,admin:false,critical:false},
  {id:'s3',name:'DailyWorkspaceBackup',publisher:'Local User',info:'ScheduledTask · \\DailyWorkspaceBackup · C:\\Tools\\backup.exe --logon',source:'ScheduledTask',sig:'unsigned',impact:'medium',canToggle:true,isMicrosoft:false,readOnly:false,on:true,admin:false,critical:false},
  {id:'s4',name:'LegacyUpdater',publisher:'',info:'ScheduledTask · \\LegacyUpdater · C:\\Tools\\updater.exe --logon',source:'ScheduledTask',sig:'unsigned',impact:'medium',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:true,critical:false},
- {id:'s5',name:'uBlock Origin',publisher:'Firefox',info:'BrowserExtension · Firefox · uBlock@raymondhill.net · v1.60',source:'BrowserExtension',sig:'unchecked',permTags:['all-sites'],permRisk:'high',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:false,critical:false},
- {id:'s6',name:'JSON Formatter',publisher:'Edge',info:'BrowserExtension · Edge · bcjindcccaagfpapjjmafapmmgkkhgoa · v0.7.1',source:'BrowserExtension',sig:'unchecked',permTags:['low'],permRisk:'low',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:false,critical:false}
+ {id:'s5',name:'uBlock Origin',publisher:'Firefox',info:'BrowserExtension · Firefox · demo.content-filter · v1.60',source:'BrowserExtension',sig:'unchecked',permTags:['all-sites'],permRisk:'high',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:false,critical:false},
+ {id:'s6',name:'JSON Formatter',publisher:'Edge',info:'BrowserExtension · Edge · demo.json-formatter · v0.7.1',source:'BrowserExtension',sig:'unchecked',permTags:['low'],permRisk:'low',canToggle:false,isMicrosoft:false,readOnly:true,on:true,admin:false,critical:false}
 ]
 const demoBookmarks=[
  {id:'bm0',name:'Downloads',path:'C:\\Downloads'},
@@ -454,7 +458,10 @@ async function dispatch(method:string,p:Params){
      return r
    }
    const r={...move(picked,[...selected],'Duplicate'),direct:false,preservedSharedBlobs}
-   recordAudit('ai',r.quarantined,r.bytes,true,'AI Radar')
+   const undoKey='u-ai-'+(auditSequence+1)
+   modelUndo.set(undoKey,picked.map(x=>x.id))
+   undoEntries.unshift({id:undoKey,undoKey,kind:'vault',name:picked.length===1?picked[0].name:'AI Radar · '+picked.length,utc:ago(0)})
+   recordAudit('ai',r.quarantined,r.bytes,true,'AI Radar',undoKey)
    return r
  }
  case 'vault.count':return Array.from(vault.values()).reduce((n,x)=>n+x.count,0)
@@ -482,6 +489,10 @@ async function dispatch(method:string,p:Params){
      if(!target)return {status:'missing'}
      removed.add(target.id)
      if(target.id==='u-vault')vault.delete('sample-19')
+     for(const id of modelUndo.get(target.id)??[]){
+       if(vault.delete(id))removed.delete(id)
+     }
+     modelUndo.delete(target.id)
      return {status:'ok'}
    }
    if(action==='move'){
@@ -661,7 +672,7 @@ async function dispatch(method:string,p:Params){
  case 'hub.managed':simulated();return {before:'1.0',after:'1.1'}
  case 'hub.reveal':simulated();return true
  case 'hub.list':{
-   if(p.tab==='undo')return undoEntries.filter(available)
+   if(p.tab==='undo')return undoEntries.filter(x=>available(x)&&(!modelUndo.has(x.id)||modelUndo.get(x.id)!.some(id=>vault.has(id))))
    if(p.tab==='storage')return {
      ...system,worker:'',rows:[],
      health:{secureBoot:'Enabled',powerPlan:'Balanced',

@@ -1,29 +1,14 @@
-<div align="center">
-
-<img src="assets/icon.svg" alt="Cleanup Studio icon" width="84" height="84" />
-
 # Cleanup Studio
 
-**Windows Disk X-Ray, Universal Update Center, AI Model Radar & Reversible Tweaks**
+**See what will actually free space before you remove anything.** Cleanup Studio scans Windows drives and local AI models. A 20 GB Ollama or Hugging Face model can reclaim **0 B** when another model still uses its layers. For supported cleanup actions, you can review how to undo the change before moving files into app Quarantine.
 
-*One fast, open-source Windows 10/11 desktop app — no admin rights (`asInvoker`), zero telemetry, reversible Quarantine, MIT license.*
+**[Try Live Demo](https://youuma1.github.io/cleanup-studio/)** · **[Releases](https://github.com/youuma1/cleanup-studio/releases/latest)** ([Lite](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip), [Setup](#download--choose-a-build), [Standalone](https://github.com/youuma1/cleanup-studio/releases/latest/download/Standalone-x64.zip)) · [MIT](LICENSE) · **Zero Telemetry** · **asInvoker** · [Русский](README.ru.md)
 
-[![Latest Release](https://img.shields.io/github/v/release/youuma1/cleanup-studio?label=release&color=14b8a6)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Windows CI](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/youuma1/cleanup-studio/actions/workflows/ci.yml)
-[![License MIT](https://img.shields.io/badge/license-MIT-3b82f6)](LICENSE)
-[![Windows 10/11 x64 | ARM64](https://img.shields.io/badge/Windows%2010%2F11-x64%20%7C%20ARM64-0078D4)](https://github.com/youuma1/cleanup-studio/releases/latest)
-[![Lite x64](https://img.shields.io/badge/Lite%20x64-~1.2%20MB-0ea5e9)](https://github.com/youuma1/cleanup-studio/releases/latest/download/Lite-x64.zip)
-[![Browser Demo](https://img.shields.io/badge/Interactive%20Demo-Try%20in%20Browser-6366f1)](https://youuma1.github.io/cleanup-studio/demo/)
+**Lite x64 (~1.4 MB in the local build)** requires .NET 10 Desktop Runtime and WebView2. Setup and Standalone include the .NET runtime. **v2.4.0** is the published release. The demo also previews upcoming changes.
 
-[Русский](README.ru.md) · **[Download for Windows](#download--choose-a-build)** · **[Interactive Browser Demo](https://youuma1.github.io/cleanup-studio/demo/)** · [Website](https://youuma1.github.io/cleanup-studio/) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+**Binaries lack Authenticode signing.** SmartScreen may warn. Check [SHA256SUMS.txt](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt), the [CycloneDX SBOM](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/inputs.cdx.json) and [build provenance](SECURITY.md#verify-release-provenance). VirusTotal links will be listed once reports exist for the exact published file hashes.
 
-<br />
-
-<img src="docs/media/social-preview.png" alt="Cleanup Studio showcase banner" width="900" />
-
-</div>
-
----
+[![Sample AI Radar session showing two Ollama models sharing layers, 0 B reclaimable, and a Quarantine action reversed in Undo Center](docs/assets/demo.gif)](https://youuma1.github.io/cleanup-studio/demo/#ai-radar)
 
 ## Download & choose a build
 
@@ -33,21 +18,11 @@
 | **Windows on ARM (Snapdragon / ARM64)** | **[CleanupStudio-2.4.0-Setup-arm64.exe](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/CleanupStudio-2.4.0-Setup-arm64.exe)** | ARM64 installer (CI-built and attested; physical ARM64 hardware verification pending). |
 | **Portable x64** (self-contained) | **[Standalone-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-x64.zip)** | Extract and run `Cleanup Studio.exe`. Bundles .NET 10; requires WebView2. |
 | **Portable ARM64** (self-contained) | **[Standalone-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Standalone-arm64.zip)** | Self-contained portable ARM64 build. |
-| **Lite x64** (~1.2 MB) | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-x64.zip)** | Same full app; uses an existing **.NET 10 Desktop Runtime (x64)** + WebView2. |
-| **Lite ARM64** (~1.1 MB) | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-arm64.zip)** | Same full app for ARM64; requires **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
+| **Lite x64** | **[Lite-x64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-x64.zip)** | Same full app; uses an existing **.NET 10 Desktop Runtime (x64)** + WebView2. |
+| **Lite ARM64** | **[Lite-arm64.zip](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-arm64.zip)** | Same full app for ARM64; requires **.NET 10 Desktop Runtime (ARM64)** + WebView2. |
 | **Scoop** | `scoop bucket add youuma1 https://github.com/youuma1/scoop-bucket` <br /> `scoop install cleanup-studio` | Installs Standalone ZIP with pinned SHA-256 hashes. |
 | **WinGet** | [`microsoft/winget-pkgs#508663`](https://github.com/microsoft/winget-pkgs/pull/508663) | Validated manifests live in [`packaging/winget/`](packaging/winget/) while review is pending. |
 
-> **Current release · v2.4.0.** Users on **v2.3.0** can update via in-app self-update or download v2.4.0 directly. Updating from **v2.2.0** requires a **one-time manual update** (v2.2.0 had bugs in `ApplyInstaller`, `ApplyPortable`, and WUA COM). See [`CHANGELOG.md`](CHANGELOG.md) for full release notes.
->
-> **SmartScreen & verification:** release binaries are **not Authenticode-signed yet**, so Windows SmartScreen may warn on first run. Verify exact checksums from [`SHA256SUMS.txt`](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt), the CycloneDX SBOM ([`inputs.cdx.json`](https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/inputs.cdx.json), 73 locked components), and GitHub Artifact Attestations:
->
-> ```powershell
-> Get-FileHash -Algorithm SHA256 .\CleanupStudio-2.4.0-Setup-x64.exe
-> gh attestation verify .\CleanupStudio-2.4.0-Setup-x64.exe -R youuma1/cleanup-studio --signer-workflow youuma1/cleanup-studio/.github/workflows/release.yml
-> ```
->
-> *(VirusTotal note: on 2026-12-29, Bkav Pro flagged v2.1.0 `Lite-x64.zip` 1/68 as W32.Malware.22154A28; v2.4.0 binaries were not uploaded to VirusTotal. See [Code Signing Policy](docs/CODE_SIGNING_POLICY.md).)*
 
 ---
 
@@ -125,22 +100,19 @@ After a scan, [save the checked categories](docs/screenshots/cleanup-selection.p
 
 ---
 
-## Why Cleanup Studio?
+## Local build measurements
 
-| Capability | Cleanup Studio | UniGetUI | WizTree | WinDirStat | BleachBit |
-| --- | :---: | :---: | :---: | :---: | :---: |
-| Open source | MIT | GPL v3 | Closed | GPL v3 | GPL v3 |
-| Runs without admin (`asInvoker`) | Yes | Partial | MFT needs UAC | Partial | Partial |
-| 20 package managers + Windows Update, drivers, Defender, WSL, runtimes | Yes (**25 groups**) | Package managers only | — | — | — |
-| Disk treemap + snapshot diffs + forecast | Yes | — | Faster raw NTFS MFT | Treemap only | — |
-| Local AI Model Radar + shared-blob graph | Yes | — | — | — | — |
-| Reversible Quarantine + exact HKCU tweak undo | Yes | — | — | — | Delete / shred |
-| 53 reversible Windows tweaks + drift detection | Yes | — | — | — | — |
-| Portable ~1.2 MB Lite + SBOM + attestations + browser demo | Yes | Installer | Portable | Portable | Portable |
+Windows x64 with synthetic data. Warm scan times are the median of five runs.
 
-> **Honest notes:** **WizTree** remains faster on raw NTFS MFT scans because it elevates to read the MFT directly. **UniGetUI** offers broader package install/uninstall workflows. **BleachBit** includes more third-party application-specific cleaners. Cleanup Studio stays `asInvoker`, puts reversible Quarantine and explicit review first, and combines disk, updates, AI models, cleanup, and tweaks in one compact app.
-
----
+| Check | Result |
+| --- | --- |
+| Lite-x64.zip | 1,399,247 bytes (~1.4 MB) |
+| Disk100kNonZero, 100,000 files | 40.62 ms first pass · 30.98 ms warm median |
+| AI Radar, 20,000 models | 711.56 ms · 75.2 MB allocated |
+| Peak test process working set | 101.1 MB for Disk100k · 162.1 MB through AI Radar |
+| Fixtures | 2,023 passed |
+| Lite x64 REPRO | Matching SHA-256 from two local builds with the same toolchain |
+| CycloneDX SBOM · locales | 73 locked components · 9 languages |
 
 ## Security, privacy & zero telemetry
 
@@ -184,7 +156,7 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md). Run `.\Build.ps1 -Runtime all` in Wind
 | [`src/App`](src/App/) | Windows shell, CLI, updater, tray/icon integration, and WebView2 bridge |
 | [`src/Core`](src/Core/) | Zero-dependency disk analysis, update sources, AI Radar, FileGuard, and cleanup core |
 | [`ui`](ui/) | Svelte 5 + TypeScript UI and synthetic offline browser demo |
-| [`locales`](locales/) | 9 embedded Brotli translation dictionaries (1,023 synced keys) |
+| [`locales`](locales/) | 9 embedded Brotli translation dictionaries |
 | [`tests`](tests/) | .NET regression suite, native WebView2 matrix, and Playwright demo suites |
 | [`installer`](installer/) | Localized Inno Setup 6.7.1 modern dynamic installer & light/dark artwork |
 | [`packaging`](packaging/) | WinGet and Scoop manifests and third-party license notices |

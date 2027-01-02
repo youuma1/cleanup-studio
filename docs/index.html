@@ -263,7 +263,8 @@
     .copy-btn:hover { background: var(--hover); color: var(--mint); }
 
     .table-wrap { overflow-x: auto; border-radius: 16px; border: 1px solid var(--hairline); background: var(--panel); margin-bottom: 18px; }
-    .cmp-table { width: 100%; border-collapse: collapse; min-width: 720px; }
+    .cmp-table { width: 100%; border-collapse: collapse; }
+    .cmp-table caption { text-align: left; padding: 11px 14px; }
     .cmp-table th, .cmp-table td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--hairline); font-size: 13.5px; color: var(--muted); }
     .cmp-table th { color: var(--ink); font-weight: 620; background: var(--recessed); }
     .cmp-table td:first-child { color: var(--ink); font-weight: 540; }
@@ -326,8 +327,8 @@
     <div class="wrap">
       <div class="hero">
         <div class="pill-meta" id="release-pill" data-i18n="pill"><i></i> v2.4.0 · Windows 10/11 · MIT · Zero Telemetry</div>
-        <h1 data-i18n="heroTitle">Find what’s filling your Windows drive</h1>
-        <p class="lead" data-i18n="heroLead">Map large files on SSD/NVMe at full speed, review updates across 25 source groups, find duplicate local AI models, and apply reversible Windows tweaks — with no administrator rights and zero telemetry.</p>
+        <h1 data-i18n="heroTitle">See what will actually free space</h1>
+        <p class="lead" data-i18n="heroLead">Scan Windows drives and local AI models. A 20 GB model can reclaim 0 B when its layers are still shared. Review what can be recovered before moving files into app Quarantine.</p>
         <div class="cta-row">
           <a class="btn primary" href="#download" data-i18n="ctaDownload">Download for Windows</a>
           <a class="btn" href="./demo/index.html" data-i18n="ctaDemo">Try the browser demo</a>
@@ -356,6 +357,12 @@
       <section id="demo">
         <h2 data-i18n="demoHeading">Try a task in your browser</h2>
         <p class="sec-lead" data-i18n="demoLead">The offline demo uses sample data. Try the space action plan on the dashboard. Preview features may differ from the published build.</p>
+        <div class="frame">
+          <a href="./demo/index.html#ai-radar"><picture>
+            <source media="(prefers-reduced-motion: reduce)" srcset="screenshots/ai-radar.png" />
+            <img src="assets/demo.gif" width="1280" height="720" loading="lazy" alt="AI Radar shows 0 B reclaimable for a shared model, then reverses Quarantine in Undo Center" />
+          </picture></a>
+        </div>
         <div class="demo-routes">
           <a href="./demo/index.html#smart-scan"><strong data-i18n="demo1t">Review a cleanup</strong><span data-i18n="demo1d">Save categories, then restore and review your selection.</span></a>
           <a href="./demo/index.html#disk-x-ray"><strong data-i18n="demo2t">Map disk usage</strong><span data-i18n="demo2d">Explore folders, file counts and Other extension chips.</span></a>
@@ -401,9 +408,9 @@
           </div>
 
           <div class="card">
-            <span class="badge" data-i18n="badgeLite">~1.2 MB</span>
+            <span class="badge" data-i18n="badgeLite">Small download</span>
             <h3 data-i18n="cardLiteTitle">Portable Lite ZIP</h3>
-            <p data-i18n="cardLiteDesc">Full application in ~1.2 MB for PCs that already have .NET 10 Desktop Runtime installed.</p>
+            <p data-i18n="cardLiteDesc">Requires the .NET 10 Desktop Runtime and WebView2 to be installed.</p>
             <div class="dl-card-actions">
               <a class="btn" id="card-lite-link" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/Lite-x64.zip" data-i18n="btnDownloadLite">Download Lite</a>
               <a class="hash-chip" id="card-lite-sums" href="https://github.com/youuma1/cleanup-studio/releases/download/v2.4.0/SHA256SUMS.txt">SHA256SUMS.txt</a>
@@ -521,34 +528,19 @@ scoop install cleanup-studio</pre>
         </div>
       </section>
 
-      <section id="compare">
-        <h2 data-i18n="cmpHeading">Which tool fits your task?</h2>
-        <div class="table-wrap" role="region" aria-label="Comparison with other Windows tools" tabindex="0">
+      <section id="benchmarks">
+        <h2 data-i18n="benchHeading">Measured on synthetic data</h2>
+        <div class="table-wrap" role="region" aria-labelledby="bench-caption" tabindex="0">
           <table class="cmp-table">
-            <thead>
-              <tr>
-                <th scope="col" data-i18n="capability">Capability</th>
-                <th scope="col">Cleanup Studio</th>
-                <th scope="col">UniGetUI</th>
-                <th scope="col">WizTree</th>
-                <th scope="col">WinDirStat</th>
-                <th scope="col">BleachBit</th>
-                <th scope="col">CCleaner</th>
-              </tr>
-            </thead>
+            <caption id="bench-caption" data-i18n="benchCaption">Local Windows x64 build</caption>
+            <thead><tr><th scope="col" data-i18n="benchCheck">Check</th><th scope="col" data-i18n="benchResult">Result</th></tr></thead>
             <tbody>
-              <tr><td data-i18n="compareOpen">Open source (MIT) &amp; zero telemetry</td><td data-i18n="yes">Yes</td><td>GPL v3</td><td data-i18n="closed">Closed</td><td>GPL v3</td><td>GPL v3</td><td data-i18n="closed">Closed</td></tr>
-              <tr><td data-i18n="compareAdmin">Runs without admin (<code>asInvoker</code>)</td><td data-i18n="yes">Yes</td><td data-i18n="partial">Partial</td><td data-i18n="mft">MFT needs UAC</td><td data-i18n="partial">Partial</td><td data-i18n="partial">Partial</td><td>UAC</td></tr>
-              <tr><td data-i18n="compareUpdates">20 package sources + Windows Update, drivers, Defender, WSL, runtimes</td><td data-i18n="compareUpdatesCell">Yes — 25 source groups</td><td data-i18n="compareUpdatesUni">Dedicated package GUI</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-              <tr><td data-i18n="compareDisk">Disk treemap + snapshot diffs</td><td data-i18n="yes">Yes</td><td>—</td><td data-i18n="compareDiskWiz">Faster raw NTFS MFT</td><td data-i18n="compareDiskWds">Treemap only</td><td>—</td><td>—</td></tr>
-              <tr><td data-i18n="compareAi">Local AI Model Radar &amp; shared-blob graph</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
-              <tr><td data-i18n="compareVault">Journaled Quarantine &amp; HKCU Snapshot Undo</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td data-i18n="deleteOnly">Delete</td><td data-i18n="limited">Limited</td></tr>
-              <tr><td data-i18n="compareVhd">WSL2 / Docker <code>.vhdx</code> read-only guard</td><td data-i18n="yes">Yes</td><td>—</td><td>—</td><td>—</td><td data-i18n="partial">Partial</td><td>—</td></tr>
-              <tr><td data-i18n="compareLite">Portable Lite + SBOM + Live demo</td><td data-i18n="yes">Yes</td><td data-i18n="installerOnly">Installer</td><td data-i18n="portable">Portable</td><td data-i18n="portable">Portable</td><td data-i18n="portable">Portable</td><td>—</td></tr>
+              <tr><td>Lite-x64.zip</td><td data-i18n="benchLite">1,399,247 bytes</td></tr>
+              <tr><td>Disk100kNonZero</td><td data-i18n="benchDisk">40.62 ms first pass · 30.98 ms warm median</td></tr>
+              <tr><td>AI Radar</td><td data-i18n="benchAI">20,000 models · 711.56 ms warm median</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="sub-note" data-i18n="compareNote">Honest note: WizTree is faster for raw NTFS MFT scans because it requests administrator privileges; UniGetUI is a dedicated package-manager GUI; BleachBit covers more application-specific cleaners. Cleanup Studio stays asInvoker and combines review-first updates, disk, AI, cleanup and tweaks in one compact app.</p>
       </section>
 
       <section id="faq">
@@ -608,8 +600,8 @@ scoop install cleanup-studio</pre>
     const ruDict = {
       navFeatures: "Возможности", navDownload: "Скачать", navVerify: "Проверка", navDemo: "Демо",
       pill: [{ tag: "i", text: "" }, " v2.4.0 · Windows 10/11 · MIT · Ноль телеметрии"],
-      heroTitle: "Узнайте, чем занят ваш диск в Windows",
-      heroLead: "Быстро стройте карту диска на SSD/NVMe, проверяйте обновления из 25 групп источников, находите копии локальных AI-моделей и применяйте обратимые твики Windows — без прав администратора и без телеметрии.",
+      heroTitle: "Узнайте, сколько места реально освободится",
+      heroLead: "Проверьте диски и локальные AI-модели в Windows. Модель на 20 ГБ может освободить 0 Б, если её слои используют другие модели. Перед переносом в карантин проверьте, что можно восстановить.",
       ctaDownload: "Скачать для Windows", ctaDemo: "Попробовать в браузере",
       heroNote: ["Windows x64 и ARM64 · Установщик или портативный ZIP · ", { tag: "a", href: "#faq", text: "Про SmartScreen" }],
       trust1: [{ tag: "b", text: "asInvoker" }, " · без прав администратора"],
@@ -628,13 +620,13 @@ scoop install cleanup-studio</pre>
       dlHeading: "Скачать Cleanup Studio v2.4.0",
       dlLead: ["Выберите современный установщик (для текущего пользователя без UAC по умолчанию) или портативный ZIP — распакуйте и запустите ", { tag: "strong", text: "Cleanup Studio.exe" }, ". Всем сборкам нужен Microsoft Edge WebView2 (уже встроен в Windows 11 и актуальную Windows 10)."],
       dlArch: ["Проверить в ", { tag: "strong", text: "Параметры → Система → О системе → Тип системы" }, "."],
-      badgeRec: "Рекомендуется", badgePort: "Без установки", badgeLite: "~1,2 МБ",
+      badgeRec: "Рекомендуется", badgePort: "Без установки", badgeLite: "Компактная сборка",
       cardSetupTitle: "Установщик Windows (Setup)",
       cardSetupDesc: "Мастер Inno Setup 6.7.1 со светлой/тёмной темой, ярлыками «Пуск», установкой без UAC по умолчанию и опцией для всех пользователей.",
       cardStandaloneTitle: "Портативный Standalone ZIP",
       cardStandaloneDesc: "Автономный архив с встроенным .NET 10. Распакуйте в любую папку и запустите Cleanup Studio.exe.",
       cardLiteTitle: "Портативный Lite ZIP",
-      cardLiteDesc: "Полная версия приложения в ~1,2 МБ для ПК, где уже установлен .NET 10 Desktop Runtime.",
+      cardLiteDesc: "Требует установленных .NET 10 Desktop Runtime и WebView2.",
       btnDownloadSetup: "Скачать Setup", btnDownloadZip: "Скачать ZIP", btnDownloadLite: "Скачать Lite",
       package: "Сборка", cpu: "ЦП", notes: "Требования",
       setupNote: "Установщик Inno Setup (для пользователя по умолчанию, опционально для всех).",
@@ -662,21 +654,12 @@ scoop install cleanup-studio</pre>
       feat5: "Спокойные темы Light, Dark, Midnight, Graphite и AMOLED с поддержкой высокой контрастности, а также обзор резервов Windows без прав администратора.",
       titleVault: "Журналируемый карантин, CLI и приватность",
       feat7: ["Проверка ACL с фиксацией дескрипторов, защита от reparse/junction/ADS, восстанавливаемые журналы, read-only CLI (", { tag: "code", text: "--scan-json" }, ", ", { tag: "code", text: "--report" }, ", ", { tag: "code", text: "--apps-json" }, ", ", { tag: "code", text: "--startup-json" }, ") и PNG-карточки без путей."],
-      cmpHeading: "Какой инструмент подходит для вашей задачи?",
-      capability: "Возможность",
-      compareOpen: "Открытый код (MIT) и ноль телеметрии",
-      compareAdmin: ["Работа без прав администратора (", { tag: "code", text: "asInvoker" }, ")"],
-      compareUpdates: "20 источников ПО + Windows Update, драйверы, Defender, WSL, компоненты",
-      compareUpdatesCell: "Да — 25 групп источников", compareUpdatesUni: "Отдельный GUI пакетов",
-      compareDisk: "Карта диска и сравнение снимков",
-      compareDiskWiz: "Быстрее через NTFS MFT", compareDiskWds: "Только карта",
-      compareAi: "Локальные ИИ-модели и граф общих слоёв",
-      compareVault: "Карантин с журналом и откат настроек HKCU",
-      compareVhd: ["Просмотр ", { tag: "code", text: ".vhdx" }, " WSL2 / Docker без записи"],
-      compareLite: "Портативная Lite, SBOM и демо",
-      yes: "Да", closed: "Закрытый код", mft: "Для MFT нужен UAC", partial: "Частично",
-      deleteOnly: "Удаление", limited: "Ограниченно", installerOnly: "Установщик", portable: "Портативная",
-      compareNote: "Честная пометка: WizTree быстрее при прямом чтении NTFS MFT за счёт прав администратора; UniGetUI — специализированный GUI для пакетов; BleachBit покрывает больше чистильщиков программ. Cleanup Studio остаётся asInvoker и объединяет обновления, диск, AI, очистку и твики в одном приложении.",
+      benchHeading: "Замеры на синтетических данных",
+      benchCaption: "Локальная сборка Windows x64",
+      benchCheck: "Проверка", benchResult: "Результат",
+      benchLite: "1 399 247 Б",
+      benchDisk: "40,62 мс первый проход · 30,98 мс тёплая медиана",
+      benchAI: "20 000 моделей · 711,56 мс тёплая медиана",
       faqHeading: "Частые вопросы · SmartScreen и проверка сборок",
       faq1t: "Почему Windows SmartScreen предупреждает при первом запуске?",
       faq1d: ["Cleanup Studio — независимый open-source проект под лицензией MIT. Релизные файлы пока не подписаны Authenticode, поэтому SmartScreen может показать предупреждение. Нажимайте «Подробнее» только после сверки SHA-256 или ", { tag: "a", href: "https://github.com/youuma1/cleanup-studio/blob/main/SECURITY.md#verify-release-provenance", text: "GitHub Artifact Attestations" }, "."],

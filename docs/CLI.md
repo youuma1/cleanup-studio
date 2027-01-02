@@ -1,10 +1,10 @@
 # Cleanup Studio CLI Reference
 
-Cleanup Studio provides a non-UI, read-only and automation command-line interface that runs without launching WebView2.
+Cleanup Studio runs CLI diagnostics and automation without launching WebView2. Check each command’s side effects before scheduling it.
 
 ## Local build notes
 
-The desktop keeps one JavaScript chunk to serve the embedded WebView2 UI. In Sprint 20 it is about 568 kB before packing, and its Vite warning threshold is 580 kB. Set CLEANUP_BUNDLE_REPORT=1 at build time to list the largest modules before minification. Hub, App, Space and AI Radar account for the largest sections. The single-file executable embeds the Brotli-compressed asset, measured separately by LiteLayout. The browser demo emits one offline HTML file.
+The desktop packs one JavaScript chunk of less than 580,000 bytes into the executable. Set `CLEANUP_BUNDLE_REPORT=1` at build time to list the largest modules before minification. LiteLayout measures the embedded Brotli asset separately. The browser demo emits one offline HTML file.
 
 ## Local diagnostics
 
@@ -12,9 +12,18 @@ The Audit Timeline displays read-only capacity (`count / limit`, `%`), warns at 
 
 The opt-in CatalogSigSmoke.ps1 script calls the installed executable with its offline trust verifier. It reports whether Windows can verify the system binary using its local trust cache, accepts a separately supplied `MultiSignedFile`, and counts embedded Authenticode signatures offline via the PE security directory. This smoke check stays outside fixture runs.
 
-## Read-Only Commands (Zero Mutations)
+## Offline, read-only diagnostics
 
-\`--audit-export --format csv|json|html [--privacy] [--output <file>] [--silent]\` exports the complete local Audit Timeline. The export always omits free text, identifiers and rollback links. HTML has a restrictive content security policy.
+Use the standard installation, with no `--portable` flag or `portable.marker` beside the executable. The portable launcher can probe whether its data folder is writable. The commands below read local data. Export writes only the new report file explicitly requested with `--output`.
+
+| Command | Result |
+| --- | --- |
+| `--self-check --json --privacy` | Aggregate diagnostics for local Cleanup Studio data. |
+| `--path-audit-json --privacy` | Local User and System PATH analysis with private paths and secrets masked. |
+| `--audit-export --format json --privacy --silent --output <new.json>` | Write the Audit Timeline to a new file without stdout. Omit both `--silent` and `--output` to print to stdout. |
+| `--sig-check <file> --json` | Signature status and publisher when available from the offline Windows trust cache. No CRL or OCSP requests. |
+
+`--audit-export --format csv|json|html [--privacy] [--output <file>] [--silent]` exports the complete local Audit Timeline. Exports omit free text, identifiers and rollback links. HTML has a restrictive content security policy.
 
 `--self-check [--json] [--privacy] [--silent]` checks local Cleanup Studio data.
 It emits aggregate rows (`key`, `state`, `count`, `bytes`, `resettable`). States include `valid`, `near-limit`, `paused`, `missing`, `hash-mismatch`, `corrupt` and `unavailable`. The first detected fault per store determines its status. A missing optional store with zero entries is normal. Exit codes are 0 for success, 2 for invalid arguments, 3 for corruption, a digest mismatch or a missing indexed item, and 4 for inaccessible data. `--silent` suppresses the report.
@@ -23,13 +32,7 @@ Audit diagnostics report `skipped` for damaged rows and `count` for readable ent
 
 Registry exports and scheduled-task XML are checked against SHA-256 values in their local journals. XML parsing prohibits DTDs and external resolution. Older XML files with a valid task document and no journal entry are reported as \`legacy-unhashed\`. Review the task manually before using its XML. A digest cannot detect simultaneous replacement of a file and its journal. Relocation checks inspect local directories and junction targets. Quarantine checks compare IDs, file types and file lengths without reading document contents. Only update and duplicate caches qualify for reset in the UI.
 
-\`--sig-check <file> [--json]\` checks one absolute path on a fixed local drive with the offline Windows trust cache. It reports signature status and publisher when available. It returns 0 for a verified signature, 2 for invalid arguments and 3 when trust cannot be confirmed.
-
-In Security & Transparency, **Export audit script** saves a Windows PowerShell 5.1 script. Run it manually or use the following command and absolute paths in your own Windows Task Scheduler action. The script creates a dated report folder and invokes `--self-check --json --privacy`, `--updates-json --privacy`, and `--path-audit-json --privacy`. Update providers may query their configured sources. The script saves diagnostics and leaves task registration to you.
-
-```powershell
-powershell.exe -NoProfile -File "C:\Audit scripts\CleanupStudio-Audit.ps1" -Executable "C:\Tools\Cleanup Studio.exe" -OutputDirectory "C:\Audit reports"
-```
+`--sig-check <file> [--json]` accepts one absolute path on a fixed local drive. It returns 0 for a verified signature, 2 for invalid arguments and 3 when trust cannot be confirmed.
 
 Startup exports can compare two saved snapshots or compare Clean start with current entries. JSON and Markdown use numbered rows and omit commands, names and paths. PowerShell execution and registry restore remain separate desktop actions. Settings backups include update policy reasons and dates for review, with free-text reasons omitted in privacy exports. Applying appearance settings from a backup leaves package policy enforcement to the Update Center.
 
@@ -115,6 +118,14 @@ With `--updates-json --privacy`, package environment labels are omitted and sour
 ```
 
 ### Update sources and available packages
+
+`--updates-json --privacy` can contact package indexes, refresh provider caches and accept WinGet source agreements. Privacy redacts report data. The command checks for updates without installing them.
+
+In Security & Transparency, **Export audit script** saves a Windows PowerShell 5.1 script. The script creates a dated report folder and runs self-check, PATH audit and the update inventory. Run the offline commands individually when provider state must stay untouched. Schedule the script yourself if you want a recurring report.
+
+```powershell
+powershell.exe -NoProfile -File "C:\Audit scripts\CleanupStudio-Audit.ps1" -Executable "C:\Tools\Cleanup Studio.exe" -OutputDirectory "C:\Audit reports"
+```
 
 ```powershell
 & '.\Cleanup Studio.exe' --diagnose-sources --json --output sources.json --silent
