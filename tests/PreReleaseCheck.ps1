@@ -33,6 +33,10 @@ def unique(pairs):
     return result
 version=ET.parse('Directory.Build.props').findtext('.//Version')
 require(re.fullmatch(r'\d+\.\d+\.\d+',version),'invalid release version')
+checker=read('src/Core/ReleaseChecker.cs')
+comparison=re.search(r'\bconst\s+string\s+CurrentVersion\s*=\s*"([^"]+)"\s*;',checker)
+if comparison:
+    require(comparison[1]==version,'ReleaseChecker comparison version must match Directory.Build.props')
 manifest=ET.parse('src/App/app.manifest')
 require(manifest.find('.//{*}assemblyIdentity').get('version')==version+'.0','app.manifest')
 require(manifest.find('.//{*}requestedExecutionLevel').get('level')=='asInvoker','execution level')

@@ -323,7 +323,7 @@ internal static class UpdateProviderCatalog {
     internal static HttpClient CreateGhHttp(HttpMessageHandler handler=null){
         var client=new HttpClient(handler??new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false}){
             Timeout=TimeSpan.FromSeconds(10),MaxResponseContentBufferSize=512*1024};
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("CleanupStudio/2.4.0");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("CleanupStudio/"+ReleaseChecker.CurrentVersion);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }
