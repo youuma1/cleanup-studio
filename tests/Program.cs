@@ -455,7 +455,9 @@ Check(Dev("execute",new{planId=DevPlan(true)}).GetProperty("bytes").GetInt64()==
 var real=DevPlan(false);
 using(var handle=File.Open(locked,FileMode.Open,FileAccess.Read,FileShare.None)){
     var result=Dev("execute",new{planId=real});
-    Check(result.GetProperty("bytes").GetInt64()==9&&prompts==0&&!File.Exists(binary)&&File.Exists(source)&&File.Exists(locked),"dev E2E, source and locked file preserved");
+    Check(prompts==1,"dev quarantine asks for one confirmation");
+    Check(result.GetProperty("bytes").GetInt64()==9&&result.GetProperty("skipped").GetInt32()==1&&
+        !File.Exists(binary)&&File.Exists(source)&&File.Exists(locked),"dev E2E, source and locked file preserved");
 }
 Reject(()=>Dev("execute",new{planId=real}),"dev replay rejected");
 

@@ -61,7 +61,8 @@ internal static class SprintThreeTests {
     static void TestReview(string sandbox,Action<bool,string> check,Action<Action,string> reject){
         DriveSummary Drive(DriveType type,bool ready=true,bool privacy=false)=>
             DriveSummary.Describe(type,ready,@"Q:\","Label","NTFS",200,8,privacy);
-        check(Drive(DriveType.Fixed)==new DriveSummary("Q","Label","NTFS",200,192,8,96),"Drive capacity");
+        check(Drive(DriveType.Fixed) is {Letter:"Q",Name:"Label",Format:"NTFS",Total:200,Used:192,Free:8,Percent:96},
+            "Drive capacity");
         check(Drive(DriveType.Removable,true,true).Name=="","Private removable drive");
         check(Drive(DriveType.Network)==null && Drive(DriveType.Fixed,false)==null,"Unavailable drives filtered");
         check(DriveSummary.NormalizeDriveRoot("c")==@"C:\" &&
