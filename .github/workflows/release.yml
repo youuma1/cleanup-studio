@@ -54,6 +54,7 @@ jobs:
               throw "WinGet manifest validation failed with exit code $exit"
             }
             Write-Output 'Pending all-F Standalone SHA-256 placeholders allowed before release artifacts are built.'
+            $global:LASTEXITCODE = 0
           }
       - name: Validate Scoop against its upstream schema
         run: |
