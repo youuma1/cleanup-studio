@@ -16,7 +16,7 @@
     <EmbeddedResource Include="PortableSwap.ps1" LogicalName="PortableSwap.ps1" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
   </ItemGroup>
   <Target Name="PackWebAssets" Inputs="../../ui/pack.mjs;../../ui/bundle/index.css;../../ui/bundle/main.js"
           Outputs="$(IntermediateOutputPath)ui/index.css.pack;$(IntermediateOutputPath)ui/main.js.pack">
